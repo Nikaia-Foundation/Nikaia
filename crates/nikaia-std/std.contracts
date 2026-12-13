@@ -7078,7 +7078,7 @@ copies = true
 variants = ["Keep", "Cancel"]
 
 # **`task::Load`, `task::Decision`, `task::Admission` and `std`'s strategy,
-# `task::Adaptive`, are Nikaia** (`src/task.nika`, ADR-async-v7 D18, D50), and
+# `task::Adaptive`, are Nikaia** (`src/task.nika`, ADR-async-v7 D18, D51), and
 # their entries are among the inferred ones at the end of this file.
 
 # **The policy of `async(race: p) { … }`** (ADR-async-v7 D44): `FirstEnds`,
@@ -9056,23 +9056,24 @@ keeps = ["history"]
 
 [impl."supervisor::Restart for supervisor::Backoff"]
 
-# **`std::task`'s admission** (`src/task.nika`, ADR-async-v7 D18, D50): what
+# **`std::task`'s admission** (`src/task.nika`, ADR-async-v7 D18, D51): what
 # the runtime counts for a strategy, what a strategy answers, the trait a
 # program implements and `std`'s strategy.
-# **What the runtime counts for a strategy** (ADR-async-v7 D18, D50,
+# **What the runtime counts for a strategy** (ADR-async-v7 D18, D51,
 # ADR-327 D15): the tasks of the form running and waiting, the descriptors
 # the process holds and may hold (`0` where the system does not say), the
 # memory the system reports (the cgroup's limit where one is set, else the
 # memory available; `0` where it does not say) and what the tasks' blocks
 # hold; and, since the last decision, the tasks of the form that ended, the
-# time that passed and the shortest time from start to end among those that
-# ended (`0` where none did).
+# time that passed, the shortest time from start to end among those that
+# ended (`0` where none did), the tasks that started and those that reached
+# their first pause or their end.
 [type."task::Load"]
 pub = true
 crosses = true
 compares = true
 copies = true
-fields = ["pub running: i64", "pub waiting: i64", "pub descriptors_in_use: i64", "pub descriptors_allowed: i64", "pub memory_reported: i64", "pub memory_held: i64", "pub ended: i64", "pub elapsed: time::Duration", "pub shortest: time::Duration"]
+fields = ["pub running: i64", "pub waiting: i64", "pub descriptors_in_use: i64", "pub descriptors_allowed: i64", "pub memory_reported: i64", "pub memory_held: i64", "pub ended: i64", "pub elapsed: time::Duration", "pub shortest: time::Duration", "pub started: i64", "pub halted_first: i64"]
 
 # **How many tasks may start until the next decision, and the budget each
 # of them gets** (ADR-async-v7 D18, ADR-327 D7, D15): the bytes a task
@@ -9098,13 +9099,14 @@ sync = true
 signature = "(ref self, load: task::Load) -> task::Decision"
 keeps = ["load"]
 
-# **`std`'s strategy** (ADR-async-v7 D18, D50, ADR-327 D15): it keeps a
-# window of the form's tasks started and not yet ended, which starts at
-# `task::cores()`, grows by one for each task that ends, and is held at no
-# more than twice the rate at which tasks end times the shortest time one
-# took, never below its start. Within the window, tasks start while
-# descriptors are free, a quarter of the free ones at a time, keeping a
-# reserve for the rest of the program. The memory not held yet is shared
+# **`std`'s strategy** (ADR-async-v7 D18, D51, ADR-327 D15): it delays
+# starts and never withholds them. It admits a form's tasks in stages: the
+# first a sixteenth of the headroom `M` that half the free descriptors and
+# half the free memory carry (at least `task::cores()`, at most `M`); the
+# next doubles once its starts are used up, tasks wait, every task of the
+# stage reached its first halt (or one beat passed) and the occupancy is
+# below one half; above three quarters the next stage is half the last.
+# Whatever that says, one task starts each beat while tasks wait. The memory not held yet is shared
 # among the tasks running and wanting to start and one share more for the
 # rest of the program: that share is a starting task's budget, and none
 # starts where it is less than a segment. Where the system reports no
@@ -9114,7 +9116,7 @@ pub = true
 crosses = true
 compares = true
 copies = true
-fields = ["reserve: i64", "opened: i64", "window: i64"]
+fields = ["pub beat: time::Duration", "stage: i64", "left: i64", "open_for: time::Duration", "since_start: time::Duration", "unhalted: i64", "pressed: bool"]
 
 # `task::Adaptive()`: `std`'s strategy, the one a form without
 # `admission:` has.
@@ -9136,7 +9138,7 @@ ensures = ["result == 65536"]
 from = ["return"]
 signature = "() -> i64"
 
-# **`std`'s decision for `load`** (ADR-async-v7 D18, D50, ADR-327 D15),
+# **`std`'s decision for `load`** (ADR-async-v7 D18, D51, ADR-327 D15),
 # as a task that wants to start asks it.
 [fn."task::Adaptive::decide"]
 pub = false
@@ -9145,6 +9147,51 @@ sync = true
 touches = []
 signature = "(ref mut self, load: task::Load) -> task::Decision"
 keeps = ["load"]
+
+# **Opens a stage of `starts`** (ADR-async-v7 D51 rules 2-4): they may
+# start at once.
+[fn."task::Adaptive::open"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(ref mut self, starts: i64) -> i64"
+
+# **What the runtime counted since the last decision** (ADR-async-v7 D51):
+# the time that passed, the tasks that started and those that halted first.
+[fn."task::Adaptive::counted"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "(ref mut self, load: task::Load)"
+
+# **The starts `load` allows now** (ADR-async-v7 D51): a stage, a start of
+# the beat, or none until the next ask.
+[fn."task::Adaptive::starts"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "(ref mut self, load: task::Load) -> i64"
+
+# **The headroom, `M`** (ADR-async-v7 D51 rule 1): the tasks of the form
+# that half the free descriptors and half the free memory carry; at least
+# one.
+[fn."task::headroom"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "(load: task::Load) -> i64"
+
+# **Whether the occupancy is above `num / den`** (ADR-async-v7 D51 rule 4).
+[fn."task::occupancy_over"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(load: task::Load, num: i64, den: i64) -> bool"
 
 [impl."task::Admission for task::Adaptive"]
 

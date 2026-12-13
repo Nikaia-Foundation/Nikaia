@@ -24,8 +24,9 @@ fn main() throws {
 	for i in 0..<100000 {
 		big.push(i)
 	}
-	tx.send(Job { run: fn { big.len() } })
+	// The receiver starts first: `main` sends holding no receiver (ADR-wait-order-v1 D2).
 	let t = async(detached, admission: Tight {}) fn { call_one(rx) }
+	tx.send(Job { run: fn { big.len() } })
 	let got = t.join() catch {
 		println(f"failed: {error}")
 		0

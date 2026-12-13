@@ -6,19 +6,20 @@
 use std::channel
 
 fn main() throws {
-    let (tx, rx) = channel::bounded[i64](4)
-    tx.send(7)
-    println(rx.recv() ?? -1)
-    async(detached) fn {
-        for n in 1..<4 {
-            tx.send(n)
-        }
-    }
-    let mut seen: Vec[i64] = []
-    while true {
-        let n = rx.recv() ?? break
-        seen.push(n)
-    }
-    println(f"[{seen.iter().join(", ")}]")
-    println(rx.recv() ?? -1)
+	let (tx, rx) = channel::bounded[i64](4)
+	// Every send runs in the task: `main` holds `rx` (ADR-wait-order-v1 D2).
+	async(detached) fn {
+		tx.send(7)
+		for n in 1..<4 {
+			tx.send(n)
+		}
+	}
+	println(rx.recv() ?? -1)
+	let mut seen: Vec[i64] = []
+	while true {
+		let n = rx.recv() ?? break
+		seen.push(n)
+	}
+	println(f"[{seen.iter().join(", ")}]")
+	println(rx.recv() ?? -1)
 }

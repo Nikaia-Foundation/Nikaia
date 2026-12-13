@@ -2,8 +2,8 @@
 // (ADR-327 D7, D15): asked for one task after another, each holding all of
 // its budget, every task it starts gets at least a segment, and the budgets
 // together stay within the memory reported. Where a share is less than a
-// segment, it starts none. Each ask reports one task ended quickly, so the
-// window of running tasks (ADR-async-v7 D50) never holds a start back.
+// segment, it starts none. With no descriptor measure, the stages of
+// ADR-async-v7 D51 leave every start to the memory.
 use std::task
 use std::time
 
@@ -25,6 +25,8 @@ fn main() throws {
 			ended: 1,
 			elapsed: 1.millis(),
 			shortest: 1.seconds(),
+			started: 0,
+			halted_first: 0,
 		}
 		let decision = strategy.decide(load)
 		if decision.start > 0 {

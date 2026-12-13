@@ -1,0 +1,16 @@
+// Two tasks that each wait for the other before they send: a wait cycle,
+// refused with NK2720 (ADR-wait-order-v1 section 1, D1, D8).
+use std::channel
+
+fn main() throws {
+	let (tx_a, rx_a) = channel::bounded[i64](1)
+	let (tx_b, rx_b) = channel::bounded[i64](1)
+	let t = async(detached) fn {
+		let x = rx_a.recv() ?? return 0
+		tx_b.send(x)
+		return x
+	}
+	let y = rx_b.recv() ?? 0
+	tx_a.send(y)
+	println(f"{t.join()}")
+}
