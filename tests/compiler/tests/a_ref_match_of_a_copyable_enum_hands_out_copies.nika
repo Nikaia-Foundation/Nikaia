@@ -1,0 +1,27 @@
+// A part bound out of a `ref` match of a copyable enum, and the `ref`
+// parameter itself, are copied out where a value is wanted (#3734).
+struct Set {
+	w: u64,
+}
+
+enum Start {
+	Consumes(Set),
+	Maybe(Set),
+	Unknown,
+}
+
+fn optional(inner: ref Start) -> Start {
+	return match inner {
+		Start::Consumes(set) => Start::Maybe(set)
+		Start::Maybe(set) => Start::Maybe(set)
+		else => inner
+	}
+}
+
+fn main() throws {
+	let s = optional(Start::Consumes(Set { w: 3 }))
+	match s {
+		Start::Maybe(set) => println(set.w)
+		else => println("other")
+	}
+}

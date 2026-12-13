@@ -1,0 +1,49 @@
+// A `let` over a part of something lent is a view of it (Part I 6.5,
+// ADR-views-v5 D5, #2903): a tuple part of a `for` over a `ref` list, a field
+// of a `ref` parameter and a field of a `let` over a place, none of them text,
+// are read in place, not refused as handed over (`NK2106`).
+
+struct P {
+	name: String,
+	data: Vec[i64],
+}
+
+fn show(v: ref Vec[(String, Bytes)]) throws {
+	for w in v {
+		let want = w.1
+		println(f"{w.0}: {want.len()}")
+	}
+}
+
+fn fields(v: ref Vec[P]) throws {
+	for p in v {
+		let d = p.data
+		println(f"{p.name}: {d.len()}")
+	}
+}
+
+fn one(p: ref P) throws {
+	let d = p.data
+	println(f"{d.len()}")
+}
+
+fn through(v: ref Vec[P]) throws {
+	for p in v {
+		let q = p
+		let d = q.data
+		println(f"{d.len()}")
+	}
+}
+
+fn main() throws {
+	let mut v: Vec[(String, Bytes)] = Vec()
+	v.push(("a", Bytes([1, 2])))
+	v.push(("b", Bytes([3])))
+	show(v)
+	let mut ps: Vec[P] = Vec()
+	ps.push(P { name: "x", data: [1, 2, 3] })
+	ps.push(P { name: "y", data: [] })
+	fields(ps)
+	one(ps[0])
+	through(ps)
+}
