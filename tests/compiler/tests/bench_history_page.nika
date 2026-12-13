@@ -12,11 +12,16 @@
 // of their own, Nikaia's default build (`checks-off`: only proved overflow
 // checks dropped) beside each Rust library, an old
 // `checks-on` row not drawn, and a yaml
-// section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
-// per program, Nikaia's at 16 and 1 codegen units beside the fastest Rust
-// program of the setting, never the C++ entry
+// section in the columns of `benches/yaml/README.md`; 1BRC (#3545) as four
+// comparisons, a panel each with its title and sentence, the Nikaia
+// program's line at 16 and 1 codegen units beside its opponent's, the fastest
+// Rust program of its kind at the setting (`naive.nika` against `naive`, the
+// grammar program and `fast.nika` against the fastest safe one,
+// `fast-unsafe.nika` against the fastest unsafe one), never the C++ entry
 // `human-lehuyduc` though it is the fastest, the old `@safe` rows not drawn,
-// the `16-v3` rows not drawn, and a 1BRC section in the columns of the
+// the `16-v3` rows not drawn; a table per comparison naming the opponent of
+// each setting, the C++ entry beside the unsafe one, no "÷" in any header,
+// and a last 1BRC table of all programs in the columns of the
 // website's table (#3544): each program's style, language and mode and UTF-8
 // check, its figures per row at 16 units at `x86-64` and `x86-64-v3`, its
 // tokens from the `size` rows (`at most` and `*` for the patched entries, the
@@ -27,7 +32,10 @@
 // per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
 // solver section, the wrong answers in bold. And `brc.html`, the 1BRC study's
 // Table 1 (#3559): when the newest day was counted and the same 1BRC table,
-// its note on the patched programs in HTML.
+// its note on the patched programs in HTML. And, for the libraries and the
+// prover page (#3404), `table-yaml.md` and `table-solver.md`: the YAML and
+// the solver section of `table.md` alone, each starting with when it was
+// counted.
 use std::env
 use std::fs
 use std::process
@@ -133,4 +141,8 @@ fn main() throws {
 	print(fs::read_to_string("out/chart.html", tmp))
 	println("brc.html:")
 	print(fs::read_to_string("out/brc.html", tmp))
+	println("table-yaml.md:")
+	print(fs::read_to_string("out/table-yaml.md", tmp))
+	println("table-solver.md:")
+	print(fs::read_to_string("out/table-solver.md", tmp))
 }

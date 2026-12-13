@@ -319,6 +319,110 @@ fn fastest_rust(rows: Vec[Row], date: String, suite: String, case: String) -> i6
 	return best
 }
 
+// --- 1BRC's comparisons (#3545) ---------------------------------------------
+
+// A comparison of 1BRC: a Nikaia program against the fastest Rust program of
+// one kind that day, its opponent. `against` is the kind (`naive`, `safe`,
+// `unsafe`), told by the style and mode `fn brc_program` gives;
+// `opponent` names it in a header. The unsafe comparison shows the C++
+// program beside its opponent, never counted as one.
+struct Comparison {
+	title: String,
+	about: String,
+	program: String,
+	against: String,
+	opponent: String,
+}
+
+fn comparison(
+	title: String,
+	about: String,
+	program: String,
+	against: String,
+	opponent: String,
+) -> Comparison {
+	return Comparison {
+		title: title.clone(),
+		about: about.clone(),
+		program: program.clone(),
+		against: against.clone(),
+		opponent: opponent.clone(),
+	}
+}
+
+// The four comparisons, in the order of the page: never a naive program
+// against hand-tuned `unsafe` code.
+fn comparisons() -> Vec[Comparison] {
+	return [
+		comparison(
+			"Naive vs. naive",
+			"naive.nika vs. naive.rs, the same simple program in both languages.",
+			"naive.nika",
+			"naive",
+			"naive.rs",
+		),
+		comparison(
+			"Written as a grammar vs. safe Rust",
+			"examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.",
+			"1brc.nika",
+			"safe",
+			"fastest safe Rust",
+		),
+		comparison(
+			"Safe vs. safe",
+			"fast.nika vs. the fastest Rust program with no unsafe in its source.",
+			"fast.nika",
+			"safe",
+			"fastest safe Rust",
+		),
+		comparison(
+			"Unsafe vs. unsafe",
+			"fast-unsafe.nika vs. the fastest Rust program that uses unsafe.",
+			"fast-unsafe.nika",
+			"unsafe",
+			"fastest unsafe Rust",
+		),
+	]
+}
+
+// Whether the Rust program `variant` is of the kind `against`: `naive` the
+// safe naive one, `safe` one with no `unsafe` in its own source, `unsafe`
+// one that uses it. The C++ entry is no Rust program.
+fn is_against(against: String, variant: String) -> bool {
+	if !is_rust("brc", variant) { return false }
+	let p = brc_program(variant)
+	if against == "naive" { return p.mode == "Safe Rust" && p.style == "naive" }
+	if against == "safe" { return p.mode == "Safe Rust" }
+	return p.mode == "Unsafe Rust"
+}
+
+// The opponent of the kind `against` on `date` at `case`: the Rust program
+// of that kind with the fewest instructions, and its count; `("", 0)` where
+// none is counted.
+fn opponent(rows: Vec[Row], date: String, against: String, case: String) -> (String, i64) {
+	let mut best = 0
+	let mut name = String()
+	for e in rows {
+		if e.date == date && is_brc(e.suite) && e.case == case && e.instructions > 0
+			&& is_against(against, e.variant) && (best == 0 || e.instructions < best)
+		{
+			best = e.instructions
+			name = e.variant.clone()
+		}
+	}
+	return (name, best)
+}
+
+// The sentence under the panel of `suite` and `case`: a 1BRC comparison's,
+// else none.
+fn about_of(suite: String, case: String) -> String {
+	if !is_brc(suite) { return String() }
+	for c in comparisons() {
+		if c.title == case { return c.about.clone() }
+	}
+	return String()
+}
+
 // One point of the chart: a program's instructions on one day, on the line
 // `line` of the panel of `suite` and `case`.
 struct Point {
@@ -353,8 +457,8 @@ fn point(
 // The solver's lines are ours, z3 and cvc5 per logic; the game's the safe and
 // the unsafe Nikaia program, the fastest safe and fastest Rust entry and the
 // fastest C and C++ entry;
-// YAML's Nikaia line and each library; 1BRC's a panel per program,
-// Nikaia's and the fastest Rust's at 1 and 16 codegen units.
+// YAML's Nikaia line and each library; 1BRC's a panel per comparison, its
+// Nikaia program's and its opponent's at 1 and 16 codegen units (#3545).
 fn points(rows: Vec[Row]) -> Vec[Point] {
 	let mut out: Vec[Point] = []
 	for r in rows {
@@ -384,11 +488,14 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 			continue
 		}
 		if is_brc(r.suite) {
-			if !r.variant.ends_with(".nika") || (r.case != "1" && r.case != "16") { continue }
-			out.push(point(r.date, r.suite, r.variant, f"nikaia-{r.case}", r.instructions, false))
-			let rust = fastest_rust(rows, r.date, r.suite, r.case)
-			if rust > 0 {
-				out.push(point(r.date, r.suite, r.variant, f"rust-{r.case}", rust, false))
+			if r.case != "1" && r.case != "16" { continue }
+			for c in comparisons() {
+				if c.program != r.variant { continue }
+				out.push(point(r.date, r.suite, c.title, f"nikaia-{r.case}", r.instructions, false))
+				let (_, rust) = opponent(rows, r.date, c.against, r.case)
+				if rust > 0 {
+					out.push(point(r.date, r.suite, c.title, f"rust-{r.case}", rust, false))
+				}
 			}
 			continue
 		}
@@ -535,8 +642,8 @@ fn line_label(line: String) -> String {
 	if line == "checks-off" { return "Nikaia" }
 	if line == "nikaia-16" { return "Nikaia, 16 codegen units" }
 	if line == "nikaia-1" { return "Nikaia, 1 codegen unit" }
-	if line == "rust-16" { return "fastest Rust, 16 codegen units" }
-	if line == "rust-1" { return "fastest Rust, 1 codegen unit" }
+	if line == "rust-16" { return "Rust, 16 codegen units" }
+	if line == "rust-1" { return "Rust, 1 codegen unit" }
 	return line
 }
 
@@ -578,9 +685,21 @@ fn class_of(lines: Vec[String], line: String) -> String {
 	return if later { "bh-d" } else { "bh-b" }
 }
 
-// The cases of `suite` in `all`, in the order of the history.
+// The cases of `suite` in `all`, in the order of the history; 1BRC's
+// comparisons in their own order.
 fn cases_of(all: Vec[Point], suite: String) -> Vec[String] {
 	let mut out: Vec[String] = []
+	if is_brc(suite) {
+		for c in comparisons() {
+			for p in all {
+				if p.suite == suite && p.case == c.title {
+					out.push(c.title.clone())
+					break
+				}
+			}
+		}
+		return out
+	}
 	for p in all {
 		if p.suite == suite && !out.contains(p.case) {
 			out.push(p.case.clone())
@@ -600,15 +719,22 @@ fn suite_title(suite: String) -> String {
 	if is_game(suite) {
 		return f"{suite}: CPU instructions of Nikaia, of the fastest Rust program and, where the game has them, of the fastest C and C++ programs. Fewer is better."
 	}
+	if is_brc(suite) {
+		return "1BRC: CPU instructions of four comparisons, each Nikaia program vs. the fastest Rust program of its kind, at 1 and 16 codegen units. Fewer is better."
+	}
 	return f"{suite}: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better."
 }
 
-// A panel's legend, below its image: what each of its `lines` is, what a
-// ring marks where the panel has one (`ringed`), and that fewer instructions
-// is better. Each key is a small image of the line.
-fn legend(lines: Vec[String], ringed: bool) -> String {
+// A panel's legend, below its image: what the panel compares where it says
+// so (`about`), what each of its `lines` is, what a ring marks where the
+// panel has one (`ringed`), and that fewer instructions is better. Each key
+// is a small image of the line.
+fn legend(lines: Vec[String], ringed: bool, about: String) -> String {
 	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
 	let mut out = "<figcaption class=\"bench-legend\">"
+	if about.len() > 0 {
+		out.push_str(f"<span class=\"bench-note\">{escaped(about)}</span>")
+	}
 	for line in lines {
 		let dash = dash_of(lines, line)
 		let dashed = if dash.len() > 0 { f" stroke-dasharray=\"{dash}\"" } else { "" }
@@ -780,7 +906,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines, lines[i])}f\">{said[i]}</text>\n")
 	}
 	out.push_str("</svg>\n")
-	out.push_str(legend(lines, ringed))
+	out.push_str(legend(lines, ringed, about_of(suite, case)))
 	return out
 }
 
@@ -1309,40 +1435,89 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 	let counted = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}"
 	let mut out = String()
 	if cases.len() > 0 {
+		out.push_str("### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries\n\n")
 		out.push_str(game_table(rows, cases, newest, counted))
 	}
-	let yaml = yaml_table(rows, newest)
+	let yaml = yaml_part(rows, newest, counted)
 	if yaml.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
-		out.push_str(yaml)
+		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{yaml}")
 	}
 	let brc = brc_table(rows, newest, false)
 	if brc.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, per row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		out.push_str(f"### 1BRC: each Nikaia program vs. the fastest Rust program of its kind\n\nPer row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		for c in comparisons() {
+			let compared = brc_comparison_table(rows, newest, c)
+			if compared.len() == 0 { continue }
+			let beside = if c.against == "unsafe" {
+				" The C++ program `1brc-simd` is shown beside it, not counted as the opponent."
+			} else {
+				""
+			}
+			out.push_str(f"#### 1BRC: {c.title}\n\n{c.about}{beside}\n\n{compared}\n")
+		}
+		out.push_str("#### 1BRC: all programs\n\nEvery program of the run, without a ratio.\n\n")
 		out.push_str(brc)
 	}
-	let solver = solver_table(rows, newest)
+	let solver = solver_part(rows, newest, commit, version, solvers)
 	if solver.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		let mut against = ""
-		if solvers.len() > 0 {
-			against = f" against {solvers}"
-		}
-		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
-			""
-		}
-		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
-		out.push_str(solver)
+		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\n{solver}")
 	}
 	return out
+}
+
+// The YAML section's sentence on what is counted, starting with `counted`,
+// and its table; empty when the newest day holds no YAML row. The table's
+// section of `table.md` and, alone, `table-yaml.md` for the libraries page
+// (#3404).
+fn yaml_part(rows: Vec[Row], newest: String, counted: String) -> String {
+	let yaml = yaml_table(rows, newest)
+	if yaml.len() == 0 { return String() }
+	return f"{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n{yaml}"
+}
+
+// The solver section's sentence, starting with when and at which commit
+// the newest day was counted, and its table; empty when the day holds no
+// solver row. The section of `table.md` and, alone, `table-solver.md` for
+// the prover page (#3404).
+fn solver_part(
+	rows: Vec[Row],
+	newest: String,
+	commit: String,
+	version: String,
+	solvers: String,
+) -> String {
+	let solver = solver_table(rows, newest)
+	if solver.len() == 0 { return String() }
+	let mut against = ""
+	if solvers.len() > 0 {
+		against = f" against {solvers}"
+	}
+	let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
+		""
+	}
+	return f"Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n{solver}"
+}
+
+// The newest day's commit and version, as `table` reads them: those of its
+// last row.
+fn newest_stamp(rows: Vec[Row], newest: String) -> Vec[String] {
+	let mut commit = String()
+	let mut version = String()
+	for r in rows {
+		if r.date != newest { continue }
+		commit = r.commit.clone()
+		version = r.version.clone()
+	}
+	return [commit, version]
 }
 
 // Whether a solver answered a file wrongly on the newest day.
@@ -1365,7 +1540,14 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 	}
 	if logics.len() == 0 { return String() }
 	let wrongly = any_wrong(rows, newest)
-	let mut heads = ["logic", "Nikaia (M)", "z3 (M)", "cvc5 (M)", "Nikaia ÷ z3", "Nikaia ÷ cvc5"]
+	let mut heads = [
+		"logic",
+		"Nikaia (M)",
+		"z3 (M)",
+		"cvc5 (M)",
+		"Nikaia vs. z3",
+		"Nikaia vs. cvc5",
+	]
 	if wrongly {
 		heads.push("wrong answers")
 	}
@@ -1424,9 +1606,9 @@ fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: Strin
 				"Rust program",
 				"tokens",
 				"unsafe",
-				"Nikaia ÷ Rust",
-				"Nikaia ÷ C",
-				"Nikaia ÷ C++",
+				"Nikaia vs. Rust",
+				"Nikaia vs. C",
+				"Nikaia vs. C++",
 			],
 			3,
 		),
@@ -1734,7 +1916,7 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			"own source uses unsafe",
 			"instructions (M)",
 			"mispredicted (M)",
-			"instructions / fastest Rust",
+			"vs. fastest Rust",
 		],
 		3,
 	)
@@ -1889,6 +2071,63 @@ fn brc_table(rows: Vec[Row], newest: String, html: bool) -> String {
 		out.push_str("\nChanged by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.\n")
 	}
 	return out
+}
+
+// The settings of a 1BRC comparison's rows: the case of the run and its name.
+fn brc_settings() -> Vec[(String, String)] {
+	return [
+		("1", "1 codegen unit, x86-64"),
+		("16", "16 codegen units, x86-64"),
+		("16-v3", "16 codegen units, x86-64-v3"),
+	]
+}
+
+// The newest day's table of the comparison `c` (#3545): per setting its
+// opponent, the instructions per row of its Nikaia program and of the
+// opponent, and the first over the second; for the unsafe comparison the C++
+// program beside them. Empty where the day holds no count of the program.
+fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String {
+	let name = brc_program(c.program).name
+	let cpp = brc_program("human-lehuyduc")
+	let beside = c.against == "unsafe"
+	let mut heads = [
+		"Setting",
+		"Opponent",
+		f"{name}, instructions per row",
+		"Opponent, instructions per row",
+		f"{name} vs. {c.opponent}",
+	]
+	if beside {
+		heads.push(f"{cpp.name} (C++), instructions per row")
+	}
+	let mut body = String()
+	for (case, setting) in brc_settings() {
+		let ours = count_of(rows, newest, "brc", case, c.program)
+		if ours <= 0 { continue }
+		let (theirs_name, theirs) = opponent(rows, newest, c.against, case)
+		let mut cells = word_cell(setting)
+		if theirs > 0 {
+			cells.push_str(brc_program_cell(brc_program(theirs_name)))
+		} else {
+			cells.push_str(word_cell("none"))
+		}
+		cells.push_str(number_cell(per_row(ours, 1)))
+		cells.push_str(number_cell(if theirs > 0 { per_row(theirs, 1) } else { "–" }))
+		cells.push_str(marked_cell(ours, theirs))
+		if beside {
+			let n = count_of(rows, newest, "brc", case, "human-lehuyduc")
+			if !cpp.x86_64 && level_of("brc", case) == "x86-64" {
+				cells.push_str(number_cell("does not build"))
+			} else if n > 0 {
+				cells.push_str(number_cell(per_row(n, 1)))
+			} else {
+				cells.push_str(number_cell("–"))
+			}
+		}
+		body.push_str(f"<tr>{cells}</tr>\n")
+	}
+	if body.len() == 0 { return String() }
+	return f"{table_head(heads, 2)}{body}{table_end()}"
 }
 
 // Table 1 of the 1BRC study (`website/fast/against-tuned-rust.html`, #3559):
@@ -2214,6 +2453,17 @@ fn page(words: Vec[String]) throws {
 	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last, rows))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
 	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
+	// The sections of the libraries and the prover page (#3404), each alone,
+	// empty when the newest day holds none of its rows.
+	let stamp = newest_stamp(rows, newest)
+	let compiler = if rustc.len() > 0 { f" and {rustc}" } else { "" }
+	let counted = f"Counted on {newest} at commit `{stamp[0]}` with Nikaia {stamp[1]}{compiler}"
+	fs::write(f"{dir}/table-yaml.md", here(), yaml_part(rows, newest, counted))
+	fs::write(
+		f"{dir}/table-solver.md",
+		here(),
+		solver_part(rows, newest, stamp[0], stamp[1], solvers),
+	)
 }
 
 fn main() throws {
