@@ -1067,7 +1067,8 @@ pub struct EmitSeedsShape {
 }
 
 /// **The names a function hands back by name** (#3750): `return out`, in
-/// any block, and the body's last expression. A seeded call bound to one is
+/// any block, and the body's last expression, and the names a returned
+/// struct literal stores. A seeded call bound to one is
 /// filled by the result, not by the package's hasher.
 pub fn emit_seeds_returned_names(
 	words: ref winnow_grammar::InternerContext,
@@ -1106,6 +1107,16 @@ fn emit_seeds_returned_name(
 	match v {
 		Expr::Variable(name, _) => {
 			out.insert(words.resolve(name).clone())
+		},
+		// A name a returned literal stores is handed back with it.
+		Expr::StructLit { fields, .. } => {
+			for f in fields {
+				if f.value == null {
+					out.insert(words.resolve(f.name).clone())
+				} else {
+					emit_seeds_returned_name(words, f.value, out)
+				}
+			}
 		},
 		else => {},
 	}

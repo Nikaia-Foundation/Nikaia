@@ -700,6 +700,7 @@ pub(crate) fn emit_seeds_returned_name(words: &winnow_grammar::InternerContext, 
             let name = *name;
             out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
         },
+        Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_none() { out.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); } else { emit_seeds_returned_name(words, Option::as_ref(&f.value), out); } } },
         _ => { },
     }
 }
