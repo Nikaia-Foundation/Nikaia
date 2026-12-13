@@ -1,0 +1,41 @@
+// `fs::size` is the bytes of a file, or of every file under a directory,
+// recursively: 0 for an empty directory; `fs::free_space` is what an
+// unprivileged writer may still use of the file system holding a path. A
+// missing path is `NotFound` for both (#3609).
+use std::fs
+use std::io
+
+fn size_of(name: String, root: ref fs::Root) -> String {
+    let n = fs::size(name, root) catch {
+        match error {
+            io::IoError::NotFound(_) => return "NotFound",
+            else => return "other",
+        }
+    }
+    return f"{n}"
+}
+
+fn free_of(name: String, root: ref fs::Root) -> String {
+    let n = fs::free_space(name, root) catch {
+        match error {
+            io::IoError::NotFound(_) => return "NotFound",
+            else => return "other",
+        }
+    }
+    return if n > 0 { "some" } else { "none" }
+}
+
+fn main() throws {
+    let root = fs::scratch()
+    fs::create_dir("empty", root)
+    fs::create_dir("tree/a/b", root; recursive: true)
+    fs::write("tree/one", root, "12345")
+    fs::write("tree/a/two", root, "1234567890")
+    fs::write("tree/a/b/three", root, "abc")
+    println(f"empty: {size_of("empty", root)}")
+    println(f"file: {size_of("tree/a/two", root)}")
+    println(f"nested: {size_of("tree", root)}")
+    println(f"missing: {size_of("gone", root)}")
+    println(f"free: {free_of(".", root)}")
+    println(f"free missing: {free_of("gone", root)}")
+}

@@ -1798,7 +1798,7 @@ fn solver_one(
 // name: a name the compiler does not know while building is untrusted
 // (ADR-397 D2), and the program run is a raw sink (ADR-raw-sinks-1 D10).
 fn solver_exe(exe: String) -> String throws {
-	return if process::run("sh", ["-c", f"command -v '{exe}'"]).ok { exe } else { "" }
+	return if process::find_program(exe) != null { exe } else { "" }
 }
 
 // The middle of `xs` (the lower one of two), 0 for none.

@@ -503,6 +503,12 @@ Paths: `scripts/`, `drive.nika`, `agent.nika`, `badges`, `pre-push`
 * **Forms** (p1): text to integer `text::parse_i64(s)`; arguments `for a in
   cli::args() { args.push(a) }`; a text is cut only at a position `find`
   returned (NK1214), else `strip_suffix(..) ?? ""`.
+* **Text and file tools are std functions, not `sh`** (#3609): `fs::walk` /
+  `fs::read_dir` for `find`/`ls` (sorted; sort the full paths of a walk again
+  where `find | LC_ALL=C sort` order matters), `fs::size` for `du`,
+  `fs::free_space` for `df`, `process::id`/`parent_id` for `$$`/`$PPID`,
+  `process::find_program` for `command -v`, `time::utc_text` for `date -u`,
+  `hash::sha256_hex` for `sha256sum`, `lines()`/`split` for `wc`/`cut`.
 * **A change to `scripts/X.nika` runs the tests that name it**: `grep -l X
   tests/compiler/tests` (7970db8).
 * **A script cannot `use` another script or find its own binary**; a test

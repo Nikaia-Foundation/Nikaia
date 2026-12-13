@@ -173,12 +173,12 @@ fn main() throws {
 		i = i + 1
 	}
 	let reviewed = facts_reviewed()
-	let found = process::run("sh", ["-c", "find docs/briefs -name '*.debrief.md' | sort"])
+	let found = fs::walk("docs/briefs", fs::Root::Anywhere)
 	let mut shown: Vec[String] = []
 	let mut proposals = 0
-	for path in found.stdout.trim().split("\n") {
-		let p = path.trim()
-		if p == "" { continue }
+	for name in found {
+		if !name.display().ends_with(".debrief.md") { continue }
+		let p = f"docs/briefs/{name.display()}"
 		if !all && reviewed.contains(p) { continue }
 		let lines = facts_lines(p)
 		if apply {
@@ -194,7 +194,7 @@ fn main() throws {
 			if placed { shown.push(p) }
 			continue
 		}
-		shown.push(p)
+		shown.push(p.clone())
 		if lines.len() == 0 { continue }
 		println(f"== {p}")
 		for l in lines {
