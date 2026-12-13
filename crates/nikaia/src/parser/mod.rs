@@ -2034,8 +2034,9 @@ grammar! {
           // as they group an expression, and make no tuple of one. That is
           // how a function type takes a `?` of its own: `(fn(i64) -> i64)?`
           // is an optional function, where `fn(i64) -> i64?` hands back an
-          // optional.
-          | "(" parts:type_refs ")" nullable:question? -> {
+          // optional. A comma may end the list, as `nikaia fmt` writes one
+          // over several lines; it makes no tuple of one either.
+          | "(" parts:type_refs ","? ")" nullable:question? -> {
                 if let [one] = parts.as_slice() {
                     let mut inner = one.clone();
                     inner.is_nullable = inner.is_nullable || nullable.is_some();
