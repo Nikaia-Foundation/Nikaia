@@ -1056,6 +1056,7 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	let mut pushed = sha.clone()
 	let mut head = "sha"
 	if !first.ok {
+		drive_push_rejected()
 		let now = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		if now != sha {
 			drive_log(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
@@ -1078,6 +1079,7 @@ fn drive_push(dir: String, sha: String) -> String throws {
 		let now = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		head = if now == merge { "head" } else { "sha" }
 	}
+	drive_push_tries_reset()
 	drive_close_pushed(before, pushed)
 	let note = drive_release(dir, pushed)
 	drive_wake(dir, f"PUSHED {drive_short(pushed)}, {note}")
@@ -1159,6 +1161,34 @@ fn drive_push_rounds() -> i64 {
 	return 3
 }
 
+// The pushes to `develop` rejected in a row in this checkout, across suites
+// (owner, 2026-12-13: while other lanes push faster than a merge round with
+// its short checks takes, nothing landed for three hours; after this many
+// rejected attempts the next merge is pushed without the short checks).
+fn drive_push_cheap_after() -> i64 {
+	return 2
+}
+
+// The file that counts them: one line, overwritten, emptied by a push.
+fn drive_push_tries_file() -> String {
+	return "target/push-tries"
+}
+
+fn drive_push_tries() -> i64 throws {
+	return text::parse_i64(drive_read(drive_push_tries_file()).trim()) ?? 0
+}
+
+// A push to `develop` was rejected: one more in the count.
+fn drive_push_rejected() throws {
+	process::run("mkdir", ["-p", "target"])
+	fs::write(drive_push_tries_file(), drive_here(), f"{drive_push_tries() + 1}\n")
+}
+
+// A push landed: the count starts again.
+fn drive_push_tries_reset() throws {
+	process::run("rm", ["-f", drive_push_tries_file()])
+}
+
 // The merge rounds of drive_push, after the push of SHA was rejected: each
 // round (`MERGE <sha8> round <k>`, the sha merged into) fetches
 // `origin/develop`, merges it into HEAD and regenerates the lowered files and
@@ -1169,7 +1199,11 @@ fn drive_push_rounds() -> i64 {
 // 2026-11-08) and pushes exactly the merge commit when they pass (a merge,
 // not a rebase: a rebase replays the tested commits and, on 2026-11-05,
 // deleted every brief a replayed commit had untracked). Rejected again, the
-// next round merges the newer `origin/develop`. Short checks red, or still
+// next round merges the newer `origin/develop`. Once drive_push_cheap_after
+// pushes in a row were rejected (drive_push_tries, counted across suites), a
+// round regenerates the merge as before but skips the short checks and
+// pushes it at once (`MERGE <sha8> round <k> cheap`, owner 2026-12-13): the
+// suite tested this lane's side, CI tests the merge. Short checks red, or still
 // rejected after the last round: nothing is pushed, the merge stays in HEAD,
 // the next suite tests it on CI, and "" is returned (also when HEAD moved on
 // past the last merge between rounds); a merge that conflicts
@@ -1200,20 +1234,30 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 		// them left develop red (`lowered/sv_smtlib.rs`, `self-hosted.svg`).
 		drive_merge_fetched("push rejected", lower, build, badges)
 		let merge = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
-		drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
+		let tries = drive_push_tries()
+		let cheap = tries >= drive_push_cheap_after()
 		let mut failed: String = ""
-		if check == "" {
-			failed = drive_merge_check(base, merge)
+		if cheap {
+			drive_log(f"MERGE {drive_short(merge.clone())} round {k} cheap: short checks skipped after {tries} rejected pushes")
 		} else {
-			let run = process::run("sh", ["-c", check.clone()])
-			if !run.ok { failed = check.clone() + "\n" + run.stdout + run.stderr }
+			drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
+			if check == "" {
+				failed = drive_merge_check(base, merge)
+			} else {
+				let run = process::run("sh", ["-c", check.clone()])
+				if !run.ok { failed = check.clone() + "\n" + run.stdout + run.stderr }
+			}
 		}
 		if failed != "" {
 			drive_log(f"SUITE {drive_short(sha.clone())} green, merged with origin/develop red in the short checks: not pushed, the next suite tests the merge")
 			drive_log(drive_tail(failed, 40))
 			return ""
 		}
-		if process::run("git", ["push", "origin", f"{merge}:develop"]).ok { return merge }
+		if process::run("git", ["push", "origin", f"{merge}:develop"]).ok {
+			drive_push_tries_reset()
+			return merge
+		}
+		drive_push_rejected()
 		expect = merge
 		k += 1
 	}
@@ -2744,7 +2788,15 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	if !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
-		let failed = drive_merge_check(sha.clone(), push)
+		// After drive_push_cheap_after rejected pushes in a row, pushed
+		// without the short checks, as in drive_push_merges (owner, 2026-12-13).
+		let tries = drive_push_tries()
+		let mut failed: String = ""
+		if tries >= drive_push_cheap_after() {
+			drive_log(f"SUITE {drive_short(push)} cheap: short checks of the merge skipped after {tries} rejected pushes")
+		} else {
+			failed = drive_merge_check(sha.clone(), push)
+		}
 		if failed != "" {
 			drive_short_red(dir, push, covered, failed)
 			return
