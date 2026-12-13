@@ -7,9 +7,13 @@ which may end inside a character) is a `CheckedRun`: a stretch of it is
 checked once, and the text of any range inside it is cut out without a
 check. Optional features:
 
-* `rayon`: a large input is checked in chunks across the rayon pool, cut
-  only where a character begins, and reports the same first bad byte a serial
-  check would.
+* `threads`: a large input (1 MiB and more) is checked in chunks on threads
+  of its own, cut only where a character begins, and reports the same first
+  bad byte a serial check would. The thread functions (`pthread_create`,
+  `pthread_join`, `sched_getaffinity`) are looked up with `dlsym` when such an
+  input first comes, so a program that checks only small texts never binds
+  them at start (ADR-platform-layer-v1: one platform call each). A lookup or
+  a thread start that fails leaves its chunk to the calling thread.
 * `map`: a file mapped as bytes, to be checked as text when it is read as
   text (`OnDemand`).
 * `simd`: each piece is checked with `simdutf8`, which gives the standard
@@ -35,6 +39,10 @@ assert_eq!(CheckedText::check(b"ok\xFFno".to_vec()).err(), Some(2));
 | `into_str` | `str::from_utf8_unchecked` | validated in `check`, borrowed shared for `'a` since |
 | `CheckedRun::text` | `str::from_utf8_unchecked` | `check` validated `bytes[from..to]` and recorded the bytes' address and length; `text` hands out only a range inside that stretch, only while `as_ref` still gives that address and length, and only where both its ends begin a character (inside text, every byte that does not continue a character begins one). The bytes are reached mutably only through `get_mut`, which forgets the stretch first, and a `&[u8]` rules out interior mutability, so unchanged address and length mean unchanged bytes |
 | `OnDemand::text` | `str::from_utf8_unchecked` | the `OnceLock` holds `Ok` only after the whole of the bytes was validated, and they are reached only through `&self` |
+| `lazy_threads::find` (feature `threads`) | `dlsym` | the name ends in NUL and the handle is the platform's `RTLD_DEFAULT` |
+| `lazy_threads::calls`, `cores` | `transmute` of a looked-up address to a function | each name is the POSIX or Linux function whose C signature the type spells; `pthread_t` is `usize` wide on Linux and macOS |
+| `lazy_threads::each` | `pthread_create`, `pthread_join` | each thread gets a pointer to its own `Job`, a disjoint element of a list that is not reached by reference until every thread was joined; a join that fails aborts rather than let a thread outlive its job |
+| `lazy_threads::work` | `&mut *arg`, `slice::from_raw_parts` | the `Job` is the one `each` handed this thread alone, and its bytes are a stretch of the input `each` borrows for the whole check |
 | `map` (feature `map`) | `memmap2::Mmap::map` | a private, read-only mapping. **One caveat is accepted, not ruled out**: another process that truncates or rewrites the file while it is mapped changes what this value reads. That is true of every memory map, and it is why a program that maps a file must own it for the duration. |
 
 The chunked check's correctness is part of the argument. A cut walks forward
