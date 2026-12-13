@@ -86,6 +86,7 @@ signature = "(ref self, keep text: String) -> i64"
 [fn."code_beside_each"]
 pub = true
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(xs: Vec[i64], f: fn(i64))"
 
 [fn."code_beside_each_at_once"]
@@ -94,6 +95,7 @@ sync = "inferred"
 at_once = ["f"]
 par_iter = ["pieces"]
 panics = true
+reaches = ["tasks"]
 touches = []
 signature = "(xs: Vec[i64], f: fn(i64) sync)"
 
@@ -102,6 +104,7 @@ pub = true
 sync = "inferred"
 at_once = ["g"]
 panics = true
+reaches = ["tasks"]
 touches = []
 signature = "(xs: Vec[i64], g: fn(i64) sync)"
 
@@ -109,6 +112,7 @@ signature = "(xs: Vec[i64], g: fn(i64) sync)"
 pub = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(xs: Vec[i64]) -> i64"
 
 [fn."copy_places"]
@@ -133,6 +137,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["known: borrowed"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
@@ -141,6 +146,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["known: borrowed"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
@@ -498,6 +504,7 @@ signature = "() -> String"
 [fn."trait_keep_beside_send"]
 pub = true
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 views = ["text: borrowed"]
 signature = "[S: TraitKeepBesideSink](mut sink: S, text: String) -> i64"
 

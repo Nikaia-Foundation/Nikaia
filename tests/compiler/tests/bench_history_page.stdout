@@ -1,5 +1,5 @@
 table.md:
-Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.
 
 <table class="bench">
 <thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia ÷ Rust</th></tr></thead>
@@ -11,7 +11,7 @@ Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.
 </tbody>
 </table>
 
-The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia in its default build (only the overflow checks the compiler proves dropped), the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
 <thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">instructions / fastest Rust</th></tr></thead>
@@ -46,13 +46,13 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 
 Changed by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.
 
-Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly. Our solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+The Nikaia solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
 <table class="bench">
-<thead><tr><th>logic</th><th class="num">ours (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">ours ÷ z3</th><th class="num">ours ÷ cvc5</th><th class="num">wrong answers</th></tr></thead>
+<thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia ÷ z3</th><th class="num">Nikaia ÷ cvc5</th><th class="num">wrong answers</th></tr></thead>
 <tbody>
 <tr><td>QF_LIA</td><td class="num">11.0</td><td class="num">14.0</td><td class="num">18.9</td><td class="num bench-win">0.79</td><td class="num bench-win">0.58</td><td>none</td></tr>
-<tr><td>QF_LRA</td><td class="num">1.4</td><td class="num">8.7</td><td class="num">17.6</td><td class="num bench-win">0.16</td><td class="num bench-win">0.08</td><td><strong>ours 1</strong></td></tr>
+<tr><td>QF_LRA</td><td class="num">1.4</td><td class="num">8.7</td><td class="num">17.6</td><td class="num bench-win">0.16</td><td class="num bench-win">0.08</td><td><strong>Nikaia solver 1</strong></td></tr>
 </tbody>
 </table>
 chart.html:
@@ -76,28 +76,28 @@ chart.html:
 <text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
 <line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
 <text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,28 L218,46 L234,72" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="28" r="2.5" class="bh-af"/>
-<circle cx="218" cy="46" r="2.5" class="bh-af"/>
-<circle cx="234" cy="72" r="2.5" class="bh-af"/>
-<path d="M44,120 L218,105 L234,98" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="120" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="105" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="98" r="2.5" class="bh-cf"/>
-<path d="M44,101 L218,101 L234,101" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="101" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="101" r="2.5" class="bh-bf"/>
-<path d="M44,65 L218,65 L234,65" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="65" r="2.5" class="bh-df"/>
-<circle cx="218" cy="65" r="2.5" class="bh-df"/>
-<circle cx="234" cy="65" r="2.5" class="bh-df"/>
-<text x="241" y="80" font-size="11" class="bh-af">180</text>
-<text x="241" y="102" font-size="11" class="bh-cf">110</text>
-<text x="241" y="113" font-size="11" class="bh-bf">100</text>
-<text x="241" y="69" font-size="11" class="bh-df">200</text>
+<path d="M44,120 L218,105 L234,98" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="120" r="2.5" class="bh-af"/>
+<circle cx="218" cy="105" r="2.5" class="bh-af"/>
+<circle cx="234" cy="98" r="2.5" class="bh-af"/>
+<path d="M44,28 L218,46 L234,72" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="28" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="46" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="72" r="2.5" class="bh-cf"/>
+<path d="M44,65 L218,65 L234,65" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="65" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="65" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="65" r="2.5" class="bh-bf"/>
+<path d="M44,101 L218,101 L234,101" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="101" r="2.5" class="bh-df"/>
+<circle cx="218" cy="101" r="2.5" class="bh-df"/>
+<circle cx="234" cy="101" r="2.5" class="bh-df"/>
+<text x="241" y="102" font-size="11" class="bh-af">110</text>
+<text x="241" y="80" font-size="11" class="bh-cf">180</text>
+<text x="241" y="69" font-size="11" class="bh-bf">200</text>
+<text x="241" y="113" font-size="11" class="bh-df">100</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (unsafe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest safe Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia (unsafe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
 <svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="binary-trees (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
@@ -133,7 +133,7 @@ chart.html:
 <text x="241" y="114" font-size="11" class="bh-bf">1.00</text>
 <text x="241" y="125" font-size="11" class="bh-df">1.00</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest safe Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 </div>
 </section>
@@ -172,7 +172,7 @@ chart.html:
 <text x="241" y="54" font-size="11" class="bh-bf">1.20</text>
 <text x="241" y="76" font-size="11" class="bh-df">1.00</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (default build)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>libyaml</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>saphyr-parser</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>libyaml</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>saphyr-parser</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 </div>
 </section>
@@ -206,7 +206,7 @@ chart.html:
 <text x="241" y="60" font-size="11" class="bh-af">4.47</text>
 <text x="241" y="71" font-size="11" class="bh-bf">4.11</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (default build)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>serde_yaml</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>serde_yaml</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 </div>
 </section>
@@ -372,7 +372,7 @@ chart.html:
 </div>
 </section>
 <section class="bench-suite">
-<p class="bench-suite-title">solver: CPU instructions of our solver, z3 and cvc5, median per logic. Fewer is better.</p>
+<p class="bench-suite-title">solver: CPU instructions of the Nikaia solver, z3 and cvc5, median per logic. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
 <svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="QF_LIA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
@@ -408,7 +408,7 @@ chart.html:
 <text x="241" y="65" font-size="11" class="bh-bf">14.0</text>
 <text x="241" y="38" font-size="11" class="bh-df">18.9</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>our solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><circle cx="12" cy="5" r="4" fill="none" class="bh-bad" stroke-width="2"/></svg>a wrong answer</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
 <svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="QF_LRA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
@@ -445,7 +445,7 @@ chart.html:
 <text x="241" y="94" font-size="11" class="bh-bf">8.70</text>
 <text x="241" y="45" font-size="11" class="bh-df">17.6</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>our solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><circle cx="12" cy="5" r="4" fill="none" class="bh-bad" stroke-width="2"/></svg>a wrong answer</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><circle cx="12" cy="5" r="4" fill="none" class="bh-bad" stroke-width="2"/></svg>a wrong answer</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 </div>
 </section>

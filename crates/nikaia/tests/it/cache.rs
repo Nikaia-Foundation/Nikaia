@@ -45,7 +45,7 @@ fn cache_in(dir: &std::path::Path) -> Cache {
     .expect("open cache")
 }
 
-/// A build without threads (ADR-threads-v1 D7): `wasm32-unknown` runs one
+/// A build without threads (ADR-threads-v2 D7): `wasm32-unknown` runs one
 /// worker, so it lowers what the default build lowers with counted sharing
 /// plainly.
 fn threadless() -> Build {

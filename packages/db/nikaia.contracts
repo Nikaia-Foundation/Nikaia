@@ -32,6 +32,7 @@ pub = true
 throws = ["?"]
 keeps = ["parameters"]
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 views = ["self: borrowed"]
 signature = "[C: Connection](ref self, mut connection: C; parameters: collections::HashMap[String, Value]? = None) -> Vec[Row]"
 

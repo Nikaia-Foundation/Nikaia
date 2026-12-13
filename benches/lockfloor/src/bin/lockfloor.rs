@@ -1,10 +1,10 @@
 //! What an always-`Mutex` floor for `Locked[T]` costs, and what it changes.
 //!
 //! When this was written, Part II 12.2 expanded `Locked[T]` from the build switch
-//! `user_parallelism`, since removed by ADR-threads-v1: at `no` it was "similar
+//! `user_parallelism`, since removed by ADR-threads-v2: at `no` it was "similar
 //! to a `RefCell` with a reentrancy check", at `yes` "a real OS-level
 //! **Mutex**". Today a lock is `Local` or `Crossing` per value, by the crossing
-//! analysis (ADR-threads-v1 D3). Whether the floor could be a `Mutex` for every
+//! analysis (ADR-threads-v2 D3). Whether the floor could be a `Mutex` for every
 //! value is the question, and it has two halves — a cost, and a difference a program can see. This
 //! binary measures the first and asserts the second, which is the shape
 //! [`docs/history/rc-or-arc.md`](../../../../docs/history/rc-or-arc.md) used for `Rc` against

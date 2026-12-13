@@ -10,15 +10,18 @@
 version = 4
 
 [fn."emphasised"]
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed"]
 signature = "(name: String) -> String"
 
 [fn."main"]
 throws = ["io::IoError"]
 locks = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "()"
 
 [fn."table"]
+reaches = ["readiness", "tasks", "timers"]
 signature = "(rows: Vec[Row]) -> String"
 
 [type."Row"]
