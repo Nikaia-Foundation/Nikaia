@@ -1427,10 +1427,22 @@ fn prover_stmt(
 				if prover_loop_keeps(n, changed, body, scope, words) {
 					continue
 				}
+				// **A followed whole number the loop changes stays one, loose**
+				// (ADR-361 D9, #2648): past the loop it holds some value a turn
+				// gave it, so a guard on it there proves an index.
+				let followed = scope.mutables.contains(n)
+					&& scope.ints.contains(n)
+					&& !moved.contains(n)
 				inner.rebind(walk.arena, n)
 				scope.rebind(walk.arena, n)
 				prover_relength(walk, n, inner)
 				prover_relength(walk, n, scope)
+				if followed {
+					inner.ints.insert(n.clone())
+					inner.loose.insert(n.clone())
+					scope.ints.insert(n.clone())
+					scope.loose.insert(n.clone())
+				}
 			}
 			for n in state {
 				inner.ints.insert(n.clone())
@@ -3607,10 +3619,20 @@ fn prover_for(
 		if prover_loop_keeps(n, changed, body, scope, words) {
 			continue
 		}
+		// **A followed whole number the loop changes stays one, loose**
+		// (ADR-361 D9, #2648): past the loop it holds some value a turn
+		// gave it, so a guard on it there proves an index.
+		let followed = scope.mutables.contains(n) && scope.ints.contains(n) && !moved.contains(n)
 		inner.rebind(walk.arena, n)
 		scope.rebind(walk.arena, n)
 		prover_relength(walk, n, inner)
 		prover_relength(walk, n, scope)
+		if followed {
+			inner.ints.insert(n.clone())
+			inner.loose.insert(n.clone())
+			scope.ints.insert(n.clone())
+			scope.loose.insert(n.clone())
+		}
 	}
 	for n in state {
 		inner.ints.insert(n.clone())

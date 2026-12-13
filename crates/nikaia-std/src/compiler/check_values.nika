@@ -464,9 +464,13 @@ impl CheckState {
 		ref mut self,
 		path: ref String,
 		root: ref String,
+		ty: ref Ty,
 		to: ref String,
 		span: ref Span,
 	) sync {
+		// An optional part is copied as `p.b?.clone()`: `.clone()` on a `T?`
+		// is NK1125's (#2598).
+		let copy = a_copy_said(path, ty)
 		// **`mut self` is changed in place, not only borrowed** (ADR-views-v4
 		// D3, #1208): a part reaching here could not be taken out and given
 		// back (inside a lambda, or a type with no stand-in).
@@ -479,7 +483,7 @@ impl CheckState {
 					"`self` belongs to the caller. A part handed to something that keeps it is taken out and given back by assigning it, but not inside a lambda, and not where its type has no empty value or stand-in.",
 					"Nikaia never makes a copy behind your back.",
 				],
-				f"Hand over a copy: `{path}.clone()`.",
+				f"Hand over a copy: `{copy}`.",
 			))
 			return
 		}
@@ -491,7 +495,7 @@ impl CheckState {
 				f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.",
 				"Nikaia never makes a copy behind your back.",
 			],
-			f"Hand over a copy: `{path}.clone()`.",
+			f"Hand over a copy: `{copy}`.",
 		))
 	}
 }

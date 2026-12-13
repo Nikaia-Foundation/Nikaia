@@ -707,7 +707,7 @@ impl CheckState {
 		if path.contains(".")
 			&& (self.lent_here(root) || self.a_tuple_a_walk_lends(root))
 			&& stand_in == null {
-				self.a_part_of_a_loan_handed_over(path, root, to, span)
+				self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
 				return
 			}
 		let taken = self.taken(path.clone(), ty.clone(), seq, to, span)

@@ -338,7 +338,7 @@ impl CheckState {
         let mut stand_in: Option<String> = None;
         if node >= 0 { stand_in = self.a_part_taken_out(world, path, ty); }
         if path.contains('.') && (self.lent_here(&root) || self.a_tuple_a_walk_lends(&root)) && stand_in.is_none() {
-            self.a_part_of_a_loan_handed_over(path, &root, to, span);
+            self.a_part_of_a_loan_handed_over(path, &root, ty, to, span);
             return;
         }
         let taken = self.taken(nikaia_std::block::Text::from(path.to_string()), ty.clone(), seq, to, span);

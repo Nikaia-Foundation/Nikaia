@@ -131,7 +131,11 @@ fn release_fixes(pushed: String) -> Vec[String] throws {
     for line in body.split("\n") {
         for word in line.split(" ") {
             let w = word.trim().trim_end_matches(",").trim_end_matches(";").trim_end_matches(".")
-            if w.starts_with("#") && body.contains(f"Fixes {w}") && !fixes.contains(w.clone()) { fixes.push(w.clone()) }
+            // Only `#` and digits: a message that quotes the form `Fixes #N` names no issue.
+            let n = w.strip_prefix("#") ?? ""
+            let mut digits = n.len() > 0
+            for c in n.scalars { if !c.is_ascii_digit() { digits = false } }
+            if digits && body.contains(f"Fixes {w}") && !fixes.contains(w.clone()) { fixes.push(w.clone()) }
         }
     }
     return fixes
