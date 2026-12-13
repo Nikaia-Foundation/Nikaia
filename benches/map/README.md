@@ -127,3 +127,46 @@ the table's rule `ctrl.len() == mask + 17`, written as a type invariant
 `ctrl`. The rest is even or in the reference's favour: the `memset` of the
 new control bytes is 1.05 M on both sides, the pair moves 2.8 M against
 hashbrown's 4.2 M.
+
+## The table's rules (2026-12-13, on 12ff9a2c, #3605 step 5)
+
+`Table` states its rules (ADR-369): `mask >= 0 && mask < (1 << 40)` and
+`items >= 0 && items <= mask + 1`. `table_of` refuses a bucket count
+outside 1 to 2^40 with the empty table, and the probe stride is masked,
+`stride = (stride + 16) & mask`, which visits the same buckets as
+hashbrown's, since a probe ends before it has seen every group. Three
+tests never leave and give the prover what the table's structure knows:
+`add` returns where `items > mask` (a free bucket was found, so there is
+room), `remove` where `items < 1` (the key was found), and `resize` frees
+the new region and returns where it is smaller than `items`
+(`buckets_for(cap)` holds `cap` items). `items` is raised before
+`set_ctrl`, and lowered before the erase, so the rule holds at each call.
+Every claim of the rules is proved (`nikaia check --asserts`: 144 proved,
+none checked), with ADR-369 D7 (the rule as a loop's invariant in
+`rehash_in_place` and `resize`) and a `let mut` of a call's result read
+through its fields (`grown` in `resize`).
+
+`nikaia check --bounds`: 23 operations outside the rules' own lines are
+proved, 8 before. Proved now: `mask + 1` in `control`, `resize`,
+`rehash_in_place` and `take_pairs`, `items + 1` and `items - 1`, and
+`buckets - 1`, `buckets + 16` in `table_of`. Still checked: the 15
+`mask + 17` that cut the control bytes, the 3 cuts and the 10 `simd::load`
+and `simd::store` over them, and the probe's `stride + 16` and
+`pos + stride`, for which no loop invariant is found.
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, no rules (c541a587) | 244,378,334 | +62.9 % | 348,346 | 45,794,078 | 4,691,772 | 346,964 |
+| knuc | reference, rules | 247,053,791 | +64.7 % | 348,419 | 40,128,260 | 4,692,521 | 346,989 |
+| churn | std (hashbrown) | 16,152,890 | | 176,368 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, no rules (c541a587) | 26,798,611 | +65.9 % | 179,118 | 4,141,631 | 122,092 | 9,223 |
+| churn | reference, rules | 27,106,469 | +67.8 % | 180,648 | 4,141,636 | 122,230 | 9,237 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, no rules (c541a587) | 256.82 M | -12.8 % | | | | |
+| brc | reference, rules | 258,199,394 | -12.4 % | 2,128,105 | 72,944,333 | 5,935,578 | 54,469 |
+
+The rules cost 1.1 % of knuc's and churn's Ir and 0.5 % of brc's: the
+masked stride and the three tests, while the checks they were to drop
+stay. knuc's data references fall by 12 %. The no-rules brc row is the
+figure the step before quoted (256.82 M Ir), without its other counts.
