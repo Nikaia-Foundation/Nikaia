@@ -1,0 +1,35 @@
+a full run of n-body, five rounds:
+game	n-body	time:rust	1125	5
+game	n-body	time:rust-safe	1500	5
+game	n-body	time:c	1000	5
+game	n-body	time:cpp	2000	5
+game	n-body	time:speed	1275	5
+game	n-body	time-full	5	5
+# seed 7
+# n-body round 1: rust rust-safe cpp speed c
+# n-body round 2: c rust-safe speed cpp rust
+# n-body round 3: cpp rust rust-safe speed c
+# n-body round 4: c speed rust-safe cpp rust
+# n-body round 5: rust-safe rust cpp c speed
+a nightly run of n-body, the tie of rust and cpp:
+game	n-body	time:c	1000	3
+game	n-body	time:cpp	1099	3
+game	n-body	time:speed	1198	3
+# seed 7
+# n-body round 1: speed c cpp
+# n-body round 2: speed c cpp
+# n-body round 3: cpp speed c
+a nightly run of spectral-norm, no full run of it:
+game	spectral-norm	time:rust	1000	1
+game	spectral-norm	time:rust-safe	1100	1
+game	spectral-norm	time:c	1200	1
+game	spectral-norm	time:cpp	1300	1
+game	spectral-norm	time:speed	1400	1
+# seed 7
+# spectral-norm round 1: rust rust-safe cpp speed c
+is today's run a full one:
+nightly
+full: the compilers changed since 2026-12-01: rustc 1.97 -> rustc 1.98
+full: the last full run was 2026-12-01, another month
+full: asked
+full: no full run recorded
