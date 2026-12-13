@@ -663,7 +663,7 @@ impl EmitState {
                 Expr::Path(segments, _) => segments.len() == 2 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "store_be",
                 _ => false,
             };
-            let lent_on = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            let lent_on = self.facts.reborrowed_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) || match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                 Expr::Variable(name, _) => { let name = *name; self.changes_in_place(&scope.function, &emit_text(world, name)) },
                 _ => false,
             };
@@ -3468,8 +3468,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple252149| {
-        let (i, word) = __nikaia_tuple252149;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple252299| {
+        let (i, word) = __nikaia_tuple252299;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

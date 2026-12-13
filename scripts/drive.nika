@@ -6161,7 +6161,14 @@ fn drive_blocked_on(report: String, handled: bool) -> Vec[String] {
 			blocked = word.starts_with("blocked")
 			partial = word.starts_with("partial")
 		}
-		if l.starts_with("Needs:") { needs.push(l.clone()) }
+		// A decision line (`Needs: supervisor decision: <gap>`, or the
+		// owner's) holds through the supervisor, by the `decision` label or
+		// the renamed report, not through the issues it cites (#2656: the
+		// run of the fix for #2577 cited #2470, which waited for it, and
+		// was held on it).
+		let asked = (l.strip_prefix("Needs:") ?? "").trim().to_lowercase()
+		let decision = asked.starts_with("supervisor decision") || asked.starts_with("owner decision")
+		if l.starts_with("Needs:") && !decision { needs.push(l.clone()) }
 		if l.starts_with("Found:") { found.push(l) }
 	}
 	// A `#N` the lines only quote (a backtick or "..." span, drive_unquoted)
@@ -6922,6 +6929,13 @@ fn main() throws {
 			i += 1
 		}
 		print(drive_queue_add(drive_stdin(), numbers))
+		return
+	}
+	// `--blocked-on [--handled]`: the issues the report on stdin holds its
+	// issue on (drive_blocked_on), space-separated, or `none` (#2656).
+	if (args.len() == 2 || (args.len() == 3 && args[2] == "--handled")) && args[1] == "--blocked-on" {
+		let held = drive_blocked_on(drive_stdin(), args.len() == 3)
+		if held.len() == 0 { println("none") } else { println(held.join(" ")) }
 		return
 	}
 	if args.len() == 2 && args[1] == "--closes-in" {
