@@ -3,10 +3,12 @@
 // below it (an image of its own, so the page can wrap them), the
 // CPU instructions of each program as a line of its own on a linear scale
 // from 0 in the panel's unit (#3476: Nikaia's `speed` and `speed-unsafe`
-// beside the fastest safe and the fastest Rust entry, a case without
+// beside the fastest safe and the fastest Rust entry and, #3744, the
+// fastest C and C++ entry, solid in colours of their own, `bh-e` and `bh-f`,
+// a case without a C entry without that line, a case without
 // `speed-unsafe` without that line, an old `first` row not drawn), and the
 // table of the newest day, both rows of each problem with their tokens and
-// `unsafe` blocks; the yaml suites (#3291) in panels
+// `unsafe` blocks and Nikaia over C and over C++ (none where no C entry is); the yaml suites (#3291) in panels
 // of their own, Nikaia's default build (`checks-off`: only proved overflow
 // checks dropped) beside each Rust library, an old
 // `checks-on` row not drawn, and a yaml
@@ -57,9 +59,14 @@ fn main() throws {
 		history.push_str(f"{head}\tn-body\tsize:rust-safe\t1300\t0\n")
 		history.push_str(f"{head}\tn-body\tsize:speed\t900\t0\n")
 		history.push_str(f"{head}\tn-body\tsize:speed-unsafe\t920\t1\n")
+		history.push_str(f"{head}\tn-body\tc\t90\t1\n")
+		history.push_str(f"{head}\tn-body\tcpp\t{day[1].len() * 40}\t1\n")
+		history.push_str(f"{head}\tn-body\tsize:c\t1500\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:cpp\t1600\t0\n")
 		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
 		history.push_str(f"{head}\tbinary-trees\trust-safe\t1000\t1\n")
 		history.push_str(f"{head}\tbinary-trees\tspeed\t3400\t1\n")
+		history.push_str(f"{head}\tbinary-trees\tcpp\t700\t1\n")
 		let yaml = f"{day[0]}\t123456789\t0.0.1700"
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-on\t{day[1]}0000000\t29200000\n")
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-off\t{day[2]}0000000\t26900000\n")
