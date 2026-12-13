@@ -4462,6 +4462,7 @@ fn prover_if(
 			else_leaves,
 			else_branch,
 			span,
+			program,
 			words,
 		)
 	}
@@ -4749,6 +4750,7 @@ fn prover_join(
 	else_leaves: bool,
 	else_branch: ref Block?,
 	span: Span,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) sync {
 	if scope.mutables.is_empty() {
@@ -4758,6 +4760,19 @@ fn prover_join(
 	prover_lengths_changed(then_assigns, then_branch, scope, walk.state.readers, words)
 	let mut else_assigns = prover_else_assigns(else_branch, words)
 	prover_else_lengths_changed(else_assigns, else_branch, scope, walk.state.readers, words)
+	// **A path a call in a branch changes is joined as a written one**
+	// (ADR-prover-walk-v1 D15): each side's value, with the type's rule
+	// given after the call (ADR-369 D2).
+	then_assigns.extend(prover_paths_moved(walk, then_branch, scope, program, words))
+	if else_branch != null {
+		else_assigns.extend(prover_paths_moved(
+			walk,
+			else_branch ?? then_branch,
+			scope,
+			program,
+			words,
+		))
+	}
 	if !prover_changes_followed(scope, then_assigns)
 		&& !prover_changes_followed(scope, else_assigns) {
 			return
@@ -5131,6 +5146,18 @@ fn prover_match(
 		}
 		let mut assigns = prover_arm_assigns(arm.body, words)
 		prover_arm_lengths_changed(assigns, arm.body, scope, walk.state.readers, words)
+		// **A path a call in a block arm changes is joined as a written
+		// one** (ADR-prover-walk-v1 D15), as an `if`'s branch's is.
+		match arm.body {
+			Expr::Block(block, _) => assigns.extend(prover_paths_moved(
+				walk,
+				block,
+				scope,
+				program,
+				words,
+			)),
+			else => {},
+		}
 		let mut own_names = prover_arm_own_names(arm.body, words)
 		own_names.extend(bound)
 		sides.push(ProverArm {
@@ -12337,8 +12364,17 @@ fn prover_paths_changed(
 		return
 	}
 	prover_mut_params_ready(walk, program, words)
+	// **An `if`'s branches and a `match`'s block arms are joined by it**
+	// (ADR-361 D9, `prover_join`, `prover_match`), which joins what a call
+	// in them changes too: past it, only its condition, its scrutinee, a
+	// guard and an arm that is no block change a path.
+	let asked = if before { [stmt.clone()] } else { prover_unjoined_parts(stmt) }
 	for n in gone {
-		if !prover_path_changed(stmt, n, walk.state, program, words) {
+		let mut changes = false
+		for part in asked {
+			changes = changes || prover_path_changed(part, n, walk.state, program, words)
+		}
+		if !changes {
 			continue
 		}
 		let looped = match stmt {
@@ -12352,6 +12388,33 @@ fn prover_paths_changed(
 		scope.rebind(walk.arena, n)
 		scope.ints.insert(n.clone())
 		scope.loose.insert(n.clone())
+	}
+}
+
+/// The parts of `stmt` its own join does not see to: an `if`'s condition,
+/// a `match`'s scrutinee, guards and arms that are no block; anything else
+/// whole.
+fn prover_unjoined_parts(stmt: ref Stmt) -> Vec[Stmt] {
+	let expr = match stmt {
+		Stmt::Expr(e) => e,
+		else => return [stmt.clone()],
+	}
+	return match expr {
+		Expr::If { cond, .. } => [Stmt::Expr(cond.clone())],
+		Expr::Match { value, arms, .. } => {
+			let mut parts = [Stmt::Expr(value.clone())]
+			for arm in arms {
+				if arm.guard != null {
+					parts.push(Stmt::Expr((arm.guard ?? return [stmt.clone()]).clone()))
+				}
+				match arm.body {
+					Expr::Block(_, _) => {},
+					else => parts.push(Stmt::Expr(arm.body.clone())),
+				}
+			}
+			parts
+		},
+		else => [stmt.clone()],
 	}
 }
 
@@ -14094,13 +14157,12 @@ fn prover_changes_here(
 				return path_within(base, place) || path_within(place, base)
 			}
 			let callee = mut_scan_variable(func, words) ?? return expression_says(expr, seek, words)
+			// A path handed whole is lent as a name is (#3159): `cap(self.mask)`
+			// changes `self.mask` only where `cap` takes it `mut`.
 			for (i, arg) in args.iter().enumerate() {
+				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
 				if holds_path(arg, base, words)
-					&& (!is_variable(
-						arg,
-						base,
-						words,
-					) || prover_mut_param_in(params, callee, i as i64)) {
+					&& (!whole || prover_mut_param_in(params, callee, i as i64)) {
 						return true
 					}
 			}

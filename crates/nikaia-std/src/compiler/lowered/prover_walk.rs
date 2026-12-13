@@ -1844,7 +1844,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
         else_leaves = prover_else(walk, std::convert::identity(else_branch), &mut side, fails, &else_facts, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
         else_scope = Some(side);
     }
-    if !(then_leaves && else_leaves) { prover_join(walk, scope, then_scope, then_leaves, then_branch, else_scope, &else_facts, else_leaves, else_branch, &span, words); }
+    if !(then_leaves && else_leaves) { prover_join(walk, scope, then_scope, then_leaves, then_branch, else_scope, &else_facts, else_leaves, else_branch, &span, program, words); }
     if then_leaves && else_leaves { return true; }
     if then_leaves {
         scope.facts.extend(else_facts.iter().cloned());
@@ -1983,12 +1983,14 @@ pub(crate) fn prover_else(walk: &mut ProverWalk, else_branch: Option<&Block>, el
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: ProverScope, then_leaves: bool, then_branch: &Block, else_scope: Option<ProverScope>, else_known: &[i64], else_leaves: bool, else_branch: Option<&Block>, span: &Span, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: ProverScope, then_leaves: bool, then_branch: &Block, else_scope: Option<ProverScope>, else_known: &[i64], else_leaves: bool, else_branch: Option<&Block>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
     if scope.mutables.is_empty() { return; }
     let mut then_assigns = assigned_in(then_branch, words);
     prover_lengths_changed(&mut then_assigns, then_branch, &scope, &walk.state.readers, words);
     let mut else_assigns = prover_else_assigns(else_branch, words);
     prover_else_lengths_changed(&mut else_assigns, else_branch, &scope, &walk.state.readers, words);
+    then_assigns.extend(prover_paths_moved(walk, then_branch, &scope, program, words));
+    if else_branch.is_some() { else_assigns.extend(prover_paths_moved(walk, nikaia_std::index::or(else_branch, || then_branch.into()), &scope, program, words)); }
     if !prover_changes_followed(&scope, &then_assigns) && !prover_changes_followed(&scope, &else_assigns) { return; }
     let sides = vec![ProverArm { scope: then_scope, leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: nikaia_std::index::or(else_scope, || prover_without_else(&scope, else_known).into()), leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
     prover_join_arms(walk, scope, &sides, &span);
@@ -2151,6 +2153,10 @@ pub(crate) fn prover_match(walk: &mut ProverWalk, value: &Expr, arms: &[MatchArm
         }
         let mut assigns = prover_arm_assigns(&arm.body, words);
         prover_arm_lengths_changed(&mut assigns, &arm.body, &scope, &walk.state.readers, words);
+        match &arm.body {
+            Expr::Block(block, _) => { assigns.extend(prover_paths_moved(walk, block, &scope, program, words)); },
+            _ => { },
+        }
         let mut own_names = prover_arm_own_names(&arm.body, words);
         own_names.extend(bound);
         sides.push(ProverArm { scope: arm_scope, leaves, assigns, own: own_names, tag: format!("{}a{}", span.start, sides.len() as i64) });
@@ -4701,7 +4707,6 @@ pub(crate) fn prover_lends_receiver(program: &Program, words: &winnow_grammar::I
     false
 }
 
-#[inline(always)]
 pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &mut ProverScope, before: bool, program: &Program, words: &winnow_grammar::InternerContext) {
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     gone.reserve_in(scope.mutables.iter().size_hint().0, nikaia_std::block::place::Block); for n in scope.mutables.iter() {
@@ -4710,13 +4715,39 @@ pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &m
     }
     if gone.is_empty() { return; }
     prover_mut_params_ready(walk, program, words);
+    let asked = if before { vec![stmt.clone()] } else { prover_unjoined_parts(stmt) };
     for n in gone.iter() {
-        if !prover_path_changed(stmt, n, &walk.state, program, words) { continue; }
+        let mut changes = false;
+        for part in asked.iter() { changes = changes || prover_path_changed(part, n, &walk.state, program, words); }
+        if !changes { continue; }
         let looped = matches!(stmt, Stmt::For { .. } | Stmt::While { .. });
         if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) { continue; }
         scope.rebind(&walk.arena, n);
         scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
+    }
+}
+
+pub(crate) fn prover_unjoined_parts(stmt: &Stmt) -> Vec<Stmt> {
+    let expr = match stmt {
+        Stmt::Expr(e) => e,
+        _ => return vec![stmt.clone()],
+    };
+    match expr {
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); vec![Stmt::Expr(cond.clone())] },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            let mut parts = vec![Stmt::Expr(value.clone())];
+            for arm in arms.iter() {
+                if arm.guard.is_some() { parts.push(Stmt::Expr(match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![stmt.clone()] }.clone())); }
+                match &arm.body {
+                    Expr::Block(_, _) => { },
+                    _ => { parts.push(Stmt::Expr(arm.body.clone())); },
+                }
+            }
+            parts
+        },
+        _ => vec![stmt.clone()],
     }
 }
 
@@ -5587,7 +5618,8 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: 
             let callee = match mut_scan_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => return expression_says(expr, seek, words) };
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-                if holds_path(arg, base, words) && (!is_variable(arg, base, words) || prover_mut_param_in(params, &callee, i as i64)) { return true; }
+                let whole = is_variable(arg, base, words) || nikaia_std::index::or(path_of(arg, words), || "".into()) == base;
+                if holds_path(arg, base, words) && (!whole || prover_mut_param_in(params, &callee, i as i64)) { return true; }
             } } } }
             false
         },
