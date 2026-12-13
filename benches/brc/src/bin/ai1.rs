@@ -65,7 +65,10 @@ fn ai1(path: &str) {
     let map = unsafe { memmap2::Mmap::map(&file).expect("map the measurements") };
     let data: &[u8] = &map;
 
-    let mut stats: HashMap<&[u8], [i64; 4], BuildHasherDefault<Fx>> = HashMap::default();
+    // A size hint of 413, the stations of the challenge's real file, as
+    // `naive` has it.
+    let mut stats: HashMap<&[u8], [i64; 4], BuildHasherDefault<Fx>> =
+        HashMap::with_capacity_and_hasher(413, Default::default());
 
     // One searcher for the whole file rather than one per line. The separator
     // is then found by walking *back* from the end of the line, because the

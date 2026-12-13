@@ -116,7 +116,60 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   and operators count, comments and whitespace do not, `use` lines do. Each
   file is counted whole.
 * **The input** is `gen`'s: 413 stations, the count the real file has, about
-  a quarter of the names non-ASCII, from a fixed seed.
+  a quarter of the names non-ASCII, from a fixed seed. The rules allow up to
+  10 000 stations, and 1BRC had a separate evaluation with 10 000 keys, so
+  `brc.nika` counts the bench's own programs (the Rust ones and the Nikaia
+  ones) a second time, on an input of 10 000 stations
+  (`gen <rows> <file> 10000`), in a second table; the human-written
+  programs are counted on 413 only. The first 413 names of that file are the
+  413 of the default one.
+
+## The maps' size hint
+
+`naive.rs`, `naive.nika`, `ai1.rs` and `examples/1brc.nika` build `std`'s
+map (`hashbrown`'s table on both sides) with a size hint of 413, the
+stations of the real file: `HashMap::with_capacity(413)`,
+`HashMap(capacity: 413)`. Without one, a map grows about 9 times on the way
+to 413 stations. The hint is a minimum: on 10 000 stations the maps still
+grow. A hint of 10 000 would make the table about 24 times larger than the
+real file needs, and every lookup would touch the larger table. Each pair
+has the same hint: `naive.rs` and `naive.nika`; `ai1.rs` and
+`examples/1brc.nika`, which gives each piece's map the hint. `ai2.rs`,
+`fast.nika` and `fast-unsafe.nika` have tables of their own, 16 384 slots.
+
+A hint stays where it is not worse on the 413-station input. Each program
+was counted with and without the hint by callgrind (`--cache-sim=yes
+--branch-sim=yes`), on 1 000 000 rows, at 16 codegen units and `x86-64`,
+on one core (2026-12-13, Nikaia at 06c2f960e). The table gives the whole
+run's counts, without the hint, then with it. "D1 misses" are first-level
+data misses, reads and writes. "LL misses" are last-level misses,
+instructions and data. "Mispredicted" counts conditional and indirect
+branches:
+
+| program | stations | instructions | with hint | D1 misses | with hint | LL misses | with hint | mispredicted | with hint |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `naive.rs` | 413 | 859,683,199 | 858,958,826 | 579,080 | 577,897 | 255,644 | 255,619 | 8,674,007 | 8,656,867 |
+| `naive.nika` | 413 | 365,340,450 | 365,302,497 | 568,502 | 565,196 | 257,277 | 257,208 | 7,496,437 | 7,913,233 |
+| `ai1.rs` | 413 | 312,380,626 | 312,291,735 | 381,195 | 381,471 | 255,661 | 255,596 | 3,615,050 | 3,611,663 |
+| `examples/1brc.nika` | 413 | 156,025,390 | 155,453,074 | 344,059 | 337,446 | 261,276 | 260,969 | 1,026,074 | 1,018,926 |
+| `naive.rs` | 10 000 | 941,459,243 | 941,269,615 | 3,662,808 | 3,655,879 | 307,067 | 307,016 | 9,402,703 | 9,412,162 |
+| `naive.nika` | 10 000 | 427,395,283 | 427,358,591 | 3,624,625 | 3,625,160 | 312,516 | 312,518 | 7,758,695 | 8,592,993 |
+| `ai1.rs` | 10 000 | 378,071,721 | 378,594,588 | 3,414,780 | 3,414,391 | 311,019 | 311,000 | 4,362,732 | 4,320,006 |
+| `examples/1brc.nika` | 10 000 | 238,296,454 | 237,673,676 | 4,318,678 | 4,310,356 | 374,506 | 374,211 | 2,134,261 | 2,120,613 |
+
+On 413 stations the hint saves instructions and last-level misses in all
+four programs, and first-level misses in three. `ai1.rs` has 276 more D1
+misses (0.07 %) and 88,891 fewer instructions. `examples/1brc.nika` saves
+the most, 0.37 % of its instructions, since it is the cheapest of the four
+per row. So every hint stays.
+
+`naive.nika` mispredicts 416,796 more branches with the hint. They come
+from `memchr_aligned` in Rust's `core` (`lines` finding each line's end,
+2,429,363 without the hint, 2,649,402 with it), which never touches the
+map. Callgrind's branch simulator keys its predictor by code address, so a
+change to the code's layout moves its count; nothing in the program
+branches differently. The table's mispredictions of `naive.nika` carry
+this.
 
 ## Why `fast-unsafe.nika` exists
 
@@ -165,7 +218,8 @@ how fast it runs on a given machine.
 * `fast-unsafe.nika`: `fast.nika` with the format's claims as `assume`s,
   against the human-written programs.
 * `human/`: the scripts that fetch and build the human-written programs, and the patches they apply.
-* `src/bin/gen.rs`: the input, `gen <rows> <file>`.
+* `src/bin/gen.rs`: the input, `gen <rows> <file> [<stations>]`, 413
+  stations by default, at most 10 000.
 * `brc.nika`: builds everything, checks the outputs agree, counts, prints
   the table, or with `--tsv` the rows of the daily history
   (`tools/bench-history.nika`).
