@@ -579,10 +579,17 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             let mut inner = scope.clone();
             for n in changed.iter() {
                 if prover_loop_keeps(n, &changed, body, &scope, words) { continue; }
+                let followed = scope.mutables.contains(nikaia_std::index::as_text(&n)) && scope.ints.contains(nikaia_std::index::as_text(&n)) && !moved.contains(nikaia_std::index::as_text(&n));
                 inner.rebind(&walk.arena, n);
                 scope.rebind(&walk.arena, n);
                 prover_relength(walk, n, &mut inner);
                 prover_relength(walk, n, scope);
+                if followed {
+                    inner.ints.insert(nikaia_std::block::Text::from(n.to_string()));
+                    inner.loose.insert(nikaia_std::block::Text::from(n.to_string()));
+                    scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
+                    scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
+                }
             }
             for n in state.iter() {
                 inner.ints.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -1570,10 +1577,17 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
     let mut inner = scope.clone();
     for n in changed.iter() {
         if prover_loop_keeps(n, &changed, body, &scope, words) { continue; }
+        let followed = scope.mutables.contains(nikaia_std::index::as_text(&n)) && scope.ints.contains(nikaia_std::index::as_text(&n)) && !moved.contains(nikaia_std::index::as_text(&n));
         inner.rebind(&walk.arena, n);
         scope.rebind(&walk.arena, n);
         prover_relength(walk, n, &mut inner);
         prover_relength(walk, n, scope);
+        if followed {
+            inner.ints.insert(nikaia_std::block::Text::from(n.to_string()));
+            inner.loose.insert(nikaia_std::block::Text::from(n.to_string()));
+            scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
+            scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
+        }
     }
     for n in state.iter() {
         inner.ints.insert(nikaia_std::block::Text::from(n.to_string()));
