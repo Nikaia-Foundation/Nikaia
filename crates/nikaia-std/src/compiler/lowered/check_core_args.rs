@@ -127,13 +127,15 @@ pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &Ch
 #[inline(always)]
 pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: i64, changed_from: i64, runs_from: i64) {
     let mut at = changed_from;
+    let mut changes: Vec<String> = vec![];
     while at < state.changed.len() as i64 {
         let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.changed, nikaia_std::index::at(at))).to_string());
-        if state.binding(&name).is_some() {
-            state.facts.changing_lambdas.insert(id, name);
-            break;
-        }
+        if state.binding(&name).is_some() && !nikaia_std::list::contains(&changes, &name) { changes.push(name); }
         at += 1;
+    }
+    if !changes.is_empty() {
+        state.facts.changing_lambdas.insert(id, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&changes, (0) as usize) }).to_string()));
+        state.facts.changed_captures.insert(id, changes);
     }
     let mut ran: Vec<String> = vec![];
     at = runs_from;
