@@ -490,7 +490,8 @@ pub fn found_on_path(
 /// **Where `process::run(program, ..)` would start `program` from**
 /// (#3609): what [`found_on_path`] answers for this process's `PATH` and
 /// `PATHEXT`, the lookup `run` and `spawn` make, so the two never disagree.
-/// Null where there is none.
+/// Null where there is none, a name with a path separator included: it is
+/// answered only where that file may be run.
 pub fn find_program(program: &str) -> Option<crate::fs::Path> {
     found_on_path(
         program,
@@ -498,6 +499,7 @@ pub fn find_program(program: &str) -> Option<crate::fs::Path> {
         std::env::var_os("PATHEXT").as_deref(),
         cfg!(windows),
     )
+    .filter(|found| runnable(found))
 }
 
 /// **This process's id** (#3609): a platform primitive
