@@ -28,6 +28,9 @@ mod lowered {
 }
 pub use lowered::{Clock, Real};
 
+/// `time::utc_text(since)`: its Nikaia half, `runtime/time_spans.nika` (#3609).
+pub use crate::runtime::utc_text;
+
 /// **The span since this run's first reading of it** (ADR-steps-v1 D7): the
 /// origin of `time::Real`, read on the monotonic clock.
 pub fn since_start() -> Duration {

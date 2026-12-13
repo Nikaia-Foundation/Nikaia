@@ -260,7 +260,10 @@ pub mod meta {
     // D11): `Text => true, Bytes => true`, and a text read as its bytes.
     clippy::if_same_then_else,
     clippy::needless_bool,
-    clippy::needless_as_bytes
+    clippy::needless_as_bytes,
+    // `fs::metadata(&path.join(name), ..)`: the lowering lends every argument
+    // (`runtime/paths.nika`'s `tree_size`, #3609).
+    clippy::needless_borrows_for_generic_args
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");

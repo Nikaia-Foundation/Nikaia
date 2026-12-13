@@ -487,6 +487,40 @@ pub fn found_on_path(
     None
 }
 
+/// **Where `process::run(program, ..)` would start `program` from**
+/// (#3609): what [`found_on_path`] answers for this process's `PATH` and
+/// `PATHEXT`, the lookup `run` and `spawn` make, so the two never disagree.
+/// Null where there is none.
+pub fn find_program(program: &str) -> Option<crate::fs::Path> {
+    found_on_path(
+        program,
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("PATHEXT").as_deref(),
+        cfg!(windows),
+    )
+}
+
+/// **This process's id** (#3609): a platform primitive
+/// (ADR-platform-layer-v1 D2), one call.
+pub fn id() -> i64 {
+    i64::from(std::process::id())
+}
+
+/// **The id of the process that started this one** (#3609): a platform
+/// primitive (ADR-platform-layer-v1 D2), one call. After that process ended,
+/// it is the id of whichever process took this one over.
+#[cfg(unix)]
+pub fn parent_id() -> i64 {
+    i64::from(std::os::unix::process::parent_id())
+}
+
+/// Off Unix the platform call is not written yet: 0, which no process
+/// has as its id there (ADR-platform-layer-v1 D3).
+#[cfg(not(unix))]
+pub fn parent_id() -> i64 {
+    0
+}
+
 /// Whether `candidate` is a file this process may start.
 fn runnable(candidate: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(candidate) else {
