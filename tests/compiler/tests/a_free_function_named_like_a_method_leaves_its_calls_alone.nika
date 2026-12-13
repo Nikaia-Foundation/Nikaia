@@ -7,7 +7,7 @@ use compiler_tests
 // function's first parameter (an option of a view) would.
 struct Holder { n: i64 }
 
-fn frame_of(holder: ref Holder?, extra: i64) -> i64 {
+fn frame_of(holder: Holder?, extra: i64) -> i64 {
 	return (holder?.n ?? 0) + extra
 }
 
@@ -16,11 +16,11 @@ struct Item { name: String }
 struct State { count: i64 }
 
 impl State {
-	fn frame_of(ref self, item: ref Item) -> i64 {
+	fn frame_of(self, item: Item) -> i64 {
 		return self.count + item.name.len()
 	}
 
-	fn twice(ref self, name: String) -> i64 {
+	fn twice(self, name: String) -> i64 {
 		let item = Item { name: name }
 		return self.frame_of(item) + self.frame_of(item)
 	}

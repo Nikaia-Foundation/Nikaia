@@ -6,18 +6,18 @@ struct P { name: String }
 
 struct Q { inner: P }
 
-fn look(p: ref P) -> i64 { return p.name.len() }
+fn look(p: P) -> i64 { return p.name.len() }
 
-fn f(t: ref P) -> i64 { return look(P { name: t.name + "!" }) }
+fn f(t: P) -> i64 { return look(P { name: t.name + "!" }) }
 
-fn let_bound(t: ref P) -> i64 {
+fn let_bound(t: P) -> i64 {
     let joined = t.name + "?"
     return joined.len() + t.name.len()
 }
 
-fn returned(t: ref P) -> String { return "<" + t.name + ">" }
+fn returned(t: P) -> String { return "<" + t.name + ">" }
 
-fn deep(q: ref Q) -> String { return q.inner.name + q.inner.name }
+fn deep(q: Q) -> String { return q.inner.name + q.inner.name }
 
 fn main() throws {
     let p = P { name: "ab" }

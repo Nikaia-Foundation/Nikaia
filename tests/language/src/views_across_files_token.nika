@@ -3,6 +3,6 @@
 // struct is lowered with the enum's lifetime (#544).
 
 enum ViewsAcrossToken {
-    Word(ref String),
+    Word(String),
     Gap
 }

@@ -1,7 +1,7 @@
 // A text method's pattern is only read, in a loop too: `strip_prefix` and
 // `strip_suffix` of an owned `String` declared outside it (was
 // `NK2105`).
-fn published(name: ref String, errors: ref Vec[String]) -> Vec[String] {
+fn published(name: String, errors: Vec[String]) -> Vec[String] {
     let prefix = f"from({name}::"
     let close = f")"
     let mut out: Vec[String] = []

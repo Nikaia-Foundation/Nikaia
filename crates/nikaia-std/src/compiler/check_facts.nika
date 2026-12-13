@@ -990,6 +990,11 @@ pub struct CheckFacts {
 	pub copied_reaches: collections::BTreeSet[i64],
 	pub viewed_reaches: collections::BTreeMap[i64, FactViewed],
 	pub lent_reaches: collections::BTreeSet[i64],
+	/// `m[k]?.m(…)` whose method changes its receiver (#3625, Part I 6.5:
+	/// an entry of a map is a place), by the receiver's id: the read is
+	/// `index::get_mut`, and the text lends the map as `mut_view_reads`'
+	/// does (`&mut ` for a local or a field, nothing for a `mut` parameter).
+	pub mut_reaches: collections::BTreeMap[i64, String],
 	pub held_reaches: collections::BTreeSet[i64],
 	pub nullable_fields: collections::BTreeMap[(i64, String), FactWrap],
 	pub nullable_args: collections::BTreeMap[i64, FactWrap],
@@ -1680,6 +1685,7 @@ impl CheckFacts {
 			copied_reaches: collections::BTreeSet(),
 			viewed_reaches: collections::BTreeMap(),
 			lent_reaches: collections::BTreeSet(),
+			mut_reaches: collections::BTreeMap(),
 			held_reaches: collections::BTreeSet(),
 			nullable_fields: collections::BTreeMap(),
 			nullable_args: collections::BTreeMap(),

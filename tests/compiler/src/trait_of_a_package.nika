@@ -15,6 +15,6 @@ impl PackageTraitNamed for PackageTraitHolder {
 	}
 }
 
-pub fn package_trait_holder(name: String) -> PackageTraitHolder {
+pub fn package_trait_holder(keep name: String) -> PackageTraitHolder {
 	return PackageTraitHolder { name: name }
 }

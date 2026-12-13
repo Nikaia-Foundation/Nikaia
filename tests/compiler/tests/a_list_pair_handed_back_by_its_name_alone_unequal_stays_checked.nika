@@ -13,14 +13,14 @@ struct Reading {
 	scale: i64,
 }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
 	return 0
 }
 
-fn reading(row: ref Row, scale: i64) -> Reading {
+fn reading(row: Row, scale: i64) -> Reading {
 	let mut form = Row { cols: row.cols.clone(), ks: [], constant: 0 }
 	form.constant = scale
 	return Reading { form, scale }

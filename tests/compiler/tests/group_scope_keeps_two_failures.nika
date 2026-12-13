@@ -6,14 +6,14 @@
 
 enum Bad { Oops(i64) }
 impl Error for Bad {
-	fn message(ref self) -> String {
+	fn message(self) -> String {
 		return match self {
 			Bad::Oops(n) => f"task {n} failed",
 		}
 	}
 }
 
-fn work(n: i64, ran: ref SharedMut[bool]) -> i64 throws {
+fn work(n: i64, ran: SharedMut[bool]) -> i64 throws {
 	ran.set(true)
 	if n > 5 {
 		throw Bad::Oops(n)

@@ -4,7 +4,7 @@
 // check.
 use std::collections
 
-pub fn skipped(args: ref Vec[String], below: ref Vec[i64]) -> i64 sync {
+pub fn skipped(args: Vec[String], below: Vec[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k < 0 || k >= args.len() {
@@ -15,7 +15,7 @@ pub fn skipped(args: ref Vec[String], below: ref Vec[i64]) -> i64 sync {
 	return n
 }
 
-pub fn tested(args: ref Vec[String], below: ref Vec[i64]) -> i64 sync {
+pub fn tested(args: Vec[String], below: Vec[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k >= 0 && k < args.len() {
@@ -25,7 +25,7 @@ pub fn tested(args: ref Vec[String], below: ref Vec[i64]) -> i64 sync {
 	return n
 }
 
-pub fn over_a_set(args: ref Vec[String], below: ref collections::BTreeSet[i64]) -> i64 sync {
+pub fn over_a_set(args: Vec[String], below: collections::BTreeSet[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k < 0 {
@@ -39,7 +39,7 @@ pub fn over_a_set(args: ref Vec[String], below: ref collections::BTreeSet[i64]) 
 	return n
 }
 
-pub fn untested(args: ref Vec[String], below: ref Vec[i64]) -> i64 sync {
+pub fn untested(args: Vec[String], below: Vec[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k >= 0 {

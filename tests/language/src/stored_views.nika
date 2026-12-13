@@ -11,7 +11,7 @@ use std::collections
 struct StoredViewsLabel { label: String }
 impl StoredViewsLabel {
     pub fn() -> StoredViewsLabel sync { return StoredViewsLabel { label: "none" } }
-    fn record(mut self, name: String) sync {
+    fn record(mut self, keep name: String) sync {
         self.label = name
     }
 }
@@ -28,7 +28,7 @@ test "a view stored in the subject is lowered with the buffer named" {
 struct StoredViewsStations { stations: collections::HashMap[String, i32] }
 impl StoredViewsStations {
     pub fn() -> StoredViewsStations sync { return StoredViewsStations { stations: collections::HashMap() } }
-    fn record(mut self, name: String, temp: i32) sync {
+    fn record(mut self, keep name: String, temp: i32) sync {
         self.stations.insert(name, temp)
     }
     fn count(self) -> i64 sync { return self.stations.len() }
@@ -63,7 +63,7 @@ test "a read only call on a view field is lowered rather than refused" {
 struct StoredViewsCarried { stations: collections::HashMap[String, i32] }
 impl StoredViewsCarried {
     pub fn() -> StoredViewsCarried sync { return StoredViewsCarried { stations: collections::HashMap() } }
-    fn record(mut self, name: String) sync {
+    fn record(mut self, keep name: String) sync {
         let key = name
         self.stations.insert(key, 1)
     }

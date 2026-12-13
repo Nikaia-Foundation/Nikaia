@@ -3,7 +3,7 @@
 // beside the made tail. A view of it that outlives the loop, kept in a name
 // declared `String`, lives in the frame's keep; before, no keep was planned,
 // and rustc refused the view of the loop's local (NK1343).
-fn after(xs: ref Vec[String], key: ref String) -> String {
+fn after(xs: Vec[String], key: String) -> String {
 	let mut found: String = ""
 	let mut k = 0
 	while k < xs.len() {
@@ -16,7 +16,7 @@ fn after(xs: ref Vec[String], key: ref String) -> String {
 	return found
 }
 
-fn named(xs: ref Vec[String]) -> String {
+fn named(xs: Vec[String]) -> String {
 	let mut found: String = ""
 	for x in xs {
 		let word = match x.len() {

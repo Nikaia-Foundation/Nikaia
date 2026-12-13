@@ -4,7 +4,7 @@
 // and declaring it `bool` is refused.
 enum Item { Fn { name: String?, public: bool }, Enum { name: String, public: bool }, Other }
 
-fn first(items: ref Vec[Item]) -> bool {
+fn first(items: Vec[Item]) -> bool {
     for item in items {
         let found: bool = match item {
             Item::Fn { name: null, .. } => continue,

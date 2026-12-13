@@ -5,22 +5,22 @@
 use std::collections
 enum Shape { Leaf, Node(Vec[String]) }
 struct C { pub ensures: Vec[String], pub name: String, pub shape: Shape }
-fn keep(v: Vec[String]) -> Vec[String] sync {
+fn keep(keep v: Vec[String]) -> Vec[String] sync {
     let mut out: Vec[String] = []
     for s in v.drain() { out.push(s) }
     return out
 }
-fn keep_text(s: String) -> Vec[String] sync {
+fn keep_text(keep s: String) -> Vec[String] sync {
     let mut out: Vec[String] = []
     out.push(s)
     return out
 }
-fn keep_shape(s: Shape) -> Vec[Shape] sync {
+fn keep_shape(keep s: Shape) -> Vec[Shape] sync {
     let mut out: Vec[Shape] = []
     out.push(s)
     return out
 }
-fn size(s: ref Shape) -> i64 {
+fn size(s: Shape) -> i64 {
     return match s {
         Shape::Leaf => 0,
         Shape::Node(names) => names.len(),

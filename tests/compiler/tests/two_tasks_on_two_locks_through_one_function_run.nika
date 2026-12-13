@@ -4,7 +4,7 @@
 // are two locks, so the tasks run beside each other. A helper that hands its
 // own lock parameter on (`outer`), and a `ref` parameter, name it the same way.
 struct Bad { why: String }
-impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+impl Error for Bad { fn message(self) -> String { return self.why.clone() } }
 
 fn work(n: i64, ran: SharedMut[bool]) -> i64 throws {
     ran.set(true)
@@ -18,7 +18,7 @@ fn outer(n: i64, r: SharedMut[bool]) -> i64 throws {
     return work(n, r)
 }
 
-fn seen(n: i64, ran: ref SharedMut[bool]) -> i64 {
+fn seen(n: i64, ran: SharedMut[bool]) -> i64 {
     ran.set(true)
     return n
 }

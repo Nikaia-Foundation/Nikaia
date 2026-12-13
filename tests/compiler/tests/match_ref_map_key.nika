@@ -24,9 +24,9 @@ pub enum SolverTerm {
 }
 
 fn value(
-	nodes: ref Vec[SolverTerm],
+	nodes: Vec[SolverTerm],
 	id: i64,
-	values: ref collections::BTreeMap[String, i64],
+	values: collections::BTreeMap[String, i64],
 ) -> i64? {
 	let node = nodes[id].clone()
 	return match node {
@@ -38,9 +38,9 @@ fn value(
 
 // Read twice and measured, so the arm binds `ref name`.
 fn twice(
-	nodes: ref Vec[SolverTerm],
+	nodes: Vec[SolverTerm],
 	id: i64,
-	values: ref collections::BTreeMap[String, i64],
+	values: collections::BTreeMap[String, i64],
 ) -> i64? {
 	let node = nodes[id].clone()
 	return match node {

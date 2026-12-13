@@ -7,7 +7,7 @@ struct Limit { cases: i64 }
 struct Search { splits: i64, bump: i64 }
 
 impl Search {
-	fn step(mut self, limit: ref Limit) sync {
+	fn step(mut self, limit: Limit) sync {
 		if self.splits >= limit.cases {
 			return
 		}

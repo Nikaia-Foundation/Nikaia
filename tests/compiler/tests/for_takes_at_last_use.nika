@@ -1,0 +1,60 @@
+// A `for` over a whole name the function owns, at that name's last use,
+// takes the elements (ADR-views-v5 D34, #3692): no `.drain()`, no `.clone()`.
+struct Person { name: String, age: int }
+
+fn enrol(mut team: Vec[Person], keep p: Person) {
+    team.push(p)
+}
+
+fn crew() -> Vec[Person] {
+    return [Person { name: "Ada", age: 36 }, Person { name: "Bob", age: 41 }]
+}
+
+// A `keep` parameter is the function's own.
+fn all(mut team: Vec[Person], keep more: Vec[Person]) {
+    for p in more {
+        enrol(team, p)
+    }
+}
+
+fn main() throws {
+    let people: Vec[Person] = [Person { name: "Ada", age: 36 }, Person { name: "Bob", age: 41 }]
+    let mut team: Vec[Person] = []
+    for p in people {
+        enrol(team, p)
+    }
+    println(team.len())
+
+    // `for mut` at the last use changes owned elements, the kept copies.
+    let older: Vec[Person] = crew()
+    for mut p in older {
+        p.age += 1
+        enrol(team, p)
+    }
+    println(f"{team[2].name} {team[2].age}")
+
+    // Each branch has its own last use.
+    let some: Vec[Person] = crew()
+    if team.len() > 3 {
+        for p in some {
+            enrol(team, p)
+        }
+    } else {
+        println(some.len())
+    }
+    println(team.len())
+
+    // A list bound inside a loop is taken in each round.
+    let mut round = 0
+    while round < 2 {
+        let fresh: Vec[Person] = crew()
+        for p in fresh {
+            enrol(team, p)
+        }
+        round += 1
+    }
+    println(team.len())
+
+    all(team, crew())
+    println(team.len())
+}

@@ -9,7 +9,7 @@ struct Table {
 }
 
 impl Table {
-	fn row(ref self, k: i64) -> ref Vec[i64] {
+	fn row(self, k: i64) -> Vec[i64] {
 		return self.rows[k]
 	}
 }

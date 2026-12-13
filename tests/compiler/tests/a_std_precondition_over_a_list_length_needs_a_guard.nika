@@ -4,7 +4,7 @@
 /// `a_std_precondition_over_a_mut_list_length_is_proved_by_a_guard`.
 use std::hash
 
-fn step(mut h: Vec[u32], data: ref Vec[u8], off: i64) {
+fn step(mut h: Vec[u32], data: Vec[u8], off: i64) {
 	hash::sha256_block_hardware(h, data, off)
 }
 

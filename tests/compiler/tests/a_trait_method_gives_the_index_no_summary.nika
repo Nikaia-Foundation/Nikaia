@@ -2,7 +2,7 @@
 /// D14: trait methods stay undecided), so `self.kind(t)` tells the bounds
 /// walk nothing and `t[0]` keeps its check (#1904).
 trait Kinded {
-	fn kind(ref self, t: ref Vec[i64]) -> i64 sync
+	fn kind(self, t: Vec[i64]) -> i64 sync
 }
 
 struct Reader {
@@ -10,7 +10,7 @@ struct Reader {
 }
 
 impl Kinded for Reader {
-	fn kind(ref self, t: ref Vec[i64]) -> i64 sync {
+	fn kind(self, t: Vec[i64]) -> i64 sync {
 		if t.len() != 1 {
 			return 0
 		}
@@ -19,7 +19,7 @@ impl Kinded for Reader {
 }
 
 impl Reader {
-	pub fn first(ref self, t: ref Vec[i64]) -> i64 sync {
+	pub fn first(self, t: Vec[i64]) -> i64 sync {
 		if self.kind(t) == 0 {
 			return self.base
 		}

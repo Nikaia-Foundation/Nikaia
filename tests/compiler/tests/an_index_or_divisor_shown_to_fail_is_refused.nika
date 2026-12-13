@@ -11,7 +11,7 @@ struct Queue {
 }
 
 impl Queue {
-	pub fn front(ref self) -> i64 {
+	pub fn front(self) -> i64 {
 		if self.other.len() == 0 {
 			return self.other[100]
 		}
@@ -19,14 +19,14 @@ impl Queue {
 	}
 }
 
-pub fn peek(q: ref Queue) -> i64 {
+pub fn peek(q: Queue) -> i64 {
 	if q.other.len() == 0 {
 		return q.other[100]
 	}
 	return q.other[0]
 }
 
-pub fn never_called(q: ref Queue) -> i64 {
+pub fn never_called(q: Queue) -> i64 {
 	if q.other.len() == 0 {
 		return q.other[100]
 	}

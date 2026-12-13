@@ -11,14 +11,14 @@ struct Reader {
 }
 
 impl Reader {
-    fn kind(ref self, t: ref Vec[i64]) -> i64 {
+    fn kind(self, t: Vec[i64]) -> i64 {
         if t.len() != 1 {
             return 0
         }
         return 7
     }
 
-    fn first(ref self, t: ref Vec[i64]) -> i64 {
+    fn first(self, t: Vec[i64]) -> i64 {
         let k = self.kind(t)
         if k == 0 {
             return self.base

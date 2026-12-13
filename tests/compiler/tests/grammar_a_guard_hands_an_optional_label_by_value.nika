@@ -23,7 +23,7 @@ grammar G {
 
 struct Held { node: Node? }
 
-fn fits(k: ref Node, t: Node?) -> bool sync {
+fn fits(k: Node, keep t: Node?) -> bool sync {
 	let held = Held { node: t }
 	return k.start < 10 && held.node != null
 }
