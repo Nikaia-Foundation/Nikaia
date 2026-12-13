@@ -1374,13 +1374,27 @@ fn check_core_flow_parts(
 	}
 	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for (name, ty) in parts {
-		if state.copied(world, ty) {
+		if state.copied(world, ty) || check_core_flow_a_copied_option(state, world, ty) {
 			out.insert(name.clone(), ty.clone())
 		} else {
 			out.insert(name.clone(), view_of_type(ty))
 		}
 	}
 	return out
+}
+
+/// **A `T?` of a value that copies plainly** (#3736): an `i64?` bound out of
+/// a view is copied out as the `i64` is, so it is the option, not a
+/// reference to it.
+fn check_core_flow_a_copied_option(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Nullable(inner) => !inner.is_a_view() && state.copied(world, inner),
+		else => false,
+	}
 }
 
 /// **A part copied out at the head of the arm** (0.0.236, ADR-246 D5,
@@ -1413,7 +1427,8 @@ fn check_core_flow_copied_parts(
 	for (name, ty) in parts {
 		// A view of a slice, `..rest`, is already the reference.
 		let a_slice = check_core_flow_a_slice(ty)
-		if (state.copied(world, ty) || ty.is_a_view()) && !a_slice {
+		let copies = state.copied(world, ty) || check_core_flow_a_copied_option(state, world, ty)
+		if (copies || ty.is_a_view()) && !a_slice {
 			state.facts.copied_bindings.insert((at, name.clone()))
 		}
 	}
@@ -1874,6 +1889,18 @@ fn check_core_flow_arm[H: CheckHost](
 				}
 		}
 	}
+	// **Text read from a map is a view of the map's** (#3735): `&String`, or
+	// `&&str` where the map's text lowered to views, so it is compared and
+	// joined as `str`, as a walk's lent text is (#688).
+	let read_from_a_map = state.flow.std_gets.contains(id_of(value) as i64)
+		|| state.flow.map_read_sites.contains(id_of(value) as i64)
+	if read_from_a_map {
+		for local in frame {
+			if check_owned_text(local.ty) {
+				state.flow.lent_text_params.insert(local.id)
+			}
+		}
+	}
 	let mut in_place: collections::BTreeSet[i64] = collections::BTreeSet()
 	for local in frame {
 		if !state.copied(world, local.ty) {
@@ -2255,7 +2282,9 @@ fn check_core_flow_match[H: CheckHost](
 	// the `T?`, and below it is the `Option<&T>` the map lends.
 	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
 	let copied = match on {
-		Ty::Nullable(inner) => copies_as_a_view(inner) || (a_map_read && a_copy_by_value(inner)),
+		// **So is a value of the package's own that copies** (#3737).
+		Ty::Nullable(inner) => copies_as_a_view(inner)
+			|| (a_map_read && (a_copy_by_value(inner) || state.a_package_copy(world, inner))),
 		else => false,
 	}
 	if copied {

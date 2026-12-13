@@ -609,7 +609,9 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
-        format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
+        let seeded = emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written);
+        if walk.unpinned && self.returned_lets.contains(&at) { return format!(": {}", emit_seeds_open(&seeded)); }
+        format!(": {}", seeded)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1418,7 +1420,7 @@ impl EmitState {
         let viewed = mutable && is_a_place(iter) && self.facts.mut_view_reads.contains_key(&node_key(iter));
         let map_view = viewed && match self.facts.mut_view_reads.get(&node_key(iter)) {
             None => false,
-            Some(marker) => marker == "map",
+            Some(marker) => AsRef::<str>::as_ref(&(marker)) == AsRef::<str>::as_ref(&("map")),
         };
         let values_only = map_view && each.len() == 2 && *unsafe { nikaia_std::proven::read(&each, (0) as usize) } == "_";
         if values_only { each.remove(0); }

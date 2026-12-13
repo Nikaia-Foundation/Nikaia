@@ -1,0 +1,17 @@
+// A method result that is its `String` parameter, called with an
+// f-string, outlives the f-string's text (#3738).
+struct C {
+	n: i64,
+}
+
+impl C {
+	fn name(self, base: String) -> String {
+		return base
+	}
+}
+
+fn main() throws {
+	let c = C { n: 1 }
+	let x = c.name(f"a{c.n}")
+	println(x)
+}
