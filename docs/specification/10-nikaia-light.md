@@ -2694,6 +2694,11 @@ fn main(a: int; times: int = 4, verbose: bool = false) throws {
   the program with status 0.
 * **A call to `main` inside the program is an ordinary call**, and
   `cli::args()` still returns every word the program was started with.
+* **`main` hands back nothing, or is `-> never`** ([ADR-never-v1](adr/adr-never-v1.md)
+  D11): a `main` that never comes back, a server's loop or one that ends
+  through `process::exit`, may say so, and is checked as every `never`
+  function is. Any other result is refused (`NK1393`); the exit status is set
+  by a fatal error or `process::exit` (Part III A.2).
 * **An option whose type is a struct is flattened**: each field is a named
   argument of its own, by the field's name and with the field's default
   (`global: Global` with a field `verbose: bool = false` is `--verbose`). The
