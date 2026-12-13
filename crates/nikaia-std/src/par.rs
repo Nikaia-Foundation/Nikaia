@@ -691,8 +691,8 @@ pub async fn fanned<T, U>(
             if ended == 0 || !more {
                 // A strategy that started none is asked again at the next
                 // round: it delays a start, never withholds it (D51).
-                if more && gate.withheld() {
-                    cx.waker().wake_by_ref();
+                if more {
+                    gate.ask_again(cx);
                 }
                 return std::task::Poll::Pending;
             }
