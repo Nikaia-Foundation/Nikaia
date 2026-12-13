@@ -2589,7 +2589,7 @@ fn vc_pointer_of(
 		}
 		Expr::MethodCall { receiver, method, .. } => {
 			let made = ask.names.resolve(method)
-			if made != "offset" && made != "reading" && made != "cast" {
+			if made != "offset" && made != "reading" && made != "writing" && made != "cast" {
 				return null
 			}
 			let of = vc_pointer_root(receiver, ask) ?? return null
@@ -2601,6 +2601,9 @@ fn vc_pointer_of(
 			view.name = name.clone()
 			if made == "reading" {
 				view.writes = false
+			}
+			if made == "writing" {
+				view.writes = true
 			}
 			return view
 		}
@@ -2626,7 +2629,7 @@ fn vc_pointer_root(expr: ref Expr, ask: ref VcAsk) -> String? {
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		Expr::MethodCall { receiver, method, .. } => {
 			let made = ask.names.resolve(method)
-			if made == "offset" || made == "reading" || made == "cast" {
+			if made == "offset" || made == "reading" || made == "writing" || made == "cast" {
 				vc_pointer_root(receiver, ask)
 			} else {
 				null
