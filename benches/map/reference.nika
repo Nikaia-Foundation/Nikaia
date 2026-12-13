@@ -24,20 +24,20 @@ use std::simd
 /// What a key of the table answers: its hash. A program outside `std` has no
 /// hash of a value to call, so the keys bring their own.
 trait Key {
-	fn hash64(ref self) -> u64 sync
+	fn hash64(self) -> u64 sync
 }
 
 /// `std`'s Fx round of one word (`runtime/hash.nika`, `fx_add` then
 /// `fx_finish`).
 impl Key for i64 {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		return (self as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
 	}
 }
 
 /// The Fx round a byte at a time, then the length.
 impl Key for String {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		let mut hash: u64 = 0
 		for b in self.bytes() {
 			hash = (hash.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
@@ -127,7 +127,7 @@ fn empty_table[K, V]() -> Table[K, V] {
 
 impl Table[K: Key + Eq + Clone, V] {
 	/// Where the control bytes start: right after the slots.
-	fn control(ref self, slots: raw::PointerMut[Slot[K, V]]) -> raw::PointerMut[u8] {
+	fn control(self, keep slots: raw::PointerMut[Slot[K, V]]) -> raw::PointerMut[u8] {
 		unsafe {
 			return slots.offset(self.mask + 1).cast[u8]()
 		}
@@ -145,7 +145,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The first bucket of a group that is empty or deleted, from `pos`; in a
 	/// table smaller than a group that may be a mirror of a full one, and
 	/// then the first such of group 0 (`fix_insert_index`).
-	fn insert_index(ref self, slots: raw::PointerMut[Slot[K, V]], hash: u64) -> i64 {
+	fn insert_index(self, keep slots: raw::PointerMut[Slot[K, V]], hash: u64) -> i64 {
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
 		unsafe {
@@ -163,7 +163,7 @@ impl Table[K: Key + Eq + Clone, V] {
 		}
 	}
 
-	fn fixed(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64) -> i64 {
+	fn fixed(self, keep slots: raw::PointerMut[Slot[K, V]], index: i64) -> i64 {
 		unsafe {
 			let ctrl = self.control(slots)[0..<self.mask + 17]
 			if ctrl[index] < 0x80 {
@@ -176,7 +176,7 @@ impl Table[K: Key + Eq + Clone, V] {
 
 	/// Whether bucket `index` holds `key`, compared in place (ADR-pointers-v1
 	/// D14).
-	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
+	fn holds(self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: K) -> bool {
 		unsafe {
 			return slots[index].key == key
 		}
@@ -185,9 +185,9 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The bucket holding `key`, or minus one minus the bucket to insert it
 	/// in: one pass, hashbrown's `find_or_find_insert_index_inner`.
 	fn find_or_insert_index(
-		ref self,
-		slots: raw::PointerMut[Slot[K, V]],
-		key: ref K,
+		self,
+		keep slots: raw::PointerMut[Slot[K, V]],
+		key: K,
 		hash: u64,
 	) -> i64 {
 		let tag = tag_of(hash)
@@ -220,7 +220,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	}
 
 	/// The bucket holding `key`, or nothing.
-	fn find(ref self, key: ref K) -> i64? {
+	fn find(self, key: K) -> i64? {
 		let hash = key.hash64()
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
@@ -247,7 +247,7 @@ impl Table[K: Key + Eq + Clone, V] {
 
 	/// `value` added to the one `key` holds, or a copy of `key` put in with
 	/// `value`: `*map.entry(key).or_insert(..) += value`.
-	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
+	fn add(mut self, key: K, keep value: V, plus: fn(V, V) -> V sync) {
 		if self.growth_left == 0 {
 			self.reserve_rehash()
 		}
@@ -280,7 +280,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The value `key` held, taken out by hashbrown's `erase`: `EMPTY` where
 	/// no probe can have passed the bucket while its group was full, else
 	/// `DELETED`.
-	fn remove(mut self, key: ref K) -> V? {
+	fn remove(mut self, key: K) -> V? {
 		let index = self.find(key) ?? return null
 		let slots = self.slots ?? return null
 		// `key` was found, so the table holds an item: never leaves.

@@ -43,7 +43,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["entries: borrowed"]
-signature = "(entries: ref Vec[Entry]) -> i64"
+signature = "(entries: Vec[Entry]) -> i64"
 
 [fn."weight"]
 sync = "inferred"
@@ -51,7 +51,7 @@ panics = false
 touches = []
 views = ["entry: borrowed"]
 inferred = ["result == entry.count"]
-signature = "(entry: ref Entry) -> i64"
+signature = "(entry: Entry) -> i64"
 
 [type."Entry"]
 pub = true

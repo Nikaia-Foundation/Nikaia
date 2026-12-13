@@ -19,7 +19,7 @@ fn reader_shapes_found(n: i64) -> ReaderShapesStep? {
     return null
 }
 
-fn reader_shapes_applied(step: ReaderShapesStep?, x: i64) -> i64 {
+fn reader_shapes_applied(keep step: ReaderShapesStep?, x: i64) -> i64 {
     let s = step ?? return 0
     return s.apply(x)
 }

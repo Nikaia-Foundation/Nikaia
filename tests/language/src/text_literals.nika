@@ -7,7 +7,7 @@ struct TextLiteralsPerson {
     nick: String?,
 }
 
-fn text_literals_keep(s: String) -> String { return s }
+fn text_literals_keep(keep s: String) -> String { return s }
 
 fn text_literals_label() -> String { return "label" }
 
@@ -29,7 +29,7 @@ test "a literal nobody keeps stays a view" {
     assert(same)
 }
 
-fn text_literals_names(n: ref String) -> Vec[String] {
+fn text_literals_names(n: String) -> Vec[String] {
     let all: Vec[String] = ["a", n]
     return all
 }
@@ -42,11 +42,11 @@ test "a list with a view in it is a list of views" {
     assert(count == 2)
 }
 
-fn text_literals_name_or(c: bool, name: String) -> String {
+fn text_literals_name_or(c: bool, keep name: String) -> String {
     if c { name } else { "anonymous" }
 }
 
-fn text_literals_pick(n: i64, name: String) -> String {
+fn text_literals_pick(n: i64, keep name: String) -> String {
     let s = match n {
         0 => "zero"
         1 => name
@@ -67,7 +67,7 @@ test "a literal beside text of its own becomes it" {
     assert(line == "2 anonymous zero ada many 5")
 }
 
-fn text_literals_look(s: ref String) -> i64 {
+fn text_literals_look(s: String) -> i64 {
     return s.len()
 }
 
