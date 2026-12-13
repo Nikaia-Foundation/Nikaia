@@ -178,6 +178,9 @@ impl EmitState {
 		if !self.is_std && !self.as_a_module() {
 			out.push(EMIT_PROGRAM_RECURSION_LIMIT.clone())
 			out.push(EMIT_PROGRAM_GLOB_SHADOWING.clone())
+			if self.kani != null {
+				out.push(EMIT_PROGRAM_KANI_FEATURES.clone())
+			}
 		}
 		let mut grammars = false
 		for item in world.items {
@@ -355,6 +358,11 @@ pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"
 /// asks for one around every pointer operation, `raw::address` and
 /// `p.cast[U]()` too, which are safe Rust, so `unused_unsafe` is off.
 pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports, unused_unsafe)]\n"
+
+/// **What `cargo kani` asks of a crate root** (#2721): the features its
+/// contract and harness attributes expand to, on only where Kani builds;
+/// and `cfg(kani)`, which plain rustc warns is no name it knows, allowed.
+pub comptime EMIT_PROGRAM_KANI_FEATURES: ref String = "#![allow(unexpected_cfgs)]\n#![cfg_attr(kani, feature(stmt_expr_attributes, proc_macro_hygiene))]\n"
 
 /// The type a parameter of `main` was written with, `_` where it names none.
 fn emit_program_param_type(param: String) -> String {
