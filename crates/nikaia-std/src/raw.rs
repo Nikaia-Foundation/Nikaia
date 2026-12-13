@@ -118,3 +118,16 @@ pub const fn size_of<T>() -> i64 {
 pub const fn align_of<T>() -> i64 {
     std::mem::align_of::<T>() as i64
 }
+
+/// `raw::static_bytes(b, n)`: `n` bytes aligned to 16 (D17). The emitter
+/// lays one down per call site as a block's own `static`, so the run lives as
+/// long as the program and is never written through.
+#[repr(align(16))]
+pub struct Run<const N: usize>(pub [u8; N]);
+
+impl<const N: usize> Run<N> {
+    /// The address of the first byte.
+    pub fn pointer(&'static self) -> NonNull<u8> {
+        NonNull::from(&self.0).cast::<u8>()
+    }
+}

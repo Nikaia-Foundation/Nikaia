@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1740] — 2026-12-13
+
+**Builders' changes (#3708)**
+- `raw::static_bytes(b, n)` lays down a static, read-only run of n bytes aligned to 16, and `p.writing()` makes a `raw::PointerMut` of a `raw::Pointer`, both inside `unsafe` (ADR-pointers-v1 D17); the map reference table's empty state allocates nothing and its pointer is never null.
+- `raw::static_bytes(b, n)` lays down a static, read-only run of n bytes aligned to 16, and `p.writing()` makes a `raw::PointerMut` of a `raw::Pointer`, both inside `unsafe` (ADR-pointers-v1 D17).
+
 ## [0.0.1739] — 2026-12-13
 
 **Builders' changes (#3714)**

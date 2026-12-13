@@ -1,0 +1,42 @@
+// A static run of bytes (ADR-pointers-v1 D17): `raw::static_bytes(b, n)` is
+// a `raw::Pointer[u8]` to `n` bytes `b`, laid down once, never freed, and
+// aligned to 16. Each call site has its own run, which a loop reaches again
+// at the same address. `p.writing()` makes a `raw::PointerMut` of a
+// `raw::Pointer`, the mirror of `reading()`: a write through it reaches the
+// place the first pointer reads.
+use std::raw
+
+comptime RUN: i64 = 8
+
+fn main() throws {
+	let empty = unsafe { raw::static_bytes(0xFF, 16) }
+	println(unsafe { empty[0] as i64 })
+	println(unsafe { empty[15] as i64 })
+	println(unsafe { empty.to_address() } % 16)
+	let bytes = unsafe { empty[0..<16] }
+	let mut sum = 0
+	for b in bytes {
+		sum += b as i64
+	}
+	println(sum)
+	let other = unsafe { raw::static_bytes(0x80, RUN) }
+	println(unsafe { other[RUN - 1] as i64 })
+	println(unsafe { other.to_address() } % 16)
+	println(unsafe { other.to_address() } != unsafe { empty.to_address() })
+	let mut seen: Vec[u64] = []
+	for _ in 0..<2 {
+		seen.push(unsafe { raw::static_bytes(1, 1).to_address() })
+	}
+	println(seen[0] == seen[1])
+	let room = unsafe { raw::alloc[i64](1) } ?? return
+	let read_only = unsafe { room.reading() }
+	let again = unsafe { read_only.writing() }
+	unsafe {
+		again.write(41)
+	}
+	println(unsafe { read_only.read() } + 1)
+	println(unsafe { again.to_address() } == unsafe { room.to_address() })
+	unsafe {
+		raw::free(again)
+	}
+}
