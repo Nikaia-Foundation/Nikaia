@@ -234,6 +234,11 @@ fn a_name_that_moves(name: ref String, args: ref Vec[Ty], view: bool) -> bool {
 	if view {
 		return false
 	}
+	// **A pointer is copied like a number** (ADR-pointers-v1 D1, `copies`
+	// in `std.contracts`): `p.write(v)` hands `p` on and keeps it.
+	if name == "raw::Pointer" || name == "raw::PointerMut" {
+		return false
+	}
 	for one in COPIED {
 		if one == base {
 			return false
