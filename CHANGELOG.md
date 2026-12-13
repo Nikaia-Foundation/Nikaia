@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1732] — 2026-12-13
+
+**A task's own strategy under a gate is shown the time that passed (#3709)**
+- A strategy given by `admission:` to one task under a gate is shown `elapsed`: the time since its group opened or its last decision, so `task::Adaptive`'s beat passes there too (D51).
+
+## [0.0.1731] — 2026-12-13
+
+**Builders' changes (#3532, #3537)**
+- The compiler refuses tasks that can wait on each other in a circle (NK2720) and a race none of whose arms keeps the order of waits (NK2722), ADR-wait-order-v1.
+- task::Adaptive admits in stages (ADR-async-v7 D51): a sixteenth of the headroom first, doubling as tasks show their cost, halving under pressure, one start per beat at least; a paused task holds no place. task::Load gains started and halted_first.
+
+## [0.0.1730] — 2026-12-13
+
+**Builders' changes (#3684, #3690)**
+- A literal of a type with a rule, and a value written with a generic struct of the program's (`G[K]`), are known by their type in the rule search, so a write of `g.mask` no longer counts against another type's `mask`: `T`'s rule over `mask` is looked for again beside a generic `G` (ADR-369 D4, #3684).
+- A return in an inner for or while is an exit of the outer loop's turn, so the outer loop keeps its record and its candidates; a whole number handed to an unknown callee is no list whose length a loop changes (ADR-prover-loops-v1 D1, D5, #3690)
+
 ## [0.0.1729] — 2026-12-13
 
 **A label that views the input, handed to a @stream entry's repeated rule over a stream, is refused with NK2309 (#3321)**

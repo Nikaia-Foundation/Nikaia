@@ -35,13 +35,13 @@ pub(crate) use group::crashes;
 mod moved;
 
 /// **The strategy's half, written in Nikaia** (`task.nika`, ADR-async-v7 D18,
-/// D50): `Load`, `Decision`, `Admission` and `std`'s `Adaptive`, lowered to
+/// D51): `Load`, `Decision`, `Admission` and `std`'s `Adaptive`, lowered to
 /// `task.rs` and included here; this file counts and reads the clock for it
 /// (ADR-platform-layer-v1). In a module of its own so that only it lifts the
 /// crate's `deny(unsafe_code)` for the emitter's `proven` calls, as
 /// `supervisor`'s does; `Adaptive::new` has no `Default` in the lowered text,
 /// `Adaptive()` is how Nikaia makes one.
-#[allow(unsafe_code, clippy::new_without_default)]
+#[allow(unsafe_code, clippy::new_without_default, clippy::needless_borrow)]
 mod lowered {
     #[allow(unused_imports)]
     use crate::block::names::CopyOwned;

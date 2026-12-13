@@ -6,12 +6,17 @@ use std::channel
 
 fn main() throws {
 	let (tx, rx) = channel::bounded[String](8)
-	let s = "v"
-	tx.send(s)
-	println(rx.recv() ?? "none")
-	let t = "w"
-	match tx.try_send(t) {
-		channel::TrySend::Sent => println(rx.recv() ?? "none"),
-		else => println("not sent"),
+	// The sends run in a task of their own: `main` holds `rx` (ADR-wait-order-v1 D2).
+	let w = async(detached) fn {
+		let s = "v"
+		tx.send(s)
+		let t = "w"
+		match tx.try_send(t) {
+			channel::TrySend::Sent => {},
+			else => println("not sent"),
+		}
 	}
+	println(rx.recv() ?? "none")
+	println(rx.recv() ?? "none")
+	w.join()
 }
