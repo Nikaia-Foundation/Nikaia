@@ -9,7 +9,7 @@ tmp/nikaia-scratch-1-0-7: true
 tmp/other: true
 CLEANUP freed 0 MB, 9000 MB free: target/debug kept (a cargo builds into it), target/nikaia-example-tests, 0 stale sandboxes, no cache
 target/debug with a cargo running: true
-CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental 1 MB, 1 stale sandboxes
+CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental 0 MB, 1 stale sandboxes
 incremental: false, scratch of a dead process: false, of a live one: true
 CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental kept (a cargo or rustc builds into target/ledger-target/fast), 0 stale sandboxes
 incremental with a cargo building there: true
