@@ -173,9 +173,9 @@ fn expectations_source(path: String) -> bool {
 // stderr is run: one that loses a line goes red, and so does an empty one
 // that gains a line. A `.stdout` holds the program's own output.
 fn expectations_tests(copy: String) -> Vec[String] throws {
-    let listed = process::run("sh", ["-c", "find . -maxdepth 1 \\( -name '*.stderr' -o -name '*.stops' \\) | sed 's|^\\./||' | LC_ALL=C sort"]; dir: f"{copy}/tests/compiler/tests").stdout.clone()
     let mut out: Vec[String] = []
-    for file in listed.lines() {
+    for name in fs::read_dir(f"{copy}/tests/compiler/tests", fs::Root::Anywhere) {
+        let file = name.display()
         let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
         if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
     }
@@ -259,8 +259,12 @@ fn lowered_digest(copy: String, staged: ref Vec[String]) -> bool throws {
     let mut all: String = ""
     all.push_str(hash::sha256_hex(index.before(at).bytes().collect()))
     all.push_str("\n")
-    let listed = process::run("sh", ["-c", "find lowered -name '*.rs' | LC_ALL=C sort"]; dir: dir.clone()).stdout.clone()
-    for path in listed.lines() {
+    let mut listed: Vec[String] = []
+    for name in fs::walk("lowered", fs::Root::Dir(dir.clone())) {
+        if name.display().ends_with(".rs") { listed.push(f"lowered/{name.display()}") }
+    }
+    listed.sort()
+    for path in listed {
         let text = fs::read_to_string(path, fs::Root::Dir(dir.clone())) catch { "" }
         all.push_str(path)
         all.push_str("\n")
@@ -328,8 +332,12 @@ fn derived_stale(copy: String, project: String) -> Vec[String] throws {
         if parts.len() == 2 { recorded.push((parts[0].clone(), parts[1].clone())) }
     }
     let mut out: Vec[String] = []
-    let listed = process::run("sh", ["-c", "find . -name '*.nika' | sed 's|^\\./||' | LC_ALL=C sort"]; dir: f"{dir}/src").stdout.clone()
-    for file in listed.lines() {
+    let mut listed: Vec[String] = []
+    for name in fs::walk(".", fs::Root::Dir(f"{dir}/src")) {
+        if name.display().ends_with(".nika") { listed.push(name.display()) }
+    }
+    listed.sort()
+    for file in listed.iter() {
         let source = fs::read_to_string(file, fs::Root::Dir(f"{dir}/src")) catch { "" }
         let now = hash::sha256_hex(source.bytes().collect())
         let mut was: String = ""
@@ -343,7 +351,7 @@ fn derived_stale(copy: String, project: String) -> Vec[String] throws {
         }
     }
     for (name, _) in recorded {
-        if !listed.lines().any(fn(l) { l == name }) {
+        if !listed.contains(name) {
             out.push(f"{project}/src/{name}: recorded, not a source")
         }
     }

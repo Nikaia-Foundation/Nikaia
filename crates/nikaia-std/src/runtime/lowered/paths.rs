@@ -65,3 +65,11 @@ pub fn root_confined(root: &fs::Root) -> fs::Root {
     }
 }
 
+pub async fn tree_size(path: &std::path::Path, root: &fs::Root) -> Result<i64, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    let top = fs::metadata(path, root)?;
+    if !top.is_dir() { return Ok(top.len() as i64); }
+    let mut total: i64 = 0;
+    for name in fs::walk(path, root).await? { total += fs::metadata(&nikaia_std::fs::path::join(&(path), &name), root)?.len() as i64; }
+    Ok(total)
+}
+

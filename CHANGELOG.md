@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1733] — 2026-12-13
+
+**Builders' changes**
+- Build-time member names: one build-time run now answers every `members[..](..; name: f)` of a package, not one run per call.
+- std: fs::size, fs::free_space, process::id, process::parent_id, process::find_program and time::utc_text; the scripts call these, not sh, for du, df, find, wc, cat, sha256sum, date -u, $PPID and command -v (#3609)
+
 ## [0.0.1732] — 2026-12-13
 
 **A task's own strategy under a gate is shown the time that passed (#3709)**

@@ -775,6 +775,36 @@ fn links_and_id(_known: &std::fs::Metadata) -> (u64, Option<(u64, u64)>) {
     (1, None)
 }
 
+/// `fs::size(path, root)`: `runtime/paths.nika`'s `tree_size` (#3609), its
+/// `Thrown` opened to the plain error the contract declares.
+pub async fn size(path: impl AsRef<FilePath>, root: &Root) -> Result<i64, crate::io::IoError> {
+    crate::runtime::tree_size(path.as_ref(), root)
+        .await
+        .map_err(|thrown| thrown.split().0)
+}
+
+/// **The bytes an unprivileged writer may still use on the file system that
+/// holds a name** (#3609): `statvfs`'s available blocks times its block
+/// size. A platform primitive (ADR-platform-layer-v1 D2, D4): the name
+/// resolved under its root, one call and its error mapping.
+#[cfg(unix)]
+pub fn free_space(path: impl AsRef<FilePath>, root: &Root) -> Result<i64, crate::io::IoError> {
+    let asked = path.as_ref();
+    let known = rustix::fs::statvfs(resolve(asked, root)?)
+        .map_err(|e| crate::io::IoError::of(e.into(), asked))?;
+    Ok(i64::try_from(known.f_bavail.saturating_mul(known.f_frsize)).unwrap_or(i64::MAX))
+}
+
+/// Off Unix the platform call is not written yet: the call fails, as a
+/// primitive a backend lacks does (ADR-platform-layer-v1 D3).
+#[cfg(not(unix))]
+pub fn free_space(path: impl AsRef<FilePath>, _root: &Root) -> Result<i64, crate::io::IoError> {
+    Err(crate::io::IoError::Other(format!(
+        "{}: the free space of a file system is not known on this platform",
+        path.as_ref().display()
+    )))
+}
+
 /// What the system knows of the name, which [`Metadata`] holds.
 pub fn metadata(path: impl AsRef<FilePath>, root: &Root) -> Result<Metadata, crate::io::IoError> {
     let asked = path.as_ref();
