@@ -1,0 +1,19 @@
+error[NK2309]: `d` views the input, a `Dirs`, and is handed to `Run`, repeated by the stream rule `all` over input read in blocks.
+   --> tests/a_label_viewing_the_input_handed_to_a_stream_entrys_repeated_rule_over_a_stream_is_refused.nika:42:2
+    |
+ 42 | 	for e in G::all(io::Stream::stdin()) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `G::all` reads a stream a block at a time, and `d` is bound before the repetition of `Run`, which takes it in every later block, after the block `d` views is gone (winnow-grammar ADR 27 §3).
+    = note: Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.
+    = help: Make `d` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it.
+error[NK2309]: `ds` views the input, a `Vec[Dir]`, and is handed to `Doc`, repeated by the stream rule `docs` over input read in blocks.
+   --> tests/a_label_viewing_the_input_handed_to_a_stream_entrys_repeated_rule_over_a_stream_is_refused.nika:45:2
+    |
+ 45 | 	for e in G::docs(io::Stream::stdin()) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `G::docs` reads a stream a block at a time, and `ds` is bound before the repetition of `Doc`, which takes it in every later block, after the block `ds` views is gone (winnow-grammar ADR 27 §3).
+    = note: Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.
+    = help: Make `ds` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it.
+2 views of the input kept from one block of a stream to the next
