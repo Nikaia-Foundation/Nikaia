@@ -821,9 +821,12 @@ fn check_arguments[H: CheckHost](
 		}
 		// A `ref T` parameter, a parameter handed back among them (D12), is
 		// lent so too (#1498).
-		let a_lent_variable = own
-			&& check_arguments_a_var(declared)
-			&& (lent || declared.is_a_view())
+		// **So is one a library function lends** (ADR-094 D2, #3635):
+		// `text::decoded(raw, Doubled {})` lowers `&Doubled {}`, as the
+		// `rule: &R` its own lowering wrote; a library's `ref T` is the
+		// reference the compiler writes below.
+		let a_lent_variable = check_arguments_a_var(declared)
+			&& ((own && (lent || declared.is_a_view())) || (!own && lent && !declared.is_a_view()))
 		if given_here != null {
 			let value = given_here ?? continue
 			let array = state.array_literal(world, found_here, want, value, span)

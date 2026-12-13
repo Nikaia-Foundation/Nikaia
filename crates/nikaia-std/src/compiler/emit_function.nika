@@ -1917,6 +1917,25 @@ impl EmitState {
 				for each in checks {
 					check_lines.push_str(emit_call_failed_check(each))
 				}
+				// **The harness `cargo kani` checks** (#2721): with `--kani`, a
+				// free function whose every index and operation is proved gets
+				// a harness that runs it on any arguments. One a caller's
+				// precondition proves waits for its contract (#2725).
+				let mut harness: String? = null
+				if self.kani != null
+					&& depth == 0
+					&& !has_owner
+					&& receiver == null
+					&& generics.is_empty()
+					&& own_name != "main"
+					&& emitted == escaped_name(own_name)
+					&& pausing == ""
+					&& !only_in_tests
+					&& checks.is_empty()
+					&& params.len() == args.len()
+					&& self.kani_all_proved(written, body) {
+						harness = emit_kani_harness(world, emitted, params, args)
+					}
 				let mut pending: String? = null
 				out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
 				if !checks.is_empty() && copy {
@@ -2021,6 +2040,10 @@ impl EmitState {
 					null => {
 						out.push("\n")
 					},
+				}
+				match harness {
+					text => out.push(text),
+					null => {},
 				}
 			},
 			else => {
@@ -2900,4 +2923,123 @@ fn emit_fn_a_match_by_value(world: ref EmitWorld, ty: ref Type) -> bool {
 	}
 	let name = emit_text(world, ty.name)
 	return name == "text::Match" || name == "std::text::Match"
+}
+
+impl EmitState {
+	/// **Whether every check of this function is proved** (#2721): each
+	/// index, operation and negation `--bounds` lists in it, at least one.
+	/// A shift or a division keeps its check here, so the function is not
+	/// harnessed. Read only under `--kani`.
+	fn kani_all_proved(ref self, written: ref Spanned[Item], body: ref Block) -> bool sync {
+		let proven = self.kani ?? return false
+		let mut nodes: collections::BTreeSet[i64] = collections::BTreeSet()
+		for expr in visited_in_block(body) {
+			nodes.insert(node_key(expr))
+		}
+		let start = written.span.start as i64
+		let end = written.span.end as i64
+		let mut sites = 0
+		for at in self.facts.list_indices {
+			if nodes.contains(at) {
+				if !proven.indices.contains(at) {
+					return false
+				}
+				sites += 1
+			}
+		}
+		for at in self.facts.negations.keys() {
+			if nodes.contains(at) {
+				if !proven.negations.contains(at) {
+					return false
+				}
+				sites += 1
+			}
+		}
+		for at in self.facts.arithmetic.keys() {
+			if at >= start && at < end {
+				if !proven.arithmetic.contains(at) {
+					return false
+				}
+				sites += 1
+			}
+		}
+		for at in self.facts.slice_indices {
+			if nodes.contains(at) {
+				return false
+			}
+		}
+		for at in self.facts.shifts.keys().chain(self.facts.divisions.keys()) {
+			if at >= start && at < end {
+				return false
+			}
+		}
+		return sites > 0
+	}
+}
+
+/// **The harness of a function `cargo kani` checks** (#2721), after the
+/// function, read from the parameters as its Rust spells them; or the line
+/// that says which argument Kani has no `kani::Arbitrary` for, by its Nikaia
+/// type. A plain `kani::proof`: `proof_for_contract` asks a contract on the
+/// function, and with a list of eight its check ran CBMC out of memory.
+fn emit_kani_harness(
+	world: ref EmitWorld,
+	name: ref String,
+	params: ref Vec[String],
+	args: ref Vec[FnArg],
+) -> String sync {
+	let mut lets: String = ""
+	let mut handed: Vec[String] = []
+	for at in 0..<params.len() {
+		let spelled = params[at].split(": ").nth(1) ?? ""
+		match emit_kani_argument(spelled) {
+			made => {
+				let binding = if made.1 == "&mut " { "let mut" } else { "let" }
+				lets.push_str(f"    {binding} a{at} = {made.0};\n")
+				handed.push(f"{made.1}a{at}")
+			},
+			null => {
+				let ty = main_written_type(args[at].ty, world.words)
+				return f"// not harnessed: {name}: argument {ty} has no Arbitrary\n"
+			},
+		}
+	}
+	let call = handed.join(", ")
+	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+}
+
+/// **Kani's value of one argument and how it is handed**, by the type's
+/// Rust spelling (#2721): a scalar is `kani::any`, a list of scalars at
+/// most eight long `kani::vec::any_vec`, lent as the parameter takes it.
+/// `null` where Kani has no `Arbitrary` for it.
+fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
+	if emit_kani_scalar(spelled) {
+		return (f"kani::any::<{spelled}>()", "")
+	}
+	let forms: Vec[(String, String, String)] = [
+		("&[", "]", "&"),
+		("&mut [", "]", "&mut "),
+		("&Vec<", ">", "&"),
+		("&mut Vec<", ">", "&mut "),
+		("Vec<", ">", ""),
+	]
+	for form in forms {
+		let rest = spelled.strip_prefix(form.0) ?? continue
+		let element = rest.strip_suffix(form.1) ?? continue
+		if emit_kani_scalar(element) {
+			return (f"kani::vec::any_vec::<{element}, 8>()", form.2.clone())
+		}
+	}
+	return null
+}
+
+/// Whether Kani's `kani::Arbitrary` covers this Rust type: a whole number,
+/// a float, `bool` or `char`.
+fn emit_kani_scalar(spelled: ref String) -> bool sync {
+	return match spelled {
+		"i8" | "i16" | "i32" | "i64" | "i128" | "isize" => true,
+		"u8" | "u16" | "u32" | "u64" | "u128" | "usize" => true,
+		"f32" | "f64" | "bool" | "char" => true,
+		else => false,
+	}
 }

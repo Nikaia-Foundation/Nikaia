@@ -42,9 +42,9 @@ comptime COPIED: Array[ref String, 20] = [
 /// Whether a callee lends the parameter at `at`. The position has to exist,
 /// not be the receiver and not be `mut` (ADR-094 D3); then either its type is
 /// written as a view - the `&` the author wrote, at a function and at a
-/// method alike - or, at a function, its value **moves**, no ledger in
-/// `copying` says the type copies (ADR-294 D9.1), and the body does not keep
-/// it. A library method's inferred lending waits on the emitter knowing which
+/// method alike - or, at a function, its value **moves** or it is a plain
+/// type variable, no ledger in `copying` says the type copies (ADR-294 D9.1),
+/// and the body does not keep it. A library method's inferred lending waits on the emitter knowing which
 /// entry a call goes to (ADR-288); an own method's is answered (`lends_in_own`).
 pub fn lends_in(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger]) -> bool {
 	return lends_with(contract, at, copying, false)
@@ -94,11 +94,18 @@ fn lends_with(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger], o
 			let own_lends = own && (a_function_value(ty) || !contract.by_value.contains(name))
 			// **A plain parameter of a type variable is lent too** (ADR-views-v4
 			// D2, #1342): `fn twice[C: Named](c: C)` only reads `c`, so the
-			// caller's value is usable after the call. `moves` answers no for
-			// a type variable, which a library's entry still means (its Rust
-			// takes the `T` whole); this program's own declaration is written
-			// `c: &C` by the emitter, so here it is lent unless kept.
-			let a_lent_variable = own && !contract.by_value.contains(name) && a_plain_variable(ty)
+			// caller's value is usable after the call. This program's own
+			// declaration is written `c: &C` by the emitter, so here it is
+			// lent unless kept. **So is a library function's** (ADR-094 D2,
+			// ADR-text-representation-v2 D2, #3635): its ledger records what
+			// it keeps, and a function written in Nikaia is lowered `&R`
+			// where `keeps` does not name the parameter, `text::decoded`'s
+			// `rule` among them; an entry whose Rust takes the `T` whole says
+			// so in `keeps`, as `Vec::push` does. A library method's stays
+			// unanswered, as its other parameters are.
+			let a_lent_variable = (own || !signature.takes_a_receiver())
+				&& !contract.by_value.contains(name)
+				&& a_plain_variable(ty)
 			return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result)
 				&& (moves(ty) || a_lent_variable)
 				&& !a_ledger_copies(ty, copying)

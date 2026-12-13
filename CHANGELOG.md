@@ -8,6 +8,20 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1723] — 2026-12-13
+
+**Builders' changes (#3632, #3635)**
+- Fixed: a `let mut` bound to a view of text, grown (f-string, `+`, a trim cut) and handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343); text grown with `+=` and handed back is no longer refused as a view of what was appended (NK2302).
+- Fixed: a let mut bound to a view of text, grown (f-string, +, a trim cut) and then handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343).
+- Fixed: text grown with += and then handed back as a view is no longer refused as a view of what was appended (NK2302).
+- A generic `std` function written in Nikaia lends a parameter it only reads: `text::decoded(raw, rule)` builds, and the caller keeps `rule`.
+
+## [0.0.1722] — 2026-12-12
+
+**Builders' changes (#2721)**
+- Raw pointers into a place: `raw::address`, `raw::address_mut`, `p.to_address()` and `raw::from_address` inside `unsafe` (ADR-pointers-v1 D2, D3); a block statement whose last call has a value no longer fails to build, and `nikaia fmt` keeps a block statement's `{` on its own line.
+- Kani mode: `--kani` writes a `#[cfg(kani)]` harness for each function the prover fully proved, runnable with `cargo kani`; without it, lowering is unchanged.
+
 ## [0.0.1721] — 2026-12-12
 
 **nikaia check --constructs lists the syntax constructs a file uses, by line (#3666)**

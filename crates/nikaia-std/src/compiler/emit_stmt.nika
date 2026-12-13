@@ -1422,7 +1422,18 @@ impl EmitState {
 			if self.reads_into_spare(walk, scope.function, at) {
 				walk.read_into = f"__spare_{at}"
 			}
+			// **A view a `let mut` grows is copied** (ADR-text-representation-v2
+			// D32, #3135) into a `String`, the buffer its later values are
+			// put as too (#3632).
+			let copied = self.facts.grown_views.contains(node_key(value))
+				|| self.facts.given_cuts.contains(node_key(value))
+			if copied {
+				out.push("String::from(::core::convert::AsRef::<str>::as_ref(&(")
+			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
+			if copied {
+				out.push(")))")
+			}
 			walk.read_into = null
 			out.push(");")
 			// **A buffer bound to a nullable name keeps its hull** (Part I

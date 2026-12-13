@@ -4178,10 +4178,15 @@ fn rsrc_block(
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
 				rsrc_bind(flow, asked.names.resolve(name), reach)
 			}
-			Stmt::Assign { target, value, .. } => {
+			Stmt::Assign { target, op, value } => {
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
 				match target {
-					Expr::Variable(name, _) => rsrc_bind(flow, asked.names.resolve(name), reach),
+					// **`s += w` copies `w`'s text into `s`** (#3632), as `s = s +
+					// w` does: it puts no view of `w` into `s`, and a number
+					// holds none.
+					Expr::Variable(name, _) => if op == null {
+						rsrc_bind(flow, asked.names.resolve(name), reach)
+					},
 					else => {
 						// **A scalar place stores no view**: `m.pos += want.len()`
 						// writes a number into `m`, whatever the number was

@@ -2227,10 +2227,10 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                 let reach = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
                 rsrc_bind(flow, asked.names.resolve(name), &reach);
             },
-            Stmt::Assign { target, value, .. } => {
+            Stmt::Assign { target, op, value } => {
                 let reach = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
                 match target {
-                    Expr::Variable(name, _) => { let name = *name; rsrc_bind(flow, asked.names.resolve(name), &reach); },
+                    Expr::Variable(name, _) => { let name = *name; if op.is_none() { rsrc_bind(flow, asked.names.resolve(name), &reach); }; },
                     _ => {
                         let scalar = match rsrc_type(unit, asked, here, &flow, target) {
                             Some(ref ty) => rsrc_scalar(asked, ty),

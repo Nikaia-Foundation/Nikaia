@@ -39,6 +39,7 @@ pub struct ProjectWords {
     pub bind: Option<String>,
     pub bind_features: Option<Vec<String>>,
     pub cpu: Option<String>,
+    pub kani: bool,
 }
 
 pub fn refuted_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
@@ -146,7 +147,8 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
-    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, races, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
+    let kani = if words.kani { "/kani" } else { "" };
+    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, races, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open, kani)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -204,6 +206,8 @@ pub(crate) const PROJECT_SETTINGS_TESTS_VAR: &str = "NIKAIA_TESTS";
 
 pub(crate) const PROJECT_SETTINGS_CPU_VAR: &str = "NIKAIA_CPU";
 
+pub(crate) const PROJECT_SETTINGS_KANI_VAR: &str = "NIKAIA_KANI";
+
 pub trait ProjectSettingsHost {
     fn env_var(&self, name: &str) -> Option<String>;
     fn native_cpu(&self, triple: &str) -> Result<String, std::boxed::Box<dyn std::error::Error>>;
@@ -219,7 +223,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
+    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -255,6 +259,7 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let level = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CPU_VAR), || "".into());
     let cpu: Option<String> = if level.is_empty() { None } else { Some(level) };
     #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
+    words.kani = host.env_var(PROJECT_SETTINGS_KANI_VAR).is_some();
     let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     let levels = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_RACES_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
@@ -375,6 +380,7 @@ pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
         Some(level) => { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_CPU_VAR.to_string()), level)); },
         None => { },
     }
+    if words.kani { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_KANI_VAR.to_string()), String::from("1"))); }
     env
 }
 

@@ -99,3 +99,37 @@ pub fn escape_control(s: &str) -> String {
 // this was written - see `contracts::sync`.
 fn steers_a_log(code: i64) -> bool { matches!(code, 0..=31 | 127..=159 | 1564 | 8206..=8207 | 8232..=8238 | 8294..=8297) }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Piece {
+    Raw(i64, i64),
+    Char(scalar),
+}
+
+pub trait Decode {
+    fn plain(&self, raw: &str) -> bool;
+    fn pieces(&self, raw: &str, each: &mut impl FnMut(&Piece) -> bool);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn decoded<'r, R: Decode>(raw: &'r str, rule: &R) -> nikaia_std::either_text::EitherText<'r> {
+    if rule.plain(raw) { return nikaia_std::either_text::either(raw); }
+    let mut out = String::new();
+    rule.pieces(raw, &mut |p| {
+        match p {
+            Piece::Raw(a, b) => {
+                let a = *a; let b = *b;
+                let s = match nikaia_std::text::forward_bytes(&raw, raw.start(), a) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let e = match nikaia_std::text::forward_bytes(&raw, raw.start(), b) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                out.push_str({ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(s, e); unsafe { nikaia_std::proven::text_cut(&raw, __nikaia_start, __nikaia_end) } });
+            },
+            Piece::Char(c) => {
+                let c = *c;
+                out.push(c);
+            },
+        }
+        true
+    });
+    nikaia_std::either_text::either(out)
+}
+
