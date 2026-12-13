@@ -6,7 +6,7 @@ struct Ledger {
 	functions: collections::BTreeMap[String, i64],
 }
 
-fn unanswered(names: Vec[String], ledger: ref Ledger, word: String) -> Vec[String] {
+fn unanswered(names: Vec[String], ledger: Ledger, word: String) -> Vec[String] {
 	return names.iter().map(fn(name) { f"{word}::{name}" }).filter(fn(name) {
 		!ledger.functions.contains_key(name)
 	}).collect()

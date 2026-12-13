@@ -1,12 +1,12 @@
 // A copy of text that is handed back through a tuple, so it lives in a keep,
 // compared with owned text (#2014): in a lambda and outside one.
-fn package_of(unit: ref String) -> String {
+fn package_of(unit: String) -> String {
     let mut s = String()
     s.push_str(unit)
     return s
 }
 
-fn split_any(units: ref Vec[String], package: ref String, name: ref String) -> (String, Vec[String]) {
+fn split_any(units: Vec[String], package: String, name: String) -> (String, Vec[String]) {
     let parts: Vec[String] = name.split("::").collect()
     if parts.len() >= 2 {
         let head: String = parts[0].clone()
@@ -18,7 +18,7 @@ fn split_any(units: ref Vec[String], package: ref String, name: ref String) -> (
     return (package.clone(), parts)
 }
 
-fn split_first(units: ref Vec[String], package: ref String, name: ref String) -> (String, Vec[String]) {
+fn split_first(units: Vec[String], package: String, name: String) -> (String, Vec[String]) {
     let parts: Vec[String] = name.split("::").collect()
     if parts.len() >= 2 {
         let head: String = parts[0].clone()

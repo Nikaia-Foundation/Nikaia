@@ -4,11 +4,11 @@
 // So does each part a head takes apart, over `v.iter()`, `v` and
 // `enumerate`; and the view handed to a `ref Bytes?` is opened.
 
-fn size(b: ref Bytes) -> i64 { b.len() }
+fn size(b: Bytes) -> i64 { b.len() }
 
-fn opened(x: ref Bytes?) -> i64 { (x ?? Bytes([])).len() }
+fn opened(x: Bytes?) -> i64 { (x ?? Bytes([])).len() }
 
-fn options(v: ref Vec[Bytes?]) throws {
+fn options(v: Vec[Bytes?]) throws {
     for b in v {
         println(f"{size(b ?? Bytes([]))} {opened(b)} {b == null}")
     }
@@ -17,7 +17,7 @@ fn options(v: ref Vec[Bytes?]) throws {
     }
 }
 
-fn pairs(v: ref Vec[(String, Bytes?)]) throws {
+fn pairs(v: Vec[(String, Bytes?)]) throws {
     for (s, b) in v.iter() {
         println(f"{s} {size(b ?? Bytes([]))} {opened(b)}")
     }

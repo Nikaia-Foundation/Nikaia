@@ -11,7 +11,7 @@ pub struct Table {
 	pub order: Vec[i64],
 }
 
-pub fn fnv(key: ref String, seed: u64) -> u64 sync {
+pub fn fnv(key: String, seed: u64) -> u64 sync {
 	let mut hash: u64 = 0xcbf29ce484222325 ^ seed
 	for b in key.bytes() {
 		hash ^= b as u64
@@ -24,7 +24,7 @@ pub fn displace(f1: u32, f2: u32, d1: u32, d2: u32) -> u32 sync {
 	return d2.wrapping_add(f1.wrapping_mul(d1)).wrapping_add(f2)
 }
 
-pub fn build(keys: ref Array[String]) -> Table? sync {
+pub fn build(keys: Array[String]) -> Table? sync {
 	let n = keys.len()
 	if n < HASHED_FROM {
 		let mut written: Vec[String] = []
@@ -48,7 +48,7 @@ pub fn build(keys: ref Array[String]) -> Table? sync {
 	return null
 }
 
-fn attempt(keys: ref Array[String], seed: u64, buckets: i64, n: i64) -> Table? sync {
+fn attempt(keys: Array[String], seed: u64, buckets: i64, n: i64) -> Table? sync {
 	let mut by_bucket: Vec[Vec[(i64, u32, u32)]] = []
 	for _ in 0..<buckets {
 		by_bucket.push([])

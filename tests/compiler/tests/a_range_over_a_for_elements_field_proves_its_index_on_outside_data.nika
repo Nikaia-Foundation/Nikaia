@@ -7,7 +7,7 @@ struct F {
     lines: Vec[String],
 }
 
-fn lent(files: ref Vec[F]) -> i64 {
+fn lent(files: Vec[F]) -> i64 {
     let mut n = 0
     for f in files {
         for i in 0..<f.lines.len() {

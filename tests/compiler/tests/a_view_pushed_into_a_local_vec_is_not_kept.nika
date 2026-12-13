@@ -3,10 +3,10 @@ struct E {
 }
 
 struct Arg {
-    given: ref E?
+    given: E?
 }
 
-fn count(given: ref Vec[E]) -> i64 {
+fn count(given: Vec[E]) -> i64 {
     let mut expanded: Vec[Arg] = []
     expanded.push(Arg { given: given[0] })
     expanded.push(Arg { given: given[1] })

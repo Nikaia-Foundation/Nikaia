@@ -9,14 +9,14 @@ enum E {
 	Other,
 }
 
-fn division(mut acc: Vec[i64], names: ref Vec[String], receiver: i64, args: ref Vec[i64]) -> i64? {
+fn division(mut acc: Vec[i64], names: Vec[String], receiver: i64, args: Vec[i64]) -> i64? {
 	let first = names[0]
 	let second = names[1]
 	acc.push(args[0] + args[1] + receiver)
 	return first.len() + second.len()
 }
 
-fn halves(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64? {
+fn halves(mut acc: Vec[i64], names: Vec[String], value: E) -> i64? {
 	match value {
 		E::Call { receiver, method, args } => {
 			if method == "div" && args.len() == 2 {
@@ -34,7 +34,7 @@ fn halves(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64? {
 	return null
 }
 
-fn outer(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64 {
+fn outer(mut acc: Vec[i64], names: Vec[String], value: E) -> i64 {
 	let mut h: i64? = null
 	if names.len() == 2 {
 		h = halves(acc, names, value)
@@ -42,11 +42,11 @@ fn outer(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64 {
 	return h ?? 0
 }
 
-fn block(mut acc: Vec[i64], names: ref Vec[String], value: ref E, depth: i64) -> i64 {
+fn block(mut acc: Vec[i64], names: Vec[String], value: E, depth: i64) -> i64 {
 	return stmt(acc, names, value, depth - 1)
 }
 
-fn stmt(mut acc: Vec[i64], names: ref Vec[String], value: ref E, depth: i64) -> i64 {
+fn stmt(mut acc: Vec[i64], names: Vec[String], value: E, depth: i64) -> i64 {
 	if depth <= 0 {
 		return outer(acc, names, value)
 	}

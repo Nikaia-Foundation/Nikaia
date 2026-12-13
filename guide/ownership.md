@@ -481,27 +481,32 @@ fn main() throws {
     for p in people {
         enrol(team, p)              // does not compile: NK1102
     }
+    println(people.len())
     println(team.len())
 }
 ```
 
 ```text
-error[NK1102]: `enrol` expects `p` to be `Person`, but you're passing `ref Person`.
+error[NK1102]: `enrol` expects `p` to be a `Person` of its own, but you're passing a view of a `Person`.
    --> main.nika:11:21
     |
  11 |         enrol(team, p)              // does not compile: NK1102
     |                     ^
+    ...
+ 13 |     println(people.len())
+    |             ------ `people` is read here
     |
-    = note: It's declared as `enrol(mut team: Vec[Person], p: Person)`.
+    = note: It's declared as `enrol(mut team: Vec[Person], keep p: Person)`.
     = note: This is a view: it points into a `Person` that something else owns.
     = note: `enrol` keeps its `p` after the call returns, so it needs one of its own.
-    = help: Write `.clone()` to hand `enrol` a copy of its own.
+    = help: Write `.clone()` to hand `enrol` a copy of its own. `people` is read again further on (marked); without that read, the loop would hand its elements over.
 1 type error
 ```
 
-`p` is a view of an element of `people`, and `enrol` keeps what it gets. When `people` is not
-needed after the loop, `people.drain()` hands its elements over one by one instead of lending
-them. `enrol` then keeps each `Person` itself, and nothing is copied:
+`p` is a view of an element of `people`, and `enrol` keeps what it gets: `people` is read again
+after the loop, so the loop only lends its elements. Where the loop is the last use of `people`,
+it hands the elements over one by one instead of lending them. `enrol` then keeps each `Person`
+itself, and nothing is copied:
 
 ```nika
 struct Person { name: String, age: int }
@@ -513,7 +518,7 @@ fn enrol(mut team: Vec[Person], keep p: Person) {
 fn main() throws {
     let people: Vec[Person] = [Person { name: "Ada", age: 36 }, Person { name: "Bob", age: 41 }]
     let mut team: Vec[Person] = []
-    for p in people.drain() {
+    for p in people {
         enrol(team, p)
     }
     println(team.len())
@@ -524,9 +529,9 @@ fn main() throws {
 2
 ```
 
-`people` is handed over with its elements, so using it after the loop is refused
-([`NK2105`](#nk2105-a-value-used-after-it-was-handed-over)). Where `people` is still needed,
-`enrol(team, p.clone())` hands `enrol` a copy of each element instead.
+Where `people` is still needed after the loop, `enrol(team, p.clone())` hands `enrol` a copy of
+each element instead. To take the elements out of a field or a `mut` parameter, which the
+function does not own as a whole, write `drain()`: `for p in self.waiting.drain()`.
 
 ### NK1138: a parameter changed without `mut`
 

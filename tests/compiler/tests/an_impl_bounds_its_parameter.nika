@@ -3,17 +3,17 @@
 // `impl Pair[K: Hash + Clone, V]` gives its methods `==` and `.clone()`.
 
 trait Key {
-	fn hash64(ref self) -> u64 sync
+	fn hash64(self) -> u64 sync
 }
 
 impl Key for i64 {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		return self as u64 * 3
 	}
 }
 
 impl Key for String {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		return self.len() as u64
 	}
 }
@@ -23,7 +23,7 @@ struct Keyed[K] {
 }
 
 impl Keyed[K: Key] {
-	fn hashed(ref self) -> u64 {
+	fn hashed(self) -> u64 {
 		return self.key.hash64()
 	}
 }
@@ -34,11 +34,11 @@ struct Pair[K, V] {
 }
 
 impl Pair[K: Hash + Clone, V] {
-	fn holds(ref self, other: ref K) -> bool {
+	fn holds(self, other: K) -> bool {
 		return self.key == other
 	}
 
-	fn key_again(ref self) -> K {
+	fn key_again(self) -> K {
 		return self.key.clone()
 	}
 }

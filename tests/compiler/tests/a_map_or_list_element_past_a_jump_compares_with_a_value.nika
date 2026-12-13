@@ -13,17 +13,17 @@ struct K {
 	e: E,
 }
 
-fn same(m: ref collections::BTreeMap[String, E], k: String, held: ref K) -> bool {
+fn same(m: collections::BTreeMap[String, E], k: String, held: K) -> bool {
 	let found = m.get(k) ?? return false
 	return found == held.e
 }
 
-fn rev(m: ref collections::BTreeMap[String, E], k: String, held: ref K) -> bool {
+fn rev(m: collections::BTreeMap[String, E], k: String, held: K) -> bool {
 	let found = m.get(k) ?? return false
 	return held.e == found
 }
 
-fn lst(xs: Vec[E], held: ref K) -> bool {
+fn lst(xs: Vec[E], held: K) -> bool {
 	let found = xs.get(0) ?? return false
 	return found == held.e
 }
@@ -36,7 +36,7 @@ fn param(a: E, held: K) -> bool {
 	return a == held.e
 }
 
-fn each(xs: Vec[E], held: ref K) -> bool {
+fn each(xs: Vec[E], held: K) -> bool {
 	for x in xs {
 		if x == held.e {
 			return true

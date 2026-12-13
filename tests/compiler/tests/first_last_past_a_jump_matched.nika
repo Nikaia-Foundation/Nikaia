@@ -3,7 +3,7 @@
 // parts by reference without a `ref` Rust refuses.
 enum E { A { text: String, n: i64 }, B }
 
-fn first_text(v: ref Vec[E]) -> String? {
+fn first_text(v: Vec[E]) -> String? {
     let first = v.first() ?? return null
     return match first {
         E::A { text, .. } => text.clone(),
@@ -11,7 +11,7 @@ fn first_text(v: ref Vec[E]) -> String? {
     }
 }
 
-fn last_text(v: ref Vec[E]) -> String? {
+fn last_text(v: Vec[E]) -> String? {
     let last = v.last() ?? return null
     return match last {
         E::A { text, .. } => text.clone(),
@@ -19,7 +19,7 @@ fn last_text(v: ref Vec[E]) -> String? {
     }
 }
 
-fn either_text(v: ref Vec[E], w: ref Vec[E]) -> String? {
+fn either_text(v: Vec[E], w: Vec[E]) -> String? {
     let found = v.first() ?? w.last() ?? return null
     return match found {
         E::A { text, .. } => text.clone(),
@@ -27,7 +27,7 @@ fn either_text(v: ref Vec[E], w: ref Vec[E]) -> String? {
     }
 }
 
-fn matched_text(v: ref Vec[E]) -> String? {
+fn matched_text(v: Vec[E]) -> String? {
     let first = match v.first() {
         null => return null,
         x => x,
@@ -42,7 +42,7 @@ struct Spanned[T] { node: T, at: i64 }
 
 // A field of an element `last` handed back, matched, and a `match` inside on
 // a part it bound: the part is a view, bound without `ref`.
-fn last_inner(v: ref Vec[Spanned[E]]) -> i64 {
+fn last_inner(v: Vec[Spanned[E]]) -> i64 {
     let last = v.last() ?? return -1
     return match last.node {
         E::A { text, n } => match text.len() {

@@ -2,7 +2,7 @@
 // arguments: `skip(cs, from)` hands back at least `from` and at most
 // `cs.len()`, so a loop that steps with `i = skip(cs, i + 1)` grows, and an
 // index `cs[j]` after `j < cs.len()` needs no lower bound of its own.
-fn skip(cs: ref Vec[i64], from: i64) -> i64 sync {
+fn skip(cs: Vec[i64], from: i64) -> i64 sync {
 	if from < 0 {
 		return 0
 	}

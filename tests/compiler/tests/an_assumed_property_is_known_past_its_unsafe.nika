@@ -13,7 +13,7 @@ impl Bag {
     }
 }
 
-fn sorted(v: ref Vec[i64]) -> bool sync {
+fn sorted(v: Vec[i64]) -> bool sync {
     return v.is_sorted()
 }
 

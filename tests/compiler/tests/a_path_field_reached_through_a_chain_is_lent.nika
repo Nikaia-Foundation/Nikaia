@@ -19,7 +19,7 @@ struct Place {
     root: fs::Path?,
 }
 
-fn beside(place: ref Place, name: String) -> fs::Path {
+fn beside(place: Place, name: String) -> fs::Path {
     let bare: fs::Path = name.clone()
     return place.root?.join(name) ?? bare
 }

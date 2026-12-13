@@ -17,7 +17,7 @@ fn parse(input: String) -> Vec[Node] {
 	return out
 }
 
-fn handed_over(n: ref Node) -> Vec[Event] {
+fn handed_over(n: Node) -> Vec[Event] {
 	return [Event { value: n.raw, tag: f"<{n.tag ?? "-"}>", n: n.n }]
 }
 

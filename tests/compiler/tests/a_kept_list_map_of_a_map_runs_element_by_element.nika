@@ -35,7 +35,7 @@ fn kept(big: i64) -> i64 throws {
 	return ys[0]
 }
 
-fn shown(xs: ref Vec[i64]) -> String {
+fn shown(xs: Vec[i64]) -> String {
 	let mut text = String()
 	for x in xs {
 		text.push_str(f"{x} ")

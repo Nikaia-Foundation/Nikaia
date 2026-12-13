@@ -15,7 +15,7 @@ fn name(i: i64) -> String {
     return s
 }
 
-fn apply(p: ref P, f: fn(ref P) -> String) -> String {
+fn apply(p: P, f: fn(P) -> String) -> String {
     return f(p)
 }
 

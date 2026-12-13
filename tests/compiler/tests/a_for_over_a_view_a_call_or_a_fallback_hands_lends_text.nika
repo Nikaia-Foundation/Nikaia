@@ -7,11 +7,11 @@
 
 use std::collections
 
-fn names(v: ref Vec[String]) -> ref Vec[String] {
+fn names(v: Vec[String]) -> Vec[String] {
 	return v
 }
 
-fn count(m: ref collections::BTreeMap[String, i64], t: ref Vec[String]?) -> i64 {
+fn count(m: collections::BTreeMap[String, i64], t: Vec[String]?) -> i64 {
 	let mut n = 0
 	for name in t ?? [] {
 		if m.contains_key(name) {
@@ -21,7 +21,7 @@ fn count(m: ref collections::BTreeMap[String, i64], t: ref Vec[String]?) -> i64 
 	return n
 }
 
-fn count_named(m: ref collections::BTreeMap[String, i64], t: ref Vec[String]) -> i64 {
+fn count_named(m: collections::BTreeMap[String, i64], t: Vec[String]) -> i64 {
 	let mut n = 0
 	for name in names(t) {
 		if m.contains_key(name) {

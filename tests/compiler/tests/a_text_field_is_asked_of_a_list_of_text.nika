@@ -3,7 +3,7 @@ struct Opt {
     value: i64,
 }
 
-fn hits(config: ref Vec[Opt], names: ref Vec[String]) -> bool {
+fn hits(config: Vec[Opt], names: Vec[String]) -> bool {
     return config.iter().any(fn(o) { names.contains(o.name) })
 }
 

@@ -1,7 +1,7 @@
 // A `Wide` whose value may leave `T` or lie past the list stays checked after
 // `narrow()` (#2647): twice a value below 10 or past it is bounded by nothing
 // above, and a product of an unbounded factor has no interval.
-fn pick_times(xs: ref Vec[i64], a: i64) -> i64? {
+fn pick_times(xs: Vec[i64], a: i64) -> i64? {
 	if a < 0 || xs.len() < 10 {
 		return null
 	}
@@ -10,7 +10,7 @@ fn pick_times(xs: ref Vec[i64], a: i64) -> i64? {
 	return xs[n]
 }
 
-fn pick_product(xs: ref Vec[i64], a: i64, b: i64) -> i64? {
+fn pick_product(xs: Vec[i64], a: i64, b: i64) -> i64? {
 	if a < 0 || a >= 3 || b < 0 || xs.len() < 10 {
 		return null
 	}

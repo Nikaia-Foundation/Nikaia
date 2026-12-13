@@ -30,7 +30,7 @@ struct Ev {
 	text: String?,
 }
 
-fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
+fn resolved(ds: Vec[Dir], t: String?) -> String? sync {
 	let s = match t {
 		null => return null
 		x => x
@@ -43,7 +43,7 @@ fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
 	return f"!{s}"
 }
 
-fn opening(tag: String?, ds: ref Vec[Dir]) -> Ev sync {
+fn opening(tag: String?, ds: Vec[Dir]) -> Ev sync {
 	return Ev { value: "", tag: resolved(ds, tag), text: null }
 }
 
@@ -53,7 +53,7 @@ fn take(mut s: Sc) -> String sync {
 	return v
 }
 
-fn walk(mut n: N, ds: ref Vec[Dir], mut out: Vec[Ev]) sync {
+fn walk(mut n: N, ds: Vec[Dir], mut out: Vec[Ev]) sync {
 	match n.v {
 		V::L(items) => {
 			out.push(opening(n.tag, ds))

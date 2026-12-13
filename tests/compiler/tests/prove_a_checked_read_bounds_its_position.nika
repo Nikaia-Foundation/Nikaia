@@ -6,7 +6,7 @@
 // are `pub`, so no caller bounds `at` (ADR-prover-found-facts-v1 D11).
 use std::collections
 
-pub fn twice(xs: ref Vec[i64], ys: ref Vec[i64], at: i64) -> i64 {
+pub fn twice(xs: Vec[i64], ys: Vec[i64], at: i64) -> i64 {
 	if xs.len() > ys.len() {
 		return 0
 	}
@@ -17,7 +17,7 @@ pub fn twice(xs: ref Vec[i64], ys: ref Vec[i64], at: i64) -> i64 {
 	return first
 }
 
-pub fn keyed(counts: ref collections::BTreeMap[i64, i64], ys: ref Vec[i64], at: i64) -> i64 {
+pub fn keyed(counts: collections::BTreeMap[i64, i64], ys: Vec[i64], at: i64) -> i64 {
 	if counts.len() > ys.len() {
 		return 0
 	}

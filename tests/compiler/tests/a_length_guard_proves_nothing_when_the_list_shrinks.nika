@@ -71,7 +71,7 @@ pub fn rebound(mut args: Vec[i64], m: i64) -> i64 {
 	return need_rebound(args.len() as i64)
 }
 
-pub fn unrelated(args: ref Vec[i64], m: i64) -> i64 {
+pub fn unrelated(args: Vec[i64], m: i64) -> i64 {
 	let mut at: Vec[i64] = []
 	let mut i = 0
 	while i < m {

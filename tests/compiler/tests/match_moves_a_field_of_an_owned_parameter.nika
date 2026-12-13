@@ -8,7 +8,7 @@ struct Fault {
 }
 
 impl Error for Fault {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return self.msg.clone()
     }
 }
@@ -21,7 +21,7 @@ struct Holder {
     node: Node?,
 }
 
-fn by_arm(a: Holder) -> Node sync throws {
+fn by_arm(keep a: Holder) -> Node sync throws {
     let node = match a.node {
         null => throw Fault { msg: "no node" }
         x => x
@@ -29,7 +29,7 @@ fn by_arm(a: Holder) -> Node sync throws {
     return node
 }
 
-fn by_coalesce(a: Holder) -> Node sync throws {
+fn by_coalesce(keep a: Holder) -> Node sync throws {
     return a.node ?? throw Fault { msg: "no node" }
 }
 
@@ -42,14 +42,14 @@ enum Shape {
     Nothing,
 }
 
-fn by_variant(b: Boxed) -> Vec[i64] sync {
+fn by_variant(keep b: Boxed) -> Vec[i64] sync {
     return match b.v {
         Shape::Seq(items) => items,
         else => [],
     }
 }
 
-fn by_optional(o: Node?) -> Node sync throws {
+fn by_optional(keep o: Node?) -> Node sync throws {
     return match o {
         null => throw Fault { msg: "none" }
         x => x
@@ -65,11 +65,11 @@ enum Asked {
     Unknown,
 }
 
-fn has_values(m: ref Model) -> bool {
+fn has_values(m: Model) -> bool {
     return m.values.len() > 0
 }
 
-fn model_of(asked: Asked) -> collections::BTreeMap[String, i64]? {
+fn model_of(keep asked: Asked) -> collections::BTreeMap[String, i64]? {
     return match asked {
         Asked::Refuted(model) => if has_values(model) { model.values } else { null },
         else => null,

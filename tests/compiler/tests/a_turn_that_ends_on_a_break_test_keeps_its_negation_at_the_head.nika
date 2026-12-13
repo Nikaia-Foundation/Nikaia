@@ -3,7 +3,7 @@
 // head, and with it a claim that needs it next to facts of the turn (#3058),
 // as in the same loop written `while pos < stop`.
 
-fn walk(buf: ref Bytes, stop: i64) -> i64 {
+fn walk(buf: Bytes, stop: i64) -> i64 {
     if stop == 0 { return 0 }
     assert(stop > 0 && stop <= buf.len() - 256)
     let mut pos = 0

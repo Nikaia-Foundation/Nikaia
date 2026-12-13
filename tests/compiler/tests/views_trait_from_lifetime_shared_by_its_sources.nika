@@ -4,15 +4,15 @@
 // is a view with or without a written `ref`, and `from a | b` is one lifetime
 // over both, whatever the receiver.
 trait Pick {
-    fn pick(self, a: String) -> ref String from a
+    fn pick(self, a: String) -> String from a
     fn either(self, a: String, b: String, n: i64) -> String from a | b
-    fn first(ref mut self, a: ref String, b: String) -> String from a | b
+    fn first(mut self, a: String, b: String) -> String from a | b
 }
 
 struct P { n: i64 }
 
 impl Pick for P {
-    fn pick(self, a: String) -> ref String from a {
+    fn pick(self, a: String) -> String from a {
         return a.trim()
     }
     fn either(self, a: String, b: String, n: i64) -> String from a | b {
@@ -21,7 +21,7 @@ impl Pick for P {
         }
         return b.trim()
     }
-    fn first(ref mut self, a: ref String, b: String) -> String from a | b {
+    fn first(mut self, a: String, b: String) -> String from a | b {
         self.n += 1
         if self.n > 1 {
             return b.trim()
