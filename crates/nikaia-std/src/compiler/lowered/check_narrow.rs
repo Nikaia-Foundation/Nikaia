@@ -307,6 +307,7 @@ pub(crate) fn check_narrow_as_proved(state: &mut CheckState, node: i64, ty: &Ty,
     if operand { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 2) }; }
     if lent && !a_view { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 4) }; }
     if viewed { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 32) }; }
+    if text && held == 2 { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 128) }; }
     state.facts.narrowed_reads.insert(node, bits);
     if viewed && !inner.is_a_view() { return view_of_type(inner); }
     inner.clone()
