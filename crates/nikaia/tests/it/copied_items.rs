@@ -120,7 +120,12 @@ fn main() throws {
 fn a_value_read_through_a_view_is_the_value() {
     runs("items", ITEMS, "2 3 2 3 1 1 1 1");
     let rust = lowered(ITEMS, Build::default());
-    assert!(rust.contains("xs.iter().copied()"), "{rust}");
+    // The walk lends and reads each item through `*` (ADR-chain-loop-v2 D6, #2733).
+    assert!(rust.contains("xs.iter() {"), "{rust}");
+    assert!(
+        rust.contains("let __nikaia_item = *__nikaia_item;"),
+        "{rust}"
+    );
     assert!(rust.contains(".filter(|&c| "), "{rust}");
 }
 
@@ -156,8 +161,13 @@ fn main() throws {
 fn the_items_of_a_list_of_number_literals_copy() {
     runs("open-items", OPEN_ITEMS, "4 1 true 3 2 2 2 2 2 3");
     let rust = lowered(OPEN_ITEMS, Build::default());
-    // The chain is one loop over the copied items (ADR-chain-loop-v2 D6).
-    assert!(rust.contains("xs.iter().copied()"), "{rust}");
+    // The chain is one loop over the items, each read through `*`
+    // (ADR-chain-loop-v2 D6, #2733).
+    assert!(rust.contains("match xs.iter() {"), "{rust}");
+    assert!(
+        rust.contains("let __nikaia_item = *__nikaia_item;"),
+        "{rust}"
+    );
     assert!(rust.contains("Vec<u8>"), "{rust}");
 }
 

@@ -925,6 +925,7 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
         None => None,
     }, || Ty::Unknown));
     let want: Ty = if held.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { held };
+    if check_core_call_on_extended_by_a_view(state, world, key, bound, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span) { return; }
     let walked: Ty = unviewed_type(&element_walked(unsafe { nikaia_std::proven::read(&found, (0) as usize) }, 1));
     let have: Ty = if walked.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { walked };
     let numbers = match have {
@@ -937,6 +938,36 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
     if numbers || have.fits(&want) { return; }
     let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK1102"), message: spoken_in(&format!("`{}` expects elements of `{}` here, but you're passing elements of `{}`.", key, want.text(), have.text()), &want, Some(&have)), notes: vec![], help: Some(shown_in(&way_out_of_a_mismatch(&have, &want), &want, Some(&have))), labels: vec![], edit: None });
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_extended_by_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, arg: &Expr, found: &Ty, span: &Span) -> bool {
+    let a_cut = match arg {
+        Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
+        _ => false,
+    };
+    let lent = a_cut || match found {
+        Ty::Named { .. } => found.is_a_view(),
+        Ty::Pointed { .. } => found.is_a_view(),
+        _ => false,
+    };
+    if !lent { return false; }
+    let held: Ty = nikaia_std::index::or(match bound.get("T") {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || Ty::Unknown);
+    let text_views = unviewed_type(&held).text() == "String" || held.text() == "str";
+    if held.is_open() || held.is_a_view() && !text_views { return false; }
+    let element: Ty = match found {
+        Ty::Named { args: items, .. } => if a_cut && !items.is_empty() { (*unsafe { nikaia_std::proven::read(&items, (0) as usize) }).clone() } else { element_walked(found, 1) },
+        _ => element_walked(found, 1),
+    };
+    if element.is_open() || element.is_a_view() || element.text() == "str" { return false; }
+    if !state.takes_away(world, &element) { return false; }
+    let at = check_span_at(world, arg, span);
+    state.findings.push(check_refusal("NK1102", &at, format!("`{}` expects `items` to hold `{}`s of its own here, but you're passing a view of a list of them.", key, element.text()), vec![format!("This is a view: it points into a list, or a run of one, that something else owns, and its `{}`s are still the owner's.", element.text()), format!("`{}` keeps every element it is given, so it needs `{}`s of its own. Nikaia never makes a copy behind your back.", key, element.text())], Some(String::from("Write `.clone()` after it to hand over a copy of each element: `xs.extend(ys.clone())`, `xs.extend(ys[a..<b].clone())`."))));
+    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1693,6 +1724,14 @@ pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_converted_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str) {
+    if !entry.starts_with("bits_as_") && !entry.starts_with("truncating_") && !entry.starts_with("checked_") { return; }
+    let named = matches!(receiver, Expr::Variable(_, _));
+    if named && state.a_view_that_copies(world, on) { state.facts.copied_views.insert(id_of(receiver) as i64); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, span: &Span) -> Ty {
     if entry == "full" && args.is_empty() {
@@ -1721,6 +1760,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     let type_name = check_core_call_on_type_name(&on);
     check_core_call_on_weighs(state, &on, entry);
     check_core_call_on_hashed_key(state, world, &on, entry, span);
+    check_core_call_on_converted_view(state, world, &on, receiver, entry);
     if entry == "clone" && args.is_empty() {
         let copied: Option<Ty> = check_core_call_on_copied(&on);
         let parts: Vec<String> = check_core_call_on_part_copies(&on);

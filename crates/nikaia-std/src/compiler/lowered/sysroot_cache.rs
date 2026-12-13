@@ -427,7 +427,10 @@ pub async fn sysroot_lowered_key<H: SysrootHost>(compiler: Option<&str>, what: &
         let name = match nikaia_std::fs::path::file_name(&(file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sysroot_part(&mut read, &nikaia_std::fs::path::text_of(&(name)));
         sysroot_length(&mut read, source.len() as i64);
-        for b in source.iter().copied() { read.push(b); }
+        for b in source.iter() {
+            let b = *b;
+            read.push(b);
+        }
     }
     Some(hash::sha256_hex(&read))
 }

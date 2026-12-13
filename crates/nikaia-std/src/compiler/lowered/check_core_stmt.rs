@@ -2234,9 +2234,9 @@ pub(crate) fn check_core_stmt_a_list_type(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty) -> Option<Ty> {
+pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
     let name: String = match over {
-        Ty::Named { name, args, view } => { let view = *view; if args.is_empty() && !view { nikaia_std::block::Text::from(name.to_string()) } else { return None; } },
+        Ty::Named { name, view, .. } => { let view = *view; if !view { nikaia_std::block::Text::from(name.to_string()) } else { return None; } },
         _ => return None,
     };
     if world.own.traits.contains_key("Iterator") { return None; }
@@ -2245,7 +2245,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
     let contract = match *nikaia_std::index::get(&world.own.functions, &(format!("{}::next", name))) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let result = match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let item = match result {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); substitute(inner, bound) },
         _ => return None,
     };
     let mut shape = Shape::none();
@@ -2330,7 +2330,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let walked_empty = check_core_stmt_an_empty_list_walked(&state, world, iter);
     let written = check_core_expr(state, world, host, iter, span);
     if walked_empty.0 >= 0 { state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone()); }
-    let declared = check_core_stmt_declared_walk(world, &written);
+    let declared = check_core_stmt_declared_walk(world, &written, &state.arguments_of(&written));
     let a_declared_walk = declared.is_some();
     let over = nikaia_std::index::or(declared, || written.clone().into());
     if a_declared_walk { check_core_stmt_declared_reached(state, &written, &over); }
@@ -2445,7 +2445,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
                     state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }));
                 },
-                Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, kept.kind == CheckKind::Parameter, span); },
+                Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, &kept.kind, span); },
             }
         } else { state.a_for_mut_over_a_place(world, iter, &over, span); }
     }

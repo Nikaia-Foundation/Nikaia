@@ -18,21 +18,23 @@ Slots and control bytes are one `raw::alloc` region, as hashbrown's
 `TableLayout` makes it (ADR-pointers-v1 D16): `raw::alloc[Slot[K, V]]` of
 `buckets` slots plus the `buckets + 16` control bytes rounded up to whole
 slots (`raw::size_of[Slot[K, V]]()`), the control bytes right after the
-slots. A method cuts them as a run, `control(slots)[0..<mask + 17]`
-(D15), which `simd::load` reads and an index writes, checked against the
-run's length; the empty table has no region, as hashbrown's singleton
-holds none. Unlike hashbrown, the slots run forward from the region's start
-and the table keeps the region's start, not the control bytes'.
-table is generic over its key, `impl Table[K: Key + Eq + Clone, V]`
+slots. The table keeps the address where the slots end and the control
+bytes start, `end`, as hashbrown keeps `ctrl` (#3700); the control bytes are
+`end.cast[u8]()`, which a method cuts as a run, `[0..<mask + 17]` (D15),
+read by `simd::load` and written by an index, checked against the run's
+length, and bucket `i`'s slot is the `i + 1`-th before `end`, as
+hashbrown's `bucket(i)` counts it. The empty table has no region, as
+hashbrown's singleton holds none. The table is generic over its key,
+`impl Table[K: Key + Eq + Clone, V]`
 (ADR-295 D20): a program outside `std` has no hash of a value, so `Key` is
 the program's own trait, `hash64`, answered for `i64` by `std`'s Fx round of
 one word (`runtime/hash.nika`) and for `String` by the Fx round a byte at a
 time. A key is compared and a value counted in place, through the slot as a
-place (ADR-pointers-v1 D14): `slots[i].key == key`, `slots[i].value =
-plus(slots[i].value, value)`, and the in-place rehash hashes `slots[at].key`
-where it stands. A pair is moved whole, with D13's `read` and `write`, only
-where it moves: into a grown table, out of `remove` and `take_pairs`, and
-between two buckets of the rehash.
+place (ADR-pointers-v1 D14): `slot(slots, i)[0].key == key`, `plus(slot(slots,
+i)[0].value, value)` with `plus: fn(mut V, V)` changing the held value, and
+the in-place rehash hashes the key where it stands. A pair is moved whole,
+with D13's `read` and `write`, only where it moves: into a grown table, out
+of `remove` and `drain`, and between two buckets of the rehash.
 
 ## Method
 
@@ -246,3 +248,74 @@ stay within 0.01 %. brc's 0.4 % more Ir is not traced: `insert_index` runs
 only on a rehash there too, so the cause is suspected outside the table (a
 change of `std` since step 6), which a callgrind diff by function would
 settle.
+
+## The bench's own costs against hashbrown (2026-12-13, #3700)
+
+Five costs the comparison with hashbrown named in the table's own code, each
+changed as its own commit and measured on that commit's build. The start is
+`develop` at 2a92c1da, whose compiler counts knuc 25 M Ir below step 7's
+row, with the same table. Each figure is Ir; the outputs are the same, byte
+for byte.
+
+| Step | knuc | churn | brc |
+| :--- | ---: | ---: | ---: |
+| start (2a92c1da) | 171,418,796 | 18,226,838 | 257,869,465 |
+| 1. the control address kept in the table (`end`) | 170,021,117 | 17,751,170 | 250,801,088 |
+| 2. `growth_left` tested only on the insert path | 167,864,745 | 17,656,960 | 250,819,489 |
+| 3. the probe's result a found flag and the bucket | 158,955,635 | 17,163,452 | 250,799,537 |
+| 4. the pairs handed out where they stand (`drain`) | 156,187,712 | 16,927,334 | 250,815,379 |
+| 5. brc's `Stats` merged in place | 156,187,742 | 16,927,350 | 245,948,716 |
+| change | -8.9 % | -7.1 % | -4.6 % |
+
+1. **The control address** (issue: 6.0 M in knuc; measured 1.4 M, churn 0.5
+   M, brc 7.1 M). Kept as a second nullable field beside `slots`, it cost
+   1.4 M more in knuc (one more null test per `add`, 2.0 M more branches);
+   the two pointers in one nullable struct are refused, since a struct is
+   never copied (NK2105). So the table keeps only the address between the
+   slots and the control bytes, typed as a slot's, and the slots run back
+   from it, as hashbrown's do. A pointer of `u8` alone leaves `Table[K, V]`
+   with no field of `K` or `V`, which rustc refuses (NK1343). The layout
+   brings knuc's last-level misses to `std`'s (below). `slot`'s `-1 - i` is
+   one new checked operation of `--bounds` (30, from 29).
+2. **`growth_left`** (issue: 4.0 M; measured 2.2 M in knuc, churn 0.1 M, brc
+   even). `add` probes first and tests the room only where a new key fills an
+   empty bucket, as hashbrown's `insert` does; `insert_grown`, out of line,
+   grows and puts the key in its probe's first free bucket, with no second
+   probe and no recursive `add`. Called from two places, it cost brc 6.0 M
+   (inlined twice into the loop); from one, brc is even.
+3. **The probe's result** (issue: 4.6 M; measured 8.9 M in knuc, churn 0.5
+   M, brc even): `(true, index)` or `(false, index)`, hashbrown's `Ok` and
+   `Err`, instead of `-1 - index` and `found >= 0`.
+4. **The pairs where they stand** (issue: 1.5 M; measured 2.8 M in knuc,
+   churn 0.2 M, brc even): `drain(each)` walks the groups as `take_pairs`
+   did and hands each pair to `each`, which changes what it captures; brc
+   pushes them into the list it sorts. A walk as a generic `impl Iterator`
+   type, `for pair in table.pairs()`, costs more than the `Vec` did: knuc
+   169.4 M with a group's mask in the walk (each lane cleared with a vector
+   compare, ADR-377 D5 reads no mask as a number) and 168.1 M with a byte at
+   a time, since its `next` is not inlined into the loop. That walk needed a
+   compiler fix first: a generic type with `impl Iterator` was no sequence
+   (`collect()` NK1245, a `for` NK1343).
+5. **`Stats` in place** (issue: 9.9 M; measured 4.9 M in brc): `add` takes
+   `plus: fn(mut V, V)`, which changes the held value, and brc's
+   `fn(mut a, b) { a.merge(b) }` sets `min` and `max` only where they move
+   and adds the sum and count; knuc and churn add in place. brc's data
+   references fall by 6.9 M.
+
+Against `std`, on the same build:
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,987,698 | | 350,583 | 19,809,244 | 4,411,764 | 282,857 |
+| knuc | reference, start | 171,418,796 | +14.3 % | 348,262 | 20,982,297 | 4,691,845 | 347,058 |
+| knuc | reference, five steps | 156,187,742 | +4.1 % | 347,569 | 19,485,521 | 4,410,337 | 282,906 |
+| churn | std (hashbrown) | 16,160,331 | | 176,529 | 2,000,302 | 120,218 | 9,181 |
+| churn | reference, start | 18,226,838 | +12.8 % | 178,236 | 2,200,587 | 122,169 | 9,293 |
+| churn | reference, five steps | 16,927,350 | +4.7 % | 178,487 | 2,008,108 | 120,333 | 9,231 |
+| brc | std (hashbrown) | 294,715,564 | | 1,142,378 | 103,256,739 | 5,706,948 | 42,023 |
+| brc | reference, start | 257,869,465 | -12.5 % | 2,120,668 | 73,893,737 | 5,936,505 | 54,524 |
+| brc | reference, five steps | 245,948,716 | -16.5 % | 2,211,452 | 66,972,125 | 5,935,955 | 54,521 |
+
+brc's mispredicts move with each build's code layout, not with one step:
+2,120,521 after step 1, 2,429,693 after 2, 2,124,722 after 3, 2,432,110
+after 4 and 2,211,452 after 5; the cause is not traced.

@@ -2,7 +2,10 @@
 // cost against the same aggregation written in Rust, by an AI assistant and
 // by humans (beowolx, sheplu, automataIA and, in C++, lehuyduc; `human/`):
 // instructions and mispredicted branches per row, counted with callgrind,
-// and each program's length in tokens. It prints the table `README.md` keeps.
+// and each program's length in tokens. It prints the table `README.md` keeps:
+// every program on `gen`'s 413 stations, the real file's count, then the
+// bench's own programs again on 10 000, the most the rules allow (#3713).
+// `--tsv` counts on 413 only.
 //
 //     nikaia run benches/brc/brc.nika            1 000 000 rows
 //     nikaia run benches/brc/brc.nika -- 200000  quicker, the same table at a smaller size
@@ -196,16 +199,35 @@ fn env_of(work: String, bin: String) -> String {
 	return ""
 }
 
-// The input, `gen`'s, and `naive`'s answer to it, which every program has to
-// print byte for byte.
-fn input_and_answer(work: String, rows: i64) throws {
-	let input = f"{work}/measurements-{rows}.txt"
+// The input of `stations` stations, `gen`'s, and `naive`'s answer to it,
+// which every program has to print byte for byte, in the directory `data`,
+// with the Rust programs of the work directory `work`.
+fn input_and_answer(work: String, data: String, rows: i64, stations: i64) throws {
+	let input = f"{data}/measurements-{rows}.txt"
 	must(
-		f"[ -s {input} ] || {rustbin(work, "16")}/gen {rows} {input} 2>/dev/null",
+		f"mkdir -p {data} && ( [ -s {input} ] || {rustbin(work, "16")}/gen {rows} {input} {stations} 2>/dev/null )",
 		"gen",
 	)
-	must(f"cd {work} && {rustbin(work, "16")}/naive {input_name(rows)} > out.naive", "naive")
-	write(f"{work}/one-thread.toml", "user-pool = 1\n")
+	must(f"cd {data} && {rustbin(work, "16")}/naive {input_name(rows)} > out.naive", "naive")
+	write(f"{data}/one-thread.toml", "user-pool = 1\n")
+}
+
+// The stations of the challenge's real file, `gen`'s default.
+fn real_stations() -> i64 {
+	return 413
+}
+
+// The most stations the rules allow; 1BRC had a separate evaluation with
+// 10 000 keys (#3713). Its input lies in a directory of its own below the
+// work directory, with its own answer, so the programs built once are
+// counted on both.
+fn most_stations() -> i64 {
+	return 10000
+}
+
+fn stations_dir(work: String, stations: i64) -> String {
+	if stations == real_stations() { return work.clone() }
+	return f"{work}/stations-{stations}"
 }
 
 // Every program runs in the work directory and names its input relatively,
@@ -458,21 +480,26 @@ fn row(work: String, rows: i64, label: String, tokens: String, path: String) -> 
 fn the_table(repo: String, work: String, rows: i64) throws {
 	let nikaia = toolchain(repo)
 	build_rust(repo, work, true)
-	input_and_answer(work, rows)
+	for s in [real_stations(), most_stations()] {
+		input_and_answer(work, stations_dir(work, s), rows, s)
+	}
 	for u in units() {
 		for b in table_builds(repo) {
 			build_nikaia(nikaia, work, u, b)
 		}
 	}
-	// --- the same answer, first, at each setting
-	for u in units() {
-		let r = rustbin(work, u)
-		agrees(work, rows, f"{r}/naive", "")
-		agrees(work, rows, f"{r}/ai1", "")
-		agrees(work, rows, f"{r}/ai2", "")
-		agrees(work, rows, f"{rustbin_v3(work, u)}/ai2", "")
-		for b in table_builds(repo) {
-			agrees(work, rows, f"{work}/nikaia.{b.name}.cu{u}", "")
+	// --- the same answer, first, at each setting and on both inputs
+	for s in [real_stations(), most_stations()] {
+		let data = stations_dir(work, s)
+		for u in units() {
+			let r = rustbin(work, u)
+			agrees(data, rows, f"{r}/naive", "")
+			agrees(data, rows, f"{r}/ai1", "")
+			agrees(data, rows, f"{r}/ai2", "")
+			agrees(data, rows, f"{rustbin_v3(work, u)}/ai2", "")
+			for b in table_builds(repo) {
+				agrees(data, rows, f"{work}/nikaia.{b.name}.cu{u}", "")
+			}
 		}
 	}
 	build_humans(repo)
@@ -487,77 +514,103 @@ fn the_table(repo: String, work: String, rows: i64) throws {
 		.trim()
 		.clone()
 	println(f"Nikaia {version}, {rustc}, {cpu}")
-	println(f"callgrind, {rows} rows, per row; every program prints the same, byte for byte, at each setting")
+	println(f"callgrind, {rows} rows over {real_stations()} stations, per row; every program prints the same, byte for byte, at each setting")
 	println("")
+	own_rows(repo, nikaia, work, work, rows, true)
+	print(human_table(repo, nikaia, work, rows))
+	// The same programs on the most stations the rules allow; the human
+	// programs are counted on the real file's count only.
+	let many = stations_dir(work, most_stations())
+	println("")
+	println(f"callgrind, {rows} rows over {most_stations()} stations, per row; every program prints the same, byte for byte, at each setting")
+	println("")
+	own_rows(repo, nikaia, work, many, rows, false)
+}
+
+// The table's header and the rows of the bench's own programs, built in
+// `work`, counted on the input in `data`; their tokens where `with_tokens`.
+fn own_rows(
+	repo: String,
+	nikaia: String,
+	work: String,
+	data: String,
+	rows: i64,
+	with_tokens: bool,
+) throws {
 	println("| | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |")
 	println("|---|---:|---:|---:|---:|---:|")
 	let n = f"{work}/nikaia"
 	let r = f"{work}/target-cu@/release"
 	print(row(
-		work,
+		data,
 		rows,
 		"Rust, `naive`",
-		one_file(repo, nikaia, "benches/brc/src/bin/naive.rs"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/src/bin/naive.rs"),
 		f"{r}/naive",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"Nikaia, `naive.nika`",
-		one_file(repo, nikaia, "benches/brc/naive.nika"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/naive.nika"),
 		f"{n}.naive.cu@",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"Rust, AI variant 1 (`ai1`)",
-		one_file(repo, nikaia, "benches/brc/src/bin/ai1.rs"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/src/bin/ai1.rs"),
 		f"{r}/ai1",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"Rust, AI variant 2 (`ai2`)",
-		one_file(repo, nikaia, "benches/brc/src/bin/ai2.rs"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/src/bin/ai2.rs"),
 		f"{r}/ai2",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"**Nikaia safe**, `examples/1brc.nika`: no `unsafe` in its source",
-		one_file(repo, nikaia, "examples/1brc.nika"),
+		tokens_of(repo, nikaia, with_tokens, "examples/1brc.nika"),
 		f"{n}.checked.cu@",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"**Nikaia safe**, `fast.nika`: no `unsafe` in its source",
-		one_file(repo, nikaia, "benches/brc/fast.nika"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/fast.nika"),
 		f"{n}.fast.cu@",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"**Nikaia unsafe**, `fast-unsafe.nika`: assumes believed",
-		one_file(repo, nikaia, "benches/brc/fast-unsafe.nika"),
+		tokens_of(repo, nikaia, with_tokens, "benches/brc/fast-unsafe.nika"),
 		f"{n}.fast-unsafe.cu@",
 	))
 	print(row(
-		work,
+		data,
 		rows,
 		"Rust, AI variant 2 (`ai2`), `x86-64-v3`",
 		"",
 		f"{work}/target-v3-cu@/release/ai2",
 	))
-	print(row(work, rows, "Nikaia safe, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-v3.cu@"))
+	print(row(data, rows, "Nikaia safe, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-v3.cu@"))
 	print(row(
-		work,
+		data,
 		rows,
 		"Nikaia unsafe, `fast-unsafe.nika`, `x86-64-v3`",
 		"",
 		f"{n}.fast-unsafe-v3.cu@",
 	))
-	print(human_table(repo, nikaia, work, rows))
+}
+
+// `one_file`'s tokens where `with_tokens`, else an empty cell.
+fn tokens_of(repo: String, nikaia: String, with_tokens: bool, path: String) -> String throws {
+	if !with_tokens { return String() }
+	return one_file(repo, nikaia, path)
 }
 
 // The source files of the human program `p` (its name in `humans`, or
@@ -831,7 +884,7 @@ fn history_rows(
 	if !dry {
 		build_rust(repo, work, false)
 		cargo_brc(repo, work, "16", true)
-		input_and_answer(work, rows)
+		input_and_answer(work, work, rows, real_stations())
 		for c in history_cases() {
 			for (variant, name, source) in history_programs() {
 				build_nikaia(

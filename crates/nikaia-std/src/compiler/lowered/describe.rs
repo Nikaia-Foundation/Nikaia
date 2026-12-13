@@ -193,7 +193,10 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
             Err(_error) => { continue; },
         };
         let mut read: Vec<u8> = vec![];
-        for b in bytes.iter().copied() { read.push(b); }
+        for b in bytes.iter() {
+            let b = *b;
+            read.push(b);
+        }
         sources.insert(nikaia_std::block::Text::from(relative.to_string()), hash::sha256_hex(&read));
         let text = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), name), &fs::Root::Anywhere).await {
             Ok(value) => value,

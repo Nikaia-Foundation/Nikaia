@@ -1,0 +1,13 @@
+use std::raw
+
+fn main() throws {
+	let mut xs: Vec[i64] = [1, 2, 3]
+	unsafe {
+		let p = raw::address_mut(xs[0])
+		p.write(4)
+		xs.push(5)
+		let q = raw::address_mut(xs[0])
+		q.offset(1).write(6)
+	}
+	println(f"{xs[0]} {xs[1]} {xs.len()}")
+}

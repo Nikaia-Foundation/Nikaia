@@ -164,6 +164,12 @@ impl CheckState {
 			help = f"Change a copy: `let mut {name}_own = {name}.clone()`, or bind it with `let mut` if it is meant to change."
 			declared_text = "declared `immutable` here"
 		}
+		if without_mut.kind == CheckKind::Comptime {
+			message = f"You're changing `{name}`, but it is a `comptime`: a value the build worked out, with no place a change could land in."
+			notes = ["A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only."]
+			help = f"Change a copy: `let mut {name}_own = {name}`."
+			declared_text = "declared as a `comptime` here"
+		}
 		if without_mut.kind == CheckKind::Parameter {
 			code = "NK1138"
 			message = f"You're changing the parameter `{name}`, but it wasn't declared as mutable."
@@ -246,12 +252,16 @@ impl CheckState {
 		ref mut self,
 		list: ref String,
 		head: ref String,
-		a_parameter: bool,
+		kind: CheckKind,
 		span: ref Span,
 	) sync {
 		let mut way_out: String = f"Declare it `mut` where it's declared: `let mut {list}`, or walk a copy of your own: `for {head} in {list}.clone()`."
-		if a_parameter {
+		if kind == CheckKind::Parameter {
 			way_out = f"Write `mut {list}` in the parameter list, or walk a copy of your own: `for {head} in {list}.clone()`."
+		}
+		// A `comptime` has no place to change (#3707): only a copy can be.
+		if kind == CheckKind::Comptime {
+			way_out = f"`{list}` is a `comptime`, which never changes: walk a copy of your own, `for {head} in {list}.clone()`."
 		}
 		let label = CheckLabel {
 			span: span.clone(),

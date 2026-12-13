@@ -1036,7 +1036,7 @@ pub(crate) fn bounding_traced(walk: &mut BoundsWalk, facts: &BoundsFacts, goal: 
     rules.reserve_in(walk.rules.iter().size_hint().0, nikaia_std::block::place::Block); for rule in walk.rules.iter() { rules.push_in(bounding_rule_text(rule), nikaia_std::block::place::Block); }
     let held = if known.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(known.join(", ")) };
     let found = if rules.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(rules.join(", ")) };
-    let connected = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bounding_nearest(&walk, facts, goal, facts.facts.len() as i64).iter().copied() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&taken| { taken }) as i64; } __nikaia_count } } });
+    let connected = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bounding_nearest(&walk, facts, goal, facts.facts.len() as i64).iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&taken| { taken }) as i64; } __nikaia_count } } });
     ({ let __nikaia_arg1 = format!("  goal {}: {}\n    facts ({} asked; {} connected of {} held, {} evicted by the cap of {}): {}\n    rules: {}", walk.arena.text(goal), verdict, known.len() as i64, connected, facts.facts.len() as i64, facts.evicted, most_held(), held, found); bounding_trace_row(walk, __nikaia_arg1) });
     if proved { return; }
     let text = walk.arena.text(goal);
@@ -1263,7 +1263,7 @@ pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<
 pub(crate) fn bounding_obvious(arena: &logic::TermArena, facts: &[i64], goal: i64) -> bool {
     if bounding_among(arena, facts, goal) { return true; }
     match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(goal)) {
-        logic::SolverTerm::And(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { bounding_among(arena, facts, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        logic::SolverTerm::And(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |part| { bounding_among(arena, facts, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         logic::SolverTerm::Le(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 0) },
         logic::SolverTerm::Lt(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 1) },
         logic::SolverTerm::Ge(a, b) => { let a = *a; let b = *b; bounding_constants_hold(arena, a, b, 2) },
@@ -1274,7 +1274,7 @@ pub(crate) fn bounding_obvious(arena: &logic::TermArena, facts: &[i64], goal: i6
     }
 }
 
-pub(crate) fn bounding_among(arena: &logic::TermArena, facts: &[i64], term: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |fact| { bounding_same(arena, fact, term) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn bounding_among(arena: &logic::TermArena, facts: &[i64], term: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |fact| { bounding_same(arena, fact, term) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn bounding_same(arena: &logic::TermArena, a: i64, b: i64) -> bool {
     if a == b { return true; }
@@ -1446,7 +1446,7 @@ pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i6
     }
     let goal_names = walk.arena.variable_ids(asked);
     for k in 0..held {
-        if *nikaia_std::index::get(&starts, nikaia_std::index::at(k)) < *nikaia_std::index::get(&starts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+        if *nikaia_std::index::get(&starts, nikaia_std::index::at(k)) < *nikaia_std::index::get(&starts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
             bounding_open_push(&mut open, bounding_open_key(0, k));
         }
@@ -1670,7 +1670,7 @@ pub(crate) fn bounding_linked(walk: &BoundsWalk, asked: i64, all: &mut Vec<i64>)
 
 pub(crate) fn bounding_element_asked(walk: &BoundsWalk, v: i64, goal_names: &[i64]) -> bool {
     let (_, link) = match walk.element_links.get(&v) { Some(__nikaia_value) => __nikaia_value, None => return false }; let link = nikaia_std::num::value(link);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(link).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |w| { w == v || goal_names.contains(&w) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(link).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |w| { w == v || goal_names.contains(&w) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]

@@ -116,6 +116,7 @@ impl EmitState {
         let written = how / 16 % 2 == 1;
         let a_reference = how / 32 % 2 == 1;
         let copied_out = how / 64 % 2 == 1;
+        let text_reference = how / 128 % 2 == 1;
         if copied_out && !written {
             if out.buf.ends_with("Some(") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string());
@@ -151,7 +152,7 @@ impl EmitState {
             }
             if out.buf.ends_with("Some(") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string());
-                if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
+                if text_reference && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
                 out.append(&name);
                 return;
             }

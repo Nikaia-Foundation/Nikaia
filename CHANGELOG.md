@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1738] — 2026-12-13
+
+**Builders' changes (#3707, #3713)**
+- A comptime is a value, not a place. Changing a `comptime` (assigning to it, handing it to a `mut` parameter, `for mut` over it, `raw::address_mut` of it) is refused with NK1139 and a help that changes a copy; `raw::address_mut` of one ended in an internal compiler error (NK1343), and the other forms changed a temporary copy without a word.
+- 1BRC bench: a 10,000-station input beside the 413 one (`gen <rows> <file> 10000`, a second table in `brc.nika`), and a size hint of 413 for the maps of `naive.rs`, `naive.nika`, `ai1.rs` and `examples/1brc.nika`, with the callgrind figures behind it in the README.
+
+## [0.0.1737] — 2026-12-13
+
+**Builders' changes**
+- Raw pointers into a place: `raw::address`, `raw::address_mut`, `p.to_address()` and `raw::from_address` inside `unsafe` (ADR-pointers-v1 D2, D3); a block statement whose last call has a value no longer fails to build, and `nikaia fmt` keeps a block statement's `{` on its own line.
+- check: reading a field through `?.` of an optional member whose type copies (`m.trust?.stdin`) no longer moves the member
+- Build-time member names: one build-time run now answers every `members[..](..; name: f)` of a package, not one run per call.
+
+## [0.0.1736] — 2026-12-13
+
+**Builders' changes (#3699, #3700)**
+- Fixed: `bits_as_*`, `truncating_*` and `checked_*` on a `ref self` of a number compile (they read the number, not the reference).
+- A generic type with `impl Iterator` walks in a `for`, collects and takes chains: its element is `next`'s result with the receiver's type arguments (ADR-iterator-v2 D2); before, only a type without parameters was a sequence, and `collect()` was NK1245, a `for` NK1343.
+- The map reference table loses five costs of its own against hashbrown - the control address kept, the room tested only on insert, the probe's result a found flag, the pairs handed out where they stand, brc's Stats merged in place: knuc 171.42M -> 156.19M Ir (std 149.99M), churn 18.23M -> 16.93M (16.16M), brc 257.87M -> 245.95M (294.72M) (#3700).
+
 ## [0.0.1735] — 2026-12-13
 
 **A strategy that starts nothing is asked again after the time its decision names (ADR-async-v7 D51 rule 5) (#3710)**
