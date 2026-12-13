@@ -1778,7 +1778,25 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.a_part_of_a_tuple_a_walk_lends(world, value)
-	if seen_through || element_view == 1 || over_a_walked_tuple {
+	// **A `let` over a part of something lent is a view of it** (Part I 6.5,
+	// ADR-views-v5 D5, #2903): `let want = w.1` of a `for` over a `ref` list,
+	// `let d = p.data` of a `ref` parameter or of a `let` over a place. Text
+	// is the tiers' (#839, below); a part that copies is copied; a part of
+	// `mut self` or a `mut` place is D23's (`over_part`).
+	let over_a_lent_part = over_part == 0
+		&& !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& !is_a_choice(value)
+		&& found != a_string_type()
+		&& found != Ty::Nullable(a_string_type())
+		&& state.takes_away(world, found)
+		&& (state.a_place_of_a_lent_parameter(world, value) || state.a_place_of_a_lent_let(
+			world,
+			value,
+		))
+	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
