@@ -126,7 +126,7 @@ pub fn sharing_report(sharing: &Sharing) -> String {
         out.push_str(&format!("    {} `{}` ({})\n", padded_right(&count, 7), decision.value, decision.ty));
         out.push_str(&why_line(decision));
         out.push_str(&kept_line((decision.kept_its_lock).as_deref()));
-        if sharing.instancing.values.contains(nikaia_std::index::as_text(&(slot(&decision.function, &decision.value)))) { out.push_str(&format!("             atomic in `{}__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v1 D4)\n", decision.function)); }
+        if sharing.instancing.values.contains(nikaia_std::index::as_text(&(slot(&decision.function, &decision.value)))) { out.push_str(&format!("             atomic in `{}__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v2 D4)\n", decision.function)); }
         for site in decision.copied_out.iter() { out.push_str(&format!("             copied out: {} each time - `access` reads it in place\n", site)); }
         if decision.duplications.is_empty() { out.push_str("             one handle, so the count is never stepped\n"); }
         for site in decision.duplications.iter() { out.push_str(&format!("             duplicated: {}\n", site)); }
@@ -510,7 +510,7 @@ impl Slots {
                 let listed = match *nikaia_std::index::get(&members, &root) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if listed.is_empty() { continue; }
                 let key = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&listed, (0) as usize) }).to_string());
-                self.forced.push(Forced { key, why: format!("every call of `{}` hands it a value that may cross a thread (ADR-threads-v1 D4)", callee), fallback: None });
+                self.forced.push(Forced { key, why: format!("every call of `{}` hands it a value that may cross a thread (ADR-threads-v2 D4)", callee), fallback: None });
             }
         }
         for edge in edges.iter() {

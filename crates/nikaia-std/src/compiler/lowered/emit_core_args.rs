@@ -1255,6 +1255,11 @@ impl EmitState {
                 _ => { },
             }
         }
+        let mut deadline: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if self.facts.within_calls.contains(&node_key(func)) {
+            out.push("_within");
+            deadline = emit_call_option_named(world, config, "within");
+        }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
         out.push(&path_types);
@@ -1275,6 +1280,10 @@ impl EmitState {
         let callee = self.emit_call_callee(world, func);
         self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?;
         if read_into.is_some() { out.push(&format!(", {}.take()", nikaia_std::index::or(read_into.as_deref(), || ""))); }
+        if !deadline.is_empty() {
+            if !args.is_empty() { out.push(", "); }
+            self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&deadline, (0) as usize) }, depth, flow, scope)?;
+        }
         match func {
             Expr::Variable(name, _) => { let name = *name; self.emit_core_dsl_parameters(world, walk, out, host, &emit_text(world, name), args.len() as i64, config, depth, flow, scope)?; },
             _ => { },

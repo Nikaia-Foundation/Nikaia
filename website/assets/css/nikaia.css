@@ -39,6 +39,8 @@
   --nk-loss-bg: #fbe1e1;
   --nk-chart-a: #1a67a3;
   --nk-chart-b: #c2410c;
+  --nk-chart-c: #00a888;
+  --nk-chart-d: #a57ef1;
   --nk-chart-bad: #d62728;
 }
 
@@ -67,8 +69,10 @@
     --nk-header-bg: rgba(12, 17, 25, 0.86);
   --nk-win-bg: #15352a;
   --nk-loss-bg: #3f1d24;
-  --nk-chart-a: #62b0ea;
-  --nk-chart-b: #f59e5b;
+  --nk-chart-a: #338ced;
+  --nk-chart-b: #e76624;
+  --nk-chart-c: #00a888;
+  --nk-chart-d: #8440bf;
   --nk-chart-bad: #ff6b6b;
   }
 }
@@ -91,8 +95,10 @@
   --nk-header-bg: rgba(12, 17, 25, 0.86);
   --nk-win-bg: #15352a;
   --nk-loss-bg: #3f1d24;
-  --nk-chart-a: #62b0ea;
-  --nk-chart-b: #f59e5b;
+  --nk-chart-a: #338ced;
+  --nk-chart-b: #e76624;
+  --nk-chart-c: #00a888;
+  --nk-chart-d: #8440bf;
   --nk-chart-bad: #ff6b6b;
 }
 
@@ -117,6 +123,8 @@
   --nk-loss-bg: #fbe1e1;
   --nk-chart-a: #1a67a3;
   --nk-chart-b: #c2410c;
+  --nk-chart-c: #00a888;
+  --nk-chart-d: #a57ef1;
   --nk-chart-bad: #d62728;
 }
 
@@ -290,6 +298,10 @@ body {
 .bench-charts .bh-af { fill: var(--nk-chart-a); }
 .bench-charts .bh-b { stroke: var(--nk-chart-b); }
 .bench-charts .bh-bf { fill: var(--nk-chart-b); }
+.bench-charts .bh-c { stroke: var(--nk-chart-c); }
+.bench-charts .bh-cf { fill: var(--nk-chart-c); }
+.bench-charts .bh-d { stroke: var(--nk-chart-d); }
+.bench-charts .bh-df { fill: var(--nk-chart-d); }
 .bench-charts .bh-bad { stroke: var(--nk-chart-bad); }
 
 /* Inline `code`. The block form is the Shiki `<pre>` further down. */

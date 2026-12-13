@@ -1807,13 +1807,23 @@ impl EmitState {
 		// **And so does a call of a function whose set has `from(p)`**
 		// (ADR-351 D4): its channel varies with the caller, so it is the box,
 		// opened by the type each arm names.
-		// **A connection's `read(within:)` fails in two of `std`'s ways**
-		// (ADR-326 D8): `net::ReadFailed` crosses in the box, opened by the
-		// type each arm names, as `join(within:)`'s `Late` does.
+		// **A call reaching an entry `X(within)` fails in two of `std`'s
+		// ways** (ADR-326 D8, ADR-external-waits-v1 D2): `net::ReadFailed`
+		// crosses in the box, opened by the type each arm names, as
+		// `join(within:)`'s `Late` does. Where the function's own sum holds
+		// both, it is opened as that sum, which `From<ReadFailed>` reaches,
+		// so `throw error` hands it on (#3725).
+		let mut read_into: String = ""
 		if caught && sum == null && self.emit_catch_is_a_timed_read(guarded_expr) {
-			sum = ""
-			boxed = true
-			named = false
+			let own = self.sum_of(scope.function) ?? ""
+			if own != "" && self.emit_sum_holds_a_read_failed(own) {
+				read_into = f"{self.sum_root()}{own}"
+				sum = own
+			} else {
+				sum = ""
+				boxed = true
+				named = false
+			}
 		}
 		if caught
 			&& sum == null
@@ -1886,6 +1896,9 @@ impl EmitState {
 		let mut opening: String? = null
 		if opened_as != "" {
 			opening = f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{opened_as}>(error.into()).split();"
+		} else if read_into != "" && !boxed && !named {
+			// `net::ReadFailed` is opened as the function's own sum (#3725).
+			opening = f"let error: {read_into} = error.into();"
 		} else if named {
 			opening = "let (error, __nikaia_site) = error.split();"
 		} else if boxed && (fallback || fell_here) {
@@ -2501,7 +2514,7 @@ impl EmitState {
 			}
 		}
 		// **And which of the two starters**, which is the one place
-		// the target's threads reach a `spawn` (ADR-threads-v1 D7).
+		// the target's threads reach a `spawn` (ADR-threads-v2 D7).
 		// **A task whose body can fail hands its error to `join`** (ADR-346
 		// D5): the body runs in the starter's channel. Whether it can fail is
 		// read off the body written that way: a `?` or a `return` in it.
@@ -2698,13 +2711,35 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether a `catch` guards a connection's `read(within:)` (ADR-326 D8).
+	/// Whether a `catch` guards a call reaching an entry `X(within)` (ADR-326
+	/// D8, ADR-external-waits-v1 D4).
 	fn emit_catch_is_a_timed_read(ref self, guarded: ref Expr) -> bool {
 		return match guarded {
-			Expr::MethodCall { receiver, .. } => (self.facts.method_callees[node_key(receiver)]?.clone() ?? "")
-				== "net::Connection::read(within)",
+			Expr::MethodCall { receiver, .. } => {
+				let key: String = self.facts.method_callees[node_key(receiver)]?.clone() ?? ""
+				key.ends_with("(within)") && !key.ends_with("::join(within)")
+			},
+			// **And so does any entry `X(within)` a free call reaches**
+			// (ADR-external-waits-v1 D2, D4).
+			Expr::Call { func, .. } => self.facts.within_calls.contains(node_key(func)),
 			else => false,
 		}
+	}
+
+	/// Whether the sum of that name holds `io::IoError` and `task::TimedOut`,
+	/// which is where `emit_sums` gives it `From<net::ReadFailed>`.
+	fn emit_sum_holds_a_read_failed(ref self, sum: ref String) -> bool {
+		let members = self.sum_members(sum) ?? return false
+		let mut io_failed = false
+		let mut timed_out = false
+		for member in members {
+			if member == "io::IoError" {
+				io_failed = true
+			} else if member == "task::TimedOut" {
+				timed_out = true
+			}
+		}
+		return io_failed && timed_out
 	}
 
 	fn emit_catch_is_a_field_call(ref self, guarded: ref Expr) -> bool {

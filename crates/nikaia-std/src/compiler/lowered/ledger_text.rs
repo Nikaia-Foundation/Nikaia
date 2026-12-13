@@ -137,6 +137,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
         Panics::Unknown => { },
     }
     if contract.places { out.push_str("places = true\n"); }
+    if !contract.reaches.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("reaches = [{}]\n", quoted_all(&contract.reaches))); }; }
     match contract.threads {
         Threads::Undecided => { },
         Threads::May => { out.push_str("threads = true\n"); },
