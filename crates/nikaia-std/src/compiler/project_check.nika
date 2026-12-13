@@ -120,6 +120,12 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if streamed > 0 {
 		refused.push(f"{streamed} view{project_check_plural(streamed)} of a stream kept in a place that grows")
 	}
+	// **A label that views the input, kept from one block of a stream to the
+	// next** (#3321).
+	let crossing_blocks = project_check_count(findings, "NK2309")
+	if crossing_blocks > 0 {
+		refused.push(f"{crossing_blocks} view{project_check_plural(crossing_blocks)} of the input kept from one block of a stream to the next")
+	}
 	// `NK21xx` is running things at once, and its two rules want two lines: what
 	// a task took with it is a value to clone, and the tasks of a group
 	// that meet are a group to take apart. Counted apart from the line below
@@ -228,6 +234,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 		tethered -
 		untethered -
 		streamed -
+		crossing_blocks -
 		tasks -
 		walked -
 		lent_out -

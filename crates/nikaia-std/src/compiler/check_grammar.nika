@@ -1380,6 +1380,185 @@ impl CheckState {
 	}
 }
 
+impl CheckState {
+	/// **A label that views the input, handed to a `@stream` entry's repeated
+	/// rule, over input read in blocks** (`NK2309`, #3321): `d:Dirs Run(d)*`
+	/// keeps `d` from one block of the stream to the next, so its type may not
+	/// view the input (winnow-grammar ADR 27 §3). Asked where the entry `key`
+	/// is walked over an `io::Stream` or a `net::Stream`; over text whole in
+	/// memory the input stays, and so does the view. The first such label of
+	/// the entry's grammar in this file, or null.
+	fn grammar_viewing_label[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		key: ref String,
+		span: ref Span,
+	) -> CheckFinding? sync {
+		let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
+		if parts.len() != 2 {
+			return null
+		}
+		for item in world.here.items {
+			match item.node {
+				Item::Grammar(def) => {
+					if world.here.text(def.name) == parts[0] {
+						return self.grammar_viewing_label_in(
+							world,
+							host,
+							def,
+							parts[0],
+							parts[1],
+							span,
+						)
+					}
+				},
+				else => {},
+			}
+		}
+		return null
+	}
+
+	fn grammar_viewing_label_in[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		gram: ref GrammarDef,
+		book: ref String,
+		entry: ref String,
+		span: ref Span,
+	) -> CheckFinding? sync {
+		let mut results: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+		for rule in gram.rules {
+			rules.insert(world.words.resolve(rule.name).clone())
+			let written: Type? = rule.ret_type?.clone()
+			if written != null {
+				let one = written ?? continue
+				results.insert(world.words.resolve(rule.name).clone(), host.type_of(one))
+			}
+		}
+		let borrowing = borrowing_types(world.words, world.here.items)
+		let outer_results = self.rule_results.clone()
+		let outer_binding = self.next_binding
+		self.rule_results = results
+		let mut found: CheckFinding? = null
+		for rule in gram.rules {
+			if !rule.stream || world.words.resolve(rule.name) != entry || found != null {
+				continue
+			}
+			for alt in rule.alts {
+				let seq: Vec[Spanned[Pattern]] = match grammar_ungrouped(alt.pattern.node) {
+					Pattern::Seq(elements) => elements.clone(),
+					else => [],
+				}
+				// The labels bound so far, each with its type.
+				let mut bound: Vec[(String, Ty)] = []
+				for element in seq {
+					let (called, read) = grammar_repeated_call(world, element.node)
+					if found == null && called != "" {
+						for (name, ty) in bound {
+							if found == null
+								&& read.contains(name)
+								&& grammar_ty_views(ty, borrowing) {
+									found = grammar_viewing_label_refusal(
+										name,
+										ty,
+										book,
+										entry,
+										called,
+										span,
+									)
+								}
+						}
+					}
+					for local in self.bindings_of(world, element.node, rules) {
+						bound.push((local.name.clone(), local.ty.clone()))
+					}
+				}
+			}
+		}
+		self.rule_results = outer_results
+		self.next_binding = outer_binding
+		return found
+	}
+}
+
+/// The rule a repeated element calls with values (`Run(d)*`, `Run(d){n}`),
+/// and the names its values read; an empty name where the element is none.
+fn grammar_repeated_call(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+) -> (String, Vec[String]) sync {
+	let repeated = match grammar_ungrouped(pattern) {
+		Pattern::Repeat { pat, .. } => grammar_ungrouped(pat.node),
+		Pattern::Counted { pat, .. } => grammar_ungrouped(pat.node),
+		else => return ("", []),
+	}
+	match repeated {
+		Pattern::Call { name, args, .. } => {
+			let mut read: Vec[String] = []
+			for arg in args {
+				for one in names_read(arg, world.words) {
+					read.push(one)
+				}
+			}
+			return (world.words.resolve(name).clone(), read)
+		},
+		else => return ("", []),
+	}
+}
+
+/// Whether a label's type views the input: text, or a type that holds a view
+/// (`borrowing`), or one made of them.
+fn grammar_ty_views(ty: ref Ty, borrowing: ref collections::BTreeSet[String]) -> bool sync {
+	match ty {
+		Ty::Named { name, args, view } => {
+			if view || borrowing.contains(name) {
+				return true
+			}
+			for arg in args {
+				if grammar_ty_views(arg, borrowing) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Nullable(inner) => return grammar_ty_views(inner, borrowing),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				if grammar_ty_views(part, borrowing) {
+					return true
+				}
+			}
+			return false
+		},
+		else => return false,
+	}
+}
+
+fn grammar_viewing_label_refusal(
+	label: ref String,
+	ty: ref Ty,
+	book: ref String,
+	entry: ref String,
+	called: ref String,
+	span: ref Span,
+) -> CheckFinding sync {
+	let notes: Vec[String] = [
+		f"`{book}::{entry}` reads a stream a block at a time, and `{label}` is bound before the repetition of `{called}`, which takes it in every later block, after the block `{label}` views is gone (winnow-grammar ADR 27 §3).",
+		"Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.",
+	]
+	let help: String = f"Make `{label}` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it."
+	return check_refusal(
+		"NK2309",
+		span,
+		f"`{label}` views the input, a `{ty.shown()}`, and is handed to `{called}`, repeated by the stream rule `{entry}` over input read in blocks.",
+		notes,
+		help,
+	)
+}
+
 /// **The rules a pattern calls**: a rule of the grammar referred to, called
 /// with values or folded, through every element that holds a pattern.
 fn grammar_called_rules(
