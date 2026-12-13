@@ -230,7 +230,7 @@ impl CheckState {
 	}
 
 	/// **`NK1137`: the `&` is the compiler's to write**
-	/// ([ADR-094](../../docs/specification/adr/adr-094.md) D4).
+	/// (ADR-views-v5 D5).
 	///
 	/// A `for` lends what it iterates and a `let` over a place is a view of it,
 	/// so a `&` written in front of either says what the line already means.

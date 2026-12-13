@@ -24,7 +24,7 @@ whether a program that asks *is this node's name `Hamburg`?* of text the package
 holds encoded (escapes, folded lines, a doubled quote) must have it decoded into
 new text first
 **Related:**
-[ADR-views-v4](adr-views-v4.md) D1 (a give is not written), D2 / D9 (use after a
+[ADR-views-v5](adr-views-v5.md) D1 (a give is not written), D2 / D9 (use after a
 give), D6 / D10 (the ledger narrates);
 [ADR-258](adr-258.md) — the four weights;
 [ADR-text-positions-v3](adr-text-positions-v3.md) — the names of the cuts;
@@ -32,7 +32,7 @@ issue [#577](https://github.com/Nikaia-Foundation/Nikaia/issues/577) — the sam
 idea for tree nodes;
 [ADR-005](adr-005.md) §3 and [ADR-tether-v1](adr-tether-v1.md) D3 — no copy the program did not write;
 [ADR-tether-v1](adr-tether-v1.md) — the states a view is in, and where its buffer lives;
-[ADR-094](adr-094.md) — `keeps`, and the `&` a declaration writes and a call does not;
+[ADR-views-v5](adr-views-v5.md) — `keeps`, and the `&` a declaration writes and a call does not;
 [ADR-184](adr-184.md) D1-D2 — a view is spelled `ref X`, and text has one noun;
 [ADR-229](adr-229.md) — a value handed over inside an `f"…"` hole;
 [ADR-collections-v4](adr-collections-v4.md) D34 — the compiler writes `to_owned` below for a `clone`;
@@ -90,7 +90,7 @@ printing decoded text decode it into text of its own?
 | **Rust** | two types, `String` owns and `&str` views; the program picks, in the type. Two words for a copy: `.clone()` of a reference copies the reference, so `&str` and `&[T]` need `.to_owned()` | every signature chooses; a literal where a `String` is wanted needs `.to_string()` | — |
 | **Rust's `Cow<str>`** | one value that is either borrowed or owned, decided per value | one branch on a read; as large as a `String` | D14, which builds `EitherText` over it |
 | **Nikaia's own `Bytes`** | a buffer in one of three states — borrowed, tethered, owned — that the compiler picks and the program cannot see | one word wider than a bare view | [ADR-tether-v1](adr-tether-v1.md) D19–D21 |
-| **Nikaia's `sync`, `@borrowed`, a `&T` parameter** | *the compiler decides, and you may pin it*: inferred, and an assertion written is held to | none beyond the check | [ADR-288](adr-288.md), [ADR-094](adr-094.md) D2 |
+| **Nikaia's `sync`, `@borrowed`, a `&T` parameter** | *the compiler decides, and you may pin it*: inferred, and an assertion written is held to | none beyond the check | [ADR-288](adr-288.md), [ADR-views-v5](adr-views-v5.md) D2 |
 | **Rust's `String::drain`, `truncate`, `replace_range`** | reuse the buffer, but the programmer writes them; `str::replace` always allocates | a second spelling for each cut | D32, D34 |
 | **Lean 4, Koka** | "functional but in place": a unique value is changed in place, decided by a reference count at run time | one count test per change | D32 |
 | **Swift** | copy on write: a unique buffer is changed in place, checked at run time | one uniqueness test per change | D32 |
@@ -99,10 +99,10 @@ printing decoded text decode it into text of its own?
 
 What does not transfer: Rust's second noun exists because Rust has a
 reference to copy, and the program writes the reference; here the compiler
-writes it ([ADR-094](adr-094.md) D1), so the distinction is the compiler's to
+writes it ([ADR-views-v5](adr-views-v5.md) D1), so the distinction is the compiler's to
 keep. `String` keeps its name because every neighbouring language has it.
 Nor does the run-time check of Lean, Koka and Swift: ownership is static here
-([ADR-005](adr-005.md), [ADR-094](adr-094.md), [ADR-views-v4](adr-views-v4.md)),
+([ADR-005](adr-005.md), [ADR-views-v5](adr-views-v5.md), [ADR-views-v5](adr-views-v5.md)),
 so the compiler knows who owns a text and whether it is read later, with
 nothing to test while the program runs. What does transfer from the Rust
 crates is that a published `Cow` costs its callers nothing they write.
@@ -121,7 +121,7 @@ crates is that a published `Cow` costs its callers nothing they write.
 | **H — three words for a copy** (`.clone()`, `.to_owned()`, `.to_string()`) | as Rust has them | **lost**: two sets of advice for one act, and *one spelling per meaning* is Part I's rule; `.to_string()` refused on text was also rejected, since one expression would be right or wrong by its receiver's type | D8 |
 | **I — refuse a published parameter both kinds flow into** | the ledger's `String` holds for the package's own calls too | **narrowed**: the reason is about callers elsewhere, who only hand over text of their own; the package's own calls were paying for a promise to someone else; and then **dropped** (December 2026), with option J: a caller elsewhere hands over either kind too (D23) | D23 |
 | **J — a published field or result is never both kinds** (D22 as it stood before) | where the package puts both, the view is refused or copied | **lost** (December 2026): it was kept because a mixed representation would need a type no other package can build, and `EitherText` is in `nikaia_std`, which every package builds against; what remained was a copy, or a `.clone()` the program had to write, at exactly the place a program meets another package: the programmer telling kinds of text apart, which one text type exists to spare them | D22 |
-| **K — a changed view takes its source's buffer, with no word** | the compiler finds the give | **won**: only a program that later reads the source pays, with the existing use-after-give error and its `.clone()` help; a give allocates nothing (`truncate` O(1), `drain` one move of the kept part); a give is never written ([ADR-views-v4](adr-views-v4.md) D1) | D32 |
+| **K — a changed view takes its source's buffer, with no word** | the compiler finds the give | **won**: only a program that later reads the source pays, with the existing use-after-give error and its `.clone()` help; a give allocates nothing (`truncate` O(1), `drain` one move of the kept part); a give is never written ([ADR-views-v5](adr-views-v5.md) D1) | D32 |
 | **M — methods of the package that compare encoded text** (`s.text_is("Hamburg")`) | as .NET has them | **lost**: a second spelling beside `s.text() == "Hamburg"`, which the programmer must know to pick; each package writes its own set, and every reading operation it forgets decodes again | D36 |
 | **N — encoded text as a representation of `String`** | the package hands back its view and how to decode it; a read that can walk the decoded text in pieces does so, the rest decodes once | **won**: one spelling, the compiler picks; a package writes only the decoding, std and the compiler every read | D36-D41 |
 | **L — an explicit word for it, e.g. `.own()`** | the program marks each changed cut | **lost**: on a live source it either copies (then it is `.clone()`) or refuses (then it says nothing the compiler does not know); a second word beside `.clone()` for "text of its own", refused on purpose (`NK1189`) | D32 |
@@ -144,8 +144,8 @@ compiler's word below and reaches no program, signature, ledger or message.
 Nothing is copied that the program did not write (D7), so *no copy* is not a
 promise a signature has to make. What a published signature can do is read
 off the body and recorded in the ledger, as it is for every other type: whether
-a parameter is lent or kept ([ADR-094](adr-094.md)), whether a field or a
-result is a view and which parameter it points into ([ADR-views-v4](adr-views-v4.md),
+a parameter is lent or kept ([ADR-views-v5](adr-views-v5.md)), whether a field or a
+result is a view and which parameter it points into ([ADR-views-v5](adr-views-v5.md),
 D5, D7). A change to any of it is a ledger diff in review.
 
 Inside Nikaia, `ref String` written on a parameter, a field, a result or a `let`
@@ -539,7 +539,7 @@ return rest
 ### D33 — After the give, the source is gone.
 
 A later read of the source, or a change of a second view of it, is the
-use-after-give error of [ADR-views-v4](adr-views-v4.md) D2 / D9, with its
+use-after-give error of [ADR-views-v5](adr-views-v5.md) D2 / D9, with its
 `.clone()` help; the help names the change that gave the source. No new code.
 A view of a **lent** parameter cannot be given: changing it needs `.clone()`,
 or the parameter says `keep`, and the error names both.
@@ -558,7 +558,7 @@ before. No second method: one way to say it.
 ### D35 — The ledger narrates each give and each reuse.
 
 "`rest` takes the buffer of `line`", "`replace` works in the buffer of `x`"
-([ADR-views-v4](adr-views-v4.md) D6 / D10); the language server shows each as a
+([ADR-views-v5](adr-views-v5.md) D6 / D10); the language server shows each as a
 hint.
 
 Where it is written (decided November 22, 2026, issue #2278): a give or a
@@ -729,7 +729,7 @@ pub fn add_own(keep self, other: ref BigInt) -> BigInt sync { … }
   [ADR-text-positions-v3](adr-text-positions-v3.md)'s; until they are built,
   D32-D34 apply to `s[a..]` / `s[..<b]`.
 * **Methods' arguments.** A method's arguments are not lent
-  ([ADR-094](adr-094.md), `lends`), so D5 and D11 do not reach `obj.show(city)`
+  ([ADR-views-v5](adr-views-v5.md), `lends`), so D5 and D11 do not reach `obj.show(city)`
   and a literal argument to a method is constructed; both follow when methods
   lend.
 * **Other types.** D25's explanation would serve a `Vec` view kept where a `Vec`
@@ -741,7 +741,7 @@ pub fn add_own(keep self, other: ref BigInt) -> BigInt sync { … }
   `ref` there also selects a view where the declared type alone would be a
   value of its own ([ADR-311](adr-311.md)'s `ref Array[T]`), so it is not
   redundant by the same argument. A word-sized scalar is decided:
-  [ADR-views-v4](adr-views-v4.md) D4.
+  [ADR-views-v5](adr-views-v5.md) D4.
 * **A text that is also a `char` sequence.** `chars()` is a `Seq[char]`
   ([ADR-105](adr-105.md)), unchanged.
 * **A map built whole by `collect`.** Not a tier question: `collect` builds a

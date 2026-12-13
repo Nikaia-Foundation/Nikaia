@@ -279,7 +279,7 @@ impl Head {
     ///
     /// `impl AsRef<str>` for `net::Connection::write`'s reason, which the ledger
     /// writes as a `?`: a **method's** argument is passed owned
-    /// ([ADR-094](../../../docs/specification/adr/adr-094.md) §5 — the compiler
+    /// (ADR-views-v5 §7 — the compiler
     /// cannot yet resolve which entry the call goes to), so a Nikaia method that
     /// hands its own `String` parameter through would otherwise be `rustc`
     /// saying *expected `&str`, found `String`* about a file nobody wrote.

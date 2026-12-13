@@ -1,7 +1,7 @@
 // #3246: an `|` inside a boxed part of a pattern (ADR-246 D5) is written in
 // parentheses where the rewrite puts it into a `let … else`, which takes an
 // `|` only so; and so is an `|` arm that takes the parts of a `mut` parameter
-// (ADR-094 D7). Either alternative matches (Part I 3.4), over a value and over
+// (ADR-views-v5 D33). Either alternative matches (Part I 3.4), over a value and over
 // a lent one.
 enum Expr {
 	Num(i64),

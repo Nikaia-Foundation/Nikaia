@@ -1,5 +1,5 @@
 //! **What is changed says `mut`**, in both of the two places a binding is
-//! written: a parameter ([ADR-094](../../../docs/specification/adr/adr-094.md)
+//! written: a parameter (ADR-views-v5
 //! D3, the fourth of that record's five steps) and a `let`
 //! ([Part I 2.1](../../../docs/specification/10-nikaia-light.md), which had
 //! stated it all along and had `rustc` answering for it).

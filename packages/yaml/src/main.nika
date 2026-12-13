@@ -2987,7 +2987,7 @@ fn value_text(s: ref Scalar) -> String sync {
 
 // `text()` of a scalar of a tree the walk takes over: a decoded value is
 // taken out of the scalar, which keeps an empty one, not copied (#2417,
-// ADR-views-v4 D23).
+// ADR-views-v5 D23).
 fn taken_text(mut s: Scalar) -> String sync {
 	if s.style == Style::Double {
 		let value = s.value

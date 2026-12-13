@@ -1,4 +1,4 @@
-// #949, Part I 6.5, ADR-094 D7: a field of a `mut` parameter handed to a
+// #949, Part I 6.5, ADR-views-v5 D33: a field of a `mut` parameter handed to a
 // callee that keeps it, and not given back before the `return`.
 struct C { pub ensures: Vec[String] }
 fn keep(v: Vec[String]) -> Vec[String] sync {

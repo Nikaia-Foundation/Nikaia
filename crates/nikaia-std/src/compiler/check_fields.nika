@@ -98,7 +98,7 @@ impl CheckState {
 	/// A read that lends what it finds (`m.get(k)`, `v.first()`) off a
 	/// binding is a place as much as `m[k]` is (#1194): the member is lent
 	/// out of it, never moved. So is a base that is a view (`viewed`), such as
-	/// a method that hands back a field of its receiver (ADR-views-v4 D7, #1486).
+	/// a method that hands back a field of its receiver (ADR-views-v5 D7, #1486).
 	/// **A type a ledger says copies is copied too** (ADR-294 D9.3): `m?.end`
 	/// of a `text::Match` is a `text::Pos?`, not a view of one (#743).
 	fn a_safe_reach(
@@ -393,7 +393,7 @@ impl CheckState {
 		return lends_in_own(contract, at, [world.library])
 	}
 
-	/// **A name that is a `mut` parameter of the function walked** (ADR-094
+	/// **A name that is a `mut` parameter of the function walked** (ADR-views-v5
 	/// D3), while its innermost binding is the parameter's own (#1023): the
 	/// caller's value, changed in place.
 	fn a_mut_parameter(ref self, world: ref CheckWorld, name: ref String) -> bool sync {
@@ -450,10 +450,10 @@ impl CheckState {
 	/// is a view** (#1386): in an `impl` of a trait whose result writes
 	/// `from`, a parameter the trait does not name is not lent, and the views
 	/// pass refuses handing it back with NK2302, in the trait's words
-	/// (ADR-views-v4 D14). An NK1104 asking for `ref` would refuse the same
+	/// (ADR-views-v5 D14). An NK1104 asking for `ref` would refuse the same
 	/// fault twice, in a word that left the language (D4). Only where the
 	/// views pass marks the parameter: its type holds text or a list. **A
-	/// lent parameter handed back is a view of it, of any type** (ADR-views-v4
+	/// lent parameter handed back is a view of it, of any type** (ADR-views-v5
 	/// D12, #1498): what its `from` names is NK1335's to refuse.
 	fn an_owned_parameter_handed_back(
 		ref self,

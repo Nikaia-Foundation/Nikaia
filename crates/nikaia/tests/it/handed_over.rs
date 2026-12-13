@@ -5,7 +5,7 @@
 //! `String` could not be written at all, a map keyed by an `i64` had its key
 //! made a `usize`, `m[k] ?? "-"` over a map of text did not compile, a literal
 //! assigned to a `String` was refused, and `xs.push(name)` followed by
-//! `println(name)` was *borrow of moved value*. ADR-094 D2 decided that last one
+//! `println(name)` was *borrow of moved value*. ADR-views-v5 D2 decided that last one
 //! is refused in this language's words, and nothing did.
 //!
 //! What the programs that are not refused compute is
@@ -80,7 +80,7 @@ fn a_key_written_is_given_away() {
     );
 }
 
-// The long form `Person { name: name }` lends the local since ADR-views-v4 D5 (#1490,
+// The long form `Person { name: name }` lends the local since ADR-views-v5 D5 (#1490,
 // tests/compiler a_field_lends_what_it_is_given); the shorthand still hands it over.
 #[test]
 fn a_field_holds_what_it_is_given() {
@@ -221,7 +221,7 @@ fn a_part_handed_over_is_gone() {
 
 /// **`NK2106`: a part of something lent is not given away** - a `ref`
 /// parameter. A part of a `for` element pushed into a list is a view of it
-/// instead (ADR-views-v4 D5, D32, #2478), so that shape is not refused.
+/// instead (ADR-views-v5 D5, D32, #2478), so that shape is not refused.
 #[test]
 fn a_part_of_a_loan_is_not_handed_over() {
     let found = findings(
@@ -485,7 +485,7 @@ fn a_printed_value_is_only_read() {
     assert!(found.iter().all(|f| f.code != "NK2105"), "{found:#?}");
 }
 
-/// **`drain` takes the list or the map away** (#707, ADR-094 D4): what the
+/// **`drain` takes the list or the map away** (#707, ADR-views-v5 D5): what the
 /// ledger says `drain` does to its receiver. A read after it was *borrow of
 /// moved value* below; it is refused here, and an assignment gives the name a
 /// value again.
@@ -569,7 +569,7 @@ fn a_parameter_only_compared_in_a_match_is_read() {
 }
 
 /// An arm that hands the scrutinee on keeps it. (A match that is the tail of
-/// the body lends it instead, ADR-views-v4 D8: `views_a_tail_choice_hands_back_a_lent_parameter`.)
+/// the body lends it instead, ADR-views-v5 D8: `views_a_tail_choice_hands_back_a_lent_parameter`.)
 #[test]
 fn a_parameter_a_match_arm_returns_is_kept() {
     let found = findings(

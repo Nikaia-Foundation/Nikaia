@@ -1,5 +1,5 @@
 // A result that holds views and says no `from`, of two lent parameters that
-// hold views (ADR-views-v4 D16, #3197): it is from both, so the signature
+// hold views (ADR-views-v5 D16, #3197): it is from both, so the signature
 // names one lifetime over the two and the result, as it does for one
 // (`fn joined<'a>(p: &Props<'a, 'a>, q: &Props<'a, 'a>) -> Props<'a, 'a>`);
 // elided, rustc refused it with "missing lifetime specifiers".

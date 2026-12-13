@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/check_references.nika
 //
-// **Who writes the reference at a call** (ADR-094 D1, ADR-279 D5, ADR-collections-v4 D39),
+// **Who writes the reference at a call** (ADR-views-v5 D1, ADR-279 D5, ADR-collections-v4 D39),
 // moved from the compiler's checker (ADR-294, #125, #558, C-5f): the compiler
 // writes the `&` where the callee only reads an argument, a written one is
 // refused (`NK1137`), a `mut` parameter gets its `&mut` off the word the author
@@ -27,7 +27,7 @@ fn check_reference_written(expr: ref Expr) -> bool {
 	}
 }
 
-/// **A library function's text view is a `Cow` below** (ADR-views-v4 D1,
+/// **A library function's text view is a `Cow` below** (ADR-views-v5 D1,
 /// #1213): `html::escape` hands back its argument where nothing had to change
 /// and a new text where something did, so its result is lent with a `&`, which
 /// Rust's deref coercion turns into the `&str` the parameter takes.
@@ -174,7 +174,7 @@ impl CheckState {
 		}
 	}
 
-	/// **An argument handed to a `mut` parameter** (ADR-094 D3): the
+	/// **An argument handed to a `mut` parameter** (ADR-views-v5 D3): the
 	/// compiler writes its `&mut`, and the caller's name must say `mut`. A
 	/// named function's `mut` parameter and a function type's (`fn(mut S)`,
 	/// #1134) are lent alike. Whether the answer is `true`: nothing is left for
@@ -230,7 +230,7 @@ impl CheckState {
 		// **The `&mut` is the compiler's, the type is still the
 		// argument's.**
 		// **A list, an array or a part of either goes to a `mut`
-		// `Array[T]`** (ADR-views-v4 D11, #1209): `&mut v[a..b]`.
+		// `Array[T]`** (ADR-views-v5 D11, #1209): `&mut v[a..b]`.
 		if !(found.fits(want) || self.fits_through_deref(
 			world,
 			found,
@@ -276,7 +276,7 @@ impl CheckState {
 	}
 
 	/// **The compiler writes the reference at the call, and a written one is
-	/// refused** (ADR-094 D1). `at` is the position among the arguments, the
+	/// refused** (ADR-views-v5 D1). `at` is the position among the arguments, the
 	/// receiver not counted; `given` what the source wrote there, `found` its
 	/// type and `want` the parameter's; `own` says the callee is a function or
 	/// method of this program's own. Whether the answer is `true`: nothing is
@@ -422,7 +422,7 @@ impl CheckState {
 					}
 				}
 			// **A hull lent to a plain parameter is lent through its
-			// `deref`** (ADR-views-v4 D4, #1254): `ref T` became `T`, so what a
+			// `deref`** (ADR-views-v5 D4, #1254): `ref T` became `T`, so what a
 			// `ref T` took, a lent `T` takes: a `Shared[Conn]` handed to
 			// `serve(db: Conn)` is `serve(&db)`, never moved, never copied.
 			if !fits && !wrote_a_reference && !found.is_a_view() {

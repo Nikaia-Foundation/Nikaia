@@ -893,7 +893,7 @@ fn check_core_value_of[H: CheckHost](
 		),
 		Expr::Index { base, index, .. } => {
 			let read = check_core_index(state, world, host, expr, base, index, span)
-			// **An element read by index is lent** (ADR-094 D4, #1424): a
+			// **An element read by index is lent** (ADR-views-v5 D5, #1424): a
 			// sequence there is not walked out of its list.
 			let holder: String = match dotted_path(world, base) {
 				null => "its container",

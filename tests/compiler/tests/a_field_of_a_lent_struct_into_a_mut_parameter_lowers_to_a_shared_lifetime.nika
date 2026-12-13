@@ -1,4 +1,4 @@
-// #2425's probe (ADR-views-v4 D32): a text field of a lent struct parameter
+// #2425's probe (ADR-views-v5 D32): a text field of a lent struct parameter
 // pushed into a `mut` parameter makes the struct parameter the source, and the
 // lowering gives the source and the `mut` parameter's element type one
 // lifetime, with no copy of the text: `walk` lowers to

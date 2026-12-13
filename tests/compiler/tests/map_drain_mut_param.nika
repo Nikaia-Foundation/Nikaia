@@ -1,5 +1,5 @@
 // A B-tree map that is a `mut` parameter, drained into a local and back, stays
-// the caller's and empties in place (ADR-386 D2, ADR-094 D3): the lowering
+// the caller's and empties in place (ADR-386 D2, ADR-views-v5 D3): the lowering
 // takes the parameter as it is, not lent `&mut` once more.
 use std::collections
 

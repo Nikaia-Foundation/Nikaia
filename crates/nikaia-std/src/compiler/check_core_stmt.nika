@@ -637,7 +637,7 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 	}
 }
 
-/// **A `let` over a field of a `mut` place** (ADR-views-v4 D23, #1994): of
+/// **A `let` over a field of a `mut` place** (ADR-views-v5 D23, #1994): of
 /// `mut self`, of a `mut` parameter or of a `let mut` view, bound to one name
 /// without a type. 1 where the name is only read (a view), 2 where the body
 /// keeps it (a taking: `flow.kept_names`), 0 where it is no such `let`. Not
@@ -683,7 +683,7 @@ fn check_core_stmt_over_a_changing_part(
 
 /// A field path whose root is a `let` without `mut` that owns what it holds
 /// (#1142), or the binding of a `for` over elements the loop owns (`drain()`,
-/// a produced sequence; ADR-views-v4 D26): not a view of a place, not a `for`
+/// a produced sequence; ADR-views-v5 D26): not a view of a place, not a `for`
 /// binding over one, not a parameter.
 fn check_core_stmt_a_part_of_an_unchanged_let(
 	state: ref CheckState,
@@ -1145,7 +1145,7 @@ fn check_core_stmt_lent_let(
 }
 
 /// **An element or a field read off a place, under a `let` that declares a
-/// view of it** ([ADR-views-v4](../../../../docs/specification/adr/adr-views-v4.md) D5, #613):
+/// view of it** ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D5, #613):
 /// 1 where the read is lent, 2 where it is a word by its kind and is copied
 /// (`NK1257`), 0 where the rule has nothing to say.
 fn check_core_stmt_element_view(
@@ -1554,7 +1554,7 @@ fn check_core_stmt_let[H: CheckHost](
 	state.flow.let_lambda_use = null
 	let typed_by_use = ty == null && by_use != null
 	// **A `let` over a part of a `mut` place views it, or takes it where the
-	// name is kept** (ADR-views-v4 D23, #1994): neither gives `self.part` away.
+	// name is kept** (ADR-views-v5 D23, #1994): neither gives `self.part` away.
 	let over_part = check_core_stmt_over_a_changing_part(
 		state,
 		world,
@@ -1719,7 +1719,7 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		check_crossings_a_value_with_a_cleanup_bound(state, world, single, bound_ty, span)
 	}
-	// **`let t = s` is a rename, and a rename moves** (ADR-094 D4, ADR-collections-v4
+	// **`let t = s` is a rename, and a rename moves** (ADR-views-v5 D5, ADR-collections-v4
 	// D39), except `let _ = s`.
 	let mut bound_names: Vec[String] = []
 	for n in names {
@@ -1738,12 +1738,12 @@ fn check_core_stmt_let[H: CheckHost](
 		let want = written_ty(world.words, world.here.aliases, t)
 		seen_through = !found.fits(want) && state.fits_through_deref(world, found, want)
 		// **A whole list or array under a `let` declared a view of a run is
-		// lent** (ADR-views-v4 D11, #1362): `let c: Array[T] = v` cannot own,
+		// lent** (ADR-views-v5 D11, #1362): `let c: Array[T] = v` cannot own,
 		// having no length, so it looks at what `v` holds and `v` stays.
 		seen_through = seen_through || check_core_stmt_a_whole_run_viewed(found, want)
 	}
 	// **An element or a field read off a place under a `ref T` is a view of
-	// it** (ADR-views-v4 D5, #613).
+	// it** (ADR-views-v5 D5, #613).
 	let mut element_view = 0
 	if names.len() == 1 && ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
@@ -1781,10 +1781,10 @@ fn check_core_stmt_let[H: CheckHost](
 	if seen_through || element_view == 1 || over_a_walked_tuple {
 		check_core_stmt_lent_let(state, world, names, span)
 	} else if over_part == 1 && state.takes_away(world, found) {
-		// **Only read, it is a view of the part** (ADR-views-v4 D23): lent
+		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
 		// below as a `let` over a place, and nothing is taken out.
 	} else if over_part == 2 && state.takes_away(world, found) {
-		// **Kept, it takes the part** (ADR-views-v4 D18, D20, D23): the
+		// **Kept, it takes the part** (ADR-views-v5 D18, D20, D23): the
 		// place holds its empty value or a stand-in until an assignment
 		// gives the part back (`NK2108` asks that one does). The name owns
 		// what it holds, so it is no view of the place.
@@ -1815,7 +1815,7 @@ fn check_core_stmt_let[H: CheckHost](
 				state.hands_over(world, value, found, to, span)
 				// **A `let mut` over a part of a `let` the function may not change
 				// takes the part** (#1142): no change could reach the place through
-				// it, so it is no view (ADR-094 D4), and it moves, as a part of an
+				// it, so it is no view (ADR-views-v5 D5), and it moves, as a part of an
 				// owned parameter does (#665).
 				let owned_root = check_core_stmt_a_part_of_an_owned_parameter(state, world, value)
 					|| (mutable && check_core_stmt_a_part_of_an_unchanged_let(state, world, value))
@@ -1836,7 +1836,7 @@ fn check_core_stmt_let[H: CheckHost](
 	if !mutable && ty == null && check_core_stmt_a_lent_list_read(state, world, value) {
 		check_core_stmt_lent_let(state, world, names, span)
 	}
-	// **A `let` over a place is a view of it** (ADR-094 D4).
+	// **A `let` over a place is a view of it** (ADR-views-v5 D5).
 	// **Moved out of its owner, it is no view** (#665): the name owns what it holds.
 	if !moved_out
 		&& check_core_stmt_a_place(state, value)
@@ -1845,7 +1845,7 @@ fn check_core_stmt_let[H: CheckHost](
 			check_core_stmt_lent_let(state, world, names, span)
 		}
 	// **The place a `let mut` is a view of**, for the messages that name it
-	// (ADR-views-v4 D18).
+	// (ADR-views-v5 D18).
 	if mutable && names.len() == 1 && shape.len() == 0 {
 		let place = check_core_stmt_view_place(state, world, value)
 		if place != null {
@@ -1914,7 +1914,7 @@ fn check_core_stmt_let[H: CheckHost](
 			found_kept = want.clone()
 		} else if element_view == 2 {
 			// **A word is copied at a read, so there is no view of it to
-			// declare** (ADR-views-v4 D4).
+			// declare** (ADR-views-v5 D4).
 			let shown = found.unseen().text()
 			let written = check_core_stmt_read_shown(world, value)
 			state.findings.push(check_refusal(
@@ -1932,7 +1932,7 @@ fn check_core_stmt_let[H: CheckHost](
 			}
 		}
 		// **A declared function that lends a parameter fits a function type
-		// that lends it** (ADR-views-v4 D2, D14, #1254): `let k: fn(s: String)
+		// that lends it** (ADR-views-v5 D2, D14, #1254): `let k: fn(s: String)
 		// -> i64 = count` with `count(s: String)`, as an argument does.
 		if state.lends_where_a_function_type_reads(world, value, found_kept, want) {
 			found_kept = want.clone()
@@ -1985,7 +1985,7 @@ fn check_core_stmt_let[H: CheckHost](
 					let met = state.views_meet_owned_text(world, value)
 					bound = met ?? found.clone()
 				} else if found == a_string_type() {
-					// **Taken out, the text is the name's own** (ADR-views-v4 D23,
+					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
 					let lent: Ty? = if moved_out { null } else {
 						state.lent_arms_bound(world, value)
@@ -1993,7 +1993,7 @@ fn check_core_stmt_let[H: CheckHost](
 					let none_lent = lent == null
 					bound = lent ?? found.clone()
 					// **A plain `let` over a `String` place of a local is a view of
-					// it** (ADR-views-v4 D5, #1404), as one read through a `ref`
+					// it** (ADR-views-v5 D5, #1404), as one read through a `ref`
 					// parameter is (#839): the emitter lends it (`lent_lets`), so a
 					// keeper handed it is refused here with a `.clone()` help instead
 					// of by the language below.
@@ -2366,7 +2366,7 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 	if bytes_view {
 		state.text_bytes_lets.insert(id)
-		// **A `let` that declares `Bytes` holds the view too** (ADR-views-v4
+		// **A `let` that declares `Bytes` holds the view too** (ADR-views-v5
 		// D15, #1271): `let b: Bytes = s.bytes` is written without its
 		// annotation, as `let b = s.bytes` is.
 		if ty != null {
@@ -3259,7 +3259,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		})
 		state.written_at.push((written, span.start as i64))
 	}
-	// **An element assigned gives back one taken out** (ADR-views-v4 D18,
+	// **An element assigned gives back one taken out** (ADR-views-v5 D18,
 	// #1208): `w[i] = []` after `keep(w[i])`.
 	let element = state.an_element_path(world, target, false)
 	if path == null && element != null {
@@ -3812,7 +3812,7 @@ fn check_core_stmt_for_a_range(
 
 /// Why the element a `for` walks cannot be changed in place, as a word: `map`
 /// (its key is part of the head), `set`, or `adapter` (it lends read-only
-/// views); empty where it can (ADR-views-v4 D27).
+/// views); empty where it can (ADR-views-v5 D27).
 fn check_core_stmt_unwritable_element(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -4227,7 +4227,7 @@ fn check_core_stmt_for[H: CheckHost](
 		else => {},
 	}
 	// **A `for` over a `@stream` call lends each item from the input**
-	// (ADR-grammar-typed-read-v2 D7, ADR-views-v4 D5, #2708): the item is a
+	// (ADR-grammar-typed-read-v2 D7, ADR-views-v5 D5, #2708): the item is a
 	// view, as a list's element is in a walk over the place, so one kept past
 	// its turn is copied with `.clone()`. A `mut` head owns a copy of it.
 	let streamed = !mutable
@@ -4253,9 +4253,9 @@ fn check_core_stmt_for[H: CheckHost](
 	} else if streamed {
 		state.facts.lent_stream_loops.insert(span.start as i64)
 	}
-	// **A `for` over a place lends** (ADR-094 D4).
+	// **A `for` over a place lends** (ADR-views-v5 D5).
 	let lent = (is_a_place(iter) && !owned) || streamed && !read
-	// **`mut` in front of the head** (ADR-views-v4 D24-D26): over elements the loop
+	// **`mut` in front of the head** (ADR-views-v5 D24-D26): over elements the loop
 	// owns (a range, `drain()`, a produced sequence) every name is a `let mut`
 	// of the turn. Over a place, the element is a view of it (D2, step 2).
 	let mut mut_view = false
@@ -4484,7 +4484,7 @@ fn check_core_stmt_for[H: CheckHost](
 			state.flow.walk_lent_tuples.insert(id)
 		}
 		// **A `for` binding changes only with `mut`** (Part I 3.3, #734,
-		// ADR-views-v4 D24): its head is a `let`'s pattern, so a change to one
+		// ADR-views-v5 D24): its head is a `let`'s pattern, so a change to one
 		// without it is `NK1139`.
 		if !name_mut {
 			local.without_mut = CheckImmutable {
@@ -4619,7 +4619,7 @@ fn check_core_stmt_for[H: CheckHost](
 	if collected && steps.len() == 0 {
 		state.a_loop_over_a_needless_collect(world, iter, body, mutable, span)
 	}
-	// **A turn's element is whole again where the turn ends** (ADR-views-v4 D19,
+	// **A turn's element is whole again where the turn ends** (ADR-views-v5 D19,
 	// D28).
 	if mut_view && body.stmts.len() > 0 {
 		state.views_end(frame_at, body.stmts[body.stmts.len() - 1].span.end as i64)
@@ -4826,7 +4826,7 @@ fn check_core_stmt_jump(mut state: CheckState, word: ref String, span: ref Span)
 		))
 	}
 	state.failing_cleanups_left(span)
-	// **A jump leaves the views bound inside its loop** (ADR-views-v4 D19).
+	// **A jump leaves the views bound inside its loop** (ADR-views-v5 D19).
 	state.a_way_out(word, "", span)
 	return Ty::Unknown
 }
@@ -6225,7 +6225,7 @@ fn check_core_stmt_an_end(
 
 /// **Whether the statement of a list's last use hands the list `name` on by
 /// value** (#2923): `all.push(args)`, `keep(args)` or `let b = args`. The
-/// list is gone after it, so no drop follows it (ADR-views-v4 D5: the list
+/// list is gone after it, so no drop follows it (ADR-views-v5 D5: the list
 /// is moved, not ended); a drop there reads a moved value. An argument lent
 /// to its parameter (`lent_args`) stays the function's.
 fn check_core_stmt_hands_on(
@@ -6291,7 +6291,7 @@ fn check_core_view_list_rebound(
 	let mut later = at + 1
 	while later <= last {
 		// A `for` that walks a list of own text puts nothing into it: what
-		// it reads together with the list views the list's text (ADR-views-v4
+		// it reads together with the list views the list's text (ADR-views-v5
 		// D5, #2478), so the list must outlive it, not be bound after it.
 		let walks = match block.stmts[later].node {
 			Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),

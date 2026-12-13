@@ -1,6 +1,6 @@
 // A `ref` struct parameter holding mixed text is borrowed for the result's
 // lifetime only where the result holds mixed text too (the fix for #3179,
-// ADR-text-representation-v2 D15, ADR-views-v4 D12): a view read out of mixed
+// ADR-text-representation-v2 D15, ADR-views-v5 D12): a view read out of mixed
 // text is mixed, so `handed_over`, whose `Event` holds views and owned text,
 // points into what `Node` views and takes a local `Node`. Was `fn
 // handed_over<'r>(n: &'r Node<'r>) -> Vec<Event<'r>>`, a rustc "`local` does

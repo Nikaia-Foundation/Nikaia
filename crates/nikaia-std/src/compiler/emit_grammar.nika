@@ -1684,7 +1684,7 @@ fn emit_stream_walks(def: ref GrammarDef, offered_to_rust: bool) -> Vec[GrammarR
 }
 
 impl EmitState {
-	/// **Whether a `@stream` entry's items view the input** (ADR-views-v4 D5,
+	/// **Whether a `@stream` entry's items view the input** (ADR-views-v5 D5,
 	/// #2708): its item type, named `item` (with or without its package in
 	/// front), holds a view or is tethered to the input.
 	fn emit_stream_item_views(ref self, item: ref String) -> bool {

@@ -1,5 +1,5 @@
 // `let mut e = p[i]` is a view of the value behind the pointer, as one of a
-// list element is (ADR-pointers-v1 D14, ADR-views-v4 D18): a change through
+// list element is (ADR-pointers-v1 D14, ADR-views-v5 D18): a change through
 // the view is a change of the value, and the pointer itself is no `let mut`.
 use std::raw
 

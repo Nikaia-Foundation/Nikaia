@@ -250,7 +250,7 @@ impl EmitState {
 	/// `rx.recv()`, alone or before a `??`, and `rx` that channel's
 	/// receiver; the item is `Held` with the handle its loop's step sends
 	/// it with (D5), whatever type the `let` writes, as a view's type is
-	/// inferred and never written (ADR-views-v4 D5); `recv()` alone hands
+	/// inferred and never written (ADR-views-v5 D5); `recv()` alone hands
 	/// back the item or nothing, an `Option` of it. `null` for any other
 	/// value.
 	fn received_held_type(
