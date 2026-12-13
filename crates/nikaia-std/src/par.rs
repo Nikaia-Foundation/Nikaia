@@ -326,7 +326,7 @@ pub struct InOrder<I> {
 }
 
 /// **What the tasks of a step whose lambda pauses run under** (ADR-async-v7
-/// D15, D18, D50): the walk's `limit:`, open where it is not written, and its
+/// D15, D18, D51): the walk's `limit:`, open where it is not written, and its
 /// `admission:`, `std`'s strategy where it is not written.
 pub struct Tasks {
     limit: Option<usize>,
@@ -635,9 +635,9 @@ impl<K, F: std::future::Future> Slots<K, F> {
 /// their group (D4): it returns when every one has ended, and `user-pool`
 /// changes the duration only (D25).
 ///
-/// **Each start is admitted** (D15, D18, D37, D50): the tasks are counted
+/// **Each start is admitted** (D15, D18, D37, D51): the tasks are counted
 /// against the walk's `limit:` and asked of its strategy ([`Admitting`]), `std`'s `task::Adaptive` where
-/// `admission:` is not written, so without `limit:` they run in its window,
+/// `admission:` is not written, so without `limit:` they start in its stages,
 /// and the strategy is asked before an element starts as at any form's start.
 /// An element runs in the block of the frame that awaits the call, so the
 /// budget a decision gives is no task's and is not kept for the next.
@@ -662,6 +662,7 @@ pub async fn fanned<T, U>(
     let mut running = Slots::new();
     std::future::poll_fn(|cx| {
         loop {
+            let mut pushed = 0;
             while items.peek().is_some() {
                 let Some(started) = gate.start() else {
                     break;
@@ -670,20 +671,29 @@ pub async fn fanned<T, U>(
                 if let Some(item) = items.next() {
                     running.push((out.len(), started), f(item));
                     out.push(None);
+                    pushed += 1;
                 }
             }
             let ended = running.poll_due(cx, |(slot, started), value| {
                 out[slot] = Some(value);
-                // Its place is given back, for the strategy (D50).
+                // Its place is given back, for the strategy (D51).
                 gate.ended(started);
                 true
             });
+            // The tasks pushed were due, so polled once: each reached its
+            // first pause or its end, for the strategy (D51).
+            gate.halted_first(pushed);
             let more = items.peek().is_some();
             if running.is_empty() && !more {
                 return std::task::Poll::Ready(());
             }
             // A task that ended makes room: start the next ones at once.
             if ended == 0 || !more {
+                // A strategy that started none is asked again at the next
+                // round: it delays a start, never withholds it (D51).
+                if more && gate.withheld() {
+                    cx.waker().wake_by_ref();
+                }
                 return std::task::Poll::Pending;
             }
         }

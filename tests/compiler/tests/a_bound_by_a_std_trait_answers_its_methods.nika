@@ -16,6 +16,8 @@ fn first_starts[S: task::Admission](mut s: S) -> i64 {
 		ended: 0,
 		elapsed: 0.seconds(),
 		shortest: 0.seconds(),
+		started: 0,
+		halted_first: 0,
 	}
 	return s.decide(load).start
 }

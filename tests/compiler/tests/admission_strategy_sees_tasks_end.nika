@@ -1,5 +1,5 @@
 // A strategy given by `admission:` is shown what ended since its last
-// decision (ADR-async-v7 D18, D50): before any task ends, `ended` is `0`;
+// decision (ADR-async-v7 D18, D51): before any task ends, `ended` is `0`;
 // as tasks end, it sees them counted, the time that passed and the shortest
 // time from a task's start to its end. This one lets two tasks run at a
 // time, so the later ones wait for the earlier to end.
