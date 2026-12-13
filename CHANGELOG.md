@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1735] — 2026-12-13
+
+**A strategy that starts nothing is asked again after the time its decision names (ADR-async-v7 D51 rule 5) (#3710)**
+- Admission: task::Decision's `again` names when a strategy that started none is asked again; the runtime arms a timer instead of asking every round, and task::Adaptive sets it to its beat
+
 ## [0.0.1734] — 2026-12-13
 
 **Builders' changes (#3697, #3698)**
