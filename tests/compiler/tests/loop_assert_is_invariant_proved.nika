@@ -1,4 +1,4 @@
-// #1376, ADR-361 D3, D5: an `assert` in a loop's body that reads names the
+// #1376, ADR-prover-loops-v1 D3, D5: an `assert` in a loop's body that reads names the
 // loop changes is a candidate invariant of its own, kept once the three
 // queries pass; and a difference of two names whose steps keep a sign
 // (`i <= j`, D5.2) is found without one. Quicksort's partition proves all

@@ -6,13 +6,13 @@
 compiler drop a bounds or overflow check, without anyone paying for it who does
 not run that check? (the owner, 2026-11-22; the work is the issues in section 5)
 **Supersedes / Related:**
-* [ADR-prover-checks-v1](./adr-prover-checks-v1.md): a proved check is dropped (D11); a dropped check
+* [ADR-prover-checks-v2](./adr-prover-checks-v2.md): a proved check is dropped (D11); a dropped check
   lowers to a `proven` call behind a `debug_assert` (D10), which stops a wrong
   proof "in every build that keeps debug assertions"; every level is held to
   the same output (D8).
 * [ADR-002](adr-002.md) D5: a Nikaia build has `debug-assertions = false`,
   with no key to change it. Not changed here: section 4, D7.
-* [ADR-361](adr-361.md): a loop's invariants are found (D5), each one used is
+* [ADR-prover-loops-v1](adr-prover-loops-v1.md): a loop's invariants are found (D5), each one used is
   checked (D4) and kept in `nikaia.proofs` with its origin; a `for` counts its
   turns (D13).
 * [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md): the callers' facts become a function's facts (D1),
@@ -34,7 +34,7 @@ tool that shares no code with our prover, and if so, how is that tool handed
 what the prover knows, and who pays for it?
 
 Today a dropped check rests on one prover. A wrong proof is undefined behaviour
-in every build (ADR-prover-checks-v1 D10), and the only second line ADR-prover-checks-v1 names, a build
+in every build (ADR-prover-checks-v2 D10), and the only second line ADR-prover-checks-v2 names, a build
 that keeps debug assertions, is never run: ADR-002 D5 switches them off in
 every build, the suite's included. A wrong fact is found only where a test
 happens to take the path that breaks it. The question has to be decided here
@@ -62,7 +62,7 @@ needs only the facts we already have.
 
 Under every option the programmer writes the same program; the options differ
 in what the compiler emits and what the CI runs. The example is a loop whose
-index check the prover drops (ADR-prover-checks-v1 D3):
+index check the prover drops (ADR-prover-checks-v2 D3):
 
 ```nika
 fn total(xs: ref Vec[i64]) -> i64 {
@@ -79,7 +79,7 @@ Today's Rust reads `proven::read(&xs, (k) as usize)` inside
 
 ### Option A — nothing
 
-The prover stays the only check; ADR-prover-checks-v1 D8's tests find what they reach.
+The prover stays the only check; ADR-prover-checks-v2 D8's tests find what they reach.
 
 ### Option B — a build with debug assertions
 
@@ -126,8 +126,8 @@ As E, but the `while` is the only form, so the checked code is the shipped one.
 
 | | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **A** | nobody pays | yes | none | ADR-prover-checks-v1 D10 names a build that does not exist | a wrong proof is undefined behaviour in a user's program, found by the user |
-| **B** | the CI pays one run | yes | none: builds keep ADR-002 D5 | makes ADR-prover-checks-v1 D10's build real | finds only the paths the tests take |
+| **A** | nobody pays | yes | none | ADR-prover-checks-v2 D10 names a build that does not exist | a wrong proof is undefined behaviour in a user's program, found by the user |
+| **B** | the CI pays one run | yes | none: builds keep ADR-002 D5 | makes ADR-prover-checks-v2 D10's build real | finds only the paths the tests take |
 | **C** | the CI pays | yes | none | checks the code but not the proof | proves nothing past its bound; finds what B finds and little more |
 | **D** | only a run in this mode pays; normal output unchanged | yes: the facts exist, the emitter writes them | none: the contracts are written only in the mode | checks exactly the facts the drop rests on, on the shipped loop form | Kani's contracts are unstable: a release can break the mode, never a build |
 | **E** | only the mode pays | yes | none | Kani proves a different program from the one shipped | a defect of the `for` lowering goes unseen |
@@ -151,7 +151,7 @@ no test run and no setting other than the switch writes anything for Kani.
 
 ### D2 — loop facts become `loop_invariant` on the unchanged `for`
 
-In the mode, each invariant the prover used for a loop (ADR-361 D4, read from
+In the mode, each invariant the prover used for a loop (ADR-prover-loops-v1 D4, read from
 `nikaia.proofs` or from the walk that made it) becomes a
 `#[kani::loop_invariant(…)]` on that loop, in the loop's own variables. The
 loop keeps the form every build emits (`for k in 0..n as i64`, `for x in
@@ -194,8 +194,8 @@ the mode still builds with `cargo build`.
 ### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
-commit `main` is moved to; and the first leg builds the programs at `off`
-(ADR-prover-checks-v1 D14) instead of with Rust's debug assertions, since a
+commit `main` is moved to; and the first leg builds the programs at `keep`
+(ADR-prover-checks-v2 D14) instead of with Rust's debug assertions, since a
 property of Nikaia does not hang on a flag of Rust.*
 
 A workflow (`.github/workflows/main-checks.yml`) runs once a day on `main`'s
@@ -204,9 +204,9 @@ never in front of the CI that moves `main`. Neither a push nor `promote`
 starts it. It has two legs:
 
 1. **Proofs checked**: the suite, with the programs of `tests/compiler`
-   built at `remove-bounds-checks:off,remove-overflow-checks:off`, where every
+   built at `proven-bounds-checks:keep,proven-overflow-checks:keep`, where every
    check the walk proved runs and one that fails names the proof
-   (ADR-prover-checks-v1 D14). ADR-002 D5 stands: no run turns debug
+   (ADR-prover-checks-v2 D14). ADR-002 D5 stands: no run turns debug
    assertions on.
 2. **Kani**: the tests' emitted crates in the Kani mode, checked with
    `cargo kani -Z function-contracts -Z loop-contracts` on a pinned Kani
@@ -217,7 +217,7 @@ builds nothing that ships (ADR-001 D1, as Miri does).
 
 ### D8 — what fails is a prover defect
 
-A failed invariant, contract or proved check (ADR-prover-checks-v1 D14) in
+A failed invariant, contract or proved check (ADR-prover-checks-v2 D14) in
 this run is a defect of the
 prover (a fact it should not have proved) or of the mode (a fact written
 wrong), filed as a bug with the program, the fact and Kani's or the

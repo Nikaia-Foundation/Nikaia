@@ -47,7 +47,7 @@ pub struct DerivedClaim {
 	pub scale: i64,
 	pub offset: i64,
 	pub apart: bool,
-	/// **The room the appends to a list need** (ADR-prover-checks-v1 D13,
+	/// **The room the appends to a list need** (ADR-prover-checks-v2 D13,
 	/// across a call, #3126): the claim is `right.len() + left + offset <=
 	/// right.capacity()`, `right` a list taken `mut`, `left` a whole-number
 	/// parameter or empty. Derived only: `capacity` is no word an `assert`
@@ -83,14 +83,14 @@ pub struct DerivedFunction {
 	pub params: Vec[String],
 	pub claims: Vec[DerivedClaim],
 	pub sites: Vec[(i64, i64)],
-	/// **What a call leaves of the lists it hands** (ADR-prover-checks-v1
+	/// **What a call leaves of the lists it hands** (ADR-prover-checks-v2
 	/// D13, across a call, #3126): of each list the body only appends a
 	/// counted number of items to, the room and `xs.len() <= old + most`.
 	pub leaves: Vec[DerivedGrowth],
 }
 
 /// **A list a function only appends to, at most `most` items**
-/// (ADR-prover-checks-v1 D13, across a call, #3126): the parameter at
+/// (ADR-prover-checks-v2 D13, across a call, #3126): the parameter at
 /// `param`, whose room claim `xs.len() + most <= xs.capacity()` is the
 /// function's claim `claim`. The body only reads the list, writes its items
 /// and appends counted items to it (`derived_only_grows`), so a call leaves
@@ -578,7 +578,7 @@ fn derived_put(side: ref String, params: ref Vec[String], paths: ref Vec[String]
 }
 
 /// **The callees' claims carried back to the caller's entry** (ADR-269 D5
-/// and D15, ADR-prover-checks-v1 D13, #3199): each claim of a candidate
+/// and D15, ADR-prover-checks-v2 D13, #3199): each claim of a candidate
 /// the caller calls, its sides put in from the call's arguments, where
 /// both name only the caller's parameters.
 fn derived_passed(
@@ -1207,7 +1207,7 @@ pub fn derived_floored_params(
 }
 
 /// **The room a function's appends to a list it takes `mut` need**
-/// (ADR-prover-checks-v1 D13, across a call, #3126): of each such list the
+/// (ADR-prover-checks-v2 D13, across a call, #3126): of each such list the
 /// body appends to, `xs.len() + c <= xs.capacity()` where `c`, the most
 /// items any path appends, is a number written in the body, and
 /// `xs.len() + p <= xs.capacity()` for each whole-number parameter `p` the
@@ -1334,7 +1334,7 @@ fn derived_room_claims(
 	return out
 }
 
-/// **The lists a call leaves with their room** (ADR-prover-checks-v1 D13,
+/// **The lists a call leaves with their room** (ADR-prover-checks-v2 D13,
 /// across a call, #3126): of each list the body only grows (`grows`) by a
 /// count its text bounds, the room claim on that count, and of a count by a
 /// signed parameter, the claim `0 <= n` as well.
@@ -1502,7 +1502,7 @@ fn derived_names(
 }
 
 /// **How many items a function appends to a list it takes `mut`, at most**
-/// (ADR-prover-checks-v1 D13, across a call, #3126): `scale * by + offset`,
+/// (ADR-prover-checks-v2 D13, across a call, #3126): `scale * by + offset`,
 /// `by` a whole-number parameter the body never binds again, or empty for a
 /// number alone. Read off the body's text alone, so it bounds the appends
 /// whatever the walk proves of them; where `by` is a parameter it holds where
@@ -1585,7 +1585,7 @@ fn derived_count_times(turns: ref DerivedCount, each: i64) -> DerivedCount? {
 	}
 }
 
-/// **The counts of the lists each function appends to** (ADR-prover-checks-v1
+/// **The counts of the lists each function appends to** (ADR-prover-checks-v2
 /// D13, across a call, #3126), callees first: a function whose calls of
 /// functions taking a list `mut` are all counted comes next, so that a list
 /// it hands to one counts that one's appends as its own. What a cycle holds

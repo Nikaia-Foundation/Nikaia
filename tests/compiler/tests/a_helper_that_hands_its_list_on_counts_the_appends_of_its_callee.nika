@@ -1,5 +1,5 @@
 // A helper that hands the list it takes `mut` to another helper counts that
-// helper's appends as its own (ADR-prover-checks-v1 D13, across a call,
+// helper's appends as its own (ADR-prover-checks-v2 D13, across a call,
 // #3126): `push_block` appends at most `1 + 5` items, its `return` ending
 // one path at `5`, so its calls prove `out.len() + 6 <= out.capacity()` and
 // leave the room to the caller, whose loop and the append after it are

@@ -13,7 +13,7 @@
 //
 // Safe is a program with no `unsafe` in its own source: Nikaia's default build
 // keeps every check it does not prove and drops those it proves
-// (ADR-prover-checks-v1 D11). Unsafe is one that may use `unsafe`: a Nikaia
+// (ADR-prover-checks-v2 D11). Unsafe is one that may use `unsafe`: a Nikaia
 // `speed-unsafe.nika` where an `assume` (ADR-376) pays, each block with a
 // comment on what it claims, else the safe program serves both rows.
 //
@@ -798,7 +798,7 @@ fn main() throws {
 	let cpu = sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2").stdout.trim().clone()
 	println(f"Nikaia {version}, {rustc}, {cpu}")
 	println("callgrind; every program of a problem prints the same, byte for byte")
-	println("Every program built with overflow checks off, Nikaia at `--cpu=x86-64-v3` with its default build, which drops the checks the compiler proves (ADR-prover-checks-v1 D11), Rust at its entry's `target-cpu`. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.")
+	println("Every program built with overflow checks off, Nikaia at `--cpu=x86-64-v3` with its default build, which drops the checks the compiler proves (ADR-prover-checks-v2 D11), Rust at its entry's `target-cpu`. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.")
 	print(said)
 	println("")
 	println("| problem | row | Nikaia program | tokens | `unsafe` | instructions | mispredicted | Rust program | tokens | `unsafe` | instructions | mispredicted | Nikaia / Rust |")

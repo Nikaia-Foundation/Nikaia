@@ -1,4 +1,4 @@
-//! **Every build proves through loops** (ADR-361 D10, D14, #767, #1473): an
+//! **Every build proves through loops** (ADR-prover-loops-v1 D10, D14, #767, #1473): an
 //! index's or an overflow's check that reads a name a loop changes, and that
 //! ADR-prover-walk-v1's walk leaves open, is asked once more through the loop's
 //! invariant - found from the facts the loop is reached with, and checked
@@ -48,7 +48,7 @@ fn main() throws {
 }
 ";
 
-const ALL_ON: &str = "remove-bounds-checks:on,remove-overflow-checks:on";
+const ALL_ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 
 fn nikaia(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nikaia"))
@@ -62,7 +62,7 @@ fn nikaia(dir: &Path, args: &[&str]) -> Output {
 fn lowered(purpose: &str, words: &str) -> String {
     let dir = common::scratch_dir(purpose);
     std::fs::write(dir.join("main.nika"), PROBED).expect("the source");
-    let out = nikaia(&dir, &["lower", "main.nika", "--optimization", words]);
+    let out = nikaia(&dir, &["lower", "main.nika", "--checks", words]);
     assert!(
         out.status.success(),
         "{}",
@@ -121,7 +121,7 @@ fn a_loop_that_leaves_its_table_keeps_its_check_and_stops_there() {
             .to_text();
         (String::from_utf8_lossy(&out.stdout).to_text(), line)
     };
-    let with = stops("through-loops-run-on", &["--optimization", ALL_ON]);
+    let with = stops("through-loops-run-on", &["--checks", ALL_ON]);
     let without = stops("through-loops-run-off", &[]);
     assert_eq!(with, without);
     assert_eq!(with.0, "5\n");
@@ -139,7 +139,7 @@ fn the_invariant_through_a_loop_is_kept_in_nikaia_proofs() {
     std::fs::write(
         dir.join("nikaia.toml"),
         format!(
-            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"{ALL_ON}\"\n"
+            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"{ALL_ON}\"\n"
         ),
     )
     .expect("a manifest");
@@ -175,7 +175,7 @@ fn lower_reads_the_projects_optimization() {
     std::fs::write(
         dir.join("nikaia.toml"),
         format!(
-            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"{ALL_ON}\"\n"
+            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"{ALL_ON}\"\n"
         ),
     )
     .expect("a manifest");
@@ -217,7 +217,7 @@ fn prove_through_loops_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("ADR-361 D14"), "{stderr}");
+    assert!(stderr.contains("ADR-prover-loops-v1 D14"), "{stderr}");
 }
 
 /// What `nikaia --bounds lower` reports of `source` with every optimization on.
@@ -226,7 +226,7 @@ fn bounds_report(purpose: &str, source: &str) -> String {
     std::fs::write(dir.join("main.nika"), source).expect("the source");
     let out = nikaia(
         &dir,
-        &["--bounds", "lower", "main.nika", "--optimization", ALL_ON],
+        &["--bounds", "lower", "main.nika", "--checks", ALL_ON],
     );
     assert!(
         out.status.success(),
@@ -266,7 +266,7 @@ fn main() throws {
 }
 ";
 
-/// ADR-361 D4: a guard `if c { break }` makes `!c` a candidate that holds at
+/// ADR-prover-loops-v1 D4: a guard `if c { break }` makes `!c` a candidate that holds at
 /// each turn's head (not where the loop is left), and `find_all` keeps the
 /// length of what it searches: the word read at `pos` is proved inside.
 #[test]

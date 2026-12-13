@@ -44,7 +44,7 @@ fn pb_read(text: ref String, long: fn(ref String) -> String? sync) -> Vec[PbLine
 			out.push(PbLine { key: words[1].clone(), kind: "trace", body: "" })
 			continue
 		}
-		// **An invariant** (ADR-361 D4): the loop's place and its parts,
+		// **An invariant** (ADR-prover-loops-v1 D4): the loop's place and its parts,
 		// two words.
 		if words.len() == 4 && words[1] == "invariant" {
 			out.push(PbLine {

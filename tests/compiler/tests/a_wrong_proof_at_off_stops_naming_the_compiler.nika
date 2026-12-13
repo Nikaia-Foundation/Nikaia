@@ -1,4 +1,4 @@
-// ADR-prover-checks-v1 D14 (#3557): at `off` a proved check is written as
+// ADR-prover-checks-v2 D14 (#3557): at `off` a proved check is written as
 // an unproved one is, and the program's table of sites lists its place; a
 // proof that does not hold stops the program as a failed check of Part III
 // A.2 does, at the `.nika` line, with a message that names the proof and the
@@ -37,7 +37,7 @@ fn main() throws {
 	fs::write(
 		"nikaia.toml",
 		tmp,
-		"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"remove-bounds-checks:off,remove-overflow-checks:off\"\n",
+		"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"proven-bounds-checks:keep,proven-overflow-checks:keep\"\n",
 	)
 	fs::write("src/main.nika", tmp, source())
 	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)

@@ -1,4 +1,4 @@
-// #2918 (ADR-361 D10): the bounds prover's walks past loops in a row grow
+// #2918 (ADR-prover-loops-v1 D10): the bounds prover's walks past loops in a row grow
 // with their square, not 2^n. Each loop holds an `if` that bumps `s`, so the
 // statements after it are walked again with its invariant; a loop among them
 // is walked past once in that trial walk (`bounding_past_loop`). Twice the

@@ -1,10 +1,10 @@
-//! **A bound on a list's values, and `--optimization=remove-overflow-checks`**
+//! **A bound on a list's values, and `--checks=proven-overflow-checks`**
 //! ([ADR-prover-found-facts-v1](../../../../docs/specification/adr/adr-prover-found-facts-v1.md)).
 //!
 //! Every program here is lowered with both options off and both at
 //! `aggressive`, compiled with overflow checks on and without `-O`, and run:
 //! it prints the same, or stops at the same place with the language's message,
-//! at both (ADR-prover-checks-v1 D2). The cases that stop are the ones a bound that says
+//! at both (ADR-prover-checks-v2 D2). The cases that stop are the ones a bound that says
 //! more than the program does would get wrong.
 
 use crate::common;
@@ -44,7 +44,7 @@ fn unchecked_indexes(rust: &str) -> usize {
 }
 
 /// Operations written without their overflow check (a proved operation
-/// inside another shares its one `unsafe` block, ADR-prover-checks-v1 D11).
+/// inside another shares its one `unsafe` block, ADR-prover-checks-v2 D11).
 fn unchecked_arithmetic(rust: &str) -> usize {
     rust.matches("nikaia_std::proven::add::<").count()
         + rust.matches("nikaia_std::proven::sub::<").count()
@@ -107,7 +107,7 @@ fn stops(purpose: &str, source: &str, said: &str) {
 }
 
 /// D1, D5: an operation the walk proves inside its type is written
-/// `nikaia_std::proven::*::<T>`, naming the type (ADR-prover-checks-v1 D10); nothing is
+/// `nikaia_std::proven::*::<T>`, naming the type (ADR-prover-checks-v2 D10); nothing is
 /// unchecked at `off`.
 #[test]
 fn an_operation_proved_inside_its_type_is_written_without_its_check() {
@@ -432,19 +432,19 @@ fn main() {
 /// D1: the words.
 #[test]
 fn the_overflow_option_is_read_and_a_wrong_level_is_refused() {
-    use nikaia::project::optimizations;
+    use nikaia::project::proven_checks;
     let (bounds, overflow) =
-        optimizations("remove-bounds-checks:off,remove-overflow-checks:on").unwrap();
+        proven_checks("proven-bounds-checks:keep,proven-overflow-checks:remove").unwrap();
     assert_eq!(bounds, BoundsChecks::Kept);
     assert_eq!(overflow, OverflowChecks::Removed);
-    // ADR-prover-checks-v1 D11: a name the words leave out is `on`.
-    assert_eq!(optimizations("").unwrap().1, OverflowChecks::Removed);
-    let basic = optimizations("remove-overflow-checks:basic").unwrap_err();
-    assert!(basic.to_text().contains("`on` or `off`"), "{basic}");
+    // ADR-prover-checks-v2 D11, D15: a name the words leave out is `remove`.
+    assert_eq!(proven_checks("").unwrap().1, OverflowChecks::Removed);
+    let basic = proven_checks("proven-overflow-checks:basic").unwrap_err();
+    assert!(basic.to_text().contains("`remove` or `keep`"), "{basic}");
 }
 
 /// **A compound assignment is proved as the operation it is** (#387,
-/// ADR-prover-checks-v1 D5): `other += 7` after `other = v`, with `v < 2000`, and then
+/// ADR-prover-checks-v2 D5): `other += 7` after `other = v`, with `v < 2000`, and then
 /// `other *= 2`; one that may overflow keeps its check.
 #[test]
 fn a_compound_assignment_proved_inside_its_type_is_written_without_its_check() {
@@ -492,8 +492,8 @@ fn main() {
 }
 
 /// **`xs[i] += d` at a proved position reads the slot once and writes it
-/// back** (#387, ADR-prover-checks-v1 D5); a list of text is changed through the
-/// proved place, without its check either (ADR-prover-checks-v1 D4).
+/// back** (#387, ADR-prover-checks-v2 D5); a list of text is changed through the
+/// proved place, without its check either (ADR-prover-checks-v2 D4).
 #[test]
 fn a_compound_assignment_at_a_proved_position_is_read_and_written_unchecked() {
     let source = "\

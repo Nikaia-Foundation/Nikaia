@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_basic.nika
 //
 // **The index checks a loop over a list's own length makes unneeded**
-// (ADR-prover-checks-v1 D3, `--optimization=remove-bounds-checks:basic`), moved from the
+// (ADR-prover-checks-v2 D3, `--checks=proven-bounds-checks:remove`), moved from the
 // compiler's `bounds` (ADR-294, #125). One shape and no solver: `xs[k]` where
 // `k` is the binding of an enclosing `for k in lo..<xs.len()`, `lo` is not
 // negative, and nothing in the loop's body can change `xs`'s length or bind
@@ -518,7 +518,7 @@ fn path_root(path: ref String) -> String {
 /// within `t.slots`, not within `t.used`.
 fn path_within(path: ref String, within: ref String) -> bool {
 	// No text is made for the test (#727): what follows `within` starts a field.
-	// A loop's value where it was reached (`at.len()@98`, ADR-361 D15) is a
+	// A loop's value where it was reached (`at.len()@98`, ADR-prover-loops-v1 D15) is a
 	// name of its own: no change after it moves it.
 	return path == within
 		|| (!path.contains("@") && (path.strip_prefix(within)?.starts_with(".") ?? false))

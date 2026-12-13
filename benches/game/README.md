@@ -4,7 +4,7 @@ Programs of the [Computer Language Benchmarks Game](https://benchmarksgame-team.
 each written for speed on both sides, plus the `json` package against
 `serde_json`. A safe program has no `unsafe` in its own source: Nikaia's
 default build drops only the checks the compiler proves
-(ADR-prover-checks-v1 D11). An unsafe program may use `unsafe`, in Nikaia an
+(ADR-prover-checks-v2 D11). An unsafe program may use `unsafe`, in Nikaia an
 `assume` (ADR-376) that lets the build drop a check it could not prove. So
 each problem has two rows: safe Nikaia (`speed.nika`) against the fastest
 Rust entry published with no `unsafe` (`rust-safe-N.rs`), and unsafe Nikaia

@@ -1,5 +1,5 @@
 //! **What a grammar matched and what a callee promises are facts of the
-//! walk** ([ADR-314](../../../docs/specification/adr/adr-314.md), #421): a
+//! walk** ([ADR-prover-stated-facts-v1](../../../docs/specification/adr/adr-prover-stated-facts-v1.md), #421): a
 //! grammar binding is what it matched (D1), a `char`'s code is in
 //! `0..=0x10FFFF` (D2), and a callee's `ensures` holds of the call (D3), so
 //! arithmetic over them that cannot leave its type is proved.

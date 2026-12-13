@@ -1,0 +1,5 @@
+// **A `main` declared `-> never` is checked as every `never` function is**
+// (ADR-never-v1 D2, D11): a body that can reach its end is `NK1391`.
+fn main() -> never throws {
+	println("once")
+}

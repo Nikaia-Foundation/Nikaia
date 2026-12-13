@@ -30,7 +30,7 @@ only if every node's index is). Claim (b) needs the second only.
 Besides: a local list's elements get an inferred interval from every write
 (ADR-prover-found-facts-v1 D1), not for a parameter or a field, and nothing about elements can be
 written. The logic has no quantifier (ADR-270: *asked when a claim does*;
-ADR-361: *not decided*). On 2026-10-20 (#770) the owner chose not to pursue
+ADR-prover-loops-v1: *not decided*). On 2026-10-20 (#770) the owner chose not to pursue
 **loop invariants and ghost variables written by the program**; a rule about a
 type's data is a different thing, but close to it. The ledger
 (`nikaia.contracts`, Part I 6.7, ADR-269 D18) carries borrows, `requires` and

@@ -1,4 +1,4 @@
-// #1329 (ADR-361 D5, D4): a name a loop changes only by taking from it is
+// #1329 (ADR-prover-loops-v1 D5, D4): a name a loop changes only by taking from it is
 // taken to only fall, `k <= k@` at the head of each turn, checked at each
 // assignment as a counter that only grows is. `shrink`'s `pieces[k]` is
 // proved at both settings, and so is its rising twin `rise`'s; `both`'s

@@ -1,5 +1,5 @@
 // Where both `if`s test the same condition, both can run, and the room
-// `reserve` made does not hold for the second (ADR-prover-checks-v1 D13,
+// `reserve` made does not hold for the second (ADR-prover-checks-v2 D13,
 // #3177): its first append is checked, and the report says why: the room the
 // list had does not hold here.
 

@@ -1,5 +1,5 @@
 /// What held where a counter rose reads a name the loop changes after it
-/// (ADR-361 D15, #1848): `i < args.len()` held where `c` grew, and `i` goes
+/// (ADR-prover-loops-v1 D15, #1848): `i < args.len()` held where `c` grew, and `i` goes
 /// on growing. `i` is projected out through its start and its direction,
 /// `i >= i@`, which leaves `i@ < args.len()`: past the loop `c != 0` gives
 /// `args.len() >= 1`, the precondition of `need`.

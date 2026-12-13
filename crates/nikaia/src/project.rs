@@ -131,12 +131,19 @@ impl project_settings::ProjectSettingsHost for SettingsHost {
     }
 }
 
-/// `--optimization`'s words to what they decide
-/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D9):
-/// `project_settings::optimizations`, its refusal as an error.
-pub fn optimizations(
+/// `--checks`'s words to what they decide
+/// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D15):
+/// `project_settings::proven_checks`, its refusal as an error.
+pub fn proven_checks(
     words: &str,
 ) -> Result<(crate::bounds::BoundsChecks, crate::bounds::OverflowChecks)> {
+    project_settings::proven_checks(words).map_err(refusal)
+}
+
+/// `--optimization`'s words, checked
+/// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D1, D15):
+/// `project_settings::optimizations`, its refusal as an error.
+pub fn optimizations(words: &str) -> Result<()> {
     project_settings::optimizations(words).map_err(refusal)
 }
 
@@ -204,7 +211,8 @@ impl Settings {
         crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
-        (build.bounds, build.overflow) = optimizations(&words.optimization)?;
+        optimizations(&words.optimization)?;
+        (build.bounds, build.overflow) = proven_checks(&words.proven_checks)?;
         build.skip_free_at_exit = skip_free_at_exit(&words.optimization);
         build.prove_through_loops = prove_through_loops(&words.optimization);
         build.called_from_c = words.artifact == "c-library";
@@ -214,7 +222,7 @@ impl Settings {
     }
 
     /// **The command line's `--optimization` over the manifest's**
-    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Nothing a
+    /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D1). Nothing a
     /// program means depends on it, so a single build may say it, as it may
     /// say `--target`.
     /// **The command line's `--refuted-claims` over the manifest's**
@@ -318,15 +326,22 @@ impl Settings {
         .map_err(|e| anyhow!("{e}"))
     }
 
-    pub fn optimize(&mut self, flags: &[String]) -> Result<()> {
-        if flags.is_empty() {
-            return Ok(());
+    /// **The command line's `--optimization` and `--checks` over the
+    /// manifest's** ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)
+    /// D1, D15), each only where it is given.
+    pub fn optimize(&mut self, flags: &[String], checks: &[String]) -> Result<()> {
+        if !flags.is_empty() {
+            let words = String::from(flags.join(","));
+            optimizations(&words)?;
+            self.build.skip_free_at_exit = skip_free_at_exit(&words);
+            self.build.prove_through_loops = prove_through_loops(&words);
+            self.words.optimization = words;
         }
-        let words = String::from(flags.join(","));
-        (self.build.bounds, self.build.overflow) = optimizations(&words)?;
-        self.build.skip_free_at_exit = skip_free_at_exit(&words);
-        self.build.prove_through_loops = prove_through_loops(&words);
-        self.words.optimization = words;
+        if !checks.is_empty() {
+            let words = String::from(checks.join(","));
+            (self.build.bounds, self.build.overflow) = proven_checks(&words)?;
+            self.words.proven_checks = words;
+        }
         Ok(())
     }
 

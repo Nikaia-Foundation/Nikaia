@@ -24,19 +24,19 @@ a claim is an `assert`. Shown with runnable examples in
   published in its package's ledger. There is no `requires` or `ensures`
   clause, on purpose.
 * **Loop invariants** are found by the compiler
-  ([ADR-361](specification/adr/adr-361.md) D5); an `assert` inside the loop
+  ([ADR-prover-loops-v1](specification/adr/adr-prover-loops-v1.md) D5); an `assert` inside the loop
   may be one (D3), and writing one is never required. Unlike Dafny or SPARK, a
   program never has to write quantified invariants or ghost variables: the
   compiler is to find those too, a fact about every slot of a table among them
   ("Invariants over every slot of a table: array smashing as a strategy of
-  ADR-361 D5", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770),
+  ADR-prover-loops-v1 D5", [#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770),
   being prepared).
 * **Named properties** ([ADR-381](specification/adr/adr-381.md), built in
   #797): a pure (`sync`) `bool` function of one argument in a claim, such as
   `assert(is_sorted(xs))`, is proved by name, carried to the callers and known
   after a postcondition; its body is not read.
 * **Index and overflow checks** are proved where they can be and dropped
-  ([ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md) D11); the rest stay checks.
+  ([ADR-prover-checks-v2](specification/adr/adr-prover-checks-v2.md) D11); the rest stay checks.
 * **Recursion, partly**: a postcondition holds at the function's own
   recursive call, induction for partial correctness. That every loop and call
   ends is not proved yet; the compiler is to find a decreasing measure itself,
@@ -99,11 +99,11 @@ compiler uses, the certificate checker, the operating system.
 | "Formally verified" is not written in `README.md`, on the website or in `guide/` until the lowering is proved to preserve meaning | owner, 2026-10-24, on #796 | holds |
 | A formal semantics starts as a proof of concept: `*`, `while` and `match` as rules in Nikaia, the prose normative; whether it goes further is decided from its findings | owner, 2026-11-30, on #796 | ready, #3006 |
 | A contract is an `assert` | ADR-269 | built |
-| Nobody has to write an invariant; an `assert` may be one | ADR-361 D3 | built |
+| Nobody has to write an invariant; an `assert` may be one | ADR-prover-loops-v1 D3 | built |
 | A pure `bool` call is a named property | ADR-381 | built (#797) |
 | A proof is used only with a checked certificate | ADR-270 D5 | built |
 | Kani checks the proved facts on the emitted Rust, in a run on `main` beside the CI, never in front of it | ADR-proof-kani-v1 D1-D8 | decided; issues #2721, #2724, #2725, #2727 |
-| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-361's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577; [ADR-termination-v1](specification/adr/adr-termination-v1.md) | decided, not built |
+| **Termination is reported first, then required**: the compiler searches a decreasing measure with ADR-prover-loops-v1's machinery and reports each loop and recursion as proved to end, meant to run forever (`while true`) or unknown, refusing nothing (option 2); the aim is option 3, proved or marked or refused, with a written `decreases` only where the search fails, decided on the count option 2 gives | owner, 2026-11-30, on #1577; [ADR-termination-v1](specification/adr/adr-termination-v1.md) | decided, not built |
 | **The Kani switch holds for every lowering**: `test`, `build`, `check` and `lower-std`, so the compiler itself is checked; the run stays on `main` | owner, 2026-11-29 | decided; ADR-proof-kani-v1 D1 and D7 still say `nikaia test` and the tests' crates, and change after the owner has reviewed the ADRs |
 
 Open:
@@ -148,7 +148,7 @@ built with AI that is the point of it.
 | Solver | z3, cvc5 | partly: the solver's answers compared with z3's (#1989) |
 | Certificates | Carcara | the suite's proofs, exported as Alethe |
 | Proved facts on the emitted Rust | Kani | decided ([ADR-proof-kani-v1](specification/adr/adr-proof-kani-v1.md)) |
-| Proofs on programs the suite does not reach | generated programs built at `off` (ADR-prover-checks-v1 D14) | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
+| Proofs on programs the suite does not reach | generated programs built at `off` (ADR-prover-checks-v2 D14) | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
 | The kernel itself | a second, independent checker, or one proof of it in an outside system | open |
 | The lowering Nikaia to Rust | a proof per rule (section 7.3) | open |
 | The parser | round-trip against the grammar | open |
@@ -247,7 +247,7 @@ loops. The oracle, without people:
 * transformations that keep the meaning (a renamed binding, an extracted
   expression, a rewritten loop) must keep the result;
 * a proved check that fails in a build at `off` is a wrong proof
-  (ADR-prover-checks-v1 D14).
+  (ADR-prover-checks-v2 D14).
 
 Two runs that share code share its defects; a comparison is as strong as the
 two sides are independent. To readers outside, "N programs generated, no

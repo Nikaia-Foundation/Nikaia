@@ -9,12 +9,25 @@ impl EmitState {
                 Item::Fn { name, receiver, spread, ret_type, can_throw, .. } => {
                     let can_throw = *can_throw; let name = *name; let spread = *spread;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(called) == "main" && receiver.is_none() && spread.is_none() && ret_type.is_none() { return Some(can_throw); }
+                    if world.words.resolve(called) == "main" && receiver.is_none() && spread.is_none() && (ret_type.is_none() || main_never(world, Option::as_ref(ret_type))) { return Some(can_throw); }
                 },
                 _ => { },
             }
         }
         None
+    }
+    pub(crate) fn main_is_never(&self, world: &EmitWorld<'_, '_, '_, '_>) -> bool {
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Fn { name, receiver, ret_type, .. } => {
+                    let name = *name;
+                    let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if world.words.resolve(called) == "main" && receiver.is_none() { return main_never(world, (ret_type).as_ref()); }
+                },
+                _ => { },
+            }
+        }
+        false
     }
     pub(crate) fn as_a_module(&self) -> bool { !self.is_std && self.crate_root != "crate" }
     pub(crate) fn named_by_main(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> bool {
@@ -36,11 +49,14 @@ impl EmitState {
         if !self.environment_untrusted { text = format!("{}    nikaia_std::env::stop_a_privileged_start();\n", text); }
         text = format!("{}{}", text, reads);
         let body: &'static str = "__nikaia_main";
+        let never = self.main_is_never(world);
+        let closing: &'static str = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else { ".absurd()" };
+        let returns: &'static str = if never && !fails { " -> ()" } else { "" };
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
         text = format!("{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", text, user_code);
         let exits = main_exits(&self.own_contracts);
         let enter: &'static str = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); ";
-        if call_pauses(&self.own_contracts, "main") { text = format!("{}    let outcome = nikaia_std::rt::main_body(|| {{ {}nikaia_std::rt::exec::block_on({}({})) }});\n", text, enter, body, passed); } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(|| {{ {}{}({}) }});\n", text, enter, body, passed); }
+        if call_pauses(&self.own_contracts, "main") { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}nikaia_std::rt::exec::block_on({}({})){} }});\n", text, returns, enter, body, passed, closing); } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}{}({}){} }});\n", text, returns, enter, body, passed, closing); }
         if exits { text = format!("{}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n", text); } else { text = format!("{}    nikaia_runtime.finish();\n    outcome\n}}\n", text); }
         text
     }
@@ -253,5 +269,10 @@ pub(crate) fn main_claims_of(checks: &[PreconditionCheck], param: &str) -> Strin
         if reads { claims.push_in(rust_string(&main_claim(&check.written)), nikaia_std::block::place::Block); }
     }
     nikaia_std::block::Text::from(claims.join(", "))
+}
+
+pub(crate) fn main_never(world: &EmitWorld<'_, '_, '_, '_>, ret_type: Option<&Type>) -> bool {
+    let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
+    world.words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple
 }
 

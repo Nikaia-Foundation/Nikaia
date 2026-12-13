@@ -2,7 +2,7 @@ bounds in tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika: 6
     10  was[a]                                proved
     10  now[b]                                proved
     20  was[i]                                proved
-    20  now[j]                                checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    20  now[j]                                checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     21  i += 1                                proved
     22  j += 1                                proved
     25  (…) - i                               proved

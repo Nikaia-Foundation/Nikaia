@@ -130,8 +130,8 @@ impl BoundsChecks {
     // this was written - see `contracts::sync`.
     pub fn parse(word: &str) -> Option<BoundsChecks> {
         match word {
-            "off" => Some(BoundsChecks::Kept),
-            "on" => Some(BoundsChecks::Removed),
+            "keep" => Some(BoundsChecks::Kept),
+            "remove" => Some(BoundsChecks::Removed),
             _ => None,
         }
     }
@@ -139,8 +139,8 @@ impl BoundsChecks {
     // this was written - see `contracts::sync`.
     pub fn name(&self) -> &'static str {
         match self {
-            BoundsChecks::Kept => "off",
-            BoundsChecks::Removed => "on",
+            BoundsChecks::Kept => "keep",
+            BoundsChecks::Removed => "remove",
         }
     }
 }
@@ -156,8 +156,8 @@ impl OverflowChecks {
     // this was written - see `contracts::sync`.
     pub fn parse(word: &str) -> Option<OverflowChecks> {
         match word {
-            "off" => Some(OverflowChecks::Kept),
-            "on" => Some(OverflowChecks::Removed),
+            "keep" => Some(OverflowChecks::Kept),
+            "remove" => Some(OverflowChecks::Removed),
             _ => None,
         }
     }
@@ -165,8 +165,8 @@ impl OverflowChecks {
     // this was written - see `contracts::sync`.
     pub fn name(&self) -> &'static str {
         match self {
-            OverflowChecks::Kept => "off",
-            OverflowChecks::Removed => "on",
+            OverflowChecks::Kept => "keep",
+            OverflowChecks::Removed => "remove",
         }
     }
 }
