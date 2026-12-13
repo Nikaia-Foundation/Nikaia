@@ -812,6 +812,10 @@ pub struct Waiting<'x> {
     /// that starts one task, D15, D18), where it did not admit it yet: the
     /// task's [`Waiting::keep`] takes it.
     admitting: RefCell<Option<Box<dyn Admission>>>,
+    /// **Where the time a task's own strategy is shown starts** (D51,
+    /// #3709): the group's open, then each decision of such a strategy;
+    /// `elapsed` runs from here to the next, which reads the clock.
+    since: std::cell::Cell<Instant>,
 }
 
 /// **A task of the group**: the cell of its rest, and the strategy of its
@@ -843,6 +847,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
+            since: std::cell::Cell::new(Instant::now()),
         }
     }
 
@@ -863,6 +868,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
+            since: std::cell::Cell::new(Instant::now()),
         }
     }
 
@@ -881,6 +887,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
+            since: std::cell::Cell::new(Instant::now()),
         }
     }
 
@@ -974,7 +981,7 @@ impl<'x> Waiting<'x> {
             *self.admitting.borrow_mut() = Some(admission);
             return true;
         }
-        let decision = admission.decide(load_of(self.running_members(), waiting + 1));
+        let decision = admission.decide(self.own_load(waiting + 1));
         if decision.start <= 0 {
             *self.admitting.borrow_mut() = Some(admission);
             return true;
@@ -993,6 +1000,16 @@ impl<'x> Waiting<'x> {
         *self.admitting.borrow_mut() = Some(admission);
     }
 
+    /// **The load a task's own strategy is shown** (D18, D51): its group's
+    /// running tasks, `waiting`, and the time since the group opened or
+    /// since the last decision of such a strategy, which this one takes.
+    fn own_load(&self, waiting: i64) -> Load {
+        let mut load = load_of(self.running_members(), waiting);
+        let now = Instant::now();
+        load.elapsed = now.saturating_duration_since(self.since.replace(now));
+        load
+    }
+
     /// Whether the task's own strategy admits it, `waiting` wanting to start;
     /// `forced` where the main line waits and none of the group runs, so it
     /// starts whatever the strategy says, as a group's task does (D15).
@@ -1001,7 +1018,7 @@ impl<'x> Waiting<'x> {
         let Some(strategy) = own.as_mut() else {
             return true;
         };
-        let decision = strategy.decide(load_of(self.running_members(), waiting));
+        let decision = strategy.decide(self.own_load(waiting));
         if forced || decision.start > 0 {
             *own = None;
             crate::block::granted(decision.budget);
