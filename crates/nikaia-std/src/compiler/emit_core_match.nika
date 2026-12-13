@@ -1764,6 +1764,7 @@ impl EmitState {
 	) sync throws {
 		let mut members: Vec[String] = []
 		let mut home: Vec[i64] = []
+		let mut covered: Vec[bool] = []
 		let mut catch_all = 0
 		for arm in arms {
 			let mut at = -1
@@ -1786,6 +1787,13 @@ impl EmitState {
 				if at < 0 {
 					at = k
 					members.push(named.clone())
+					covered.push(false)
+				}
+				// **A member an unguarded arm takes whole leaves nothing to
+				// the catch-all in its block** (#3727): written there, a
+				// `throw error` of that member would not fit the channel.
+				if arm.guard == null && emit_pattern_names_whole(world, arm.pattern, named) {
+					covered[at] = true
 				}
 			}
 			if at < 0 {
@@ -1834,7 +1842,7 @@ impl EmitState {
 				for arm in arms {
 					let mine = if pass == 0 { home[k] == m && m < count } else { home[k] < 0 }
 					k += 1
-					if !mine {
+					if !mine || (pass == 1 && m < count && covered[m]) {
 						continue
 					}
 					out.push(inner)
@@ -2484,4 +2492,24 @@ impl EmitState {
 			ty => !emit_type_names(world, ty, parameter),
 		}
 	}
+}
+
+/// Whether `pattern` is the bare path of the error `member`
+/// (`task::TimedOut =>`), which takes every value of it.
+fn emit_pattern_names_whole(
+	world: ref EmitWorld,
+	pattern: ref MatchPattern,
+	member: ref String,
+) -> bool {
+	match pattern {
+		MatchPattern::Path(path) => {
+			let mut whole: Vec[String] = []
+			for symbol in path {
+				whole.push(emit_text(world, symbol))
+			}
+			return whole.join("::") == member
+		},
+		else => {},
+	}
+	return false
 }
