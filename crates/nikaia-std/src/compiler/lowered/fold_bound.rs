@@ -669,7 +669,7 @@ impl FbWalk {
                 let name = ix.text(method);
                 if name == "entry" {
                     let map = match self.type_of(ix, receiver, env) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if map.is_map() { return Some((*nikaia_std::index::get(&map.args, 1)).clone()); }
+                    if map.is_map() { return Some((*(&map.args[1])).clone()); }
                     return None;
                 }
                 if name == "and_modify" || name == "or_insert" || name == "or_insert_with" || name == "or_default" { return self.entry_value(ix, receiver, env); }
@@ -1061,8 +1061,8 @@ impl FbMerge {
     pub(crate) fn modified<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, call: &Expr, map: &FbTy, value: &str) -> bool {
         match call {
             Expr::MethodCall { args, .. } => {
-                match nikaia_std::index::get(&args, 0) {
-                    Expr::Closure { params, body, .. } => return self.merged(host, ix, &ix.text(*nikaia_std::index::get(&params, 0)), body, map, value),
+                match (&args[0]) {
+                    Expr::Closure { params, body, .. } => return self.merged(host, ix, &ix.text(*(&params[0])), body, map, value),
                     _ => return false,
                 }
             },
@@ -1079,7 +1079,7 @@ impl FbMerge {
                         if args.len() != 1 { return false; }
                         let handed = fb_unref(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                         if !fb_named(ix.words, receiver, into) || !fb_named(ix.words, handed, value) { return false; }
-                        let inner = (*nikaia_std::index::get(&map.args, 1)).clone();
+                        let inner = (*(&map.args[1])).clone();
                         let callees = ix.methods_of(Some(&inner), &ix.text(method));
                         if callees.len() != 1 { return false; }
                         self.function(host, ix, *unsafe { nikaia_std::proven::read(&callees, (0) as usize) });

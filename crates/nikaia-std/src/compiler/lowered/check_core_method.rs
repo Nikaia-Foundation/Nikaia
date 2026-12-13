@@ -982,7 +982,7 @@ pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &Chec
     let held: Ty = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return };
     let item: Ty = unviewed_type(&element_walked(&held, 1));
     let receiver_item: Ty = match on {
-        Ty::Named { args, .. } => (*nikaia_std::index::get(&args, 0)).clone(),
+        Ty::Named { args, .. } => (*(&args[0])).clone(),
         _ => return,
     };
     let owned = match receiver_item {
@@ -1022,11 +1022,11 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     for (name, ty, to) in nikaia_std::index::or(state.flow.method_moved.remove(&(id_of(receiver) as i64)), || vec![].into()) { for option in config.iter() { if world.words.resolve(option.name) == name { state.hands_over(world, &option.value, &ty, &to, span); } } }
     if !code_keys.is_empty() {
         let last = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
-        check_core_places_stored_keys(state, world, host, Some(nikaia_std::index::get(&args, nikaia_std::index::at(last))), &code_keys);
+        check_core_places_stored_keys(state, world, host, Some((&args[nikaia_std::index::at(last)])), &code_keys);
     }
     if mapped {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
-        if listed && state.a_lambda_touching_nothing(world, host, &frame, nikaia_std::index::get(&args, 0)) {
+        if listed && state.a_lambda_touching_nothing(world, host, &frame, (&args[0])) {
             if floats { state.facts.float_maps.insert(id_of(expr) as i64); } else {
                 state.facts.fused_maps.insert(id_of(expr) as i64);
                 if state.facts.float_maps.contains(&(id_of(receiver) as i64)) { state.facts.fused_maps.insert(id_of(receiver) as i64); }
@@ -1399,7 +1399,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     if witness >= 0 && !within && !door { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
     if on_timeout >= 0 && !within { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value, span); }
     if door {
-        state.the_witness_takes_no_reference(&nikaia_std::index::get(&config, nikaia_std::index::at(witness)).value, span);
+        state.the_witness_takes_no_reference(&(&config[nikaia_std::index::at(witness)]).value, span);
         state.facts.witnessed_sets.insert(span.start as i64);
         let mut given: Vec<Expr> = args.copy_owned();
         given.push(unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value.clone());
@@ -1407,7 +1407,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     if within {
         let mut given: Vec<Expr> = args.copy_owned();
-        given.push(nikaia_std::index::get(&config, nikaia_std::index::at(witness)).value.clone());
+        given.push((&config[nikaia_std::index::at(witness)]).value.clone());
         if form_within { return check_core_method_called(state, world, host, expr, on, receiver, method, &given, &format!("{}(within)", name), span); }
         if on_timeout >= 0 {
             given.push(unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value.clone());

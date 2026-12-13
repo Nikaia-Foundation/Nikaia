@@ -665,7 +665,7 @@ pub(crate) fn names_in_order(counted: &[String], binding: &str, looped: &Block, 
     let mut from = nikaia_std::block::Text::from(binding.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut shifted = shifted;
     let mut step: i64 = last;
     while step >= 0 && (shifted.len() as i64) < counted.len() as i64 {
-        let target = match assigned_name(&nikaia_std::index::get(&looped.stmts, nikaia_std::index::at(step)).node, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let target = match assigned_name(&(&looped.stmts[nikaia_std::index::at(step)]).node, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if assigned_from(&unsafe { nikaia_std::proven::read(&looped.stmts, (step) as usize) }.node, ask) != from || !nikaia_std::list::contains(&counted, &target) || nikaia_std::list::contains(&shifted, &target) { return false; }
         shifted.push_in(nikaia_std::block::Text::from(target.to_string()), nikaia_std::block::place::Block);
         from = target;
@@ -1562,7 +1562,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             let streamed = if bindings.len() == 1 { nikaia_std::index::or_maybe(stream_walked(iter, ask, &mut &mut *unaliased), || stream_entry_read(iter, ask, &mut &mut *unaliased, &walk)) } else { None };
             let a_stream = streamed.is_some();
             if a_stream {
-                let binding = nikaia_std::block::Text::from(ask.names.resolve(*nikaia_std::index::get(&bindings, 0)).to_string());
+                let binding = nikaia_std::block::Text::from(ask.names.resolve(*(&bindings[0])).to_string());
                 let mut known = false;
                 for (loop_at, _, _) in walk.stream_loops.iter() {
                     let loop_at = nikaia_std::num::value(loop_at);
@@ -1689,7 +1689,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
             let no_callee: String = String::from("");
             let id = (at, nikaia_std::block::Text::from(no_callee.to_string()));
             if !walk.sources.contains_key(&id) {
-                let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*nikaia_std::index::get(&names, 0)).to_string()), ty: nikaia_std::block::Text::from(buffer.to_string()), span: span.clone() };
+                let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*(&names[0])).to_string()), ty: nikaia_std::block::Text::from(buffer.to_string()), span: span.clone() };
                 walk.sources.insert(id, Sourced { source, path: walk.path.copy_owned() });
             }
             origins.insert((at, no_callee));
@@ -2282,7 +2282,7 @@ pub(crate) fn given_up_inside(bound_at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_,
 
 #[inline(always)]
 pub(crate) fn a_prefix(short: &[(i64, bool)], long: &[(i64, bool)]) -> bool {
-    for k in 0..short.len() as i64 { if unsafe { nikaia_std::proven::read(&short, (k) as usize) }.0 != nikaia_std::index::get(&long, (k) as usize).0 || unsafe { nikaia_std::proven::read(&short, (k) as usize) }.1 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.1 { return false; } }
+    for k in 0..short.len() as i64 { if unsafe { nikaia_std::proven::read(&short, (k) as usize) }.0 != (&long[(k) as usize]).0 || unsafe { nikaia_std::proven::read(&short, (k) as usize) }.1 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.1 { return false; } }
     true
 }
 

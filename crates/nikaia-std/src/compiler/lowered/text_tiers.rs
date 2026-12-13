@@ -454,7 +454,7 @@ pub(crate) fn a_keep_position(owner: &TextOwner, declared: &TextDeclared) -> boo
         TextOwner::Param(key, at) => {
             let at = *at;
             let function = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            at < function.keeps.len() as i64 && *nikaia_std::index::get(&function.keeps, nikaia_std::index::at(at))
+            at < function.keeps.len() as i64 && *(&function.keeps[nikaia_std::index::at(at)])
         },
         _ => false,
     }
@@ -1917,7 +1917,7 @@ pub(crate) fn flow_whole(going: &TierGoing, value: &Expr, ask: &TierAsk<'_, '_, 
     match value {
         Expr::ListLit { items, .. } => {
             if !a_list { return; }
-            let element = (*nikaia_std::index::get(&ty.generics, 0)).clone();
+            let element = (*(&ty.generics[0])).clone();
             let beside_null = items_beside_null(items);
             let handed_back = match &going.owner {
                 TextOwner::Returned(_) => going.path.is_empty(),
@@ -2336,7 +2336,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                         None => None,
                     } { Some(__nikaia_value) => __nikaia_value, None => continue };
                     local = plain_local(element_kinds(&found, at == 0, ask, walk));
-                    if at == 0 && plain_string(ask.names, nikaia_std::index::get(&found.ty.generics, 0)) { local.from = Some(seen(&found.owner, &vec![0], walk)); }
+                    if at == 0 && plain_string(ask.names, (&found.ty.generics[0])) { local.from = Some(seen(&found.owner, &vec![0], walk)); }
                 }
                 bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(binding).to_string()), local, walk);
                 at += 1;
@@ -2744,7 +2744,7 @@ pub(crate) fn lent_through_code(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     if at >= function.params.len() as i64 { return None; }
-    let code = match (*nikaia_std::index::get(&function.params, nikaia_std::index::at(at)).code).clone() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let code = match (*(&function.params[nikaia_std::index::at(at)]).code).clone() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if code.result_from.len() != 1 { return None; }
     let named = *unsafe { nikaia_std::proven::read(&code.result_from, (0) as usize) };
     let mut position: i64 = 0;
@@ -2807,7 +2807,7 @@ pub(crate) fn into_a_changed_parameter(place: &Expr, ask: &TierAsk<'_, '_, '_, '
     match declared.owner {
         TextOwner::Param(ref key, at) => {
             let function = match *nikaia_std::index::get(&walk.declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            at < function.changes.len() as i64 && *nikaia_std::index::get(&function.changes, nikaia_std::index::at(at))
+            at < function.changes.len() as i64 && *(&function.changes[nikaia_std::index::at(at)])
         },
         _ => false,
     }
@@ -2846,9 +2846,9 @@ pub(crate) fn lendable_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_,
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if function.of_a_trait || at >= function.params.len() as i64 || *nikaia_std::index::get(&function.changes, nikaia_std::index::at(at)) { return None; }
-    if at < function.keeps.len() as i64 && *nikaia_std::index::get(&function.keeps, nikaia_std::index::at(at)) { return None; }
-    let ty = (*nikaia_std::index::get(&function.params, nikaia_std::index::at(at))).clone();
+    if function.of_a_trait || at >= function.params.len() as i64 || *(&function.changes[nikaia_std::index::at(at)]) { return None; }
+    if at < function.keeps.len() as i64 && *(&function.keeps[nikaia_std::index::at(at)]) { return None; }
+    let ty = (*(&function.params[nikaia_std::index::at(at)])).clone();
     if !plain_string(ask.names, &ty) || ty.is_view { return None; }
     Some(seen(&parameter, &no_path(), walk))
 }
@@ -3268,8 +3268,8 @@ pub(crate) fn lent_by_default(name: &str, walk: &TierWalk) -> bool {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if function.of_a_trait || at >= function.params.len() as i64 || *nikaia_std::index::get(&function.changes, nikaia_std::index::at(at)) { return false; }
-    if at < function.keeps.len() as i64 && *nikaia_std::index::get(&function.keeps, nikaia_std::index::at(at)) { return false; }
+    if function.of_a_trait || at >= function.params.len() as i64 || *(&function.changes[nikaia_std::index::at(at)]) { return false; }
+    if at < function.keeps.len() as i64 && *(&function.keeps[nikaia_std::index::at(at)]) { return false; }
     !declared.ty.is_nullable && !declared.ty.is_mut
 }
 
@@ -3360,7 +3360,7 @@ pub(crate) fn tier_struct_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn element_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
     let found = match source_of(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return literal_items_struct(list, ask, &walk) };
     let ty = through_ref(&found.ty);
-    if a_raw_pointer(ask.names, &ty) { return plain_type_name(nikaia_std::index::get(&ty.generics, 0), ask); }
+    if a_raw_pointer(ask.names, &ty) { return plain_type_name((&ty.generics[0]), ask); }
     if !a_container(ask.names, &ty) { return None; }
     let mut at: i64 = 0;
     if a_map(ask.names, &ty) { at = 1; }
@@ -3652,7 +3652,7 @@ pub(crate) fn field_of_an_owned_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     } { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    at < function.params.len() as i64 && !nikaia_std::index::get(&function.params, nikaia_std::index::at(at)).is_view
+                    at < function.params.len() as i64 && !(&function.params[nikaia_std::index::at(at)]).is_view
                 },
                 _ => false,
             }
@@ -3849,7 +3849,7 @@ pub(crate) fn late_bind(name: String, late: &mut TierLate) {
 pub(crate) fn late_hands_back_an_element(signature: &Signature) -> bool {
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     #[allow(unused_mut)] let mut held: Vec<String> = vec![];
-    match &nikaia_std::index::get(&signature.params, 0).1 {
+    match &(&signature.params[0]).1 {
         Ty::Named { args, .. } => { for arg in args.iter() { late_type_variables(arg, &mut held); } },
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); late_type_variables(item, &mut held); },
         _ => { },
@@ -5763,7 +5763,7 @@ pub(crate) fn tier_units(program: &Program) -> Vec<(i64, i64)> {
 
 #[inline(always)]
 pub(crate) fn walk_unit(program: &Program, item_at: i64, method_at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
-    let item = nikaia_std::index::get(&program.items, nikaia_std::index::at(item_at));
+    let item = (&program.items[nikaia_std::index::at(item_at)]);
     walk.read_here = false;
     walk.tail_back = false;
     walk.handed_back = -1;
@@ -5772,7 +5772,7 @@ pub(crate) fn walk_unit(program: &Program, item_at: i64, method_at: i64, ask: &T
         Item::Fn { .. } => { walk_function(&item.node, None, ask, walk); },
         Item::Impl { target, methods, .. } => {
             let owner = nikaia_std::block::Text::from(ask.names.resolve(target.name).to_string());
-            walk_function(&nikaia_std::index::get(&methods, nikaia_std::index::at(method_at)).node, Some(&owner), ask, walk);
+            walk_function(&(&methods[nikaia_std::index::at(method_at)]).node, Some(&owner), ask, walk);
         },
         Item::Grammar(def) => { walk_grammar(def, ask, walk); },
         Item::Test { body, .. } => { walk_body(body, ask, walk); },
@@ -6470,7 +6470,7 @@ pub(crate) fn a_view_parameter(word: &str, flows: &Flows, declared: &TextDeclare
         TextOwner::Param(key, at) => {
             let at = *at;
             let function = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            at < function.params.len() as i64 && nikaia_std::index::get(&function.params, nikaia_std::index::at(at)).is_view
+            at < function.params.len() as i64 && (&function.params[nikaia_std::index::at(at)]).is_view
         },
         _ => false,
     }
@@ -6498,7 +6498,7 @@ pub(crate) fn outlived_by_a_keeper(key: &str, at: i64, args: &[Expr], ask: &Tier
     for (from, other) in walk.kept_into.iter() {
         let other = nikaia_std::num::value(other);
         if *from == word && other < args.len() as i64 {
-            let root = match tie_root(nikaia_std::index::get(&args, nikaia_std::index::at(other)), ask) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let root = match tie_root((&args[nikaia_std::index::at(other)]), ask) { Some(__nikaia_value) => __nikaia_value, None => return true };
             let mut depth = tie_depth(&root, walk);
             if depth <= 0 { depth = -1; }
             if depth < held { return true; }
@@ -6534,7 +6534,7 @@ pub(crate) fn kept_through_a_call(key: &str, at: i64, args: &[Expr], ask: &TierA
     for (to, other) in kept.iter() {
         let other = nikaia_std::num::value(other);
         if *to == word && other < args.len() as i64 {
-            let index = match own_parameter_index(nikaia_std::index::get(&args, nikaia_std::index::at(other)), ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let index = match own_parameter_index((&args[nikaia_std::index::at(other)]), ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
             walk.flows.kept_through.insert((nikaia_std::block::Text::from(from.to_string()), index));
         }
     }
@@ -6646,7 +6646,7 @@ pub(crate) fn a_nullable_parameter(word: &str, flows: &Flows, declared: &TextDec
         TextOwner::Param(key, at) => {
             let at = *at;
             let function = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            at < function.params.len() as i64 && nikaia_std::index::get(&function.params, nikaia_std::index::at(at)).is_nullable
+            at < function.params.len() as i64 && (&function.params[nikaia_std::index::at(at)]).is_nullable
         },
         _ => false,
     }

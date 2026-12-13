@@ -108,7 +108,7 @@ pub(crate) fn past(digits: &str, limit: &str) -> bool {
     if (digits.len() as i64) != limit.len() as i64 { return (digits.len() as i64) > limit.len() as i64; }
     let a: Vec<scalar> = nikaia_std::list::scalars(digits.chars());
     let b: Vec<scalar> = nikaia_std::list::scalars(limit.chars());
-    for k in 0..a.len() as i64 { if *unsafe { nikaia_std::proven::read(&a, (k) as usize) } != *nikaia_std::index::get(&b, (k) as usize) { return *unsafe { nikaia_std::proven::read(&a, (k) as usize) } > *unsafe { nikaia_std::proven::read(&b, (k) as usize) }; } }
+    for k in 0..a.len() as i64 { if *unsafe { nikaia_std::proven::read(&a, (k) as usize) } != *(&b[(k) as usize]) { return *unsafe { nikaia_std::proven::read(&a, (k) as usize) } > *unsafe { nikaia_std::proven::read(&b, (k) as usize) }; } }
     false
 }
 

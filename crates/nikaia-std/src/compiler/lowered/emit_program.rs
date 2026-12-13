@@ -78,7 +78,7 @@ impl EmitState {
             _ => return Ok(()),
         };
         let parameter: String = match &item.node {
-            Item::Fn { args, .. } => nikaia_std::block::Text::from(emit_text(world, nikaia_std::index::get(&args, nikaia_std::index::at(slot)).name).to_string()),
+            Item::Fn { args, .. } => nikaia_std::block::Text::from(emit_text(world, (&args[nikaia_std::index::at(slot)]).name).to_string()),
             _ => return Ok(()),
         };
         let mut copies: Vec<(String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -192,7 +192,7 @@ pub const EMIT_PROGRAM_COUNTING_HEAP: &str = "#[global_allocator]\nstatic NIKAIA
 
 pub const EMIT_PROGRAM_RECURSION_LIMIT: &str = "#![recursion_limit = \"512\"]\n";
 
-pub const EMIT_PROGRAM_GLOB_SHADOWING: &str = "#![allow(hidden_glob_reexports, unused_unsafe)]\n";
+pub const EMIT_PROGRAM_GLOB_SHADOWING: &str = "#![allow(hidden_glob_reexports, unused_unsafe, unused_parens)]\n";
 
 pub const EMIT_PROGRAM_KANI_FEATURES: &str = "#![allow(unexpected_cfgs)]\n#![cfg_attr(kani, feature(stmt_expr_attributes, proc_macro_hygiene))]\n";
 

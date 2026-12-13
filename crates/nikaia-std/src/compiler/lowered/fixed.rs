@@ -65,10 +65,10 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                 let _nikaia_turn = nikaia_std::block::Turn::start();
                 let mut taken: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 let mut fits = true;
-                taken.reserve_in((*nikaia_std::index::get(&by_bucket, nikaia_std::index::at(bucket))).iter().size_hint().0, nikaia_std::block::place::Turn); for (at, f1, f2) in (*nikaia_std::index::get(&by_bucket, nikaia_std::index::at(bucket))).iter() {
+                taken.reserve_in((*(&by_bucket[nikaia_std::index::at(bucket)])).iter().size_hint().0, nikaia_std::block::place::Turn); for (at, f1, f2) in (*(&by_bucket[nikaia_std::index::at(bucket)])).iter() {
                     let at = nikaia_std::num::value(at);let f1 = nikaia_std::num::value(f1);let f2 = nikaia_std::num::value(f2);
                     let slot = runtime::displace(f1, f2, d1, d2) as i64 % n;
-                    let mut clash = *nikaia_std::index::get(&slots, nikaia_std::index::at(slot)) >= 0;
+                    let mut clash = *(&slots[nikaia_std::index::at(slot)]) >= 0;
                     for t in taken.iter() {
                         let t = *t;
                         if t.0 == slot { clash = true; }
@@ -98,7 +98,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
     for slot in slots.iter() {
         let slot = nikaia_std::num::value(slot);
         if slot < 0 { return None; }
-        written.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&keys, nikaia_std::index::at(slot))).to_string()));
+        written.push(nikaia_std::block::Text::from((*(&keys[nikaia_std::index::at(slot)])).to_string()));
         at_of.push(slot);
     }
     Some(Table { seed, disps, keys: written, order: at_of })

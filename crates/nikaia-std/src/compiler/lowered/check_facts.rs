@@ -664,7 +664,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     out.push_str(&check_report_rows(&green, "\x1b[32m", colour));
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match written.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, label) = __nikaia_item; 
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  {}  written  {}: checked at {} points\n", path, label, (*nikaia_std::index::get(&points, nikaia_std::index::at(k))).len() as i64)); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  {}  written  {}: checked at {} points\n", path, label, (*(&points[nikaia_std::index::at(k)])).len() as i64)); };
         for (row, paint) in (*unsafe { nikaia_std::proven::read(&points, (k) as usize) }).iter() { out.push_str(&check_report_rows(&vec![nikaia_std::block::Text::from(row.to_string())], paint, colour)); }
     } } } }
     for row in rules.iter() {
@@ -687,7 +687,7 @@ pub(crate) fn check_claim_point(source: &str, start: i64, line: i64, rule: &str,
     if before_call { return "before a call that may fail out of a method that changes it"; }
     let text = nikaia_std::block::Text::from(nikaia_std::index::or(source.lines().nth(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })), || "").to_string());
     let lead = text.trim_start();
-    if start < source.as_bytes().len() as i64 && *nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(start)) == b'}' { return "where a method that changes it ends"; }
+    if start < source.as_bytes().len() as i64 && *(&source.as_bytes()[nikaia_std::index::at(start)]) == b'}' { return "where a method that changes it ends"; }
     let named = nikaia_std::index::or(rule.strip_prefix("the rule of `"), || "");
     let tick = nikaia_std::text::find_first(&named, &"`");
     let ty = match tick {

@@ -363,7 +363,7 @@ impl CheckState {
             }
             at = changed_from;
             while at < self.changed.len() as i64 {
-                if *nikaia_std::index::get(&self.changed, nikaia_std::index::at(at)) == *name { taken = true; }
+                if *(&self.changed[nikaia_std::index::at(at)]) == *name { taken = true; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if taken || check_gives_back(body, name, world.words) || self.gives_back_a_moving_field(world, body, name, ty) || compare_wrapped_by_the_tiers(body, name, world.words) { continue; }

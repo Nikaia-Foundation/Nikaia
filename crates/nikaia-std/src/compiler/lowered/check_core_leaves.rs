@@ -860,7 +860,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let mut word: &'static str = "assert";
     if assumed { word = "assume"; }
     let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
-    if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &nikaia_std::index::get(&config, nikaia_std::index::at(message)).value)); }
+    if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)); }
     claimed = format!("{})", claimed);
     state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed, before_call });
     unit

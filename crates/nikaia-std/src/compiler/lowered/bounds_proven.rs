@@ -63,7 +63,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
     let mut used: collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
     for k in order.iter() {
         let k = nikaia_std::num::value(k);
-        let item = *nikaia_std::index::get(&bodies, nikaia_std::index::at(k));
+        let item = *(&bodies[nikaia_std::index::at(k)]);
         match &item.node {
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
@@ -72,7 +72,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
                 let at = item.span.start as i64;
                 let counters = nonnegative_locals(body);
                 counted(body, &counters);
-                context.owner = nikaia_std::block::Text::from((*nikaia_std::index::get(&owners, nikaia_std::index::at(k))).to_string());
+                context.owner = nikaia_std::block::Text::from((*(&owners[nikaia_std::index::at(k)])).to_string());
                 let walked = bp_walk_adopted(args, body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
@@ -152,7 +152,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
             for rule in held.iter() { if !keys.contains(nikaia_std::index::as_text(&(rules_key(rule)))) { again = true; } }
         }
         if !again { continue; }
-        let item = *nikaia_std::index::get(&bodies, nikaia_std::index::at(k));
+        let item = *(&bodies[nikaia_std::index::at(k)]);
         match &item.node {
             Item::Fn { name, args, body, .. } => {
                 let name = *name;
@@ -160,7 +160,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
                 let at = item.span.start as i64;
                 let counters = nonnegative_locals(body);
                 counted(body, &counters);
-                context.owner = nikaia_std::block::Text::from((*nikaia_std::index::get(&owners, nikaia_std::index::at(k))).to_string());
+                context.owner = nikaia_std::block::Text::from((*(&owners[nikaia_std::index::at(k)])).to_string());
                 let walked = bp_walk_adopted(args, body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(work, &owned, &walked);

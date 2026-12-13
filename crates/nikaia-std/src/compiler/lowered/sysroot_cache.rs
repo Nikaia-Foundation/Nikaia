@@ -245,7 +245,7 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     sysroot_part(&mut read, &format!("{:?}", own.implementations));
     for at in 0..names.len() as i64 {
         sysroot_part(&mut read, unsafe { nikaia_std::proven::read(&names, (at) as usize) });
-        sysroot_part(&mut read, nikaia_std::index::get(&wholes, nikaia_std::index::at(at)));
+        sysroot_part(&mut read, (&wholes[nikaia_std::index::at(at)]));
     }
     let mut all: Vec<SysrootDeclared> = vec![];
     for file in declared.iter() { all.reserve(file.iter().size_hint().0); for one in file.iter() { all.push(one.clone()); } }
@@ -304,15 +304,15 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     let mut work: Vec<i64> = sysroot_word_ids(&names.word_ids, text);
     while !work.is_empty() {
         let word = match work.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if *nikaia_std::index::get(&followed, nikaia_std::index::at(word)) { continue; }
+        if *(&followed[nikaia_std::index::at(word)]) { continue; }
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut followed, (word) as usize, __nikaia_stored) }; }
-        for at in (*nikaia_std::index::get(&names.word_decls, nikaia_std::index::at(word))).iter() {
+        for at in (*(&names.word_decls[nikaia_std::index::at(word)])).iter() {
             let at = nikaia_std::num::value(at);
-            if !*nikaia_std::index::get(&reached, nikaia_std::index::at(at)) {
+            if !*(&reached[nikaia_std::index::at(at)]) {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut reached, (at) as usize, __nikaia_stored) }; }
-                for further in (*nikaia_std::index::get(&names.decl_words, nikaia_std::index::at(at))).iter() {
+                for further in (*(&names.decl_words[nikaia_std::index::at(at)])).iter() {
                     let further = nikaia_std::num::value(further);
-                    if !*nikaia_std::index::get(&followed, nikaia_std::index::at(further)) { work.push(further); }
+                    if !*(&followed[nikaia_std::index::at(further)]) { work.push(further); }
                 }
             }
         }
@@ -323,7 +323,7 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     sysroot_part(&mut read, name);
     sysroot_part(&mut read, text);
     sysroot_part(&mut read, only_tests);
-    for at in 0..reached.len() as i64 { if *unsafe { nikaia_std::proven::read(&reached, (at) as usize) } { sysroot_part(&mut read, nikaia_std::index::get(&names.digests, nikaia_std::index::at(at))); } }
+    for at in 0..reached.len() as i64 { if *unsafe { nikaia_std::proven::read(&reached, (at) as usize) } { sysroot_part(&mut read, (&names.digests[nikaia_std::index::at(at)])); } }
     hash::sha256_hex(&read)
 }
 

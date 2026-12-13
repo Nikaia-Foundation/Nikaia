@@ -156,13 +156,13 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
         for item in program.items.iter() {
             match &item.node {
                 Item::Fn { .. } => {
-                    if derived_again(&mut derived, &item.node, at, false, nikaia_std::index::get(&handed, nikaia_std::index::at(at)), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                    if derived_again(&mut derived, &item.node, at, false, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 },
                 Item::Impl { trait_name, methods, .. } => {
                     let trait_name = *trait_name;
                     for method in methods.iter() {
-                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, nikaia_std::index::get(&handed, nikaia_std::index::at(at)), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                         at += 1;
                     }
                 },
@@ -229,7 +229,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(passed.iter().size_hint().0, nikaia_std::block::place::Block); for claim in passed.iter() { written.push_in(derived_written(claim), nikaia_std::block::place::Block); }
     let now = nikaia_std::block::Text::from(written.join(", "));
-    if now == *nikaia_std::index::get(&was, nikaia_std::index::at(position)) { return false; }
+    if now == *(&was[nikaia_std::index::at(position)]) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
     let text = match item {
         Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },
@@ -376,10 +376,10 @@ pub(crate) fn derived_callers_first(derived: &Derived, called: &[collections::BT
         ready.remove(&next);
         placed.insert(next);
         order.push(next);
-        for name in (*nikaia_std::index::get(&called, nikaia_std::index::at(next))).iter() {
+        for name in (*(&called[nikaia_std::index::at(next)])).iter() {
             let callee = match *nikaia_std::index::get(&derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             waiting[nikaia_std::index::at(callee.position)] -= 1;
-            if *nikaia_std::index::get(&waiting, nikaia_std::index::at(callee.position)) == 0 && !placed.contains(&callee.position) { ready.insert(callee.position); }
+            if *(&waiting[nikaia_std::index::at(callee.position)]) == 0 && !placed.contains(&callee.position) { ready.insert(callee.position); }
         }
     }
     for k in 0..called.len() as i64 { if !placed.contains(&k) { order.push(k); } }
@@ -394,7 +394,7 @@ pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSe
         let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::place::Turn);
         while !todo.is_empty() {
             let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-            for name in (*nikaia_std::index::get(&called, nikaia_std::index::at(at))).iter() {
+            for name in (*(&called[nikaia_std::index::at(at)])).iter() {
                 let callee = match *nikaia_std::index::get(&derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if callee.position == k { return Some(k); }
                 if !placed.contains(&callee.position) && !seen.contains(&callee.position) {
@@ -783,7 +783,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
     for (name, place) in takers.iter() {
         let place = *place;
         let mut count: i64 = 0;
-        for callee in (*nikaia_std::index::get(&called, nikaia_std::index::at(place.1))).iter() {
+        for callee in (*(&called[nikaia_std::index::at(place.1)])).iter() {
             if takers.contains_key(nikaia_std::index::as_text(&callee)) {
                 count += 1;
                 let mut those = nikaia_std::index::or(match *nikaia_std::index::get(&callers, callee) {
@@ -800,7 +800,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
     while !ready.is_empty() {
         let name = match ready.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let place = match *nikaia_std::index::get(&takers, &name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        match &nikaia_std::index::get(&program.items, nikaia_std::index::at(place.0)).node {
+        match &(&program.items[nikaia_std::index::at(place.0)]).node {
             Item::Fn { args, body, .. } => {
                 let counted = derived_counted_of(args, body, &counts, words);
                 counts.insert(nikaia_std::block::Text::from(name.to_string()), counted);
@@ -839,7 +839,7 @@ pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collecti
         if most.by != "" {
             let at = match args.iter().position(|a| { words.resolve(a.name) == most.by }) { Some(__nikaia_value) => __nikaia_value, None => continue };
             by_param = at as i64;
-            by_signed = !words.resolve(nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.name).starts_with('u');
+            by_signed = !words.resolve((&args[nikaia_std::index::at(at)]).ty.name).starts_with('u');
         }
         let grows = derived_only_grows(body, &list, counts, words);
         out.push(DerivedCounted { param: k as i64, list, count: most, by_param, by_signed, grows });
@@ -996,7 +996,7 @@ pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: 
         let c = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut each = c.count.clone();
         if c.by_param >= 0 {
-            each = match nikaia_std::index::get(&args, nikaia_std::index::at(c.by_param)) {
+            each = match (&args[nikaia_std::index::at(c.by_param)]) {
                 Expr::LitInt { value, negative, .. } => {
                     let negative = *negative; let value = *value;
                     if negative { DerivedCount { by: String::from(""), scale: 0, offset: c.count.offset } } else if value >= u64::try_from(derived_count_cap()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) { return None; } else {
@@ -1411,7 +1411,7 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
     }
     around.derived.walked += 1;
     if around.derived.walked >= around.derived.order.len() as i64 { return None; }
-    let next = *nikaia_std::index::get(&around.derived.order, nikaia_std::index::at(around.derived.walked));
+    let next = *(&around.derived.order[nikaia_std::index::at(around.derived.walked)]);
     for (_, function) in around.derived.functions.iter() {
         if function.position != next { continue; }
         let mut held: Vec<DerivedClaim> = vec![];

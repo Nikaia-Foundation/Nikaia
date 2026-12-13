@@ -534,9 +534,9 @@ impl Slots {
     }
     pub fn root(&mut self, start: i64) -> i64 {
         let mut at = start;
-        while *nikaia_std::index::get(&self.parent, nikaia_std::index::at(at)) != at {
+        while *(&self.parent[nikaia_std::index::at(at)]) != at {
             let up = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
-            { let __nikaia_stored = *nikaia_std::index::get(&self.parent, nikaia_std::index::at(up)); unsafe { nikaia_std::proven::write(&mut self.parent, (at) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = *(&self.parent[nikaia_std::index::at(up)]); unsafe { nikaia_std::proven::write(&mut self.parent, (at) as usize, __nikaia_stored) }; }
             at = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
         }
         at
@@ -579,7 +579,7 @@ impl Slots {
             let mut named = nikaia_std::block::Text::from(key.to_string());
             if key.starts_with(AsRef::<str>::as_ref(&field_prefix)) {
                 let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
-                named = nikaia_std::block::Text::from((*nikaia_std::index::get(&parts, 1)).to_string());
+                named = nikaia_std::block::Text::from((*(&parts[1])).to_string());
                 owner = before_last(&named, ".");
             }
             if !self.declared_here.contains(nikaia_std::index::as_text(&owner)) { foreign.push_in((nikaia_std::block::Text::from(key.to_string()), named), nikaia_std::block::place::Block); }
@@ -1630,7 +1630,7 @@ pub(crate) fn a_handle_handed_on(called: &SharingCall, described: Option<&Descri
         walk.slots.force(&function, handle, format!("`{}` takes it in a position no contract describes", callee), Some(Fallback::UncoveredArgument));
         return;
     }
-    let param = nikaia_std::block::Text::from(nikaia_std::index::get(&known.params, nikaia_std::index::at(at)).0.to_string());
+    let param = nikaia_std::block::Text::from((&known.params[nikaia_std::index::at(at)]).0.to_string());
     if by_value_shared(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1) && !moved { walk.slots.duplicates(&function, handle, handed_on_to(&known.key, &param)); }
     walk.slots.reaches(&slot(&function, handle), &slot(&known.key, &param), &known.key, called.node);
 }

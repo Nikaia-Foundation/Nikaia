@@ -32,19 +32,19 @@ impl TermArena {
     pub(crate) fn read_by(&mut self, node: &SolverTerm, at: i64) -> Vec<i64> {
         match node {
             SolverTerm::Var(name) => vec![self.numbered(name, at)],
-            SolverTerm::Neg(a) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
-            SolverTerm::Not(a) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
-            SolverTerm::Quot(a, _) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
-            SolverTerm::Read(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Add(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Le(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
-            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
+            SolverTerm::Neg(a) => { let a = *a; (*(&self.reads[nikaia_std::index::at(a)])).copy_owned() },
+            SolverTerm::Not(a) => { let a = *a; (*(&self.reads[nikaia_std::index::at(a)])).copy_owned() },
+            SolverTerm::Quot(a, _) => { let a = *a; (*(&self.reads[nikaia_std::index::at(a)])).copy_owned() },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Add(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Le(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
+            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; merged_ids((&self.reads[nikaia_std::index::at(a)]), (&self.reads[nikaia_std::index::at(b)])) },
             SolverTerm::And(parts) => self.parts_read(parts),
             SolverTerm::Or(parts) => self.parts_read(parts),
             _ => vec![],
@@ -54,7 +54,7 @@ impl TermArena {
         let mut out: Vec<i64> = vec![];
         for part in parts.iter() {
             let part = nikaia_std::num::value(part);
-            out = merged_ids(&out, nikaia_std::index::get(&self.reads, nikaia_std::index::at(part)));
+            out = merged_ids(&out, (&self.reads[nikaia_std::index::at(part)]));
         }
         out
     }
@@ -69,10 +69,10 @@ impl TermArena {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn variable_ids(&self, id: i64) -> &[i64] { nikaia_std::index::get(&self.reads, nikaia_std::index::at(id)) }
+    pub fn variable_ids(&self, id: i64) -> &[i64] { (&self.reads[nikaia_std::index::at(id)]) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn variable_name(&self, n: i64) -> &str { nikaia_std::index::get(&self.var_names, nikaia_std::index::at(n)) }
+    pub fn variable_name(&self, n: i64) -> &str { (&self.var_names[nikaia_std::index::at(n)]) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variable_id(&self, name: &str) -> Option<i64> { self.var_ids.get(nikaia_std::index::as_text(&name)).copied() }
@@ -81,7 +81,7 @@ impl TermArena {
     pub fn variable_count(&self) -> i64 { self.var_nodes.len() as i64 }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn at(&self, id: i64) -> SolverTerm { (*nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id))).clone() }
+    pub fn at(&self, id: i64) -> SolverTerm { (*(&self.nodes[nikaia_std::index::at(id)])).clone() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn boolean(&mut self, value: bool) -> i64 { self.push(SolverTerm::Bool(value)) }
@@ -93,7 +93,7 @@ impl TermArena {
     pub fn var(&mut self, name: &str) -> i64 {
         self.read_all();
         let known = self.var_ids.get(nikaia_std::index::as_text(&name));
-        if known.is_some() { return *nikaia_std::index::get(&self.var_nodes, nikaia_std::index::at(nikaia_std::index::or(known, || 0))); }
+        if known.is_some() { return *(&self.var_nodes[nikaia_std::index::at(nikaia_std::index::or(known, || 0))]); }
         self.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -144,13 +144,13 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn mentions_numbered(&self, id: i64, n: i64, name: &str) -> bool {
-        if id < self.reads.len() as i64 { return n >= 0 && (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(id))).contains(&n); }
+        if id < self.reads.len() as i64 { return n >= 0 && (*(&self.reads[nikaia_std::index::at(id)])).contains(&n); }
         self.mentions(id, name)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn mentions(&self, id: i64, name: &str) -> bool {
-        match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Var(n) => n == name,
             SolverTerm::Neg(a) => { let a = *a; self.mentions(a, name) },
             SolverTerm::Not(a) => { let a = *a; self.mentions(a, name) },
@@ -180,7 +180,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variables(&self, id: i64, names: &mut collections::BTreeSet<String>) {
-        match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Var(name) => { if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); } },
             SolverTerm::Neg(a) => { let a = *a; self.variables(a, names); },
             SolverTerm::Not(a) => { let a = *a; self.variables(a, names); },
@@ -217,7 +217,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn constant(&self, id: i64) -> Option<i64> {
-        match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Int(n) => { let n = *n; Some(n) },
             SolverTerm::Neg(a) => {
                 let a = *a;
@@ -253,7 +253,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn int_value(&self, id: i64, values: &collections::BTreeMap<String, i64>) -> Option<i64> {
-        match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Int(n) => { let n = *n; Some(n) },
             SolverTerm::Var(name) => {
                 let found = match *nikaia_std::index::get(&values, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
@@ -293,7 +293,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn substitute(&mut self, id: i64, given: &collections::BTreeMap<String, i64>) -> i64 {
-        let node = (*nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id))).clone();
+        let node = (*(&self.nodes[nikaia_std::index::at(id)])).clone();
         match node {
             SolverTerm::Var(ref name) => nikaia_std::index::or(given.get(nikaia_std::index::as_text(&name)), || id),
             SolverTerm::Bool(_) => id,
@@ -382,7 +382,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn size(&self, id: i64) -> i64 {
-        1 + match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        1 + match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Neg(a) => { let a = *a; self.size(a) },
             SolverTerm::Not(a) => { let a = *a; self.size(a) },
             SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.size(a) + self.size(b) },
@@ -534,7 +534,7 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn is_the_variable(&self, id: i64, name: &str) -> bool {
-        match nikaia_std::index::get(&self.nodes, nikaia_std::index::at(id)) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Var(n) => n == name,
             _ => false,
         }

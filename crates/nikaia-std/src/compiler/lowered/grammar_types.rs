@@ -210,7 +210,7 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
 pub(crate) fn grammar_types_bounds(parameter: &GenericParam, given: &Type, words: &winnow_grammar::InternerContext, work: &mut GrammarTypesWork) {
     let actual = grammar_types_spelled(words, given);
     let kind = grammar_types_kind(given, &work.shapes, words);
-    let entry = nikaia_std::block::Text::from((*nikaia_std::index::get(&work.path, 0)).to_string());
+    let entry = nikaia_std::block::Text::from((*(&work.path[0])).to_string());
     for wanted in parameter.bounds.iter() {
         let wanted = *wanted;
         let trait_name = format!("{}", words.resolve(wanted));
@@ -342,7 +342,7 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
     let ty: Type = match given { Some(__nikaia_value) => __nikaia_value, None => return none };
     let kind = grammar_types_kind(&ty, &work.shapes, words);
     let spelled = grammar_types_spelled(words, &ty);
-    let entry = nikaia_std::block::Text::from((*nikaia_std::index::get(&work.path, 0)).to_string());
+    let entry = nikaia_std::block::Text::from((*(&work.path[0])).to_string());
     let mut reached: String = String::from("");
     if work.path.len() > 1 { reached = format!(", reached by `{}`", nikaia_std::block::Text::from(work.path.join("` then `"))); }
     for arm in arms.iter() {

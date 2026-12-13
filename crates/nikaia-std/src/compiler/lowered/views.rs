@@ -625,11 +625,11 @@ pub(crate) fn walk_block(unit: &Unit, asked: &Asked<'_, '_, '_>, block: &Block, 
                 }
                 let handed = local_vec_handed_back(asked, block, i, tail, names, value);
                 if handed == 0 {
-                    let kept = nikaia_std::block::Text::from(asked.names.resolve(*nikaia_std::index::get(&names, 0)).to_string());
+                    let kept = nikaia_std::block::Text::from(asked.names.resolve(*(&names[0])).to_string());
                     here.locals.insert(nikaia_std::block::Text::from(kept.to_string()));
                     here.carriers.insert(kept);
                 } else if handed > 0 && here.ours_listed.is_some() {
-                    let back = nikaia_std::block::Text::from(asked.names.resolve(*nikaia_std::index::get(&names, 0)).to_string());
+                    let back = nikaia_std::block::Text::from(asked.names.resolve(*(&names[0])).to_string());
                     here.backs.insert(nikaia_std::block::Text::from(back.to_string()));
                     here.carriers.insert(back);
                 }
@@ -784,7 +784,7 @@ pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block:
     let mut through: i64 = 0;
     let mut handed: i64 = 0;
     for j in at + 1..block.stmts.len() as i64 {
-        if returns_named(names, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(j)).node, name) { handed += 1; }
+        if returns_named(names, &(&block.stmts[nikaia_std::index::at(j)]).node, name) { handed += 1; }
         for each in visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node) {
             match each {
                 Expr::Variable(n, _) => {
@@ -1562,7 +1562,7 @@ pub(crate) fn rsrc_join(into: &mut collections::BTreeSet<String>, more: &collect
 
 pub(crate) fn rsrc_param_of(entry: &str) -> String {
     let parts = entry.split(':').collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*nikaia_std::index::get(&parts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) }))).to_string())
+    nikaia_std::block::Text::from((*(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) })])).to_string())
 }
 
 pub(crate) fn rsrc_path_of(entry: &str) -> String {

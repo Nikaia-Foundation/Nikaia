@@ -319,7 +319,7 @@ impl CheckState {
             let binding = nikaia_std::num::value(binding);
             let mut at = handed_from;
             while at < self.handed.len() as i64 {
-                if nikaia_std::index::or(nikaia_std::index::get(&self.handed, nikaia_std::index::at(at)).binding, || -1) == binding { break; }
+                if nikaia_std::index::or((&self.handed[nikaia_std::index::at(at)]).binding, || -1) == binding { break; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if at >= self.handed.len() as i64 { continue; }

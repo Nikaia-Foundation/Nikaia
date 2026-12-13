@@ -221,7 +221,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    for place in cx_records_in_order(&records) { types.push_str(&cx_record_type(nikaia_std::index::get(&records, nikaia_std::index::at(place)), &ctx)); }
+    for place in cx_records_in_order(&records) { types.push_str(&cx_record_type((&records[nikaia_std::index::at(place)]), &ctx)); }
     let guard = format!("{}_H", upper);
     let header = cx_header(package, prefix, &upper, &guard, &constants, &types, &build.declarations);
     let python = build.python.module(package, prefix, &ctx, &held, build.any_pause);
@@ -284,8 +284,8 @@ pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
 pub(crate) fn cx_c_name(part: &CxPart, ctx: &CxCtx) -> String {
     match part {
         CxPart::Value(shape) => nikaia_std::block::Text::from(shape.c.to_string()),
-        CxPart::Choice(at) => { let at = *at; format!("{}_{}", ctx.prefix, nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name) },
-        CxPart::Record(at) => { let at = *at; format!("{}_{}", ctx.prefix, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name) },
+        CxPart::Choice(at) => { let at = *at; format!("{}_{}", ctx.prefix, (&ctx.plains[nikaia_std::index::at(at)]).name) },
+        CxPart::Record(at) => { let at = *at; format!("{}_{}", ctx.prefix, (&ctx.records[nikaia_std::index::at(at)]).name) },
         CxPart::Array(_, _) => String::from(""),
     }
 }
@@ -403,18 +403,18 @@ pub(crate) fn cx_handed_back_out(out: &CxOut, ctx: &CxCtx) -> String {
         CxOut::Buffer => String::from("Ok(value) => {\n            // SAFETY: the C caller hands `cap` bytes at `out` and a place for the length, or NULL (ADR-284 D6).\n            unsafe { nikaia_std::c_boundary::hand_back(AsRef::<[u8]>::as_ref(&value), out, cap, written) }\n        }"),
         CxOut::Choice(at) => {
             let at = *at;
-            let arms = cx_choice_arms_out(nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)));
+            let arms = cx_choice_arms_out((&ctx.plains[nikaia_std::index::at(at)]));
             format!("Ok(value) => {{\n            let number: std::ffi::c_int = match value {{ {} }};\n            // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n            unsafe {{ nikaia_std::c_boundary::put(out, number) }};\n            0\n        }}", arms)
         },
         CxOut::Handle(_) => String::from("Ok(value) => {\n            if !out.is_null() {\n                // SAFETY: the C caller hands a place for one handle (ADR-284 D7).\n                unsafe { nikaia_std::c_boundary::put(out, nikaia_std::c_boundary::handle(value)) };\n            }\n            0\n        }"),
         CxOut::Records(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             format!("Ok(value) => {{\n            let values: Vec<__nikaia_c_{}> = value.into_iter().map(__nikaia_c_{}::from_nikaia).collect();\n            // SAFETY: the C caller hands room for `cap` structs at `out` and a place for the count, or NULL (ADR-284 D16).\n            unsafe {{ nikaia_std::c_boundary::hand_back_run(&values, out, cap, written) }}\n        }}", name, name)
         },
         CxOut::Record(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             format!("Ok(value) => {{\n            // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n            unsafe {{ nikaia_std::c_boundary::put(out, __nikaia_c_{}::from_nikaia(value)) }};\n            0\n        }}", name)
         },
         CxOut::AbsentHandle(_) => String::from("Ok(value) => {\n            if !out.is_null() {\n                let made = value.map_or(std::ptr::null_mut(), nikaia_std::c_boundary::handle);\n                // SAFETY: the C caller hands a place for one handle (ADR-284 D7).\n                unsafe { nikaia_std::c_boundary::put(out, made) };\n            }\n            0\n        }"),
@@ -424,7 +424,7 @@ pub(crate) fn cx_handed_back_out(out: &CxOut, ctx: &CxCtx) -> String {
         },
         CxOut::AbsentRecord(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             format!("Ok(value) => {{\n            let held = value.is_some();\n            if let Some(value) = value {{\n                // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n                unsafe {{ nikaia_std::c_boundary::put(out, __nikaia_c_{}::from_nikaia(value)) }};\n            }}\n            // SAFETY: the C caller hands a place for the flag, or NULL (ADR-284 D30).\n            unsafe {{ nikaia_std::c_boundary::put(present, held) }};\n            0\n        }}", name)
         },
     }
@@ -515,7 +515,7 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     while position < entry.arg_names.len() as i64 {
         let param = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) }).to_string());
         let local = cx_escaped(&param);
-        let ty = (*nikaia_std::index::get(&entry.arg_types, nikaia_std::index::at(position))).clone();
+        let ty = (*(&entry.arg_types[nikaia_std::index::at(position)])).clone();
         let taken = match cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &format!("parameter `{}`", param))), &"cx_wrapper")) };
         cx_parameter(ctx, contracts, &key, position, &param, &local, &taken, &mut params, &mut build.crossing);
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
@@ -609,29 +609,29 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
             let at = *at;
             { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, nikaia_std::index::at(at), __nikaia_stored); }
             rust_params.push(String::from("out: *mut std::ffi::c_int"));
-            c_params.push(format!("{}_{} *out", prefix, nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name));
+            c_params.push(format!("{}_{} *out", prefix, (&ctx.plains[nikaia_std::index::at(at)]).name));
         },
         CxOut::Handle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string());
             rust_params.push(format!("out: *mut *mut nikaia_std::c_boundary::Handle<{}>", ty));
             c_params.push(format!("{}_{} **out", prefix, ty));
         },
         CxOut::Records(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             rust_params.push(format!("out: *mut __nikaia_c_{}, cap: usize, written: *mut usize", ty));
             c_params.push(format!("{}_{} *out, size_t cap, size_t *written", prefix, ty));
         },
         CxOut::Record(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             rust_params.push(format!("out: *mut __nikaia_c_{}", ty));
             c_params.push(format!("{}_{} *out", prefix, ty));
         },
         CxOut::AbsentHandle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string());
             rust_params.push(format!("out: *mut *mut nikaia_std::c_boundary::Handle<{}>", ty));
             c_params.push(format!("{}_{} **out", prefix, ty));
         },
@@ -641,7 +641,7 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
         },
         CxOut::AbsentRecord(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
             rust_params.push(format!("out: *mut __nikaia_c_{}, present: *mut bool", ty));
             c_params.push(format!("{}_{} *out, bool *present", prefix, ty));
         },
@@ -676,7 +676,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Choice(at) => {
             let at = *at;
-            let plain = nikaia_std::index::get(&ctx.plains, (at) as usize);
+            let plain = (&ctx.plains[(at) as usize]);
             { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, (at) as usize, __nikaia_stored); }
             params.rust_params.push(format!("{}: std::ffi::c_int", local));
             params.c_params.push(format!("{}_{} {}", prefix, plain.name, param));
@@ -706,7 +706,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
                     },
                     CxLent::Choice(which) => {
                         let which = *which;
-                        let plain = nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which));
+                        let plain = (&ctx.plains[nikaia_std::index::at(which)]);
                         { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, nikaia_std::index::at(which), __nikaia_stored); }
                         rust_args.push_in(String::from("std::ffi::c_int"), nikaia_std::block::place::Block);
                         c_args.push_in(format!("{}_{}", prefix, plain.name), nikaia_std::block::place::Block);
@@ -745,7 +745,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Records { record, whole } => {
             let record = *record; let whole = *whole;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(record)).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
             params.rust_params.push(format!("{}: *const __nikaia_c_{}, {}_len: usize", local, ty, local));
             params.c_params.push(format!("const {}_{} *{}, size_t {}_len", prefix, ty, param, param));
             params.checks.push_str(&format!("    // SAFETY: the C caller keeps `{}_len` structs at `{}` for the call (ADR-284 D16).\n    let Some({}) = (unsafe {{ nikaia_std::c_boundary::run({}, {}_len) }}) else {{ return -1; }};\n    let Some({}) = {}.iter().map(|one| one.into_nikaia()).collect::<Option<Vec<{}>>>() else {{ return -1; }};\n", param, param, local, local, local, local, local, ty));
@@ -753,7 +753,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Record(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, (at) as usize).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string());
             params.rust_params.push(format!("{}: __nikaia_c_{}", local, ty));
             params.c_params.push(format!("{}_{} {}", prefix, ty, param));
             params.checks.push_str(&format!("    let Some({}) = {}.into_nikaia() else {{ return -1; }};\n", local, local));
@@ -767,7 +767,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::AbsentHandle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, (at) as usize).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.handles[(at) as usize]).name.to_string());
             params.rust_params.push(format!("{}: *const nikaia_std::c_boundary::Handle<{}>", local, ty));
             params.c_params.push(format!("const {}_{} *{}", prefix, ty, param));
             params.checks.push_str(&format!("    let {} = match {}.is_null() {{\n        true => None,\n        // SAFETY: the C caller hands a handle this library made and has not freed (ADR-284 D5).\n        false => match unsafe {{ nikaia_std::c_boundary::shared({}) }} {{ Ok(held) => Some(held), Err(status) => return __nikaia_refused(status) }},\n    }};\n", local, local, local));
@@ -775,7 +775,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Handle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, (at) as usize).name.to_string());
+            let ty = nikaia_std::block::Text::from((&ctx.handles[(at) as usize]).name.to_string());
             params.rust_params.push(format!("{}: *const nikaia_std::c_boundary::Handle<{}>", local, ty));
             params.c_params.push(format!("const {}_{} *{}", prefix, ty, param));
             params.checks.push_str(&format!("    // SAFETY: the C caller hands a handle this library made and has not freed, or NULL (ADR-284 D5).\n    let {} = match unsafe {{ nikaia_std::c_boundary::shared({}) }} {{ Ok(held) => held, Err(status) => return __nikaia_refused(status) }};\n", local, local));

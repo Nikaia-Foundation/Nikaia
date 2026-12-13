@@ -179,7 +179,7 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
         }
         for i in 0..names.len() as i64 {
             let mut tried = values.copy_owned();
-            tried.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()), (*nikaia_std::index::get(&moved, (i) as usize)).clone());
+            tried.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()), (*(&moved[(i) as usize])).clone());
             match sv_nl_settled(defs, &tried) {
                 None => { },
                 Some(ref s) => { if sv_nl_answers(arena, facts, goal, reals, defs, s) { return Some(s.copy_owned()); } },

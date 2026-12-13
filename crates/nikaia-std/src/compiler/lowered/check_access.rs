@@ -84,7 +84,7 @@ impl CheckState {
         match pattern {
             MatchPattern::Or(alternatives) => {
                 let mut first: collections::BTreeSet<String> = collections::BTreeSet::new();
-                first.extend(pattern_names(world, nikaia_std::index::get(&alternatives, 0)));
+                first.extend(pattern_names(world, (&alternatives[0])));
                 let mut at: i64 = 1;
                 while at < alternatives.len() as i64 {
                     let _nikaia_turn = nikaia_std::block::Turn::start();

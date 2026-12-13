@@ -149,7 +149,7 @@ impl CheckState {
         if shown == said { return; }
         let mut at = before;
         while at < self.findings.len() as i64 {
-            let message = nikaia_std::block::Text::from(nikaia_std::index::get(&self.findings, nikaia_std::index::at(at)).message.replace(&*shown, &*said));
+            let message = nikaia_std::block::Text::from((&self.findings[nikaia_std::index::at(at)]).message.replace(&*shown, &*said));
             (*unsafe { nikaia_std::proven::slot(&mut self.findings, (at) as usize) }).message = message;
             if unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.help.is_some() {
                 let help = nikaia_std::block::Text::from(nikaia_std::index::or(unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.help.as_deref(), || "").replace(&*shown, &*said));

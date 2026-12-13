@@ -122,7 +122,7 @@ pub(crate) fn sv_sat_of(query: &SvQuery) -> Option<SvSat> {
 
 impl SvSat {
     pub(crate) fn lit_value(&self, l: u32) -> i64 {
-        let v = *nikaia_std::index::get(&self.value, nikaia_std::index::at(sv_sat_var(l)));
+        let v = *(&self.value[nikaia_std::index::at(sv_sat_var(l))]);
         if l % 2u32 == 0u32 { v } else { -v }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -161,7 +161,7 @@ impl SvSat {
             if v > 0 { return; }
             if v < 0 {
                 changed = true;
-                hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(sv_sat_var(l)))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+                hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(l))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
                 continue;
             }
             kept.push(l);
@@ -199,15 +199,15 @@ impl SvSat {
     }
     pub(crate) fn watch(&mut self, c: u32) {
         let at = c as i64;
-        let a = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(at + 3));
-        let b = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(at + 4));
+        let a = *(&self.arena[nikaia_std::index::at(at + 3)]);
+        let b = *(&self.arena[nikaia_std::index::at(at + 4)]);
         let name = if *unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) } == 2u32 { c | 2147483648u32 } else { c };
         self.watch_clause[nikaia_std::index::at(a as i64)].push(name);
         self.watch_blocker[nikaia_std::index::at(a as i64)].push(b);
         self.watch_clause[nikaia_std::index::at(b as i64)].push(name);
         self.watch_blocker[nikaia_std::index::at(b as i64)].push(a);
     }
-    pub(crate) fn clause_id(&self, c: i64) -> u32 { *nikaia_std::index::get(&self.arena, nikaia_std::index::at(c + 2)) }
+    pub(crate) fn clause_id(&self, c: i64) -> u32 { *(&self.arena[nikaia_std::index::at(c + 2)]) }
     pub(crate) fn assign(&mut self, l: u32, reason: i64) {
         let v = sv_sat_var(l);
         { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; nikaia_std::index::set(&mut self.value, nikaia_std::index::at(v), __nikaia_stored); }
@@ -216,11 +216,11 @@ impl SvSat {
         self.trail.push(l);
         if self.decision_level() == 0 && reason >= 0 {
             let mut hints: Vec<u32> = vec![];
-            let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(reason)) as i64;
+            let size = *(&self.arena[nikaia_std::index::at(reason)]) as i64;
             let mut k: i64 = 0;
             while k < size {
-                let q = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(reason, 3), k) }));
-                if q != l { hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(sv_sat_var(q)))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+                let q = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(reason, 3), k) })]);
+                if q != l { hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(q))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }
             hints.push(self.clause_id(reason));
@@ -230,9 +230,9 @@ impl SvSat {
     }
     pub(crate) fn assign_unit(&mut self, l: u32, id: u32) {
         let v = sv_sat_var(l);
-        if *nikaia_std::index::get(&self.value, nikaia_std::index::at(v)) != 0 {
+        if *(&self.value[nikaia_std::index::at(v)]) != 0 {
             if self.lit_value(l) < 0 {
-                self.book.log.learn(vec![], vec![u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(v))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), id]);
+                self.book.log.learn(vec![], vec![u32::try_from(*(&self.unit[nikaia_std::index::at(v)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), id]);
                 self.stats.learned += 1;
                 self.refuted = true;
             }
@@ -243,18 +243,18 @@ impl SvSat {
     }
     pub(crate) fn propagate(&mut self) -> i64 {
         while self.head < self.trail.len() as i64 {
-            let p = *nikaia_std::index::get(&self.trail, nikaia_std::index::at(self.head));
+            let p = *(&self.trail[nikaia_std::index::at(self.head)]);
             self.head = unsafe { nikaia_std::proven::add::<i64>(self.head, 1) };
             self.stats.propagations += 1;
             let f = p ^ 1u32;
             let fl = f as i64;
-            let n = (*nikaia_std::index::get(&self.watch_clause, nikaia_std::index::at(fl))).len() as i64;
+            let n = (*(&self.watch_clause[nikaia_std::index::at(fl)])).len() as i64;
             let mut i: i64 = 0;
             let mut j: i64 = 0;
             let mut conflict: i64 = -1;
             while i < n {
-                let name = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }, (i) as usize);
-                let blocker = *nikaia_std::index::get(nikaia_std::index::get(&self.watch_blocker, nikaia_std::index::at(fl)), (i) as usize);
+                let name = *(&unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }[(i) as usize]);
+                let blocker = *(&(&self.watch_blocker[nikaia_std::index::at(fl)])[(i) as usize]);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 if self.lit_value(blocker) > 0 {
                     { let __nikaia_stored = name; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
@@ -276,8 +276,8 @@ impl SvSat {
                 }
                 let c = name as i64;
                 let at = unsafe { nikaia_std::proven::add::<i64>(c, 3) };
-                if *nikaia_std::index::get(&self.arena, nikaia_std::index::at(at)) == f {
-                    { let __nikaia_stored = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })); unsafe { nikaia_std::proven::write(&mut self.arena, (at) as usize, __nikaia_stored) }; }
+                if *(&self.arena[nikaia_std::index::at(at)]) == f {
+                    { let __nikaia_stored = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]); unsafe { nikaia_std::proven::write(&mut self.arena, (at) as usize, __nikaia_stored) }; }
                     { let __nikaia_stored = f; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, 1)) as usize, __nikaia_stored) }; }
                 }
                 let first = *unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) };
@@ -291,7 +291,7 @@ impl SvSat {
                 let mut k: i64 = 2;
                 let mut moved = false;
                 while k < size {
-                    let l = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, k) }));
+                    let l = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, k) })]);
                     if self.lit_value(l) >= 0 {
                         { let __nikaia_stored = l; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, 1)) as usize, __nikaia_stored) }; }
                         { let __nikaia_stored = f; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, k)) as usize, __nikaia_stored) }; }
@@ -313,8 +313,8 @@ impl SvSat {
                 self.assign(first, c);
             }
             while i < n {
-                { let __nikaia_stored = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }, (i) as usize); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                { let __nikaia_stored = *nikaia_std::index::get(nikaia_std::index::get(&self.watch_blocker, nikaia_std::index::at(fl)), (i) as usize); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
+                { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }[(i) as usize]); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
+                { let __nikaia_stored = *(&(&self.watch_blocker[nikaia_std::index::at(fl)])[(i) as usize]); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 j += 1;
             }
@@ -339,30 +339,30 @@ impl SvSat {
         let mut c = conflict;
         let mut index = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         loop {
-            let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64;
+            let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
             let mut k: i64 = 0;
             while k < size {
-                let q = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) }));
+                let q = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) })]);
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 if resolving && q == p { continue; }
                 let v = sv_sat_var(q);
-                if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(v)) { continue; }
+                if *(&self.seen[nikaia_std::index::at(v)]) { continue; }
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
-                if *nikaia_std::index::get(&self.level, nikaia_std::index::at(v)) == 0 {
+                if *(&self.level[nikaia_std::index::at(v)]) == 0 {
                     zero.push_in(v, nikaia_std::block::place::Block);
                     continue;
                 }
                 self.bump_var(v);
                 if *unsafe { nikaia_std::proven::read(&self.level, (v) as usize) } == current { path += 1; } else { lits.push(q); }
             }
-            while !*nikaia_std::index::get(&self.seen, nikaia_std::index::at(sv_sat_var(*nikaia_std::index::get(&self.trail, nikaia_std::index::at(index))))) { index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) }; }
+            while !*(&self.seen[nikaia_std::index::at(sv_sat_var(*(&self.trail[nikaia_std::index::at(index)])))]) { index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) }; }
             p = *unsafe { nikaia_std::proven::read(&self.trail, (index) as usize) };
             index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) };
             let v = sv_sat_var(p);
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
             path -= 1;
             if path == 0 { break; }
-            c = *nikaia_std::index::get(&self.reason, nikaia_std::index::at(v));
+            c = *(&self.reason[nikaia_std::index::at(v)]);
             chain.push_in(self.clause_id(c), nikaia_std::block::place::Block);
             resolving = true;
         }
@@ -370,7 +370,7 @@ impl SvSat {
         let mut hints: Vec<u32> = vec![];
         hints.reserve(zero.iter().size_hint().0); for v in zero.iter() {
             let v = nikaia_std::num::value(v);
-            hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(v))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(v)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
         }
         let mut r = unsafe { nikaia_std::proven::sub::<i64>(chain.len() as i64, 1) };
@@ -384,7 +384,7 @@ impl SvSat {
         while ((i) as usize) < lits.len() {
             let v = sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) });
             { let __nikaia_stored = false; nikaia_std::index::set(&mut self.seen, nikaia_std::index::at(v), __nikaia_stored); }
-            let lv = *nikaia_std::index::get(&self.level, nikaia_std::index::at(v));
+            let lv = *(&self.level[nikaia_std::index::at(v)]);
             if !levels.contains(&lv) { levels.push_in(lv, nikaia_std::block::place::Block); }
             if lv > back {
                 back = lv;
@@ -398,7 +398,7 @@ impl SvSat {
     }
     pub(crate) fn backjump(&mut self, target: i64) {
         if self.decision_level() <= target { return; }
-        let start = *nikaia_std::index::get(&self.limits, nikaia_std::index::at(target));
+        let start = *(&self.limits[nikaia_std::index::at(target)]);
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         while at >= start {
             let l = *unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) };
@@ -406,7 +406,7 @@ impl SvSat {
             { let __nikaia_stored = 0; nikaia_std::index::set(&mut self.value, nikaia_std::index::at(v), __nikaia_stored); }
             { let __nikaia_stored = -1; nikaia_std::index::set(&mut self.reason, nikaia_std::index::at(v), __nikaia_stored); }
             { let __nikaia_stored = l % 2u32 == 0u32; nikaia_std::index::set(&mut self.phase, nikaia_std::index::at(v), __nikaia_stored); }
-            if *nikaia_std::index::get(&self.place, nikaia_std::index::at(v)) < 0 { self.heap_insert(v as u32); }
+            if *(&self.place[nikaia_std::index::at(v)]) < 0 { self.heap_insert(v as u32); }
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         }
         if start < self.undone { self.undone = start; }
@@ -417,10 +417,10 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn refute(&mut self, c: i64) {
         let mut hints: Vec<u32> = vec![];
-        let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64;
+        let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
         let mut k: i64 = 0;
         while k < size {
-            hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(sv_sat_var(*nikaia_std::index::get(&self.arena, nikaia_std::index::at(c + 3 + k)))))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hints.push(self.clause_id(c));
@@ -484,8 +484,8 @@ impl SvSat {
         if self.bump > 1152921504606846976i64 { self.rescale(); }
     }
     pub(crate) fn trail_len(&self) -> i64 { self.trail.len() as i64 }
-    pub(crate) fn trail_at(&self, i: i64) -> u32 { *nikaia_std::index::get(&self.trail, nikaia_std::index::at(i)) }
-    pub(crate) fn level_of(&self, l: u32) -> i64 { *nikaia_std::index::get(&self.level, nikaia_std::index::at(sv_sat_var(l))) }
+    pub(crate) fn trail_at(&self, i: i64) -> u32 { *(&self.trail[nikaia_std::index::at(i)]) }
+    pub(crate) fn level_of(&self, l: u32) -> i64 { *(&self.level[nikaia_std::index::at(sv_sat_var(l))]) }
     pub(crate) fn knows(&self, l: u32) -> bool { sv_sat_var(l) < self.value.len() as i64 }
     pub(crate) fn decide(&mut self, l: u32) {
         self.stats.decisions += 1;
@@ -550,13 +550,13 @@ impl SvSat {
     pub(crate) fn carried(&self) -> Vec<Vec<u32>> {
         let mut out: Vec<Vec<u32>> = vec![];
         let top = if !self.limits.is_empty() { *unsafe { nikaia_std::proven::read(&self.limits, (0) as usize) } } else { self.trail.len() as i64 };
-        for i in 0..top { out.push(vec![*nikaia_std::index::get(&self.trail, (i) as usize)]); }
+        for i in 0..top { out.push(vec![*(&self.trail[(i) as usize])]); }
         out.reserve(self.learnts.iter().size_hint().0); for c in self.learnts.iter() {
             let c = nikaia_std::num::value(c);
             let at = c as i64;
-            if *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })) & 2u32 != 0u32 { continue; }
+            if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]) & 2u32 != 0u32 { continue; }
             let mut lits: Vec<u32> = vec![];
-            for i in 0..*unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) } as i64 { lits.push(*nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 3), i) }))); }
+            for i in 0..*unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) } as i64 { lits.push(*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 3), i) })])); }
             out.push(lits);
         }
         out
@@ -566,7 +566,7 @@ impl SvSat {
     pub(crate) fn pick(&mut self) -> Option<u32> {
         while !self.heap.is_empty() {
             let v = self.heap_pop();
-            if *nikaia_std::index::get(&self.value, nikaia_std::index::at(v as i64)) == 0 { return Some(if *nikaia_std::index::get(&self.phase, nikaia_std::index::at(v as i64)) { v << 1 } else { v << 1 | 1u32 }); }
+            if *(&self.value[nikaia_std::index::at(v as i64)]) == 0 { return Some(if *(&self.phase[nikaia_std::index::at(v as i64)]) { v << 1 } else { v << 1 | 1u32 }); }
         }
         None
     }
@@ -577,7 +577,7 @@ impl SvSat {
         let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keys.reserve_in(self.learnts.iter().size_hint().0, nikaia_std::block::place::Block); for c in self.learnts.iter() {
             let c = nikaia_std::num::value(c);
-            let glue = (*nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })) >> 2) as i64;
+            let glue = (*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })]) >> 2) as i64;
             keys.push_in(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(glue, 4294967296i64), nikaia_std::proven::sub::<i64>(4294967295i64, c as i64)) }, nikaia_std::block::place::Block);
         }
         keys.sort();
@@ -588,7 +588,7 @@ impl SvSat {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             if key / 4294967296i64 <= 2 { break; }
             let c = unsafe { nikaia_std::proven::sub::<i64>(4294967295i64, key % 4294967296i64) };
-            { let __nikaia_stored = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })) | 2u32; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(c, 1)) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) | 2u32; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(c, 1)) as usize, __nikaia_stored) }; }
             self.wasted += unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
             self.book.log.delete(self.clause_id(c));
             self.stats.deleted += 1;
@@ -598,7 +598,7 @@ impl SvSat {
             let mut kept: Vec<u32> = vec![];
             for c in self.learnts.iter() {
                 let c = nikaia_std::num::value(c);
-                if *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })) & 2u32 == 0u32 { kept.push(c); }
+                if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })]) & 2u32 == 0u32 { kept.push(c); }
             }
             self.learnts = kept;
         }
@@ -612,12 +612,12 @@ impl SvSat {
         let mut c: i64 = 0;
         while c < self.arena.len() as i64 {
             let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
-            let info = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) }));
+            let info = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]);
             if info & 2u32 == 0u32 {
                 if info & 1u32 == 1u32 { learnts.push(u32::try_from(fresh.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
                 let mut k: i64 = 0;
                 while k < words {
-                    fresh.push(*nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, k) })));
+                    fresh.push(*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, k) })]));
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
             }
@@ -643,14 +643,14 @@ impl SvSat {
         let mut c: i64 = 0;
         while c < self.arena.len() as i64 {
             let words = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
-            if *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })) & 2u32 == 0u32 { self.watch(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+            if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) & 2u32 == 0u32 { self.watch(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
             c = unsafe { nikaia_std::proven::add::<i64>(c, words) };
         }
     }
     pub(crate) fn bump_var(&mut self, v: i64) {
         self.activity[nikaia_std::index::at(v)] += self.bump;
-        if *nikaia_std::index::get(&self.activity, nikaia_std::index::at(v)) > 1152921504606846976i64 { self.rescale(); }
-        if *nikaia_std::index::get(&self.place, nikaia_std::index::at(v)) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
+        if *(&self.activity[nikaia_std::index::at(v)]) > 1152921504606846976i64 { self.rescale(); }
+        if *(&self.place[nikaia_std::index::at(v)]) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
     }
     #[inline(always)]
     pub(crate) fn rescale(&mut self) {
@@ -662,8 +662,8 @@ impl SvSat {
         self.bump = unsafe { nikaia_std::proven::add::<i64>(self.bump / 1073741824, 1) };
     }
     pub(crate) fn above(&self, a: u32, b: u32) -> bool {
-        let x = *nikaia_std::index::get(&self.activity, nikaia_std::index::at(a as i64));
-        let y = *nikaia_std::index::get(&self.activity, nikaia_std::index::at(b as i64));
+        let x = *(&self.activity[nikaia_std::index::at(a as i64)]);
+        let y = *(&self.activity[nikaia_std::index::at(b as i64)]);
         x > y || x == y && a < b
     }
     pub(crate) fn heap_insert(&mut self, v: u32) {
@@ -685,7 +685,7 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn heap_up(&mut self, start: i64) {
         let mut i = start;
-        let v = *nikaia_std::index::get(&self.heap, nikaia_std::index::at(i));
+        let v = *(&self.heap[nikaia_std::index::at(i)]);
         while i > 0 {
             let parent = (unsafe { nikaia_std::proven::sub::<i64>(i, 1) }) / 2;
             let u = *unsafe { nikaia_std::proven::read(&self.heap, (parent) as usize) };

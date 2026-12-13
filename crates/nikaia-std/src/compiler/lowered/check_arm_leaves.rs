@@ -382,7 +382,7 @@ impl CheckState {
         if self.an_element_taken_out(world, value, ty, to, span) || self.an_element_given_away(world, value, ty, to, span) { return; }
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }
-        let path = nikaia_std::block::Text::from(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).path.to_string());
+        let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());
         let seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.seq;
         self.hands_over_path_of(world, node_key(value), &path, ty, seq, to, span);
     }
@@ -533,7 +533,7 @@ impl CheckState {
         if (given.len() as i64) != found_parts.len() as i64 || (given.len() as i64) != wanted.len() as i64 { return false; }
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found_parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
-            let whole = (*nikaia_std::index::get(&wanted, nikaia_std::index::at(k))).clone();
+            let whole = (*(&wanted[nikaia_std::index::at(k)])).clone();
             if a_text_literal_expr(unsafe { nikaia_std::proven::read(&given, (k) as usize) }) || !(views_into_text(part, &whole) || self.a_view_of_what_does_not_copy(world, part, &whole)) { continue; }
             self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but part {} of the tuple is `{}`.", key, name, want.text(), k, part.text()), want, Some(part)), vec![format!("This is a view: it points into a `{}` that something else owns.", whole.shown()), format!("`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", key, name, whole.shown())], Some(String::from("Write `.clone()` to copy it here."))));
             return true;
@@ -556,7 +556,7 @@ impl CheckState {
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found_parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
             let seen = check_arm_leaves_a_text_view(part);
-            if views_into_text(&seen, nikaia_std::index::get(&wanted, nikaia_std::index::at(k))) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
+            if views_into_text(&seen, (&wanted[nikaia_std::index::at(k)])) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
                 self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, want.text(), found.text()), want, Some(found)), vec![format!("Part {} is a view: it points into a `{}` that something else owns.", k, (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown()), format!("`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", key, name, (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown())], Some(String::from("Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own."))));
                 return true;
             }
@@ -584,7 +584,7 @@ impl CheckState {
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
             let seen = part.as_a_view();
-            if views_into_text(&seen, nikaia_std::index::get(&wanted, nikaia_std::index::at(k))) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
+            if views_into_text(&seen, (&wanted[nikaia_std::index::at(k)])) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
                 self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but `{}` is a view of one.", key, name, want.text(), bound), want, None), vec![format!("This is a view: it points into a `{}` that something else owns, and part {} does not copy.", want.shown(), k), format!("`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", key, name, want.shown())], Some(String::from("Write `.clone()` to copy it here."))));
                 return true;
             }

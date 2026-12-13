@@ -19,7 +19,7 @@ pub fn an_escape_nothing_names(literal: &str) -> Option<NotAnEscape> {
     let c: Vec<scalar> = nikaia_std::list::scalars(literal.chars());
     let mut at: i64 = 0;
     while at < c.len() as i64 {
-        if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) != '\\' {
+        if *(&c[nikaia_std::index::at(at)]) != '\\' {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             continue;
         }
@@ -36,7 +36,7 @@ pub fn decoded(literal: &str) -> Option<String> {
     let mut out: String = String::from("");
     let mut at: i64 = 0;
     while at < c.len() as i64 {
-        if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) != '\\' {
+        if *(&c[nikaia_std::index::at(at)]) != '\\' {
             out.push(*unsafe { nikaia_std::proven::read(&c, (at) as usize) });
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             continue;
@@ -175,7 +175,7 @@ pub(crate) fn hex_of(n: i64) -> String {
     let mut backwards: Vec<scalar> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut rest = n;
     while rest > 0 {
-        backwards.push_in(*nikaia_std::index::get(&digits, nikaia_std::index::at(rest % 16)), nikaia_std::block::place::Block);
+        backwards.push_in(*(&digits[nikaia_std::index::at(rest % 16)]), nikaia_std::block::place::Block);
         rest /= 16;
     }
     let mut out: String = String::from("");

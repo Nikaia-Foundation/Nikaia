@@ -340,10 +340,7 @@ fn main() throws {
 "#,
     );
     assert_eq!(said, "a\nnone\n1\n");
-    assert!(
-        !lowered.contains("match *nikaia_std::index::get"),
-        "{lowered}"
-    );
+    assert!(!lowered.contains("match *(&v["), "{lowered}");
 }
 
 /// #814: an element of a `mut` list handed to a `mut` parameter is lent
@@ -374,10 +371,7 @@ fn main() throws {
 "#,
     );
     assert_eq!(said, "2 6\n");
-    assert!(
-        !lowered.contains("&mut *nikaia_std::index::get"),
-        "{lowered}"
-    );
+    assert!(!lowered.contains("&mut *(&"), "{lowered}");
 }
 
 /// #827: a list element past a jump is a view of it in a `let` typed
@@ -440,9 +434,9 @@ fn main() throws {
 "#,
     );
     assert_eq!(said, "3 3 3 5 3 3 0 3\n1 1 1 1 1 1 1\n");
-    assert!(!lowered.contains("*nikaia_std::index::get(&a"), "{lowered}");
+    assert!(!lowered.contains("*(&a["), "{lowered}");
     assert!(
-        lowered.contains("by_ref(match nikaia_std::index::get(&v, 0).as_ref()"),
+        lowered.contains("by_ref(match (&v[0]).as_ref()"),
         "{lowered}"
     );
 }

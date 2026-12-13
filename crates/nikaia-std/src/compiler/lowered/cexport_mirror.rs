@@ -4,10 +4,10 @@
 pub(crate) fn cx_converted(part: &CxPart, records: &[CxRecord], plains: &[CxPlain], of: &str) -> (String, String, String) {
     match part {
         CxPart::Value(shape) => cx_converted_value(shape, of),
-        CxPart::Choice(at) => { let at = *at; cx_converted_choice(nikaia_std::index::get(&plains, nikaia_std::index::at(at)), of) },
+        CxPart::Choice(at) => { let at = *at; cx_converted_choice((&plains[nikaia_std::index::at(at)]), of) },
         CxPart::Record(at) => {
             let at = *at;
-            let inner = nikaia_std::block::Text::from(nikaia_std::index::get(&records, nikaia_std::index::at(at)).name.to_string());
+            let inner = nikaia_std::block::Text::from((&records[nikaia_std::index::at(at)]).name.to_string());
             (format!("__nikaia_c_{}", inner), format!("{}.into_nikaia()", of), format!("__nikaia_c_{}::from_nikaia({})", inner, of))
         },
         CxPart::Array(_, _) => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),

@@ -200,7 +200,7 @@ pub(crate) fn features_scan_line(line: &str, lexer: &mut FeatureLexer) -> Featur
                 continue;
             }
             if word == "b" && at < n && (*unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '"' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\'') { continue; }
-            last = *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) }));
+            last = *(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })]);
             words.push(word);
             continue;
         }
@@ -289,7 +289,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
     let mut work: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for seed in seeds.iter() {
         let seed = nikaia_std::num::value(seed);
-        if !*nikaia_std::index::get(&inside, nikaia_std::index::at(seed)) {
+        if !*(&inside[nikaia_std::index::at(seed)]) {
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut inside, (seed) as usize, __nikaia_stored) }; }
             work.push_in(seed, nikaia_std::block::place::Block);
         }
@@ -297,11 +297,11 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
     loop {
         while !work.is_empty() {
             let at = nikaia_std::index::or(work.pop(), || 0);
-            for word in nikaia_std::index::get(&items, nikaia_std::index::at(at)).words.iter() {
+            for word in (&items[nikaia_std::index::at(at)]).words.iter() {
                 let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for target in found.iter() {
                     let target = nikaia_std::num::value(target);
-                    if !*nikaia_std::index::get(&inside, nikaia_std::index::at(target)) {
+                    if !*(&inside[nikaia_std::index::at(target)]) {
                         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut inside, (target) as usize, __nikaia_stored) }; }
                         work.push_in(target, nikaia_std::block::place::Block);
                     }
@@ -314,7 +314,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
             let mut all = true;
             for owner in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.iter() {
                 let owner = nikaia_std::num::value(owner);
-                if *nikaia_std::index::get(&inside, nikaia_std::index::at(owner)) { some = true; } else { all = false; }
+                if *(&inside[nikaia_std::index::at(owner)]) { some = true; } else { all = false; }
             }
             if any && some || !any && all {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut inside, (at) as usize, __nikaia_stored) }; }
@@ -423,7 +423,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
     for at in 0..items.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if *unsafe { nikaia_std::proven::read(&core, (at) as usize) } { continue; }
-        if features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name).is_some() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { *nikaia_std::index::get(&one, nikaia_std::index::at(at)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        if features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name).is_some() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { *(&one[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             features_reader_blanked(&mut lines, unsafe { nikaia_std::proven::read(&items, (at) as usize) });
             continue;
         }
@@ -432,9 +432,9 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for owner in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.iter() {
                 let owner = nikaia_std::num::value(owner);
-                if *nikaia_std::index::get(&core, nikaia_std::index::at(owner)) { continue; }
+                if *(&core[nikaia_std::index::at(owner)]) { continue; }
                 let mut names: Vec<String> = vec![];
-                for k in 0..resolved.len() as i64 { if *nikaia_std::index::get(nikaia_std::index::get(&reached, nikaia_std::index::at(k)), nikaia_std::index::at(owner)) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
+                for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[nikaia_std::index::at(owner)]) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
                 let part = features_condition(&names);
                 if !nikaia_std::list::contains(&parts, &part) { parts.push_in(part, nikaia_std::block::place::Turn); }
             }
@@ -442,13 +442,13 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
             condition = if parts.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()) } else { format!("all({})", nikaia_std::block::Text::from(parts.join(", "))) };
         } else {
             let mut names: Vec<String> = vec![];
-            for k in 0..resolved.len() as i64 { if *nikaia_std::index::get(nikaia_std::index::get(&reached, nikaia_std::index::at(k)), (at) as usize) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
+            for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[(at) as usize]) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
             if names.is_empty() { continue; }
             condition = features_condition(&names);
             if !unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name.is_empty() { homes.push((nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name.to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()))); }
         }
         let first = unsafe { nikaia_std::proven::read(&items, (at) as usize) }.first;
-        { let __nikaia_stored = format!("#[cfg({})] {}", condition, *nikaia_std::index::get(&lines, nikaia_std::index::at(first))); unsafe { nikaia_std::proven::write(&mut lines, (first) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = format!("#[cfg({})] {}", condition, *(&lines[nikaia_std::index::at(first)])); unsafe { nikaia_std::proven::write(&mut lines, (first) as usize, __nikaia_stored) }; }
         if features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name).is_some() {
             let taken = format!("pub use super::{} as ", unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name);
             for i in 0..lines.len() as i64 { if (*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).trim().starts_with(&*taken) { { let __nikaia_stored = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).replace(&*taken, &*format!("#[cfg({})] {}", condition, taken))); unsafe { nikaia_std::proven::write(&mut lines, (i) as usize, __nikaia_stored) }; } } }
@@ -468,7 +468,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
                 in_core = true;
                 continue;
             }
-            for k in 0..resolved.len() as i64 { if *nikaia_std::index::get(nikaia_std::index::get(&reached, nikaia_std::index::at(k)), (at) as usize) && !users.contains(&k) { users.push_in(k, nikaia_std::block::place::Turn); } }
+            for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[(at) as usize]) && !users.contains(&k) { users.push_in(k, nikaia_std::block::place::Turn); } }
         }
         if in_core || users.is_empty() { continue; }
         optional.push(nikaia_std::block::Text::from(key.to_string()));
@@ -476,7 +476,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
             let k = nikaia_std::num::value(k);
             uses[nikaia_std::index::at(k)].push(format!("dep:{}", key));
         }
-        let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match users.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { nikaia_std::block::Text::from(nikaia_std::index::get(&resolved, nikaia_std::index::at(k)).name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match users.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { nikaia_std::block::Text::from((&resolved[nikaia_std::index::at(k)]).name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let condition = features_condition(&names);
         for i in 0..lines.len() as i64 { if (*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).trim().starts_with("beside:") { { let __nikaia_stored = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).replace(&*format!("&::{}::__NIKAIA_PLACES", word), &*format!("#[cfg({})] &::{}::__NIKAIA_PLACES", condition, word))); unsafe { nikaia_std::proven::write(&mut lines, (i) as usize, __nikaia_stored) }; } } }
     }
@@ -488,7 +488,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         for g in 0..resolved.len() as i64 {
             if f == g || edges.contains(&(g, f)) { continue; }
             let mut implies = nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.implied, &unsafe { nikaia_std::proven::read(&resolved, (g) as usize) }.name);
-            if !implies && !unsafe { nikaia_std::proven::read(&resolved, (g) as usize) }.roots.is_empty() { implies = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match unsafe { nikaia_std::proven::read(&resolved, (g) as usize) }.roots.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |root| { *nikaia_std::index::get(nikaia_std::index::get(&reached, nikaia_std::index::at(f)), nikaia_std::index::at(root)) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
+            if !implies && !unsafe { nikaia_std::proven::read(&resolved, (g) as usize) }.roots.is_empty() { implies = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match unsafe { nikaia_std::proven::read(&resolved, (g) as usize) }.roots.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |root| { *(&(&reached[nikaia_std::index::at(f)])[nikaia_std::index::at(root)]) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
             if implies { edges.push_in((f, g), nikaia_std::block::place::Block); }
         }
     }
@@ -499,9 +499,9 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for edge in edges.iter() {
             let edge = *edge;
-            if edge.0 == f { entries.push_in(format!("\"{}\"", nikaia_std::index::get(&resolved, nikaia_std::index::at(edge.1)).name), nikaia_std::block::place::Turn); }
+            if edge.0 == f { entries.push_in(format!("\"{}\"", (&resolved[nikaia_std::index::at(edge.1)]).name), nikaia_std::block::place::Turn); }
         }
-        entries.reserve_in((*nikaia_std::index::get(&uses, (f) as usize)).iter().size_hint().0, nikaia_std::block::place::Turn); for dep in (*nikaia_std::index::get(&uses, (f) as usize)).iter() { entries.push_in(format!("\"{}\"", dep), nikaia_std::block::place::Turn); }
+        entries.reserve_in((*(&uses[(f) as usize])).iter().size_hint().0, nikaia_std::block::place::Turn); for dep in (*(&uses[(f) as usize])).iter() { entries.push_in(format!("\"{}\"", dep), nikaia_std::block::place::Turn); }
         table = format!("{}{} = [{}]\n", table, unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.name, nikaia_std::block::Text::from(entries.join(", ")));
     }
     Ok(FeaturesMade { rust: nikaia_std::block::Text::from(lines.join("\n")), table, optional, names, homes })
@@ -511,10 +511,10 @@ pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestF
     for k in 0..reach.resolved.len() as i64 {
         let feature = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&reach.resolved, (k) as usize) }.name.to_string());
         for at in 0..reach.items.len() as i64 {
-            if !*nikaia_std::index::get(nikaia_std::index::get(&reach.reached, (k) as usize), (at) as usize) { continue; }
+            if !*(&(&reach.reached[(k) as usize])[(at) as usize]) { continue; }
             let path = match features_reader_path(&unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut text = String::from("");
-            for i in unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.first..unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.last + 1 { text = format!("{}{}\n", text, *nikaia_std::index::get(&reach.lines, nikaia_std::index::at(i))); }
+            for i in unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.first..unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.last + 1 { text = format!("{}{}\n", text, *(&reach.lines[nikaia_std::index::at(i)])); }
             let after = match text.split("Iterator<Item = Result<").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let item = match after.split(", nikaia_std::grammar::ParseError").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (owner, field, copies) = match features_unsendable(&reach.items, &reach.lines, item.trim()) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -549,7 +549,7 @@ pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &
         for item in items.iter() {
             if item.name != name || item.kind != "struct" && item.kind != "enum" { continue; }
             for i in item.first..item.last + 1 {
-                let line = (*nikaia_std::index::get(&lines, nikaia_std::index::at(i))).trim();
+                let line = (*(&lines[nikaia_std::index::at(i)])).trim();
                 if line.starts_with("#[") || line.starts_with("//") { continue; }
                 let field: Vec<String> = vec![nikaia_std::block::Text::from(line.to_string())];
                 let lock = line.contains("lock::Crossing<") || line.contains("lock::Local<") || line.contains("lock::Word<");
@@ -580,7 +580,7 @@ pub fn features_kept(rust: &str, features: &[ManifestFeature], package: &str, ch
         let item = unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) };
         if item.name.is_empty() || item.kind == "use" || nikaia_std::list::contains(&kept, &item.name) { continue; }
         let mut inside = *unsafe { nikaia_std::proven::read(&reach.core, (at) as usize) };
-        for k in 0..reach.resolved.len() as i64 { if *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&reach.reached, (k) as usize) }, (at) as usize) && nikaia_std::list::contains(&wanted, &unsafe { nikaia_std::proven::read(&reach.resolved, (k) as usize) }.name) { inside = true; } }
+        for k in 0..reach.resolved.len() as i64 { if *(&unsafe { nikaia_std::proven::read(&reach.reached, (k) as usize) }[(at) as usize]) && nikaia_std::list::contains(&wanted, &unsafe { nikaia_std::proven::read(&reach.resolved, (k) as usize) }.name) { inside = true; } }
         if inside { kept.push(nikaia_std::block::Text::from(item.name.to_string())); }
     }
     Ok(kept)
@@ -626,7 +626,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
             let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for target in found.iter() {
                 let target = nikaia_std::num::value(target);
-                if nikaia_std::index::get(&items, nikaia_std::index::at(target)).kind != "impl" && !owners.contains(&target) { owners.push(target); }
+                if (&items[nikaia_std::index::at(target)]).kind != "impl" && !owners.contains(&target) { owners.push(target); }
             }
         }
         (*unsafe { nikaia_std::proven::slot(&mut items, (at) as usize) }).owners = owners;
@@ -660,7 +660,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind == "impl" && !unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.is_empty() { continue; }
         if features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name).is_some() { continue; }
         let mut claimed = false;
-        for one in reached.iter() { if *nikaia_std::index::get(&one, nikaia_std::index::at(at)) { claimed = true; } }
+        for one in reached.iter() { if *(&one[nikaia_std::index::at(at)]) { claimed = true; } }
         if !claimed { seeds.push(at); }
     }
     let core = features_closure(&items, &named, &seeds, false);
