@@ -19,7 +19,7 @@ fn field(len: i64) -> String {
 
 fn main() throws {
 	let mut all = String()
-	for len in 1..40 {
+	for len in 1..<41 {
 		let one = f"{field(len)};\n"
 		let got = Rows::rows(one) catch { -1 }
 		let end = Rows::last(f"{field(len)};") catch { -1 }

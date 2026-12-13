@@ -114,3 +114,49 @@ against the fastest entry.
 | json-small | `input.nika small` on standard input (1,046 bytes), a byte | md5 `b4abe7cc43bddbec2274cdb58c59c4c1` |
 | json-large | `input.nika large` (10,000,080 bytes), a byte | md5 `4bfb653cbee186e71e901b53dad9a32f` |
 | json-deep | `input.nika deep` (819,202 bytes), a byte | md5 `fcbb04950b38a0639d7dd636003ecf9e` |
+
+## Wall time, relative to the fastest
+
+Counts are the trend; a clock is not (`docs/measuring.md`). So time is
+shown only as a ratio within one run on one machine: `game.nika -- --time`
+runs every program of a problem on the count's input five times, in rounds
+of all of them, each round in a shuffled order, and writes the ratio of
+each program's median to the least median, in thousandths (1000 = the
+fastest). The ratio, not the time, is kept in the history, and the
+performance page draws it per problem beside the instructions.
+
+* **Full run.** Every language's entry: once a month, after a compiler's or
+  runtime's version changed (`--full-due`, against the versions the last full
+  run recorded), or when asked. It is kept as `full.tsv` on the branch
+  `bench-history`, and the page draws its ratios as bars.
+* **Nightly run.** Nikaia's two programs against the two languages fastest
+  in the last full run (a language by its fastest entry, a tie by name); a
+  problem the full run lacks times every entry.
+
+Beside the Rust, C and C++ entries above, the full run times the fastest
+entry of Go, Java, C#, Ada and Python the game publishes for each problem,
+copied unchanged (`go-N.go`, `java-N.java`, `csharp-N.cs`, `ada-N.ada`,
+`python-N.py`), each giving the same output as the C and C++ entries. They
+are built as the game builds them, with the toolchain on the machine: `go
+build`; `javac`; `dotnet build -c Release` for .NET 8 with unsafe blocks
+allowed; `gnatmake -O3 -fomit-frame-pointer -march=ivybridge -gnatNp` (after
+`gnatchop`); `python3 -OO`. A language whose toolchain is not on the path is
+left out of the run and named on standard error.
+
+| problem | Go | Java | C# | Ada | Python |
+|---|---|---|---|---|---|
+| n-body | #3 | #4 | #9 | #2 | #1 |
+| spectral-norm | #4 | #3 | #5 | #4 | #8 |
+| fannkuch-redux | #3 | #1 | #8 | #3 | #4 |
+| binary-trees | #2 | #7 | #7 | #3 | #5 |
+| fasta | #2 | #6 | #5 | #5 | #5 |
+| k-nucleotide | #7 | #6 | #6 | #2 | #3 |
+| reverse-complement | #5 | #8 | #8 | #2 | #6 |
+
+The languages are those the game ranks fastest after Rust, C and C++, and
+whose toolchain the Ubuntu runner has or installs from its own archive.
+Left out: Kotlin, which the game's 2022 measurements do not hold, and the
+languages with no package there (Julia, Chapel, Swift). Entries left out for
+a library: binary-trees Ada #4 (APR), k-nucleotide Java #1 (fastutil) and
+k-nucleotide C# #1 (the NuGet package Microsoft.Collections.Extensions).
+json has no other entries.
