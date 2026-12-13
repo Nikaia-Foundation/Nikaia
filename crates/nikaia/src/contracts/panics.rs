@@ -40,7 +40,7 @@ pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
 }
 
 /// Give every function of this package its `panics`; a unit `proved_as`
-/// names is proved as that parse (ADR-361 D17).
+/// names is proved as that parse (ADR-prover-loops-v1 D17).
 pub fn infer(
     ledger: &mut Ledger,
     units: &[&Parsed],
@@ -115,7 +115,7 @@ pub fn infer(
             .filter(|(other, _)| *other != at)
             .map(|(_, other)| *other)
             .collect();
-        // **A file lowered with its tests is proved with them** (ADR-361
+        // **A file lowered with its tests is proved with them** (ADR-prover-loops-v1
         // D17), as its lowering asks: checked as the ledger checks, against
         // the ledger with the tests' entries the lowering adds. The parse is
         // the file's own read again, so its nodes have the same ids and the
@@ -144,7 +144,7 @@ pub fn infer(
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
         // **Through loops, with the unit's published contracts, as its
-        // lowering asks** (ADR-361 D16): the lowering takes this proof
+        // lowering asks** (ADR-prover-loops-v1 D16): the lowering takes this proof
         // rather than proving the unit a second time.
         let published =
             nikaia_std::compiler::prove_run::prove_with_published(own, &facts.published);

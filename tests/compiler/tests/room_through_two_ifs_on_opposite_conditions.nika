@@ -1,5 +1,5 @@
 // The room `reserve` made holds through two `if`s on opposite conditions
-// (ADR-prover-checks-v1 D13, ADR-prover-walk-v1 D10, #3177): the walk keeps
+// (ADR-prover-checks-v2 D13, ADR-prover-walk-v1 D10, #3177): the walk keeps
 // the room in each branch and joins it where they meet, so the two appends
 // of the second `if` are proved, since at most one of the two `if`s runs.
 

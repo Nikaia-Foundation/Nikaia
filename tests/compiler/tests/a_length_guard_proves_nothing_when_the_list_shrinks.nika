@@ -1,5 +1,5 @@
 /// An implication between two lengths does not cross a loop that breaks
-/// it (ADR-361 D15, #2617): `args` popped, cleared or given a new value in
+/// it (ADR-prover-loops-v1 D15, #2617): `args` popped, cleared or given a new value in
 /// the loop, or a guard that says nothing of `args`, leaves `args.len() >= 1`
 /// unproved past the loop, so each precondition below is refused. The
 /// accepted forms are in `a_length_guard_carries_past_the_loop_only_while_the_list_holds`.

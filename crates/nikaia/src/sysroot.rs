@@ -394,7 +394,7 @@ pub fn lower_compiler(dir: &Path) -> Result<Package> {
 pub fn tools_build() -> crate::emit::Build {
     crate::emit::Build {
         target: crate::emit::Target::X86_64Linux,
-        // **The D26 default** ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
+        // **The D26 default** ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,
         ..crate::emit::Build::default()
@@ -863,7 +863,7 @@ fn lower_package_in_book(
     // (`modules_tests_as_functions`) with the list that names them
     // (`modules_test_wrappers`), from the file parsed again. Parsed once,
     // here: the ledger proves that parse and keeps the proof for its
-    // lowering (ADR-361 D17).
+    // lowering (ADR-prover-loops-v1 D17).
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
         .zip(&parsed)

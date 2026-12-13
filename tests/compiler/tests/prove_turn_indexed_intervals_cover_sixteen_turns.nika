@@ -1,5 +1,5 @@
 // Sixteen turns are as many as the turn-indexed intervals cover
-// (ADR-361 D12): each turn doubles `n` and adds a bit.
+// (ADR-prover-loops-v1 D12): each turn doubles `n` and adds a bit.
 fn bits(ds: ref Vec[i64]) -> i64 {
     let mut n = 0
     let mut k = 0

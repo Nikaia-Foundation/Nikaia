@@ -1,4 +1,4 @@
-// #2885 (ADR-361 D10): checks past three loops in a row are proved through
+// #2885 (ADR-prover-loops-v1 D10): checks past three loops in a row are proved through
 // each loop's invariant. Each loop is a binary search that keeps
 // `hi <= xs.len()` at its head, which no exit test says: the lines after
 // the third loop read all three ends, `xs[p - 1]`, `xs[q - 1]` and

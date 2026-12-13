@@ -1,4 +1,4 @@
-// A `for` over a list or a slice counts its turns (ADR-361 D13, #2888):
+// A `for` over a list or a slice counts its turns (ADR-prover-loops-v1 D13, #2888):
 // a list it grows by one a turn ends as long as what it walked, so these
 // asserts are proved where the program is built. What a loop showed
 // stands past a later loop or a `push` that changes the same list.

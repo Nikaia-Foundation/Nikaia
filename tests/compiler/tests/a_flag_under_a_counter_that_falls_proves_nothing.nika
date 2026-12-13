@@ -1,5 +1,5 @@
 /// What held where a list grew is projected only through a bound that holds
-/// (ADR-361 D15, D4, #1848): `i` falls from 0, so `i < args.len()` where
+/// (ADR-prover-loops-v1 D15, D4, #1848): `i` falls from 0, so `i < args.len()` where
 /// `at` grew says nothing of `args`, and the precondition of `need` stays
 /// unproved.
 fn need(n: i64) -> i64 {

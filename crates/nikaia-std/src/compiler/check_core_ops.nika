@@ -48,7 +48,7 @@ fn check_core_ops_arithmetic(op: BinaryOp) -> bool {
 	}
 }
 
-/// `+`, `-` and `*`: what an unchecked operation may name (ADR-prover-checks-v1 D7).
+/// `+`, `-` and `*`: what an unchecked operation may name (ADR-prover-checks-v2 D10).
 fn check_core_ops_unchecked(op: BinaryOp) -> bool {
 	return match op {
 		BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => true,

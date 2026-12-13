@@ -7,7 +7,7 @@ how is the measure found, where is it written, how is an endless loop marked,
 and what happens where no proof is found?
 ([#1577](https://github.com/Nikaia-Foundation/Nikaia/issues/1577))
 **Supersedes / Related:**
-* [ADR-361](adr-361.md): a loop is a problem in Horn clauses; its invariants
+* [ADR-prover-loops-v1](adr-prover-loops-v1.md): a loop is a problem in Horn clauses; its invariants
   are found by a portfolio of strategies (D5), checked by three queries with
   certificates (D4), kept in `nikaia.proofs` with their origin, and may be
   proposed by an outside program (D6). A measure is found and checked the same
@@ -47,7 +47,7 @@ otherwise", and needs its own decision.
 
 What does not transfer: Dafny, Lean and SPARK ask the programmer for a measure
 where their guess fails; Nikaia's rule for invariants is that nobody has to
-write one (ADR-361 D3), and a measure is the same kind of fact. Lean's
+write one (ADR-prover-loops-v1 D3), and a measure is the same kind of fact. Lean's
 structural recursion relies on inductive types throughout the language;
 Nikaia's data is lists, maps and structs, and its loops are mostly counted.
 
@@ -70,7 +70,7 @@ fn find(xs: Vec[i64], v: i64) -> i64 {
 
 ### Option B — search and report
 
-The compiler searches a measure for each loop and recursion, with ADR-361's
+The compiler searches a measure for each loop and recursion, with ADR-prover-loops-v1's
 machinery, and reports each as proved to end, meant to run forever, or
 unknown. Nothing is refused and nothing is written.
 
@@ -142,11 +142,11 @@ changes, or a tuple of such terms ordered lexicographically. It shows the loop
 or recursion ends when two queries are proved with their certificates: it is
 never below a bound where a turn or a call begins, and every turn, every way
 back to the loop's head, and every recursive call makes it strictly smaller.
-It is searched as one more strategy of ADR-361 D5's portfolio, under the
+It is searched as one more strategy of ADR-prover-loops-v1 D5's portfolio, under the
 build's counted budget: candidates come from the loop's condition (`n - i` for
 `i < n`), from a length the loop walks (`xs.len() - i`), from a parameter a
 recursive call makes smaller, from the program's `assert`s, and from a
-proposer (ADR-361 D6). A measure that passes is kept in `nikaia.proofs` with
+proposer (ADR-prover-loops-v1 D6). A measure that passes is kept in `nikaia.proofs` with
 what found it, as an invariant is; where it came from never decides whether it
 is believed. No syntax is added: there is no `decreases`.
 
@@ -189,7 +189,7 @@ one rule for all code is affordable.
   budget bounds it, as for invariants.
 * The number that decides C is the share of unknown loops and recursions over
   `std` and the compiler.
-* The work: the measure search as a strategy of ADR-361 D5, the
+* The work: the measure search as a strategy of ADR-prover-loops-v1 D5, the
   `--terminates` report (Part III 14.2), and the count with `lower-std`
   (#1577).
 

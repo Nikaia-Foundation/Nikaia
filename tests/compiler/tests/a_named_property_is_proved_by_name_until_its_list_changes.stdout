@@ -39,7 +39,7 @@ exit 0
 == check --asserts --bounds --unproved-claims=warn first.nika
 asserts in first.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
   first.nika:11  assert(is_sorted(v) && v.len() > 0)  precondition of `first`: one call checks it when it runs; any other call proves it or reaches the entry that checks it
-bounds in first.nika: 3 indexes, 3 proved; 2 operations, 2 proved - written without their check: indexes on, operations on
+bounds in first.nika: 3 indexes, 3 proved; 2 operations, 2 proved - proven checks: indexes remove, operations remove
      4  v[i - 1]  proved
      4  i - 1     proved
      4  v[i]      proved

@@ -11,7 +11,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::Path;
 use std::process::{Command, Output};
 
-const ALL_ON: &str = "remove-bounds-checks:on,remove-overflow-checks:on";
+const ALL_ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 
 /// The command line, at `unproved-claims = "warn"` (ADR-380 D2): what these
 /// tests watch is the facts at a call, and a claim elsewhere in a program
@@ -30,7 +30,7 @@ fn nikaia(dir: &Path, args: &[&str]) -> Output {
 fn lowered(purpose: &str, source: &str) -> (String, String) {
     let dir = common::scratch_dir(purpose);
     std::fs::write(dir.join("main.nika"), source).expect("the source");
-    let out = nikaia(&dir, &["lower", "main.nika", "--optimization", ALL_ON]);
+    let out = nikaia(&dir, &["lower", "main.nika", "--checks", ALL_ON]);
     assert!(
         out.status.success(),
         "{}",

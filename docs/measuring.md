@@ -22,7 +22,7 @@ quotes a figure.
   end it (`timeout -s KILL` does; #1874: two hung runs before
   `--trace-syscalls` showed it). `benches/game/game.nika` sets it for every
   Nikaia row; a program counted by hand needs it too.
-* **A criterion over a whole `lower-std` is counted on its parts** (ADR-361
+* **A criterion over a whole `lower-std` is counted on its parts** (ADR-prover-loops-v1
   D15's "at most 5 % more instructions", #1980). Callgrind takes hours on a
   whole `lower-std`, which does not fit a run, and there is no `perf` here.
   Count instead, with a before and an after binary built from the same tree:

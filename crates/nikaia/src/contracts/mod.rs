@@ -748,7 +748,7 @@ fn computed_literal(
 /// [`crate::proofs::in_parallel`].
 ///
 /// **`proved_as` the parse each unit is proved as** where its lowering
-/// lowers another (ADR-361 D17): a file with `test` blocks is proved with them
+/// lowers another (ADR-prover-loops-v1 D17): a file with `test` blocks is proved with them
 /// as functions, and its proof kept for that parse's lowering.
 pub fn infer_package_parallel<'a>(
     units: &'a [&'a Parsed],
@@ -850,7 +850,7 @@ struct InferHost<'a> {
     /// (#2255); the package's ledger is not inferred from them.
     beside: &'a [&'a Parsed],
     /// The parse a unit is proved as, where its lowering lowers another
-    /// (ADR-361 D17); none for a unit not named.
+    /// (ADR-prover-loops-v1 D17); none for a unit not named.
     proved_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     checked: RefCell<Vec<crate::check::Checked>>,

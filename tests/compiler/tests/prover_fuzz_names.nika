@@ -1,6 +1,6 @@
 // scripts/prover_fuzz.nika writes small programs from a seed and runs them
 // at `off` and at `on` to find a proof that does not hold (#2730,
-// ADR-proof-kani-v1 D7, ADR-prover-checks-v1 D8, D14). A fixed seed and
+// ADR-proof-kani-v1 D7, ADR-prover-checks-v2 D8, D14). A fixed seed and
 // count give the same program names each time; run on a copy of the script
 // in a scratch directory, so its `target/prover-fuzz/` lies there.
 use std::env

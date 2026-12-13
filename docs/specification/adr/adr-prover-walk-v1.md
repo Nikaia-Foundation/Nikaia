@@ -8,16 +8,16 @@ an operation or a shift can fail, how it gathers them, and how it asks the
 solver
 **Supersedes / Related:** takes the decisions on the walk from the numbered
 records now in the history, with new numbers;
-[ADR-prover-checks-v1](adr-prover-checks-v1.md) (what is done with a proof),
+[ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is done with a proof),
 [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) (what the compiler
 finds about data and across calls),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) (what a build refuses) ·
 [ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D9-D10 (what the prover reads),
 [ADR-270](adr-270.md) D1 (Fourier-Motzkin in the logic layer), D5 (a check is dropped only on a certificate its checker accepts), D19-D23 (`nikaia.proofs`),
 [ADR-collections-v4](adr-collections-v4.md) D13 (an assignment's value is computed before the place it writes),
-[ADR-314](adr-314.md) (`ensures`), [ADR-375](adr-375.md) D5
+[ADR-prover-stated-facts-v1](adr-prover-stated-facts-v1.md) (`ensures`), [ADR-375](adr-375.md) D5
 (`ensures_each`; "other searches take the same entry when a program needs
-it"), [ADR-361](adr-361.md) D13 (a `for` counts its turns),
+it"), [ADR-prover-loops-v1](adr-prover-loops-v1.md) D13 (a `for` counts its turns),
 Part I 2.2 (a length is an `i64`), Part III 14.2 and the
 `optimization` paragraph of `30-nikaia-tooling.md` (what a proof reads)
 
@@ -38,7 +38,7 @@ nothing. About 160 indexes of constant position and many counters in
 `tools/*.nika` stopped at these two (D13, D14).
 
 How others do it, and the options weighed, are
-[ADR-prover-checks-v1](adr-prover-checks-v1.md) §2 and §3: the walk is the
+[ADR-prover-checks-v2](adr-prover-checks-v2.md) §2 and §3: the walk is the
 range-check elimination of HotSpot C1 and RyuJIT, widened to the facts a
 program's own guards give.
 
@@ -158,7 +158,7 @@ makes.
 
 `xs[c]`, one element of a list that is a name or a path (D3), indexed by a
 name or an integer literal, is a name of the walk as `t.slots[at].sum` is
-(D4): a number at it is one, `xs[c] += k` asks its overflow goal ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D2, [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1),
+(D4): a number at it is one, `xs[c] += k` asks its overflow goal ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D2, [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1),
 and `xs[c] / d` reads it as a term. A list literal bound by a `let` or a
 `let mut` gives what it holds at each literal index (`let mut xs = [2147483647,
 0]` gives `xs[0] == 2147483647`). What is known of `xs[c]` holds until what
@@ -186,7 +186,7 @@ let digits = (w & keep) << (28 - dot)      // 0 <= 28 - dot < 64: no check
 
 A shift whose count is not a literal, `x << k` and `x >> k`, asks
 `0 <= k < w`, `w` the width of `x`'s type, as an index asks `0 <= i < len`.
-Where the walk proves it, `remove-overflow-checks:on` writes the shift without
+Where the walk proves it, `proven-overflow-checks:remove` writes the shift without
 its check; where it does not, the shift is checked as Part I says, and a
 count it shows outside is an error as [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1 says.
 
@@ -220,7 +220,7 @@ dropped fact can only fail to prove, never prove wrongly, so the choice is
 free; the connected facts are the ones the goal can use.
 
 The cost of a question stays bounded by 48 facts; selecting them is linear in
-the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D12), so the build is
+the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
 measured against the binary before it: `check --bounds` of the slowest tool
 file within 1.2 times its time before, and the `--bounds` figures of the
 toolchain not lower at any site.
@@ -243,7 +243,7 @@ for the rest of the walk, and the overflow check of the `*` is proved when
 it lies within the type (`hex_value * 16` with the value in `0..=15`,
 `value * radix` with the radix in `2..=16` and the value proved below
 `i64::MAX / 16`). A product whose interval is not within the type stays
-checked ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D2).
+checked ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D2).
 
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*): the answer the open question already named,
@@ -272,7 +272,7 @@ for i in 0..<line.len() + 1 { row.push(i) }   // line.len() + 1 is proved
 
 `len()` of a list, text, `Bytes`, map or set whose elements take at least one
 byte is a fact of the walk: **below 2^60**, the same on every target. It is
-read where the walk reads `len()`, as a callee's promise is read (ADR-314
+read where the walk reads `len()`, as a callee's promise is read (ADR-prover-stated-facts-v1
 D3), and a tighter bound the program gives replaces it.
 
 **Why memory and not the language below.** Rust promises an allocation of at
@@ -320,7 +320,7 @@ The length of a list, text, `Bytes`, map or set, and the number of turns a
 `for` takes, is a fact `0 <= n <= 2^63 - 1` for every proof, whether or not
 its elements take space: `len()` hands back an `i64` (Part I 2.2). D11's tighter `n < 2^60` stays where elements take space. So `i < xs.len()`
 proves `i + 1`, and a counter that grows by one a turn in a `for` over `xs`
-is below `xs.len()` before it grows (ADR-361 D13), for every element type.
+is below `xs.len()` before it grows (ADR-prover-loops-v1 D13), for every element type.
 
 **Why.** It is what the type says; leaving it out made the proof depend on
 the element type for a bound that does not.
@@ -329,7 +329,7 @@ the element type for a bound that does not.
 
 A ledger entry whose result is a `Seq` may carry `ensures_count`, facts over
 `count` (the number of items the sequence yields), `self` and the entry's
-parameters, as `ensures` does over a result (ADR-314) and `ensures_each`
+parameters, as `ensures` does over a result (ADR-prover-stated-facts-v1) and `ensures_each`
 over each item (ADR-375 D5). The walk reads them where the count becomes a
 length: the list a `collect()` written right after the producer binds, the
 value of `.count()`, and the turns of a `for` over it. They hold only where

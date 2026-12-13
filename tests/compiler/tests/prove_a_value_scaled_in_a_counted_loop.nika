@@ -1,4 +1,4 @@
-// #1644 (ADR-361 D13): a value each turn multiplies by a constant, in a
+// #1644 (ADR-prover-loops-v1 D13): a value each turn multiplies by a constant, in a
 // loop of at most `k` turns, lies below its start times the factor to the
 // `k`, a constant the walk computes, so no product of two unknowns reaches
 // the solver. `grow`: `tries < 40` bounds the turns, so `cap <= 16 * 2^40`

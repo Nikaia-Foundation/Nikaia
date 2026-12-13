@@ -1,4 +1,4 @@
-bounds in src/main.nika: 3 indexes, 3 proved; 3 operations, 1 proved - written without their check: indexes on, operations on
+bounds in src/main.nika: 3 indexes, 3 proved; 3 operations, 1 proved - proven checks: indexes remove, operations remove
      3  a[i]                                proved
      4  a[i]                                proved
      5  x + y                               checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

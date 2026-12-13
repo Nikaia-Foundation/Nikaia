@@ -80,7 +80,7 @@ c-boundary = { path = "../unsafe/c-boundary" }
 # An error's site in one word, or its cold part boxed (ADR-280 D24).
 ref-or-box = { path = "../unsafe/ref-or-box" }
 # An index the compiler proved inside, read and written without its check
-# (ADR-prover-checks-v1 D4).
+# (ADR-prover-checks-v2 D4).
 proven-index = { path = "../unsafe/proven-index" }
 # A bound task's body with the lifetime of what it borrows erased, where
 # the checker proved the borrow ends at its join (ADR-async-v7 D8, #3032).

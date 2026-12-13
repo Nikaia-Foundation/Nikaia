@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_matched.nika
 //
-// **What a pattern's bindings matched** (ADR-314 D1), through sequences and
+// **What a pattern's bindings matched** (ADR-prover-stated-facts-v1 D1), through sequences and
 // groups, for the bounds walk of a grammar's actions: `x:dec[T](digit{m,n})` (or
 // one `digit`) is a whole number in `0..=10^n - 1`, `c:digit` a `char` whose
 // code is `48..=57` (`hex_digit` `48..=102`, a one-character literal its own
@@ -200,7 +200,7 @@ fn bm_most(rep: ref Repeat) -> i64? {
 	}
 }
 
-/// **What each callee the ledgers describe ensures** (ADR-314 D3), read back over
+/// **What each callee the ledgers describe ensures** (ADR-prover-stated-facts-v1 D3), read back over
 /// its parameters and `result`, by the name a call writes. The first ledger that
 /// has an entry answers; a condition that does not read back is left out, which
 /// only ever proves less.
@@ -435,7 +435,7 @@ fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[St
 /// `bm_collected`, `bm_required` and `bm_each` read of an entry; one
 /// without a twin reads nothing. Then a receiver the checker names
 /// `String` asks what one it names `str` asks: a `String` parameter is a
-/// view before `keeps` moves it in, and owned after (ADR-361 D16's
+/// view before `keeps` moves it in, and owned after (ADR-prover-loops-v1 D16's
 /// hand-over compares the two).
 pub fn bm_text_twins_agree(ledger: ref Ledger) -> bool {
 	for (key, contract) in ledger.functions {

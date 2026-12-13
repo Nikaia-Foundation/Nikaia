@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_walk.nika
 //
-// **The aggressive bounds and overflow walk** (ADR-prover-walk-v1 D1, ADR-prover-checks-v1 D6, ADR-prover-found-facts-v1 D1), moved
+// **The aggressive bounds and overflow walk** (ADR-prover-walk-v1 D1, ADR-prover-checks-v2 D6, ADR-prover-found-facts-v1 D1), moved
 // from the compiler's `bounds` (ADR-294, #435 step 3): each body walked
 // forward, keeping the linear facts that hold at each point - ranges, branch
 // and loop conditions, the operands of `&&` and `||`, `let`s and
@@ -32,10 +32,10 @@ pub struct BoundsContext {
 	/// taken without a conversion where it is proved `>= 0` (ADR-285 D32).
 	pub nonnegative: collections::BTreeSet[i64],
 	/// The `char`s converted to a whole number, by node: each such
-	/// conversion is a code in `0..=0x10FFFF` (ADR-314 D2).
+	/// conversion is a code in `0..=0x10FFFF` (ADR-prover-stated-facts-v1 D2).
 	pub char_codes: collections::BTreeSet[i64],
 	/// What a callee's ledger entry ensures, by the name a call writes
-	/// (ADR-314 D3).
+	/// (ADR-prover-stated-facts-v1 D3).
 	pub ensured: collections::BTreeMap[String, Ensured],
 	/// What a callee's ledger entry requires, by the name a call writes:
 	/// every condition read back, or no entry (ADR-269 D5, #776).
@@ -48,7 +48,7 @@ pub struct BoundsContext {
 	/// into is as long.
 	pub collected: collections::BTreeMap[String, Ensured],
 	/// The method calls on a type `std`'s ledger describes, by node, with the
-	/// type's name as the ledger keys it (ADR-314 D3, ADR-375 D5).
+	/// type's name as the ledger keys it (ADR-prover-stated-facts-v1 D3, ADR-375 D5).
 	pub std_receivers: collections::BTreeMap[i64, String],
 	/// [`CheckFacts::wide_calls`]: each call of `std`'s `Wide[T]`, by the
 	/// method call's node or the maker's callee, as `"entry T"` (#2647).
@@ -63,13 +63,13 @@ pub struct BoundsContext {
 	/// literal, by the byte its operator starts at, with the type it divides
 	/// in (ADR-prover-refusals-v1 D12, #1578).
 	pub divisions: collections::BTreeMap[i64, String],
-	/// **What a grammar binding matched** (ADR-314 D1), for the action it
+	/// **What a grammar binding matched** (ADR-prover-stated-facts-v1 D1), for the action it
 	/// stands in: a whole number's range by name (`dec[i32](digit{1,2})` is
 	/// `0..=99`), and a `char`'s code by name (`digit` is `48..=57`). Empty
 	/// for a function.
 	pub given: collections::BTreeMap[String, Range],
 	/// Every `-x` of a signed whole number, by node, with that type
-	/// (ADR-314 D5).
+	/// (ADR-prover-stated-facts-v1 D5).
 	pub negations: collections::BTreeMap[i64, String],
 	/// **Every narrowing conversion between two whole numbers**, by its
 	/// operand's node (ADR-285 D12, #3638): each converts without its check
@@ -96,7 +96,7 @@ pub struct BoundsContext {
 	/// **The length an `Array[T, N]`'s type says**, by the node of the
 	/// array read or counted: `len()` is `N` (#711).
 	pub array_lengths: collections::BTreeMap[i64, i64],
-	/// **`prove-through-loops:on`** (ADR-361 D10): a check a loop leaves
+	/// **`prove-through-loops:on`** (ADR-prover-loops-v1 D10): a check a loop leaves
 	/// open is asked once more through the loop's invariant.
 	pub through_loops: bool,
 	/// **The bytes `--bounds-trace` asks about** (#1495): `[from, to]` of a
@@ -201,7 +201,7 @@ pub struct BoundsReturns {
 	pub projected: String,
 }
 
-/// **What a callee's ledger entry ensures** (ADR-314 D3): each condition read
+/// **What a callee's ledger entry ensures** (ADR-prover-stated-facts-v1 D3): each condition read
 /// back over its parameters and `result`, for the walk to assume of a call.
 pub struct Ensured {
 	pub params: Vec[String],
@@ -229,13 +229,13 @@ pub struct BoundsProven {
 	pub conversions: collections::BTreeSet[i64],
 	/// **Each append whose room was known and did not suffice** (#3177),
 	/// by its receiver: `--bounds` lists it checked, with why, where no walk
-	/// proved it (ADR-prover-checks-v1 D13).
+	/// proved it (ADR-prover-checks-v2 D13).
 	pub appends_open: collections::BTreeSet[i64],
 	/// **The method calls whose callee's precondition holds where they
 	/// stand** (ADR-269 D5, D20, #776), by the receiver's node, with the
 	/// callee's ledger key: each reaches the entry that does not check it.
 	pub calls: collections::BTreeMap[i64, String],
-	/// **The invariants that carried a check through a loop** (ADR-361 D4,
+	/// **The invariants that carried a check through a loop** (ADR-prover-loops-v1 D4,
 	/// D10), by the byte the loop starts at: its parts as `nikaia.proofs`
 	/// keeps them, each with the strategy that found it.
 	pub loops: collections::BTreeMap[i64, String],
@@ -345,7 +345,7 @@ struct BoundsWalk {
 	/// Whole numbers that are never negative anywhere in the body.
 	nonnegative: collections::BTreeSet[String],
 	/// How many `char` codes the walk has read: each reading is a number of
-	/// its own (ADR-314 D2).
+	/// its own (ADR-prover-stated-facts-v1 D2).
 	codes: i64,
 	/// **The bounds of each length with no path** (`xs[k].len()`, #3285),
 	/// by its variable's number: each reading names one of its own, so its
@@ -356,7 +356,7 @@ struct BoundsWalk {
 	/// them for the one claim, as a `let` binds a call.
 	call_names: collections::BTreeMap[i64, String],
 	/// The binding of a `for d in x.scalars` over a text binding, with the
-	/// code of `x`'s characters (ADR-314 D1).
+	/// code of `x`'s characters (ADR-prover-stated-facts-v1 D1).
 	loop_classes: collections::BTreeMap[String, Range],
 	/// What the body is, read once before any pass.
 	shape: BodyShape,
@@ -417,7 +417,7 @@ struct BoundsWalk {
 	/// took one is walked again without it.
 	grow_failed: collections::BTreeSet[String],
 	/// **The counters the loops being walked take to only fall** (#1329,
-	/// ADR-361 D5): each is at most what it was when its loop began, while
+	/// ADR-prover-loops-v1 D5): each is at most what it was when its loop began, while
 	/// every assignment to it adds what is proved not positive. A loop
 	/// takes a counter so that it changes only by taking from it.
 	falling: collections::BTreeSet[String],
@@ -425,7 +425,7 @@ struct BoundsWalk {
 	fall_failed: collections::BTreeSet[String],
 	/// How many values at a loop's start the walk has named.
 	entries: i64,
-	/// **How many goals the walk has left open** (ADR-361 D2): a loop that
+	/// **How many goals the walk has left open** (ADR-prover-loops-v1 D2): a loop that
 	/// left none is not asked through its invariant.
 	open: i64,
 	/// **The names a goal left open read**, each with the open count when it
@@ -437,17 +437,17 @@ struct BoundsWalk {
 	/// `prove-through-loops:on`: the walk keeps `open` and `missed`.
 	through_loops: bool,
 	/// **The loops whose invariant is being checked**, innermost last
-	/// (ADR-361 D4): what a turn's end, a `continue` or a `break` must keep.
+	/// (ADR-prover-loops-v1 D4): what a turn's end, a `continue` or a `break` must keep.
 	turns: Vec[BoundsTurn],
-	/// **The candidates a `break` need not keep** (ADR-361 D4): `!c` of a
+	/// **The candidates a `break` need not keep** (ADR-prover-loops-v1 D4): `!c` of a
 	/// guard `if c { break }`, which holds at each turn's head and not where
 	/// the loop is left, so nothing past the loop reads it.
 	leaving: collections::BTreeSet[i64],
 	/// **The loops whose invariant carried a check inside them**, by the
 	/// byte each starts at, on the visit being walked: a check after one is
-	/// not asked through it again (ADR-361 D4, #1383).
+	/// not asked through it again (ADR-prover-loops-v1 D4, #1383).
 	settled_loops: collections::BTreeSet[i64],
-	/// **How deep the walk is in a trial walk past a loop** (ADR-361 D10,
+	/// **How deep the walk is in a trial walk past a loop** (ADR-prover-loops-v1 D10,
 	/// #2918): a walk past a loop inside one does not walk its statements
 	/// again with that loop's invariant, so each recurses once, not twice.
 	past_trial: i64,
@@ -458,7 +458,7 @@ struct BoundsWalk {
 	/// byte each starts at (#3111): a later trial leaves their search out
 	/// at once, since the walk that stands searches them again anyway.
 	trial_settled: collections::BTreeSet[i64],
-	/// **What held where a `bool` name was set `true`** (ADR-361 D4, #1634),
+	/// **What held where a `bool` name was set `true`** (ADR-prover-loops-v1 D4, #1634),
 	/// by the name: a loop that sets a flag offers `!flag || fact` for each
 	/// fact that reads a name it changes, so what held where the flag went up
 	/// holds past the loop wherever it is up.
@@ -622,7 +622,7 @@ struct BoundsWalk {
 	/// appends and makes equal terms one, so an equal key is the same
 	/// question, and `ask` answers a question the same each time (a budget
 	/// counted per question, ADR-270 D25): an answer holds for the whole
-	/// body, through every walk past a loop (ADR-361 D10), so neither
+	/// body, through every walk past a loop (ADR-prover-loops-v1 D10), so neither
 	/// `bounding_mark` nor `bounding_back` keeps or puts it back. The
 	/// answer is 2 where proved (and kept), 1 where not proved but kept
 	/// (`check`), 0 where neither: a question goes into `kept` once.
@@ -657,7 +657,7 @@ struct BoundsKept {
 	goal: i64,
 }
 
-/// **A loop's candidate invariant, while its body is walked** (ADR-361 D4):
+/// **A loop's candidate invariant, while its body is walked** (ADR-prover-loops-v1 D4):
 /// the guesses assumed at the head of a turn, those an end of a turn or a
 /// `break` did not keep, and where those ends were checked.
 struct BoundsTurn {
@@ -1298,7 +1298,7 @@ fn bounding_pass(
 			bounding_at_least_zero(walk, facts, length_of(name))
 		}
 	}
-	// **A grammar binding** (ADR-314 D1): a number within what it matched,
+	// **A grammar binding** (ADR-prover-stated-facts-v1 D1): a number within what it matched,
 	// unless the action binds the name again.
 	for (name, range) in context.given {
 		if !walk.shape.bound.contains(name) {
@@ -2090,7 +2090,7 @@ fn bounding_join(mut walk: BoundsWalk, key: ref String, range: Range) {
 
 /// **A goal's question** (an index, an operation, a conversion): as
 /// [`bounding_proves`], and where it is left open, the names it reads are
-/// what the walk missed (ADR-361 D2), stamped with the open count.
+/// what the walk missed (ADR-prover-loops-v1 D2), stamped with the open count.
 fn bounding_proves_goal(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
@@ -2203,7 +2203,7 @@ fn bounding_trace_row(mut walk: BoundsWalk, row: String) {
 	}
 }
 
-/// A goal left open: where the walk keeps them (ADR-361 D2), what it read.
+/// A goal left open: where the walk keeps them (ADR-prover-loops-v1 D2), what it read.
 fn bounding_missed(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64) {
 	if walk.through_loops {
 		walk.open += 1
@@ -2270,7 +2270,7 @@ fn bounding_missed(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64) {
 }
 
 /// **A goal left open**, with what held where it was asked: the cheap test
-/// of whether a loop's candidates could prove anything (ADR-361 D2).
+/// of whether a loop's candidates could prove anything (ADR-prover-loops-v1 D2).
 struct BoundsMissed {
 	stamp: i64,
 	goal: i64,
@@ -3762,7 +3762,7 @@ fn bounding_fits_asked(
 		let above = walk.arena.ge(t, low)
 		let below = walk.arena.le(t, high)
 		// **A constant that is not negative moves a value of the type one way
-		// only** (ADR-prover-checks-v1 D6): `i + k` cannot leave below, nor `i - k` above,
+		// only** (ADR-prover-checks-v2 D6): `i + k` cannot leave below, nor `i - k` above,
 		// so the bound on that side is not asked.
 		let side = bounding_one_way(op, lhs, rhs)
 		let mut goal = walk.arena.and([above, below])
@@ -3803,7 +3803,7 @@ fn bounding_fits_asked(
 				return true
 			}
 		}
-		// Left open: a loop's invariant may prove either goal (ADR-361 D2).
+		// Left open: a loop's invariant may prove either goal (ADR-prover-loops-v1 D2).
 		if !relatives.is_empty() {
 			relatives.insert(0, goal)
 			goal = walk.arena.or(relatives)
@@ -4346,7 +4346,7 @@ fn bounding_in_elements(path: ref String, name: ref String) -> bool {
 /// more, its own length aside: a method changed the value they are part of.
 fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let length = length_of(name)
-	// Its room aside too (ADR-prover-checks-v1 D13): what is known of it is
+	// Its room aside too (ADR-prover-checks-v2 D13): what is known of it is
 	// at least what it is, and a change that may shrink it forgets it
 	// itself (`bounding_forget_room`).
 	let room = capacity_of(name)
@@ -4435,7 +4435,7 @@ fn bounding_forget_pushed(walk: ref BoundsWalk, mut facts: BoundsFacts, name: re
 	facts.facts = kept
 }
 
-/// **The room of the list `name`** (ADR-prover-checks-v1 D13): the walk
+/// **The room of the list `name`** (ADR-prover-checks-v2 D13): the walk
 /// knows only that it is at least something, never that it is at most,
 /// since Rust may give more than asked.
 fn capacity_of(name: ref String) -> String {
@@ -5256,7 +5256,7 @@ fn bounding_lin(
 					}
 				}
 			}
-			// **What `std`'s ledger ensures of a method's result** (ADR-314
+			// **What `std`'s ledger ensures of a method's result** (ADR-prover-stated-facts-v1
 			// D3): `x.trailing_zeros()` of a `u64` is in `0..=64`.
 			let ty = context.std_receivers[node_key(expr)] ?? return null
 			let ensured = context.ensured[f"{ty}::{words.resolve(method)}"] ?? return null
@@ -5444,7 +5444,7 @@ fn bounding_an_assert(stmt: ref Stmt, words: ref winnow_grammar::InternerContext
 	}
 }
 
-/// **A `char`'s code** (ADR-314 D2): a number in `0..=0x10FFFF`, and a new
+/// **A `char`'s code** (ADR-prover-stated-facts-v1 D2): a number in `0..=0x10FFFF`, and a new
 /// one at every reading, because the walk keeps no fact about which character
 /// it is. Every proof is handed its bounds, as a list's length's.
 fn bounding_code(mut walk: BoundsWalk) -> i64 {
@@ -5460,7 +5460,7 @@ fn bounding_code(mut walk: BoundsWalk) -> i64 {
 }
 
 /// **The code of the `char` `expr`**: within its class where it is a grammar
-/// binding the action does not bind again (ADR-314 D1), any code otherwise
+/// binding the action does not bind again (ADR-prover-stated-facts-v1 D1), any code otherwise
 /// (D2).
 fn bounding_code_of(
 	mut walk: BoundsWalk,
@@ -5485,7 +5485,7 @@ fn bounding_code_of(
 	return v
 }
 
-/// **`-x` that stays inside its type** (ADR-314 D5): `x` is proved above the
+/// **`-x` that stays inside its type** (ADR-prover-stated-facts-v1 D5): `x` is proved above the
 /// type's least value, whose negation is the one that does not fit.
 fn bounding_negation(
 	mut walk: BoundsWalk,
@@ -5617,7 +5617,7 @@ fn bounding_callee(func: ref Expr, words: ref winnow_grammar::InternerContext) -
 	}
 }
 
-/// **A callee's `ensures` is a fact about the call's value** (ADR-314 D3):
+/// **A callee's `ensures` is a fact about the call's value** (ADR-prover-stated-facts-v1 D3):
 /// the value is a number of its own, and each condition the ledger states
 /// holds of it, with the arguments for the parameters - a `char` argument as
 /// its code. Every proof is handed them, as a length's bounds.
@@ -5865,7 +5865,7 @@ fn bounding_derived_asked(
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
-			// **The room the callee's appends need** (ADR-prover-checks-v1
+			// **The room the callee's appends need** (ADR-prover-checks-v2
 			// D13, across a call, #3126), of the list handed for it.
 			if claim.room {
 				let goal = bounding_room_claim_at(
@@ -6014,7 +6014,7 @@ fn bounding_link_of(walk: ref BoundsWalk, element: i64) -> i64? {
 	return link
 }
 
-/// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
+/// **A room claim at a call** (ADR-prover-checks-v2 D13, across a call,
 /// #3126): `xs.len() + k + c <= xs.capacity()` of the list handed for
 /// `right` and the value handed for `left`; none where the list handed is no
 /// path of the caller's or nothing is known of its room.
@@ -6057,7 +6057,7 @@ fn bounding_room_claim_at(
 	return walk.arena.le(grown, room)
 }
 
-/// **What a call leaves of a list it hands** (ADR-prover-checks-v1 D13,
+/// **What a call leaves of a list it hands** (ADR-prover-checks-v2 D13,
 /// across a call, #3126): the list, the name its length had before the
 /// call, the most items the call appends (a term read before the call,
 /// #3126), and what was known of its room.
@@ -6125,7 +6125,7 @@ fn bounding_call_leaves(
 	return out
 }
 
-/// **What the call left** (ADR-prover-checks-v1 D13, across a call, #3126):
+/// **What the call left** (ADR-prover-checks-v2 D13, across a call, #3126):
 /// each list's length lies between its old value and that plus the most
 /// items the callee appends, and its room is what it was, since each append
 /// was proved under the claim: of what was known of the room, the facts
@@ -6432,7 +6432,7 @@ fn bounding_derived_entry(
 	let key = derived_key(args, body) ?? return
 	let held = context.around.derived.entry[key] ?? return
 	for claim in held {
-		// **The room every call left for the appends** (ADR-prover-checks-v1
+		// **The room every call left for the appends** (ADR-prover-checks-v2
 		// D13, across a call, #3126).
 		if claim.room {
 			walk.typed.insert(length_of(claim.right), "i64")
@@ -6497,7 +6497,7 @@ fn bounding_derived_entry(
 /// (ADR-375 D5): `b.find_all(set; from: f)` yields positions with
 /// `f <= s < b.len()`, rising, so the one after `turn` others is at or above
 /// `turn` (#432). The facts of `item` for the call `iter`, with `turn` for
-/// the number of elements before it where a `for` counts them (ADR-361 D13)
+/// the number of elements before it where a `for` counts them (ADR-prover-loops-v1 D13)
 /// and a number of its own elsewhere; none where `iter` is no call whose
 /// entry states any, or its receiver is no path.
 fn bounding_each(
@@ -7066,7 +7066,7 @@ fn bounding_product(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
 	return walk.arena.mul(l, r)
 }
 
-/// **A call to an expression function is its expression** (ADR-314 D3,
+/// **A call to an expression function is its expression** (ADR-prover-stated-facts-v1 D3,
 /// #421): a free function whose body is one `return e` gives `e` with the
 /// arguments for its parameters, which is the `ensures result == e` it
 /// publishes. Where `e` overflows, the function's own check stops the
@@ -7338,7 +7338,7 @@ fn bounding_denial(
 	return bounding_emptiness(walk, expr, context, words, false)
 }
 
-/// **A `bool` name as a number** (ADR-361 D4, #1634): `1` where it is
+/// **A `bool` name as a number** (ADR-prover-loops-v1 D4, #1634): `1` where it is
 /// `true`, `0` where it is `false`, so `if !found` reads what a loop knew
 /// where it set `found`. `up` asks for the name true. A whole-number name or
 /// a constant is no flag.
@@ -7888,7 +7888,7 @@ fn bounding_count_of(walk: ref BoundsWalk, term: i64, name: ref String) -> i64? 
 /// **The statements of `block` from the one at `from`**, the names they
 /// bind gathered in `bound`: whether one of them leaves the block. Under
 /// `prove-through-loops:on` a loop's walk goes on in [`bounding_past_loop`],
-/// which may walk the statements after it twice (ADR-361 D10).
+/// which may walk the statements after it twice (ADR-prover-loops-v1 D10).
 fn bounding_stmts(
 	mut walk: BoundsWalk,
 	block: ref Block,
@@ -8134,7 +8134,7 @@ fn bounding_stmt(
 }
 
 /// `for bindings in iter { body }`, with `invariant` assumed at the head of
-/// each turn (ADR-361 D10).
+/// each turn (ADR-prover-loops-v1 D10).
 fn bounding_for_stmt(
 	mut walk: BoundsWalk,
 	bindings: ref Vec[winnow_grammar::Symbol],
@@ -8270,7 +8270,7 @@ fn bounding_while_stmt(
 	return
 }
 
-/// **A loop, and under `prove-through-loops:on` its invariant** (ADR-361 D2,
+/// **A loop, and under `prove-through-loops:on` its invariant** (ADR-prover-loops-v1 D2,
 /// D4, D10). The loop is walked as ADR-prover-walk-v1 walks it; where that leaves a goal
 /// open, it is walked again with a candidate invariant assumed at the head of
 /// each turn: the facts before it that the loop's changes take away, an
@@ -8387,7 +8387,7 @@ fn bounding_loop_stmt(
 	facts.ints = after.ints.clone()
 }
 
-/// **A loop's invariant, as the D10 portfolio found it** (ADR-361 D4, D5):
+/// **A loop's invariant, as the D10 portfolio found it** (ADR-prover-loops-v1 D4, D5):
 /// the candidates that hold where the loop is reached and that the walks
 /// without goals kept, with the strategy that found each.
 struct BoundsInvariant {
@@ -8404,7 +8404,7 @@ struct BoundsInvariant {
 }
 
 /// **The candidate invariant of a loop for the goals that read `wanted`**
-/// (ADR-361 D4, D5, D10): the prover's candidates first, then the walk's own
+/// (ADR-prover-loops-v1 D4, D5, D10): the prover's candidates first, then the walk's own
 /// guesses, those that hold where it is reached (`entry`, before the loop's
 /// `written` and `poisoned`); where `open` is given, only if they could pay
 /// for a goal left open since. They then settle in walks that ask no goal.
@@ -8603,7 +8603,7 @@ fn bounding_loop_left(
 }
 
 /// **Where the walk stands**, to walk the statements after a loop again
-/// (ADR-361 D10): what holds, what it proved and every set a statement adds
+/// (ADR-prover-loops-v1 D10): what holds, what it proved and every set a statement adds
 /// to, the returns it joined and its flags among them (#2886), so that a
 /// walk that does not stand leaves nothing behind. The fresh-name counters,
 /// the arena and `turn_rows` only grow: a name is a label. The `axioms`
@@ -8769,7 +8769,7 @@ fn bounding_held_same(
 	return was == held
 }
 
-/// **A check after a loop, asked through it** (ADR-361 D10, #1383): the
+/// **A check after a loop, asked through it** (ADR-prover-loops-v1 D10, #1383): the
 /// loop at `from` in `block` is walked, then the statements after it. Where
 /// those leave a goal open that reads a name the loop changes, and the loop
 /// carried no invariant already, the loop's invariant is sought for those
@@ -8830,7 +8830,7 @@ fn bounding_past_loop(
 		}
 	}
 	// **A flag the loop raised, read where a goal past it was left open**
-	// (ADR-361 D15): `if !seen { return }` or `if at.len() == 0 { return }`
+	// (ADR-prover-loops-v1 D15): `if !seen { return }` or `if at.len() == 0 { return }`
 	// before `args[0]` asks the loop for what held where the flag rose,
 	// though the goal reads no name the loop changes. Such a search is
 	// walked only where its candidates could pay.
@@ -9373,7 +9373,7 @@ fn bounding_restated(
 	return out
 }
 
-/// **What the prover proposes for a loop** (ADR-361 D5, D10): its
+/// **What the prover proposes for a loop** (ADR-prover-loops-v1 D5, D10): its
 /// candidates over the values the loop was reached with (`x@S`), an
 /// equality as its two halves; `ghosts`, `x == x@S` for each name the loop
 /// changes, which hold where it is reached; `fixed`, the facts it is reached
@@ -9434,7 +9434,7 @@ fn bounding_while_proposals(
 			state.push(name.clone())
 		}
 	}
-	// **A flag is a name of the state too** (ADR-361 D15): a `bool` the
+	// **A flag is a name of the state too** (ADR-prover-loops-v1 D15): a `bool` the
 	// body sets `true` (`flagged`) and a plain list's length the body grows,
 	// so the prover's `loop_flagged` offers what held where they rose.
 	let none: collections::BTreeSet[String] = collections::BTreeSet()
@@ -9612,7 +9612,7 @@ fn bounding_changes_name(changed: ref BoundsChanged, name: ref String) -> bool {
 	return false
 }
 
-/// **An end of a turn, a `continue` or a `break`** (ADR-361 D4): each
+/// **An end of a turn, a `continue` or a `break`** (ADR-prover-loops-v1 D4): each
 /// candidate of the innermost loop whose invariant is being checked is asked
 /// of what holds here; one that does not follow is dropped. `jump` where it
 /// is a `break` or a `continue`, counted by where it stands.
@@ -9671,7 +9671,7 @@ fn bounding_while(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	// **A `while` counts its turns by a name each grows by exactly one**
-	// (ADR-361 D13): `t` is `i - i@`, and its other counters lie within
+	// (ADR-prover-loops-v1 D13): `t` is `i - i@`, and its other counters lie within
 	// their steps times `t`, at the head of each turn (not past a `break`).
 	let outside = bounding_changed_in_expr(cond, context, words).values
 	let mut pairs: Vec[(String, String)] = []
@@ -9690,7 +9690,7 @@ fn bounding_while(
 		}
 	}
 	// **A counter each turn grows by the same constant counts the turns
-	// too** (ADR-361 D13; ADR-prover-checks-v1 D13, across a call, #3126):
+	// too** (ADR-prover-loops-v1 D13; ADR-prover-checks-v2 D13, across a call, #3126):
 	// `pos += 4` is `4 * t` past `t` turns. Taken only where the body calls
 	// a function that appends at most a constant to a list it is handed
 	// (`0 <= n - n@ <= 5 * t`), which the loop's record, following exact
@@ -9709,7 +9709,7 @@ fn bounding_while(
 			}
 		}
 	// **A counter the condition compares, each turn grown by the same
-	// constant `k > 1`, counts the turns too** (ADR-361 D5 item 1, D13,
+	// constant `k > 1`, counts the turns too** (ADR-prover-loops-v1 D5 item 1, D13,
 	// #3009): `t - t@ == k * turns`, so `while t < 64 { ... t += 8 }` from
 	// `t = 0` keeps `t <= 56` and proves `k[t + 7]`, the whole turns
 	// rounding `8 * turns < 64` down.
@@ -9782,7 +9782,7 @@ fn bounding_while(
 	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
 		turn_facts.push(fact)
 	}
-	// **A name that only takes the counter's values follows it** (ADR-361
+	// **A name that only takes the counter's values follows it** (ADR-prover-loops-v1
 	// D13, #3261), as one follows a `for` binding: at each head it holds
 	// its value from before the loop or one the counter had, so it lies at
 	// or above the first and below the counter; past the loop, below the
@@ -9878,7 +9878,7 @@ fn bounding_compared(cond: ref Expr, words: ref winnow_grammar::InternerContext)
 }
 
 /// **`while x < e`, `x` the counter each turn grows by exactly one**
-/// (ADR-361 D13): `x <= e` at each head, where it holds where the loop is
+/// (ADR-prover-loops-v1 D13): `x <= e` at each head, where it holds where the loop is
 /// reached and the loop changes nothing `e` reads; each turn starts with
 /// `x < e` and adds one. Past the loop, with the condition false, `x == e`.
 /// `x < e` may be one conjunct of an `&&` (#1557: `while i < n && cs[i] !=
@@ -9936,7 +9936,7 @@ fn bounding_counter_below(
 	}
 }
 
-/// **The end `e` of `while x < e`** (ADR-361 D13): `x < e` the condition
+/// **The end `e` of `while x < e`** (ADR-prover-loops-v1 D13): `x < e` the condition
 /// or one conjunct of an `&&` (#1557), `e` a term the loop leaves as it is.
 fn bounding_counter_end(
 	mut walk: BoundsWalk,
@@ -10186,7 +10186,7 @@ fn bounding_steps_down(
 }
 
 /// **What one turn adds to each name it changes only by constants**
-/// (ADR-361 D13): `names[k]` grows by at least `low[k]` and at most
+/// (ADR-prover-loops-v1 D13): `names[k]` grows by at least `low[k]` and at most
 /// `high[k]` along every path from the head of a turn to its end; `live`
 /// where a path still runs. `gap_low[a * n + b]` and `gap_high[a * n +
 /// b]`, `n` the number of names, are the least and the most `names[a]`
@@ -10253,7 +10253,7 @@ fn bounding_steps_join(mut a: BoundsSteps, b: ref BoundsSteps) {
 	}
 }
 
-/// **The counters of a turn** (ADR-361 D13): each whole-number name of
+/// **The counters of a turn** (ADR-prover-loops-v1 D13): each whole-number name of
 /// `changed` the body changes only by adding or taking constants - `n += 2`,
 /// `n = n - 1` - with `(name, low, high)`, the least and the most one turn
 /// adds along any path to a turn's end, its fall-through end or a
@@ -10271,7 +10271,7 @@ fn bounding_steps_join(mut a: BoundsSteps, b: ref BoundsSteps) {
 /// still holds, and `n` stays at or above the least constant (the fourth
 /// part, its `low` 0).
 ///
-/// **Two counters a turn raises together** (#1634, ADR-361 D5 item 2's
+/// **Two counters a turn raises together** (#1634, ADR-prover-loops-v1 D5 item 2's
 /// octagons): `(n, m)` goes into `pairs` where both only grow, neither is
 /// set back, and no path of a turn raises `n` more than `m`; then `n - n@
 /// <= m - m@` holds at each head by the same induction, whether or not
@@ -10540,7 +10540,7 @@ fn bounding_steps_block(
 /// `xs.len()`, and what `v` changes is no counter. False where the
 /// statement is no such push: a jump in `v` may end the turn before it.
 /// **`xs.extend(...)` of a count the turn always appends** counts it too
-/// (ADR-prover-checks-v1 D13, as #3086 grows the length by it): the items
+/// (ADR-prover-checks-v2 D13, as #3086 grows the length by it): the items
 /// written out, an `Array[T, N]`'s `N`.
 fn bounding_steps_push(
 	each: ref Spanned[Stmt],
@@ -10584,7 +10584,7 @@ fn bounding_steps_push(
 }
 
 /// **A call to a function that only appends counted items to a list it
-/// is handed** (ADR-prover-checks-v1 D13, across a call, #3126): the list's
+/// is handed** (ADR-prover-checks-v2 D13, across a call, #3126): the list's
 /// length grows by at least nothing and at most what the callee appends
 /// (`DerivedFunction.leaves`), whatever the call proves; what else the call
 /// changes is no counter. False where the statement is no such call.
@@ -10820,7 +10820,7 @@ fn bounding_step_literal(expr: ref Expr) -> i64? {
 	}
 }
 
-/// **A loop's counters bounded by its turns** (ADR-361 D13): for each of
+/// **A loop's counters bounded by its turns** (ADR-prover-loops-v1 D13): for each of
 /// `steps`, a name for the value it had where the loop was reached, what
 /// held of that value pushed onto `facts` (the facts the loop is reached
 /// with, before its changes are taken away), and the facts to assume at
@@ -10914,7 +10914,7 @@ fn bounding_pair_bounds(
 	return out
 }
 
-/// **The most turns a `while` takes, as a constant** (#1644, ADR-361 D13):
+/// **The most turns a `while` takes, as a constant** (#1644, ADR-prover-loops-v1 D13):
 /// of each part of its condition `&&` joins, `x < e` or `x <= e` with `x` a
 /// counter of `steps` each turn raises by at least `low` (`x > e`, `x >= e`
 /// for one each turn lowers), and `e` a term the loop leaves as it is. A turn
@@ -11350,7 +11350,7 @@ fn bounding_let(
 	// of a list, a `%` (ADR-prover-found-facts-v1 D1, ADR-prover-walk-v1 D9).
 	let mut value_range: Range? = null
 	// A quotient's too, where what it divides is no linear term (#1631).
-	// **And of a term that reads an element** (ADR-361 D13, #3155): `let len
+	// **And of a term that reads an element** (ADR-prover-loops-v1 D13, #3155): `let len
 	// = (chars[i] as i64) + 1` keeps `1 <= len <= 256` where `i` moves on,
 	// which forgets `chars[i]` and so the term.
 	if value_lin == null
@@ -12190,7 +12190,7 @@ fn bounding_for(
 	// it in of the `i` the turns had moved.
 	bounding_settle(walk, facts)
 	let mut inner = facts.clone()
-	// **A `for` counts its turns** (ADR-361 D13): at the head of each, `t`
+	// **A `for` counts its turns** (ADR-prover-loops-v1 D13): at the head of each, `t`
 	// turns have ended, `0 <= t` and `t` below the range's span or the
 	// length of the collection where the loop is reached (a `for` cannot
 	// change what it walks, NK2305); a counter lies within its steps times
@@ -12244,7 +12244,7 @@ fn bounding_for(
 					all_turns = length
 				}
 			}
-			// **`for c in s.scalars` turns at most `s.len()` times** (ADR-361
+			// **`for c in s.scalars` turns at most `s.len()` times** (ADR-prover-loops-v1
 			// D13, #1516): each character takes one byte or more.
 			let text = bounding_chars_of(iter, context, words) ?? ""
 			if limit == null
@@ -12294,7 +12294,7 @@ fn bounding_for(
 	for fact in bounding_pair_bounds(walk, inner, pairs, "") {
 		turn_facts.push(fact)
 	}
-	// **A name that only takes the binding's values follows it** (ADR-361
+	// **A name that only takes the binding's values follows it** (ADR-prover-loops-v1
 	// D13, #1516): `prev = i` the one change of `prev` in the body of `for
 	// i in low..<high`, with `prev` below `low` where the loop is reached.
 	// At the head of each turn it holds its value from before the loop or
@@ -12334,7 +12334,7 @@ fn bounding_for(
 		}
 		scaled = bounding_scaled_bounds(walk, facts, scales, most, ask)
 	}
-	// **A name each turn sets from the binding** (ADR-361 D13, #3182): `i =
+	// **A name each turn sets from the binding** (ADR-prover-loops-v1 D13, #3182): `i =
 	// 5 * k + 5`, set once in the body with no `continue` before it. At the
 	// head of a turn it holds what it was reached with on the first, else
 	// what the turn before set; past the loop, the last turn's value or,
@@ -12404,7 +12404,7 @@ fn bounding_for(
 		bounding_push(walk, inner, fact)
 	}
 	// `for d in x.scalars` over a text binding: `d` is in its class
-	// (ADR-314 D1).
+	// (ADR-prover-stated-facts-v1 D1).
 	let mut classed: String? = null
 	if bindings.len() == 1 && !counted {
 		let over = bounding_chars_of(iter, context, words)
@@ -12591,7 +12591,7 @@ fn bounding_for(
 		outer.bare_falls.remove(list)
 	}
 	// **Past the loop, its counters are bounded by the turns it ended**
-	// (ADR-361 D10, D13): with no `break`, the loop leaves at the head of
+	// (ADR-prover-loops-v1 D10, D13): with no `break`, the loop leaves at the head of
 	// its last turn plus one, so `low * T <= n - n@ <= high * T` holds there
 	// with `T` all its turns. Under `prove-through-loops:on` only.
 	let mut past: Vec[i64] = []
@@ -12719,7 +12719,7 @@ fn bounding_for(
 }
 
 /// **The names that follow the binding of `for name in low..<high`**
-/// (ADR-361 D13, #1516): whole numbers the body changes only by `x = name`,
+/// (ADR-prover-loops-v1 D13, #1516): whole numbers the body changes only by `x = name`,
 /// below `low` where the loop is reached, with both ends unchanged in it.
 fn bounding_followers(
 	mut walk: BoundsWalk,
@@ -12758,7 +12758,7 @@ fn bounding_followers(
 	return found
 }
 
-/// **The names that follow the counter of a `while`** (ADR-361 D13, #3261),
+/// **The names that follow the counter of a `while`** (ADR-prover-loops-v1 D13, #3261),
 /// the twin of `bounding_followers`: whole numbers the body changes only by
 /// `x = counter`, below the counter where the loop is reached, where the
 /// counter grows by exactly one each turn (`counter`) and only by the
@@ -12808,7 +12808,7 @@ fn bounding_while_followers(
 }
 
 /// **The names a turn of `for name in low..<high` sets from the binding**
-/// (ADR-361 D13, #3182): whole numbers, not one of `followers`, that
+/// (ADR-prover-loops-v1 D13, #3182): whole numbers, not one of `followers`, that
 /// `set_once` finds set once among the body's own statements, to a linear
 /// term of the binding and of whole numbers the body neither changes nor
 /// binds again. A `let` of the body before the assignment is read as its
@@ -13485,7 +13485,7 @@ fn bounding_if_leaves(
 /// reads what held where `found` was set. Both forms hold past the `if`,
 /// whatever the flag's type: each is true in either branch.
 ///
-/// **Where a block changes only lengths** (ADR-prover-checks-v1 D13, #3177),
+/// **Where a block changes only lengths** (ADR-prover-checks-v2 D13, #3177),
 /// only the room of those lists is kept so: past `if first { a.push(x) }` the
 /// room `reserve` made is known under `first <= 0` only, and a later `if !first
 /// { a.push(x) }` reads it there.
@@ -14394,7 +14394,7 @@ fn bounding_binary(
 			}
 		return
 	}
-	// **An operation that stays inside its type** (ADR-prover-checks-v1 D6): its
+	// **An operation that stays inside its type** (ADR-prover-checks-v2 D6): its
 	// operands first, in the order they run.
 	let arithmetic = match op {
 		BinaryOp::Add => true,
@@ -14550,7 +14550,7 @@ fn bounding_method_call(
 	rules_after_call(walk, facts, call, path_of(receiver, words), context, true, nothing_changed())
 }
 
-/// **An append into room the list has** (ADR-prover-checks-v1 D13): `push`
+/// **An append into room the list has** (ADR-prover-checks-v2 D13): `push`
 /// and `extend` of a count the walk knows (`bounding_extend_count`), where
 /// `len + k <= capacity` is proved, are written without the growth path,
 /// and what is known of the room stays; one not proved may grow the list,
@@ -14620,7 +14620,7 @@ fn bounding_append_room(
 /// D45): after it `capacity >= len + k`, and what was known of the room
 /// still holds, since the room never shrinks there. Its count is checked,
 /// a negative one stops the program; proved `k >= 0`, the check is dropped
-/// (ADR-prover-checks-v1 D13), keyed by the receiver.
+/// (ADR-prover-checks-v2 D13), keyed by the receiver.
 fn bounding_room_reserved(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -14714,7 +14714,7 @@ fn bounding_method(
 		let least = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, least)
 		if method == "resize" {
-			// **The room holds what `resize` laid out** (ADR-prover-checks-v1 D13).
+			// **The room holds what `resize` laid out** (ADR-prover-checks-v2 D13).
 			let room = walk.arena.var(capacity_of(name))
 			let holds = walk.arena.ge(room, len)
 			bounding_push(walk, facts, holds)
@@ -14831,7 +14831,7 @@ fn bounding_method(
 }
 
 /// **A list made with room ahead has room for at least what it asked**
-/// (ADR-prover-checks-v1 D13): `Vec(capacity: n)` holds no item and room
+/// (ADR-prover-checks-v2 D13): `Vec(capacity: n)` holds no item and room
 /// for `n` or more; Rust may give more, so it is a least and never a most.
 /// Read before the name is bound anew: an `n` that reads the name's old
 /// value is not carried.
@@ -15616,7 +15616,7 @@ fn bounding_by_frame(
 		bounding_push(walk, facts, fact)
 	}
 	// **A list a call changes loses what was known of its room**
-	// (ADR-prover-checks-v1 D13): the call may grow it, or set it anew.
+	// (ADR-prover-checks-v2 D13): the call may grow it, or set it anew.
 	for name in changed.lengths {
 		bounding_forget_room(walk, facts, name)
 	}

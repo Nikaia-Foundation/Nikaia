@@ -643,7 +643,7 @@ fn panics_stmt(
 		),
 		Stmt::Comptime { .. } => {}
 		Stmt::Assign { target, op, value } => {
-			// **A compound assignment is its operation** (ADR-prover-checks-v1 D5), keyed
+			// **A compound assignment is its operation** (ADR-prover-checks-v2 D5), keyed
 			// by the statement's first byte; a `/=` or `%=` divides.
 			let at = span.start as i64
 			match op {

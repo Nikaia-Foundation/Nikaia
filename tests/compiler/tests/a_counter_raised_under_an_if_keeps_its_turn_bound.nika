@@ -1,4 +1,4 @@
-// #1391 (ADR-361 D13): a `while` counter raised under an `if` keeps its
+// #1391 (ADR-prover-loops-v1 D13): a `while` counter raised under an `if` keeps its
 // bound by the loop's turns past the `if`. `count`'s `a[i]` in the loop
 // and after it are proved: the turn's `i - i@ <= t` is `i - i@ <= t + 1`
 // past `if a[j] < 3 { i = i + 1 }`, which both branches hold. `pair`'s

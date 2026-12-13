@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 # `Room`: a list appended into room it has, without its growth path, where
-# the compiler proved the room (ADR-prover-checks-v1 D13). No dependencies.
+# the compiler proved the room (ADR-prover-checks-v2 D13). No dependencies.
 proven-index = { path = "../proven-index" }
 # `Vec<T, A>` on stable Rust, with an allocator that may refuse. Only `alloc`,
 # as `nikaia-std`'s hashbrown has it.
