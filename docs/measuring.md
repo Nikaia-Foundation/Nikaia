@@ -3,10 +3,14 @@
 Moved from `CLAUDE.md` (2026-11-01). For whoever measures, benchmarks or
 quotes a figure.
 
-* **Count, never time.** Instructions and mispredicted branches, from callgrind
-  (`valgrind --tool=callgrind --branch-sim=yes`). On these shared machines the
-  same binary moves by 1.4-1.9x from one day to the next; a count does not. No
-  figure in seconds goes into a document.
+* **Count for the trend, time only relative** (owner, 2026-12-13, #3746).
+  Every trend, gate and figure over time is a count: instructions and
+  mispredicted branches, from callgrind (`valgrind --tool=callgrind
+  --branch-sim=yes`). On these shared machines the same binary moves by
+  1.4-1.9x from one day to the next; a count does not. Wall time is allowed
+  only as a ratio to other languages measured in the same run (the median of
+  interleaved runs in shuffled order, 1.0 = the fastest), beside the counts and
+  never in their place. No absolute figure in seconds goes into a document.
 * **The performance gate** (#2811): `nikaia run scripts/perfgate.nika`
   counts the rows of `benches/perf.baseline` (compile rows at 2 %, runtime
   rows beside their Rust entries at 1 %) with the compiler of the release
