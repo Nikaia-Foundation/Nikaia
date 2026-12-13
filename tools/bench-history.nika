@@ -260,9 +260,16 @@ fn is_size(variant: String) -> bool {
 // A program of `suite` Nikaia is measured against: a Rust one, not the C++ entry
 // of 1BRC nor the game's C and C++ entries.
 fn is_rust(suite: String, variant: String) -> bool {
-	return !is_nikaia(variant) && !is_size(variant)
+	return !is_nikaia(variant) && !is_size(variant) && !is_time(variant)
 		&& !(suite == "brc" && variant == "human-lehuyduc")
 		&& !(is_game(suite) && is_native(variant))
+}
+
+// A row of wall time (#3746): `time:VARIANT`, a program's median wall time
+// over the fastest's of the same run in thousandths, its runs in place of the
+// mispredicted branches; `time-full`, the programs and runs of a full run.
+fn is_time(variant: String) -> bool {
+	return variant.starts_with("time:") || variant == "time-full"
 }
 
 // The game's fastest C (gcc) and C++ (g++) entry (#3744).
@@ -615,6 +622,55 @@ fn legend(lines: Vec[String], ringed: bool) -> String {
 	return out
 }
 
+// The y of each label beside a line's end at `end_y`, top to bottom: moved
+// apart where they would overlap and kept above `bottom`.
+fn stacked(end_y: Vec[i64], bottom: i64) -> Vec[i64] {
+	// The newest counts, top to bottom, moved apart where they would
+	// overlap and kept above the bottom of the image.
+	let mut order: Vec[i64] = []
+	let mut placed: Vec[bool] = []
+	for _ in 0..<end_y.len() {
+		placed.push(false)
+	}
+	for _ in 0..<end_y.len() {
+		let mut pick = -1
+		for i in 0..<end_y.len() {
+			if !placed[i] && (pick < 0 || end_y[i] < end_y[pick]) {
+				pick = i
+			}
+		}
+		placed[pick] = true
+		order.push(pick)
+	}
+	let mut label_y: Vec[i64] = []
+	for i in 0..<end_y.len() {
+		label_y.push(end_y[i])
+	}
+	for k in 1..<order.len() {
+		let above = label_y[order[k - 1]] + 11
+		if label_y[order[k]] < above {
+			label_y[order[k]] = above
+		}
+	}
+	// Back up from the bottom: a stack pushed past it moves up only as far
+	// as its labels touch, so a label far above keeps its place (#3744: six
+	// lines stacked under each other moved the top one off the panel).
+	if order.len() > 0 {
+		let last = order[order.len() - 1]
+		if label_y[last] > bottom {
+			label_y[last] = bottom
+		}
+		for back in 1..<order.len() {
+			let k = order.len() - back
+			let below = label_y[order[k]] - 11
+			if label_y[order[k - 1]] > below {
+				label_y[order[k - 1]] = below
+			}
+		}
+	}
+	return label_y
+}
+
 // The panel of `suite` and `case`, an image of its own, and its legend: its
 // scale runs linearly from 0 to a round count at or above its largest, in
 // the unit that suits it; a line of two or more days is a path, a line of
@@ -719,49 +775,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		end_y.push(y_end)
 		said.push(amount(newest, unit))
 	}
-	// The newest counts, top to bottom, moved apart where they would
-	// overlap and kept above the bottom of the image.
-	let mut order: Vec[i64] = []
-	let mut placed: Vec[bool] = []
-	for _ in 0..<lines.len() {
-		placed.push(false)
-	}
-	for _ in 0..<lines.len() {
-		let mut pick = -1
-		for i in 0..<lines.len() {
-			if !placed[i] && (pick < 0 || end_y[i] < end_y[pick]) {
-				pick = i
-			}
-		}
-		placed[pick] = true
-		order.push(pick)
-	}
-	let mut label_y: Vec[i64] = []
-	for i in 0..<lines.len() {
-		label_y.push(end_y[i])
-	}
-	for k in 1..<order.len() {
-		let above = label_y[order[k - 1]] + 11
-		if label_y[order[k]] < above {
-			label_y[order[k]] = above
-		}
-	}
-	// Back up from the bottom: a stack pushed past it moves up only as far
-	// as its labels touch, so a label far above keeps its place (#3744: six
-	// lines stacked under each other moved the top one off the panel).
-	if order.len() > 0 {
-		let last = order[order.len() - 1]
-		if label_y[last] > bottom {
-			label_y[last] = bottom
-		}
-		for back in 1..<order.len() {
-			let k = order.len() - back
-			let below = label_y[order[k]] - 11
-			if label_y[order[k - 1]] > below {
-				label_y[order[k - 1]] = below
-			}
-		}
-	}
+	let label_y = stacked(end_y, bottom)
 	for i in 0..<lines.len() {
 		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines, lines[i])}f\">{said[i]}</text>\n")
 	}
@@ -776,7 +790,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 // grid that wraps. Its colours are the stylesheet's, so they follow the
 // page's theme. No line of it is blank: the page is Markdown, and a blank
 // line would end the HTML block.
-fn chart(all: Vec[Point], first: i64, last: i64) -> String {
+fn chart(all: Vec[Point], first: i64, last: i64, rows: Vec[Row]) -> String {
 	let mut suites: Vec[String] = []
 	for p in all {
 		if !suites.contains(p.suite) {
@@ -792,10 +806,430 @@ fn chart(all: Vec[Point], first: i64, last: i64) -> String {
 			out.push_str("<figure class=\"bench-panel\">\n")
 			out.push_str(panel(all, suite, case, first, last))
 			out.push_str("</figure>\n")
+			if is_game(suite) {
+				for figure in [time_panel(rows, case, first, last), time_bars(rows, case)] {
+					if figure.len() > 0 {
+						out.push_str(f"<figure class=\"bench-panel\">\n{figure}</figure>\n")
+					}
+				}
+			}
 		}
 		out.push_str("</div>\n</section>\n")
 	}
 	out.push_str("</div>\n")
+	return out
+}
+
+// --- wall time, relative to the fastest (#3746) ----------------------------
+
+// The game's wall time is no trend of its own: a clock varies with the
+// machine of the night, so each row is a program's median over the fastest
+// program's of the same run (`benches/game/game.nika -- --time`), and the
+// page shows only that ratio. Per problem two more panels: the ratio day by
+// day of Nikaia's two programs and of the two fastest other languages of
+// that day, a dashed rule where the fastest program changed; and bars of
+// every language of the newest full run, fastest first, Python last.
+
+// A timed program's line: Nikaia's two by the names of their count lines,
+// another language's by its variant.
+fn time_line(variant: String) -> String {
+	let v = variant.replace("time:", "")
+	if v == "speed" { return "nikaia-safe" }
+	if v == "speed-unsafe" { return "nikaia-unsafe" }
+	return v
+}
+
+// The language of a timed line: both Rust entries are Rust, both Nikaia
+// programs Nikaia.
+fn time_language(line: String) -> String {
+	if line.starts_with("rust") { return "rust" }
+	if line.starts_with("nikaia-") { return "nikaia" }
+	return line.clone()
+}
+
+// A timed line's colour, fixed by what it is, never by its rank (#3746):
+// Nikaia's and Rust's as in the count panels, C and C++ as there, Ada one
+// of its own, every other language grey and named beside its mark.
+fn time_class(line: String) -> String {
+	if line == "nikaia-safe" { return "bh-a" }
+	if line == "nikaia-unsafe" { return "bh-c" }
+	if line == "rust-safe" { return "bh-b" }
+	if line == "rust" { return "bh-d" }
+	if line == "c" { return "bh-e" }
+	if line == "cpp" { return "bh-f" }
+	if line == "ada" { return "bh-g" }
+	return "bh-x"
+}
+
+// The start of a time panel's legend: a key for each of its coloured
+// `lines`; a grey line is named on its mark instead.
+fn time_legend(lines: Vec[String]) -> String {
+	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
+	let mut out = "<figcaption class=\"bench-legend\">"
+	for line in lines {
+		let class = time_class(line)
+		if class != "bh-x" {
+			out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class}\" stroke-width=\"2\"/></svg>{escaped(time_name(line))}</span>")
+		}
+	}
+	return out
+}
+
+// A timed line's short name, beside its mark and under its bar.
+fn time_name(line: String) -> String {
+	if line == "nikaia-safe" { return "Nikaia safe" }
+	if line == "nikaia-unsafe" { return "Nikaia unsafe" }
+	if line == "rust" { return "Rust" }
+	if line == "rust-safe" { return "safe Rust" }
+	if line == "c" { return "C" }
+	if line == "cpp" { return "C++" }
+	if line == "go" { return "Go" }
+	if line == "java" { return "Java" }
+	if line == "csharp" { return "C#" }
+	if line == "ada" { return "Ada" }
+	if line == "python" { return "Python" }
+	return line.clone()
+}
+
+// A ratio in thousandths as the page writes it: two decimals below 10, one
+// below 100, else whole.
+fn times(n: i64) -> String {
+	if n < 10000 { return ratio(n, 1000) }
+	if n < 100000 {
+		let tenths = (n + 50) / 100
+		return f"{tenths / 10}.{tenths % 10}"
+	}
+	return f"{(n + 500) / 1000}"
+}
+
+// A tick of a scale in thousandths: one decimal where it is round, else two.
+fn time_tick(n: i64) -> String {
+	if n % 100 == 0 { return f"{n / 1000}.{n % 1000 / 100}" }
+	return ratio(n, 1000)
+}
+
+// One timed program on one day.
+struct Timed {
+	day: i64,
+	line: String,
+	ratio: i64,
+}
+
+// The timed programs of `case` in `rows` on each day from `first`: Nikaia's
+// two, and of the other languages the two fastest of the day, each by its
+// fastest program, a tie by name, as the nightly run times them; a full
+// run's other languages are left out, so its day reads as a night's.
+fn timed_of(rows: Vec[Row], case: String, first: i64) -> Vec[Timed] {
+	let mut dates: Vec[i64] = []
+	for r in rows {
+		let day = day_number(r.date)
+		if is_game(r.suite) && r.case == case && r.variant.starts_with("time:") && day >= first
+			&& r.instructions > 0 && !dates.contains(day)
+		{
+			dates.push(day)
+		}
+	}
+	dates.sort()
+	let mut out: Vec[Timed] = []
+	for day in dates {
+		let mut others: Vec[Timed] = []
+		for r in rows {
+			if !is_game(r.suite) || r.case != case || !r.variant.starts_with("time:")
+				|| day_number(r.date) != day || r.instructions <= 0
+			{
+				continue
+			}
+			let line = time_line(r.variant)
+			let t = Timed { day: day, line: line.clone(), ratio: r.instructions }
+			if time_language(line) == "nikaia" {
+				out.push(t)
+				continue
+			}
+			let mut seen = false
+			for i in 0..<others.len() {
+				if time_language(others[i].line) == time_language(line) {
+					seen = true
+					if t.ratio < others[i].ratio
+						|| (t.ratio == others[i].ratio && line < others[i].line) {
+							others[i] = t.clone()
+						}
+				}
+			}
+			if !seen {
+				others.push(t)
+			}
+		}
+		let mut kept = 0
+		for t in by_ratio(others) {
+			if kept == 2 { break }
+			out.push(t)
+			kept += 1
+		}
+	}
+	return out
+}
+
+// The fastest line of `day` in `timed`, a tie by name.
+fn fastest_of(timed: Vec[Timed], day: i64) -> String {
+	let mut best = String()
+	let mut least = 0
+	for t in timed {
+		if t.day != day { continue }
+		if best.len() == 0 || t.ratio < least || (t.ratio == least && t.line < best) {
+			best = t.line.clone()
+			least = t.ratio
+		}
+	}
+	return best
+}
+
+// The y of a ratio `n` in thousandths in a plot whose scale runs from
+// `low` at the bottom to `top`.
+fn y_between(n: i64, low: i64, top: i64) -> i64 {
+	return plot_top() + plot_height() - ((n - low) * plot_height() + (top - low) / 2) / (top - low)
+}
+
+// `timed` by ratio, the least first, a tie by the line's name.
+fn by_ratio(timed: Vec[Timed]) -> Vec[Timed] {
+	let mut taken: Vec[bool] = []
+	for _ in 0..<timed.len() {
+		taken.push(false)
+	}
+	let mut out: Vec[Timed] = []
+	for _ in 0..<timed.len() {
+		let mut at = -1
+		for i in 0..<timed.len() {
+			if !taken[i] && (at < 0 || timed[i].ratio < timed[at].ratio
+					|| (timed[i].ratio == timed[at].ratio && timed[i].line < timed[at].line))
+			{
+				at = i
+			}
+		}
+		taken[at] = true
+		out.push(timed[at].clone())
+	}
+	return out
+}
+
+// The label of each line of a time panel, its name and newest ratio
+// (`said`) at its end's x and its stacked y.
+fn end_labels(lines: Vec[String], end_x: Vec[i64], label_y: Vec[i64], said: Vec[String]) -> String {
+	let mut out = String()
+	for i in 0..<lines.len() {
+		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{time_class(lines[i])}f\">{escaped(said[i])}</text>\n")
+	}
+	return out
+}
+
+// The panel of `case`'s wall time, on the days `first` to `last` of the
+// count panels: a line per timed program (`timed_of`), on a linear scale
+// from 1.0, the fastest of the run, at the bottom; a dashed rule and the
+// new fastest's name on each day the fastest program changed; the newest
+// ratio and the name beside each line's end. Empty where no day of the
+// window has a timed row of `case`.
+fn time_panel(rows: Vec[Row], case: String, first: i64, last: i64) -> String {
+	let timed = timed_of(rows, case, first)
+	if timed.len() == 0 { return String() }
+	let mut lines: Vec[String] = []
+	let mut dates: Vec[i64] = []
+	let mut most = 1000
+	for t in timed {
+		if !lines.contains(t.line) {
+			lines.push(t.line.clone())
+		}
+		if !dates.contains(t.day) {
+			dates.push(t.day)
+		}
+		if t.ratio > most {
+			most = t.ratio
+		}
+	}
+	dates.sort()
+	let span = if most - 1000 < 100 { 100 } else { most - 1000 }
+	let step = step_of(span)
+	let top = 1000 + (span + step - 1) / step * step
+	let px = plot_left()
+	let right = px + plot_width()
+	let bottom = plot_top() + plot_height()
+	let what = escaped(f"{case} (game): each program's wall time over the fastest program's of the same run, day by day over the last {days()} days. 1.0 is the fastest.")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {panel_width()} {panel_height()}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">wall time over the fastest of the run</text>\n")
+	let mut n = 1000
+	while n <= top {
+		let y = y_between(n, 1000, top)
+		let class = if n == 1000 { "bh-one" } else { "bh-grid" }
+		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")
+		out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{time_tick(n)}</text>\n")
+		n += step
+	}
+	let mut ticks = [first]
+	if last > first {
+		ticks.push(last)
+	}
+	for day in ticks {
+		let x = x_of(day, first, last)
+		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"bh-one\"/>\n")
+		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"bh-mute\">{month_day(day)}</text>\n")
+	}
+	// The days the fastest changed: a dashed rule, the new fastest's name
+	// at its top, a name that would run into the one before moved down a
+	// line.
+	let mut before = String()
+	let mut named_x = -1000
+	let mut named_y = plot_top() + 9
+	for day in dates {
+		let now = fastest_of(timed, day)
+		if before.len() > 0 && now != before {
+			let x = x_of(day, first, last)
+			out.push_str(f"<line x1=\"{x}\" y1=\"{plot_top()}\" x2=\"{x}\" y2=\"{bottom}\" class=\"bh-x\" stroke-dasharray=\"3 3\"/>\n")
+			named_y = if x - named_x < 70 && named_y == plot_top() + 9 { plot_top() + 20 } else {
+				plot_top() + 9
+			}
+			let anchor = if x > right - 60 { "end" } else { "start" }
+			let at = if anchor == "end" { x - 3 } else { x + 3 }
+			out.push_str(f"<text x=\"{at}\" y=\"{named_y}\" text-anchor=\"{anchor}\" font-size=\"9\" class=\"{time_class(now)}f\">{escaped(time_name(now))} fastest</text>\n")
+			named_x = x
+		}
+		before = now
+	}
+	let mut end_x: Vec[i64] = []
+	let mut end_y: Vec[i64] = []
+	let mut said: Vec[String] = []
+	for line in lines {
+		let class = time_class(line)
+		let mut path: String = ""
+		let mut marks: String = ""
+		let mut count = 0
+		let mut x_end = 0
+		let mut y_end = 0
+		let mut newest = 0
+		for t in timed {
+			if t.line != line { continue }
+			let x = x_of(t.day, first, last)
+			let y = y_between(t.ratio, 1000, top)
+			if count == 0 {
+				path.push_str(f"M{x},{y}")
+			} else {
+				path.push_str(f" L{x},{y}")
+			}
+			marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" class=\"{class}f\"/>\n")
+			count += 1
+			x_end = x
+			y_end = y
+			newest = t.ratio
+		}
+		if count == 1 {
+			out.push_str(f"<circle cx=\"{x_end}\" cy=\"{y_end}\" r=\"4.5\" class=\"{class}f\"/>\n")
+		} else {
+			out.push_str(f"<path d=\"{path}\" fill=\"none\" class=\"{class}\" stroke-width=\"2\"/>\n")
+		}
+		out.push_str(marks)
+		end_x.push(x_end)
+		end_y.push(y_end)
+		// A coloured line is named in the legend, a grey one on its mark.
+		if class == "bh-x" {
+			said.push(f"{time_name(line)} {times(newest)}")
+		} else {
+			said.push(times(newest))
+		}
+	}
+	out.push_str(end_labels(lines, end_x, stacked(end_y, bottom), said))
+	out.push_str("</svg>\n")
+	out.push_str(time_legend(lines))
+	out.push_str("<span class=\"bench-note\">Each program's median wall time over the fastest program's of the same night: Nikaia's two and the two fastest other languages of the last full run. A dashed rule marks a day the fastest changed. Lower is better.</span></figcaption>\n")
+	return out
+}
+
+// The y of a bar's ratio `n` in thousandths on a scale from 0 to `top`, the
+// plot a line lower than a panel's, so a ratio above the highest bar keeps
+// clear of the subtitle.
+fn y_bar(n: i64, top: i64) -> i64 {
+	let high = plot_height() - 12
+	return plot_top() + plot_height() - (n * high + top / 2) / top
+}
+
+// The bars of `case`'s newest full run in `rows` (the newest day with its
+// `time-full` row): a bar per timed program, its height its ratio on a
+// linear scale from 0, fastest first and Python last, each named under it
+// and its ratio above it. A bar past the scale (Python's, where it is many
+// times slower than the rest) is cut at the top, two strokes across its cut,
+// its ratio written above it. Empty where no full run of `case` is held.
+fn time_bars(rows: Vec[Row], case: String) -> String {
+	let mut newest = String()
+	for r in rows {
+		if is_game(r.suite) && r.case == case && r.variant == "time-full"
+			&& (newest.len() == 0 || day_number(r.date) > day_number(newest))
+		{
+			newest = r.date.clone()
+		}
+	}
+	if newest.len() == 0 { return String() }
+	let mut left: Vec[Timed] = []
+	for r in rows {
+		if is_game(r.suite) && r.case == case && r.date == newest && r.variant.starts_with("time:")
+			&& r.instructions > 0
+		{
+			left.push(Timed { day: 0, line: time_line(r.variant), ratio: r.instructions })
+		}
+	}
+	if left.len() == 0 { return String() }
+	let mut bars: Vec[Timed] = []
+	let mut python: Vec[Timed] = []
+	for t in by_ratio(left) {
+		if t.line == "python" {
+			python.push(t)
+		} else {
+			bars.push(t)
+		}
+	}
+	// The scale holds every bar but Python's; Python's too where it is no
+	// more than twice the slowest of the rest.
+	let mut most = 1000
+	for b in bars {
+		if b.ratio > most { most = b.ratio }
+	}
+	for p in python {
+		if p.ratio <= 2 * most { most = p.ratio }
+		bars.push(p.clone())
+	}
+	let step = step_of(most)
+	let top = (most + step - 1) / step * step
+	let px = plot_left()
+	let width = panel_width() - px - 6
+	let pitch = width / bars.len()
+	let bar = pitch * 3 / 4
+	let bottom = plot_top() + plot_height()
+	let tall = panel_height() + 30
+	let what = escaped(f"{case} (game): every language's fastest program in the full run of {newest}, its median wall time over the fastest's. Lower is better.")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {panel_width()} {tall}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">every language, full run of {escaped(newest)}</text>\n")
+	let mut n = 0
+	while n <= top {
+		let y = y_bar(n, top)
+		let class = if n == 0 { "bh-one" } else { "bh-grid" }
+		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{px + width}\" y2=\"{y}\" class=\"{class}\"/>\n")
+		out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{time_tick(n)}</text>\n")
+		n += step
+	}
+	let mut k = 0
+	for b in bars {
+		let x = px + k * pitch + (pitch - bar) / 2
+		let mid = x + bar / 2
+		let cut = b.ratio > top
+		let y = if cut { y_bar(top, top) } else { y_bar(b.ratio, top) }
+		let class = time_class(b.line)
+		out.push_str(f"<rect x=\"{x}\" y=\"{y}\" width=\"{bar}\" height=\"{bottom - y}\" class=\"{class}f\"/>\n")
+		if cut {
+			out.push_str(f"<path d=\"M{x - 2},{y + 12} L{x + bar + 2},{y + 8} M{x - 2},{y + 16} L{x + bar + 2},{y + 12}\" class=\"bh-cut\" stroke-width=\"2\"/>\n")
+		}
+		out.push_str(f"<text x=\"{mid}\" y=\"{y - 3}\" text-anchor=\"middle\" font-size=\"8\" class=\"bh-fg\">{times(b.ratio)}</text>\n")
+		out.push_str(f"<text x=\"{mid + 3}\" y=\"{bottom + 8}\" text-anchor=\"end\" font-size=\"9\" transform=\"rotate(-45 {mid + 3} {bottom + 8})\" class=\"bh-fg\">{escaped(time_name(b.line))}</text>\n")
+		k += 1
+	}
+	out.push_str("</svg>\n")
+	out.push_str("<figcaption class=\"bench-legend\"><span class=\"bench-note\">The fastest entry of every language in the last full run, its median wall time over the fastest's. Lower is better.</span></figcaption>\n")
 	return out
 }
 
@@ -1777,7 +2211,7 @@ fn page(words: Vec[String]) throws {
 			first = p.day
 		}
 	}
-	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last))
+	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last, rows))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
 	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
 }

@@ -4615,6 +4615,12 @@ fn held_receiver(
 	match at {
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
+			// Text a method makes for the statement is held as a call's
+			// result is (ADR-278 D21), as the emitter's `emit_core_hold_chain_base`.
+			if viewed && node_key(at) != whole && owns_its_text(name) && name != "to_string" {
+				out.insert(node_key(at))
+				return
+			}
 			let views = viewed
 				|| views_what_it_is_called_on(name)
 				|| name == "first"

@@ -206,10 +206,18 @@ pub struct SysrootNames {
 	/// Every declaration of every file and every row, in file and table
 	/// order.
 	pub declared: Vec[SysrootDeclared],
-	/// The words of each declaration's text, by its index.
-	pub words: Vec[Vec[String]],
-	/// A name to the declarations reached by it.
-	pub by_name: collections::BTreeMap[String, Vec[i64]],
+	/// **Each declaration's text, hashed once**: a key reads these, not the
+	/// texts, so a file's key costs the declarations it reaches, not their
+	/// bytes.
+	pub digests: Vec[String],
+	/// **The names a declaration may be reached by, numbered**, each with
+	/// the declarations that declare it (`word_decls`); `word_ids` numbers
+	/// a word of a file's text.
+	pub word_ids: collections::BTreeMap[String, i64],
+	pub word_decls: Vec[Vec[i64]],
+	/// The numbered words of each declaration's text, by its index, each
+	/// once: a key follows them as numbers, not as text.
+	pub decl_words: Vec[Vec[i64]],
 }
 
 /// Every word of `text` (letters, digits, `_`, not starting with a digit),
@@ -442,20 +450,42 @@ pub fn sysroot_names(
 	for key in calls {
 		sysroot_row(all, key, none, f"called beside {key}")
 	}
-	let mut words: Vec[Vec[String]] = []
-	let mut by_name: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut word_ids: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut word_decls: Vec[Vec[i64]] = []
 	for at in 0..<all.len() {
-		words.push(sysroot_words(all[at].text))
 		for name in all[at].names {
-			by_name.entry(name.clone()).or_default().push(at)
+			let id = word_ids.get(name) ?? word_decls.len()
+			if id == word_decls.len() {
+				word_ids.insert(name.clone(), id)
+				word_decls.push([])
+			}
+			word_decls[id].push(at)
 		}
+	}
+	let mut decl_words: Vec[Vec[i64]] = []
+	let mut digests: Vec[String] = []
+	for one in all {
+		decl_words.push(sysroot_word_ids(word_ids, one.text))
+		digests.push(hash::sha256_hex(one.text.bytes().collect()))
 	}
 	return SysrootNames {
 		whole: hash::sha256_hex(read),
 		declared: all,
-		words: words,
-		by_name: by_name,
+		digests: digests,
+		word_ids: word_ids,
+		word_decls: word_decls,
+		decl_words: decl_words,
 	}
+}
+
+/// The numbers of the words of `text` some declaration declares, each once,
+/// in the order first met.
+fn sysroot_word_ids(word_ids: ref collections::BTreeMap[String, i64], text: ref String) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for word in sysroot_words(text) {
+		out.push(word_ids.get(word) ?? continue)
+	}
+	return out
 }
 
 /// **A file's key** (#1909, C): the package's whole part, the file's name and
@@ -470,32 +500,38 @@ pub fn sysroot_named_key(
 	text: ref String,
 	only_tests: ref String,
 ) -> String sync {
-	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut reached: collections::BTreeSet[i64] = collections::BTreeSet()
-	let mut work: Vec[String] = sysroot_words(text)
+	// The declarations reached from the file's words, and from the words
+	// of those in turn, as numbers: each word followed once.
+	let mut reached = [false; names.declared.len()]
+	let mut followed = [false; names.word_decls.len()]
+	let mut work: Vec[i64] = sysroot_word_ids(names.word_ids, text)
 	while !work.is_empty() {
 		let word = work.pop() ?? break
-		if !seen.insert(word.clone()) {
+		if followed[word] {
 			continue
 		}
-		let found = names.by_name.get(word) ?? continue
-		for at in found {
-			if reached.insert(at) {
-				for next in names.words[at] {
-					if !seen.contains(next) {
-						work.push(next.clone())
+		followed[word] = true
+		for at in names.word_decls[word] {
+			if !reached[at] {
+				reached[at] = true
+				for further in names.decl_words[at] {
+					if !followed[further] {
+						work.push(further)
 					}
 				}
 			}
 		}
 	}
 	let mut read: Vec[u8] = []
+	sysroot_part(read, "nikaia-named-key-v2")
 	sysroot_part(read, names.whole)
 	sysroot_part(read, name)
 	sysroot_part(read, text)
 	sysroot_part(read, only_tests)
-	for at in reached {
-		sysroot_part(read, names.declared[at].text)
+	for at in 0..<reached.len() {
+		if reached[at] {
+			sysroot_part(read, names.digests[at])
+		}
 	}
 	return hash::sha256_hex(read)
 }
