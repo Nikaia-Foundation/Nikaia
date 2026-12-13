@@ -605,6 +605,10 @@ struct BoundsWalk {
 	/// a name they read changes; a later statement that reads `q` again speaks
 	/// of other values.
 	defining: collections::BTreeMap[String, Vec[i64]],
+	/// **Whether the walk reads the sides of a comparison** (#3693): a
+	/// remainder by a term is no name of its own there
+	/// (`bounding_compared_sides`).
+	comparing: bool,
 	/// **An element as a name, tied to its read** (ADR-prover-array-terms-v1
 	/// D1): by the number of the variable `xs[j]`, the number of the
 	/// variable `xs[]` that names the list's version and the fact
@@ -1195,6 +1199,7 @@ fn bounding_new(
 		found_field: "",
 		trace: context.trace.clone(),
 		defining: collections::BTreeMap(),
+		comparing: false,
 		element_links: collections::BTreeMap(),
 		turn_rows: [],
 		answers: collections::HashMap(),
@@ -5382,8 +5387,9 @@ fn bounding_lin(
 			// **`a % m` by a term lies in `0..<m` and at most `a`** where `a`
 			// is not negative and `m` positive (#3682), as `rem_facts` says:
 			// a remainder by a known divisor is the term above, or the
-			// interval `bounding_range` finds.
-			if plain == null && op == BinaryOp::Rem {
+			// interval `bounding_range` finds. Not in a comparison's sides
+			// (#3693, `bounding_compared_sides`).
+			if plain == null && op == BinaryOp::Rem && !walk.comparing {
 				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
 				let m = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
 				if walk.arena.constant(m) != null {
@@ -7321,8 +7327,8 @@ fn bounding_denial(
 				else => false,
 			}
 			if compares {
-				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
-				let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+				let (a, b) = bounding_compared_sides(walk, lhs, rhs, facts, context, program, words)
+					?? return null
 				match op {
 					BinaryOp::Lt => return walk.arena.ge(a, b),
 					BinaryOp::Le => return walk.arena.gt(a, b),
@@ -7387,6 +7393,34 @@ fn most_flagged() -> i64 {
 	return 24
 }
 
+/// **The two sides of a comparison as terms** (#3693): a remainder by a
+/// term is no name of its own in them, as before #3682. Its interval bounds
+/// what a loop sets a name to (`at = (at + 16) % m`); held as the facts of a
+/// condition, `(idx % n) == (k % n)` in `scripts/gate.nika`, its eight
+/// disjunctions went into every question of the branch, proved nothing more
+/// and cost `check --bounds` of it 3.7 % more instructions on x86.
+fn bounding_compared_sides(
+	mut walk: BoundsWalk,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> (i64, i64)? {
+	let was = walk.comparing
+	walk.comparing = true
+	let a = bounding_lin(walk, lhs, facts, context, program, words)
+	if a == null {
+		walk.comparing = was
+		return null
+	}
+	let b = bounding_lin(walk, rhs, facts, context, program, words)
+	walk.comparing = was
+	let second = b ?? return null
+	return (a ?? 0, second)
+}
+
 /// A comparison of two linear terms, exactly.
 fn bounding_comparison(
 	mut walk: BoundsWalk,
@@ -7410,8 +7444,8 @@ fn bounding_comparison(
 			if !compares {
 				return null
 			}
-			let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
-			let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+			let (a, b) = bounding_compared_sides(walk, lhs, rhs, facts, context, program, words)
+				?? return null
 			match op {
 				BinaryOp::Lt => return walk.arena.lt(a, b),
 				BinaryOp::Le => return walk.arena.le(a, b),
