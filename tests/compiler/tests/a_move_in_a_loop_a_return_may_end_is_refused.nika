@@ -10,11 +10,19 @@ fn uses(e: ref Expr) -> bool {
     return e.name.len() > 0
 }
 
-// The issue's shape: the `continue` inside the `return` comes first.
+fn keeps(e: Expr) -> bool {
+    let mut all: Vec[Expr] = []
+    all.push(e)
+    return all.len() > 0
+}
+
+// The issue's shape: the `continue` inside the `return` comes first. The
+// callee keeps what it is given: one that only reads it (`uses`) leaves
+// `returned` lent, and nothing is handed over (#3675).
 fn through_continue(returned: Expr?) -> bool {
     for _ in 0..<1 {
         let value = returned ?? null
-        return uses(value ?? continue)
+        return keeps(value ?? continue)
     }
     return false
 }

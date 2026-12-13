@@ -708,6 +708,12 @@ fn keeps_viewed_of(
 				found.extend(keeps_viewed_of(arm.body, interner, context, own, library, walk))
 			}
 		}
+		// **`a ?? b` is a view of what either side views** (#3675): `let r =
+		// suffix(s) ?? ""` binds a view of `s`, which leaves where `r` does.
+		Expr::Coalesce { value, fallback, .. } => {
+			found.extend(keeps_viewed_of(value, interner, context, own, library, walk))
+			found.extend(keeps_viewed_of(fallback, interner, context, own, library, walk))
+		}
 		Expr::Block(block, _) => viewed_by_last(
 			block,
 			interner,
@@ -1267,9 +1273,21 @@ fn classify(
 		// **`b ?? -1` unwraps a copy** (#1472): a fallback that is a number,
 		// a character or a truth value says the option holds a scalar, which
 		// the lowering copies out and leaves where it is.
+		// **Unwrapping a view moves the view, not what it views** (#3675):
+		// `suffix(s) ?? ""` takes the option `suffix` handed back, which
+		// points into `s`; `s` stays where it is, and is kept only where the
+		// result leaves (`keeps_viewed_of` follows it through the `??`).
 		Expr::Coalesce { value, fallback, .. } => {
 			if !keeps_a_scalar_literal(fallback) {
-				keep_part(value, interner, context, own, library, walk)
+				walk.uses.kept.extend(keeps_handed_as(
+					value,
+					interner,
+					context,
+					own,
+					library,
+					walk,
+					false,
+				))
 			}
 		},
 		// **A read through `?.` of a field that copies keeps nothing**
@@ -2170,10 +2188,25 @@ fn keeps_handed(
 	library: ref Ledger,
 	walk: ref KeepsWalk,
 ) -> Vec[String] {
+	return keeps_handed_as(expr, interner, context, own, library, walk, true)
+}
+
+// `keeps_handed`, and with `viewed` false without the parameters the value
+// only points into: a value consumed in place (`a ?? b`) moves itself, not
+// what it views (#3675).
+fn keeps_handed_as(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+	viewed: bool,
+) -> Vec[String] {
 	match expr {
 		Expr::MethodCall { receiver, .. } => {
 			if keeps_text_as_is(expr, interner, context) || keeps_a_tier_wrap(expr, interner) {
-				return keeps_handed(receiver, interner, context, own, library, walk)
+				return keeps_handed_as(receiver, interner, context, own, library, walk, viewed)
 			}
 		}
 		else => {}
@@ -2190,20 +2223,23 @@ fn keeps_handed(
 		cut => names.push(cut),
 		null => {},
 	}
-	for one in keeps_viewed_of(expr, interner, context, own, library, walk) {
-		names.push(one)
+	if viewed {
+		for one in keeps_viewed_of(expr, interner, context, own, library, walk) {
+			names.push(one)
+		}
 	}
 	// **The fallback of a `??` is handed on as it stands** (ADR-views-v4 D1):
 	// `store(first ?? other)` gives the callee `other` where `first` is null,
 	// so what keeps the result keeps `other`.
 	match expr {
-		Expr::Coalesce { fallback, .. } => names.extend(keeps_handed(
+		Expr::Coalesce { fallback, .. } => names.extend(keeps_handed_as(
 			fallback,
 			interner,
 			context,
 			own,
 			library,
 			walk,
+			viewed,
 		)),
 		else => {},
 	}
@@ -2217,12 +2253,17 @@ fn keeps_handed(
 		null => {},
 	}
 	// **A name a `let` moved a part of a parameter into is that part** (#665):
-	// handed to what keeps it, it keeps the parameter.
+	// handed to what keeps it, it keeps the parameter. One the name only
+	// views (`let r = suffix(s)`) is left out without `viewed` (#3675).
 	match expr {
 		Expr::Variable(ident, _) => {
 			let moved = walk.aliases[interner.resolve(ident)] ?? return names
+			let empty: collections::BTreeSet[String] = collections::BTreeSet()
+			let views = walk.views[interner.resolve(ident)] ?? empty
 			for one in moved {
-				names.push(one.clone())
+				if viewed || !views.contains(one) {
+					names.push(one.clone())
+				}
 			}
 		}
 		else => {}
