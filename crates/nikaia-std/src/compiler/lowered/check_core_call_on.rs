@@ -1828,6 +1828,26 @@ pub(crate) fn check_core_safe_call_of_type(inner: &Ty, key: &str) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, span: &Span) {
+    match receiver {
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            let path = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
+            let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
+            let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if found.without_mut.is_none() {
+                let mut lend: String = String::from("&mut ");
+                if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
+                state.facts.mut_reaches.insert(id_of(receiver) as i64, lend);
+            } else { state.a_changed_binding_says_mut(&root, "the entry is changed here", span.clone()); }
+        },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, name: &str) -> bool {
     for key in ledger_candidates(world.own, world.own_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }
     for key in ledger_candidates(world.library, world.library_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }
@@ -1880,6 +1900,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let is_seq = matches!(inner, Ty::Seq { .. });
     let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view();
     if lent { state.facts.lent_reaches.insert(id_of(receiver) as i64); }
+    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); }
     if inner.is_a_view() && name == "clone" && given.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if inner.owned().text() == "String" { state.facts.text_copies.insert(id_of(receiver) as i64); }
