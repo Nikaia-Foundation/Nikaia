@@ -883,10 +883,17 @@ impl EmitState {
                 named = false;
             }
         }
+        let mut read_into: String = String::from("");
         if caught && sum.is_none() && self.emit_catch_is_a_timed_read(guarded_expr) {
-            sum = Some(String::from(""));
-            boxed = true;
-            named = false;
+            let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+            if own != "" && self.emit_sum_holds_a_read_failed(&own) {
+                read_into = format!("{}{}", self.sum_root(), own);
+                sum = Some(own);
+            } else {
+                sum = Some(String::from(""));
+                boxed = true;
+                named = false;
+            }
         }
         if caught && sum.is_none() && !named && (self.emit_catch_is_a_field_call(guarded_expr) || self.emit_catch_calls_given_code(world, guarded_expr)) {
             sum = Some(String::from(""));
@@ -926,7 +933,7 @@ impl EmitState {
         if boxed { boxed_names.push(String::from("error")); }
         let inside_scope = EmitScope { caught_sum: sum, caught_boxed: boxed_names, ..scope.clone() };
         let mut opening: Option<String> = None;
-        if opened_as != "" { opening = Some(format!("let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>(error.into()).split();", opened_as)); } else if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
+        if opened_as != "" { opening = Some(format!("let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>(error.into()).split();", opened_as)); } else if read_into != "" && !boxed && !named { opening = Some(format!("let error: {} = error.into();", read_into)); } else if named { opening = Some(String::from("let (error, __nikaia_site) = error.split();")); } else if boxed && (fallback || fell_here) { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());")); } else if boxed { opening = Some(String::from("let error: std::boxed::Box<dyn std::error::Error> = error.into();")); }
         if gated {
             let handed_on = if held_fell { format!("{}.failed()", bound) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let asked = format!("if {{ let __hold = {}; __hold.hands_over().await }} {{ return Err({}); }}", hold, handed_on);
@@ -1296,12 +1303,24 @@ impl EmitState {
     }
     pub(crate) fn emit_catch_is_a_timed_read(&self, guarded: &Expr) -> bool {
         match guarded {
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || "".into()) == "net::Connection::read(within)" },
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let key: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                key.ends_with("(within)") && !key.ends_with("::join(within)")
+            },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.facts.within_calls.contains(&node_key(func)) },
             _ => false,
         }
+    }
+    pub(crate) fn emit_sum_holds_a_read_failed(&self, sum: &str) -> bool {
+        let members = match self.sum_members(sum) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut io_failed = false;
+        let mut timed_out = false;
+        for member in members.iter() { if member == "io::IoError" { io_failed = true; } else if member == "task::TimedOut" { timed_out = true; } }
+        io_failed && timed_out
     }
     pub(crate) fn emit_catch_is_a_field_call(&self, guarded: &Expr) -> bool {
         match guarded {
