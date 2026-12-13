@@ -1693,6 +1693,14 @@ pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_converted_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str) {
+    if !entry.starts_with("bits_as_") && !entry.starts_with("truncating_") && !entry.starts_with("checked_") { return; }
+    let named = matches!(receiver, Expr::Variable(_, _));
+    if named && state.a_view_that_copies(world, on) { state.facts.copied_views.insert(id_of(receiver) as i64); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, span: &Span) -> Ty {
     if entry == "full" && args.is_empty() {
@@ -1721,6 +1729,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     let type_name = check_core_call_on_type_name(&on);
     check_core_call_on_weighs(state, &on, entry);
     check_core_call_on_hashed_key(state, world, &on, entry, span);
+    check_core_call_on_converted_view(state, world, &on, receiver, entry);
     if entry == "clone" && args.is_empty() {
         let copied: Option<Ty> = check_core_call_on_copied(&on);
         let parts: Vec<String> = check_core_call_on_part_copies(&on);
