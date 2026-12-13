@@ -2282,9 +2282,11 @@ fn check_core_flow_match[H: CheckHost](
 	// the `T?`, and below it is the `Option<&T>` the map lends.
 	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
 	let copied = match on {
-		// **So is a value of the package's own that copies** (#3737).
+		// **So is an enum of the package's own that copies** (#3737). Only
+		// an enum: a struct or a tuple read this way stays a view, as it may
+		// be handed on as one (`an_unwrapped_map_view_stays_a_view`).
 		Ty::Nullable(inner) => copies_as_a_view(inner)
-			|| (a_map_read && (a_copy_by_value(inner) || state.a_package_copy(world, inner))),
+			|| (a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(state, world, inner))),
 		else => false,
 	}
 	if copied {
@@ -3098,6 +3100,16 @@ fn race_first_ok(world: ref CheckWorld, policy: ref Expr?) -> bool {
 	return match p {
 		Expr::Path(segments, _) => segments.len() > 0
 			&& f"{world.words.resolve(segments[segments.len() - 1])}" == "FirstOk",
+		else => false,
+	}
+}
+
+/// **An enum this package declares that copies** (#3737): read from a map,
+/// it is copied out of the match. A struct or a tuple that copies is not:
+/// its binding may be handed on as the view it is.
+fn check_core_flow_a_package_enum_copy(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, view, .. } => !view && state.enums.contains_key(name) && state.a_package_copy(world, ty),
 		else => false,
 	}
 }

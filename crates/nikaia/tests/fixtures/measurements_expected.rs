@@ -48,6 +48,10 @@ pub struct Reading<'a> {
     name: &'a str,
     temp: i32,
 }
+impl<'a> Reading<'a> {
+    #[allow(dead_code)]
+    fn __owned(self) -> Self { self }
+}
 #[automatically_derived]
 impl<'a> nikaia_std::block::DeepSize for Reading<'a> {
     fn heap(&self) -> usize {

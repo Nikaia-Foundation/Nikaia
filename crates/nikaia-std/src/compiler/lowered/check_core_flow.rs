@@ -1339,7 +1339,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));
     let copied = match on {
-        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); copies_as_a_view(inner) || a_map_read && (a_copy_by_value(inner) || state.a_package_copy(world, inner)) },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); copies_as_a_view(inner) || a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(&state, world, inner)) },
         _ => false,
     };
     if copied { state.facts.copied_walks.insert(id_of(value) as i64); }
@@ -1861,6 +1861,15 @@ pub(crate) fn race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
     let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
     match p {
         Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_package_enum_copy(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, view, .. } => { let view = *view; !view && state.enums.contains_key(nikaia_std::index::as_text(&name)) && state.a_package_copy(world, ty) },
         _ => false,
     }
 }
