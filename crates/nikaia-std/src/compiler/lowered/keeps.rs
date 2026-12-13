@@ -292,6 +292,11 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
             viewed_by_last(otherwise, interner, context, own, library, walk, &mut found);
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { found.extend(keeps_viewed_of(&arm.body, interner, context, own, library, walk)); } },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            found.extend(keeps_viewed_of(value, interner, context, own, library, walk));
+            found.extend(keeps_viewed_of(fallback, interner, context, own, library, walk));
+        },
         Expr::Block(block, _) => { viewed_by_last(block, interner, context, own, library, walk, &mut found); },
         Expr::AsyncGroup(block, _, _, _, _) => { viewed_by_last(block, interner, context, own, library, walk, &mut found); },
         _ => { },
@@ -310,8 +315,13 @@ pub(crate) fn viewed_by_last(block: &Block, interner: &winnow_grammar::InternerC
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let callee = resolved_callee(func, interner, own, library);
-    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { found.extend(reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true)); } }
+    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_text_parameter(&one, context) { found.insert(one); } } } }
     found
+}
+
+pub(crate) fn keeps_a_plain_text_parameter(name: &str, context: &KeepsBody<'_, '_>) -> bool {
+    let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    (ty == "String" || ty == "str") && !context.options.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn a_position_the_result_points_into(callee: Option<&str>, at: i64, own: &Ledger, library: &Ledger) -> bool {
@@ -517,7 +527,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); keep_part(Some(value), interner, context, own, library, walk); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            if !keeps_a_scalar_literal(fallback) { keep_part(Some(value), interner, context, own, library, walk); }
+            if !keeps_a_scalar_literal(fallback) { walk.uses.kept.extend(keeps_handed_as(value, interner, context, own, library, &walk, false)); }
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -963,11 +973,13 @@ pub(crate) fn keep_viewed_name(name: &str, walk: &mut KeepsWalk) {
     walk.uses.kept.extend(viewing.iter().cloned());
 }
 
-pub(crate) fn keeps_handed(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> Vec<String> {
+pub(crate) fn keeps_handed(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> Vec<String> { keeps_handed_as(expr, interner, context, own, library, walk, true) }
+
+pub(crate) fn keeps_handed_as(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk, viewed: bool) -> Vec<String> {
     match expr {
         Expr::MethodCall { receiver, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            if keeps_text_as_is(expr, interner, context) || keeps_a_tier_wrap(expr, interner) { return keeps_handed(receiver, interner, context, own, library, walk); }
+            if keeps_text_as_is(expr, interner, context) || keeps_a_tier_wrap(expr, interner) { return keeps_handed_as(receiver, interner, context, own, library, walk, viewed); }
         },
         _ => { },
     }
@@ -978,9 +990,9 @@ pub(crate) fn keeps_handed(expr: &Expr, interner: &winnow_grammar::InternerConte
         Some(cut) => { names.push(cut); },
         None => { },
     }
-    for one in keeps_viewed_of(expr, interner, context, own, library, walk) { names.push(one); }
+    if viewed { for one in keeps_viewed_of(expr, interner, context, own, library, walk) { names.push(one); } }
     match expr {
-        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); names.extend(keeps_handed(fallback, interner, context, own, library, walk)); },
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); names.extend(keeps_handed_as(fallback, interner, context, own, library, walk, viewed)); },
         _ => { },
     }
     match coalesced_option(expr, interner, context) {
@@ -991,7 +1003,9 @@ pub(crate) fn keeps_handed(expr: &Expr, interner: &winnow_grammar::InternerConte
         Expr::Variable(ident, _) => {
             let ident = *ident;
             let moved = match *nikaia_std::index::get(&walk.aliases, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return names };
-            names.reserve(moved.iter().size_hint().0); for one in moved.iter() { names.push(nikaia_std::block::Text::from(one.to_string())); }
+            let empty: collections::BTreeSet<String> = collections::BTreeSet::new();
+            let views = nikaia_std::index::or(*nikaia_std::index::get(&walk.views, interner.resolve(ident)), || &empty);
+            for one in moved.iter() { if viewed || !views.contains(nikaia_std::index::as_text(&one)) { names.push(nikaia_std::block::Text::from(one.to_string())); } }
         },
         _ => { },
     }
