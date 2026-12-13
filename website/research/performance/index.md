@@ -19,50 +19,29 @@ bars under each question.
 
 The [1BRC study](/fast/against-tuned-rust.html) counts Nikaia's programs for
 the One Billion Row Challenge against Rust written by people and by an AI
-assistant, in instructions per row on `x86-64`. Its hand-tuned program
-`fast.nika`, with no `unsafe` in its source, needs fewer instructions than
-the fastest Rust a person wrote. These are counts for one program on one
-machine level, and they rest on trusting the proofs: a check the compiler
-proved is left out. The study gives the table, the results and the open
-items, the
+assistant, in instructions per row. Its hand-tuned program `fast.nika`, with
+no `unsafe` in its source, needs fewer instructions than the fastest Rust a
+person wrote on `x86-64`. These counts rest on trusting the proofs, since a
+check the compiler proved is left out. The study gives the results and the
+open items, the
 [README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/README.md)
-the full method, and the tables below the count of each day.
+the full method.
 
 The [Benchmarks Game bench](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
-counts seven programs of the Computer Language Benchmarks Game, each written
-for speed on both sides, and the `json` package against `serde_json`, again
-in instructions. A safe program has no `unsafe` in its own source: Nikaia's
-default build drops only the checks the compiler proves (ADR-prover-checks-v2
-D11). An unsafe program may use `unsafe`, in Nikaia an `assume` that lets
-the build drop a check it could not prove. So each problem has two rows:
-safe Nikaia against the fastest Rust entry published with no `unsafe`, and
-unsafe Nikaia against the fastest entry published (for k-nucleotide the
-fastest that links no unmaintained crate). Where Nikaia needs no `unsafe`,
-both rows count the same safe program. The table below gives each
-program's tokens and `unsafe` blocks; the bench's README gives the method
-and the commit whose lock the Rust was built with.
+counts seven programs of the Computer Language Benchmarks Game, written for
+speed on both sides, and the `json` package against `serde_json`. A safe
+program has no `unsafe` in its own source, and Nikaia's default build drops
+only the checks the compiler proves (ADR-prover-checks-v2 D11). An unsafe
+program may use `unsafe`, in Nikaia an `assume` that lets the build drop a
+check it could not prove. Safe Nikaia is counted against the fastest safe
+Rust entry, unsafe Nikaia against the fastest entry (for k-nucleotide the
+fastest that links no unmaintained crate).
 
-A workflow counts the same programs once a day on the newest tested state,
-under callgrind on `x86-64-v3`, and the chart and the tables below show those
-counts. A ratio is a Nikaia program's instructions divided by those of the
-Rust program it is counted against, so lower is better: below 1, set on green
-in the tables, the Nikaia program does less work, and above 1, set on red, it
-does more. The Benchmarks Game rows count as above, the YAML rows against the
-fastest Rust YAML library on the same input, the 1BRC rows against the
-fastest Rust program at the same codegen setting and the solver against z3
-and cvc5, as each table says. The YAML and json tables say whether each
-library's own source uses `unsafe`, and the 1BRC table whether each program
-is safe or unsafe.
-
-The chart has a small panel for each problem. Each line is a Nikaia
-program's CPU instructions as a multiple of the Rust program's, so lower is
-better: below 1×, Nikaia gets by with fewer instructions than Rust. The scale
-doubles at each line and spans that panel's ratios, the line at 1× is marked
-"as many instructions as Rust", and the newest ratio is written at the end of
-each line. For the
-Benchmarks Game the dashed line is the safe row and the solid one the unsafe
-row; for YAML they are overflow checks on and off, for 1BRC one and 16
-codegen units.
+A workflow counts these programs, the yaml package and the solver once a day
+on the newest tested state; the chart and the tables below show the counts,
+and each heading says what competes against what. A ratio is a Nikaia
+program's instructions divided by those of its opponent, so lower is better:
+below 1, on green, Nikaia does less work, and above 1, on red, more.
 
 <!-- bench-history -->
 
