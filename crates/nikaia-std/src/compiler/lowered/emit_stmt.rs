@@ -1216,11 +1216,11 @@ impl EmitState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.copied_slots.contains(&at) || !self.proven_indices.contains(&node_key(base)) || self.map_key(index, true).is_some() { return Ok(false); }
-                let mut lent_on = false;
+                let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
                 match base {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+                        lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
                     },
                     _ => { },
                 }
