@@ -242,5 +242,7 @@ relations do not walk).
 | brc | reference, masked values | 259,745,656 | -11.8 % | 2,120,968 | 73,596,360 | 5,934,828 | 54,433 |
 
 The proved `stride + 16` runs only on a rehash's probe, so knuc and churn
-stay within 0.01 %. brc's 0.4 % more Ir is not in the probe: `insert_index`
-is not on its path past the first growth.
+stay within 0.01 %. brc's 0.4 % more Ir is not traced: `insert_index` runs
+only on a rehash there too, so the cause is suspected outside the table (a
+change of `std` since step 6), which a callgrind diff by function would
+settle.
