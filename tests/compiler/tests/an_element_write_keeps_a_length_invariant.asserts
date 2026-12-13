@@ -10,4 +10,4 @@ asserts in tests/an_element_write_keeps_a_length_invariant.nika: 9 - not proved 
     tests/an_element_write_keeps_a_length_invariant.nika:17  where a method that changes it ends  proved
     tests/an_element_write_keeps_a_length_invariant.nika:25  where a method that changes it ends  proved
     tests/an_element_write_keeps_a_length_invariant.nika:29  where a value of it is built  proved
-  tests/an_element_write_keeps_a_length_invariant.nika  found  `T`: 0 <= mask - every literal builds it so, and every body that may write its fields keeps it: `set`, `set_twice`
+  tests/an_element_write_keeps_a_length_invariant.nika  found  `T`: 0 <= mask - every literal builds it so, and every body that may write its fields keeps it: `set`, `set_twice`, `main`
