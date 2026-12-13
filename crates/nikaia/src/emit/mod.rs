@@ -72,13 +72,13 @@ pub use nikaia_std::compiler::emit_build::ReentrancyCheck;
 pub struct Build {
     pub target: Target,
     pub reentrancy_check: ReentrancyCheck,
-    /// `--optimization=remove-bounds-checks:on`
-    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
+    /// `--checks=proven-bounds-checks:remove`
+    /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
     /// depends on it.
     pub bounds: crate::bounds::BoundsChecks,
-    /// `--optimization=remove-overflow-checks:on`
-    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6).
+    /// `--checks=proven-overflow-checks:remove`
+    /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D6).
     pub overflow: crate::bounds::OverflowChecks,
     /// `--optimization=skip-free-at-exit:on`
     /// ([ADR-348](../../docs/specification/adr/adr-348.md) D1): what `main`
@@ -90,7 +90,7 @@ pub struct Build {
     /// takes one allocator.
     pub counts_heap: bool,
     /// **A check a loop leaves open is asked once more through the loop's
-    /// invariant** ([ADR-361](../../docs/specification/adr/adr-361.md) D10),
+    /// invariant** ([ADR-prover-loops-v1](../../docs/specification/adr/adr-prover-loops-v1.md) D10),
     /// in every build (D14): `true` wherever a build is made. It changes what
     /// is proved, never what a program means.
     pub prove_through_loops: bool,
@@ -250,8 +250,8 @@ pub struct SourceMap {
     /// range that contains the offset. A single-file program has one unit,
     /// and it is 0.
     entries: Vec<nikaia_std::compiler::emit_out::EmitMapEntry>,
-    /// The checks written at `remove-*-checks:off`, by byte
-    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+    /// The checks written at `proven-*-checks:keep`, by byte
+    /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)
     /// D14): handed through to the table of sites.
     checks: Vec<nikaia_std::compiler::emit_out::EmitCheck>,
 }
@@ -381,7 +381,7 @@ pub fn emit_std_against(
     // and the committed text must not depend on where it was lowered.
     let build = Build {
         target: Target::X86_64Linux,
-        // **The D26 default** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
+        // **The D26 default** ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,
         ..Build::default()
@@ -912,7 +912,7 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
         published: &crate::contracts::Ledger,
     ) -> nikaia_std::compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
-        // (ADR-361 D16), else proved here.
+        // (ADR-prover-loops-v1 D16), else proved here.
         let proven = crate::bounds::proven_taken(
             self.parsed,
             self.beside,

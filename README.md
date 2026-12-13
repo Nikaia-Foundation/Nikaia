@@ -164,12 +164,12 @@ shows, without collector pauses, and can spread their work over every core.
   ```
 - Memory is released without `free` and without lifetimes written by hand: the
   compiler works out when memory can be released, and the release is a point you can see.
-- An index or overflow check the compiler has proved cannot fail is left
-  out of every build. A build setting keeps them:
+- An index or overflow check the compiler has proved cannot fail is removed
+  from every build; `remove` is the default. A build setting keeps them:
 
   ```toml
   [build]
-  optimization = "remove-bounds-checks:off,remove-overflow-checks:off"
+  checks = "proven-bounds-checks:keep,proven-overflow-checks:keep"
   ```
 
 ---

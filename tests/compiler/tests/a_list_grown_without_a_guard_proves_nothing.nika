@@ -1,4 +1,4 @@
-/// A list that grows on every turn says nothing of `args` (ADR-361 D15,
+/// A list that grows on every turn says nothing of `args` (ADR-prover-loops-v1 D15,
 /// D4, #1848): no fact held where it grew, so the precondition of `need`
 /// stays unproved and the build refuses it.
 fn need(n: i64) -> i64 {

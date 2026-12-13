@@ -3,10 +3,10 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/bounds_report.rs
 //
 // `--bounds`: every index into a list and every `+`, `-` and `*` the
-// optimizations of ADR-prover-checks-v1 may drop the check of, and what became of each
+// optimizations of ADR-prover-checks-v2 may drop the check of, and what became of each
 // (#389).
 //
-// An author could see what `remove-bounds-checks` and `remove-overflow-checks`
+// An author could see what `proven-bounds-checks` and `proven-overflow-checks`
 // proved only by reading the lowered Rust for `proven::read` and
 // `<T>::wrapping_*`. `--asserts` already answers the same question for written
 // claims (ADR-269 D7); this is that report for the checks the compiler writes
@@ -39,8 +39,8 @@ pub fn trace_at(asked: String) {
 }
 
 /// The report, for one file. What is proved does not depend on what the
-/// build drops (ADR-prover-checks-v1 D9), only on `through_loops`
-/// (`prove-through-loops:on`, ADR-361 D10); the first line says whether this
+/// build drops (ADR-prover-checks-v2 D9), only on `through_loops`
+/// (`prove-through-loops:on`, ADR-prover-loops-v1 D10); the first line says whether this
 /// build writes it without its check. `unproved_warn`
 /// (`unproved-claims = "warn"`) says an index data from outside reaches and
 /// nothing proves is checked, not refused (ADR-prover-refusals-v1 D8, D10).
@@ -264,7 +264,7 @@ pub fn derived(
 /// **`unproved-checks = "error"`'s refusals** (ADR-prover-refusals-v1 D5, `NK1313`): each
 /// index, overflow and division of the file the walk does not prove, over
 /// the facts of a check the caller ran. What the checker refuses does not
-/// depend on an optimization (ADR-361 D10), so the walk does not prove
+/// depend on an optimization (ADR-prover-loops-v1 D10), so the walk does not prove
 /// through loops here.
 pub fn unproved(
     parsed: &Parsed,

@@ -378,7 +378,7 @@ pub struct CheckFacts {
 	/// **A method call on a type `std`'s ledger describes**, by the call's
 	/// node, with that type's name as the ledger keys it (`Bytes`, `u64`):
 	/// the bounds walk reads the entry's `ensures` and `ensures_each`
-	/// (ADR-314 D3, ADR-375 D5).
+	/// (ADR-prover-stated-facts-v1 D3, ADR-375 D5).
 	pub std_receivers: collections::BTreeMap[i64, String],
 	/// **A call of `std`'s `Wide[T]`** (Part I 2.2, #2619), by the node the
 	/// emitter reads (the method call, or the callee of `Wide::of` and the
@@ -1974,7 +1974,7 @@ pub fn check_claims_report(
 	}
 	let unproved = refused.len() + at_run_time.len() + by_the_test.len()
 	let done = proved.len() + preconditions.len()
-	// **What a loop carried** (ADR-361 D7), counted where there is any.
+	// **What a loop carried** (ADR-prover-loops-v1 D7), counted where there is any.
 	let mut looped: String = ""
 	if through_loops > 0 {
 		looped = f", through a loop {through_loops}"

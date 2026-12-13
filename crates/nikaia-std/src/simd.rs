@@ -334,7 +334,7 @@ pub fn load<V: Vector>(bytes: &[u8], at: i64) -> V {
     V::from_bytes(cut)
 }
 
-/// **A load the bounds walk proved inside** (ADR-prover-checks-v1 D4): the bytes it
+/// **A load the bounds walk proved inside** (ADR-prover-checks-v2 D4): the bytes it
 /// reads, handed over by `proven::array`.
 #[inline(always)]
 pub fn load_proven<V: Vector, const B: usize>(bytes: &[u8; B]) -> V {
@@ -360,7 +360,7 @@ pub fn store_be<V: Vector>(bytes: &mut [u8], at: i64, v: V) {
     v.to_bytes_be(cut);
 }
 
-/// **A store the bounds walk proved inside** (ADR-prover-checks-v1 D4): the
+/// **A store the bounds walk proved inside** (ADR-prover-checks-v2 D4): the
 /// bytes it writes, handed over by `proven::array_mut`.
 #[inline(always)]
 pub fn store_proven<V: Vector, const B: usize>(bytes: &mut [u8; B], v: V) {

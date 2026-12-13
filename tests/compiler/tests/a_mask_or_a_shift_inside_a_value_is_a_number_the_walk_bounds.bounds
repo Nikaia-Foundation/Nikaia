@@ -1,7 +1,7 @@
 bounds in tests/a_mask_or_a_shift_inside_a_value_is_a_number_the_walk_bounds.nika: 5 indexes, 4 proved; 6 operations, 3 proved
-    11  w += …          checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    11  w += …          checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     11  (p & 2047) + 1  proved
-    13  sum += …        checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    13  sum += …        checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     13  out[w]          proved
     23  (p >> 60) + 0   proved
     24  xs[i]           proved

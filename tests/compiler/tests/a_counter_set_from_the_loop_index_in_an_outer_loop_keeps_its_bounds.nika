@@ -1,5 +1,5 @@
 /// A counter an inner `for` sets from its binding keeps the outer loop's
-/// bounds (ADR-361 D13, #3182): the inner loop leaves `i` where it was
+/// bounds (ADR-prover-loops-v1 D13, #3182): the inner loop leaves `i` where it was
 /// reached or at `start + 5 * k + 5` for some turn `k`, at most `n`, so the
 /// outer loop keeps `0 <= i`, and `n - i`, `start + 5 * k` and the reads
 /// through `j` are proved, a `break` before the assignment and a `let` of the

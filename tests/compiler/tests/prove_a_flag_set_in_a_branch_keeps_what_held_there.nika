@@ -1,4 +1,4 @@
-// #1634 (ADR-361 D5): a bool set to `true` keeps what held where it was set.
+// #1634 (ADR-prover-loops-v1 D5): a bool set to `true` keeps what held where it was set.
 // `pick` sets `found` only where `a < was.len()`, so after `if !found { a =
 // was.len() - 1 }` the read `was[a]` is proved. In `scan` the loop sets
 // `found` where only `a <= was.len()` holds: `was[a]` is proved under `a <

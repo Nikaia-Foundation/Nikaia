@@ -76,7 +76,7 @@ fn every_site_is_listed_with_what_became_of_it() {
     );
 }
 
-/// **What is proved does not depend on the build** (ADR-prover-checks-v1 D9): a build
+/// **What is proved does not depend on the build** (ADR-prover-checks-v2 D9): a build
 /// that removes no check is reported with the same proofs, and the first line
 /// says it writes every check.
 #[test]

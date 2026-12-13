@@ -1,5 +1,5 @@
 // A call to a helper that only appends a counted number of items to the list
-// it takes `mut` leaves the room to its caller (ADR-prover-checks-v1 D13,
+// it takes `mut` leaves the room to its caller (ADR-prover-checks-v2 D13,
 // across a call, #3126): where the call proves `out.len() + 5 <=
 // out.capacity()`, the helper's appends are proved under it, and the caller
 // keeps what it knew of the room, with `out.len() <= old + 5`. So a loop

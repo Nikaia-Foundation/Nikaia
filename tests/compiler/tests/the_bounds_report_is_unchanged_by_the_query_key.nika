@@ -1,6 +1,6 @@
 // The bounds walk asks its questions by a key written without the
 // formatter (#2696): the same questions, the same answers, so the report
-// is the one before, three counters left checked by ADR-361 D13.
+// is the one before, three counters left checked by ADR-prover-loops-v1 D13.
 pub fn loops(a: ref Vec[i64], lo: i64, hi: i64) -> Vec[i64] {
 	assert(0 <= lo)
 	assert(lo <= hi)

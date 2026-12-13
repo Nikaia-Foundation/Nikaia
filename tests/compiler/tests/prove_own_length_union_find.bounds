@@ -1,5 +1,5 @@
 bounds in tests/prove_own_length_union_find.nika: 8 indexes, 7 proved; 1 operations, 0 proved
-    16  self.parent[at]        checked: a name the loop on line 16 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    16  self.parent[at]        checked: a name the loop on line 16 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     17  self.parent[at]        proved
     18  self.parent[at]        proved
     18  self.parent[up]        proved

@@ -80,9 +80,9 @@ What the compiler did:
   is dropped only when a small checker accepts the certificate. The test suite's proofs are
   also exported as Alethe proofs and verified by the independent checker
   [Carcara](https://github.com/ufmg-smite/carcara).
-* **A proved check can be dropped.** Where a proof shows that an index or overflow check
-  cannot fail, a build that asks for it (`--optimization`,
-  [ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md)) drops the check.
+* **A proved check is removed.** Where a proof shows that an index or overflow check
+  cannot fail, the build removes the check by default; `checks` in `[build]` or `--checks`
+  keeps it with `keep` ([ADR-prover-checks-v2](../docs/specification/adr/adr-prover-checks-v2.md) D15).
 
 ## A claim decided while building
 
@@ -128,7 +128,7 @@ what holds on every turn. The compiler looks for such a fact itself and uses it 
 three checks: it holds before the first turn, each turn keeps it, and when the loop ends it
 gives the claim. `--asserts` prints the fact and how it was found. In `price`, `p` is
 followed through each assignment and both sides of the `if`
-([ADR-361](../docs/specification/adr/adr-361.md)).
+([ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md)).
 
 ```nika
 fn steps(n: int) -> int {
@@ -331,7 +331,7 @@ commit 7e84ae5c523c8b9937bb4faacc6d029bf49d4f75
 
 **Specification:** [ADR-269](../docs/specification/adr/adr-269.md) (the rules),
 [ADR-270](../docs/specification/adr/adr-270.md) (the solver),
-[ADR-361](../docs/specification/adr/adr-361.md) (loops),
+[ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md) (loops),
 [ADR-cli-v1](../docs/specification/adr/adr-cli-v1.md) (`main`'s parameters).
 
 ---

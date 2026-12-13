@@ -1,6 +1,6 @@
 // packages/logic/src/logic_horn.nika
 //
-// **A loop as constrained Horn clauses** (ADR-361 D1, D4): the problem every
+// **A loop as constrained Horn clauses** (ADR-prover-loops-v1 D1, D4): the problem every
 // method of finding an invariant solves, stated without the syntax of any
 // language - the names a turn changes, what holds when the loop is reached,
 // its condition, one turn as a relation between the names before it and the
@@ -15,7 +15,7 @@
 
 use std::collections
 
-/// One way out of a loop (ADR-361 D1): the condition turning false, a
+/// One way out of a loop (ADR-prover-loops-v1 D1): the condition turning false, a
 /// `break`, a `return` - each its own, never folded into the condition.
 pub struct LgExit {
     /// `condition`, `break` or `return`: what kind of way out it is. Only a
@@ -27,7 +27,7 @@ pub struct LgExit {
     pub relation: i64,
 }
 
-/// **A loop's problem** (ADR-361 D1). Every term is one of the arena's; a
+/// **A loop's problem** (ADR-prover-loops-v1 D1). Every term is one of the arena's; a
 /// name that is neither in `state` nor primed is one the loop does not
 /// change.
 pub struct LgLoop {
@@ -54,7 +54,7 @@ pub struct LgQuery {
     pub goal: i64,
 }
 
-/// What became of a candidate invariant (ADR-361 D4): each of the three
+/// What became of a candidate invariant (ADR-prover-loops-v1 D4): each of the three
 /// questions, and whether it may be used - only where all three are proved.
 pub struct LgLoopVerdict {
     pub holds_at_entry: bool,
@@ -133,7 +133,7 @@ fn lg_loop_exit_queries(mut arena: TermArena, problem: ref LgLoop, invariant: i6
     return queries
 }
 
-/// **A candidate invariant checked** (ADR-361 D4): the three questions,
+/// **A candidate invariant checked** (ADR-prover-loops-v1 D4): the three questions,
 /// each answered by `proved` - which says yes only for a proof whose
 /// certificate checked. A question after one that failed is not asked.
 pub fn lg_loop_check(mut arena: TermArena, problem: ref LgLoop, invariant: i64, proved: fn(ref TermArena, ref Vec[i64], i64) -> bool sync) -> LgLoopVerdict sync {
@@ -167,7 +167,7 @@ pub fn lg_proved(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> bool s
     }
 }
 
-/// **The loop in SMT-LIB's `HORN`** (ADR-361 D1, ADR-270 D6): one unknown
+/// **The loop in SMT-LIB's `HORN`** (ADR-prover-loops-v1 D1, ADR-270 D6): one unknown
 /// relation `inv` over the names the problem reads at the head, a clause for
 /// entry, one for a turn, and one per goal and way out past the loop. `sat`
 /// means an invariant exists that gives every goal.

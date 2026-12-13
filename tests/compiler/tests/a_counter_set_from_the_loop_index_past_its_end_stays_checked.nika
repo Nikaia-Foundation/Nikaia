@@ -1,5 +1,5 @@
 /// A counter a `for` sets from its binding is bounded only by what the turns
-/// set and what it was reached with (ADR-361 D13, #3182). Set one past the
+/// set and what it was reached with (ADR-prover-loops-v1 D13, #3182). Set one past the
 /// group, set before a `break`, reached out of range with a `break` before
 /// the assignment, read at the end, skipped by a `continue`, read a group
 /// ahead of what the turn before set, or set before a `break` and read past

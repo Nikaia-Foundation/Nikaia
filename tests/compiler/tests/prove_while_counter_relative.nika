@@ -1,4 +1,4 @@
-// #1053 step 4 (ADR-361 D13): a `while` counts its turns by a name each
+// #1053 step 4 (ADR-prover-loops-v1 D13): a `while` counts its turns by a name each
 // turn grows by exactly one, and its other counters are bounded relative to
 // it. `whiles`' `n += 1` (`n - n@ <= i - i@`, `i < xs.len()`) and `twice`'s
 // `s += 2` are proved at both settings; `small`'s `s += 2` into a `u8`, over

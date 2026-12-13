@@ -1,6 +1,6 @@
 /// A name a `while` body changes only by `p = t`, `t` its counter grown by
 /// one in the body's last statement, follows it as one follows a `for`
-/// binding (ADR-361 D13, #3261): below the counter at each head, so `xs[p]`
+/// binding (ADR-prover-loops-v1 D13, #3261): below the counter at each head, so `xs[p]`
 /// is proved in the loop and past it, a `break` after the assignment too.
 /// Set after the counter grows, or reached at or above it, it is not.
 pub fn last_above(xs: ref Vec[i64]) -> i64 {

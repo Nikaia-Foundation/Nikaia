@@ -892,7 +892,7 @@ impl EmitState {
 						// A `return` that ends a function body is that
 						// function's value, written as one; brackets where
 						// it starts with a proved operation's `unsafe { … }`
-						// (ADR-prover-checks-v1 D11), which Rust would end the statement at.
+						// (ADR-prover-checks-v2 D11), which Rust would end the statement at.
 						let start = out.mark()
 						self.emit_core_handed_back(
 							world,
@@ -1756,7 +1756,7 @@ impl EmitState {
 			}
 		// At `off` a proved `x += d` is written as an unproved one is, and its
 		// place, the start of the assignment, goes into the table of sites
-		// (ADR-prover-checks-v1 D14).
+		// (ADR-prover-checks-v2 D14).
 		if op != null {
 			self.check_arithmetic(out, op ?? BinaryOp::Add, self.tested_arithmetic.get(at)?.clone())
 		}
@@ -2111,7 +2111,7 @@ impl EmitState {
 			return
 		}
 		// At `off` a proved copy is written as an unproved one is, and its
-		// place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if copies && !own {
 			self.check_index(out, base, "copy")
 		}
@@ -2255,7 +2255,7 @@ impl EmitState {
 			},
 			else => {},
 		}
-		// **A position proved inside is written without its check** (ADR-prover-checks-v1
+		// **A position proved inside is written without its check** (ADR-prover-checks-v2
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
 			out.push("; ")
@@ -2288,7 +2288,7 @@ impl EmitState {
 		}
 		out.push("; ")
 		// At `off` a proved position is written as an unproved one is, and
-		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// its place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, "index")
 		}
@@ -2591,7 +2591,7 @@ impl EmitState {
 	}
 
 	/// `x += d` proved to stay inside its type (#387) is written as the
-	/// operation it is, without its check, as `x = x + d` would be (ADR-prover-checks-v1
+	/// operation it is, without its check, as `x = x + d` would be (ADR-prover-checks-v2
 	/// D7); so is `x.f += d`, a fold's counter (ADR-367 D3).
 	fn emit_stmt_assign_proven[H: EmitHost](
 		ref self,
@@ -3807,7 +3807,7 @@ impl EmitState {
 		let start = out.mark()
 		self.emit_expr(world, walk, out, host, expr, depth, flow, scope)
 		// `unsafe { add(i, 3) } == n` at the head of a statement is the block
-		// and a stray `== n` to Rust (ADR-prover-checks-v1 D11): written in brackets.
+		// and a stray `== n` to Rust (ADR-prover-checks-v2 D11): written in brackets.
 		if out.block_headed_from(start) {
 			out.insert_at(start, "(")
 			out.push(")")

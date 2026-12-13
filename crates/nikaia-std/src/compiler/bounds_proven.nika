@@ -1,10 +1,10 @@
 // crates/nikaia-std/src/compiler/bounds_proven.nika
 //
-// **Which index checks a proof shows are not needed** (ADR-prover-checks-v1), moved from
+// **Which index checks a proof shows are not needed** (ADR-prover-checks-v2), moved from
 // the compiler's `bounds::proven` (ADR-294, #125, #1431).
 //
 // An index into a list stops the program where it is outside (Part III A.2).
-// `--optimization=remove-bounds-checks:on` drops that check where it is
+// `--checks=proven-bounds-checks:remove` drops that check where it is
 // **proved** that the position is inside, every time the index is reached -
 // never on a guess (D2). Two walks find what is proved:
 //
@@ -43,7 +43,7 @@ use logic
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
 /// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
-/// their type (ADR-314 D5), the method calls whose callee's precondition holds
+/// their type (ADR-prover-stated-facts-v1 D5), the method calls whose callee's precondition holds
 /// (ADR-269 D20) with the callee's ledger key, and the derived preconditions
 /// for `--bounds` (ADR-prover-found-facts-v1 D14).
 pub struct BoundsAllProven {
@@ -68,8 +68,8 @@ pub struct BoundsAllProven {
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
-/// does with them (ADR-prover-checks-v1 D9). `facts` are the checker's: what may be read
-/// and proved. `ledgers` answer what a callee ensures (ADR-314 D3);
+/// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
+/// and proved. `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
 /// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).
 pub fn bounds_proven(
@@ -280,7 +280,7 @@ pub fn bounds_proven(
 	if rules_asked {
 		out.rules = rules_report(context, program, words, ask)
 	}
-	// **A grammar's actions, walked like a function's body** (ADR-314 D1),
+	// **A grammar's actions, walked like a function's body** (ADR-prover-stated-facts-v1 D1),
 	// from what each binding matched.
 	let none: Vec[FnArg] = []
 	// What a grammar binding matched changes every walk: each finds the
@@ -493,7 +493,7 @@ fn bp_pre_walks(
 }
 
 /// **A body walked as `nikaia.proofs` keeps it** (ADR-270 D19 as amended
-/// on #2977 and on 2026-11-30, ADR-361 D4): first with the book alone,
+/// on #2977 and on 2026-11-30, ADR-prover-loops-v1 D4): first with the book alone,
 /// nothing searched. That walk is adopted where the book holds its trace
 /// (the digest of the keys of the questions it keeps, in order): then it
 /// kept the path the searching walk kept, and each kept question without

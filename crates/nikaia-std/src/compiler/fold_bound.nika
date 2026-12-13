@@ -314,7 +314,7 @@ fn fb_invariant_term(
 }
 
 /// **Is the invariant of a counter that grows by at most `k` a step from `k0`
-/// kept** (ADR-361 D4)? Three obligations: it holds at the start, one step
+/// kept** (ADR-prover-loops-v1 D4)? Three obligations: it holds at the start, one step
 /// keeps it, and, where the fold has a merge, the merge of two partial results
 /// keeps it. `ask` is the solver: the goal under the facts, proved or not.
 fn fb_invariant_checked[H: FbHost](host: ref H, k: u64, k0: u64, merged: bool) -> bool {

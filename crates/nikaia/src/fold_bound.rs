@@ -17,7 +17,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //   every step changes by at most `k`, outside any loop, and that the merge
 //   leaves the sum of both partial results' fields or one of them. The
 //   invariant `|f| <= k * steps` is checked by the solver before it is used
-//   (ADR-361 D4), and a field's checks are proved where `k * 2^60 / max(w, 1)`
+//   (ADR-prover-loops-v1 D4), and a field's checks are proved where `k * 2^60 / max(w, 1)`
 //   fits its type.
 
 use std::collections::{BTreeMap, BTreeSet};

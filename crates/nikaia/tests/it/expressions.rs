@@ -593,7 +593,7 @@ fn split_at_takes_a_pos() {
          }\n",
     );
     // At `off` (the default `Build`) the safe cut of a `str`, with Rust's
-    // boundary check and no `unsafe` (ADR-prover-checks-v1 D14, ADR-378).
+    // boundary check and no `unsafe` (ADR-prover-checks-v2 D14, ADR-378).
     assert!(
         emitted.contains("let __nikaia_text: &str = &")
             && emitted.contains("(&__nikaia_text[..__nikaia_at], &__nikaia_text[__nikaia_at..])"),

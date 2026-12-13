@@ -606,14 +606,14 @@ fn reason_pattern() -> String {
 
 /// A name the loop at byte `at` sets to a value that is not a step of it.
 fn reason_set(source: ref String, at: i64) -> String {
-	return f"a name the loop on line {bounds_report_line(source, at)} sets to a value that is not a step, for which no invariant was found (ADR-361 D5)"
+	return f"a name the loop on line {bounds_report_line(source, at)} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)"
 }
 
-/// **A counter left open names its loop** (ADR-361 D7, #1634): the loop
+/// **A counter left open names its loop** (ADR-prover-loops-v1 D7, #1634): the loop
 /// at byte `at` of `source` changes it, and neither its turns nor another
 /// counter it raises with bound it.
 fn counter(source: ref String, at: i64) -> String {
-	return f"{counter_words()} on line {bounds_report_line(source, at)} changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)"
+	return f"{counter_words()} on line {bounds_report_line(source, at)} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)"
 }
 
 fn counter_words() -> String {
@@ -707,7 +707,7 @@ fn binding_reason(
 /// `from` to `to` (not included) of the block see it. `at` is the statement
 /// that holds the site, -1 where the block holds none; `deeper` where the
 /// name is bound again inside that statement, around the site; `bound`
-/// where a statement of the block binds it (ADR-361 D7: the reason names
+/// where a statement of the block binds it (ADR-prover-loops-v1 D7: the reason names
 /// the loop that raises the binding the site reads, not a namesake's).
 struct Scope {
 	from: i64,

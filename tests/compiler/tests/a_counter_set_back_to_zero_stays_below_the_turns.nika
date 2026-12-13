@@ -1,4 +1,4 @@
-// #1516 (ADR-361 D13): a counter a loop sets back to a constant at or below
+// #1516 (ADR-prover-loops-v1 D13): a counter a loop sets back to a constant at or below
 // where it started, and otherwise raises by one, never passes the loop's
 // turns. `columns` counts the column of a text's last line, `since` the
 // items past the last zero: both `column += 1` are proved.
