@@ -263,6 +263,11 @@
 // `CLEANUP freed <N> MB, <M> MB free: ...`; before each agent, under 6 GB free
 // (`df -m` of /) it runs at once (`DISK <M> MB free, under 6 GB: cleanup`),
 // and still under 3 GB the driver escalates instead of starting the agent.
+// Within a batch (#3668), after the ledgers and after the perf gate, whose
+// builds the next step does not reuse, the tree target's and target/release's
+// incremental/ go with the dead sandboxes and scratch trees
+// (drive_drop_incremental, `CLEANUP after <step> freed <N> MB, ...`;
+// `--drop-incremental TARGET` runs it alone).
 // NIKAIA_DRIVE_FREE_MB fakes the free figure (for tests, with `--dry-run`);
 // `--cleanup` runs the cleanup alone, in the directory it runs in.
 // `--old-deps DIR...` removes the old variants in each DIR alone (for tests).
@@ -1604,6 +1609,9 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 			"sh",
 			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia 2>&1"],
 		)
+		// The suite and the merges build into target/fast and the tree target,
+		// never target/release (#3668).
+		drive_drop_incremental("target/release", "the perf gate")
 		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia\n" + drive_tail(perf.stdout + perf.stderr, 60) }
 	}
 	return ""
@@ -3121,6 +3129,9 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 		}
 	}
 	if !out.ok { drive_log("LEDGERS failed\n" + drive_tail(out.stdout + out.stderr, 30)) }
+	// No step after the ledgers builds into the tree target before the next
+	// merge or ledger refresh (#3668).
+	drive_drop_incremental(f"{drive_tree_target()}/fast", "the ledgers")
 	return paths
 }
 
@@ -4275,9 +4286,10 @@ fn drive_free() -> i64 throws {
 	return text::parse_i64(df.stdout.trim()) ?? 0
 }
 
-// Removes each sandbox `nikaia-test-<pid>-<n>` of `nikaia test` in the temp
-// directory whose process is gone (a killed run never removes its own);
-// returns how many.
+// Removes each sandbox `nikaia-test-<pid>-<n>` of `nikaia test` and each
+// `nikaia-scratch-<pid>-<n>-<nanos>` of `fs::scratch` outside a test (#3668:
+// up to 1.9 GB on 2026-12-12) in the temp directory whose process is gone (a
+// killed run never removes its own); returns how many.
 fn drive_sweep() -> i64 throws {
 	let tmp = env::var("TMPDIR") ?? "/tmp"
 	let mut removed: i64 = 0
@@ -4288,7 +4300,7 @@ fn drive_sweep() -> i64 throws {
 		let path = entry.to_text()
 		let parts: Vec[String] = path.split("/").collect()
 		let name = parts[parts.len() - 1]
-		let rest = name.strip_prefix("nikaia-test-") ?? ""
+		let rest = name.strip_prefix("nikaia-test-") ?? name.strip_prefix("nikaia-scratch-") ?? ""
 		let pid = rest.split("-").collect()[0].clone()
 		if pid == "" || (text::parse_i64(pid) ?? 0) <= 0 { continue }
 		if fs::exists(pid, procs) { continue }
@@ -4319,7 +4331,7 @@ fn drive_sweep() -> i64 throws {
 fn drive_cleanup(exe: String, dry: bool, dir: String) throws {
 	drive_say(
 		dry,
-		f"rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G {exe} cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free",
+		f"rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G {exe} cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free",
 	)
 	drive_say(dry, "rm -rf each target/bins/<sha> but HEAD's, the 2 newest of HEAD's history and those a running process names (its args or environment)")
 	if dir != "" {
@@ -4373,6 +4385,43 @@ fn drive_cleanup(exe: String, dry: bool, dir: String) throws {
 	}
 	let after = drive_free()
 	drive_log(f"CLEANUP freed {after - before} MB, {after} MB free: {debug}, target/nikaia-example-tests, {swept} stale sandboxes, {pruned}{incremental}")
+}
+
+// The cleanup after a step whose build the next step does not reuse (#3668):
+// TARGET/incremental (cargo's incremental cache, 1.3-2.3 GB each in
+// target/ledger-target/fast and target/release on 2026-12-12, regrown within
+// one step), unless a cargo or rustc names TARGET in its arguments or its
+// environment (a target/release one also by `--release`), and the stale
+// sandboxes and scratch trees of the temp directory (drive_sweep). Prints
+// `CLEANUP after STEP freed <N> MB, <M> MB free: TARGET/incremental <K> MB, <S>
+// stale sandboxes`, nothing where neither was there. The next build into TARGET starts its incremental cache
+// anew: the merge rounds that followed a cleanup of target/*/incremental
+// built in 286 s (median of 12) against 200 s (median of 35) in the yaml
+// lane's logs to 2026-12-13.
+fn drive_drop_incremental(target: String, step: String) throws {
+	let before = drive_free()
+	let dir = f"{target}/incremental"
+	let mut what: String = ""
+	if fs::exists(dir, drive_here()) {
+		let abs = drive_abs(target.clone())
+		let release = if target.ends_with("release") { "-e --release" } else { "" }
+		let busy = process::run(
+			"sh",
+			["-c", "for p in $(ps -eo pid=,comm= | awk '$2 == \"cargo\" || $2 == \"rustc\" {print $1}'); do { tr '\\0' '\\n' < /proc/$p/cmdline; tr '\\0' '\\n' < /proc/$p/environ; } 2>/dev/null | grep -qF -e \"$1\" $2 && echo $p; done", "sh", abs, release],
+		).stdout.trim() != ""
+		if busy {
+			what = f"{dir} kept (a cargo or rustc builds into {target})"
+		} else {
+			let mb = text::parse_i64(process::run("sh", ["-c", "du -sm \"$1\" | cut -f1", "sh", dir.clone()]).stdout.trim()) ?? 0
+			process::run("rm", ["-rf", "--", dir.clone()])
+			what = f"{dir} {mb} MB"
+		}
+	}
+	let swept = drive_sweep()
+	if what == "" && swept == 0 { return }
+	if what == "" { what = f"no {dir}" }
+	let after = drive_free()
+	drive_log(f"CLEANUP after {step} freed {after - before} MB, {after} MB free: {what}, {swept} stale sandboxes")
 }
 
 // Removes each target/bins/<sha> (drive_bins, #2459) but HEAD's, those of
@@ -7040,6 +7089,16 @@ fn main() throws {
 			process::exit(2)
 		}
 		drive_cleanup(drive_exe(), false, lane)
+		return
+	}
+	// The cleanup after a step alone (#3668), on the target directory named.
+	if args.len() == 3 && args[1] == "--drop-incremental" {
+		let target = args[2].clone()
+		if !path::is_below(target) || !process::is_operand(target) {
+			println(f"refused: the target directory {target} is not a relative path below the working directory")
+			process::exit(2)
+		}
+		drive_drop_incremental(target, "--drop-incremental")
 		return
 	}
 	// The old deps variants step alone (#2318), on the directories named.
