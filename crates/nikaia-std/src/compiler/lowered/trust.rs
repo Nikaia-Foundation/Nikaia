@@ -394,6 +394,7 @@ pub(crate) struct MapClasses {
     pub(crate) slots: Vec<String>,
     pub(crate) unread: bool,
     pub(crate) escaped: Vec<i64>,
+    pub(crate) returned: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -401,6 +402,7 @@ pub struct MapPlan {
     pub lets: collections::BTreeSet<i64>,
     pub slots: collections::BTreeSet<String>,
     pub escaped: collections::BTreeSet<i64>,
+    pub returned: collections::BTreeSet<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -571,7 +573,7 @@ pub(crate) fn tm_field_named(receiver: &Expr, words: &winnow_grammar::InternerCo
 
 pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger) -> MapPlan {
     let env = tm_env(program, words, library);
-    #[allow(unused_mut)] let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![] };
+    #[allow(unused_mut)] let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![], returned: vec![] };
     for written in env.map_fields.iter() {
         let parts: Vec<&str> = written.split('.').collect::<Vec<_>>();
         let slot = format!("f:{}", written);
@@ -624,8 +626,9 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     }
     let mut bad: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut classes = classes;
     for node in classes.poisoned.iter() { bad.insert(mc_find(&classes, node)); }
-    let mut plan = MapPlan { lets: collections::BTreeSet::new(), slots: collections::BTreeSet::new(), escaped: collections::BTreeSet::new() };
+    let mut plan = MapPlan { lets: collections::BTreeSet::new(), slots: collections::BTreeSet::new(), escaped: collections::BTreeSet::new(), returned: collections::BTreeSet::new() };
     plan.escaped.extend(classes.escaped.iter().cloned());
+    plan.returned.extend(classes.returned.iter().cloned());
     for at in classes.lets.iter() {
         let at = nikaia_std::num::value(at);
         let node = format!("l:{}", at);
@@ -644,7 +647,7 @@ pub(crate) fn tm_remember(name: Option<winnow_grammar::Symbol>, words: &winnow_g
 pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
     let ret = format!("r:{}", fname);
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
-    let mut walk = MapWalk { nodes: vec![], ret: nikaia_std::block::Text::from(ret.to_string()), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
+    #[allow(unused_mut)] let mut walk = MapWalk { nodes: vec![], ret: nikaia_std::block::Text::from(ret.to_string()), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     if alone { classes.slots.push(nikaia_std::block::Text::from(ret.to_string())); } else { mc_poison(classes, &ret); }
     let mut at = 0;
     for arg in args.iter() {
@@ -661,6 +664,14 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     }
     walk.scopes.push(first);
     tm_walk_block(body, words, library, env, classes, &mut walk);
+    let result = mc_find(&classes, &ret); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
+    for made in walk.made.iter() {
+        let made = *made;
+        if made.at >= 0 && mc_find(&classes, nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(made.id))) == result {
+            classes.escaped.push(made.at);
+            classes.returned.push(made.at);
+        }
+    }
     if walk.unread {
         classes.unread = true;
         for made in walk.made.iter() {
@@ -1233,7 +1244,7 @@ pub fn escaped_sinks(program: &Program, words: &winnow_grammar::InternerContext,
 }
 
 pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, plan: &mut EscapePlan) {
-    let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![] };
+    let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![], returned: vec![] };
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
     let mut walk = MapWalk { nodes: vec![], ret: String::from("r"), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     for arg in args.iter() {

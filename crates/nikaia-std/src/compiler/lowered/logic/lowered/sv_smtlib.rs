@@ -84,7 +84,7 @@ pub(crate) fn sv_lin_add(a: &SvLin, b: &SvLin) -> Option<SvLin> {
     let mut terms = a.terms.copy_owned();
     for (name, k) in b.terms.iter() {
         let k = *k;
-        let sum = match terms.get(nikaia_std::index::as_text(&name)) {
+        let sum = match terms.get(nikaia_std::index::as_text(&name)).copied() {
             None => k.clone(),
             Some(old) => match sv_rat_add(&old, &k) { Some(__nikaia_value) => __nikaia_value, None => return None },
         };

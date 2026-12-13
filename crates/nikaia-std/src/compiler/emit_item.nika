@@ -470,6 +470,15 @@ impl EmitState {
 				// for every struct of text views of a unit that copies one or
 				// publishes one, which another package may copy: one rule for
 				// the unit, as a struct's `__copied` calls its fields' own.
+				// **A struct of views thrown into the box owns its text there**
+				// (#3731): `__owned` is what `raise` hands the box.
+				if self.borrowing.contains(text)
+					&& generics.is_empty()
+					&& hidden == 0
+					&& !self.is_std
+					&& !is_extern {
+						out.push(emit_item_owned(escaped_name(text), slots.len(), lowered_fields))
+					}
 				let copied_by = self.facts.struct_copies.len() > 0
 					|| emit_item_publishes_views(world, self.borrowing)
 				if self.borrowing.contains(text)
@@ -1348,6 +1357,39 @@ fn emit_item_copied(
 	let a = own.join(", ")
 	let target = kept.join(", ")
 	return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    {vis}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {name}<{target}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
+}
+
+/// **`__owned`, a struct of views made to own its text** (#3731, supervisor
+/// decision): a value thrown into `Box<dyn Error>` outlives every frame, so
+/// each `EitherText` field becomes text of its own and the struct is
+/// `'static`. Where a field is a view of something else, which has no such
+/// form, the value is handed on as it is.
+fn emit_item_owned(name: String, lifetimes: i64, fields: ref Vec[(String, String)]) -> String {
+	let count = if lifetimes > 0 { lifetimes } else { 1 }
+	let mut own: Vec[String] = []
+	let mut lasting: Vec[String] = []
+	let mut k = 0
+	while k < count {
+		own.push(if k == 0 { "'a" } else { f"'a{k}" })
+		lasting.push("'static")
+		k += 1
+	}
+	let a = own.join(", ")
+	let mut parts: Vec[String] = []
+	let mut owns = true
+	for (field, ty) in fields {
+		if !ty.contains("'a") {
+			parts.push(f"{field}: self.{field}")
+		} else if ty.starts_with("nikaia_std::either_text::EitherText<'a") && ty.ends_with(">") {
+			parts.push(f"{field}: nikaia_std::either_text::EitherText::from(std::string::String::from(self.{field}.as_str()))")
+		} else {
+			owns = false
+		}
+	}
+	if !owns {
+		return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> Self {{ self }}\n}}\n"
+	}
+	return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> {name}<{lasting.join(", ")}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
 }
 
 /// One field's copy for `__copied`, or nothing where it has none.

@@ -167,6 +167,9 @@ pub struct EmitState {
 	pub seeds: EmitSeedsTables,
 	/// The `let`s whose map leaves the function, by the start of the statement.
 	pub escaped_lets: collections::BTreeSet[i64],
+	/// The `let`s whose map is the function's result (#3733): in a body whose
+	/// positions are parameters, its annotation leaves the hasher to it.
+	pub returned_lets: collections::BTreeSet[i64],
 	/// The grammars this file declares, by name.
 	pub grammars: collections::BTreeMap[String, GrammarDef],
 	/// Where each function's buffers live and what is written for them
