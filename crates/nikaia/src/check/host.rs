@@ -419,7 +419,7 @@ impl CheckWalkedPasses for Host<'_> {
             &[self.own, self.library],
             nodes,
             // What the checker accepts does not depend on an optimization
-            // (ADR-361 D10).
+            // (ADR-prover-loops-v1 D10).
             false,
         )
         .nonnegative

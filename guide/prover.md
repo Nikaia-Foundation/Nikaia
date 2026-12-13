@@ -72,7 +72,7 @@ asserts in slot.nika: 3 - not proved 0 (refused 0, checked at run time 0, checke
   slot.nika:5  assert(n >= 0 && n <= hi)  proved
   slot.nika:2  assert(hi >= 0)  precondition of `clamp`: proved at every call the compiler sees; any other reaches the entry that checks it
   slot.nika:10  assert(xs.len() > 0)  precondition of `slot`: proved at every call the compiler sees; any other reaches the entry that checks it
-bounds in slot.nika: 1 indexes, 1 proved; 1 operations, 1 proved - written without their check: indexes off, operations off
+bounds in slot.nika: 1 indexes, 1 proved; 1 operations, 1 proved - proven checks: indexes keep, operations keep
     11  xs.len() - 1  proved
     12  xs[i]         proved
 Checked slot.nika
@@ -120,8 +120,8 @@ fn main() throws {
 
 ```text
 $ nikaia check --bounds checks.nika
-bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - written without their check: indexes off, operations off
-     4  total + xs[i]  checked: a counter the loop on line 3 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - proven checks: indexes keep, operations keep
+     4  total + xs[i]  checked: a counter the loop on line 3 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
      4  xs[i]          proved
     10  xs[0]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     15  part * 100     proved
@@ -135,15 +135,22 @@ The index in `sum` is inside the range the loop walks, and the guard in `percent
 elements whose size nothing states. For a checked line the report names what stopped the
 proof and, where one exists, the issue that would supply the missing fact.
 
-A proved check is left out of the program unless the build says otherwise, with
-`remove-bounds-checks:off` or `remove-overflow-checks:off` in the `optimization` setting in
-`nikaia.toml` or `--optimization` on the command line
-([ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md) D11). What is proved is the same either way;
+A proved check is removed from the program unless the build says otherwise. The `checks`
+setting in `[build]` of `nikaia.toml`, or `--checks` on the command line, has one word for
+each kind: `proven-bounds-checks` for an index, `proven-overflow-checks` for `+`, `-` and
+`*`. `remove` is the default; `keep` keeps the check:
+
+```toml
+[build]
+checks = "proven-bounds-checks:keep,proven-overflow-checks:keep"
+```
+
+([ADR-prover-checks-v2](../docs/specification/adr/adr-prover-checks-v2.md) D11, D15). What is proved is the same either way;
 the setting only decides whether it is used, and the header of the report says which:
 
 ```text
 $ nikaia check --bounds checks.nika
-bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - written without their check: indexes on, operations on
+bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - proven checks: indexes remove, operations remove
 ```
 
 A check that is not proved stays in the program at every setting.
@@ -185,9 +192,9 @@ fn main() throws {
 
 ```text
 $ nikaia check --bounds counters.nika
-bounds in counters.nika: 0 indexes, 0 proved; 2 operations, 1 proved - written without their check: indexes off, operations off
+bounds in counters.nika: 0 indexes, 0 proved; 2 operations, 1 proved - proven checks: indexes keep, operations keep
      5  n += 1  proved
-    15  n += 1  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    15  n += 1  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
 Checked counters.nika
 ```
 
@@ -222,16 +229,16 @@ fn main() throws {
 
 ```text
 $ nikaia check --bounds probe.nika
-bounds in probe.nika: 2 indexes, 2 proved; 1 operations, 1 proved - written without their check: indexes off, operations off
+bounds in probe.nika: 2 indexes, 2 proved; 1 operations, 1 proved - proven checks: indexes keep, operations keep
      5  xs[at]  proved
      8  at + 1  proved
     16  xs[5]   proved
 Checked probe.nika
 ```
 
-What is proved is the same in every build; `remove-bounds-checks` and
-`remove-overflow-checks` only say whether a proved check is left out. Neither changes what
-the program does.
+What is proved is the same in every build; `proven-bounds-checks` and
+`proven-overflow-checks` only say whether a proved check is removed or kept. Neither changes
+what the program does.
 
 ## When a claim is not shown
 
@@ -424,11 +431,11 @@ fn main() throws {
 $ nikaia check --asserts --bounds --unproved-claims=warn shapes.nika
 asserts in shapes.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
   shapes.nika:2  assert(whole > 0)  precondition of `percent`: one call checks it when it runs; any other call proves it or reaches the entry that checks it
-bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - written without their check: indexes on, operations on
+bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - proven checks: indexes remove, operations remove
      3  part * 100 / whole  proved
      3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
      8  depth - 1           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     15  xs[i + 1]           proved
     15  i + 1               proved
     16  i * 2 + 1           proved
@@ -480,7 +487,7 @@ callers as a precondition, published in the package's contract, and checked once
 not proved ([ADR-381](../docs/specification/adr/adr-381.md), decided).
 
 The search for loop invariants is a portfolio that grows
-([ADR-361](../docs/specification/adr/adr-361.md) D5). Today it tries closed forms, intervals
+([ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md) D5). Today it tries closed forms, intervals
 and guess-and-check; octagons, k-induction and property-directed reachability are the next
 strategies in the record. The same record describes `nikaia prove --propose`, by which an
 outside program, a language model among them, may suggest invariants that the compiler then

@@ -1,5 +1,5 @@
 // A loop counter that grows by a length read from the data keeps its start
-// (ADR-361 D13, a name that only grows keeps its start, #3155): `len` is
+// (ADR-prover-loops-v1 D13, a name that only grows keeps its start, #3155): `len` is
 // `1..=256`, so `i += len` never takes `i` below `0`, and `chars[i]` is
 // proved. A step by a signed value read from the data may go down, and
 // keeps its read checked.

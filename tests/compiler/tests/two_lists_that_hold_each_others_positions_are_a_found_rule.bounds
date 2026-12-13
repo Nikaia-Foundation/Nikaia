@@ -34,7 +34,7 @@ bounds in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika:
    123  self.heap[1]         proved
    128  self.place[v]        proved
    129  self.place[v]        proved
-   135  self.heap[i]         checked: a name the loop on line 136 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+   135  self.heap[i]         checked: a name the loop on line 136 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
    137  i - 1                proved
    138  self.heap[parent]    proved
    142  self.heap[i]         proved

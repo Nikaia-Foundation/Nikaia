@@ -271,9 +271,9 @@ pub(crate) fn reason_optional() -> String { String::from("a value taken out of a
 
 pub(crate) fn reason_pattern() -> String { String::from("a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)") }
 
-pub(crate) fn reason_set(source: &str, at: i64) -> String { format!("a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-361 D5)", bounds_report_line(source, at)) }
+pub(crate) fn reason_set(source: &str, at: i64) -> String { format!("a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)", bounds_report_line(source, at)) }
 
-pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)", counter_words(), bounds_report_line(source, at)) }
+pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)", counter_words(), bounds_report_line(source, at)) }
 
 pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 

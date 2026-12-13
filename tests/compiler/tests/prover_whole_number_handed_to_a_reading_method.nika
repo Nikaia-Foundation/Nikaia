@@ -1,6 +1,6 @@
 // A whole number handed to a method keeps its value where every method of
 // that name takes no `mut` parameter but its receiver (Part I: only a `mut`
-// parameter changes the caller's value; ADR-361 D1, #2873): `pos` stays one
+// parameter changes the caller's value; ADR-prover-loops-v1 D1, #2873): `pos` stays one
 // the prover reads, so the loop's claims on it are proved.
 struct Table {
     rows: Vec[i64],

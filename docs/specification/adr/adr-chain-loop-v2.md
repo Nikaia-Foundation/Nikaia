@@ -14,11 +14,11 @@ type its counts are (D8)
 takes every decision of the record before with its number, D1-D7, and as D8 the decision on a sequence's pipeline from the record on maps, sequences and takings now in the history (one loop with nothing allocated between its steps, stated as D6 lowers it);
 [ADR-collections-v4](adr-collections-v4.md) D27-D30 (what a sequence says it is as a whole, and every place it is taken), D33 (a list's `windows` and `chunks` hand out runs);
 [ADR-285](adr-285.md) D1 (no `usize` a program meets);
-[ADR-prover-checks-v1](./adr-prover-checks-v1.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
+[ADR-prover-checks-v2](./adr-prover-checks-v2.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
 [ADR-327](adr-327.md) D5, D10 (what a task allocates counts against its budget);
 [ADR-375](adr-375.md) D4 (a consumer right after a `std` sequence is the one the ledger names);
 [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) D1, D2 (a stream's item views a pool buffer for one turn);
-[ADR-361](adr-361.md), [ADR-proof-kani-v1](adr-proof-kani-v1.md) D2 (a loop's invariant, proved and checked on the emitted loop);
+[ADR-prover-loops-v1](adr-prover-loops-v1.md), [ADR-proof-kani-v1](adr-proof-kani-v1.md) D2 (a loop's invariant, proved and checked on the emitted loop);
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) (Rust only as a platform call with no decision in it);
 Part I 4.5, 5.3 (a list's `map` is a list), Part III 13.5 (`touches`), Part III A.2 (an overflow stops the task and names its line), Part III's `Seq[T]` (not in a program's type grammar, walked once, `NK2702`)
 
@@ -180,7 +180,7 @@ loop with nothing allocated between the steps, holds.
 The loop is where the rest of this record and of the language works: D3's
 overflow carried to the chain's end is an accumulator across the loop, D4's
 filter without a branch is a rewrite of the loop's body, the prover's bounds and
-invariants (ADR-361) and Kani's loop contracts (ADR-proof-kani-v1 D2) attach to
+invariants (ADR-prover-loops-v1) and Kani's loop contracts (ADR-proof-kani-v1 D2) attach to
 a loop the emitted code has, and a view lent for one turn (ADR-stream-buffers-v1
 D1, D2) is a name in the loop's body, checked as in a `for`.
 

@@ -1,6 +1,6 @@
 // A `let mut` whole number a loop changes stays a whole number past the
 // loop, of which nothing more is known, so a guard on it proves an index
-// (ADR-361 D9, ADR-prover-refusals-v1 D7, #2648). Both forms drew NK1302
+// (ADR-prover-loops-v1 D9, ADR-prover-refusals-v1 D7, #2648). Both forms drew NK1302
 // "a part of it is not a whole number it reads".
 use std::cli
 use std::text

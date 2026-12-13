@@ -147,7 +147,7 @@ static TOTAL_LOOP_READ: std::sync::atomic::AtomicUsize = std::sync::atomic::Atom
 static TOTAL_LOOP_UNFOUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static TOTAL_LOOP_OUTSIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// **How the invariants used came about in this process** (ADR-361 D4):
+/// **How the invariants used came about in this process** (ADR-prover-loops-v1 D4):
 /// searched for and found while a build's `nikaia.proofs` was open, or read
 /// from it and only checked; the searches that found none; and those
 /// found where no file was open, which no file can spare.
@@ -161,7 +161,7 @@ pub fn invariant_totals() -> (usize, usize, usize, usize) {
     )
 }
 
-/// **What reading through loops came to in this process** (ADR-361 D8):
+/// **What reading through loops came to in this process** (ADR-prover-loops-v1 D8):
 /// claims asked through a loop, and the queries that found and checked the
 /// invariants and asked those claims.
 pub fn loop_totals() -> (usize, usize) {
@@ -235,7 +235,7 @@ pub fn prove(
         nikaia_std::func::Kept(counted)
     });
     // What the walks searched for, by whether a build's `nikaia.proofs` was
-    // open (ADR-361 D4).
+    // open (ADR-prover-loops-v1 D4).
     let searched = |state: &ProverState| {
         let searched = match crate::proofs::book_open() {
             true => &TOTAL_LOOP_SEARCHED,
@@ -350,7 +350,7 @@ fn condition(arena: &mut TermArena, text: &str, names: &BTreeSet<String>) -> Opt
 }
 
 /// Whether `text` reads back as a condition over `names`: what a ledger may
-/// publish of it (ADR-314 D3).
+/// publish of it (ADR-prover-stated-facts-v1 D3).
 pub(crate) fn reads_back(text: &str, names: &BTreeSet<String>) -> bool {
     condition(&mut TermArena::empty(), text, names).is_some()
 }

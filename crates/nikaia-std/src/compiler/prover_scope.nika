@@ -93,7 +93,7 @@ pub struct ProverScope {
 	/// divisor it pinned, with where that value came from, for a refutation's
 	/// note.
 	pub leaned: collections::BTreeMap[String, Vec[String]],
-	/// **The mutable whole numbers the walk follows** (ADR-361 D1): bound
+	/// **The mutable whole numbers the walk follows** (ADR-prover-loops-v1 D1): bound
 	/// by `let mut` to a value it reads, never handed to a call nor changed
 	/// by a deferred body. Each is a variable of the proof until the next
 	/// assignment, and a loop that changes it is read through its invariant.
@@ -103,16 +103,16 @@ pub struct ProverScope {
 	/// one (a `mut` parameter refuses it, `NK1139`), so what a named
 	/// property knows of it goes only where it is bound again.
 	pub fixed: collections::BTreeSet[String],
-	/// **The loops passed whose names are not bound again since** (ADR-361
+	/// **The loops passed whose names are not bound again since** (ADR-prover-loops-v1
 	/// D2): a claim what is known leaves open is asked through them.
 	pub loops: Vec[LoopRecord],
-	/// **The loops whose body this point stands in** (ADR-361 D2, D3),
+	/// **The loops whose body this point stands in** (ADR-prover-loops-v1 D2, D3),
 	/// outermost first: each state name `i` was `i^S` at the head of the
 	/// turn (`loop_turn_name`), a tie the facts hold from there. A claim what
 	/// is known leaves open is asked with each one's invariant at that head.
 	pub around: Vec[LoopRecord],
 	/// **What the earlier values of the followed mutable whole numbers make
-	/// known** (ADR-361 D9): the facts that read a value an assignment left
+	/// known** (ADR-prover-loops-v1 D9): the facts that read a value an assignment left
 	/// behind (`x#12`, `x` before the statement at byte 12), and what a branch
 	/// that changed one leaves. A claim what is known leaves open is asked
 	/// once more with them (D2).
@@ -322,7 +322,7 @@ impl ProverScope {
 		}
 	}
 
-	/// **`name` is assigned** (ADR-361 D9): what was known of its value is
+	/// **`name` is assigned** (ADR-prover-loops-v1 D9): what was known of its value is
 	/// known of `earlier`, a name of its own among the history, and `name`
 	/// itself is known of nothing yet.
 	pub fn renamed(
@@ -364,7 +364,7 @@ impl ProverScope {
 			self.entry.insert(earlier.clone(), at ?? 0)
 		}
 		// What a call's summary said of the old value is not carried over;
-		// what a loop said of it stands, of the earlier name (ADR-361 D2,
+		// what a loop said of it stands, of the earlier name (ADR-prover-loops-v1 D2,
 		// #2888): `for c in b { t.push(c) }; t.push(0)` keeps `t.len()`
 		// from the loop as `t.len()#p`.
 		let mut kept_loops: Vec[LoopRecord] = []

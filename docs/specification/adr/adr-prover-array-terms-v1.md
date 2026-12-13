@@ -14,7 +14,7 @@ record narrows that drop), D7 (the facts a question gets, and the 1.2x gate);
 [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D1, D2, D11 (found
 bounds on what a list holds, a shrinking end, a private function's callers'
 facts) ·
-[ADR-361](adr-361.md) D3, D4 (nobody writes an invariant; every one used is
+[ADR-prover-loops-v1](adr-prover-loops-v1.md) D3, D4 (nobody writes an invariant; every one used is
 checked);
 [ADR-369](adr-369.md) D4 (a found rule of a type: used only once proved, never
 published);
@@ -74,7 +74,7 @@ pays them.
 | Rust, C++ compilers | No proof; the bounds check stays (or `unsafe`/`get_unchecked` by hand) | A check per access, or an unproved claim | rustc, LLVM behaviour |
 
 What does not transfer: the verifiers' answer rests on an invariant the
-developer writes, which ADR-361 D3 rules out. The SMT answer transfers for
+developer writes, which ADR-prover-loops-v1 D3 rules out. The SMT answer transfers for
 reads and writes at terms; its quantified part does not, because the walk asks
 quantifier-free linear questions with a certificate (ADR-270 D5), and a
 quantifier would leave the checker's fragment.
@@ -110,10 +110,10 @@ struct Heap {
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** | every heap pays a check per access | nothing to write, nothing proved | no compile cost | the one shape the found facts leave out | nothing to undo |
 | **B** | only the bodies that read one list at another's value pay compile time | nothing to write | the walk's cost per point rises only by the reads it keeps; gated at 1.2x | a found rule as ADR-369 D4 already allows; reads as D5's element names | a found rule unproved is just not used: checks stay, nothing is refused |
-| **C** | the developer of an index structure writes a quantified rule | the developer works | as B at run time | a written rule is a contract (ADR-269 D18); ADR-361 D3 says nobody has to write one | a wrong written rule is refused, a change to it breaks callers |
+| **C** | the developer of an index structure writes a quantified rule | the developer works | as B at run time | a written rule is a contract (ADR-269 D18); ADR-prover-loops-v1 D3 says nobody has to write one | a wrong written rule is refused, a change to it breaks callers |
 
 Option B was chosen: D2 and D3 decide it. C is what verifiers do and what
-ADR-361 D3 refuses as the only way; it stays open to a program as an ordinary
+ADR-prover-loops-v1 D3 refuses as the only way; it stays open to a program as an ordinary
 written type rule, but nothing here depends on it.
 
 ## 4. Decision
@@ -181,7 +181,7 @@ value `v` read from `X[i]` before the loop, the candidate invariant is the pair
 rule except at the hole: for every position other than `i` and every value
 other than `v` the rule holds, `Y[v]` is the position `v` held before the loop,
 and `i` is in `0..X.len()`. After the loop, `X[i] = v; Y[v] = i` closes the
-hole and the rule holds again. The candidate is checked as ADR-361 D4 checks
+hole and the rule holds again. The candidate is checked as ADR-prover-loops-v1 D4 checks
 every invariant (holds at entry, a turn keeps it, it with each way out gives
 the goal) and dropped where one of the three is not proved, so nothing is
 written by hand and nothing unproved is used.
@@ -227,7 +227,7 @@ same: before each call of a method of the type on that local, the rule is
 proved of the local, from the struct literal that built it (two empty lists
 hold it) through every write to its fields since. In a loop that writes the
 local between calls, the rule over the local is a candidate invariant,
-checked as ADR-361 D4 checks every invariant; the call's other facts
+checked as ADR-prover-loops-v1 D4 checks every invariant; the call's other facts
 (`s.place[v] == -1`) come from the call site by D7. A call where the rule is
 not proved leaves the rule unproved for the type, as a method exit that does
 not prove it does, and the checks it would have removed stay.
@@ -240,7 +240,7 @@ walk holds before the push is carried to the new version without a further
 question, since such a read is in range and so `j < n`. In a loop that pushes
 once per step, the length's relation to the step's counter
 (`X.len() == v + 1` after the push) is a candidate invariant, checked as
-ADR-361 D4 checks every invariant. `X.pop()` drops the read at `n - 1` and
+ADR-prover-loops-v1 D4 checks every invariant. `X.pop()` drops the read at `n - 1` and
 gives `X.len() == n - 1`; the others are carried as for a push.
 
 D7, D8 and D9 were decided by the supervisor as obvious under the language

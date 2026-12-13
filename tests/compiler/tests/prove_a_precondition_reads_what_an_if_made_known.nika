@@ -1,5 +1,5 @@
 // #1009: a call's precondition reads what an `if` made known of a mutable
-// whole number (ADR-361 D9), as an `assert` in its place does.
+// whole number (ADR-prover-loops-v1 D9), as an `assert` in its place does.
 enum Bad { No }
 
 impl Error for Bad {

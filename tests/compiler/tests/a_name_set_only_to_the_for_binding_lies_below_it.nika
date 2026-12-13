@@ -1,7 +1,7 @@
 // A name the body of `for i in low..<high` changes only by `prev = i`, and
 // that lies below `low` where the loop is reached, lies at or above where it
 // started and below `i` in each turn, and below the range's end past the
-// loop (ADR-361 D13, #1516). Any other change of it, or a call it is handed
+// loop (ADR-prover-loops-v1 D13, #1516). Any other change of it, or a call it is handed
 // to, leaves it unbounded.
 
 fn gap(lines: Vec[String]) -> i64 sync {

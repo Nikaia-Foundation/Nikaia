@@ -558,7 +558,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
   The two can differ: `check --bounds FILE` proved a site D23 reaches that
   `lower-std --bounds` did not (#1465); a figure is claimed only from
   `lower-std`. (issue-1414)
-* **`--asserts` lists `assert` claims only (ADR-361 D7)**; an index or
+* **`--asserts` lists `assert` claims only (ADR-prover-loops-v1 D7)**; an index or
   counter the walk leaves checked, with the loop its reason names, shows in
   `--bounds`. An issue that asks for it under `--asserts` means `--bounds`. (issue-1634)
 * **One `nikaia check --asserts` (or `--bounds`) measures a whole package**:
@@ -588,7 +588,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
   program's 326), and a harness run takes about 4 minutes. What proves:
   `Array[T, N]` fields, not `Vec`; indexes written as linear terms of `for`
   bindings (`4 * i + j - 1`); a counter that grows in a loop proves only by
-  ADR-361 D13's turn bound, so read its `--bounds` row before relying on it.
+  ADR-prover-loops-v1 D13's turn bound, so read its `--bounds` row before relying on it.
   (issue-1806, #1835)
 * **Bless bounds expectations**: `nikaia test --bless` writes `NAME.bounds` and `NAME.loops.bounds` only when they exist, a new test's included: create an empty `NAME.bounds` first. (issue-1397, issue-1414)
 * **A `.bounds` test checks a private function's body only through its callers**: private functions get derived preconditions (ADR-prover-found-facts-v1 D11), so make the tested functions `pub` for the expectation to read the body. (issue-1414)
@@ -666,7 +666,7 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 
 * **A Nikaia program that reads standard input hangs under callgrind, silently, unless it runs with `io-method = "blocking"`** (#1874's `io_uring_enter` wait, `docs/measuring.md`): a game-bench binary counted by hand, outside `benches/game/game.nika`, runs as `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind BIN < target/game-bench/out/NAME.input` (the file `game.nika`'s `nikaia_env` writes; elsewhere a file holding that one line), and with `timeout -s KILL`, since a plain `timeout` does not end the hang. (#2072, #2361)
-* A whole `lower-std` under callgrind takes hours; an A/B of it is user time with the bash `time` keyword, two interleaved rounds, twin binaries built from the same source. Uncached: set `NIKAIA_LOWER_CACHE_SALT` and pass `--sysroot` a copy laid out as `X/crates` with `X/packages` beside it. To profile one phase, run it with `NIKAIA_LOWER_TIMES=1`: each phase and ledger pass prints a `lower-std~ NAME ended` line the moment it ends, so `callgrind_control -d` then dumps the phase so far (`--dump-after=` misses them, the phase functions are inlined). A criterion in instructions over a whole `lower-std` (ADR-361 D15) is counted on its parts as `docs/measuring.md` says. (issue-1473, #1979, #1980)
+* A whole `lower-std` under callgrind takes hours; an A/B of it is user time with the bash `time` keyword, two interleaved rounds, twin binaries built from the same source. Uncached: set `NIKAIA_LOWER_CACHE_SALT` and pass `--sysroot` a copy laid out as `X/crates` with `X/packages` beside it. To profile one phase, run it with `NIKAIA_LOWER_TIMES=1`: each phase and ledger pass prints a `lower-std~ NAME ended` line the moment it ends, so `callgrind_control -d` then dumps the phase so far (`--dump-after=` misses them, the phase functions are inlined). A criterion in instructions over a whole `lower-std` (ADR-prover-loops-v1 D15) is counted on its parts as `docs/measuring.md` says. (issue-1473, #1979, #1980)
 * **Who calls a function, and how often**: `valgrind --tool=callgrind --separate-callers3='*list::grown*' target/fast/nikaia check --bounds scripts/gate.nika`, then `callgrind_annotate --tree=caller` (one function split by its callers). For a whole picture, `callgrind_annotate --tree=both --inclusive=yes --threshold=100`: a function's block lists its callers on its `<` lines, with call counts. The default threshold cuts small blocks off. (issue-3324, issue-3323)
 * `list::grown` counts every list's first allocation too: presizing does not lower it, only reusing a list (`clear()`, `truncate(n)`) does. (issue-3324)
 * Figures for `check --bounds scripts/gate.nika` (2026-12-06): `grown<i64>` 79,118 calls at dc372dea9 and 51,511 at 702ffcf7 (Ir 868.0M, then 861.5M). The next site is the `waiting` list in `check_visit_expr_blocks_into`, reached through `check_visit_stmt_blocks` (11.5k calls, "The checker's block walkers make a list per call", #3327). (issue-3324)
@@ -698,7 +698,7 @@ A topic section as above: files, measure, latest figures with date and commit.
 
 * Files: `crates/nikaia-std/src/compiler/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
 * Measure: callgrind of `nikaia check src/main.nika` on a copy of `packages/logic` with `target/` removed; the corpus tests (`crates/nikaia/tests/it/bytes.rs`, `contracts.rs`, `tethers.rs`, `sharing.rs`) run only the ledger over the whole corpus. (5651724e, #2474)
-* Figures (2026-11-21, 5651724e, ADR-361 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)
+* Figures (2026-11-21, 5651724e, ADR-prover-loops-v1 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)
 
 * Bounds prover measure: `valgrind --tool=callgrind target/fast/nikaia check --bounds scripts/gate.nika`. Figures (2026-12-06): 862.3M Ir and 189,928 `clone_subtree<Text,Set|i64|Text>` allocations at 11cc0773e; 855.7M Ir and 164,540 allocations at dd9082cb8. `ProverScope::clone` ran 1,446 times (8.50M Ir inclusive): 1,068 at if/match arms, of which 162 joins had both arms alive (`ProverScope::rebind`); the rest were thrown away in `prover_for`, `prover_calls_in`, `prover_a_call` and `prover_block`. Left as they are for now ("The prover's scope copies at if and match arms", #3329). Further copies: `outside_fills_block`/`outside_fills` make 3,696 set copies (1.30M Ir), and `ProverWhere::inside` copies params 2,220 times (0.56M Ir). There are about 195 scope writes in `prover_walk.nika`. (issue-3323)
 * Lock touches are named per parameter in `touch.nika` (`lock_doors`, `TouchPass`, `passed_on`) and compared by argument binding in `order.nika` `a_call_reaches` (ADR-288 D23 as amended 2026-11-30). `access_all`/`update_all`, `SafeMethod` doors and recursive units still give an unnamed `lock` touch, which collides with every lock (conservative). (edcbe9dd, #2953)

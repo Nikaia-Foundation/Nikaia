@@ -1035,7 +1035,7 @@ fn check_core_method_called[H: CheckHost](
 			}
 		}
 		// **An append into room the list has is a candidate for a proof**
-		// (ADR-prover-checks-v1 D13), keyed by its receiver as a word read
+		// (ADR-prover-checks-v2 D13), keyed by its receiver as a word read
 		// is: one copied in one run, `proven::extend` where proved.
 		if plain_items && (a_cut || written_out) {
 			state.facts.list_indices.insert(id_of(receiver) as i64)
@@ -1069,7 +1069,7 @@ fn check_core_method_called[H: CheckHost](
 	if bytes && name == "split" && args.len() == 1 {
 		state.facts.bytes_splits.insert(id_of(receiver) as i64)
 	}
-	// **The ledger entry a call on `std`'s own type has** (ADR-314 D3,
+	// **The ledger entry a call on `std`'s own type has** (ADR-prover-stated-facts-v1 D3,
 	// ADR-375 D5): the bounds walk reads what it ensures of the result and of
 	// each element of the sequence it hands back.
 	let std_type = check_core_method_ledger_type(on, bytes)

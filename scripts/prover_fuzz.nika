@@ -15,15 +15,15 @@
 //
 // They are built and run by `nikaia test`, the suite's own driver, twice:
 //
-// 1. at `remove-bounds-checks:off,remove-overflow-checks:off`, where every
+// 1. at `proven-bounds-checks:keep,proven-overflow-checks:keep`, where every
 //    check the walk proved still runs and one that fails names the proof
-//    (ADR-prover-checks-v1 D14). This is the first leg of the daily run on
+//    (ADR-prover-checks-v2 D14). This is the first leg of the daily run on
 //    `main` (ADR-proof-kani-v1 D7, as changed on 2026-12-11); Rust's debug
 //    assertions stay off (ADR-002 D5). What each program prints is written
 //    beside it (`--bless`).
-// 2. at the default, `on`, where a proved check is dropped: a program that
+// 2. at the default, `remove`, where a proved check is dropped: a program that
 //    then prints otherwise, or stops, read past what was proved
-//    (ADR-prover-checks-v1 D8: where every proof holds the two print the
+//    (ADR-prover-checks-v2 D8: where every proof holds the two print the
 //    same).
 //
 // The generator writes only correct programs (each read in bounds or never
@@ -381,7 +381,7 @@ fn fuzz_failures(said: String) -> Vec[(String, String)] {
 }
 
 // Whether a failure's lines name a proof that did not hold: a proved
-// check that fails when run (ADR-prover-checks-v1 D14), or a claim the
+// check that fails when run (ADR-prover-checks-v2 D14), or a claim the
 // prover shows false in a program the generator wrote correct (each
 // read is in bounds or never reached).
 fn fuzz_at_a_proof(lines: String) -> bool {
@@ -449,7 +449,7 @@ fn main() throws {
 		"sh",
 		[
 			"-c",
-			f"'{nikaia}' test --project '{project}' --optimization=remove-bounds-checks:off,remove-overflow-checks:off --bless 2>&1",
+			f"'{nikaia}' test --project '{project}' --checks=proven-bounds-checks:keep,proven-overflow-checks:keep --bless 2>&1",
 		],
 	)
 	let failed_off = fuzz_failures(off.stdout)

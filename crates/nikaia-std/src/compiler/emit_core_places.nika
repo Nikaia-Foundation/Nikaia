@@ -964,7 +964,7 @@ impl EmitState {
 			)
 			return
 		}
-		// **A position proved inside is a place without its check** (ADR-prover-checks-v1
+		// **A position proved inside is a place without its check** (ADR-prover-checks-v2
 		// D4), as it is read: `self.slots[at].count += 1` changes the element
 		// through `proven::slot`. A `mut` parameter is already a `&mut`, so it
 		// is lent on rather than borrowed a second time (ADR-views-v5 D3).
@@ -1006,7 +1006,7 @@ impl EmitState {
 		}
 		// At `off` a proved position is a place as an unproved one is, and
 		// its place in the text goes into the table of sites
-		// (ADR-prover-checks-v1 D14).
+		// (ADR-prover-checks-v2 D14).
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, if self.slices(index) { "cut" } else { "index" })
 		}

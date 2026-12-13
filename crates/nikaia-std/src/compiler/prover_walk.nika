@@ -872,7 +872,7 @@ fn prover_block(
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> bool {
 	// **The names of this block the walk may not follow as mutable whole
-	// numbers** (ADR-361 D1), asked only where it binds one.
+	// numbers** (ADR-prover-loops-v1 D1), asked only where it binds one.
 	let mut untracked: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut pinned: collections::BTreeSet[String] = collections::BTreeSet()
 	if prover_binds_mutable(block) {
@@ -1042,7 +1042,7 @@ fn prover_block(
 	return false
 }
 
-/// **The head of a turn of each loop in `records`** (ADR-361 D2, D3): each
+/// **The head of a turn of each loop in `records`** (ADR-prover-loops-v1 D2, D3): each
 /// state name is its value there, `loop_turn_name`, so a claim in the body
 /// can be asked with the invariant at that head (`ProverState::through_loops`).
 /// An assignment since moves the tie among the earlier values (D9); a name
@@ -1246,7 +1246,7 @@ fn prover_stmt(
 					}
 					if !prover_assigned(walk, n, op, value, span, scope, words) {
 						// **An unreadable value of a followed whole number is
-						// a fresh loose name** (ADR-361 D9, #2108).
+						// a fresh loose name** (ADR-prover-loops-v1 D9, #2108).
 						let followed = scope.mutables.contains(n) && scope.ints.contains(n)
 						scope.rebind(walk.arena, n)
 						if followed {
@@ -1367,7 +1367,7 @@ fn prover_stmt(
 				written_of,
 				condition,
 			)
-			// **What the turn changes** (ADR-361 D1): unknown at the head of
+			// **What the turn changes** (ADR-prover-loops-v1 D1): unknown at the head of
 			// a turn and past the loop; a whole number the walk follows is
 			// read past it through the loop's invariant (D2).
 			let mut changed = assigned_in(body, words)
@@ -1428,7 +1428,7 @@ fn prover_stmt(
 					continue
 				}
 				// **A followed whole number the loop changes stays one, loose**
-				// (ADR-361 D9, #2648): past the loop it holds some value a turn
+				// (ADR-prover-loops-v1 D9, #2648): past the loop it holds some value a turn
 				// gave it, so a guard on it there proves an index.
 				let followed = scope.mutables.contains(n)
 					&& scope.ints.contains(n)
@@ -1977,7 +1977,7 @@ fn prover_let(
 			condition,
 		)
 	}
-	// **A call inside the value is a whole number of its own** (ADR-314 D3):
+	// **A call inside the value is a whole number of its own** (ADR-prover-stated-facts-v1 D3):
 	// what its callee ensures holds of it, so `let e = 10 + f(2)` reads as
 	// `10 + r` with `f`'s postconditions about `r`. The value's own call, `let
 	// r = f(x)`, is the case below.
@@ -2556,7 +2556,7 @@ fn prover_collected_parts(
 }
 
 /// **Each call in a `let`'s value that hands back a whole number**, made a
-/// name of the proof under `call_result_name` (ADR-314 D3): only what its
+/// name of the proof under `call_result_name` (ADR-prover-stated-facts-v1 D3): only what its
 /// callee ensures is known of it, so it is loose. A call's arguments first, so
 /// `f(g(2))` reads `g`'s result in `f`'s. `top` is the value itself, whose
 /// call `prover_let` binds to the name it gives.
@@ -3421,7 +3421,7 @@ fn prover_whole_element(
 
 /// A `for`: a range's binding is bounded by its ends, every other binding is
 /// a name nothing pins. A `for` over a range whose turn changes whole numbers
-/// the walk follows is the `while` it means (ADR-361 D1): read past it
+/// the walk follows is the `while` it means (ADR-prover-loops-v1 D1): read past it
 /// through its invariant; over anything else what it changes is unknown.
 fn prover_for(
 	mut walk: ProverWalk,
@@ -3544,7 +3544,7 @@ fn prover_for(
 			},
 			else => {
 				// **A `for` over a list or a slice counts its turns**
-				// (ADR-361 D13): a turn count the program cannot name goes
+				// (ADR-prover-loops-v1 D13): a turn count the program cannot name goes
 				// from 0 to the length of what it walks, read where the loop
 				// is reached, so a name each turn grows by one ends equal to
 				// that length.
@@ -3620,7 +3620,7 @@ fn prover_for(
 			continue
 		}
 		// **A followed whole number the loop changes stays one, loose**
-		// (ADR-361 D9, #2648): past the loop it holds some value a turn
+		// (ADR-prover-loops-v1 D9, #2648): past the loop it holds some value a turn
 		// gave it, so a guard on it there proves an index.
 		let followed = scope.mutables.contains(n) && scope.ints.contains(n) && !moved.contains(n)
 		inner.rebind(walk.arena, n)
@@ -4059,7 +4059,7 @@ fn prover_expr_stmt(
 				let mut leaned: Vec[String] = []
 				if !walk.state.in_test {
 					// **A call inside the claim is a whole number of its own**,
-					// as inside a `let`'s value (ADR-314 D3): its callee's
+					// as inside a `let`'s value (ADR-prover-stated-facts-v1 D3): its callee's
 					// postconditions hold of it, and its summary answers a
 					// claim what is known leaves open (ADR-359 D2).
 					prover_call_results(
@@ -4390,7 +4390,7 @@ fn prover_if(
 		condition,
 	)
 	prover_condition_lengths(walk, cond, scope, words)
-	// **A call in the condition is a whole number of its own** (ADR-314
+	// **A call in the condition is a whole number of its own** (ADR-prover-stated-facts-v1
 	// D3), as in a `let`'s value: `if kind(t) == 0` reads `kind`'s summary
 	// as `let k = kind(t)` then `if k == 0` does (ADR-359 D14).
 	if !walk.state.in_test {
@@ -4767,7 +4767,7 @@ fn prover_else(
 	)
 }
 
-/// **The mutable whole numbers after an `if` that changes them** (ADR-361
+/// **The mutable whole numbers after an `if` that changes them** (ADR-prover-loops-v1
 /// D9): each is one side's value or the other's, as the condition says - an
 /// `if` without `else` keeping the old value on the other side. What was
 /// known of the old value is kept under a name of its own (`x#12`, the
@@ -4864,7 +4864,7 @@ fn prover_changes_followed(
 }
 
 /// **The mutable whole numbers after a branch of any number of sides** - an
-/// `if`'s two, a `match`'s arms (ADR-361 D9, #1021): each is one side's value
+/// `if`'s two, a `match`'s arms (ADR-prover-loops-v1 D9, #1021): each is one side's value
 /// or another's. A side that always leaves drops out.
 fn prover_join_arms(
 	mut walk: ProverWalk,
@@ -4918,7 +4918,7 @@ fn prover_join_arms(
 		scope.renamed(walk.arena, n, old)
 		earlier.insert(n.clone(), old)
 	}
-	// **The loops a side passed** (ADR-361 D9, #2887): carried past the
+	// **The loops a side passed** (ADR-prover-loops-v1 D9, #2887): carried past the
 	// join, each said under its side's tag where more than one side goes on.
 	let mut carried: Vec[Vec[LoopRecord]] = []
 	let mut any_carried = false
@@ -4996,7 +4996,7 @@ fn prover_join_arms(
 	scope.exact = false
 }
 
-/// **A `match` as a statement** (ADR-361 D9, #1021), walked as an `if` of
+/// **A `match` as a statement** (ADR-prover-loops-v1 D9, #1021), walked as an `if` of
 /// many sides: each arm knows what its pattern says of the matched value -
 /// `true` or `false` of a condition the prover reads, a whole-number literal
 /// or range of a whole number it reads, nothing else - and the arms that go
@@ -5517,7 +5517,7 @@ fn prover_pattern_names(
 /// followed name the side does not assign, that it is still its old value. A
 /// name that does not live past the `if` - one its own block binds - is
 /// renamed apart (`low#12t`, `tag` naming the side): what it bounds of the
-/// names that live on is kept (ADR-361 D9, #1009).
+/// names that live on is kept (ADR-prover-loops-v1 D9, #1009).
 fn prover_side(
 	mut arena: logic::TermArena,
 	side: ref ProverScope,
@@ -5567,7 +5567,7 @@ fn prover_side(
 	return arena.and(parts)
 }
 
-/// **The loops a side passed that may stand past the join** (ADR-361 D9,
+/// **The loops a side passed that may stand past the join** (ADR-prover-loops-v1 D9,
 /// #2887): those not known before the branch whose every name the join
 /// keeps as it is - none bound in the side's own block, none dropped, none
 /// first known on the side.
@@ -6947,7 +6947,7 @@ fn prover_unwritten_check(
 /// **An index that data from outside the program reaches is proved, or the
 /// program is refused** (ADR-prover-refusals-v1 D6, D7, `NK1302`): the index's bound - a
 /// cut's `0 <= a <= b <= len` - asked of what is known where it stands,
-/// with what the earlier values make known (ADR-361 D9). Where it is not
+/// with what the earlier values make known (ADR-prover-loops-v1 D9). Where it is not
 /// proved, a stranger may choose the value that stops the program, and the
 /// way out is a guard where the value arrives. `unproved-claims = "warn"`
 /// lowers it to a warning (D3); the index keeps its check either way.
@@ -10456,7 +10456,7 @@ fn prover_overflow_goal(
 
 /// Whether `goal` holds of what is known here, or of that with what the
 /// earlier values of the followed mutable whole numbers make known
-/// (ADR-361 D9).
+/// (ADR-prover-loops-v1 D9).
 fn prover_proves_here(
 	mut walk: ProverWalk,
 	goal: i64,
@@ -10499,7 +10499,7 @@ fn prover_outside_name(
 	return written_of(index)
 }
 
-/// **An operation stays inside its type** (ADR-prover-refusals-v1 D1, ADR-prover-checks-v1 D6): `lo <= a + b
+/// **An operation stays inside its type** (ADR-prover-refusals-v1 D1, ADR-prover-checks-v2 D6): `lo <= a + b
 /// <= hi` for a `+`, `-` or `*` of the type the checker gave it, by the byte
 /// its operator starts at. A refutation is `NK1207`, as an index's is; the
 /// check stays in the machine code. Asked of the type's true ends
@@ -11599,7 +11599,7 @@ fn prover_a_call(
 	}
 	let told = walk.findings.len()
 	// **A call inside an argument is a whole number of its own**, as inside
-	// an `assert` (ADR-314 D3): what its callee ensures holds of it, and its
+	// an `assert` (ADR-prover-stated-facts-v1 D3): what its callee ensures holds of it, and its
 	// summary answers a precondition what is known leaves open (ADR-359 D2,
 	// D14) - `need(kind(m) + 1)`.
 	if !walk.state.in_test && prover_an_argument_calls(args, words) {
@@ -12400,7 +12400,7 @@ fn prover_paths_changed(
 	}
 	prover_mut_params_ready(walk, program, words)
 	// **An `if`'s branches and a `match`'s block arms are joined by it**
-	// (ADR-361 D9, `prover_join`, `prover_match`), which joins what a call
+	// (ADR-prover-loops-v1 D9, `prover_join`, `prover_match`), which joins what a call
 	// in them changes too: past it, only its condition, its scrutinee, a
 	// guard and an arm that is no block change a path.
 	let asked = if before { [stmt.clone()] } else { prover_unjoined_parts(stmt) }
@@ -14385,7 +14385,7 @@ fn prover_variable_named(value: ref Expr?, words: ref winnow_grammar::InternerCo
 	}
 }
 
-/// **An assignment to a mutable whole number the walk follows** (ADR-361
+/// **An assignment to a mutable whole number the walk follows** (ADR-prover-loops-v1
 /// D9): `x = e`, `x += e`, `x -= e` and `x *= k` give `x` the value over the
 /// old one, which keeps what was known of it under a name of its own
 /// (`x#12`, the statement's byte). False where the walk does not follow `x`
@@ -14447,7 +14447,7 @@ fn prover_assigned(
 	return true
 }
 
-/// **`n` takes the value `term`** (ADR-361 D9), which may read `n`'s old
+/// **`n` takes the value `term`** (ADR-prover-loops-v1 D9), which may read `n`'s old
 /// value: the old one becomes a name of the history.
 fn prover_assign_term(
 	mut walk: ProverWalk,
@@ -14528,11 +14528,11 @@ fn prover_binds_mutable(block: ref Block) -> bool {
 	return false
 }
 
-/// **The mutable whole numbers, after a statement** (ADR-361 D1): `let mut`
+/// **The mutable whole numbers, after a statement** (ADR-prover-loops-v1 D1): `let mut`
 /// binds one the walk follows where its value is a term and nothing in
 /// the block hands it on; a statement that changes one inside it - a branch,
 /// a block - leaves it unknown. A `while`, a `for`, an `if` and an
-/// assignment see to their own (ADR-361 D9).
+/// assignment see to their own (ADR-prover-loops-v1 D9).
 fn prover_follow_mutables(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
@@ -14601,7 +14601,7 @@ fn prover_follow_mutables(
 							scope.entry.insert(n.clone(), at_entry ?? 0)
 						}
 					} else if !untracked.contains(n) && prover_let_typed(walk, ty, span, words, 0) {
-						// **A value the walk cannot read is a loose name** (ADR-361
+						// **A value the walk cannot read is a loose name** (ADR-prover-loops-v1
 						// D9, #2108), as a `let`'s is (`prover_let`).
 						scope.ints.insert(n.clone())
 						scope.loose.insert(n.clone())
@@ -14774,7 +14774,7 @@ fn prover_loop_elements(
 }
 
 /// **A `let mut` list's length is followed** (#782) as a mutable whole
-/// number (ADR-361 D1) under `length_of`: a list literal's is its items', a
+/// number (ADR-prover-loops-v1 D1) under `length_of`: a list literal's is its items', a
 /// repeated one's its count, a written `Vec`'s is unknown but not negative.
 fn prover_mutable_list(
 	mut walk: ProverWalk,
@@ -15091,7 +15091,7 @@ fn prover_else_lengths_changed(
 	prover_lengths_changed(changed, block, scope, readers, words)
 }
 
-/// **The loops before a loop that its rebinding would forget** (ADR-361
+/// **The loops before a loop that its rebinding would forget** (ADR-prover-loops-v1
 /// D2, #2888): each earlier record that changes a name `changed` holds,
 /// with those names said of their values where this loop is reached. Only
 /// where this loop has a record of its own, which ties those values to what
@@ -15128,7 +15128,7 @@ fn prover_chained_loops(
 }
 
 /// **What the history said of the names a loop changes, where it is
-/// reached** (ADR-361 D2, #2888): each fact of the history that reads one,
+/// reached** (ADR-prover-loops-v1 D2, #2888): each fact of the history that reads one,
 /// said of its value at the loop's start, so a chained record's earlier
 /// names (`t.len()#p` of a `t.push(x)` between two loops) stay tied to the
 /// next loop's. Nothing where no record was chained.
@@ -15179,7 +15179,7 @@ fn prover_rechain(mut scope: ProverScope, chained: ref Vec[LoopRecord], history:
 	}
 }
 
-/// **The length a `for` walks** (ADR-361 D13), read where the loop is
+/// **The length a `for` walks** (ADR-prover-loops-v1 D13), read where the loop is
 /// reached: `xs.len()` of a list the walk follows, or `hi - lo` of a slice
 /// `xs[lo..<hi]` (`hi - lo + 1` of `xs[lo..hi]`), whose bounds the slice
 /// itself checks. Nothing for anything else.
@@ -15225,7 +15225,7 @@ fn prover_walked_length(
 	return walk.arena.var(length)
 }
 
-/// **A name of a loop's state** (ADR-361 D1, D15): a whole number, or a
+/// **A name of a loop's state** (ADR-prover-loops-v1 D1, D15): a whole number, or a
 /// followed list's length the turn changes only in statements the loop's
 /// problem reads (`loop_block`): not in the condition, and the list never
 /// bound again.
@@ -15267,7 +15267,7 @@ fn prover_relength(mut walk: ProverWalk, n: ref String, mut scope: ProverScope) 
 }
 
 /// Whether a statement is an `if` or a `match` standing as one: its walk
-/// joins what its sides change (ADR-361 D9).
+/// joins what its sides change (ADR-prover-loops-v1 D9).
 fn prover_a_branch(stmt: ref Stmt) -> bool {
 	return match stmt {
 		Stmt::Expr(expr) => match expr {
@@ -15968,7 +15968,7 @@ fn prover_readers(
 /// holding (D2) - keeps it; proved at the loop's entry, it holds at the head
 /// of each turn and past the loop (`prover_rules_given`). A turn that writes
 /// a field, hands one on or binds the name again keeps nothing, and the
-/// fields are forgotten as before (ADR-361 D1). The rules over the paths,
+/// fields are forgotten as before (ADR-prover-loops-v1 D1). The rules over the paths,
 /// as terms.
 fn prover_loop_rules(
 	mut walk: ProverWalk,

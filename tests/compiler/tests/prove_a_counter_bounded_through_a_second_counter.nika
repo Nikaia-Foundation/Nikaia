@@ -1,4 +1,4 @@
-// #1634 (ADR-361 D13, D5 item 2): a counter is proved by the bound of the
+// #1634 (ADR-prover-loops-v1 D13, D5 item 2): a counter is proved by the bound of the
 // loop that raises it. `hits`: `hits += 1` follows from the turns `steps`
 // counts. `together`: no name counts the turns (`a` grows on one path
 // only), but no path raises `b` more than `a`, so `b - b@ <= a - a@` holds

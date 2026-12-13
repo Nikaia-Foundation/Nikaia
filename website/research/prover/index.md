@@ -113,12 +113,12 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Loops as Horn clauses</span><span class="rq-stage rq-stage-growing">partly built</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Loops as Horn clauses, about 40 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 53%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">40 %</span></div>
-<p class="rq-note">Invariants by closed forms and intervals, each checked, for whole numbers so far. More strategies and outside proposals are decided. (<a href="/docs/specification/adr/adr-361.html">ADR-361</a>)</p>
+<p class="rq-note">Invariants by closed forms and intervals, each checked, for whole numbers so far. More strategies and outside proposals are decided. (<a href="/docs/specification/adr/adr-361.html">ADR-prover-loops-v1</a>)</p>
 </div>
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Proposers, a language model among them</span><span class="rq-stage rq-stage-next">next</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Proposers, a language model among them, about 0 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 0%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">0 %</span></div>
-<p class="rq-note">Any outside program, a language model or a tool that learns from test runs, may propose a loop invariant through <code>nikaia prove --propose</code>. The compiler checks every proposal before it is used, and a normal build never calls one. (<a href="/docs/specification/adr/adr-361.html">ADR-361</a> D6)</p>
+<p class="rq-note">Any outside program, a language model or a tool that learns from test runs, may propose a loop invariant through <code>nikaia prove --propose</code>. The compiler checks every proposal before it is used, and a normal build never calls one. (<a href="/docs/specification/adr/adr-361.html">ADR-prover-loops-v1</a> D6)</p>
 </div>
 <p class="rq-layer">The engine</p>
 <div class="rq-comp">
@@ -188,9 +188,9 @@ until then it asks the reference solver. How the parts fit together is drawn und
 The prover reads what the code already says, such as comparisons and guards,
 the lengths of lists, loop bounds, what a called function promises, and the
 rule a type states about its fields ([ADR-269](/docs/specification/adr/adr-269.html) D9,
-[ADR-314](/docs/specification/adr/adr-314.html), [ADR-369](/docs/specification/adr/adr-369.html)). It reads loops
+[ADR-prover-stated-facts-v1](/docs/specification/adr/adr-prover-stated-facts-v1.html), [ADR-369](/docs/specification/adr/adr-369.html)). It reads loops
 through invariants it finds itself, so for the loops it covers nobody has to
-write one ([ADR-361](/docs/specification/adr/adr-361.html) D3).
+write one ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) D3).
 
 The question is where the ceiling of this lies on real code, and how small
 the set of additional means can be that closes the gap. One such means is
@@ -321,7 +321,7 @@ built, and a value read out of such a list keeps its bound when the list
 later shrinks. Element rules for values read out of another list, and a
 theory of arrays for two lists that point at each other, follow in
 [#1890](https://github.com/Nikaia-Foundation/Nikaia/issues/1890). Rules of this kind written into a loop by the
-programmer were not taken up ([ADR-361](/docs/specification/adr/adr-361.html)). The question is whether rules over every
+programmer were not taken up ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html)). The question is whether rules over every
 element can be used in a form whose proofs survive an edit and a new solver
 version, with a certificate the small checker can replay, and how much of
 the range of the established method that form gives up.
@@ -354,7 +354,7 @@ its time.
 
 A loop invariant may be proposed by any program, a language model among
 them, and a proposal is used only after the compiler has checked it
-([ADR-361](/docs/specification/adr/adr-361.html) D6). Much of Nikaia's own code is written with
+([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) D6). Much of Nikaia's own code is written with
 the help of such models.
 
 The interface is decided and not yet built; how it works is described under
@@ -409,10 +409,10 @@ switch to another engine or other parameters at any moment, carrying over
 everything already derived ([ADR-270](/docs/specification/adr/adr-270.html) D14). Loop invariants
 are found by a portfolio that grows, cheapest method first, from closed forms
 and intervals to k-induction, guess and check, and property-directed
-reachability ([ADR-361](/docs/specification/adr/adr-361.html) D5). Effort is counted in units of
+reachability ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) D5). Effort is counted in units of
 work and not in time, so the same question gets the same answer on every
 machine, and the `proving` setting says how much a build may spend
-([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
+([ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
 
 Two parts are open. One is how a budget is shared between strategies, and
 whether engines of another kind, algebraic ones such as linear algebra over a
@@ -449,12 +449,12 @@ programs above it.
 | Idea | Recorded in |
 | :--- | :--- |
 | An `assert` is a contract, proved where possible and a refused program where not | [ADR-269](/docs/specification/adr/adr-269.html), [ADR-380](/docs/specification/adr/adr-380.html) |
-| A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
-| What a grammar matched and what a callee promises are facts | [ADR-314](/docs/specification/adr/adr-314.html), [ADR-359](/docs/specification/adr/adr-359.html) |
+| A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
+| What a grammar matched and what a callee promises are facts | [ADR-prover-stated-facts-v1](/docs/specification/adr/adr-prover-stated-facts-v1.html), [ADR-359](/docs/specification/adr/adr-359.html) |
 | A type's rule about its fields is proved where values are built and known where they are read | [ADR-369](/docs/specification/adr/adr-369.html) |
 | A pure `bool` call is a property the prover knows by name | [ADR-381](/docs/specification/adr/adr-381.html) |
-| A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-361](/docs/specification/adr/adr-361.html) |
+| A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) |
 | A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v5](/docs/specification/adr/adr-views-v5.html) |
 | The solver is written in Nikaia, untrusted, its proofs checked and committed | [ADR-270](/docs/specification/adr/adr-270.html) |
-| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
+| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | A library promises properties its callers use as facts | [ADR-381](/docs/specification/adr/adr-381.html), [#798](https://github.com/Nikaia-Foundation/Nikaia/issues/798) |
