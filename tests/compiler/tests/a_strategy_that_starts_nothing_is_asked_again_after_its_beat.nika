@@ -1,0 +1,57 @@
+// A strategy that starts nothing is asked again after the time its decision
+// names, not at every round of the runtime (ADR-async-v7 D51 rule 5, #3710).
+// Each strategy here starts none and asks to be asked again after 10 ms,
+// while a task of 100 ms runs: over that time it is asked about ten times,
+// never thousands. The waiting task starts once the long one ended, as a
+// strategy delays a start and never withholds it. A group's strategy and a
+// task's own strategy are both counted.
+use std::task
+use std::time
+
+struct Never {
+	asked: SharedMut[i64],
+}
+
+impl task::Admission for Never {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		self.asked.update fn(mut n) { n += 1 }
+		return task::Decision { start: 0, budget: 1048576, again: 10.millis() }
+	}
+}
+
+fn work(n: i64, ms: i64) -> i64 {
+	time::sleep(ms.millis())
+	return n
+}
+
+fn main() throws {
+	let group_asks = SharedMut(0)
+	let group = Never { asked: group_asks }
+	let done = async(admission: group) {
+		let a = async work(1, 100)
+		let b = async work(2, 1)
+		[a, b]
+	}
+	let mut total = 0
+	for n in done {
+		total += n
+	}
+	println(f"group's strategy: total {total}")
+	println(f"asked at least once: {group_asks.get() >= 1}")
+	println(f"asked at most 20 times in 100 ms: {group_asks.get() <= 20}")
+
+	let own_asks = SharedMut(0)
+	let own = Never { asked: own_asks }
+	let both = async(limit: 2) {
+		let a = async work(3, 100)
+		let b = async(admission: own) work(4, 1)
+		[a, b]
+	}
+	let mut sum = 0
+	for n in both {
+		sum += n
+	}
+	println(f"task's own strategy: total {sum}")
+	println(f"asked at least once: {own_asks.get() >= 1}")
+	println(f"asked at most 20 times in 100 ms: {own_asks.get() <= 20}")
+}

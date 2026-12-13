@@ -23,10 +23,11 @@ pub struct Load {
     pub halted_first: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decision {
     pub start: i64,
     pub budget: i64,
+    pub again: Option<time::Duration>,
 }
 
 pub trait Admission {
@@ -85,6 +86,13 @@ impl Adaptive {
         }
         0
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn next_ask(&self) -> time::Duration {
+        let mut wait = nikaia_std::runtime::span_saturating_sub(self.beat, self.since_start);
+        if self.unhalted > 0 && self.open_for < self.beat { wait = nikaia_std::runtime::span_min(wait, nikaia_std::runtime::span_saturating_sub(self.beat, self.open_for)); }
+        wait
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -123,12 +131,16 @@ impl Admission for Adaptive {
     // this was written - see `contracts::sync`.
     fn decide(&mut self, load: Load) -> Decision {
         self.counted(&load);
-        if load.memory_reported <= 0 { return Decision { start: self.starts(&load), budget: i64::MAX }; }
+        if load.memory_reported <= 0 {
+            let start = self.starts(&load);
+            return Decision { start, budget: i64::MAX, again: Some(self.next_ask()) };
+        }
         let free = (load.memory_reported - load.memory_held).max(0);
         let shares = load.running.max(0) + load.waiting.max(1) + 1;
         let budget = free / shares;
-        if budget < segment() { return Decision { start: 0, budget: segment() }; }
-        Decision { start: self.starts(&load), budget }
+        if budget < segment() { return Decision { start: 0, budget: segment(), again: Some(self.beat) }; }
+        let start = self.starts(&load);
+        Decision { start, budget, again: Some(self.next_ask()) }
     }
 }
 

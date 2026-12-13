@@ -36,6 +36,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["text: borrowed", "each: borrowed"]
 signature = "(text: ref String, each: fn(ref String, ref Case) -> bool sync) -> i64"
 
