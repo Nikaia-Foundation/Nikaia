@@ -1677,7 +1677,7 @@ fn check_core_call_on_extended_by_a_view(
 		return false
 	}
 	let held: Ty = bound.get("T")?.clone() ?? Ty::Unknown
-	// A list of views takes views of the lent elements (ADR-views-v4 D5):
+	// A list of views takes views of the lent elements (ADR-views-v5 D5):
 	// `reads.extend(args)` into a `Vec[ref Expr]`. Not of text: its views
 	// are `str`s, which a run of text is not, so the list holds text of its
 	// own and `extend` keeps what it is given.
