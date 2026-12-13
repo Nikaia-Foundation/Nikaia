@@ -192,15 +192,16 @@ impl Table[K: Key + Eq + Clone, V] {
 		}
 	}
 
-	/// The bucket holding `key`, or minus one minus the bucket to insert it
-	/// in: one pass, hashbrown's `find_or_find_insert_index_inner`.
+	/// `(true, the bucket holding key)`, or `(false, the bucket to insert it
+	/// in)`: one pass, hashbrown's `find_or_find_insert_index_inner`, whose
+	/// `Ok` and `Err` the pair is.
 	fn find_or_insert_index(
 		ref self,
 		slots: raw::PointerMut[Slot[K, V]],
 		control: raw::PointerMut[u8],
 		key: ref K,
 		hash: u64,
-	) -> i64 {
+	) -> (bool, i64) {
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
@@ -212,7 +213,7 @@ impl Table[K: Key + Eq + Clone, V] {
 				for bit in group.eq(simd::splat(tag)).positions() {
 					let index = (pos + bit) & self.mask
 					if self.holds(slots, index, key) {
-						return index
+						return (true, index)
 					}
 				}
 				if insert < 0 {
@@ -222,7 +223,7 @@ impl Table[K: Key + Eq + Clone, V] {
 					}
 				}
 				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
-					return -1 - self.fixed(control, insert)
+					return (false, self.fixed(control, insert))
 				}
 				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
@@ -268,10 +269,10 @@ impl Table[K: Key + Eq + Clone, V] {
 		if region != null {
 			let slots = region ?? return
 			let control = unsafe { slots.cast[u8]() }
-			let found = self.find_or_insert_index(slots, control, key, hash)
-			if found >= 0 {
+			let (found, index) = self.find_or_insert_index(slots, control, key, hash)
+			if found {
 				unsafe {
-					let at = self.slot(slots, found)
+					let at = self.slot(slots, index)
 					at[0].value = plus(at[0].value, value)
 				}
 				return
@@ -281,7 +282,6 @@ impl Table[K: Key + Eq + Clone, V] {
 			if self.items > self.mask {
 				return
 			}
-			let index = -1 - found
 			let was = unsafe { control[0..<self.mask + 17][index] }
 			if was != 0xFF || self.growth_left > 0 {
 				if was == 0xFF {
