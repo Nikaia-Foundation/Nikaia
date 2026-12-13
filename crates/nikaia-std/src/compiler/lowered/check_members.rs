@@ -171,12 +171,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn a_variant_pattern_with_other_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], written: i64, span: &Span) {
-        if path.len() != 2 { return; }
-        let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        let member = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string());
-        let key = format!("{}::{}", ty, member);
+        if path.len() < 2 { return; }
+        let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
+            let segment = *segment;
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        }
+        let key = nikaia_std::block::Text::from(segments.join("::"));
         if !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return; }
         let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -222,7 +224,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pattern_naming_a_member_a_type_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
         match pattern {
-            MatchPattern::Path(path) => { self.a_path_in_a_pattern(world, path, span); },
+            MatchPattern::Path(path) => {
+                self.a_path_in_a_pattern(world, path, span);
+                self.a_variant_pattern_with_other_parts(world, path, 0, span);
+            },
             MatchPattern::Named { path, .. } => { self.a_path_in_a_pattern(world, path, span); },
             MatchPattern::Tuple { path, parts } => {
                 self.a_path_in_a_pattern(world, path, span);

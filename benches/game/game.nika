@@ -4,7 +4,9 @@
 // source and the fastest entry. It builds every program, checks that all of
 // one problem print the same output byte for byte, counts each with callgrind
 // and prints the table: a safe row and an unsafe row per problem, each
-// program with its tokens and `unsafe` blocks.
+// program with its tokens and `unsafe` blocks. The fastest C (gcc) and C++
+// (g++) entries that need no library are built with the game's own flags and
+// checked for the same output too (#3744); the history counts them.
 //
 //     nikaia run benches/game/game.nika              every problem
 //     nikaia run benches/game/game.nika -- n-body    one
@@ -20,11 +22,11 @@
 // `--tsv` prints, instead of the table, the rows of the daily history
 // (`tools/bench-history.nika`, #3290): one per program counted, `game case
 // variant instructions mispredicted`, tab-separated, `variant` being
-// `speed`, `speed-unsafe`, `rust` or `rust-safe`, then a `size:VARIANT` row
-// per program, its tokens and `unsafe` blocks in place of the counts.
-// `--rust-from FILE` takes the `rust` and `rust-safe` rows from FILE (rows of
-// that form) instead of counting them; a program FILE does not hold is
-// counted. `--dry-run` builds and counts nothing and gives every program a
+// `speed`, `speed-unsafe`, `rust`, `rust-safe`, `c` or `cpp`, then a
+// `size:VARIANT` row per program, its tokens and `unsafe` blocks in place of
+// the counts. `--rust-from FILE` takes the rows of the published entries
+// (`rust`, `rust-safe`, `c`, `cpp`) from FILE (rows of that form) instead of
+// counting them; a program FILE does not hold is counted. `--dry-run` builds and counts nothing and gives every program a
 // fixed count, for the test of the rows.
 //
 // `$NIKAIA` names the compiler; else the `nikaia` on the path, else a release
@@ -42,13 +44,19 @@ use std::fs
 use std::process
 use std::text
 
-// A Rust program of a problem.
+// A published program of a problem: a Rust, C or C++ entry.
 struct Entry {
 	// Its source, from the repository's root (empty: none is counted), its
-	// name in the table and its binary in `benches/game/Cargo.toml`.
+	// name in the table and, of a Rust entry, its binary in
+	// `benches/game/Cargo.toml`.
 	source: String = "",
 	label: String = "",
 	bin: String = "",
+	// Of a C or C++ entry, the game's flags beyond those of every entry of
+	// its language (`gcc_build`, `gpp_build`), and of a C++ entry those it
+	// is linked with.
+	flags: String = "",
+	libs: String = "",
 	// The environment its row runs in (`VAR=value`, a command before it),
 	// else empty: where its threads wait for each other by spinning,
 	// callgrind's serialised threads count the spinning, not the work, so it
@@ -78,6 +86,10 @@ struct Game {
 	rust_safe: Entry,
 	// Why no safe Rust row is counted, where none is (empty: one is).
 	no_safe: String = "",
+	// The fastest C (gcc) and C++ (g++) entry the game publishes that needs
+	// no library beyond the compiler's own (#3744; an empty source: none).
+	c: Entry,
+	cpp: Entry,
 	// The `target-cpu` the game builds the entries for.
 	cpu: String,
 	// A shell filter the output is passed through for the table's head,
@@ -114,6 +126,15 @@ fn games() -> Vec[Game] {
 				label: "Rust #3",
 				bin: "n-body-safe",
 			},
+			c: Entry {
+				source: "benches/game/n-body/c-9.c",
+				label: "C gcc #9",
+			},
+			cpp: Entry {
+				source: "benches/game/n-body/cpp-0.cpp",
+				label: "C++ g++ #0",
+				flags: "-std=c++17",
+			},
 			cpu: "ivybridge",
 		},
 		Game {
@@ -131,6 +152,17 @@ fn games() -> Vec[Game] {
 				source: "benches/game/spectral-norm/rust-safe-5.rs",
 				label: "Rust #5",
 				bin: "spectral-norm-safe",
+			},
+			c: Entry {
+				source: "benches/game/spectral-norm/c-6.c",
+				label: "C gcc #6",
+				flags: "-fopenmp",
+			},
+			cpp: Entry {
+				source: "benches/game/spectral-norm/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-fopenmp",
+				libs: "-fopenmp",
 			},
 			cpu: "ivybridge",
 		},
@@ -153,6 +185,17 @@ fn games() -> Vec[Game] {
 				label: "Rust #4",
 				bin: "fannkuch-redux-safe",
 			},
+			c: Entry {
+				source: "benches/game/fannkuch-redux/c-6.c",
+				label: "C gcc #6",
+				flags: "-pthread",
+			},
+			cpp: Entry {
+				source: "benches/game/fannkuch-redux/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-std=c++17 -fopenmp",
+				libs: "-fopenmp",
+			},
 			cpu: "ivybridge",
 		},
 		// The fastest entry, #5, is safe and serves both rows.
@@ -168,13 +211,25 @@ fn games() -> Vec[Game] {
 				bin: "binary-trees",
 			},
 			rust_safe: Entry {},
+			c: Entry {
+				source: "benches/game/binary-trees/c-5.c",
+				label: "C gcc #5",
+				flags: "-pthread",
+			},
+			cpp: Entry {
+				source: "benches/game/binary-trees/cpp-5.cpp",
+				label: "C++ g++ #5",
+				flags: "-std=gnu++17",
+				libs: "-lpthread",
+			},
 			cpu: "ivybridge",
 		},
 		// 10n letters, the output also the input of k-nucleotide and
-		// reverse-complement. Both entries take threads that wait for their
-		// turn by spinning (#7 min(CPUs, 2), #9 one a CPU), which under
-		// callgrind never ends in reasonable time (ten minutes, unfinished):
-		// each is counted on one CPU, which holds it to one thread.
+		// reverse-complement. Both Rust entries take threads that wait for
+		// their turn by spinning (#7 min(CPUs, 2), #9 one a CPU), and C++ #6
+		// by taking a mutex again and again, which under callgrind never ends
+		// in reasonable time (ten minutes, unfinished): each is counted on
+		// one CPU, which holds it to one thread.
 		// `speed-unsafe.nika` claims the generator's state indexes the table
 		// of letters.
 		Game {
@@ -196,6 +251,17 @@ fn games() -> Vec[Game] {
 				bin: "fasta-safe",
 				env: "taskset -c 0",
 			},
+			c: Entry {
+				source: "benches/game/fasta/c-9.c",
+				label: "C gcc #9",
+			},
+			cpp: Entry {
+				source: "benches/game/fasta/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-std=c++11 -O2",
+				libs: "-lpthread",
+				env: "taskset -c 0",
+			},
 			cpu: "ivybridge",
 			shown: "md5sum | cut -c1-32",
 		},
@@ -203,7 +269,8 @@ fn games() -> Vec[Game] {
 		// THREE, which is counted, holds 1250000 of them, the unit. The
 		// game's own input is fasta's at 25000000; a tenth of it keeps a
 		// callgrind run under a minute. Entry 3, the fastest without an
-		// unmaintained crate (#2806), is safe and serves both rows.
+		// unmaintained crate (#2806), is safe and serves both rows. The one
+		// C entry, gcc #1, needs khash: no C row.
 		Game {
 			name: "k-nucleotide",
 			args: "",
@@ -216,6 +283,13 @@ fn games() -> Vec[Game] {
 				bin: "k-nucleotide",
 			},
 			rust_safe: Entry {},
+			c: Entry {},
+			cpp: Entry {
+				source: "benches/game/k-nucleotide/cpp-2.cpp",
+				label: "C++ g++ #2",
+				flags: "-std=c++17",
+				libs: "-lpthread",
+			},
 			cpu: "ivybridge",
 			input: "fasta 250000",
 		},
@@ -237,6 +311,15 @@ fn games() -> Vec[Game] {
 				source: "benches/game/reverse-complement/rust-safe-2.rs",
 				label: "Rust #2",
 				bin: "reverse-complement-safe",
+			},
+			c: Entry {
+				source: "benches/game/reverse-complement/c-7.c",
+				label: "C gcc #7",
+			},
+			cpp: Entry {
+				source: "benches/game/reverse-complement/cpp-2.cpp",
+				label: "C++ g++ #2",
+				flags: "-DSIMD -std=c++11",
 			},
 			cpu: "ivybridge",
 			shown: "md5sum | cut -c1-32",
@@ -269,6 +352,8 @@ fn json_game(input: String) -> Game {
 		},
 		rust_safe: Entry {},
 		no_safe: "serde_json's own source uses `unsafe`",
+		c: Entry {},
+		cpp: Entry {},
 		cpu: "x86-64",
 		shown: "md5sum | cut -c1-32",
 		input: f"benches/game/json/input.nika {input}",
@@ -333,6 +418,28 @@ fn build_rust(repo: String, work: String, game: Game, entry: Entry) -> Program t
 		env: env,
 		source: entry.source.clone(),
 	}
+}
+
+// A C or C++ entry of `game`, built as the game builds it (#3744): gcc with
+// `-pipe -Wall -O3 -fomit-frame-pointer -march={cpu}`, g++ compiling with
+// `-pipe -O3 -fomit-frame-pointer -march={cpu}` and linking apart, each with
+// the entry's own flags; the binary is `{work}/native/{source's name}`.
+fn build_native(repo: String, work: String, game: Game, entry: Entry) -> Program throws {
+	let bin = f"{work}/native/{file_name(entry.source).replace(".", "-")}"
+	let source = f"{repo}/{entry.source}"
+	let mut script = f"gcc -pipe -Wall -O3 -fomit-frame-pointer -march={game.cpu} {entry.flags} {source} -o {bin}"
+	if entry.source.ends_with(".cpp") {
+		script = f"g++ -c -pipe -O3 -fomit-frame-pointer -march={game.cpu} {entry.flags} {source} -o {bin}.o && g++ {bin}.o -o {bin} {entry.libs}"
+	}
+	must(
+		f"mkdir -p {work}/native && ({script}) 2>{bin}.log",
+		f"the build of {entry.source} (log in {bin}.log)",
+	)
+	let mut env = String()
+	if entry.env.len() > 0 {
+		env.push_str(f"{entry.env} ")
+	}
+	return Program { bin: bin, env: env, source: entry.source.clone() }
 }
 
 // The arguments every program of `game` runs with, its standard input put
@@ -557,6 +664,11 @@ fn measure(
 		safe_source = game.rust_safe.source.clone()
 		programs.push(rust_safe.clone())
 	}
+	for entry in [game.c.clone(), game.cpp.clone()] {
+		if entry.source.len() > 0 {
+			programs.push(build_native(repo, work, game, entry))
+		}
+	}
 	same_output(work, programs, args)
 	let n_safe = count(work, safe, args)
 	let n_fast = if game.speed_unsafe.len() > 0 { count(work, fast, args) } else { n_safe }
@@ -662,6 +774,19 @@ fn measure_tsv(
 	} else if game.no_safe.len() == 0 {
 		sources.push(("rust-safe", game.rust.source.clone()))
 	}
+	for (variant, entry) in [("c", game.c.clone()), ("cpp", game.cpp.clone())] {
+		if entry.source.len() == 0 { continue }
+		sources.push((variant.clone(), entry.source.clone()))
+		let taken_native = rust_row(rows, game.name, variant)
+		if taken_native.len() > 0 {
+			out.push_str(taken_native)
+		} else {
+			variants.push(variant.clone())
+			if !dry {
+				programs.push(build_native(repo, work, game, entry))
+			}
+		}
+	}
 	variants.push("speed")
 	sources.push(("speed", game.speed.clone()))
 	if !dry {
@@ -685,7 +810,7 @@ fn measure_tsv(
 	if dry {
 		for variant in variants {
 			let mut counted = Count { instructions: 2000000, mispredicted: 2000 }
-			if variant.starts_with("rust") {
+			if !variant.starts_with("speed") {
 				counted = Count { instructions: 1000000, mispredicted: 1000 }
 			}
 			out.push_str(tsv_row(game.name, variant, counted))

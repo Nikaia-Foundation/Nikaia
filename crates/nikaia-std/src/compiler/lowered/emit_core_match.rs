@@ -833,6 +833,7 @@ impl EmitState {
         let __keep_frame = nikaia_std::tether::Keep::new();
         #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut covered: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
         home.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
             let mut at: i64 = -1;
@@ -847,7 +848,9 @@ impl EmitState {
                 if at < 0 {
                     at = k;
                     members.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block);
+                    covered.push_in(false, nikaia_std::block::place::Block);
                 }
+                if arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named) { { let __nikaia_stored = true; nikaia_std::index::set(&mut covered, nikaia_std::index::at(at), __nikaia_stored); } }
             }
             if at < 0 { catch_all += 1; }
             home.push_in(at, nikaia_std::block::place::Block);
@@ -882,7 +885,7 @@ impl EmitState {
                 for arm in arms.iter() {
                     let mine = if pass == 0 { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } == m && m < count } else { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } < 0 };
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                    if !mine { continue; }
+                    if !mine || pass == 1 && m < count && *unsafe { nikaia_std::proven::read(&covered, (m) as usize) } { continue; }
                     out.push(&inner);
                     if pass == 1 && m < count { out.push("#[allow(unreachable_patterns)] "); }
                     let mut arm_scope = inside_scope.clone();
@@ -1166,5 +1169,21 @@ impl EmitState {
             Some(ty) => !emit_type_names(world, ty, parameter),
         }
     }
+}
+
+#[inline(always)]
+pub(crate) fn emit_pattern_names_whole(world: &EmitWorld<'_, '_, '_, '_>, pattern: &MatchPattern, member: &str) -> bool {
+    match pattern {
+        MatchPattern::Path(path) => {
+            let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
+                let symbol = *symbol;
+                whole.push_in(emit_text(world, symbol), nikaia_std::block::place::Block);
+            }
+            return whole.join("::") == member;
+        },
+        _ => { },
+    }
+    false
 }
 

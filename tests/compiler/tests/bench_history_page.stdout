@@ -1,13 +1,13 @@
 table.md:
-Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
 
 <table class="bench">
-<thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia ÷ Rust</th></tr></thead>
+<thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia ÷ Rust</th><th class="num">Nikaia ÷ C</th><th class="num">Nikaia ÷ C++</th></tr></thead>
 <tbody>
-<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num">900</td><td class="num">0</td><td>fastest safe entry</td><td class="num">1300</td><td class="num">0</td><td class="num bench-win">0.55</td></tr>
-<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num">920</td><td class="num">1</td><td>fastest entry</td><td class="num">1500</td><td class="num">12</td><td class="num bench-loss">1.80</td></tr>
-<tr><td>binary-trees</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td></tr>
-<tr><td>binary-trees</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td></tr>
+<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num">900</td><td class="num">0</td><td>fastest safe entry</td><td class="num">1300</td><td class="num">0</td><td class="num bench-win">0.55</td><td class="num bench-loss">1.22</td><td class="num bench-win">0.92</td></tr>
+<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num">920</td><td class="num">1</td><td>fastest entry</td><td class="num">1500</td><td class="num">12</td><td class="num bench-loss">1.80</td><td class="num bench-loss">2.00</td><td class="num bench-loss">1.50</td></tr>
+<tr><td>binary-trees</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td><td class="num">none</td><td class="num bench-loss">4.86</td></tr>
+<tr><td>binary-trees</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td><td class="num">none</td><td class="num bench-loss">4.86</td></tr>
 </tbody>
 </table>
 
@@ -58,82 +58,97 @@ The Nikaia solver against z3 and cvc5. Counted on 2026-12-05 at commit `12345678
 chart.html:
 <div class="bench-charts">
 <section class="bench-suite">
-<p class="bench-suite-title">game: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better.</p>
+<p class="bench-suite-title">game: CPU instructions of Nikaia, of the fastest Rust program and, where the game has them, of the fastest C and C++ programs. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="n-body (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="n-body (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">n-body</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">100</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">200</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">300</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,120 L218,105 L234,98" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="120" r="2.5" class="bh-af"/>
-<circle cx="218" cy="105" r="2.5" class="bh-af"/>
-<circle cx="234" cy="98" r="2.5" class="bh-af"/>
-<path d="M44,28 L218,46 L234,72" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="28" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="46" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="72" r="2.5" class="bh-cf"/>
-<path d="M44,65 L218,65 L234,65" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="65" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="65" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="65" r="2.5" class="bh-bf"/>
-<path d="M44,101 L218,101 L234,101" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-df"/>
-<circle cx="218" cy="101" r="2.5" class="bh-df"/>
-<circle cx="234" cy="101" r="2.5" class="bh-df"/>
-<text x="241" y="102" font-size="11" class="bh-af">110</text>
-<text x="241" y="80" font-size="11" class="bh-cf">180</text>
-<text x="241" y="69" font-size="11" class="bh-bf">200</text>
-<text x="241" y="113" font-size="11" class="bh-df">100</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">100</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">200</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">300</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,132 L218,117 L234,110" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="132" r="2.5" class="bh-af"/>
+<circle cx="218" cy="117" r="2.5" class="bh-af"/>
+<circle cx="234" cy="110" r="2.5" class="bh-af"/>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="58" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="84" r="2.5" class="bh-cf"/>
+<path d="M44,77 L218,77 L234,77" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="77" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="77" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="77" r="2.5" class="bh-bf"/>
+<path d="M44,113 L218,113 L234,113" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-df"/>
+<circle cx="218" cy="113" r="2.5" class="bh-df"/>
+<circle cx="234" cy="113" r="2.5" class="bh-df"/>
+<path d="M44,117 L218,117 L234,117" fill="none" class="bh-e" stroke-width="2"/>
+<circle cx="44" cy="117" r="2.5" class="bh-ef"/>
+<circle cx="218" cy="117" r="2.5" class="bh-ef"/>
+<circle cx="234" cy="117" r="2.5" class="bh-ef"/>
+<path d="M44,106 L218,106 L234,106" fill="none" class="bh-f" stroke-width="2"/>
+<circle cx="44" cy="106" r="2.5" class="bh-ff"/>
+<circle cx="218" cy="106" r="2.5" class="bh-ff"/>
+<circle cx="234" cy="106" r="2.5" class="bh-ff"/>
+<text x="241" y="121" font-size="11" class="bh-af">110</text>
+<text x="241" y="92" font-size="11" class="bh-cf">180</text>
+<text x="241" y="81" font-size="11" class="bh-bf">200</text>
+<text x="241" y="132" font-size="11" class="bh-df">100</text>
+<text x="241" y="143" font-size="11" class="bh-ef">90</text>
+<text x="241" y="110" font-size="11" class="bh-ff">120</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia (unsafe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia (unsafe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-e" stroke-width="2"/></svg>C (gcc)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-f" stroke-width="2"/></svg>C++ (g++)</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="binary-trees (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="binary-trees (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">binary-trees</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in thousands</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="110" x2="234" y2="110" class="bh-grid"/>
-<text x="38" y="114" text-anchor="end" font-size="11" class="bh-mute">1</text>
-<line x1="44" y1="83" x2="234" y2="83" class="bh-grid"/>
-<text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">2</text>
-<line x1="44" y1="55" x2="234" y2="55" class="bh-grid"/>
-<text x="38" y="59" text-anchor="end" font-size="11" class="bh-mute">3</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">4</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,44 L218,44 L234,44" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="44" r="2.5" class="bh-af"/>
-<circle cx="218" cy="44" r="2.5" class="bh-af"/>
-<circle cx="234" cy="44" r="2.5" class="bh-af"/>
-<path d="M44,110 L218,110 L234,110" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="110" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="110" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="110" r="2.5" class="bh-bf"/>
-<path d="M44,110 L218,110 L234,110" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="110" r="2.5" class="bh-df"/>
-<circle cx="218" cy="110" r="2.5" class="bh-df"/>
-<circle cx="234" cy="110" r="2.5" class="bh-df"/>
-<text x="241" y="48" font-size="11" class="bh-af">3.40</text>
-<text x="241" y="114" font-size="11" class="bh-bf">1.00</text>
-<text x="241" y="125" font-size="11" class="bh-df">1.00</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in thousands</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">3</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,56 L218,56 L234,56" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="56" r="2.5" class="bh-af"/>
+<circle cx="218" cy="56" r="2.5" class="bh-af"/>
+<circle cx="234" cy="56" r="2.5" class="bh-af"/>
+<path d="M44,122 L218,122 L234,122" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="122" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="122" r="2.5" class="bh-bf"/>
+<path d="M44,122 L218,122 L234,122" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-df"/>
+<circle cx="218" cy="122" r="2.5" class="bh-df"/>
+<circle cx="234" cy="122" r="2.5" class="bh-df"/>
+<path d="M44,131 L218,131 L234,131" fill="none" class="bh-f" stroke-width="2"/>
+<circle cx="44" cy="131" r="2.5" class="bh-ff"/>
+<circle cx="218" cy="131" r="2.5" class="bh-ff"/>
+<circle cx="234" cy="131" r="2.5" class="bh-ff"/>
+<text x="241" y="60" font-size="11" class="bh-af">3.40</text>
+<text x="241" y="126" font-size="11" class="bh-bf">1.00</text>
+<text x="241" y="137" font-size="11" class="bh-df">1.00</text>
+<text x="241" y="148" font-size="11" class="bh-ff">0.70</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-f" stroke-width="2"/></svg>C++ (g++)</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 </div>
 </section>
@@ -141,36 +156,36 @@ chart.html:
 <p class="bench-suite-title">yaml-events: CPU instructions of Nikaia and of each library. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="large (yaml-events): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="large (yaml-events): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">large</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in billions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">1</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,101 L218,72 L234,57" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-af"/>
-<circle cx="218" cy="72" r="2.5" class="bh-af"/>
-<circle cx="234" cy="57" r="2.5" class="bh-af"/>
-<path d="M44,50 L218,50 L234,50" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="50" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="50" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="50" r="2.5" class="bh-bf"/>
-<path d="M44,65 L218,65 L234,65" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="65" r="2.5" class="bh-df"/>
-<circle cx="218" cy="65" r="2.5" class="bh-df"/>
-<circle cx="234" cy="65" r="2.5" class="bh-df"/>
-<text x="241" y="65" font-size="11" class="bh-af">1.10</text>
-<text x="241" y="54" font-size="11" class="bh-bf">1.20</text>
-<text x="241" y="76" font-size="11" class="bh-df">1.00</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in billions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,62 L218,62 L234,62" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="62" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="62" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="62" r="2.5" class="bh-bf"/>
+<path d="M44,77 L218,77 L234,77" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="77" r="2.5" class="bh-df"/>
+<circle cx="218" cy="77" r="2.5" class="bh-df"/>
+<circle cx="234" cy="77" r="2.5" class="bh-df"/>
+<text x="241" y="77" font-size="11" class="bh-af">1.10</text>
+<text x="241" y="66" font-size="11" class="bh-bf">1.20</text>
+<text x="241" y="88" font-size="11" class="bh-df">1.00</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>libyaml</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>saphyr-parser</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
@@ -180,31 +195,31 @@ chart.html:
 <p class="bench-suite-title">yaml-typed: CPU instructions of Nikaia and of each library. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="large (yaml-typed): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="large (yaml-typed): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">large</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in billions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">2</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">4</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">6</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,56 L218,56 L234,56" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="56" r="2.5" class="bh-af"/>
-<circle cx="218" cy="56" r="2.5" class="bh-af"/>
-<circle cx="234" cy="56" r="2.5" class="bh-af"/>
-<path d="M44,63 L218,63 L234,63" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="63" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="63" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="63" r="2.5" class="bh-bf"/>
-<text x="241" y="60" font-size="11" class="bh-af">4.47</text>
-<text x="241" y="71" font-size="11" class="bh-bf">4.11</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in billions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">6</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,68 L218,68 L234,68" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="68" r="2.5" class="bh-af"/>
+<circle cx="218" cy="68" r="2.5" class="bh-af"/>
+<circle cx="234" cy="68" r="2.5" class="bh-af"/>
+<path d="M44,75 L218,75 L234,75" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="75" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="75" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="75" r="2.5" class="bh-bf"/>
+<text x="241" y="72" font-size="11" class="bh-af">4.47</text>
+<text x="241" y="83" font-size="11" class="bh-bf">4.11</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>serde_yaml</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
@@ -214,158 +229,158 @@ chart.html:
 <p class="bench-suite-title">brc: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="fast-unsafe.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="fast-unsafe.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">fast-unsafe.nika</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">5</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">10</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">15</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,101 L218,72 L234,57" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-af"/>
-<circle cx="218" cy="72" r="2.5" class="bh-af"/>
-<circle cx="234" cy="57" r="2.5" class="bh-af"/>
-<path d="M44,101 L218,72 L234,57" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="72" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="57" r="2.5" class="bh-cf"/>
-<path d="M44,106 L218,106 L234,106" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="106" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="106" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="106" r="2.5" class="bh-bf"/>
-<path d="M44,106 L218,106 L234,106" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="106" r="2.5" class="bh-df"/>
-<circle cx="218" cy="106" r="2.5" class="bh-df"/>
-<circle cx="234" cy="106" r="2.5" class="bh-df"/>
-<text x="241" y="61" font-size="11" class="bh-af">11.0</text>
-<text x="241" y="72" font-size="11" class="bh-cf">11.0</text>
-<text x="241" y="110" font-size="11" class="bh-bf">4.40</text>
-<text x="241" y="121" font-size="11" class="bh-df">4.40</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="84" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-cf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="118" r="2.5" class="bh-bf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-df"/>
+<circle cx="218" cy="118" r="2.5" class="bh-df"/>
+<circle cx="234" cy="118" r="2.5" class="bh-df"/>
+<text x="241" y="73" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="84" font-size="11" class="bh-cf">11.0</text>
+<text x="241" y="122" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="133" font-size="11" class="bh-df">4.40</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="fast.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="fast.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">fast.nika</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">5</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">10</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">15</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,101 L218,72 L234,57" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-af"/>
-<circle cx="218" cy="72" r="2.5" class="bh-af"/>
-<circle cx="234" cy="57" r="2.5" class="bh-af"/>
-<path d="M44,101 L218,72 L234,57" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="101" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="72" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="57" r="2.5" class="bh-cf"/>
-<path d="M44,106 L218,106 L234,106" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="106" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="106" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="106" r="2.5" class="bh-bf"/>
-<path d="M44,106 L218,106 L234,106" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="106" r="2.5" class="bh-df"/>
-<circle cx="218" cy="106" r="2.5" class="bh-df"/>
-<circle cx="234" cy="106" r="2.5" class="bh-df"/>
-<text x="241" y="61" font-size="11" class="bh-af">11.0</text>
-<text x="241" y="72" font-size="11" class="bh-cf">11.0</text>
-<text x="241" y="110" font-size="11" class="bh-bf">4.40</text>
-<text x="241" y="121" font-size="11" class="bh-df">4.40</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="84" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-cf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="118" r="2.5" class="bh-bf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-df"/>
+<circle cx="218" cy="118" r="2.5" class="bh-df"/>
+<circle cx="234" cy="118" r="2.5" class="bh-df"/>
+<text x="241" y="73" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="84" font-size="11" class="bh-cf">11.0</text>
+<text x="241" y="122" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="133" font-size="11" class="bh-df">4.40</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="naive.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="naive.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">naive.nika</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">10</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">20</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">30</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,28 L218,46 L234,72" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="28" r="2.5" class="bh-af"/>
-<circle cx="218" cy="46" r="2.5" class="bh-af"/>
-<circle cx="234" cy="72" r="2.5" class="bh-af"/>
-<path d="M44,28 L218,46 L234,72" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="28" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="46" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="72" r="2.5" class="bh-cf"/>
-<path d="M44,122 L218,122 L234,122" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="122" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="122" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="122" r="2.5" class="bh-bf"/>
-<path d="M44,122 L218,122 L234,122" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="122" r="2.5" class="bh-df"/>
-<circle cx="218" cy="122" r="2.5" class="bh-df"/>
-<circle cx="234" cy="122" r="2.5" class="bh-df"/>
-<text x="241" y="76" font-size="11" class="bh-af">18.0</text>
-<text x="241" y="87" font-size="11" class="bh-cf">18.0</text>
-<text x="241" y="126" font-size="11" class="bh-bf">4.40</text>
-<text x="241" y="137" font-size="11" class="bh-df">4.40</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">30</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-af"/>
+<circle cx="218" cy="58" r="2.5" class="bh-af"/>
+<circle cx="234" cy="84" r="2.5" class="bh-af"/>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="58" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="84" r="2.5" class="bh-cf"/>
+<path d="M44,134 L218,134 L234,134" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="134" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="134" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="134" r="2.5" class="bh-bf"/>
+<path d="M44,134 L218,134 L234,134" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="134" r="2.5" class="bh-df"/>
+<circle cx="218" cy="134" r="2.5" class="bh-df"/>
+<circle cx="234" cy="134" r="2.5" class="bh-df"/>
+<text x="241" y="88" font-size="11" class="bh-af">18.0</text>
+<text x="241" y="99" font-size="11" class="bh-cf">18.0</text>
+<text x="241" y="138" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="149" font-size="11" class="bh-df">4.40</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="1brc.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="1brc.nika (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">1brc.nika</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-grid"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">2</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">4</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">6</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,83 L218,92 L234,105" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="83" r="2.5" class="bh-af"/>
-<circle cx="218" cy="92" r="2.5" class="bh-af"/>
-<circle cx="234" cy="105" r="2.5" class="bh-af"/>
-<path d="M44,83 L218,92 L234,105" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="83" r="2.5" class="bh-cf"/>
-<circle cx="218" cy="92" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="105" r="2.5" class="bh-cf"/>
-<path d="M44,57 L218,57 L234,57" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="57" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="57" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="57" r="2.5" class="bh-bf"/>
-<path d="M44,57 L218,57 L234,57" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="57" r="2.5" class="bh-df"/>
-<circle cx="218" cy="57" r="2.5" class="bh-df"/>
-<circle cx="234" cy="57" r="2.5" class="bh-df"/>
-<text x="241" y="109" font-size="11" class="bh-af">1.80</text>
-<text x="241" y="120" font-size="11" class="bh-cf">1.80</text>
-<text x="241" y="61" font-size="11" class="bh-bf">4.40</text>
-<text x="241" y="72" font-size="11" class="bh-df">4.40</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">6</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,95 L218,104 L234,117" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="95" r="2.5" class="bh-af"/>
+<circle cx="218" cy="104" r="2.5" class="bh-af"/>
+<circle cx="234" cy="117" r="2.5" class="bh-af"/>
+<path d="M44,95 L218,104 L234,117" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="95" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="104" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="117" r="2.5" class="bh-cf"/>
+<path d="M44,69 L218,69 L234,69" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="69" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="69" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-bf"/>
+<path d="M44,69 L218,69 L234,69" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="69" r="2.5" class="bh-df"/>
+<circle cx="218" cy="69" r="2.5" class="bh-df"/>
+<circle cx="234" cy="69" r="2.5" class="bh-df"/>
+<text x="241" y="121" font-size="11" class="bh-af">1.80</text>
+<text x="241" y="132" font-size="11" class="bh-cf">1.80</text>
+<text x="241" y="73" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="84" font-size="11" class="bh-df">4.40</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
@@ -375,75 +390,75 @@ chart.html:
 <p class="bench-suite-title">solver: CPU instructions of the Nikaia solver, z3 and cvc5, median per logic. Fewer is better.</p>
 <div class="bench-panels">
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="QF_LIA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="QF_LIA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">QF_LIA</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="110" x2="234" y2="110" class="bh-grid"/>
-<text x="38" y="114" text-anchor="end" font-size="11" class="bh-mute">5</text>
-<line x1="44" y1="83" x2="234" y2="83" class="bh-grid"/>
-<text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">10</text>
-<line x1="44" y1="55" x2="234" y2="55" class="bh-grid"/>
-<text x="38" y="59" text-anchor="end" font-size="11" class="bh-mute">15</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">20</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,110 L218,88 L234,77" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="110" r="2.5" class="bh-af"/>
-<circle cx="218" cy="88" r="2.5" class="bh-af"/>
-<circle cx="234" cy="77" r="2.5" class="bh-af"/>
-<path d="M44,61 L218,61 L234,61" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="61" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="61" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="61" r="2.5" class="bh-bf"/>
-<path d="M44,34 L218,34 L234,34" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="34" r="2.5" class="bh-df"/>
-<circle cx="218" cy="34" r="2.5" class="bh-df"/>
-<circle cx="234" cy="34" r="2.5" class="bh-df"/>
-<text x="241" y="81" font-size="11" class="bh-af">11.0</text>
-<text x="241" y="65" font-size="11" class="bh-bf">14.0</text>
-<text x="241" y="38" font-size="11" class="bh-df">18.9</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,122 L218,100 L234,89" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-af"/>
+<circle cx="218" cy="100" r="2.5" class="bh-af"/>
+<circle cx="234" cy="89" r="2.5" class="bh-af"/>
+<path d="M44,73 L218,73 L234,73" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="73" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="73" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="73" r="2.5" class="bh-bf"/>
+<path d="M44,46 L218,46 L234,46" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="46" r="2.5" class="bh-df"/>
+<circle cx="218" cy="46" r="2.5" class="bh-df"/>
+<circle cx="234" cy="46" r="2.5" class="bh-df"/>
+<text x="241" y="93" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="77" font-size="11" class="bh-bf">14.0</text>
+<text x="241" y="50" font-size="11" class="bh-df">18.9</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
 <figure class="bench-panel">
-<svg class="bench-plot" viewBox="0 0 300 168" role="img" aria-label="QF_LRA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="QF_LRA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">QF_LRA</text>
-<text x="296" y="16" text-anchor="end" font-size="10" class="bh-mute">CPU instructions, in millions</text>
-<line x1="44" y1="138" x2="234" y2="138" class="bh-one"/>
-<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
-<line x1="44" y1="110" x2="234" y2="110" class="bh-grid"/>
-<text x="38" y="114" text-anchor="end" font-size="11" class="bh-mute">5</text>
-<line x1="44" y1="83" x2="234" y2="83" class="bh-grid"/>
-<text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">10</text>
-<line x1="44" y1="55" x2="234" y2="55" class="bh-grid"/>
-<text x="38" y="59" text-anchor="end" font-size="11" class="bh-mute">15</text>
-<line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">20</text>
-<line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
-<text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
-<line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
-<text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,130 L218,130 L234,130" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="130" r="2.5" class="bh-af"/>
-<circle cx="218" cy="130" r="2.5" class="bh-af"/>
-<circle cx="234" cy="130" r="2.5" class="bh-af"/>
-<circle cx="234" cy="130" r="6" fill="none" class="bh-bad" stroke-width="2"/>
-<path d="M44,90 L218,90 L234,90" fill="none" class="bh-b" stroke-width="2"/>
-<circle cx="44" cy="90" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="90" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="90" r="2.5" class="bh-bf"/>
-<path d="M44,41 L218,41 L234,41" fill="none" class="bh-d" stroke-width="2"/>
-<circle cx="44" cy="41" r="2.5" class="bh-df"/>
-<circle cx="218" cy="41" r="2.5" class="bh-df"/>
-<circle cx="234" cy="41" r="2.5" class="bh-df"/>
-<text x="241" y="134" font-size="11" class="bh-af">1.40</text>
-<text x="241" y="94" font-size="11" class="bh-bf">8.70</text>
-<text x="241" y="45" font-size="11" class="bh-df">17.6</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,142 L218,142 L234,142" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="142" r="2.5" class="bh-af"/>
+<circle cx="218" cy="142" r="2.5" class="bh-af"/>
+<circle cx="234" cy="142" r="2.5" class="bh-af"/>
+<circle cx="234" cy="142" r="6" fill="none" class="bh-bad" stroke-width="2"/>
+<path d="M44,102 L218,102 L234,102" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="102" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="102" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="102" r="2.5" class="bh-bf"/>
+<path d="M44,53 L218,53 L234,53" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="53" r="2.5" class="bh-df"/>
+<circle cx="218" cy="53" r="2.5" class="bh-df"/>
+<circle cx="234" cy="53" r="2.5" class="bh-df"/>
+<text x="241" y="146" font-size="11" class="bh-af">1.40</text>
+<text x="241" y="106" font-size="11" class="bh-bf">8.70</text>
+<text x="241" y="57" font-size="11" class="bh-df">17.6</text>
 </svg>
 <figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><circle cx="12" cy="5" r="4" fill="none" class="bh-bad" stroke-width="2"/></svg>a wrong answer</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
 </figure>
