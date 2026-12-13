@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1743] — 2026-12-13
+
+**Builders' changes (#3625)**
+- A `mut self` method called through `?.` on a map entry (`m[k]?.add(1)`) changes the entry in place; on a map not declared `mut` it is refused with NK1139.
+- A parameter written through a raw pointer (`p.write(v)`) is kept, and the pointer handed on is copied, not kept.
+
 ## [0.0.1742] — 2026-12-13
 
 **A lent Bytes parameter takes a Vec[u8], an Array[u8, N] or a cut of either (#1877)**

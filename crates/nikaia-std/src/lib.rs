@@ -267,7 +267,18 @@ pub mod meta {
     clippy::needless_as_bytes,
     // `fs::metadata(&path.join(name), ..)`: the lowering lends every argument
     // (`runtime/paths.nika`'s `tree_size`, #3609).
-    clippy::needless_borrows_for_generic_args
+    clippy::needless_borrows_for_generic_args,
+    // The map table (`runtime/table.nika`, #3754): the emitter writes each
+    // pointer operation inside its own `unsafe`, nested in the program's, a
+    // pointer's offset in parentheses, `&` beside `+` as Nikaia binds them,
+    // `return` where the source says it, and `len` with no `is_empty`.
+    unused_unsafe,
+    unused_parens,
+    clippy::double_parens,
+    clippy::int_plus_one,
+    clippy::len_without_is_empty,
+    clippy::needless_return,
+    clippy::precedence
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");

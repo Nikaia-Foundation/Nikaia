@@ -3300,6 +3300,34 @@ fn check_core_safe_call_of_type(inner: ref Ty, key: ref String) -> bool sync {
 	}
 }
 
+/// **The mutable view `m[k]?.m(…)` takes** (#3625): recorded for the
+/// emitter with what lends the map, or refused where the map is not `mut`.
+fn check_core_safe_call_mut_entry(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	span: ref Span,
+) sync {
+	match receiver {
+		Expr::Index { base, .. } => {
+			let path = dotted_path(world, base) ?? return
+			let parts: Vec[ref String] = path.split(".").collect()
+			let root = parts[0].clone()
+			let found = state.binding(root) ?? return
+			if found.without_mut == null {
+				let mut lend: String = "&mut "
+				if parts.len() == 1 && state.a_mut_parameter_place(world, base) != null {
+					lend = ""
+				}
+				state.facts.mut_reaches.insert(id_of(receiver) as i64, lend)
+			} else {
+				state.a_changed_binding_says_mut(root, "the entry is changed here", span.clone())
+			}
+		},
+		else => {},
+	}
+}
+
 /// **Whether the receiver's own type has an entry for `name`** (#1976), so
 /// the entries of other types by that name do not decide how it is reached.
 fn check_core_safe_call_type_keys(
@@ -3409,6 +3437,13 @@ fn check_core_a_safe_call[H: CheckHost](
 	let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view()
 	if lent {
 		state.facts.lent_reaches.insert(id_of(receiver) as i64)
+	}
+	// **A change through `?.` reaches the entry itself** (#3625, Part I
+	// 6.5): the receiver's own method that changes it is called on a mutable
+	// view of the entry, and the map has to be a `mut` place, as for any
+	// change through it.
+	if is_index && own_type && !all_read {
+		check_core_safe_call_mut_entry(state, world, receiver, span)
 	}
 	// **And a copy of a view is text of its own** (ADR-collections-v4 D34).
 	if inner.is_a_view() && name == "clone" && given.len() == 0 {

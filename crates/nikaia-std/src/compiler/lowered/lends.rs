@@ -74,6 +74,7 @@ pub(crate) fn a_name_that_moves(name: &str, args: &[Ty], view: bool) -> bool {
     let base = base_name(name);
     if base == ARRAY { return any_moves(args); }
     if view { return false; }
+    if name == "raw::Pointer" || name == "raw::PointerMut" { return false; }
     for one in COPIED.iter() {
         let one = *one;
         if one == base { return false; }
