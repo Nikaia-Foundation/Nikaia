@@ -1,0 +1,20 @@
+by value:
+drop 0
+drop 4
+drop 3
+drop 2
+drop 1
+seen 5
+replaced:
+drop 11
+removed:
+drop 10
+cleared:
+drop 12
+drop 111
+0 left
+ended:
+3 entries
+drop 21
+drop 20
+drop 22

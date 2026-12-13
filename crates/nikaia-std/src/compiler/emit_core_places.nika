@@ -177,6 +177,41 @@ impl EmitState {
 		}
 	}
 
+	/// **`get_mut` of the entry a `?.` call changes** (#3625): the map lent
+	/// by `lend` (`&mut ` or, for a `mut` parameter, nothing), and the key as
+	/// a `let mut x = m[k] ?? …` view writes it (#816).
+	fn emit_place_mut_entry[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr,
+		lend: ref String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match receiver {
+			Expr::Index { base, index, .. } => {
+				out.push(f"nikaia_std::index::get_mut({lend}")
+				self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+				out.push(", ")
+				let key = self.map_key(index, false)
+				if key != null {
+					let form = key ?? return
+					self.emit_core_key(world, walk, out, host, form, index, depth, flow, scope)
+				} else {
+					out.push("nikaia_std::index::at(")
+					self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+					out.push(")")
+				}
+				out.push(")")
+			},
+			else => {},
+		}
+	}
+
 	/// A `?.` after a method (Part I 3.5 onto a **method**, ADR-278): the call
 	/// happens only where there is something to call it on.
 	///
@@ -212,8 +247,23 @@ impl EmitState {
 			}
 		out.push("match ")
 		let name = (walk.held.get(node_key(receiver)) ?? "").clone()
+		let mut_lend: String? = self.facts.mut_reaches.get(node_key(receiver))?.clone()
 		if walk.held.contains_key(node_key(receiver)) {
 			out.push(name)
+		} else if mut_lend != null && !self.a_list_read(receiver) {
+			// **A change through `?.` takes a mutable view of the entry**
+			// (#3625, Part I 6.5): `get_mut`, whose `Some` binds the `&mut`.
+			self.emit_place_mut_entry(
+				world,
+				walk,
+				out,
+				host,
+				receiver,
+				mut_lend ?? "",
+				depth,
+				flow,
+				scope,
+			)
 		} else if lent == "" && emit_place_an_index(receiver) {
 			// **The match is on the reference** (#809): a read is `*get(&v, i)`,
 			// and a `Some(it)` over that moves the element out of the list
