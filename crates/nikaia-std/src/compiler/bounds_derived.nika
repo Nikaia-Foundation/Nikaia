@@ -852,9 +852,16 @@ fn derived_claims(
 	// **A method's list field read at `0`** (ADR-prover-found-facts-v1 D9): `self.heap[0]`
 	// asks `0 < self.heap.len()` of the receiver at each call.
 	let mut first: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A dividend of a division by a positive literal** (#3634): a signed
+	// parameter read there asks `0 <= p`, under which the division is its
+	// unsigned twin's.
+	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
 	for e in visited_in_block(body) {
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
+				if (op == BinaryOp::Div || op == BinaryOp::Rem) && derived_positive_literal(rhs) {
+					names_in(lhs, words, divided)
+				}
 				if op == BinaryOp::Lt
 					|| op == BinaryOp::Le
 					|| op == BinaryOp::Gt
@@ -1119,7 +1126,84 @@ fn derived_claims(
 		}
 		claims.push(claim)
 	}
+	// **A floor for a dividend** (#3634), last: a signed parameter the body
+	// divides by a positive literal, where no claim above asks `0 <= p`.
+	for p in ints {
+		if unsigned.contains(p) || !divided.contains(p) {
+			continue
+		}
+		let floor = DerivedClaim {
+			left: "",
+			strict: false,
+			right: p.clone(),
+			length: false,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+			at: "",
+			flipped: false,
+		}
+		let written = derived_written(floor)
+		if !claims.iter().any(fn(was) { derived_written(was) == written }) {
+			claims.push(floor)
+		}
+	}
 	return claims
+}
+
+/// Whether `expr` is a whole-number literal above zero.
+fn derived_positive_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => !negative && value > 0,
+		else => false,
+	}
+}
+
+/// **A parameter every caller keeps at or above zero** (ADR-prover-found-facts-v1
+/// D11, #3634): of the claims at `body`'s entry, each `0 <= p` over a
+/// parameter `p` taken neither `mut` nor bound again in the body (a `let`, a
+/// `for`, a pattern, a lambda's parameter), so that its name means the
+/// parameter wherever the body reads it. The emitter reads these as never
+/// negative, as it reads the counters `nonnegative_locals` finds.
+pub fn derived_floored_params(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	held: ref Vec[DerivedClaim],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[winnow_grammar::Symbol] {
+	let mut floored: collections::BTreeSet[String] = collections::BTreeSet()
+	for claim in held {
+		if claim.left == ""
+			&& !claim.strict
+			&& !claim.length
+			&& !claim.each
+			&& claim.fixed == null
+			&& !claim.apart
+			&& !claim.room
+			&& claim.at == ""
+			&& !claim.flipped {
+				floored.insert(claim.right.clone())
+			}
+	}
+	let mut out: Vec[winnow_grammar::Symbol] = []
+	if floored.is_empty() {
+		return out
+	}
+	let bound = nonnegative_rebound(body)
+	for arg in args {
+		let name = words.resolve(arg.name)
+		if arg.mutable
+			|| !floored.contains(name)
+			|| bound.contains(arg.name)
+			|| pattern_binds(body, name, words) {
+				continue
+			}
+		out.push(arg.name)
+	}
+	return out
 }
 
 /// **The room a function's appends to a list it takes `mut` need**

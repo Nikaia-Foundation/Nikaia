@@ -343,7 +343,7 @@ pub(crate) fn keeps_its_bytes(contract: &FnContract, at: i64) -> bool {
 
 pub(crate) fn points_into_at(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if at >= signature.params.len() as i64 { return false; }
+    if ((at) as usize) >= signature.params.len() { return false; }
     points_into(contract, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0)
 }
 
@@ -816,7 +816,7 @@ pub(crate) fn method_keys_of(methods: &MethodIndex, method: &str, owner: Option<
 
 pub(crate) fn has_position(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    at < signature.params.len() as i64
+    ((at) as usize) < signature.params.len()
 }
 
 pub(crate) fn takes_self(contract: &FnContract) -> bool {

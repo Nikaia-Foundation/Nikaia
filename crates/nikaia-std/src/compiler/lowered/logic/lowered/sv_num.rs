@@ -98,7 +98,7 @@ pub(crate) fn sv_cancelling(xj: i64, yj: i64) -> Option<Vec<i64>> {
 }
 
 pub(crate) fn sv_dense_eliminate(x: &[i64], y: &[i64], j: i64) -> Option<Vec<i64>> {
-    if j < 0 || j >= x.len() as i64 || j >= y.len() as i64 { return None; }
+    if j < 0 || ((j) as usize) >= x.len() || ((j) as usize) >= y.len() { return None; }
     let ab = match sv_cancelling(*unsafe { nikaia_std::proven::read(&x, (j) as usize) }, *unsafe { nikaia_std::proven::read(&y, (j) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     sv_dense_combine(*nikaia_std::index::get(&ab, 0), x, *nikaia_std::index::get(&ab, 1), y)
 }
@@ -410,12 +410,12 @@ pub(crate) fn sv_big_delta_cmp(a: &SvBigDelta, b: &SvBigDelta) -> i64 {
 
 pub(crate) fn sv_big_delta_cmp_small(a: &SvBigDelta, b: &SvDelta) -> i64 { sv_big_delta_cmp(a, &sv_big_delta_of(b)) }
 
-pub(crate) fn sv_num_test_partner(n: i64) -> Vec<i64> { vec![-2, 1, 5, unsafe { nikaia_std::proven::add::<i64>(1, n % 7) }] }
+pub(crate) fn sv_num_test_partner(n: i64) -> Vec<i64> { vec![-2, 1, 5, unsafe { nikaia_std::proven::add::<i64>(1, ((n) as u64 % 7).cast_signed()) }] }
 
 #[inline(always)]
 pub(crate) fn sv_num_test_naive(x: &[i64], y: &[i64], j: i64) -> Option<Vec<i64>> {
-    let mut a = *nikaia_std::index::get(&y, nikaia_std::index::at(j));
-    let mut b = *nikaia_std::index::get(&x, nikaia_std::index::at(j));
+    let mut a = *nikaia_std::index::get(&y, (j) as usize);
+    let mut b = *nikaia_std::index::get(&x, (j) as usize);
     if a < 0 { a = -a; } else { b = -b; }
     let mut out: Vec<i64> = vec![];
     let mut i: i64 = 0;

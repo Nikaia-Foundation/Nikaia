@@ -3139,7 +3139,7 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
@@ -3542,7 +3542,7 @@ pub mod emit_kinds {
 }
 pub mod emit_locals {
     #[allow(unused_imports)]
-    pub use super::{nonnegative_locals};
+    pub use super::{nonnegative_locals, nonnegative_rebound};
 }
 pub mod emit_misc {
     #[allow(unused_imports)]
@@ -4046,4 +4046,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "618a45baaf89dd24ac9bfa1bd624620ebdbc49c6bc70b5db95939692c58b1296";
+pub const LOWERED_DIGEST: &str = "ef89039a07a874aa76a6ef91345c186fccb3f713d8a63d239fd4f8fabaddc523";

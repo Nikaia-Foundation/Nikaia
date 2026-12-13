@@ -589,7 +589,7 @@ pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_flow_covers_null_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[MatchPattern], parts: &[MatchPattern], at: i64, types: &[Ty]) -> bool {
-    if !shapes_is_null(nikaia_std::index::get(&earlier, nikaia_std::index::at(at))) { return false; }
+    if !shapes_is_null(nikaia_std::index::get(&earlier, (at) as usize)) { return false; }
     let mut j: i64 = 0;
     while j < types.len() as i64 {
         let all = j == at || check_core_flow_takes_all(state, world, nikaia_std::index::get(&earlier, nikaia_std::index::at(j)), unsafe { nikaia_std::proven::read(&types, (j) as usize) });

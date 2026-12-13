@@ -1142,7 +1142,7 @@ pub(crate) fn kept_by_callee(unit: &Unit, asked: &Asked<'_, '_, '_>, callee: &st
     };
     if known.is_some() {
         let params = match known { Some(__nikaia_value) => __nikaia_value, None => return true };
-        if at >= params.len() as i64 { return true; }
+        if ((at) as usize) >= params.len() { return true; }
         return unit.kept.contains(nikaia_std::index::as_text(&(format!("{}::{}", callee, *unsafe { nikaia_std::proven::read(&params, (at) as usize) }))));
     }
     let contract = match *nikaia_std::index::get(&asked.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true } };
