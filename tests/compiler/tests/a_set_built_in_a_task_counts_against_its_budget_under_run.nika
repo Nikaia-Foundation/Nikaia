@@ -16,15 +16,16 @@ fn toolchain() -> String throws {
 }
 
 /// A program whose tight task fills `kind` with 100000 numbers, then takes
-/// one value from a channel; `main` starts the task before it sends, so it
-/// holds no receiver across the send (ADR-wait-order-v1 D2).
+/// one value from a channel. `main` puts that value in with `try_send`: it
+/// still holds `rx` there, and a `send` would wait on room it owes itself
+/// (ADR-wait-order-v1 D1, D2, NK2720).
 fn program(kind: String, made: String, insert: String) -> String {
 	let mut text = String()
 	text.push_str("use std::channel\nuse std::collections\n\nstruct Tight {}\n\n")
 	text.push_str("impl task::Admission for Tight {\n\tfn decide(mut self, _load: task::Load) -> task::Decision sync {\n\t\treturn task::Decision { start: 1, budget: 262144 }\n\t}\n}\n\n")
 	text.push_str("fn hold(rx: channel::Receiver[i64]) -> i64 {\n\tlet mut m: collections::" + kind + " = collections::" + made + "()\n")
 	text.push_str("\tfor i in 0..<100000 {\n\t\tm." + insert + "\n\t}\n\tlet got = rx.recv() ?? 0\n\treturn m.len() + got\n}\n\n")
-	text.push_str("fn main() throws {\n\tlet (tx, rx) = channel::bounded[i64](1)\n\tlet j = async(detached, admission: Tight {}) fn { hold(rx) }\n\ttx.send(1)\n")
+	text.push_str("fn main() throws {\n\tlet (tx, rx) = channel::bounded[i64](1)\n\ttx.try_send(1)\n\tlet j = async(detached, admission: Tight {}) fn { hold(rx) }\n")
 	text.push_str("\tlet n = j.join() catch {\n\t\tprintln(f\"refused: {error}\")\n\t\t0\n\t}\n\tprintln(f\"held {n}\")\n}\n")
 	return text
 }
