@@ -1,7 +1,7 @@
 # ADR-wait-order-v1: Tasks Cannot Wait on Each Other in a Circle - the Compiler Infers an Order of Wait Points and Refuses a Program Without One, with `try_send` and a One-Shot Reply Slot as the Ways Out
 
 **Status:** Accepted
-**Date:** December 9, 2026 (owner, decided with the supervisor on [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527))
+**Date:** December 9, 2026 (owner, decided with the supervisor on [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527)); D5 and the crawler row of D9 corrected December 13, 2026 ([#3702](https://github.com/Nikaia-Foundation/Nikaia/issues/3702))
 **Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), in part - how a program whose tasks talk over channels and joins is kept from hanging in a wait cycle. The other hang sources of #3527 (I/O or a timer that never comes, a loop without a pause point, a stepper never ticked, the visibility of a partial deadlock) are not decided here (section 6).
 **Supersedes / Related:**
 Part II 12.3 (the lock order, `access_all`: the same idea for locks, and the model for this one);
@@ -189,11 +189,21 @@ match tx.try_send(v) {
 }
 ```
 
-`try_send` is not a wait point and adds no edge. It is the way out for every
-feedback loop: Part II 12.5 refuses unbounded channels, so a task that feeds
-its own queue, or the one edge of a ring, uses `try_send` and decides itself
-what to do with a value that does not fit (keep it in a local list, drop it,
-count it).
+`try_send` is not a wait point and adds no edge. It is the way out of a
+cycle through room to send: Part II 12.5 refuses unbounded channels, so the one
+edge of a ring uses `try_send` and decides itself what to do with a value that
+does not fit (keep it in a local list, drop it, count it).
+
+It is **not** the way out of a task that feeds its own queue (cleanup lane,
+2026-12-13, #3702). Such a task waits on *data(c)* while it holds a sender of
+*c*, so it owes *data(c)* itself: when the queue runs empty it waits for a send
+only it could make, and it hangs, whether that send would have been `send` or
+`try_send`. A `Sender` used only by `try_send` still owes *data(c)* (D2: a
+waiting receiver is released by a send, and a `try_send` is a send). The ways
+out are those of D8: one task keeps its frontier in a local list instead of a
+channel; many workers send what they find to one collector, which keeps the
+frontier, holds the only sender of the jobs channel and drops it when the
+frontier is empty and no job is out (the worker pool of D9).
 
 ### D6 - A race waits on all its arms; one ordered arm is enough
 
@@ -246,7 +256,7 @@ trusted.
 | results returned through `join` | allowed |
 | main joins a worker while it still holds the worker's input sender | refused: the worker waits for more; way out 1 (with D2's drop after last use, only where the sender is used after the join) |
 | the cycle and the diamond of section 1 | refused |
-| a crawler that sends new links into its own queue | refused; way out 4 |
+| a crawler that sends new links into its own queue | refused, `try_send` included: it hangs when the queue runs empty (D5); a local frontier, or workers reporting to a collector that holds the only sender |
 | a ring or token ring | refused, whatever the number of tokens; way out 4 on one edge |
 
 A ring with one token never hangs, but whether it hangs depends on the token
