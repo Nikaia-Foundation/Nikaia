@@ -1,5 +1,5 @@
 // One worker runs on the program's own thread, and the pool starts at the
-// first spawn that needs it (ADR-threads-v1 D2, D6). The child counts the
+// first spawn that needs it (ADR-threads-v2 D2, D6). The child counts the
 // threads named `nikaia-task-N` (the pool's workers, read from
 // /proc/self/task) before any spawn, after two tasks of `main`'s group that
 // interleave at a pause (a group stays on its thread, ADR-async-v7 D20, so

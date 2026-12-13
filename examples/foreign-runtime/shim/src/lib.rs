@@ -93,11 +93,11 @@ impl Describe for String {
 /// A handle that cannot leave the thread it was made on.
 ///
 /// This used to stand in for `Shared` under the build switch
-/// `user_parallelism`'s `no` (removed by ADR-threads-v1), which
+/// `user_parallelism`'s `no` (removed by ADR-threads-v2), which
 /// [ADR-037](../../../../docs/specification/adr/adr-037.md) D3 lowered to an
 /// `Rc`, on the grounds that `Shared` was unbuilt. **Both halves are gone**:
 /// there is one build, `Shared` is built, and its count comes from the
-/// crossing analysis per value (ADR-threads-v1 D3).
+/// crossing analysis per value (ADR-threads-v2 D3).
 ///
 /// It stands in for nothing now, and is the experiment's own value - which is
 /// the sharper position. A Nikaia `Shared` cannot be written into this shape at
