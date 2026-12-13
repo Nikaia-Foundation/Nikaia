@@ -826,14 +826,14 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
     let home = host.unit_package(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
-    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }
     match comptime_shipped_disagreement(host, &packages) {
         None => { },
         Some((callee, because)) => { return CheckComputed::Forbidden { callee, because }; },
     }
-    let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
     match comptime_forbidden_because(&derived) {
         None => { },

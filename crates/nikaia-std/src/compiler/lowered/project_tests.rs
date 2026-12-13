@@ -553,7 +553,7 @@ pub(crate) async fn project_tests_issues_of(program: &ProgramTest) -> Vec<i64> {
 
 pub(crate) fn project_tests_issues_said(issues: &[i64]) -> String {
     if issues.is_empty() { return String::from("no issue named"); }
-    let said: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match issues.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |issue| { format!("#{}", issue) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let said: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |issue| { format!("#{}", issue) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(said.join(", "))
 }
 

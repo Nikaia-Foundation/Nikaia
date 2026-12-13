@@ -248,6 +248,10 @@ pub struct EmitWalk {
 	/// **The list `map`s written as steps of the walk their consumer makes**
 	/// (ADR-chain-loop-v2 D1), by node: `into_iter().map(f)`, with no list between.
 	pub fused: collections::BTreeSet[i64],
+	/// **The walks of values that copy whose loop reads each element through
+	/// `*`** (ADR-chain-loop-v2 D6, #2733), by node: `xs.iter()` with no `.copied()`,
+	/// the one form Kani's loop contracts take (ADR-proof-kani-v1 D2).
+	pub dereffed_walks: collections::BTreeSet[i64],
 	/// The receiver of the `map` in `fused` being written now, which the
 	/// call's arm hands its body (keyed by the receiver). `-1` for none.
 	pub stepping_receiver: i64,
@@ -581,6 +585,7 @@ impl EmitWalk {
 			dropped_catch: -1,
 			compared_receiver: -1,
 			fused: collections::BTreeSet(),
+			dereffed_walks: collections::BTreeSet(),
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],

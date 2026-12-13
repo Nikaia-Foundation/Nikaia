@@ -5103,7 +5103,7 @@ impl EmitState {
 		let stride = cursor.1
 		let first = cursor.2
 		out.push("match ")
-		self.emit_list_root(world, walk, out, host, root, depth, flow, scope)
+		let dereffed = self.emit_list_root(world, walk, out, host, root, depth, flow, scope)
 		out.push(if skipped != null || stride != null { " { mut __nikaia_cursor => { " } else {
 			" { __nikaia_cursor => { "
 		})
@@ -5156,6 +5156,10 @@ impl EmitState {
 				out.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } let __nikaia_stride_less = __nikaia_stride - 1; ")
 			},
 		}
+		// The elements of a dereffed walk are read out first, before any step.
+		if dereffed {
+			body.push("let __nikaia_item = *__nikaia_item; ")
+		}
 		let mut lets = EmitOut::empty()
 		self.emit_list_steps(
 			world,
@@ -5186,7 +5190,11 @@ impl EmitState {
 	/// D29), whose length the language below knows: a `collect` over it
 	/// makes room once and fills it without a check per element, which
 	/// `nikaia_std::range::span`, a value kept and walked again, does not.
-	/// Two literal ends are an `i64` range, as a kept one is (#2082).
+	/// Two literal ends are an `i64` range, as a kept one is (#2082). A walk
+	/// of values that copy is the list's own `iter()`, with no `.copied()`
+	/// (ADR-chain-loop-v2 D6, #2733): the loop reads each element through `*`, the form
+	/// Kani's loop contracts take (ADR-proof-kani-v1 D2). Hands back whether
+	/// it did so.
 	fn emit_list_root[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -5197,7 +5205,7 @@ impl EmitState {
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
-	) sync throws {
+	) -> bool sync throws {
 		match root {
 			Expr::Range { start, end, inclusive, .. } => {
 				let literal_start = match start {
@@ -5212,6 +5220,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, start, depth, start_flow, scope)
 				out.push(if inclusive { "..=" } else { ".." })
 				self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+				return false
 			},
 			Expr::MethodCall { receiver, method, args, .. } => {
 				// **A list's `map` walked by its `iter` runs element by
@@ -5225,11 +5234,19 @@ impl EmitState {
 					&& self.facts.copied_walks.contains(node_key(root)) {
 						walk.fused.insert(node_key(receiver))
 						self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
-					} else {
-						self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+						return false
 					}
+				let dereffed = self.facts.copied_walks.contains(node_key(root))
+				if dereffed {
+					walk.dereffed_walks.insert(node_key(root))
+				}
+				self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+				return dereffed
 			},
-			else => self.emit_expr(world, walk, out, host, root, depth, flow, scope),
+			else => {
+				self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+				return false
+			},
 		}
 	}
 
@@ -5796,6 +5813,11 @@ impl EmitState {
 		walk.method_callee = method_callee
 		self.emit_core_args(world, walk, separator, host, name, args, [], depth, flow, scope)
 		out.push("::core::convert::identity(match ")
+		// Elements that copy are written as they are lent: `{}` reads a `&T`
+		// as the `T` (ADR-chain-loop-v2 D6, #2733).
+		if self.facts.copied_walks.contains(node_key(on)) {
+			walk.dereffed_walks.insert(node_key(on))
+		}
 		self.emit_expr(world, walk, out, host, on, depth, flow, scope)
 		out.push(" { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &")
 		out.append(separator)
@@ -7487,10 +7509,12 @@ impl EmitState {
 					scope,
 				)
 			}
-		// **Views of values that copy are the values** (ADR-231 D1).
-		if self.facts.copied_walks.contains(node_key(node)) {
-			out.push(".copied()")
-		}
+		// **Views of values that copy are the values** (ADR-231 D1), copied
+		// here unless the loop walking them reads each through `*` (`dereffed_walks`).
+		if self.facts.copied_walks.contains(node_key(node))
+			&& !walk.dereffed_walks.contains(node_key(node)) {
+				out.push(".copied()")
+			}
 		// **Tuples a walk lends, collected, are copied out** (#2601).
 		if self.facts.tuple_collects.contains(node_key(node)) {
 			out.push(".cloned()")
