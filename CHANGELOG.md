@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1727] — 2026-12-13
+
+**NK1261 stays silent on a ref String parameter the function keeps or whose result points into it (#3338)**
+- NK1261 no longer calls `ref` redundant on a text parameter the function keeps or whose result points into it, where `ref` may change what is inferred to be kept (#3338).
+
 ## [0.0.1726] — 2026-12-13
 
 **Builders' changes (#3675, #3681)**
