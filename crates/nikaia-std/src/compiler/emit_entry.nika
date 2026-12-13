@@ -11,8 +11,9 @@ use std::collections
 impl EmitState {
 	/// The program's own `main`, if this file carries one the runtime can
 	/// wrap: `Some(throws)` for `fn main(…)` or `fn main(…) throws` with no
-	/// receiver and no returned value, whose parameters are the command line
-	/// (ADR-cli-v1 D1) - and `None` for anything else. A `main` this does not recognise is emitted as
+	/// receiver and no returned value or `-> never` (ADR-never-v1 D11), whose
+	/// parameters are the command line (ADR-cli-v1 D1) - and `None` for
+	/// anything else. A `main` this does not recognise is emitted as
 	/// written and keeps its name.
 	fn user_main(ref self, world: ref EmitWorld) -> bool? {
 		if !self.entry {
@@ -25,7 +26,7 @@ impl EmitState {
 					if world.words.resolve(called) == "main"
 						&& receiver == null
 						&& spread == null
-						&& ret_type == null {
+						&& (ret_type == null || main_never(world, ret_type)) {
 							return can_throw
 						}
 				},
@@ -33,6 +34,23 @@ impl EmitState {
 			}
 		}
 		return null
+	}
+
+	/// Whether the program's `main` the runtime wraps is declared `-> never`
+	/// (ADR-never-v1 D11).
+	fn main_is_never(ref self, world: ref EmitWorld) -> bool {
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, receiver, ret_type, .. } => {
+					let called = name ?? continue
+					if world.words.resolve(called) == "main" && receiver == null {
+						return main_never(world, ret_type)
+					}
+				},
+				else => {},
+			}
+		}
+		return false
 	}
 
 	/// **The program is lowered as a module of another crate** (#1582):
@@ -100,6 +118,14 @@ impl EmitState {
 		// `main`'s preconditions were checked where the words arrive, and
 		// its body is its one entry (ADR-269 D20, #3254).
 		let body: String = "__nikaia_main"
+		// **A `main` declared `-> never` hands back `nikaia_std::Never`**
+		// (ADR-never-v1 D11): `.absurd()` makes it Rust's `!`, which the
+		// wrapper's `()` takes; with `throws`, the value of its `Ok`.
+		let never = self.main_is_never(world)
+		let closing: String = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else {
+			".absurd()"
+		}
+		let returns: String = if never && !fails { " -> ()" } else { "" }
 		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
 		text = f"{text}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{user_code});\n"
 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
@@ -112,9 +138,9 @@ impl EmitState {
 		// `main` runs (`nikaia_std::rt::Started::root`).
 		let enter: String = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); "
 		if call_pauses(self.own_contracts, "main") {
-			text = f"{text}    let outcome = nikaia_std::rt::main_body(|| {{ {enter}nikaia_std::rt::exec::block_on({body}({passed})) }});\n"
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({body}({passed})){closing} }});\n"
 		} else {
-			text = f"{text}    let outcome = nikaia_std::rt::main_body(|| {{ {enter}{body}({passed}) }});\n"
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}{body}({passed}){closing} }});\n"
 		}
 		if exits {
 			text = f"{text}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n"
@@ -458,4 +484,14 @@ fn main_claims_of(checks: ref Vec[PreconditionCheck], param: ref String) -> Stri
 		}
 	}
 	return claims.join(", ")
+}
+
+/// Whether `ret_type` is `never` as written (ADR-never-v1 D1, D11).
+fn main_never(world: ref EmitWorld, ret_type: ref Type?) -> bool {
+	let ty = ret_type ?? return false
+	return world.words.resolve(ty.name) == "never"
+		&& ty.generics.len() == 0
+		&& !ty.is_nullable
+		&& !ty.is_view
+		&& !ty.is_tuple
 }
