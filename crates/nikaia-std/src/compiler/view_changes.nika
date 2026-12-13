@@ -159,6 +159,11 @@ struct VcCall {
 	/// place it is handed (#3181): the call changes that place, so no loop
 	/// around it lends it.
 	lent_mut: Vec[(String, String)],
+	/// At a function call that lends a root `mut`, its arguments, and the
+	/// position each `lent_mut` entry is handed at (#2765): a view of that
+	/// root handed beside it is read under the `&mut`.
+	lent_args: Vec[Expr],
+	lent_at: Vec[i64],
 }
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
@@ -495,6 +500,8 @@ fn vc_call_at(
 				receiver_read: receiver_read,
 				paths: paths,
 				lent_mut: [],
+				lent_args: [],
+				lent_at: [],
 			})
 		}
 		Expr::Call { func, args, .. } => {
@@ -507,6 +514,7 @@ fn vc_call_at(
 			let callee = vc_variable(func, ask)
 			let mut lent_and_read: Vec[String] = []
 			let mut lent_mut: Vec[(String, String)] = []
+			let mut lent_at: Vec[i64] = []
 			for i in 0..<args.len() {
 				let root = roots[i] ?? continue
 				if !vc_lent_mut(callee, i, ask) {
@@ -514,6 +522,7 @@ fn vc_call_at(
 				}
 				let path = vc_path_of(args[i], ask)
 				lent_mut.push((root.clone(), path.clone()))
+				lent_at.push(i)
 				// An argument before it is read before the `&mut` is made,
 				// and so is a later one made in the call (`f(w, g(w))`): the
 				// lowering binds it ahead (`emit_call_hoisted`). A place
@@ -536,7 +545,9 @@ fn vc_call_at(
 				lent_and_read: lent_and_read,
 				receiver_read: [],
 				paths: [],
+				lent_args: if lent_at.len() > 0 { args.clone() } else { [] },
 				lent_mut: lent_mut,
+				lent_at: lent_at,
 			})
 		}
 		else => {}
@@ -920,6 +931,84 @@ fn vc_receiver_lent(
 	}
 }
 
+/// **A view of a place lent `mut` is not handed beside it** (ADR-views-v5
+/// D11, #2765): `bump(w, e)` with `e` bound by `let e = w.m.get(1) ?? return`
+/// lends `w` `mut` and a view into it at once, as `w.bump(e)` does. An
+/// argument the callee lends by reference that is such a view, a name bound
+/// to one or a read the call makes (`w.m.get(1) ?? ""`), is refused; one it
+/// takes by value, or a scalar, is read first.
+fn vc_view_beside_mut(
+	call: ref VcCall,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	mut walk: VcWalk,
+) {
+	if call.method || call.lent_at.len() == 0 || call.lent_and_read.len() > 0 {
+		return
+	}
+	let callee = call.callee ?? return
+	for k in 0..<call.lent_at.len() {
+		let i = call.lent_at[k]
+		let root = call.lent_mut[k].0
+		let path = call.lent_mut[k].1
+		for j in 0..<call.lent_args.len() {
+			if j == i || !vc_fn_lends(callee, j, ask) {
+				continue
+			}
+			// `e ?? ""` hands what `e` views.
+			let named = match call.lent_args[j] {
+				Expr::Coalesce { value: left, .. } => vc_variable(left, ask),
+				else => match call.names[j] {
+					null => null,
+					name => name.clone(),
+				},
+			}
+			let view = match named {
+				null => vc_view_of(at, "", call.lent_args[j], views, ask),
+				name => {
+					let v = vc_last_named(views, name ?? continue)
+					if v < 0 {
+						continue
+					}
+					views[v].clone()
+				},
+			}
+			let seen = view ?? continue
+			if !vc_reads_into(seen, root, path) {
+				continue
+			}
+			let labels: Vec[CheckLabel] = [vc_label(
+				at.clone(),
+				root,
+				f"`{callee}` changes `{root}` and is handed a view into it",
+				true,
+			)]
+			walk.findings.push(Finding {
+				code: "NK2305",
+				span: at.clone(),
+				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
+				notes: [f"A `mut` parameter lends `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
+				help: f"Hand `{callee}` a copy of the view, with `.clone()`.",
+				warning: false,
+				labels: labels,
+			})
+			return
+		}
+	}
+}
+
+/// Whether a function the ledgers know lends its parameter `index` by
+/// reference.
+fn vc_fn_lends(callee: ref String, index: i64, ask: ref VcAsk) -> bool {
+	match ask.own.functions[callee] {
+		null => {}
+		contract => return lends_in_own(contract ?? return false, index, [ask.library]),
+	}
+	let contract = ask.library.functions[callee] ?? return false
+	return lends_in(contract, index, [ask.library])
+}
+
 /// The changes in place among a statement's own expressions.
 fn vc_changes_in(
 	stmt: ref Stmt,
@@ -955,6 +1044,9 @@ fn vc_changes_in(
 				labels: labels,
 			})
 		}
+	}
+	for call in calls {
+		vc_view_beside_mut(call, at, views, ask, walk)
 	}
 	// **A writing pointer handed to a call lends its place `mut`**
 	// (ADR-pointers-v1 D5): the call may write through it, which changes the
@@ -1168,7 +1260,12 @@ fn vc_view_of(
 		}
 		// **A method of text that hands back a view of it** (ADR-views-v5 D9,
 		// #1478): `let t = s.trim()` points into `s`, as a cut does.
-		Expr::MethodCall { receiver, .. } => {
+		// A bare `get`, `let e = w.m.get(1)`, is a read of a place as an
+		// arm's name is: watched by a call it is handed to (#2765).
+		Expr::MethodCall { receiver, method, .. } => {
+			if ask.names.resolve(method) == "get" {
+				return vc_got_view(at, name, value, outer, ask)
+			}
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
@@ -1918,8 +2015,20 @@ fn vc_descend(
 						}
 					}
 				}
-				for inner in check_visit_expr_blocks(arm.body) {
-					vc_block(inner, arm_views, ask, holes_of, walk)
+				// **An arm's bare body is walked as a block of one statement**
+				// (#2765): `e => w.use_it(e)` lends `w` as `e => { w.use_it(e) }`.
+				match arm.body {
+					Expr::Block(_, _) => {
+						for inner in check_visit_expr_blocks(arm.body) {
+							vc_block(inner, arm_views, ask, holes_of, walk)
+						}
+					}
+					else => {
+						let alone = Block {
+							stmts: [Spanned(Stmt::Expr(arm.body.clone()), at.clone())]
+						}
+						vc_block(alone, arm_views, ask, holes_of, walk)
+					},
 				}
 			}
 			return

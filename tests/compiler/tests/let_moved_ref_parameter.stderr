@@ -1,10 +1,8 @@
-error[NK2106]: `p.items` is bound to `k` by a `let`, but `p` is only borrowed here.
-  --> tests/let_moved_ref_parameter.nika:4:5
+error[NK1104]: You're returning a view of a `Vec[i64]`, but the function is declared to return a `Vec[i64]` of its own.
+  --> tests/let_moved_ref_parameter.nika:5:12
    |
- 4 |     let k = p.items
-   |     ^^^^^^^^^^^^^^^
+ 5 |     return k
+   |            ^
    |
-   = note: `p` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
-   = note: Nikaia never makes a copy behind your back.
-   = help: Hand over a copy: `p.items.clone()`.
-
+   = help: Write `.clone()` to turn this view into a value of its own.
+1 type error
