@@ -1,0 +1,26 @@
+// Known defect: NK1102 refuses a correct program: a ref String parameter's tethered result joined with ?? in the caller (#3675)
+fn suffix(s: ref String) -> String? sync {
+	return s.strip_prefix("!!")
+}
+
+fn named_kind(s: String) -> i64 sync {
+	let r = suffix(s) ?? ""
+	return r.len()
+}
+
+fn later_kind(s: String) -> i64 sync {
+	let r = suffix(s)
+	let t = r ?? ""
+	return t.len()
+}
+
+fn tag_kind(t: String?) -> i64 sync {
+	return match t {
+		null => -1
+		s => named_kind(s) * 10 + later_kind(s)
+	}
+}
+
+fn main() throws {
+	println(f"{tag_kind("!!int")} {tag_kind(null)}")
+}
