@@ -1084,7 +1084,14 @@ impl EmitState {
             _ => { },
         }
         if thrown_name != "" && nikaia_std::list::contains(&scope.caught_boxed, &thrown_name) {
-            out.push(&format!("return Err({}.into())", emit_local_name(&self.facts.comptime_names, &thrown_name)));
+            let local = emit_local_name(&self.facts.comptime_names, &thrown_name);
+            if scope.channel.starts_with("nikaia_std::error::Thrown<") {
+                let one = nikaia_std::index::or(scope.channel.strip_prefix("nikaia_std::error::Thrown<"), || "");
+                let ty = nikaia_std::index::or(one.strip_suffix('>'), || "");
+                out.push(&format!("return Err(nikaia_std::error::reopened::<{}>({}))", ty, local));
+                return Ok(());
+            }
+            out.push(&format!("return Err({}.into())", local));
             return Ok(());
         }
         let passing_on = flow.caught_named && is_the_binding && scope.caught_sum.is_none();

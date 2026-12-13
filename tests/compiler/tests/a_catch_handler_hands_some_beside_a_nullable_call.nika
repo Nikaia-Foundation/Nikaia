@@ -1,0 +1,73 @@
+// A catch handler whose match arm yields T for a call returning T? is not... (#3726)
+//
+// The handler's value is the `catch`'s value (Part I 7.1): beside a guarded
+// `T?`, a plain `T` it hands back is the value that is set, from a block, a
+// `match` or an `if`, as a plain arm beside a `null` is.
+use std::io
+
+enum Missing {
+	Gone(i64),
+	Lost,
+}
+
+impl Error for Missing {
+	fn message(ref self) -> String {
+		return "missing"
+	}
+}
+
+fn find(n: i64) -> String? throws {
+	if n == 1 {
+		throw Missing::Gone(1)
+	}
+	if n == 2 {
+		throw Missing::Lost
+	}
+	if n == 3 {
+		return null
+	}
+	return "found"
+}
+
+fn size(n: i64) -> i64? throws {
+	if n == 1 {
+		throw Missing::Lost
+	}
+	if n == 3 {
+		return null
+	}
+	return n * 10
+}
+
+fn main() throws {
+	let name = io::read_line() catch {
+		match error {
+			io::IoError::NotText(_) => {
+				println("not text")
+				"guest"
+			}
+			else => {
+				println("failed")
+				"guest"
+			}
+		}
+	}
+	println(f"hello {name ?? "nobody"}")
+	for n in 0..<4 {
+		let plain = find(n) catch {
+			println("caught")
+			"plain"
+		}
+		let matched = find(n) catch {
+			match error {
+				Missing::Gone(k) => f"gone {k}"
+				Missing::Lost => "lost"
+			}
+		}
+		let chosen = find(n) catch {
+			if n == 1 { "one" } else { "other" }
+		}
+		let counted = size(n) catch { 0 }
+		println(f"{n}: {plain ?? "null"} {matched ?? "null"} {chosen ?? "null"} {counted ?? -1}")
+	}
+}

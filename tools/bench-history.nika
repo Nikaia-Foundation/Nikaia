@@ -25,7 +25,8 @@
 // source), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
 // `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
-// ratios divide by). Safe is a program with no `unsafe` in its own source,
+// ratios divide by); the game's `c` and `cpp` are its fastest C (gcc) and
+// C++ (g++) entries (#3744), no Rust program either. Safe is a program with no `unsafe` in its own source,
 // whose checks the compiler keeps unless it proves them (ADR-prover-checks-v2
 // D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
 // dropped on (#3476). `first` (Nikaia as first written) stays in older rows
@@ -41,8 +42,9 @@
 // days that holds a row to the newest: per suite a title and a small panel
 // per case (#3475), each an image of its own with its legend below it, in a
 // grid that wraps on a narrow screen, a line per program, Nikaia's in one
-// colour and the others' in another (the game's safe and unsafe Nikaia and
-// the fastest safe and fastest Rust entry; YAML's Nikaia line and
+// colour and the others' in another (the game's safe and unsafe Nikaia, the
+// fastest safe and fastest Rust entry and the fastest C and C++ entry, each
+// of these two in a colour of its own; YAML's Nikaia line and
 // each library; 1BRC a panel per program, Nikaia's and the fastest Rust's at
 // 16 and 1 codegen units; the solver's ours, z3 and cvc5), on a linear scale
 // from 0 in the unit that suits the panel (millions, billions), a line of
@@ -50,7 +52,8 @@
 // `DIR/table.md`, the newest day's ratios as HTML tables, each
 // Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
 // or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
-// problem with each program's tokens and `unsafe` blocks, then the yaml
+// problem with each program's tokens and `unsafe` blocks and Nikaia's
+// ratios to the C and the C++ entry, then the yaml
 // suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's
 // in the columns of the website's table of 1BRC (#3544). The solver's rows
 // (#3293, `scripts/solver.nika -- compare --instructions --tsv`), suite
@@ -255,10 +258,16 @@ fn is_size(variant: String) -> bool {
 }
 
 // A program of `suite` Nikaia is measured against: a Rust one, not the C++ entry
-// of 1BRC.
+// of 1BRC nor the game's C and C++ entries.
 fn is_rust(suite: String, variant: String) -> bool {
 	return !is_nikaia(variant) && !is_size(variant)
 		&& !(suite == "brc" && variant == "human-lehuyduc")
+		&& !(is_game(suite) && is_native(variant))
+}
+
+// The game's fastest C (gcc) and C++ (g++) entry (#3744).
+fn is_native(variant: String) -> bool {
+	return variant == "c" || variant == "cpp"
 }
 
 // The suite of the Benchmarks Game, and of the json package beside it.
@@ -335,7 +344,8 @@ fn point(
 
 // The chart's points (#3475): each program's own instructions, not a ratio.
 // The solver's lines are ours, z3 and cvc5 per logic; the game's the safe and
-// the unsafe Nikaia program and the fastest safe and fastest Rust entry;
+// the unsafe Nikaia program, the fastest safe and fastest Rust entry and the
+// fastest C and C++ entry;
 // YAML's Nikaia line and each library; 1BRC's a panel per program,
 // Nikaia's and the fastest Rust's at 1 and 16 codegen units.
 fn points(rows: Vec[Row]) -> Vec[Point] {
@@ -352,7 +362,7 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 				line = "nikaia-safe"
 			} else if r.variant == "speed-unsafe" {
 				line = "nikaia-unsafe"
-			} else if r.variant == "rust" || r.variant == "rust-safe" {
+			} else if r.variant == "rust" || r.variant == "rust-safe" || is_native(r.variant) {
 				line = r.variant.clone()
 			}
 			if line.len() > 0 {
@@ -400,13 +410,13 @@ fn panel_width() -> i64 {
 	return 300
 }
 fn panel_height() -> i64 {
-	return 168
+	return 180
 }
 fn plot_left() -> i64 {
 	return 44
 }
 fn plot_top() -> i64 {
-	return 28
+	return 40
 }
 fn plot_width() -> i64 {
 	return 190
@@ -493,7 +503,7 @@ fn is_ours(line: String) -> bool {
 fn lines_of(suite: String, shown: Vec[Point]) -> Vec[String] {
 	if is_solver(suite) { return ["ours", "z3", "cvc5"] }
 	if is_brc(suite) { return ["nikaia-16", "nikaia-1", "rust-16", "rust-1"] }
-	if is_game(suite) { return ["nikaia-safe", "nikaia-unsafe", "rust-safe", "rust"] }
+	if is_game(suite) { return ["nikaia-safe", "nikaia-unsafe", "rust-safe", "rust", "c", "cpp"] }
 	let mut out: Vec[String] = []
 	if is_yaml(suite) {
 		out.push("checks-off")
@@ -512,6 +522,8 @@ fn line_label(line: String) -> String {
 	if line == "nikaia-safe" { return "Nikaia (safe)" }
 	if line == "rust" { return "fastest Rust" }
 	if line == "rust-safe" { return "fastest safe Rust" }
+	if line == "c" { return "C (gcc)" }
+	if line == "cpp" { return "C++ (g++)" }
 	if line == "ours" { return "Nikaia solver" }
 	if line == "checks-off" { return "Nikaia" }
 	if line == "nikaia-16" { return "Nikaia, 16 codegen units" }
@@ -535,8 +547,10 @@ fn rank_of(lines: Vec[String], line: String) -> i64 {
 }
 
 // A line's dash: the first two of a family solid, each in its own colour;
-// a third dashed, a fourth and later dotted.
+// a third dashed, a fourth and later dotted. The game's C and C++ lines
+// have colours of their own and are solid.
 fn dash_of(lines: Vec[String], line: String) -> String {
+	if is_native(line) { return "" }
 	let k = rank_of(lines, line)
 	if k == 2 { return "6 4" }
 	if k >= 3 { return "2 3" }
@@ -544,8 +558,12 @@ fn dash_of(lines: Vec[String], line: String) -> String {
 }
 
 // A line's colour: Nikaia's first line in the first, the others' first in
-// the second, each family's second and later lines in the third and fourth.
+// the second, each family's second and later lines in the third and fourth;
+// the game's C line in the fifth and its C++ line in the sixth, whatever
+// the panel holds (#3744).
 fn class_of(lines: Vec[String], line: String) -> String {
+	if line == "c" { return "bh-e" }
+	if line == "cpp" { return "bh-f" }
 	let later = rank_of(lines, line) > 0
 	if is_ours(line) {
 		return if later { "bh-c" } else { "bh-a" }
@@ -571,6 +589,9 @@ fn suite_title(suite: String) -> String {
 	}
 	if is_yaml(suite) {
 		return f"{suite}: CPU instructions of Nikaia and of each library. Fewer is better."
+	}
+	if is_game(suite) {
+		return f"{suite}: CPU instructions of Nikaia, of the fastest Rust program and, where the game has them, of the fastest C and C++ programs. Fewer is better."
 	}
 	return f"{suite}: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better."
 }
@@ -633,7 +654,9 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	if unit > 1 {
 		counted = f"CPU instructions, in {unit_name(unit)}"
 	}
-	out.push_str(f"<text x=\"{wide - 4}\" y=\"16\" text-anchor=\"end\" font-size=\"10\" class=\"bh-mute\">{counted}</text>\n")
+	// The unit on a line of its own under the name, so a long name never
+	// runs into it.
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">{counted}</text>\n")
 	// The scale: a line at each step, the one at 0 dark.
 	let mut n = 0
 	while n <= top {
@@ -723,11 +746,19 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 			label_y[order[k]] = above
 		}
 	}
+	// Back up from the bottom: a stack pushed past it moves up only as far
+	// as its labels touch, so a label far above keeps its place (#3744: six
+	// lines stacked under each other moved the top one off the panel).
 	if order.len() > 0 {
-		let over = label_y[order[order.len() - 1]] - bottom
-		if over > 0 {
-			for i in 0..<label_y.len() {
-				label_y[i] -= over
+		let last = order[order.len() - 1]
+		if label_y[last] > bottom {
+			label_y[last] = bottom
+		}
+		for back in 1..<order.len() {
+			let k = order.len() - back
+			let below = label_y[order[k]] - 11
+			if label_y[order[k - 1]] > below {
+				label_y[order[k - 1]] = below
 			}
 		}
 	}
@@ -871,7 +902,9 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if solvers.len() > 0 {
 			against = f" against {solvers}"
 		}
-		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else { "" }
+		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
+			""
+		}
 		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
 		out.push_str(solver)
 	}
@@ -941,9 +974,11 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 // The game's table (#3476): per problem a safe row, the safe Nikaia program
 // over the fastest Rust entry with no `unsafe` in its own source, and an
 // unsafe row, the unsafe program (where none pays, the safe one again) over
-// the fastest entry, each program with its tokens and `unsafe` blocks.
+// the fastest entry, each program with its tokens and `unsafe` blocks; then
+// the Nikaia program over the fastest C and the fastest C++ entry (#3744),
+// the same in both rows, C and C++ having no safe subset.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.\n\n"
 	out.push_str(
 		table_head(
 			[
@@ -956,6 +991,8 @@ fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: Strin
 				"tokens",
 				"unsafe",
 				"Nikaia ÷ Rust",
+				"Nikaia ÷ C",
+				"Nikaia ÷ C++",
 			],
 			3,
 		),
@@ -991,6 +1028,8 @@ fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: Strin
 			cells.push_str(word_cell(rust_name))
 			cells.push_str(size_cells(rows, newest, suite, case, f"size:{rust_variant}"))
 			cells.push_str(marked_cell(n, rust))
+			cells.push_str(marked_cell(n, count_of(rows, newest, suite, case, "c")))
+			cells.push_str(marked_cell(n, count_of(rows, newest, suite, case, "cpp")))
 			out.push_str(f"<tr>{cells}</tr>\n")
 		}
 	}

@@ -1781,9 +1781,11 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A `let` over a part of something lent is a view of it** (Part I 6.5,
 	// ADR-views-v5 D5, #2903): `let want = w.1` of a `for` over a `ref` list,
 	// `let d = p.data` of a `ref` parameter or of a `let` over a place. Text
-	// is the tiers' (#839, below); a part that copies is copied; a part of
-	// `mut self` or a `mut` place is D23's (`over_part`).
+	// is the tiers' (#839, below), a text's `s.bytes` is D11's (`bytes_view`,
+	// copied where kept); a part that copies is copied; a part of `mut self`
+	// or a `mut` place is D23's (`over_part`).
 	let over_a_lent_part = over_part == 0
+		&& !bytes_view
 		&& !mutable
 		&& ty == null
 		&& names.len() == 1
