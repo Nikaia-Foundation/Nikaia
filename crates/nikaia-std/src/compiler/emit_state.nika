@@ -391,6 +391,12 @@ pub struct EmitWalk {
 	/// A map made here is made with the hasher its place holds, not a fixed
 	/// one: it stands at a hidden type parameter (ADR-010 D9).
 	pub unpinned: bool,
+	/// **The names the function being written hands back** (#3750), where
+	/// its positions are parameters.
+	pub returned_names: collections::BTreeSet[String],
+	/// **The next seeded call is filled by what takes its value** (#3750):
+	/// a `let` that writes its type or is handed back, a `return`.
+	pub fill_open: bool,
 	/// The walk is inside the claim of a believed `assume` (ADR-376 D2).
 	pub believing: bool,
 	/// Where the hidden map parameters of a type being written come from
@@ -645,6 +651,8 @@ impl EmitWalk {
 			hull_count: null,
 			trusting: false,
 			unpinned: false,
+			returned_names: collections::BTreeSet(),
+			fill_open: false,
 			believing: false,
 			place: emit_seeds_place(),
 			floor: false,

@@ -82,6 +82,10 @@ effect after both.
 
 **A `match` arm starts with nothing known.** Its pattern may bind a name that
 hides an outer one.
+A guard (`k if k < 10 =>`) gives its arm nothing, and the arms below a
+guarded arm learn nothing from it: a claim that needs the guard stays a check
+at run time, as `if`/`else if` would prove it (supervisor, cleanup lane,
+2026-12-13, #1022; read when a program needs the guard's fact).
 
 At a loop's head, every fact about a name the body changes is forgotten, and
 what holds of it everywhere - never negative - is said again. A name a

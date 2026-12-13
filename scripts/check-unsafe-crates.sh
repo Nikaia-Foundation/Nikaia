@@ -4,9 +4,8 @@
 # aliasing models on nightly. With arguments, only those crate directories
 # (CI checks each crate on its own runner, side by side).
 set -e
-# Miri's nightly: pinned, since nightly 2026-11-19 ICEs in rustc borrowck on the
-# winnow-grammar dependency (task-block `collect`); CI sets it the same way.
-NIGHTLY=${NIGHTLY:-nightly-2026-11-18}
+# Miri's nightly: the current one, as CI installs it (#2416 lifted the pin).
+NIGHTLY=${NIGHTLY:-nightly}
 [ $# -gt 0 ] || set -- crates/unsafe/*/
 for dir in "$@"; do
     echo "== $dir"
