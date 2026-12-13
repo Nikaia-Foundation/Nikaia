@@ -104,6 +104,20 @@ pub(crate) fn hands_a_run_view(found: &Ty, want: &Ty) -> bool {
     }
 }
 
+pub(crate) fn hands_bytes(found: &Ty, want: &Ty) -> bool {
+    let wanted = match want {
+        Ty::Named { name, args, view } => { let view = *view; !view && name == "Bytes" && args.is_empty() },
+        _ => false,
+    };
+    if !wanted { return false; }
+    let byte = Ty::Named { name: String::from("u8"), args: vec![], view: false };
+    match found {
+        Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List") && !args.is_empty() && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).fits(&byte),
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; slice && !mutable && item.fits(&byte) },
+        _ => false,
+    }
+}
+
 pub(crate) fn copies_as_a_view(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && (a_number_name(name) || name == "bool" || name == "char" || name == "scalar") },
@@ -240,6 +254,7 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
         };
         return format!("Wrap it: `{}(…)`.", hull);
     }
+    if hands_bytes(found, want) { return String::from("This function keeps its `Bytes`, so a run of bytes is not lent to it: hand it over with `Bytes(v)`."); }
     let element = part_of_a_list(found, want);
     if element.is_some() {
         let written = nikaia_std::index::or(element, || "?".into());
