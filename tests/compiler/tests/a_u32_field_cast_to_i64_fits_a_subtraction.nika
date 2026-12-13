@@ -5,7 +5,7 @@ pub struct Span {
 	pub start: u32,
 }
 
-pub fn group_of(at: ref Span) -> i64 {
+pub fn group_of(at: Span) -> i64 {
 	return -1 - at.start as i64
 }
 

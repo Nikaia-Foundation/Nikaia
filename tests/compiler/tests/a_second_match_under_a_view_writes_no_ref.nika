@@ -9,7 +9,7 @@ enum Term {
     Group { inner: Kind, count: i64 },
 }
 
-fn show(t: ref Term) -> String {
+fn show(t: Term) -> String {
     match t {
         Term::Atom { kind, name } => {
             match kind {

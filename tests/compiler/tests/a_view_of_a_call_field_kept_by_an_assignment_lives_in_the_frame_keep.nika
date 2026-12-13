@@ -11,7 +11,7 @@ fn mk() -> Holder {
 }
 
 fn main() throws {
-	let mut c: Vec[ref String] = []
+	let mut c: Vec[String] = []
 	c = mk().out.split(" ").collect()
 	println(c.len())
 }

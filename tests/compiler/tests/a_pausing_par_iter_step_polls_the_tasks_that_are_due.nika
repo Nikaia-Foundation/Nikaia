@@ -15,7 +15,7 @@ struct Done {
 	count: SharedMut[i64],
 }
 
-fn held_or_passing(n: i64, d: ref Done) -> i64 {
+fn held_or_passing(n: i64, d: Done) -> i64 {
 	if n < 3 {
 		while d.count.get() < 97 {
 			time::sleep(5.millis())

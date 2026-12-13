@@ -1,7 +1,7 @@
 // #1516: a counter a parameter starts (`let mut i = from`) asks the callers
 // for `0 <= from`, and the characters of an ASCII literal, collected, are as
 // many as it has, so `digits[v & 15]` reads inside sixteen.
-fn skip_blanks(cs: ref Vec[scalar], from: i64) -> i64 sync {
+fn skip_blanks(cs: Vec[scalar], from: i64) -> i64 sync {
 	let mut i = from
 	while i < cs.len() && cs[i] == ' ' {
 		i += 1

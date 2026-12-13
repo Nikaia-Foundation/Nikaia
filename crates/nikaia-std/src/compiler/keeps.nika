@@ -61,6 +61,10 @@ pub struct KeepsBody {
 	/// `[C: Count]`: a method call on it reaches the trait's method (#1254),
 	/// not every method of the same name.
 	pub bounds: collections::BTreeMap[String, Vec[String]],
+	/// **The parameters written `keep`** (ADR-views-v5 D34, #3692): a `for`
+	/// over one at its last use takes the elements, so an element kept keeps
+	/// the parameter.
+	pub written_keeps: collections::BTreeSet[String],
 }
 
 // The walk's state: what it found, and the names a `let` bound to what may be
@@ -81,6 +85,8 @@ struct KeepsWalk {
 	/// The locals a `let` declares a `Vec` of views (`keeps_a_list_of_views`):
 	/// a parameter pushed into one is lent there, not kept (#3283).
 	view_lists: collections::BTreeSet[String],
+	/// The `for`s over a name at its last use (`check_last_walks`).
+	last_walks: collections::BTreeMap[i64, CheckLastWalk],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -100,6 +106,7 @@ pub fn uses_in(
 		grown: grown,
 		declared_views: collections::BTreeSet(),
 		view_lists: collections::BTreeSet(),
+		last_walks: check_last_walks(interner, body),
 	}
 	keeps_block(body, interner, holes_of, context, own, library, walk)
 	// **The value a body ends in leaves the call**, as a `return` does.
@@ -122,7 +129,40 @@ fn keeps_block(
 	mut walk: KeepsWalk,
 ) {
 	for stmt in block.stmts {
+		keeps_a_taking_walk(stmt, interner, context, walk)
 		keeps_statement(stmt.node, interner, holes_of, context, own, library, walk)
+	}
+}
+
+/// **A `for` over a `keep` parameter at its last use takes the elements**
+/// (ADR-views-v5 D34, #3692): each name it binds stands for the parameter, so
+/// an element kept keeps it.
+fn keeps_a_taking_walk(
+	stmt: ref Spanned[Stmt],
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut walk: KeepsWalk,
+) {
+	match stmt.node {
+		Stmt::For { bindings, iter, .. } => {
+			let name: String = match iter {
+				Expr::Variable(word, _) => interner.resolve(word).clone(),
+				else => return,
+			}
+			if !context.written_keeps.contains(name) {
+				return
+			}
+			let last = walk.last_walks.get(stmt.span.start as i64) ?? return
+			if last.read || last.bound != "parameter" {
+				return
+			}
+			let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+			reached.insert(name)
+			for bound in bindings {
+				alias(interner.resolve(bound).clone(), reached, walk.aliases)
+			}
+		},
+		else => {},
 	}
 }
 
@@ -3988,6 +4028,9 @@ fn keeps_uses_of(
 				code_lends: code_lends,
 				options: options,
 				bounds: bounds,
+				written_keeps: args.iter().filter(fn(a) { a.keep }).map(fn(a) {
+					view.text(a.name)
+				}).collect(),
 			}
 			let uses = uses_in(body, view.words, holes_of, context, ledger, library)
 			// **A plain `Bytes` kept only through a cut or a clone is

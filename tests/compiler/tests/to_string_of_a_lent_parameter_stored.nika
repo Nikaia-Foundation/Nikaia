@@ -3,22 +3,22 @@
 // on as its bare name is, and the struct holds text of its own (#896).
 struct B { name: String, held: Vec[String] }
 
-fn add(mut bodies: Vec[B], name: String, args: ref Vec[String]) {
+fn add(mut bodies: Vec[B], keep name: String, args: Vec[String]) {
     let held: Vec[String] = args.iter().filter(fn(a) { a.len() > 0 }).map(fn(a) { a.clone() }).collect()
     if !held.is_empty() {
         bodies.push(B { name: name, held })
     }
 }
 
-fn make(name: String) -> B {
+fn make(keep name: String) -> B {
     return B { name: name, held: [] }
 }
 
-fn keep(mut names: Vec[String], name: String) {
+fn keep(mut names: Vec[String], keep name: String) {
     names.push(name)
 }
 
-fn escape(mut bodies: Vec[B], name: String) {
+fn escape(mut bodies: Vec[B], keep name: String) {
     let s = name
     bodies.push(B { name: s, held: [] })
 }

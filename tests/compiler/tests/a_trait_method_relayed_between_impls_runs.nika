@@ -3,15 +3,15 @@
 // borrowing lambda is lent.
 use std::collections
 trait H {
-    fn ask(ref self, n: i64, known: fn(ref String) -> i64? sync) -> i64 sync
+    fn ask(self, n: i64, known: fn(String) -> i64? sync) -> i64 sync
 }
 struct A { tag: i64 }
 struct B { tag: i64 }
-fn relay[T: H](host: ref T, n: i64, known: fn(ref String) -> i64? sync) -> i64 {
+fn relay[T: H](host: T, n: i64, known: fn(String) -> i64? sync) -> i64 {
     return host.ask(n, known)
 }
 impl H for A {
-    fn ask(ref self, n: i64, known: fn(ref String) -> i64? sync) -> i64 sync {
+    fn ask(self, n: i64, known: fn(String) -> i64? sync) -> i64 sync {
         if n == 0 {
             return known("a") ?? 0
         }
@@ -19,7 +19,7 @@ impl H for A {
     }
 }
 impl H for B {
-    fn ask(ref self, n: i64, known: fn(ref String) -> i64? sync) -> i64 sync {
+    fn ask(self, n: i64, known: fn(String) -> i64? sync) -> i64 sync {
         if n == 0 {
             return known("b") ?? 0
         }

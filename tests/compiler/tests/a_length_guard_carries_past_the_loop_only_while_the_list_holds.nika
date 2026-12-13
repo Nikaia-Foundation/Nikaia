@@ -8,7 +8,7 @@ fn need(n: i64) -> i64 {
 	return n
 }
 
-pub fn under_index(args: ref Vec[i64], m: i64) -> i64 {
+pub fn under_index(args: Vec[i64], m: i64) -> i64 {
 	let mut at: Vec[i64] = []
 	let mut i = 0
 	while i < m {
@@ -23,7 +23,7 @@ pub fn under_index(args: ref Vec[i64], m: i64) -> i64 {
 	return need(args.len() as i64)
 }
 
-pub fn under_length(args: ref Vec[i64], m: i64) -> i64 {
+pub fn under_length(args: Vec[i64], m: i64) -> i64 {
 	let mut at: Vec[i64] = []
 	let mut i = 0
 	while i < m {

@@ -4,7 +4,7 @@ fn pieces(line: String, sep: String) throws {
     for p in line.split(sep) { println(p) }
 }
 
-fn lent(line: String, sep: ref String) throws {
+fn lent(line: String, sep: String) throws {
     for p in line.split(sep) { println(p) }
 }
 

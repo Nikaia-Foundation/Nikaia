@@ -7,7 +7,7 @@ fn need(n: i64) -> i64 {
     return n
 }
 
-fn total(t: ref Vec[i64]) -> i64 {
+fn total(t: Vec[i64]) -> i64 {
     let mut s = 0
     for v in t {
         s = s + v
@@ -15,14 +15,14 @@ fn total(t: ref Vec[i64]) -> i64 {
     return s
 }
 
-fn kind(t: ref Vec[i64]) -> i64 {
+fn kind(t: Vec[i64]) -> i64 {
     if t.len() != 1 {
         return total(t)
     }
     return 1
 }
 
-pub fn f(t: ref Vec[i64]) -> i64 {
+pub fn f(t: Vec[i64]) -> i64 {
     let k = kind(t)
     if k == 0 {
         return 0

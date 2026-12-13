@@ -169,7 +169,9 @@ fn main() throws {
 ada, ada
 ```
 
-`for x in xs.drain()` takes the elements out of the list instead of lending them.
+A `for` over a list the function owns as a whole variable, where nothing reads that variable
+after the loop, takes the elements instead of lending them. `for x in xs.drain()` takes them out
+of a field or a `mut` parameter, which stay behind empty.
 
 **Specification:** [Part I, §3.3 Loops](../docs/specification/10-nikaia-light.md#33-loops) · [§6.8 When the compiler says no](../docs/specification/10-nikaia-light.md#68-when-the-compiler-says-no)
 

@@ -7,7 +7,7 @@ struct E {
 	value: String,
 }
 
-fn walk(n: ref N) -> Vec[E] sync {
+fn walk(n: N) -> Vec[E] sync {
 	return [E { name: n.name, value: "" }]
 }
 

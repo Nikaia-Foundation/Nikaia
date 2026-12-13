@@ -4,12 +4,12 @@
 enum Bad { Short, NotHex }
 
 impl Error for Bad {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return "bad"
     }
 }
 
-fn hex(cs: ref Vec[scalar]) -> i64 throws {
+fn hex(cs: Vec[scalar]) -> i64 throws {
     let mut n = 0
     let mut k = 0
     while k < 4 {

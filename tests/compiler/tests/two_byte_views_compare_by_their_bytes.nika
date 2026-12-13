@@ -1,9 +1,9 @@
 // Two `ref Array[u8]` compare with `==` as the runs they view do (#877).
-fn same(a: ref Array[u8], b: ref Array[u8]) -> bool {
+fn same(a: Array[u8], b: Array[u8]) -> bool {
     return a == b
 }
 
-fn differ(a: ref Array[i64], b: ref Array[i64]) -> bool {
+fn differ(a: Array[i64], b: Array[i64]) -> bool {
     return a != b
 }
 

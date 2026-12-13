@@ -2,9 +2,9 @@
 struct R { m: bool }
 enum I { F { r: R? } }
 
-fn g(r: ref R?) -> bool { return r?.m ?? false }
+fn g(r: R?) -> bool { return r?.m ?? false }
 
-fn f(i: ref I) -> bool {
+fn f(i: I) -> bool {
 	let r = match i { I::F { r } => r, }
 	return g(r)
 }

@@ -4,12 +4,12 @@
 enum Short { Input }
 
 impl Error for Short {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return "short"
     }
 }
 
-fn total(cs: ref Vec[i64]) -> i64 throws {
+fn total(cs: Vec[i64]) -> i64 throws {
     let mut s = 0
     let mut k = 0
     while k < 4 {

@@ -11,11 +11,11 @@ struct E {
 	tag: String?,
 }
 
-fn view(n: ref N) -> E sync {
+fn view(n: N) -> E sync {
 	return E { value: n.raw, tag: null }
 }
 
-fn opening(n: ref N, ds: ref Vec[N]) -> E sync {
+fn opening(n: N, ds: Vec[N]) -> E sync {
 	return E { value: "", tag: null }
 }
 

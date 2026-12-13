@@ -11,7 +11,7 @@ enum Refused {
 }
 
 impl Error for Refused {
-	fn message(ref self) -> String {
+	fn message(self) -> String {
 		return match self {
 			Refused::Said(why) => why.clone(),
 		}
@@ -44,4 +44,4 @@ fn main() throws {
 	println(f"the dropped call lowered as a statement: {!wrapped && lowered.contains("match log(")}")
 }
 
-comptime SNIPPET: ref String = "enum Refused {\n\tSaid(String),\n}\n\nimpl Error for Refused {}\n\nfn make() -> String throws {\n\tthrow Refused::Said(\"no\")\n}\n\nfn log(text: String) throws {\n\tprintln(text)\n}\n\nfn main() throws {\n\tlog(make()) catch {}\n}\n"
+comptime SNIPPET: String = "enum Refused {\n\tSaid(String),\n}\n\nimpl Error for Refused {}\n\nfn make() -> String throws {\n\tthrow Refused::Said(\"no\")\n}\n\nfn log(text: String) throws {\n\tprintln(text)\n}\n\nfn main() throws {\n\tlog(make()) catch {}\n}\n"

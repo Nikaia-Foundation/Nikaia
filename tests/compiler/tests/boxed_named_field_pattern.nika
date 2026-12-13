@@ -19,14 +19,14 @@ fn left_is_leaf(s: Shape) -> bool {
     }
 }
 
-fn is_leaf(s: ref Shape) -> bool {
+fn is_leaf(s: Shape) -> bool {
     return match s {
         Shape::Leaf(_) => true,
         else => false,
     }
 }
 
-fn describe(s: ref Shape) -> String {
+fn describe(s: Shape) -> String {
     return match s {
         Shape::Pair { left: Shape::Leaf(x), .. } if x > 5 => f"big leaf {x}",
         Shape::Pair { left: Shape::Leaf(x), right: Shape::Leaf(y) } => f"two leaves {x} {y}",
@@ -37,7 +37,7 @@ fn describe(s: ref Shape) -> String {
     }
 }
 
-fn sum(s: ref Shape) -> i64 {
+fn sum(s: Shape) -> i64 {
     return match s {
         Shape::Leaf(n) => n,
         Shape::Tagged(_) => 0,

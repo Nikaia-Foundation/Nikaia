@@ -7,7 +7,7 @@
 struct N { raw: String, value: V }
 enum V { Leaf, Map(Vec[N]) }
 
-fn walk(n: N, input: ref Bytes) -> N sync {
+fn walk(keep n: N, input: Bytes) -> N sync {
 	let value = match n.value {
 		V::Map(es) => {
 			let mut out: Vec[N] = []
@@ -24,7 +24,7 @@ fn walk(n: N, input: ref Bytes) -> N sync {
 }
 
 // The kids of `m` after the walk, `m` itself where it has none.
-fn inner(m: N, input: ref Bytes) -> Vec[N] sync {
+fn inner(keep m: N, input: Bytes) -> Vec[N] sync {
 	let w = walk(m, input)
 	return match w.value {
 		V::Map(es) => es
@@ -36,7 +36,7 @@ fn inner(m: N, input: ref Bytes) -> Vec[N] sync {
 struct O { name: String, value: W }
 enum W { Leaf, Map(Vec[O]) }
 
-fn kids(m: O) -> Vec[O] sync {
+fn kids(keep m: O) -> Vec[O] sync {
 	let w = m
 	return match w.value {
 		W::Map(os) => os

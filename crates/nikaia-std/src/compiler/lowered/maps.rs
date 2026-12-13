@@ -255,10 +255,7 @@ impl<'a> MpBody<'a> {
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         let below = format!("{}.", path);
         let mut found: Vec<i64> = vec![];
-        for (p, id) in held.iter() {
-            let id = nikaia_std::num::value(id);
-            if *p == path || p.starts_with(&*below) { found.push(id); }
-        }
+        for (p, id) in held { if p == path || p.starts_with(&*below) { found.push(id); } }
         if found.is_empty() { return None; }
         Some(found)
     }

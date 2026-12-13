@@ -8,7 +8,7 @@
 struct Bad { why: String }
 
 impl Error for Bad {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return self.why.clone()
     }
 }
@@ -20,11 +20,11 @@ fn quick(x: i64) -> i64 throws {
     return x * 2
 }
 
-fn counted(xs: ref Vec[i64]) -> i64 throws {
+fn counted(xs: Vec[i64]) -> i64 throws {
     return xs.iter().map(fn(x) { quick(x) }).count()
 }
 
-fn ends(xs: ref Vec[i64]) throws {
+fn ends(xs: Vec[i64]) throws {
     let n = xs.iter().map(fn(x) { quick(x) }).count() catch { println(f"count: {error.message()}") catch {}; -1 }
     let s: i64 = xs.iter().map(fn(x) { quick(x) }).sum() catch { -1 }
     let f = xs.iter().map(fn(x) { quick(x) }).fold(0, fn(a, x) { a + x }) catch { -1 }
@@ -39,7 +39,7 @@ fn ends(xs: ref Vec[i64]) throws {
     println(f"count {n} sum {s} fold {f} any {a} all {l} find {found ?? 0} max {top ?? 0} position {at ?? -1} passed {passed} bound {bound}")
 }
 
-fn steps(xs: ref Vec[i64]) throws {
+fn steps(xs: Vec[i64]) throws {
     let e: Vec[(i64, i64)] = xs.iter().map(fn(x) { quick(x) }).enumerate().collect() catch { [] }
     let z: Vec[(i64, i64)] = xs.iter().map(fn(x) { quick(x) }).zip(xs.iter()).collect() catch { [] }
     let r: Vec[i64] = xs.iter().map(fn(x) { quick(x) }).rev().collect() catch { [] }

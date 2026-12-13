@@ -3,7 +3,7 @@
 // `r >= 0` is proved where `xs` holds `d` elements; and for a type of at most
 // 32 bits with a constant divisor `d * q + r == high * 2^w + low`, so a
 // bounded dividend bounds the quotient.
-pub fn rest_index(xs: ref Vec[i64], high: i64, low: u64) -> i64 {
+pub fn rest_index(xs: Vec[i64], high: i64, low: u64) -> i64 {
     if xs.len() < 10 {
         return 0
     }
@@ -14,7 +14,7 @@ pub fn rest_index(xs: ref Vec[i64], high: i64, low: u64) -> i64 {
     return 0
 }
 
-pub fn exact_index(xs: ref Vec[i64], low: u32) -> i64 {
+pub fn exact_index(xs: Vec[i64], low: u32) -> i64 {
     if xs.len() < 20 {
         return 0
     }

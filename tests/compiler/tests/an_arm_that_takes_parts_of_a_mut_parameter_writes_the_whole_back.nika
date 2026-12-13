@@ -59,7 +59,7 @@ fn rewrap(mut h: Holder) {
     h.count += 1
 }
 
-fn show(e: ref E) -> String {
+fn show(e: E) -> String {
     match e {
         E::Num(n) => f"{n}",
         E::Add(a, b) => f"({show(a)}+{show(b)})",

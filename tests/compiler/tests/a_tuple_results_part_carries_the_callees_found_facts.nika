@@ -6,7 +6,7 @@
 // compiler writes reads `steps[at - 1]` under `at > first`, of a `first`
 // read this way. A part a return hands back otherwise gives nothing.
 
-fn cursor(steps: ref Vec[String]) -> (String?, i64) sync {
+fn cursor(steps: Vec[String]) -> (String?, i64) sync {
 	let mut first = 0
 	if steps.len() > first && steps[first] == "skip" {
 		first += 1
@@ -14,12 +14,12 @@ fn cursor(steps: ref Vec[String]) -> (String?, i64) sync {
 	return (null, first)
 }
 
-fn lost(steps: ref Vec[String]) -> (String?, i64) sync {
+fn lost(steps: Vec[String]) -> (String?, i64) sync {
 	let made = (null, steps.len() - 5)
 	return made
 }
 
-pub fn last_kept(steps: ref Vec[String]) -> i64 sync {
+pub fn last_kept(steps: Vec[String]) -> i64 sync {
 	let first = cursor(steps).1
 	let mut at = steps.len()
 	while at > first && steps[at - 1] == "skip" {
@@ -31,12 +31,12 @@ pub fn last_kept(steps: ref Vec[String]) -> i64 sync {
 	return -1
 }
 
-pub fn named(steps: ref Vec[String]) -> i64 sync {
+pub fn named(steps: Vec[String]) -> i64 sync {
 	let c = cursor(steps)
 	return c.1 - 1
 }
 
-pub fn other(steps: ref Vec[String]) -> i64 sync {
+pub fn other(steps: Vec[String]) -> i64 sync {
 	let first = lost(steps).1
 	return first - 1
 }

@@ -6,7 +6,7 @@
 // A result read after the list shrank, and one of a callee whose return is
 // not below, keep their checks.
 
-pub fn find(parent: ref Vec[i64], x: i64) -> i64 sync {
+pub fn find(parent: Vec[i64], x: i64) -> i64 sync {
 	let up = parent[x]
 	if up == x {
 		return x
@@ -14,13 +14,13 @@ pub fn find(parent: ref Vec[i64], x: i64) -> i64 sync {
 	return find(parent, up)
 }
 
-pub fn same(parent: ref Vec[i64], a: i64, b: i64) -> bool sync {
+pub fn same(parent: Vec[i64], a: i64, b: i64) -> bool sync {
 	let ra = find(parent, a)
 	let rb = find(parent, b)
 	return parent[ra] == parent[rb]
 }
 
-pub fn positions(xs: ref Vec[i64], wanted: i64) -> Vec[i64] sync {
+pub fn positions(xs: Vec[i64], wanted: i64) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for k in 0..<xs.len() {
 		if xs[k] == wanted {
@@ -30,7 +30,7 @@ pub fn positions(xs: ref Vec[i64], wanted: i64) -> Vec[i64] sync {
 	return out
 }
 
-pub fn sum_at(xs: ref Vec[i64], wanted: i64) -> i64 sync {
+pub fn sum_at(xs: Vec[i64], wanted: i64) -> i64 sync {
 	let mut sum = 0
 	for k in positions(xs, wanted) {
 		sum += xs[k]
@@ -48,11 +48,11 @@ pub fn after_clear(mut parent: Vec[i64], a: i64) -> i64 sync {
 	return parent[r]
 }
 
-pub fn length_of(xs: ref Vec[i64]) -> i64 sync {
+pub fn length_of(xs: Vec[i64]) -> i64 sync {
 	return xs.len()
 }
 
-pub fn past_the_end(xs: ref Vec[i64]) -> i64 sync {
+pub fn past_the_end(xs: Vec[i64]) -> i64 sync {
 	let r = length_of(xs)
 	return xs[r - 1]
 }

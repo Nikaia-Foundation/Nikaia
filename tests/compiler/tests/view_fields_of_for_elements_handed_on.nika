@@ -6,7 +6,7 @@ fn word_of(input: String) -> Word {
 	return Word { start: 0, text: input.trim(), tag: null }
 }
 
-fn again_each(ws: ref Vec[Word]) -> Vec[Word] {
+fn again_each(ws: Vec[Word]) -> Vec[Word] {
 	let mut out: Vec[Word] = []
 	for w in ws {
 		out.push(Word { start: w.start + 1, text: w.text, tag: w.tag })

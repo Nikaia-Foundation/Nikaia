@@ -3,7 +3,7 @@ fn int_text(n: i64) -> String {
     return f"{n}"
 }
 
-fn by_return(s: ref String, n: i64) -> String? {
+fn by_return(s: String, n: i64) -> String? {
     return if n == 0 {
         s
     } else if n == 1 {
@@ -13,7 +13,7 @@ fn by_return(s: ref String, n: i64) -> String? {
     }
 }
 
-fn by_tail(s: ref String, n: i64) -> String? {
+fn by_tail(s: String, n: i64) -> String? {
     if n == 0 {
         s
     } else if n == 1 {
@@ -23,7 +23,7 @@ fn by_tail(s: ref String, n: i64) -> String? {
     }
 }
 
-fn by_let(s: ref String, n: i64) -> String? {
+fn by_let(s: String, n: i64) -> String? {
     let r = if n == 0 {
         s
     } else if n == 1 {
@@ -34,7 +34,7 @@ fn by_let(s: ref String, n: i64) -> String? {
     return r
 }
 
-fn plain(s: ref String, n: i64) -> String {
+fn plain(s: String, n: i64) -> String {
     return if n == 0 { s } else { int_text(n) }
 }
 

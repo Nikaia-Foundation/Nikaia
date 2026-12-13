@@ -29,7 +29,7 @@ grammar G {
 	rule Props -> Props = "&" x:text(Word) -> { Props { a: x } }
 }
 
-fn show(r: ref Pair) throws {
+fn show(r: Pair) throws {
 	println(f"{r.a} {r.b}")
 }
 

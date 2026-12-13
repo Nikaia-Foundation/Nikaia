@@ -7,7 +7,7 @@ struct Node {
     unit: i64,
 }
 
-fn path_to(start: ref String) -> Vec[String] {
+fn path_to(start: String) -> Vec[String] {
     return ["x", start.clone()]
 }
 

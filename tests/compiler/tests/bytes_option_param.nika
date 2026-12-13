@@ -1,4 +1,4 @@
-fn as_expected(want: ref Bytes?, got: ref Bytes) -> bool {
+fn as_expected(want: Bytes?, got: Bytes) -> bool {
     return match want?.clone() {
         null => true,
         expected => expected == got

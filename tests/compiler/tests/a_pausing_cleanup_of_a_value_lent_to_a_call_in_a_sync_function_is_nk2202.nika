@@ -10,7 +10,7 @@ struct Res {
 }
 
 impl Cleanup for Res {
-    fn cleanup(ref mut self) throws {
+    fn cleanup(mut self) throws {
         fs::write(f"nk2589-{self.name}", fs::scratch(), "x")
     }
 }
@@ -22,7 +22,7 @@ fn res() -> Res sync {
 fn take(r: Res) sync throws {
 }
 
-fn look(r: ref Res) sync throws {
+fn look(r: Res) sync throws {
     let _n = r.name.len()
 }
 
