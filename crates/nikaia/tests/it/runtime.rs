@@ -314,8 +314,9 @@ fn the_target_decides_whether_a_pool_can_start() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// A file with no `main` gains nothing - so a module of a project does not
-/// grow a second entry point.
+/// A program with a `main` the wrapper does not recognise keeps its own, and a
+/// file with no `main` gains nothing - so a module of a project does not grow
+/// a second entry point.
 #[test]
 fn only_a_plain_main_is_wrapped() {
     let dir = common::scratch_dir("runtime-shapes");
@@ -326,9 +327,9 @@ fn only_a_plain_main_is_wrapped() {
         "a file with no entry point must not gain one: {no_main}"
     );
 
-    // A `main` that hands back a value no longer reaches the wrapper: it is
-    // refused as NK1393 (ADR-never-v1 D11), tested by
-    // `a_main_with_a_result_is_refused.nika`.
+    // A `main` that hands back a value is refused before the wrapper is
+    // written (`NK1393`, ADR-never-v1 D11): the test of that is
+    // `tests/compiler/tests/a_main_with_a_result_is_refused.nika`.
 
     std::fs::remove_dir_all(&dir).ok();
 }
