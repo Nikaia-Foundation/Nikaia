@@ -4882,7 +4882,61 @@ fn method_origins(
 		}
 		position += 1
 	}
+	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
+}
+
+/// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
+/// `made_arguments` finds one in a function call: lent to the one method of
+/// this package by that name whose result may view it, it is a source, kept
+/// beside the call. The receiver is the contract's first parameter, so the
+/// argument at `k` is its parameter `k + 1`.
+fn made_method_arguments(
+	method: ref String,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	mut out: collections::BTreeSet[(i64, String)],
+	mut walk: BufferWalk,
+) {
+	let keys = method_keys(ask.own_methods, method)
+	if keys.len() != 1 {
+		return
+	}
+	let contract = ask.own.functions[keys[0]] ?? return
+	let signature = contract.signature ?? return
+	let result = signature.result ?? return
+	if !a_result_of_views(result, ask) && !contract.mixed.contains("<result>") {
+		return
+	}
+	let copying: Vec[ref Ledger] = [ask.own, ask.library]
+	for k in 0..<args.len() {
+		// A call's result may be a view already: only a value the argument
+		// builds itself is kept here.
+		let made = match args[k] {
+			Expr::StructLit { .. } => false,
+			Expr::Call { .. } => false,
+			Expr::MethodCall { .. } => false,
+			Expr::SafeMethod { .. } => false,
+			else => makes_a_source(args[k]),
+		}
+		if !made
+			|| !lends_in_own(contract, k + 1, copying)
+			|| buffers_view_call(args[k], ask, unaliased) {
+				continue
+			}
+		let id = (walk.statement, f"{method}#{k}")
+		if !walk.sources.contains_key(id) {
+			let source = Source::Argument {
+				at: walk.statement,
+				callee: method.clone(),
+				index: k,
+				span: Span { start: walk.statement as u32, end: walk.statement as u32 },
+			}
+			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
+		}
+		out.insert(id)
+	}
 }
 
 /// The arguments the result of a method named `method` is from, by position

@@ -1420,7 +1420,7 @@ impl EmitState {
         let viewed = mutable && is_a_place(iter) && self.facts.mut_view_reads.contains_key(&node_key(iter));
         let map_view = viewed && match self.facts.mut_view_reads.get(&node_key(iter)) {
             None => false,
-            Some(marker) => marker == "map",
+            Some(marker) => AsRef::<str>::as_ref(&(marker)) == AsRef::<str>::as_ref(&("map")),
         };
         let values_only = map_view && each.len() == 2 && *unsafe { nikaia_std::proven::read(&each, (0) as usize) } == "_";
         if values_only { each.remove(0); }

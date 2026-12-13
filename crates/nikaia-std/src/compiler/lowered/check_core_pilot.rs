@@ -946,7 +946,7 @@ impl CheckState {
                 } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let scalar = match self.narrowing.tests.get(nikaia_std::index::as_text(&name)) {
                     None => false,
-                    Some(case) => case != "Text" && case != "Bytes",
+                    Some(case) => AsRef::<str>::as_ref(&(case)) != AsRef::<str>::as_ref(&("Text")) && AsRef::<str>::as_ref(&(case)) != AsRef::<str>::as_ref(&("Bytes")),
                 };
                 if !view || scalar { return Some(narrowed); }
                 Some(view_of_type(&narrowed))
