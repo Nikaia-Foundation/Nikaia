@@ -57,8 +57,8 @@
 // `solver`, case an SMT-LIB logic, variant `ours`, `z3` or `cvc5`, its
 // instructions the median over the files all three solved and in place of
 // the mispredicted branches the files answered wrongly, draw a panel per
-// logic, ours divided by z3 (dashed) and by cvc5 (solid), a wrong answer as a
-// red ring; and a solver section of the table, its wrong answers in a column.
+// logic, ours divided by z3 and by cvc5, each in its own colour, a wrong
+// answer as a red ring; and a solver section of the table, its wrong answers in a column.
 // And `DIR/progress.html`, the home page's last section (#3658): the bars of
 // the counts of suites `proved` (`proved compiler indexes|operations P N`,
 // which `proved` writes from `scripts/proved.nika`'s summary), `leading`
@@ -481,8 +481,8 @@ fn amount(n: i64, unit: i64) -> String {
 	return f"{(n + unit / 2) / unit}"
 }
 
-// A line of Nikaia's own, drawn in the first colour; the others' are in
-// the second.
+// A line of Nikaia's own, drawn in the first and third colours; the
+// others' are in the second and fourth.
 fn is_ours(line: String) -> bool {
 	return line.starts_with("nikaia-") || line == "ours" || line == "checks-off"
 }
@@ -520,9 +520,9 @@ fn line_label(line: String) -> String {
 	return line
 }
 
-// A line's dash: the first of its colour solid, the second dashed, the
-// third dotted.
-fn dash_of(lines: Vec[String], line: String) -> String {
+// How many lines of the same family (Nikaia's own or the others') come
+// before `line` in `lines`.
+fn rank_of(lines: Vec[String], line: String) -> i64 {
 	let mut k = 0
 	for l in lines {
 		if l == line { break }
@@ -530,13 +530,26 @@ fn dash_of(lines: Vec[String], line: String) -> String {
 			k += 1
 		}
 	}
-	if k == 1 { return "6 4" }
-	if k >= 2 { return "2 3" }
+	return k
+}
+
+// A line's dash: the first two of a family solid, each in its own colour;
+// a third dashed, a fourth and later dotted.
+fn dash_of(lines: Vec[String], line: String) -> String {
+	let k = rank_of(lines, line)
+	if k == 2 { return "6 4" }
+	if k >= 3 { return "2 3" }
 	return ""
 }
 
-fn class_of(line: String) -> String {
-	return if is_ours(line) { "bh-a" } else { "bh-b" }
+// A line's colour: Nikaia's first line in the first, the others' first in
+// the second, each family's second and later lines in the third and fourth.
+fn class_of(lines: Vec[String], line: String) -> String {
+	let later = rank_of(lines, line) > 0
+	if is_ours(line) {
+		return if later { "bh-c" } else { "bh-a" }
+	}
+	return if later { "bh-d" } else { "bh-b" }
 }
 
 // The cases of `suite` in `all`, in the order of the history.
@@ -570,7 +583,7 @@ fn legend(suite: String, lines: Vec[String]) -> String {
 	for line in lines {
 		let dash = dash_of(lines, line)
 		let dashed = if dash.len() > 0 { f" stroke-dasharray=\"{dash}\"" } else { "" }
-		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class_of(line)}\" stroke-width=\"2\"{dashed}/></svg>{escaped(line_label(line))}</span>")
+		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class_of(lines, line)}\" stroke-width=\"2\"{dashed}/></svg>{escaped(line_label(line))}</span>")
 	}
 	if is_solver(suite) {
 		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
@@ -643,7 +656,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	let mut end_y: Vec[i64] = []
 	let mut said: Vec[String] = []
 	for line in lines {
-		let class = class_of(line)
+		let class = class_of(lines, line)
 		let mut path: String = ""
 		let mut marks: String = ""
 		let mut count = 0
@@ -716,7 +729,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		}
 	}
 	for i in 0..<lines.len() {
-		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines[i])}f\">{said[i]}</text>\n")
+		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines, lines[i])}f\">{said[i]}</text>\n")
 	}
 	out.push_str("</svg>\n")
 	out.push_str(legend(suite, lines))

@@ -131,6 +131,60 @@ pub async fn connect(address: &str, tls: Option<Tls>) -> Result<Connection, IoEr
     Ok(connection)
 }
 
+/// **[`connect`] with a deadline on the whole of it**
+/// (ADR-external-waits-v1): the connect and, with `tls:`, the handshake.
+/// Running out is [`crate::task::TimedOut`].
+pub async fn connect_within(
+    address: &str,
+    within: crate::time::Duration,
+    tls: Option<Tls>,
+) -> Result<Connection, ReadFailed> {
+    use std::net::ToSocketAddrs;
+    let deadline = std::time::Instant::now() + within;
+    let session = tls.map(|tls| tls.client(address)).transpose()?;
+    let mut last = None;
+    let mut inner = None;
+    for at in address
+        .to_socket_addrs()
+        .map_err(|e| IoError::of(e, address))?
+    {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Err(ReadFailed::TimedOut(crate::task::TimedOut));
+        }
+        match TcpStream::connect_timeout(&at, left) {
+            Ok(stream) => {
+                inner = Some(stream);
+                break;
+            }
+            Err(error) => last = Some(error),
+        }
+    }
+    let inner = match (inner, last) {
+        (Some(inner), _) => inner,
+        (None, Some(error)) if error.kind() == std::io::ErrorKind::TimedOut => {
+            return Err(ReadFailed::TimedOut(crate::task::TimedOut));
+        }
+        (None, Some(error)) => return Err(IoError::of(error, address).into()),
+        (None, None) => {
+            return Err(IoError::Other(format!("{address}: no address to connect to")).into());
+        }
+    };
+    inner
+        .set_nonblocking(true)
+        .map_err(|e| IoError::of(e, address))?;
+    let mut connection = Connection {
+        inner,
+        tls: session,
+    };
+    if let Some(session) = &mut connection.tls {
+        session
+            .handshake_by(&connection.inner, Some(deadline))
+            .await?;
+    }
+    Ok(connection)
+}
+
 impl Listener {
     /// The next connection, awaiting one where there is none yet.
     pub async fn accept(&self) -> Result<Connection, IoError> {
@@ -139,6 +193,24 @@ impl Listener {
                 Ok((stream, _)) => return self.connection(stream),
                 Err(error) if would_block(&error) => ready(&self.inner, Interest::Readable).await?,
                 Err(error) => return Err(IoError::of(error, "accept")),
+            }
+        }
+    }
+
+    /// **[`Listener::accept`] with a deadline on this one wait**
+    /// (ADR-external-waits-v1); running out is [`crate::task::TimedOut`].
+    pub async fn accept_within(
+        &self,
+        within: crate::time::Duration,
+    ) -> Result<Connection, ReadFailed> {
+        let deadline = std::time::Instant::now() + within;
+        loop {
+            match self.inner.accept() {
+                Ok((stream, _)) => return Ok(self.connection(stream)?),
+                Err(error) if would_block(&error) => {
+                    by(&self.inner, Interest::Readable, deadline).await?;
+                }
+                Err(error) => return Err(IoError::of(error, "accept").into()),
             }
         }
     }
@@ -261,6 +333,48 @@ impl Connection {
         Ok(())
     }
 
+    /// **[`Connection::write`] with a deadline on the whole write**
+    /// (ADR-external-waits-v1). Running out is [`crate::task::TimedOut`] and
+    /// **closes the connection**: how much of `bytes` the peer got is not
+    /// known, so nothing more can be said on it.
+    pub async fn write_within(
+        &mut self,
+        bytes: impl AsRef<[u8]>,
+        within: crate::time::Duration,
+    ) -> Result<(), ReadFailed> {
+        let deadline = std::time::Instant::now() + within;
+        let bytes = bytes.as_ref();
+        let written = match &mut self.tls {
+            Some(session) => session.write_by(&self.inner, bytes, Some(deadline)).await,
+            None => self.write_plain_by(bytes, deadline).await,
+        };
+        if let Err(ReadFailed::TimedOut(_)) = &written {
+            let _ = self.inner.shutdown(std::net::Shutdown::Both);
+        }
+        written
+    }
+
+    async fn write_plain_by(
+        &mut self,
+        bytes: &[u8],
+        deadline: std::time::Instant,
+    ) -> Result<(), ReadFailed> {
+        let mut at = 0;
+        while at < bytes.len() {
+            match self.inner.write(&bytes[at..]) {
+                Ok(0) => {
+                    return Err(IoError::Other("a connection closed while writing".into()).into());
+                }
+                Ok(written) => at += written,
+                Err(error) if would_block(&error) => {
+                    by(&self.inner, Interest::Writable, deadline).await?;
+                }
+                Err(error) => return Err(IoError::of(error, "a connection").into()),
+            }
+        }
+        Ok(())
+    }
+
     /// **The TLS handshake, where the connection has TLS and has not had it**
     /// (ADR-289 D34); nothing on a plain one. `read` and `write` run it too.
     pub async fn handshake(&mut self) -> Result<(), IoError> {
@@ -317,6 +431,41 @@ impl Stream {
     /// are none yet; how many, `0` where the peer closed.
     pub async fn read(&mut self, into: &mut [u8]) -> Result<i64, IoError> {
         let n = self.refill(into).await?;
+        Ok(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+
+    /// **[`Stream::read`] with a deadline on this one wait**
+    /// (ADR-external-waits-v1). Bytes held or already there come back however
+    /// little time is left; running out is [`crate::task::TimedOut`], and the
+    /// stream stays open.
+    pub async fn read_within(
+        &mut self,
+        into: &mut [u8],
+        within: crate::time::Duration,
+    ) -> Result<i64, ReadFailed> {
+        let deadline = std::time::Instant::now() + within;
+        if into.is_empty() {
+            return Ok(0);
+        }
+        if self.at >= self.held.len() {
+            if let Some(session) = &mut self.connection.tls {
+                self.held = session.read(&self.connection.inner, Some(deadline)).await?;
+                self.at = 0;
+            } else {
+                loop {
+                    match self.connection.inner.read(into) {
+                        Ok(read) => return Ok(i64::try_from(read).unwrap_or(i64::MAX)),
+                        Err(error) if would_block(&error) => {
+                            by(&self.connection.inner, Interest::Readable, deadline).await?;
+                        }
+                        Err(error) => {
+                            return Err(IoError::of(error, "a connection").into());
+                        }
+                    }
+                }
+            }
+        }
+        let n = self.hand_over(into);
         Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 
@@ -559,6 +708,26 @@ fn would_block(error: &std::io::Error) -> bool {
         error.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
     )
+}
+
+/// Give the thread up until the socket is ready or `deadline` passes, which
+/// is [`crate::task::TimedOut`].
+async fn by(
+    socket: &impl std::os::fd::AsFd,
+    interest: Interest,
+    deadline: std::time::Instant,
+) -> Result<(), ReadFailed> {
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    if left.is_zero() {
+        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
+    }
+    let ready = readiness::waiting(socket, interest, Some(left))
+        .await
+        .map_err(|error| IoError::of(error, "waiting for a socket"))?;
+    if !ready {
+        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
+    }
+    Ok(())
 }
 
 /// Give the thread up until the socket is ready.

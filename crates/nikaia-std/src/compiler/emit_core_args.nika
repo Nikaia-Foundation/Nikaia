@@ -2532,6 +2532,14 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call the checker turned into its `X(within)` entry is
+		// `x_within(…, d)`** (ADR-external-waits-v1 D4): the deadline after
+		// the arguments.
+		let mut deadline: Vec[Expr] = []
+		if self.facts.within_calls.contains(node_key(func)) {
+			out.push("_within")
+			deadline = emit_call_option_named(world, config, "within")
+		}
 		// **A call goes to the instance its argument's class needs**
 		// (ADR-threads-v1 D4): the atomic one, or the one of the function
 		// it is written in.
@@ -2577,6 +2585,12 @@ impl EmitState {
 		// `fs::read_to_string_into` declares it (#2859).
 		if read_into != null {
 			out.push(f", {read_into ?? ""}.take()")
+		}
+		if deadline.len() > 0 {
+			if args.len() > 0 {
+				out.push(", ")
+			}
+			self.emit_expr(world, walk, out, host, deadline[0], depth, flow, scope)
 		}
 		match func {
 			Expr::Variable(name, _) => self.emit_core_dsl_parameters(

@@ -2880,13 +2880,13 @@ impl EmitState {
 		if name == "join" && args.len() == 0 {
 			limit = emit_call_option_named(world, config, "within")
 		}
-		// **A connection's `read(within: d)` is `read_within(d)`** (ADR-326 D8):
-		// the deadline is its one argument, and no task is involved.
+		// **`m(…; within: d)` reaching an entry `T::m(within)` is
+		// `m_within(…, d)`** (ADR-external-waits-v1 D4, ADR-326 D8): the
+		// deadline is its last argument, and no task is involved.
 		let mut deadline: Vec[Expr] = []
-		if name == "read"
-			&& args.len() == 0
-			&& (self.facts.method_callees[on_node]?.clone() ?? "")
-			== "net::Connection::read(within)" {
+		if name != "join"
+			&& name != "set"
+			&& (self.facts.method_callees[on_node]?.clone() ?? "").ends_with("(within)") {
 				deadline = emit_call_option_named(world, config, "within")
 			}
 		// **A cut of a text's own bytes is text where its two ends are**
@@ -3440,7 +3440,7 @@ impl EmitState {
 					written = "join_within_typed"
 				}
 		} else if deadline.len() > 0 {
-			written = "read_within"
+			written = f"{name}_within"
 		}
 		// **A `Par`'s fold of three is `fold_merged`** (ADR-372 D2), at both
 		// settings: the language below's `fold` takes two.
@@ -4027,6 +4027,9 @@ impl EmitState {
 			// than every binary operator.
 			self.emit_core_postfix_base(world, walk, out, host, witness[0], depth, flow, scope)
 		} else if deadline.len() > 0 {
+			if args.len() > 0 {
+				out.push(", ")
+			}
 			self.emit_expr(world, walk, out, host, deadline[0], depth, flow, scope)
 		} else if limit.len() > 0 {
 			self.emit_expr(world, walk, out, host, limit[0], depth, flow, scope)

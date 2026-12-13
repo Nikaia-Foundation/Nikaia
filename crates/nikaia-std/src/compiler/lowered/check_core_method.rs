@@ -128,7 +128,7 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_witness(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str, config: &[ConfigArg]) -> i64 {
     let mut wanted: &'static str = "";
-    if method == "set" { wanted = "after"; } else if method == "join" || method == "read" { wanted = "within"; } else { return -1; }
+    if method == "set" { wanted = "after"; } else if method == "join" || check_core_method_a_within_form(world, method) { wanted = "within"; } else { return -1; }
     let mut at: i64 = 0;
     while at < config.len() as i64 {
         if world.words.resolve(unsafe { nikaia_std::proven::read(&config, (at) as usize) }.name) == wanted { return at; }
@@ -304,9 +304,18 @@ pub(crate) fn check_core_method_task_handle(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_core_method_connection(ty: &Ty) -> bool {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_a_within_form(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> bool {
+    let form = format!("{}(within)", method);
+    !ledger_candidates(world.library, world.library_methods, &form).is_empty() || !ledger_candidates(world.own, world.own_methods, &form).is_empty()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_within_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, method: &str) -> bool {
     match ty {
-        Ty::Named { name, .. } => name == "net::Connection",
+        Ty::Named { name, .. } => resolve_method(world, &format!("{}::{}(within)", name, method)).is_some(),
         _ => false,
     }
 }
@@ -1383,8 +1392,9 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
         return Ty::Unknown;
     }
-    let read_within = witness >= 0 && check_core_method_connection(&on) && name == "read";
-    let within = witness >= 0 && check_core_method_task_handle(&on) && name == "join" || read_within;
+    let join_within = witness >= 0 && check_core_method_task_handle(&on) && name == "join";
+    let form_within = witness >= 0 && !join_within && name != "set" && check_core_method_within_entry(world, &on, &name);
+    let within = join_within || form_within;
     let door = witness >= 0 && locked_content_of(&on).is_some() && name == "set";
     if witness >= 0 && !within && !door { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
     if on_timeout >= 0 && !within { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value, span); }
@@ -1398,7 +1408,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     if within {
         let mut given: Vec<Expr> = args.copy_owned();
         given.push(nikaia_std::index::get(&config, nikaia_std::index::at(witness)).value.clone());
-        if read_within { return check_core_method_called(state, world, host, expr, on, receiver, method, &given, "read(within)", span); }
+        if form_within { return check_core_method_called(state, world, host, expr, on, receiver, method, &given, &format!("{}(within)", name), span); }
         if on_timeout >= 0 {
             given.push(unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value.clone());
             return check_core_method_called(state, world, host, expr, on, receiver, method, &given, "join(within, on_timeout)", span);
