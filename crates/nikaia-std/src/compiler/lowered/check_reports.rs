@@ -109,6 +109,12 @@ impl CheckState {
             help = format!("Change a copy: `let mut {}_own = {}.clone()`, or bind it with `let mut` if it is meant to change.", name, name);
             declared_text = String::from("declared `immutable` here");
         }
+        if without_mut.kind == CheckKind::Comptime {
+            message = format!("You're changing `{}`, but it is a `comptime`: a value the build worked out, with no place a change could land in.", name);
+            notes = vec![String::from("A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only.")];
+            help = format!("Change a copy: `let mut {}_own = {}`.", name, name);
+            declared_text = String::from("declared as a `comptime` here");
+        }
         if without_mut.kind == CheckKind::Parameter {
             code = String::from("NK1138");
             message = format!("You're changing the parameter `{}`, but it wasn't declared as mutable.", name);
@@ -149,9 +155,10 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_for_mut_over_a_list_not_mut(&mut self, list: &str, head: &str, a_parameter: bool, span: &Span) {
+    pub(crate) fn a_for_mut_over_a_list_not_mut(&mut self, list: &str, head: &str, kind: &CheckKind, span: &Span) {
         let mut way_out: String = format!("Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", list, head, list);
-        if a_parameter { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", list, head, list); }
+        if *kind == CheckKind::Parameter { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", list, head, list); }
+        if *kind == CheckKind::Comptime { way_out = format!("`{}` is a `comptime`, which never changes: walk a copy of your own, `for {} in {}.clone()`.", list, head, list); }
         let label = CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(list.to_string()), text: String::from("can't be changed here"), main: true };
         self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1139"), message: format!("`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", head, list, list), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });
     }
