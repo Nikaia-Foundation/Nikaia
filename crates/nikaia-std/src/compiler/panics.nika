@@ -56,6 +56,10 @@ pub struct PanicReach {
 	pub unknown: bool,
 	pub checks: bool,
 	pub places: bool,
+	/// **The runtime parts it reaches itself** (ADR-threads-v2 D9): a task,
+	/// a parallel walk, a library callee's `reaches`; every part through a
+	/// call nobody can see into.
+	pub reaches: collections::BTreeSet[String],
 	pub calls: collections::BTreeSet[String],
 }
 
@@ -312,6 +316,77 @@ fn places_callees_first(graph: ref PanicsGraph, own: ref Ledger) -> collections:
 	return stored
 }
 
+/// **The `reaches` column of the whole package, callees first** (ADR-100
+/// D7, ADR-threads-v2 D9): each function's own parts joined with its
+/// callees', of this package by the graph and of a library by its ledger
+/// (absorbed on the walk); a callee neither in the graph nor stored
+/// answers what its entry in `own` says. Only the functions that reach a
+/// part are in it.
+fn reaches_callees_first(
+	graph: ref PanicsGraph,
+	own: ref Ledger,
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let mut stored: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut settled: collections::BTreeSet[String] = collections::BTreeSet()
+	for unit in panics_units(graph) {
+		let mut parts: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+		for name in unit {
+			let reach = graph.reaches[name] ?? continue
+			parts.insert(name.clone(), reach.reaches.clone())
+		}
+		let mut changed = true
+		while changed {
+			changed = false
+			for name in unit {
+				let reach = graph.reaches[name] ?? continue
+				let mut mine: collections::BTreeSet[String] = parts[name]?.clone()
+					?? collections::BTreeSet()
+				let before = mine.len()
+				for callee in reach.calls {
+					let theirs: collections::BTreeSet[String] = if parts.contains_key(callee) {
+						parts[callee]?.clone() ?? collections::BTreeSet()
+					} else if settled.contains(callee) {
+						stored[callee]?.clone() ?? collections::BTreeSet()
+					} else {
+						reaches_listed(own, callee)
+					}
+					for part in theirs {
+						mine.insert(part.clone())
+					}
+				}
+				if mine.len() != before {
+					parts.insert(name.clone(), mine)
+					changed = true
+				}
+			}
+		}
+		for (name, found) in parts {
+			settled.insert(name.clone())
+			if found.len() > 0 {
+				stored.insert(name.clone(), found.clone())
+			}
+		}
+	}
+	return stored
+}
+
+/// The parts a ledger entry lists; none where it has no entry, as a call of
+/// this package the graph does not hold reaches what its own walk found.
+fn reaches_listed(own: ref Ledger, key: ref String) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	if through_a_trait(own, key) {
+		for part in runtime_parts() {
+			out.insert(part)
+		}
+		return out
+	}
+	let contract = own.functions[key] ?? return out
+	for part in contract.reaches {
+		out.insert(part.clone())
+	}
+	return out
+}
+
 /// **The answer written into the ledger**: each function of this package
 /// its `panics` and whether it builds a list in its task's block (ADR-327
 /// D13), both derived callees first.
@@ -319,6 +394,14 @@ pub fn panics_settle(graph: ref PanicsGraph, mut ledger: Ledger) {
 	for name in places_callees_first(graph, ledger) {
 		let mut contract = ledger.functions.get(name) ?? continue
 		contract.places = true
+	}
+	for (name, parts) in reaches_callees_first(graph, ledger) {
+		let mut contract = ledger.functions.get(name) ?? continue
+		let mut listed: Vec[String] = []
+		for part in parts {
+			listed.push(part.clone())
+		}
+		contract.reaches = listed
 	}
 	for (name, panics) in panics_callees_first(graph, ledger) {
 		let mut contract = ledger.functions.get(name) ?? continue
@@ -451,6 +534,7 @@ pub fn panics_of_task(
 		unknown: false,
 		checks: false,
 		places: false,
+		reaches: collections::BTreeSet(),
 		calls: collections::BTreeSet(),
 	}
 	match task {
@@ -496,6 +580,7 @@ pub fn places_of_task(
 		unknown: false,
 		checks: false,
 		places: false,
+		reaches: collections::BTreeSet(),
 		calls: collections::BTreeSet(),
 	}
 	match task {
@@ -548,6 +633,7 @@ fn panics_function(
 		unknown: false,
 		checks: false,
 		places: false,
+		reaches: collections::BTreeSet(),
 		calls: collections::BTreeSet(),
 	}
 	panics_block(body, items, names, holes_of, facts, own, library, reach)
@@ -567,6 +653,7 @@ fn panics_methods(
 	let known = resolved ?? return
 	if known.unseen || known.fields.len() > 0 {
 		reach.unknown = true
+		reaches_every_part(reach)
 	}
 	for callee in known.resolved {
 		if own.functions.contains_key(callee) {
@@ -576,6 +663,7 @@ fn panics_methods(
 			if library.functions[callee]?.places ?? false {
 				reach.places = true
 			}
+			reaches_of_library(library, callee, reach)
 		}
 	}
 }
@@ -590,6 +678,46 @@ fn panics_absorb(answer: Panics, mut reach: PanicReach) {
 		}
 		Panics::No => {}
 	}
+}
+
+/// **Every runtime part** (ADR-threads-v2 D9), in the ledger's order: what
+/// a call nobody can see into, or a task whose body is not walked, reaches.
+fn runtime_parts() -> Vec[String] {
+	return ["readiness", "tasks", "timers"]
+}
+
+fn reaches_every_part(mut reach: PanicReach) {
+	for part in runtime_parts() {
+		reach.reaches.insert(part)
+	}
+}
+
+/// A library callee's parts: its ledger's `reaches`, and the pool where it
+/// is a grammar entry run in pieces; every part where no ledger describes
+/// it, since a caller may not assume (fail closed, D9).
+fn reaches_of_library(library: ref Ledger, key: ref String, mut reach: PanicReach) {
+	if !library.functions.contains_key(key) {
+		reaches_every_part(reach)
+		return
+	}
+	if through_a_trait(library, key) {
+		reaches_every_part(reach)
+		return
+	}
+	let contract = library.functions[key] ?? return
+	for part in contract.reaches {
+		reach.reaches.insert(part.clone())
+	}
+	if contract.pieces {
+		reach.reaches.insert("tasks")
+	}
+}
+
+/// **A method of a trait**, `time::Clock::sleep`: its entry is the
+/// declaration, which has no body, and the call may run any impl's.
+fn through_a_trait(ledger: ref Ledger, key: ref String) -> bool {
+	let at = key.rfind("::") ?? return false
+	return ledger.traits.contains_key(key.before(at.start))
 }
 
 /// A run-time check: a site where it is not proved, once the walk was asked.
@@ -729,9 +857,24 @@ fn panics_expr(
 					reach,
 				),
 			}
+			// A task's body is not walked here: it may reach any part.
+			reaches_every_part(reach)
 			return
 		}
-		Expr::Spawn { .. } => return,
+		Expr::Spawn { .. } => {
+			reaches_every_part(reach)
+			return
+		}
+		Expr::AsyncGroup(_, _, _, _, _) => reaches_every_part(reach),
+		Expr::Select(_, _, _, _, _, _) => reaches_every_part(reach),
+		Expr::MethodCall { method, .. } => {
+			// **A parallel walk or fold runs on the pool** (ADR-async-v7
+			// D25): its lambda is walked here as part of the function.
+			let called = names.resolve(method)
+			if called == "par_iter" || called == "par_fold" {
+				reach.reaches.insert("tasks")
+			}
+		},
 		Expr::Call { func, .. } => {
 			// A text placed in the block is keyed by the `String` it calls.
 			if facts.placed.contains(node_key(func)) {
@@ -741,6 +884,7 @@ fn panics_expr(
 		},
 		Expr::Dsl { .. } => {
 			reach.unknown = true
+			reaches_every_part(reach)
 		}
 		Expr::Index { base, index, .. } => {
 			if !facts.map_keys.contains(node_key(index)) {
@@ -850,9 +994,11 @@ fn panics_call(
 			if library.functions[key]?.places ?? false {
 				reach.places = true
 			}
+			reaches_of_library(library, key, reach)
 		}
 		Callee::Opaque(_) => {
 			reach.unknown = true
+			reaches_every_part(reach)
 		}
 		Callee::Method => {}
 	}
@@ -870,6 +1016,7 @@ fn panics_test_node(
 		unknown: false,
 		checks: false,
 		places: places,
+		reaches: collections::BTreeSet(),
 		calls: collections::BTreeSet(),
 	}
 	for callee in callees {
