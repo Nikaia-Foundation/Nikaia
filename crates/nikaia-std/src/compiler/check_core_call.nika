@@ -1270,6 +1270,65 @@ fn check_core_call_names(
 
 /// Whether `name`'s constructor in `std`'s ledger takes options, as
 /// `collections::HashMap::new` takes `capacity` (#2114).
+/// **`raw::static_bytes(b, n)`'s byte and length, as the build knows them**
+/// (ADR-pointers-v1 D17): a literal, a `comptime` or a `let` the fold reads;
+/// `b` a byte and `n` at least 1. Each that is not is `NK1305`; else the
+/// called path's node carries both to the emitter.
+fn check_core_a_static_run(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	called: i64,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	if args.len() != 2 {
+		return
+	}
+	let byte: i64? = check_core_folded_count(state, world, args[0])
+	let count: i64? = check_core_folded_count(state, world, args[1])
+	let b = byte ?? -1
+	let n = count ?? 0
+	if b < 0 || b > 255 {
+		let written = written_expression(world.words, args[0])
+		state.findings.push(check_refusal(
+			"NK1305",
+			span,
+			f"`{written}` is the byte of a static run, and the build doesn't know it as a number from 0 to 255.",
+			["A static run is laid down once, while building, so its byte and its length are known then."],
+			"Write the byte as a literal or a `comptime`, `raw::static_bytes(0xFF, 16)`.",
+		))
+		return
+	}
+	if n < 1 {
+		let written = written_expression(world.words, args[1])
+		let why = if count == null {
+			f"`{written}` is the length of a static run, and the build doesn't know it."
+		} else {
+			f"`{written}` is the length of a static run, and a run holds at least 1 byte."
+		}
+		state.findings.push(check_refusal(
+			"NK1305",
+			span,
+			why,
+			["A static run is laid down once, while building, so its byte and its length are known then."],
+			"Write the length as a literal or a `comptime` of at least 1, `raw::static_bytes(0xFF, 16)`.",
+		))
+		return
+	}
+	state.facts.static_runs.insert(called, (b, n))
+}
+
+/// What `expr` comes to where the fold knows it and an `i64` holds it.
+fn check_core_folded_count(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> i64? sync {
+	let known = state.constant_of(world, expr) ?? return null
+	return null if known.beyond
+	return integer_as_count(known.value)
+}
+
 fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String) -> bool sync {
 	let contract = world.library.functions.get(f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
@@ -1368,6 +1427,13 @@ fn check_core_call_named_call[H: CheckHost](
 			else => id_of(func),
 		}
 		state.facts.raw_calls.insert(called as i64, name.clone())
+	}
+	// **A static run of bytes is laid down while building** (ADR-pointers-v1
+	// D17): inside `unsafe`, its byte and its length known, the length at
+	// least 1; the emitter writes the run with the numbers the fold gave.
+	if name == "raw::static_bytes" {
+		state.a_pointer_operation_outside_unsafe(name, span)
+		check_core_a_static_run(state, world, id_of(func) as i64, args, span)
 	}
 	// **A vector is made in the type it is written down as** (ADR-377 D3):
 	// `let v: simd::Fixed[u8, 16] = simd::load(b, at)`.
