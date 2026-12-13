@@ -793,6 +793,7 @@ pub(crate) fn project_drive_is_dir(path: &std::path::Path) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn project_drive_cargo_args(cargo: &ProjectDriveCargo, verb: &str, json: bool, args: &[String], after: &[String]) -> Result<Vec<String>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let mut all: Vec<String> = vec![nikaia_std::block::Text::from(verb.to_string()), String::from("--manifest-path"), nikaia_std::fs::path::to_text(&(cargo.manifest))?];
     match &cargo.target_dir {
@@ -817,6 +818,7 @@ pub(crate) fn project_drive_cargo_args(cargo: &ProjectDriveCargo, verb: &str, js
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn project_drive_cargo_vars(cargo: &ProjectDriveCargo, more: &[(String, String)]) -> Result<Vec<(String, String)>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let mut vars: Vec<(String, String)> = vec![(String::from("RUSTC_WORKSPACE_WRAPPER"), nikaia_std::fs::path::to_text(&(cargo.wrapper))?)];
     vars.reserve(cargo.env.iter().size_hint().0); for pair in cargo.env.iter() { vars.push(pair.clone()); }

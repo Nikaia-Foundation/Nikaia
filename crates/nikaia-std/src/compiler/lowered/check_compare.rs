@@ -66,6 +66,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         for part in parts.iter() { if !self.copying(part, bounds, seen) { return false; } }
         true
     }
+    #[inline(always)]
     pub(crate) fn copying_named(&self, name: &'a str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
             let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -132,6 +133,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         for part in parts.iter() { if !self.asking(part, &how, seen) { return false; } }
         true
     }
+    #[inline(always)]
     pub(crate) fn named(&self, name: &'a str, args: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
@@ -202,6 +204,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         }
         false
     }
+    #[inline(always)]
     pub(crate) fn unhashed(&self, ty: &'a Ty) -> Ty {
         let mut at = ty.clone();
         let mut turns = 0;
@@ -228,6 +231,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => vec![],
         }
     }
+    #[inline(always)]
     pub(crate) fn hash_parts_named(&self, name: &str, args: &[Ty]) -> Vec<Ty> {
         if nikaia_std::list::contains(&COMPARE_UNORDERED, &name) || name == "f32" || name == "f64" { return vec![]; }
         if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) { return args.copy_owned(); }

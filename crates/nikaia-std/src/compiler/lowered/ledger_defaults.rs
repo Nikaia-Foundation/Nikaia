@@ -14,6 +14,7 @@ pub(crate) fn ld_type_named(ledger: &Ledger, library: &Ledger, name: &str) -> Op
     None
 }
 
+#[inline(always)]
 pub(crate) fn ld_variant_named(ledger: &Ledger, library: &Ledger, name: &str, word: &str) -> Option<String> {
     let held = match ld_type_named(ledger, library, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for variant in held.variants.iter() { if check_attributes_same_word(&variant.name, word) { return Some(nikaia_std::block::Text::from(variant.name.to_string())); } }

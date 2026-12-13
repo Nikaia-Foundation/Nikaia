@@ -35,6 +35,7 @@ pub(crate) fn plainly_sendable(written: &str) -> bool {
     is_plain(ty) || ty == "String"
 }
 
+#[inline(always)]
 pub(crate) fn is_plain(name: &str) -> bool {
     for plain in PLAIN.iter() {
         let plain = *plain;

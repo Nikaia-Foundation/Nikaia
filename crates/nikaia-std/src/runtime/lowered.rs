@@ -352,7 +352,7 @@ pub mod meta {
 }
 pub mod paths {
     #[allow(unused_imports)]
-    pub use super::{is_component, is_below, root_join, root_path, root_confined};
+    pub use super::{is_component, is_below, root_join, root_path, root_confined, tree_size};
 }
 pub mod raw_sinks {
     #[allow(unused_imports)]
@@ -381,7 +381,7 @@ pub mod thread {
 }
 pub mod time_spans {
     #[allow(unused_imports)]
-    pub use super::{span_saturating_add, span_saturating_sub, span_saturating_mul, span_min, span_max, span_nanos_i64, span_nanos_i32};
+    pub use super::{span_saturating_add, span_saturating_sub, span_saturating_mul, span_min, span_max, span_nanos_i64, span_nanos_i32, utc_text};
 }
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
@@ -437,4 +437,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b0300c5bbbe34d19f9445d1848605e490deee061d515832cd99cb3c14a2b5e0b";
+pub const LOWERED_DIGEST: &str = "fcde50618888f7f64ed291c0cc94bcb32fc7e5a82ab79fd7f8f4050c7540931f";

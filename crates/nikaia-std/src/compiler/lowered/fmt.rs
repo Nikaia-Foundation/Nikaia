@@ -181,6 +181,7 @@ impl FmtLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn word(&mut self) {
         let first = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
         let digits = first >= '0' && first <= '9';
@@ -201,6 +202,7 @@ impl FmtLexer {
         if unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text == "dsl" { return true; }
         n >= 4 && unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text == "::" && unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 4)) as usize) }.text == "dsl"
     }
+    #[inline(always)]
     pub(crate) fn verbatim(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
         let mut k = self.at + 1;
         while k + 4 < self.c.len() as i64 {
@@ -314,6 +316,7 @@ pub(crate) fn fmt_spaced(toks: &[FmtToken], k: i64) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_render(toks: &[FmtToken]) -> String {
     let mut out: String = String::from("");
     for k in 0..toks.len() as i64 {
@@ -325,6 +328,7 @@ pub(crate) fn fmt_render(toks: &[FmtToken]) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_code_width(toks: &[FmtToken]) -> i64 {
     let last = fmt_last_code(toks);
     let mut width: i64 = 0;
@@ -337,6 +341,7 @@ pub(crate) fn fmt_code_width(toks: &[FmtToken]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_has_multi(toks: &[FmtToken]) -> bool {
     for t in toks.iter() { if t.multi { return true; } }
     false
@@ -599,6 +604,7 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn next_closes(&self) -> bool {
         let mut k = self.work.len() as i64;
         while k > 0 {
@@ -681,6 +687,7 @@ impl FmtPrinter {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_closed_head(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64 {
     let mut head: i64 = -1;
     for k in 0..unsafe { nikaia_std::proven::add::<i64>(last, 1) } {
@@ -728,6 +735,7 @@ pub(crate) fn fmt_sealed(toks: &[FmtToken], open: i64, close: i64) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_in_closure_params(toks: &[FmtToken], open: i64) -> bool {
     let mut at = open;
     while at > 0 {

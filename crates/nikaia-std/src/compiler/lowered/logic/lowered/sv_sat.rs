@@ -327,6 +327,7 @@ impl SvSat {
         }
         -1
     }
+    #[inline(always)]
     pub(crate) fn analyze(&mut self, conflict: i64) -> SvLearned {
         let current = self.decision_level();
         let mut lits: Vec<u32> = vec![0u32];
@@ -603,6 +604,7 @@ impl SvSat {
         }
         self.rewatch();
     }
+    #[inline(always)]
     pub(crate) fn compact(&mut self) {
         self.stats.compactions += 1;
         let mut fresh: Vec<u32> = vec![];
@@ -630,6 +632,7 @@ impl SvSat {
             v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
         }
     }
+    #[inline(always)]
     pub(crate) fn rewatch(&mut self) {
         let mut l: i64 = 0;
         while ((l) as usize) < self.watch_clause.len() {
@@ -649,6 +652,7 @@ impl SvSat {
         if *nikaia_std::index::get(&self.activity, (v) as usize) > 1152921504606846976i64 { self.rescale(); }
         if *nikaia_std::index::get(&self.place, (v) as usize) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
     }
+    #[inline(always)]
     pub(crate) fn rescale(&mut self) {
         let mut v: i64 = 0;
         while ((v) as usize) < self.activity.len() {
@@ -678,6 +682,7 @@ impl SvSat {
         if last > 0 { self.heap_down(0); }
         top
     }
+    #[inline(always)]
     pub(crate) fn heap_up(&mut self, start: i64) {
         let mut i = start;
         let v = *nikaia_std::index::get(&self.heap, nikaia_std::index::at(i));
@@ -692,6 +697,7 @@ impl SvSat {
         { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut self.heap, (i) as usize, __nikaia_stored) }; }
         { let __nikaia_stored = i; nikaia_std::index::set(&mut self.place, nikaia_std::index::at(v as i64), __nikaia_stored); }
     }
+    #[inline(always)]
     pub(crate) fn heap_down(&mut self, start: i64) {
         let mut i = start;
         let v = *unsafe { nikaia_std::proven::read(&self.heap, (i) as usize) };

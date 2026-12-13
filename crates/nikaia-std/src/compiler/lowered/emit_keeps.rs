@@ -233,6 +233,7 @@ impl EmitState {
         let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.names_borrowing(world, result)
     }
+    #[inline(always)]
     pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
         if self.borrowing.contains(nikaia_std::index::as_text(&(world.words.resolve(ty.name)))) { return true; }
         for inner in ty.generics.iter() { if self.names_borrowing(world, inner) { return true; } }

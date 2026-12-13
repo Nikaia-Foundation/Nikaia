@@ -247,6 +247,7 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
     #[allow(unused_mut)] let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
@@ -601,6 +602,7 @@ pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) {
     let callee = match func {
         Expr::Variable(sym, _) => { let sym = *sym; nikaia_std::block::Text::from(world.words.resolve(sym).to_string()) },
@@ -708,6 +710,7 @@ pub(crate) fn wait_order_lambda(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn wait_order_edges(walk: &WaitOrderWalk) -> Vec<WaitOrderEdge> {
     let mut edges: Vec<WaitOrderEdge> = vec![];
     let mut at: i64 = 0;
@@ -876,6 +879,7 @@ pub(crate) fn wait_order_step(walk: &WaitOrderWalk, edge: &WaitOrderEdge) -> Str
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn wait_order_report_cycle(state: &mut CheckState, walk: &WaitOrderWalk, edges: &[WaitOrderEdge], cycle: &[i64]) {
     #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut labels: Vec<CheckLabel> = vec![];

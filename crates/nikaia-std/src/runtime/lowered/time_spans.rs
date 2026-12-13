@@ -66,3 +66,24 @@ pub fn span_nanos_i64(n: i64) -> time::Duration {
 // this was written - see `contracts::sync`.
 pub fn span_nanos_i32(n: i32) -> time::Duration { span_nanos_i64(n as i64) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn utc_text(since: time::Duration) -> String {
+    let seconds = since.in_seconds();
+    let days = seconds / 86400;
+    let rest = seconds % 86400;
+    let shifted = days + 719468;
+    let era = shifted / 146097;
+    let of_era = unsafe { nikaia_std::proven::sub::<i64>(shifted, era * 146097) };
+    let year_of_era = (unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(of_era, of_era / 1460), of_era / 36524), of_era / 146096) }) / 365;
+    let of_year = unsafe { nikaia_std::proven::sub::<i64>(of_era, nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(365, year_of_era), year_of_era / 4), year_of_era / 100)) };
+    let shifted_month = (unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(5, of_year), 2) }) / 153;
+    let day = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(of_year, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(153, shifted_month), 2)) / 5), 1) };
+    let month = if shifted_month < 10 { unsafe { nikaia_std::proven::add::<i64>(shifted_month, 3) } } else { unsafe { nikaia_std::proven::sub::<i64>(shifted_month, 9) } };
+    let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 };
+    let hour = rest / 3600;
+    let minute = rest % 3600 / 60;
+    let second = rest % 60;
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", year, month, day, hour, minute, second)
+}
+

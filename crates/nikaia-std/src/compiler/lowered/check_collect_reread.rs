@@ -224,6 +224,7 @@ pub(crate) fn reread_mentions_any(words: &winnow_grammar::InternerContext, expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_stmt_mentions_any(words: &winnow_grammar::InternerContext, stmt: &Stmt, names: &collections::BTreeSet<String>) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
@@ -469,6 +470,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_the_walk(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str) -> i64 {
     let mut found: i64 = -1;
     let count = block.stmts.len() as i64;
@@ -520,6 +522,7 @@ pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_labels(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str) -> Vec<CheckLabel> {
     let mut labels: Vec<CheckLabel> = vec![CheckLabel { span: unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.clone(), word: String::from("collect"), text: String::from("copied here"), main: true }];
     let count = block.stmts.len() as i64;
@@ -534,6 +537,7 @@ pub(crate) fn reread_labels(words: &winnow_grammar::InternerContext, block: &Blo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_one_walk_by_index(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, index: &str) -> bool {
     let mut found: i64 = -1;
     let count = block.stmts.len() as i64;
@@ -654,6 +658,7 @@ pub(crate) fn reread_expr_continues(words: &winnow_grammar::InternerContext, exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_function_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, span: &Span) -> Option<RereadFunction> {
     for item in world.here.items.iter() {
         if item.span.start <= span.start && span.end <= item.span.end {
@@ -681,6 +686,7 @@ pub(crate) struct RereadFunction {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_start_parameters(words: &winnow_grammar::InternerContext, block: &Block, index: &mut RereadIndex) {
     let mut more: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for stmt in block.stmts.iter() {
@@ -958,6 +964,7 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn reread_callers_answer(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, function: &RereadFunction, starts: &collections::BTreeSet<String>, root: &str) -> bool {
     let mut source: i64 = -1;
     let mut at: i64 = 0;

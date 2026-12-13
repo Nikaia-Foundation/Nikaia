@@ -119,7 +119,7 @@ pub(crate) fn held_literal(literal: &str, ty: &Ty) -> String {
 }
 
 pub(crate) fn held_nullable(literal: &str, inner: &Ty) -> String {
-    if literal == "None" { return nikaia_std::block::Text::from(literal.to_string()); }
+    if literal == "None" || literal == "null" { return String::from("None"); }
     if owned_text(inner) && literal.starts_with("\"") { return format!("Some(String::from({}))", literal); }
     format!("Some({})", literal)
 }
@@ -132,6 +132,7 @@ pub(crate) fn plain_rust_spelling(ty: &Ty) -> String {
     }
 }
 
+#[inline(always)]
 pub(crate) fn plain_named(written: &str, args: &[Ty], view: bool) -> String {
     let mut name = nikaia_std::block::Text::from(written.to_string());
     if name == "List" { name = String::from("Vec"); }

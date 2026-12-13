@@ -171,6 +171,7 @@ impl SvReplay {
             },
         }
     }
+    #[inline(always)]
     pub(crate) fn combination(&self, sources: &[SvSrc], multipliers: &[i64]) -> SvSum {
         if (sources.len() as i64) != multipliers.len() as i64 { return SvSum { bound: None, why: format!("{} multipliers for {} sources", multipliers.len() as i64, sources.len() as i64) }; }
         if sources.is_empty() { return SvSum { bound: None, why: String::from("nothing is combined") }; }
@@ -217,6 +218,7 @@ impl SvReplay {
         }
         self.add_clause(lits.copy_owned())
     }
+    #[inline(always)]
     pub(crate) fn big_farkas(&mut self, log: &[SvStep], lits: &[u32], sources: &[SvSrc], multipliers: &[bigint::BigInt], den: i64) -> String {
         if den <= 0 { return format!("denominator {} is not positive", den); }
         let why = self.lits_known(lits);

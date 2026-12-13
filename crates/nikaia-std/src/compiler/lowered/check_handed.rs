@@ -467,6 +467,7 @@ pub(crate) fn check_handed_owner(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_defines(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> bool {
     if check_handed_params_in(view, named).is_some() { return true; }
     for unit in world.beside.iter() { if check_handed_params_in(unit, named).is_some() { return true; } }
@@ -575,6 +576,7 @@ pub(crate) fn check_handed_typed_block(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },

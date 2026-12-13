@@ -135,6 +135,7 @@ pub(crate) fn sv_decimal(a: &str) -> SvGot {
     SvGot::Val(SvVal::Lin(sv_lin_constant(r)))
 }
 
+#[inline(always)]
 pub(crate) fn sv_lin_atom(arena: &mut TermArena, rel: &str, d: &SvLin) -> Option<i64> {
     let mut scale: i64 = d.c.den;
     for (_, k) in d.terms.iter() {
@@ -337,6 +338,7 @@ impl SvSmtReader {
         }
         got
     }
+    #[inline(always)]
     pub(crate) fn compare_new(&mut self, rel: &str, d: &SvLin) -> SvGot {
         let mut scale: i64 = d.c.den;
         for (_, k) in d.terms.iter() {
@@ -855,6 +857,7 @@ pub enum SvSmtRead {
     Failed(SvReadWhy),
 }
 
+#[inline(always)]
 pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
     let commands = match lg_parse(source) {
         LgParsedSexps::Done(ref read) => read.copy_owned(),

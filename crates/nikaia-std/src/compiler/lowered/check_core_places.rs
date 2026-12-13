@@ -449,6 +449,7 @@ pub(crate) fn check_core_places_tail_into<H: CheckHost>(state: &CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: &[FieldContract], value: Option<&Expr>, field: &str, given: &Ty, bound: &mut collections::BTreeMap<String, Ty>, span: &Span) -> bool {
     let mut at: i64 = -1;
     let mut i: i64 = 0;
@@ -770,6 +771,7 @@ pub(crate) fn check_core_places_viewed_as(found: &Ty, want: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_places_text_key(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, text: &Expr) -> String {
     let mut root: &Expr = text;
     let mut walking = true;
@@ -1201,6 +1203,7 @@ pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_pos_result_param(signature: &Signature) -> i64 {
     let single = check_pos_text_param(&signature.params);
     if single >= 0 { return single; }

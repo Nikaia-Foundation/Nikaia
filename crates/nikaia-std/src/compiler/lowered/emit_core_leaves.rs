@@ -714,6 +714,7 @@ impl EmitState {
         self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, flow, scope, &tail, None)?;
         Ok(())
     }
+    #[inline(always)]
     pub(crate) fn note_owned_either_tails(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, then_block: &Block, else_block: Option<&Block>, tail: &EmitTail) {
         let is_value = matches!(tail, EmitTail::Value);
         let otherwise = match else_block { Some(__nikaia_value) => __nikaia_value, None => return };

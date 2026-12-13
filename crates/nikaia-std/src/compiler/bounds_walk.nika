@@ -6587,7 +6587,10 @@ fn bounding_each(
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			let ty = context.std_receivers[node_key(iter)] ?? return out
 			let each = context.each[f"{ty}::{words.resolve(method)}"] ?? return out
-			let path = path_of(receiver, words) ?? return out
+			// A receiver that is no path (`group.eq(simd::splat(t)).positions()`,
+			// #3697) keeps every fact but those over its length, which is a
+			// number of its own.
+			let path = path_of(receiver, words)
 			if args.len() != each.params.len() {
 				return out
 			}
@@ -6618,7 +6621,12 @@ fn bounding_each(
 			given.insert("item", item)
 			let before = turn ?? bounding_fresh(walk)
 			given.insert("turn", before)
-			given.insert(length_of("self"), bounding_length_named(walk, path, true))
+			let length = if path != null {
+				bounding_length_named(walk, path ?? "", true)
+			} else {
+				bounding_fresh(walk)
+			}
+			given.insert(length_of("self"), length)
 			for nodes in each.conditions {
 				let read = walk.arena.adopt(nodes)
 				out.push(walk.arena.substitute(read, given))

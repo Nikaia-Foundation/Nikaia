@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618); D16: December 12, 2026 (supervisor, #3618)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618); D16: December 12, 2026 (supervisor, #3618); D17: December 13, 2026 (owner, #3605)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -320,6 +320,41 @@ allocation it computes.
 `raw::alloc`, which every language with raw memory offers; found where the
 reference table of #3605 could not keep its slots and control bytes in one
 allocation (#3618 item 4).*
+
+### D17 — A static run of bytes: `raw::static_bytes(b, n)`; a `Pointer` written through: `p.writing()`.
+
+`raw::static_bytes(b, n)` is a `raw::Pointer[u8]` to `n` bytes of the value
+`b`, laid down once for the whole program, never freed, aligned to 16 bytes.
+`b` and `n` are known while building (literals or `comptime`), and `n` is at
+least 1. Each call site has its own run. The run is read-only.
+
+`p.writing()` makes a `raw::PointerMut[T]` of a `raw::Pointer[T]`. It is the
+mirror of D1's `p.reading()`. A write through it into a run that cannot be
+written, such as a `static_bytes` run, is undefined: the program promises not
+to write there, as with every other promise inside `unsafe`.
+
+Both stand inside `unsafe` (D2). Together they give a hash table an empty state
+that allocates nothing and is never null. The empty table points its control
+bytes at one static group marked empty, with no room left (`growth_left = 0`).
+A lookup reads that group and finds nothing. The first insert finds no room and
+allocates, through the growth test every insert makes anyway. So the program
+never writes the static group. This is hashbrown's `Group::static_empty`, and
+Abseil, Swift, Zig and Odin work the same way:
+
+```nika
+let empty = unsafe { raw::static_bytes(0xFF, 16).writing() }
+let table = Table { ctrl: empty, mask: 0, items: 0, growth_left: 0 }
+```
+
+Lowering: a Rust `static` of a `#[repr(align(16))]` array, one per call site;
+`writing()` is `cast_mut`. The alignment is fixed at 16: it is the width of a
+`simd::Fixed[u8, 16]` load, and a wider need gets its own decision.
+
+*Decided by the owner (2026-12-13, option A of the empty-map question, #3605):
+an empty map allocates nothing and its pointer is never null. Measured on the
+map reference table: removing the nullable slots pointer saves 34 M Ir in
+knuc. Eager allocation (option B) costs about 30 Ir for every map that stays
+empty and wins only at the first insert, within codegen noise.*
 
 ## 5. Consequences
 

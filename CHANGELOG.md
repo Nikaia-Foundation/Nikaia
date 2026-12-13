@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1735] — 2026-12-13
+
+**A strategy that starts nothing is asked again after the time its decision names (ADR-async-v7 D51 rule 5) (#3710)**
+- Admission: task::Decision's `again` names when a strategy that started none is asked again; the runtime arms a timer instead of asking every round, and task::Adaptive sets it to its beat
+
+## [0.0.1734] — 2026-12-13
+
+**Builders' changes (#3697, #3698)**
+- Bounds: the positions of a `simd` mask written inline in a `for` (`group.eq(simd::splat(t)).positions()`) are known below 64, as for a named mask, so `pos + bit` loses its overflow check.
+- Inlining: a function whose body holds a loop and that a loop's direct callee calls once is now written #[inline(always)] (ADR-370 D2, third case). In the map reference, churn drops from 21.0 M to 19.1 M instructions and knuc from 205.0 M to 178.8 M; the compiler's own check --bounds of gate.nika drops 11.5 %.
+
+## [0.0.1733] — 2026-12-13
+
+**Builders' changes**
+- Build-time member names: one build-time run now answers every `members[..](..; name: f)` of a package, not one run per call.
+- std: fs::size, fs::free_space, process::id, process::parent_id, process::find_program and time::utc_text; the scripts call these, not sh, for du, df, find, wc, cat, sha256sum, date -u, $PPID and command -v (#3609)
+
 ## [0.0.1732] — 2026-12-13
 
 **A task's own strategy under a gate is shown the time that passed (#3709)**

@@ -44,9 +44,9 @@
 // the safe Rust entry and `checks-on` dashed, its unsafe Nikaia over the
 // fastest entry and `checks-off` solid; 1BRC a panel per program, dashed
 // at 1 codegen unit, solid at 16), on a log scale that spans the panel's
-// ratios, the line at 1 "as fast as Rust", a line of one day a marker, the
-// newest ratio beside each line's end; and `DIR/table.md`, the newest
-// day's ratios as HTML tables, each
+// ratios, the line at 1× "as many instructions as Rust", a line of one
+// day a marker, the newest ratio beside each line's end; and
+// `DIR/table.md`, the newest day's ratios as HTML tables, each
 // Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
 // or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
 // problem with each program's tokens and `unsafe` blocks, then the yaml
@@ -485,31 +485,36 @@ fn cases_of(all: Vec[Point], suite: String) -> Vec[String] {
 	return out
 }
 
-// What a suite's ratios divide.
+// What a suite's ratios divide, and that fewer is better: a ratio is a
+// multiple of the other program's CPU instructions, so a small one means
+// Nikaia gets by with fewer.
 fn suite_title(suite: String) -> String {
 	if is_solver(suite) {
-		return "solver: our solver's instructions ÷ z3's and cvc5's, median per logic"
+		return "solver: our solver's CPU instructions as a multiple of z3's and cvc5's, median per logic. Lower is better."
 	}
 	if is_yaml(suite) || is_brc(suite) {
-		return f"{suite}: Nikaia's instructions ÷ the fastest Rust program's"
+		return f"{suite}: Nikaia's CPU instructions as a multiple of the fastest Rust program's. Lower is better."
 	}
-	return f"{suite}: Nikaia's instructions ÷ the Rust entry's"
+	return f"{suite}: Nikaia's CPU instructions as a multiple of the Rust program's. Lower is better."
 }
 
-// A panel's legend, below its image: what each of its two lines is, and for
-// the solver what a ring marks. Each key is a small image of the line.
+// A panel's legend, below its image: what each of its two lines is, for the
+// solver what a ring marks, and that a ratio below 1× is fewer instructions
+// than the other side's. Each key is a small image of the line.
 fn legend(suite: String) -> String {
-	let mut dashed = "safe ÷ safe entry"
-	let mut solid = "unsafe ÷ fastest entry"
+	let mut dashed = "safe Nikaia vs the fastest safe Rust"
+	let mut solid = "unsafe Nikaia vs the fastest Rust"
+	let mut below = "Below 1×: Nikaia needs fewer CPU instructions than Rust, which is better."
 	if is_solver(suite) {
-		dashed = "ours ÷ z3"
-		solid = "ours ÷ cvc5"
+		dashed = "ours vs z3"
+		solid = "ours vs cvc5"
+		below = "Below 1×: our solver needs fewer CPU instructions than the other, which is better."
 	} else if is_yaml(suite) {
-		dashed = "overflow checks on"
-		solid = "checks off"
+		dashed = "Nikaia, overflow checks on"
+		solid = "Nikaia, overflow checks off"
 	} else if is_brc(suite) {
-		dashed = "1 codegen unit"
-		solid = "16 codegen units"
+		dashed = "Nikaia vs Rust, 1 codegen unit"
+		solid = "Nikaia vs Rust, 16 codegen units"
 	}
 	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
 	let mut out = "<figcaption class=\"bench-legend\">"
@@ -518,6 +523,7 @@ fn legend(suite: String) -> String {
 	if is_solver(suite) {
 		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
 	}
+	out.push_str(f"<span class=\"bench-note\">{below}</span>")
 	out.push_str("</figcaption>\n")
 	return out
 }
@@ -569,10 +575,12 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		let class = if k == 0 { "bh-one" } else { "bh-grid" }
 		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")
 		if k % step == 0 {
-			out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{power(k)}</text>\n")
+			out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{power(k)}×</text>\n")
 		}
 	}
-	let level = if is_solver(suite) { "as fast as the other" } else { "as fast as Rust" }
+	let level = if is_solver(suite) { "as many instructions as the other" } else {
+		"as many instructions as Rust"
+	}
 	let one = y_of(lo, hi, 0.0)
 	out.push_str(f"<text x=\"{px + 2}\" y=\"{one - 4}\" font-size=\"10\" class=\"bh-mute\">{level}</text>\n")
 	let bottom = plot_top() + plot_height()
@@ -632,7 +640,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	for v in 0..<2 {
 		if counts[v] == 0 { continue }
 		let class = if v == 0 { "bh-af" } else { "bh-bf" }
-		out.push_str(f"<text x=\"{end_x[v] + 7}\" y=\"{label_y[v] + 4}\" font-size=\"11\" class=\"{class}\">{said[v]}</text>\n")
+		out.push_str(f"<text x=\"{end_x[v] + 7}\" y=\"{label_y[v] + 4}\" font-size=\"11\" class=\"{class}\">{said[v]}×</text>\n")
 	}
 	out.push_str("</svg>\n")
 	return out

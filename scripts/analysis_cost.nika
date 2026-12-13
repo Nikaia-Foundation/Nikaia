@@ -104,8 +104,14 @@ fn cost_of(line: String) -> i64 {
 
 // The lines of the package's `.nika` files under `root`.
 fn package_lines(root: String) -> i64 throws {
-    let out = process::run("sh", ["-c", f"cat {root}/crates/nikaia-std/src/compiler/*.nika | wc -l"])
-    return text::parse_i64(out.stdout.trim()) ?? 0
+    let dir = f"{root}/crates/nikaia-std/src/compiler"
+    let mut total = 0
+    let at = fs::Root::Dir(dir)
+    for name in fs::read_dir(".", at) {
+        if !name.display().ends_with(".nika") { continue }
+        total += fs::read_to_string(name, at).lines().count()
+    }
+    return total
 }
 
 // `n`, or 1 where it is less: a divisor.
@@ -168,14 +174,14 @@ fn tally(path: String, all: Vec[(String, Vec[String])]) -> (collections::BTreeMa
 // name order (`bounds_tools` in `sysroot.rs`). Each as (name, lines).
 fn checked_order(root: String) -> Vec[(String, i64)] throws {
     let dir = f"{root}/crates/nikaia-std/src/compiler"
-    let out = process::run("sh", ["-c", f"cd {dir} && for f in $(LC_ALL=C ls *.nika); do echo \"$f $(wc -c < $f) $(wc -l < $f)\"; done"])
     let mut keyed: Vec[(i64, i64, String, i64)] = Vec()
     let mut at = 0
-    for line in out.stdout.lines() {
-        let mut words: Vec[String] = Vec()
-        for w in line.split(" ") { words.push(w.clone()) }
-        if words.len() < 3 { continue }
-        keyed.push((0 - (text::parse_i64(words[1]) ?? 0), at, words[0].clone(), text::parse_i64(words[2]) ?? 0))
+    let from = fs::Root::Dir(dir)
+    for name in fs::read_dir(".", from) {
+        let file = name.display()
+        if !file.ends_with(".nika") { continue }
+        let source = fs::read_to_string(name, from)
+        keyed.push((0 - source.len(), at, file, source.lines().count()))
         at += 1
     }
     keyed.sort()

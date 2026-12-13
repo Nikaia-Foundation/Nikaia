@@ -57,9 +57,11 @@
 use std::cli
 use std::env
 use std::fs
+use std::hash
 use std::path
 use std::process
 use std::text
+use std::time
 
 // The test `it` runs tests/compiler in; `--all` runs the package beside it.
 fn gate_package_test() -> String { return "nikaia_test::the_compiler_test_package_passes_at_both_settings" }
@@ -119,7 +121,13 @@ fn gate_build() -> String throws {
 }
 
 fn gate_lowered_hash() -> String throws {
-    return process::run("sh", ["-c", "cat crates/nikaia-std/src/compiler/lowered/*.rs crates/nikaia-std/src/compiler/lowered.rs | sha256sum"]).stdout.trim().clone()
+    let dir = fs::Root::Dir("crates/nikaia-std/src/compiler/lowered")
+    let mut all = ""
+    for name in fs::read_dir(".", dir) {
+        if name.display().ends_with(".rs") { all.push_str(fs::read_to_string(name, dir)) }
+    }
+    all.push_str(fs::read_to_string("crates/nikaia-std/src/compiler/lowered.rs", fs::Root::Anywhere))
+    return hash::sha256_hex(all.bytes().collect())
 }
 
 // A lower-std run refused a file when it exits non-zero or prints an error.
@@ -142,7 +150,7 @@ fn gate_lower_std() -> String throws {
 // `target/lower-std-times.log`.
 fn gate_log_lower_times(all: String) throws {
     let log = "target/lower-std-times.log"
-    let stamp = process::run("sh", ["-c", "date -u +%FT%TZ; git rev-parse --short HEAD"]).stdout.trim().replace("\n", " ")
+    let stamp = time::utc_text(time::since_epoch()) + " " + process::run("git", ["rev-parse", "--short", "HEAD"]).stdout.trim()
     let mut text = ""
     if fs::exists(log, fs::Root::Anywhere) { text = fs::read_to_string(log, fs::Root::Anywhere) }
     text = text + "== " + stamp + "\n"

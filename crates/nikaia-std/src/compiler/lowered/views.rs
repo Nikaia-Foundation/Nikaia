@@ -303,6 +303,7 @@ pub(crate) fn holds_view(ty: &Type) -> bool {
     holds_view(result)
 }
 
+#[inline(always)]
 pub(crate) fn views_the_call_s(ty: &Type, borrowing: i64) -> bool {
     if (*ty.code).is_none() { return false; }
     let mut lent = borrowing;
@@ -310,6 +311,7 @@ pub(crate) fn views_the_call_s(ty: &Type, borrowing: i64) -> bool {
     lent > 1
 }
 
+#[inline(always)]
 pub(crate) fn holds_view_written(ty: &Type) -> bool {
     if ty.is_view && !ty.lasting { return true; }
     for inner in ty.generics.iter() { if holds_view(inner) { return true; } }
@@ -776,6 +778,7 @@ pub(crate) fn local_struct_handed_back(names: &winnow_grammar::InternerContext, 
     struct_handed_back(names, block, at, name, "", &nowhere, &nowhere)
 }
 
+#[inline(always)]
 pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block: &Block, at: i64, name: &str, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
     let mut uses: i64 = 0;
     let mut through: i64 = 0;
@@ -914,6 +917,7 @@ pub(crate) fn a_struct_parameter(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &
     None
 }
 
+#[inline(always)]
 pub(crate) fn field_of_param(unit: &Unit, asked: &Asked<'_, '_, '_>, param: winnow_grammar::Symbol, field: &str, span: &Span, here: &mut Here) {
     let owner = match a_struct_parameter(unit, asked, &here, param) { Some(__nikaia_value) => __nikaia_value, None => return };
     let declared = nikaia_std::index::or(match *nikaia_std::index::get(&unit.fields, &owner) {
@@ -1173,6 +1177,7 @@ pub(crate) fn value_mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here
     mentions(unit, asked, here, written)
 }
 
+#[inline(always)]
 pub(crate) fn subject_destination(unit: &Unit, asked: &Asked<'_, '_, '_>, span: &Span, here: &mut Here) {
     let owner = match text_of(asked, (here.subject).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
     let known = unit.fields.contains_key(nikaia_std::index::as_text(&owner));
@@ -1190,6 +1195,7 @@ pub(crate) fn declared_elsewhere_with_a_view(asked: &Asked<'_, '_, '_>, owner: &
     false
 }
 
+#[inline(always)]
 pub(crate) fn field_of_subject(unit: &Unit, asked: &Asked<'_, '_, '_>, field: &str, span: &Span, here: &mut Here) {
     let mut written: Option<String> = None;
     for (name, ty) in here.subject_fields.iter() {
@@ -1274,6 +1280,7 @@ pub(crate) fn mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, node
     }
 }
 
+#[inline(always)]
 pub(crate) fn call_args_mention(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, func: &Expr, args: &[Expr]) -> bool {
     let mut key: String = String::from("");
     match func {
@@ -1311,11 +1318,13 @@ pub(crate) fn fields_mention(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here
     false
 }
 
+#[inline(always)]
 pub(crate) fn arms_mention(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, arms: &[MatchArm]) -> bool {
     for arm in arms.iter() { if mentions(unit, asked, here, &arm.body) { return true; } }
     false
 }
 
+#[inline(always)]
 pub(crate) fn select_mentions(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, arms: &[SelectArm]) -> bool {
     for arm in arms.iter() { if mentions(unit, asked, here, &arm.value) || block_mentions(unit, asked, here, &arm.body) { return true; } }
     false
@@ -1778,6 +1787,7 @@ pub(crate) fn rsrc_a_field(node: &Expr) -> bool { matches!(node, Expr::Field { .
 
 pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _)) }
 
+#[inline(always)]
 pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
     for whole in reach.iter() {
@@ -2669,6 +2679,7 @@ pub(crate) fn rsrc_key(owner: Option<&str>, function: &str) -> String {
     format!("{}::{}", named, function)
 }
 
+#[inline(always)]
 pub(crate) fn rsrc_params(asked: &Asked<'_, '_, '_>, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam]) -> Vec<String> {
     let mut params: Vec<String> = vec![];
     if receiver.is_some() {
@@ -2901,6 +2912,7 @@ pub(crate) fn rsrc_tail(body: &Block, tail: &collections::BTreeSet<String>, flow
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String], declared_views: &[String], texts: &[String], ways: &[ResultSrcWay], reach: &collections::BTreeSet<String>, receiver: Option<&Receiver>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, trait_from: &[String], written_from: bool, at: &Span, out: &mut Vec<Finding>) {
     for way in ways.iter() {
         for each in way.reach.iter() {

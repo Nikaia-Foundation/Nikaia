@@ -19,6 +19,7 @@ pub(crate) fn fb_utf8_len(code: i64) -> u64 {
     4u64
 }
 
+#[inline(always)]
 pub(crate) fn fb_literal_bytes(written: &str) -> u64 {
     let chars: Vec<scalar> = nikaia_std::list::scalars(written.chars());
     let mut bytes: u64 = 0u64;
@@ -1015,6 +1016,7 @@ impl FbMerge {
             _ => return false,
         }
     }
+    #[inline(always)]
     pub(crate) fn chain<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, stmt: &Stmt, owner: &FbTy, key: &str, value: &str) -> bool {
         match stmt {
             Stmt::Expr(first) => {

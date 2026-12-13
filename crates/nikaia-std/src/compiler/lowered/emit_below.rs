@@ -402,10 +402,12 @@ impl EmitState {
             _ => false,
         }
     }
+    #[inline(always)]
     pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
         for each in all.iter() { if self.branch_can_fail(world, statement, each) { return true; } }
         false
     }
+    #[inline(always)]
     pub(crate) fn emit_config_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, statement: i64, config: &[ConfigArg]) -> bool {
         for each in config.iter() { if self.branch_can_fail(world, statement, &each.value) { return true; } }
         false
@@ -424,6 +426,7 @@ impl EmitState {
         }
         false
     }
+    #[inline(always)]
     pub(crate) fn emit_handler_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_>, statement: i64, handler: &Block) -> bool {
         for stmt in handler.stmts.iter() {
             match &stmt.node {

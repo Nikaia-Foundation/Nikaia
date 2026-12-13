@@ -360,6 +360,7 @@ pub(crate) fn cx_arms(raising: &CxRaising) -> String {
     nikaia_std::block::Text::from(parts.join(" "))
 }
 
+#[inline(always)]
 pub(crate) fn cx_choice_arms_in(plain: &CxPlain) -> String {
     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut number = 0;
@@ -792,6 +793,7 @@ pub(crate) fn cx_call_text(entry: &CxEntry, owner: &str, name: &str, args_text: 
     format!("{}({})", name, args_text)
 }
 
+#[inline(always)]
 pub(crate) fn cx_matched(thrown: &[CxRaising]) -> String {
     if thrown.len() == 1 { return format!("match thrown.split().0 {{ {} }}", cx_arms(unsafe { nikaia_std::proven::read(&thrown, (0) as usize) })); }
     let mut members: Vec<String> = vec![];

@@ -210,6 +210,7 @@ pub(crate) fn vc_reads_into(view: &VcView, root: &str, path: &str) -> bool {
     !read
 }
 
+#[inline(always)]
 pub(crate) fn vc_looped_over(views: &[VcView], root: &str) -> bool {
     for view in views.iter() { if view.looped && view.roots.contains(nikaia_std::index::as_text(&root)) { return true; } }
     false
@@ -231,6 +232,7 @@ pub(crate) fn vc_calls_of(stmt: &Stmt, nodes: &[&Expr], ask: &VcAsk<'_, '_, '_, 
     out
 }
 
+#[inline(always)]
 pub(crate) fn vc_calls_through(nodes: &[&Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<VcCall>) {
     for node in nodes.iter() {
         let node = *node;
@@ -1164,6 +1166,7 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
     }
 }
 
+#[inline(always)]
 pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<(String, String, i64)> {
     let mut out: Vec<(String, String, i64)> = vec![];
     match value {
@@ -1186,6 +1189,7 @@ pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '
     out
 }
 
+#[inline(always)]
 pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<(String, i64, String)> {
     let mut out: Vec<(String, i64, String)> = vec![];
     match value {

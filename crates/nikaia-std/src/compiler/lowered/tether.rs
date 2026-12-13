@@ -53,6 +53,7 @@ pub(crate) fn a_parse_that_views(names: &winnow_grammar::InternerContext, result
 
 pub(crate) const ROOMLESS: [&str; 28] = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "scalar", "String", "Duration", "Instant", "Vec", "List", "Array", "Option", "Map", "Set", "Shared", "SharedMut"];
 
+#[inline(always)]
 pub(crate) fn a_type_with_no_room_for_a_view(name: &str) -> bool {
     let base = base_name(name);
     if base == "Locked" { return true; }
@@ -63,6 +64,7 @@ pub(crate) fn a_type_with_no_room_for_a_view(name: &str) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, borrowing: &collections::BTreeSet<String>) -> Vec<Held> {
     let mut held: Vec<Held> = vec![];
     match item {

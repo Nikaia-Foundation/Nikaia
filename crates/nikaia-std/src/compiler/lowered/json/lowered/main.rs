@@ -183,6 +183,7 @@ pub(crate) fn is_digit(c: u8) -> bool {
     d >= 48 && d <= 57
 }
 
+#[inline(always)]
 pub(crate) fn number(r: &mut Reader<'_>) -> Result<Value, nikaia_std::error::Thrown<Error>> {
     let start = r.pos;
     if peek(&r) == b'-' { r.pos += 1; }
