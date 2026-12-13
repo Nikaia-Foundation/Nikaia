@@ -1,0 +1,13 @@
+exit 0
+[fn."calm"]
+[fn."drowsy"]
+reaches = ["timers"]
+[fn."eager"]
+reaches = ["readiness", "tasks", "timers"]
+[fn."lib::busy"]
+reaches = ["readiness", "tasks", "timers"]
+[fn."lib::nap"]
+reaches = ["timers"]
+[fn."lib::quiet"]
+[fn."main"]
+reaches = ["readiness", "tasks", "timers"]

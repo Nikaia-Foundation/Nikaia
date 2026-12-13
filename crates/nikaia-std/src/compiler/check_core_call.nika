@@ -1280,6 +1280,39 @@ fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String
 	return signature.config.len() > 0
 }
 
+/// Where the option `within` stands when the call reaches its entry
+/// `{name}(within)` (ADR-external-waits-v1 D4), or -1: the ledgers hold that
+/// entry, and the plain function takes no option of that name itself
+/// (`process::run(within:)` stays an option).
+fn check_core_call_within_at(
+	world: ref CheckWorld,
+	name: ref String,
+	config: ref Vec[ConfigArg],
+) -> i64 sync {
+	if name.ends_with(")") {
+		return -1
+	}
+	let mut found = -1
+	let mut at = 0
+	while at < config.len() as i64 {
+		if world.words.resolve(config[at].name) == "within" {
+			found = at
+		}
+		at += 1
+	}
+	if found < 0 || resolve_call(world, f"{name}(within)") == null {
+		return -1
+	}
+	let plain: CheckResolved = resolve_call(world, name) ?? return found
+	let signature: Signature = plain.contract.signature?.clone() ?? return found
+	for option in signature.config {
+		if option.name == "within" {
+			return -1
+		}
+	}
+	return found
+}
+
 /// The call once its name is in hand and it is neither a kept value nor a
 /// variant's constructor.
 /// `filled` where the call wrote the type parameters in brackets, which
@@ -1295,6 +1328,34 @@ fn check_core_call_named_call[H: CheckHost](
 	span: ref Span,
 	filled: bool,
 ) -> Ty sync {
+	// **A `within:` reaches the entry `X(within)`** (ADR-external-waits-v1
+	// D4): found by its form, for any function the ledgers hold so, the
+	// deadline its last argument.
+	let at_within = check_core_call_within_at(world, name, config)
+	if at_within >= 0 {
+		let mut given: Vec[Expr] = args.clone()
+		given.push(config[at_within].value.clone())
+		let mut rest: Vec[ConfigArg] = []
+		let mut at = 0
+		while at < config.len() as i64 {
+			if at != at_within {
+				rest.push(config[at].clone())
+			}
+			at += 1
+		}
+		state.facts.within_calls.insert(id_of(func) as i64)
+		return check_core_call_named_call(
+			state,
+			world,
+			host,
+			func,
+			f"{name}(within)",
+			given,
+			rest,
+			span,
+			filled,
+		)
+	}
 	check_core_call_names(state, world, func, name, args, span)
 	// **A pointer is taken and made of an integer inside `unsafe`**
 	// (ADR-pointers-v1 D2).

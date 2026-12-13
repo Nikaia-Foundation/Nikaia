@@ -1403,7 +1403,7 @@ pub trait ProjectTestsProgramHost {
 	fn manifest(ref self, root: ref fs::Path) -> ManifestFile sync throws
 	/// This compiler's `VERB --project PROJECT`, run in `dir`, a `run` at
 	/// the `user-pool` `setting` (`1`, or `default` for the runtime's own,
-	/// ADR-threads-v1 D2), with `own` as the test's directory (where `fs::scratch`
+	/// ADR-threads-v2 D2), with `own` as the test's directory (where `fs::scratch`
 	/// makes its directories) and `stdin` on its standard input (none where it
 	/// is empty); a `build` keeps Cargo quiet. Where `within` is more than
 	/// zero, it and every process it started are ended after that many
@@ -2378,7 +2378,7 @@ pub struct ProjectTestsFailed {
 pub trait ProjectTestsHost {
 	/// Runs test block number `k` (its place among all the program's tests,
 	/// `__nikaia_test_k`) with the test build `binary`, in the package's
-	/// directory, at the `user-pool` `setting` (ADR-threads-v1 D2): how it
+	/// directory, at the `user-pool` `setting` (ADR-threads-v2 D2): how it
 	/// ended and what it printed.
 	fn block_outcome(
 		ref self,

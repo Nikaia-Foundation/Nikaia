@@ -118,7 +118,7 @@ pub struct EmitState {
 	/// What each shared allocation is counted with.
 	pub shared: collections::BTreeMap[String, Count],
 	/// The functions written once per representation, and where each call
-	/// goes (ADR-threads-v1 D4).
+	/// goes (ADR-threads-v2 D4).
 	pub instancing: Instancing,
 	/// The slots no `wait_until` can see, whose doors skip the notification
 	/// (ADR-281 D39).
@@ -334,7 +334,7 @@ pub struct EmitWalk {
 	/// The parameter a copy of a function is specialised on, and the type.
 	pub specialising: EmitPair?,
 	/// Whether the function being written is the atomic instance of one
-	/// written once per representation (ADR-threads-v1 D4).
+	/// written once per representation (ADR-threads-v2 D4).
 	pub instance: bool,
 	/// Whether the copy being written is of a function with a type in its
 	/// parameter list (ADR-type-kinds-v1 D1): it has no argument the language below
