@@ -4572,7 +4572,7 @@ fn check_core_stmt_for[H: CheckHost](
 					state.a_for_mut_over_a_list_not_mut(
 						written,
 						head,
-						kept.kind == CheckKind::Parameter,
+						kept.kind,
 						span,
 					)
 				},
