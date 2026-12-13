@@ -143,6 +143,7 @@ pub(crate) fn reason_of(names: &[String], args: &[FnArg], body: &Block, site: u3
     binding_lacks(names, args, body, site, words, source, gate, depth)
 }
 
+#[inline(always)]
 pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
     let callers = gate == "";
     for name in names.iter() {
@@ -164,6 +165,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, site
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str, depth: i64) -> String {
     if depth > 2 { return String::from(""); }
     let deeper = unsafe { nikaia_std::proven::add::<i64>(depth, 1) };

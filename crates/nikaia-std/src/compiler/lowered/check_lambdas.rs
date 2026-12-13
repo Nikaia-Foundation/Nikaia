@@ -322,6 +322,7 @@ pub(crate) fn lambda_a_text_view(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn lambda_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, name: &str) -> bool {
     for stmt in body.stmts.iter() {
         match &stmt.node {

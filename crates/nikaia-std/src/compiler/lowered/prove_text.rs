@@ -38,6 +38,7 @@ pub(crate) fn rust_joined(op: &str, parts: &[i64], empty: &str, term_of: &mut dy
     format!("({})", nikaia_std::block::Text::from(written.join(op)))
 }
 
+#[inline(always)]
 pub(crate) fn rust_of_name(name: &str, escape: &mut impl FnMut(&str) -> String) -> String {
     if name.ends_with(".len()") {
         let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());

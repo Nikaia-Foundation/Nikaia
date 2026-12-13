@@ -223,6 +223,7 @@ pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words
     check_walks_values_untouched(state, &mut values, words, walking)
 }
 
+#[inline(always)]
 pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
     for value in values.drain(..) {
         match check_walks_lock_door(state, &value, words, walking) {
@@ -308,6 +309,7 @@ pub(crate) struct CheckWalksOpened {
     pub(crate) handle: CheckWalksHandle,
 }
 
+#[inline(always)]
 pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<Stmt>, handles: &mut collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
     let mut out: Vec<Operation> = vec![];
     for stmt in stmts.drain(..) {
@@ -483,6 +485,7 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, config: &[ConfigArg], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let name = match receiver {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
@@ -530,6 +533,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
 }
 
+#[inline(always)]
 pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let write = door == "set" || door == "update";
     if !write && door != "get" && door != "access" && door != "wait_until" { return CheckWalksDoor::NotADoor; }

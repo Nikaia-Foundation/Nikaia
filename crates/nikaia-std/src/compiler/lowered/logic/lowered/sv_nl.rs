@@ -11,6 +11,7 @@ pub struct SvNlRun {
 pub(crate) fn sv_nl_rounds() -> i64 { 24 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> Option<SvNlRun> {
     let mut lemmas: Vec<SvLemma> = vec![];
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();

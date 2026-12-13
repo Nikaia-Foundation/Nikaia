@@ -108,6 +108,7 @@ pub(crate) fn emit_rust_crossing_list(item: &Ty, toward: bool, depth: i64) -> Op
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn emit_rust_crossing_tuple(parts: &[Ty], toward: bool, depth: i64) -> Option<(String, String)> {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
@@ -760,6 +761,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_arg_future<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, i: i64, depth: i64, inside: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match arg {
             Expr::Closure { params, mutable, body, .. } => {
@@ -810,6 +812,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_arg_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, i: i64, depth: i64, inside: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let node = node_key(arg);
         let buffers = walk.buffers_held_at(i);
@@ -1052,6 +1055,7 @@ pub(crate) fn emit_call_tasks_channel(flow: &EmitFlow, scope: &EmitScope) -> Str
     String::from("nikaia_std::task::Crashed")
 }
 
+#[inline(always)]
 pub(crate) fn emit_async_wait(gates: &[i64]) -> String {
     if gates.is_empty() { return String::from(""); }
     let mut out: String = String::from("");
@@ -1072,6 +1076,7 @@ pub(crate) fn emit_async_line(gates: &[i64]) -> String {
     format!("{}_waiting", emit_async_group_name(*unsafe { nikaia_std::proven::read(&gates, (nikaia_std::proven::sub::<i64>(gates.len() as i64, 1)) as usize) }))
 }
 
+#[inline(always)]
 pub(crate) fn emit_async_taken(walk: &EmitWalk, takes: Option<&Vec<String>>, id: i64, line: &str) -> (String, String, String) {
     if line == "" { return (String::from(""), String::from(""), String::from("")); }
     let taken = match takes { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from(""), String::from("")) };
@@ -1125,6 +1130,7 @@ pub(crate) fn emit_async_on_bound(value: &Expr) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_async_occupy(gates: &[i64]) -> String {
     let mut out: String = String::from("");
     for group in gates.iter() {

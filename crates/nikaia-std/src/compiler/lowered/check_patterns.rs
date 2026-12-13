@@ -198,6 +198,7 @@ pub(crate) fn names_of_parts(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn names_of_fields(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, fields: &[PatternField]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for field in fields.iter() { for name in pattern_names(world, &field.pat) { out.push(name); } }

@@ -873,6 +873,7 @@ pub(crate) fn prover_pinned(pinned: &collections::BTreeMap<String, i64>, scope: 
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, read: &collections::BTreeSet<String>, params: &[String], args: &[Expr], scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>, given_by: &mut collections::BTreeMap<String, i64>) {
     for v in read.iter() {
         if given_by.contains_key(nikaia_std::index::as_text(&v)) { continue; }
@@ -1023,6 +1024,7 @@ pub(crate) fn outside_note(first: &str, source: Option<&str>) -> String {
 
 pub(crate) fn outside_help(first: &str, holds: &str) -> String { format!("Check it where it arrives, with a guard the program handles: `throw BadInput({}) if !({})`, or the early `return` that rejects it. After that line, the index is proved.", first, holds) }
 
+#[inline(always)]
 pub(crate) fn can_be(values: &collections::BTreeMap<String, i64>) -> String {
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in values.iter() {

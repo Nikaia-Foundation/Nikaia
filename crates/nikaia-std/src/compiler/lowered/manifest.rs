@@ -523,6 +523,7 @@ pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Resu
     Ok(ManifestGit { url, rev: nikaia_std::block::Text::from(rev.to_lowercase()), subdir })
 }
 
+#[inline(always)]
 pub(crate) fn manifest_a_commit(word: &str) -> bool {
     let mut count = 0;
     for c in word.chars() {
@@ -532,6 +533,7 @@ pub(crate) fn manifest_a_commit(word: &str) -> bool {
     count == 40
 }
 
+#[inline(always)]
 pub(crate) fn manifest_git_subdir(key: &str, written: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
     if written.starts_with('/') || written.starts_with("\\") || written.contains(':') { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.", key, written)), &"manifest_git_subdir")); }
     let mut out: String = String::from("");
@@ -544,6 +546,7 @@ pub(crate) fn manifest_git_subdir(key: &str, written: &str) -> Result<String, ni
     Ok(out)
 }
 
+#[inline(always)]
 pub(crate) fn manifest_an_identifier(word: &str) -> bool {
     let mut first = true;
     for c in word.chars() {

@@ -319,6 +319,7 @@ pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], 
     graph.reaches.insert(nikaia_std::block::Text::from(key.to_string()), reach);
 }
 
+#[inline(always)]
 pub(crate) fn panics_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
     if known.unseen || !known.fields.is_empty() { reach.unknown = true; }
@@ -437,6 +438,7 @@ pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_g
     for block in panics_blocks(expr) { panics_block(block, items, names, &mut &mut *holes_of, facts, own, library, reach); }
 }
 
+#[inline(always)]
 pub(crate) fn panics_blocks(expr: &Expr) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];
     match expr {

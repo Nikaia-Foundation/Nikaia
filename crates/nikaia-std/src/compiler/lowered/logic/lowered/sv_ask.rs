@@ -122,6 +122,7 @@ pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
     nikaia_std::block::Text::from(words.join("."))
 }
 
+#[inline(always)]
 pub(crate) fn sv_bigs_text(items: &[bigint::BigInt]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() { words.push_in(item.to_text(), nikaia_std::block::place::Block); }
@@ -194,6 +195,7 @@ pub(crate) fn sv_i64s_of(word: &str) -> Option<Vec<i64>> {
     Some(out)
 }
 
+#[inline(always)]
 pub(crate) fn sv_bigs_of(word: &str) -> Option<Vec<bigint::BigInt>> {
     let mut out: Vec<bigint::BigInt> = vec![];
     if word.is_empty() { return Some(out); }

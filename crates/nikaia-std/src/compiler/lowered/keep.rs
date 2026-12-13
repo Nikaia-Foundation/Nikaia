@@ -48,6 +48,7 @@ impl KeepContext {
         }
         Some(format!("a `{}` of views", name))
     }
+    #[inline(always)]
     pub(crate) fn struct_not_held(&self, names: &winnow_grammar::InternerContext, name: &str, seen: &mut Vec<String>) -> Option<String> {
         let declared = match *nikaia_std::index::get(&self.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if declared.generic { return Some(format!("`{}`, a struct of views with type parameters", name)); }

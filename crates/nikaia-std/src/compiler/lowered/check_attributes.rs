@@ -598,6 +598,7 @@ pub(crate) fn check_attributes_names_of(contract: &TypeContract) -> Option<Vec<S
     Some(names)
 }
 
+#[inline(always)]
 pub(crate) fn check_attributes_variants_of_type(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<Vec<String>> {
     let name: &str = match ty {
         Ty::Named { name, .. } => name,

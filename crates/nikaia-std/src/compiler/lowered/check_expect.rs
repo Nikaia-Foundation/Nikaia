@@ -188,6 +188,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_tuple_copied_out(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, parts: &[Expr]) -> bool {
         let found_parts: Vec<Ty> = match found {
             Ty::Tuple(inner) => inner.copy_owned(),

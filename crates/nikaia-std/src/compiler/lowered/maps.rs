@@ -449,6 +449,7 @@ impl<'a> MpBody<'a> {
         targets
     }
     pub(crate) fn join_all(&mut self, from: &[i64], targets: &[i64]) { if (from.len() as i64) == targets.len() as i64 { for i in 0..from.len() as i64 { self.union(*unsafe { nikaia_std::proven::read(&from, (i) as usize) }, *unsafe { nikaia_std::proven::read(&targets, (i) as usize) }); } } else { self.doubt(); } }
+    #[inline(always)]
     pub(crate) fn flows(&mut self, e: &Expr, under: &str) {
         let targets = self.targets_of(&nikaia_std::block::Text::from(under.to_string()));
         if targets.is_empty() {
