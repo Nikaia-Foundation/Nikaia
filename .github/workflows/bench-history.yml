@@ -57,10 +57,28 @@ name: bench-history
 # `progress.html`, which `scripts/site-build.sh` takes into the home page,
 # each from the newest day it was counted: a failed count leaves the other
 # rows in, and the page its last figure with its older date.
+#
+# Last, after the counts, the wall time of the game's programs relative to
+# the fastest of the same run (#3746; `docs/measuring.md`: time is never a
+# trend, only a ratio within one run): `game.nika -- --time` runs each
+# program five times, interleaved in a shuffled order, and writes the ratio
+# of its median to the least median. A full run, on the first run of a
+# month, after a compiler's or runtime's version changed (`--full-due`
+# against the first line of `full.tsv`) or by the input `full`, times every
+# language's entry (Rust, C, C++, Go, Java, C#, Ada, Python:
+# `benches/game/README.md`) and is kept as `full.tsv`; the nightly run times
+# Nikaia's two programs against the two languages fastest in it. The page
+# draws the ratios per problem beside the instructions, and the newest full
+# run as bars. A failed timing leaves the count rows in.
 on:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Time every language's entry, not only the two fastest (#3746)"
+        type: boolean
+        default: false
 
 concurrency:
   group: bench-history
@@ -263,6 +281,47 @@ jobs:
           cat target/bench-history/self-hosted.tsv
           cat target/bench-history/self-hosted.tsv >> target/bench-history/run.tsv
 
+      # Wall time, relative to the fastest (#3746): after the counts, so a
+      # failed timing leaves their rows in. A full run (monthly, after a
+      # compiler's version changed, or the input `full`) times every
+      # language's entry and is kept as `full.tsv`; a nightly run times
+      # Nikaia's two programs and the two languages that run fastest there.
+      - name: Install the other languages' toolchains
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q gnat
+          for c in go javac dotnet python3 gnatmake; do command -v $c || echo "no $c"; done
+
+      - name: Time the benchmark game
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          ASKED: ${{ github.event.inputs.full }}
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          game="target/fast/nikaia run benches/game/game.nika --"
+          now="$($game --versions)"
+          last=""
+          if [ -f "$H/full.tsv" ]; then last="--last $H/full.tsv"; fi
+          asked=""
+          if [ "${ASKED:-false}" = "true" ]; then asked="--asked"; fi
+          due="$($game --full-due --date "$(date -u +%F)" --now "$now" $last $asked)"
+          echo "$due"
+          full=""
+          scope=""
+          if [ "$due" != "nightly" ]; then
+            full="--full"
+          elif [ -f "$H/full.tsv" ]; then
+            scope="--scope $H/full.tsv"
+          fi
+          NIKAIA="$PWD/target/fast/nikaia" $game --time $full $scope > target/bench-history/time.tsv
+          cat target/bench-history/time.tsv
+          if [ -n "$full" ]; then
+            { printf '# %s\t%s\n' "$(date -u +%F)" "$now"; cat target/bench-history/time.tsv; } > "$H/full.tsv"
+          fi
+          cat target/bench-history/time.tsv >> target/bench-history/run.tsv
+
       - name: Append the day and draw the page
         run: |
           set -eu
@@ -287,6 +346,7 @@ jobs:
           if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
           if [ -f rust-brc.tsv ]; then git add rust-brc.tsv; fi
           if [ -f solver-runs.tsv ]; then git add solver-runs.tsv; fi
+          if [ -f full.tsv ]; then git add full.tsv; fi
           if git diff --cached --quiet; then
             echo "nothing changed"
           else

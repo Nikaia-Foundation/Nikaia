@@ -169,7 +169,7 @@ pub(crate) struct BoundsWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Ke
     pub(crate) typed: collections::BTreeMap<String, String>,
     pub(crate) rules: Vec<BoundsRule>,
     pub(crate) rule_roots: collections::BTreeMap<String, String>,
-    pub(crate) rule_facts: Vec<(String, i64)>,
+    pub(crate) rule_facts: Vec<(String, i64, i64)>,
     pub(crate) capped: Vec<(String, String, String, i64)>,
     pub(crate) ordered: Vec<(String, String, i64, String)>,
     pub(crate) checking: bool,
@@ -1377,10 +1377,10 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     }
     let mut count_names = walk.arena.variable_count();
     let mut unread: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    for (each, fact) in walk.rule_facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+    for (each, fact, numbered) in walk.rule_facts.iter() {
+        let fact = nikaia_std::num::value(fact);let numbered = nikaia_std::num::value(numbered);
         let read = walk.arena.variable_ids(fact);
-        let mut id = nikaia_std::index::or(walk.arena.variable_id(each), || -1);
+        let mut id = numbered;
         if id < 0 {
             id = nikaia_std::index::or(unread.get(nikaia_std::index::as_text(&each)), || count_names);
             if id == count_names {
@@ -1402,12 +1402,9 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     let ways = starts.len() as i64;
     starts.push_in(names.len() as i64, nikaia_std::block::place::Block);
     let mut readers: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut reached: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for _ in 0..count_names {
-        readers.push_in(vec![], nikaia_std::block::place::Block);
-        reached.push_in(false, nikaia_std::block::place::Block);
-    }
+    for _ in 0..count_names { readers.push_in(vec![], nikaia_std::block::place::Block); }
     for k in 0..ways { for j in *unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } { readers[nikaia_std::index::at(names[nikaia_std::index::at(j)])].push(k); } }
+    let mut reached = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(count_names));
     let mut near: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut taken: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut open: Vec<i64> = vec![];
@@ -1563,8 +1560,7 @@ pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<
         for k in 0..facts.facts.len() as i64 { if *nikaia_std::index::get(&asking, (k) as usize) { all.push(*unsafe { nikaia_std::proven::read(&facts.facts, (k) as usize) }); } }
     }
     if !walk.rule_facts.is_empty() {
-        let mut read: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for _ in 0..walk.arena.variable_count() { read.push_in(false, nikaia_std::block::place::Block); }
+        let mut read = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(walk.arena.variable_count()));
         for v in walk.arena.variable_ids(asked) {
             let v = nikaia_std::num::value(v);
             { let __nikaia_stored = true; nikaia_std::index::set(&mut read, nikaia_std::index::at(v), __nikaia_stored); }
@@ -1576,9 +1572,8 @@ pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<
                 { let __nikaia_stored = true; nikaia_std::index::set(&mut read, nikaia_std::index::at(v), __nikaia_stored); }
             }
         }
-        for (each, fact) in walk.rule_facts.iter() {
-            let fact = nikaia_std::num::value(fact);
-            let id = nikaia_std::index::or(walk.arena.variable_id(each), || -1);
+        for (_, fact, id) in walk.rule_facts.iter() {
+            let fact = nikaia_std::num::value(fact);let id = nikaia_std::num::value(id);
             if id >= 0 && *nikaia_std::index::get(&read, nikaia_std::index::at(id)) && rules_standing(walk, facts, fact) { all.push(fact); }
         }
     }
@@ -7041,7 +7036,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
                     of_every = true;
                 }
             }
-            for (each, fact) in walk.rule_facts.copy_owned() {
+            for (each, fact, _) in walk.rule_facts.copy_owned() {
                 if each == element && rules_standing(&walk, &facts, fact) {
                     stated.push(walk.arena.substitute(fact, &given));
                     of_every = true;
