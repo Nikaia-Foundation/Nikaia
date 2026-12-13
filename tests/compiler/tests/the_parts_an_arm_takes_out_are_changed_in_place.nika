@@ -1,5 +1,5 @@
 // An arm that takes the parts out of a `mut` parameter and gives them back
-// (Part I 6.5, ADR-094 D7) binds them by value: a part it hands to a `mut`
+// (Part I 6.5, ADR-views-v5 D33) binds them by value: a part it hands to a `mut`
 // parameter, or walks with `for mut`, is its own and is changed (#734).
 enum Expr {
 	Num(i64),

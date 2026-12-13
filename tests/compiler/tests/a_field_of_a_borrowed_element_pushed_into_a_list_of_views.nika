@@ -1,5 +1,5 @@
 // A field of a borrowed element, not text alone, pushed into a list of
-// views is kept as a view of it, no NK2106 (ADR-views-v4 D5, #3306).
+// views is kept as a view of it, no NK2106 (ADR-views-v5 D5, #3306).
 struct Arm { body: Tree }
 enum Tree { Leaf(i64), Arms(Vec[Arm]) }
 

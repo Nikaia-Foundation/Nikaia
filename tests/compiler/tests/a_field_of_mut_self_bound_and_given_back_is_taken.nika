@@ -1,4 +1,4 @@
-// #1994, ADR-views-v4 D18, D20, D23: a `let` over a field of `mut self`, or of
+// #1994, ADR-views-v5 D18, D20, D23: a `let` over a field of `mut self`, or of
 // a `mut` parameter, whose name is kept (returned here) takes the field out,
 // and assigning the field gives it back. A `let` whose name is only read
 // views the field and takes nothing.

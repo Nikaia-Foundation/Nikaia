@@ -6,7 +6,7 @@ name: bench-history
 # `docs/measuring.md`), `tools/bench-history.nika append` adds the day to
 # `history.tsv` on the branch `bench-history` (a second run on one day
 # replaces that day's rows), and `page` draws the last 30 days as
-# `chart.svg` and the newest day as `table.md`, which `scripts/site-build.sh`
+# `chart.html` and the newest day as `table.md`, which `scripts/site-build.sh`
 # takes into the page `research/performance/`, and the newest 1BRC table as
 # `brc.html`, which it takes into the 1BRC study as its Table 1 (#3559). Then the website is rebuilt.
 #
@@ -277,7 +277,8 @@ jobs:
         run: |
           set -eu
           cd target/bench-history/branch
-          git add history.tsv rust.tsv chart.svg table.md
+          git add history.tsv rust.tsv chart.html table.md
+          git rm -q --ignore-unmatch chart.svg
           if [ -f brc.html ]; then git add brc.html; fi
           if [ -f progress.html ]; then git add progress.html; fi
           if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi

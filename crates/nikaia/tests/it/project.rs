@@ -2916,7 +2916,7 @@ fn a_published_parameter_takes_either_kind_from_its_package_and_its_own_from_oth
 }
 
 /// **A cleanup point the ledger moved is narrated at the call, once**
-/// ([ADR-297](../../../docs/specification/adr/adr-297.md), ADR-094 D5): the
+/// ([ADR-297](../../../docs/specification/adr/adr-297.md), ADR-views-v5 D6): the
 /// committed ledger says `look` only read its `Handle`, the edited body keeps
 /// it, and the build that records the change says where the cleanup went. The
 /// build after it says nothing: the committed ledger is the acknowledgement.

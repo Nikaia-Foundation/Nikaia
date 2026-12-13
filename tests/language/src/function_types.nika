@@ -95,7 +95,7 @@ test "a handler passed on inside a loop is lent" {
     assert(total == 120)
 }
 
-// **A parameter the declaration wrote `mut` is handed straight on** (ADR-094
+// **A parameter the declaration wrote `mut` is handed straight on** (ADR-views-v5
 // D3): it is a `&mut T` already, and a `let mut` argument is still lent.
 fn function_types_bump(mut xs: Vec[i64]) {
     xs.push(1)

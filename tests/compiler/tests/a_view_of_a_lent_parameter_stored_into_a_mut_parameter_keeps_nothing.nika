@@ -1,5 +1,5 @@
 // A view of a lent parameter stored into a `mut` parameter keeps nothing
-// (ADR-views-v4 D32, #2425): an element pushed, an element set and a value
+// (ADR-views-v5 D32, #2425): an element pushed, an element set and a value
 // inserted. Each function's `s` is inferred lent, not `keep`, the
 // elements view the caller's text while the `mut` argument lives, and
 // nothing is copied: `put` lowers to `fn put<'a>(s: &'a str, out: &mut

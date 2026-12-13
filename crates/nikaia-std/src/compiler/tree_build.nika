@@ -83,7 +83,7 @@ pub fn flat_shape(pattern: (Vec[winnow_grammar::Symbol], Vec[i64])) -> (Vec[winn
 	return (names, shape)
 }
 
-/// **Which names of a head are `mut`** (ADR-views-v4 D24, section 6, #1133):
+/// **Which names of a head are `mut`** (ADR-views-v5 D24, section 6, #1133):
 /// `whole` is a `mut` in front of the head, `marks` one per name, true where
 /// `mut` stood in front of that name alone. Gives `mutable`, true where any
 /// name is `mut`, and `mut_names`, empty where every name follows `mutable`

@@ -1,5 +1,5 @@
 // A part an arm over a `mut` parameter binds is handed on to a `mut`
-// parameter as the reference it is (ADR-094 D3, #703).
+// parameter as the reference it is (ADR-views-v5 D3, #703).
 enum E {
     Num(i64),
     Add(E, E),

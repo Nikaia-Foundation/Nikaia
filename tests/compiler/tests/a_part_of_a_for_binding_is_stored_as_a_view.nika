@@ -1,5 +1,5 @@
 // A part of a `for` binding goes into a struct field or a list as a view
-// (ADR-views-v4 D5, D32, #2478): the loop walks the list in place, so what is
+// (ADR-views-v5 D5, D32, #2478): the loop walks the list in place, so what is
 // stored views the list's text and no copy is made.
 
 struct N { raw: String }

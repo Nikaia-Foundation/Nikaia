@@ -1,5 +1,5 @@
 // A caller may not change what a `mut` parameter holds views of while that
-// argument lives (ADR-views-v4 D32, D9, #2425): `walk` puts a view of `s` into
+// argument lives (ADR-views-v5 D32, D9, #2425): `walk` puts a view of `s` into
 // `out`, so `s` stays as it was until `out` is last used.
 struct E {
 	v: String,

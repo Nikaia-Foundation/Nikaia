@@ -516,7 +516,7 @@ fn lose_by_method(
 	if !writes && !only_removes(method) && !keeps_length(method) {
 		lose(receiver, words, seen)
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-094 D3).
+	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if !writes && around.changing_methods.contains(method) {
 		for arg in args {
 			lose(arg, words, seen)

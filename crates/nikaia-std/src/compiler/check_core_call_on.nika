@@ -478,7 +478,7 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	}
 	// **`[T: Clone]` gives `.clone()` on a `T`** (Part I 4.7, #1245): the
 	// language's trait, so no ledger describes it; the copy is a `T`, of a
-	// lent `T` too (ADR-views-v4 D2, #1342).
+	// lent `T` too (ADR-views-v5 D2, #1342).
 	if entry == "clone"
 		&& args.len() == 0
 		&& check_core_call_on_cloned_parameter(state, world, on) {
@@ -1541,7 +1541,7 @@ fn check_core_call_on_given[H: CheckHost](
 		i += 1
 		state.a_map_read_kept(world, have, want, given, span)
 		// **An element or a field read off a place, handed to a `ref T?`
-		// slot, is lent and goes inside the option** (ADR-views-v4 D5, #655):
+		// slot, is lent and goes inside the option** (ADR-views-v5 D5, #655):
 		// `v.push(given[1])` on a `Vec[ref E?]`.
 		if check_overflow_a_nullable(want)
 			&& !check_overflow_a_nullable(have)
@@ -1557,7 +1557,7 @@ fn check_core_call_on_given[H: CheckHost](
 		}
 		// **A view of a value that copies, where the value is wanted**
 		// (ADR-387 D1): `kept.push(e)` copies out of `e`. **Not where an own
-		// method lends the position** (ADR-views-v4 D1): it takes the view as
+		// method lends the position** (ADR-views-v5 D1): it takes the view as
 		// it is, as a free function does.
 		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
 		if !lent_here && state.a_view_copied_out(world, have, want, given) {
@@ -2141,7 +2141,7 @@ fn check_core_call_on_described[H: CheckHost](
 		let closed: String = state.flow.receiver_name?.clone() ?? ""
 		state.hands_over_name(world, closed, "closed by `close`", span)
 	}
-	// **`drain` takes the container away** (#707, ADR-094 D4): the elements
+	// **`drain` takes the container away** (#707, ADR-views-v5 D5): the elements
 	// go with what keeps them, and the list or map with them. One that stays
 	// the caller's - a `mut` parameter, a field under `ref mut self` - is
 	// emptied instead (#564), and the emitter is told so.
@@ -3631,7 +3631,7 @@ fn check_core_call_on_own_kept_as_a_view(
 					check_span_at(world, args[i], span),
 					said,
 					[],
-					"Declare the items without `ref`, so that they are values of their own (ADR-views-v4 D4), or keep a view of a value that outlives them.",
+					"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
 				))
 			}
 		i += 1
@@ -3652,7 +3652,7 @@ fn check_core_call_on_undeclared_list(
 
 /// Whether what a call is given is a view already, though typed as text of
 /// its own: a lent parameter (ADR-text-representation-v2 D2), a place read
-/// (ADR-views-v4 D5), or a tuple with such a part.
+/// (ADR-views-v5 D5), or a tuple with such a part.
 fn check_core_call_on_a_view_given(
 	state: ref CheckState,
 	world: ref CheckWorld,

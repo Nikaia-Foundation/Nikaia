@@ -1151,7 +1151,7 @@ impl EmitState {
 					out.push("));\n")
 				},
 				// The loop of the language below, over the captured collection:
-				// **`.iter()` and not `&`** (ADR-094 D4), for a name that may
+				// **`.iter()` and not `&`** (ADR-views-v5 D5), for a name that may
 				// already be a view.
 				Segment::For { binding, collection, body } => {
 					out.push(f"{pad}for {binding} in {collection}.iter() {{\n")

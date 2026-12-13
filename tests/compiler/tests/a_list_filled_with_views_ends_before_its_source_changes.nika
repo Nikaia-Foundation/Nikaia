@@ -1,6 +1,6 @@
 // A list whose elements the lowering lends from a place, filled by pushes
 // or a literal, ends at its last use, so the place may change after it
-// (#3319, ADR-views-v4 D9): a block's `List` has no `#[may_dangle]` drop.
+// (#3319, ADR-views-v5 D9): a block's `List` has no `#[may_dangle]` drop.
 struct N { raw: String }
 struct E { v: String }
 

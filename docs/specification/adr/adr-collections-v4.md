@@ -33,7 +33,7 @@ of it allocating) is [ADR-chain-loop-v2](adr-chain-loop-v2.md) D8, with its lowe
 [ADR-105](adr-105.md) D1, D2, D4 (`Seq[T]`, its words, the once-only rule
 `NK2702`, no `Seq` in a program's type grammar);
 [ADR-291](adr-291.md) D13 (a range is an ordinary expression and may be named);
-[ADR-094](adr-094.md) D2, D4 (*keeps*; a `for` lends);
+[ADR-views-v5](adr-views-v5.md) D2, D5 (*keeps*; a `for` lends);
 [ADR-tether-v1](adr-tether-v1.md) D3 (the compiler inserts no copy);
 [ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the emitter does not know types);
 [ADR-278](adr-278.md) D20 (`??` joins two views; an owned fallback beside a view

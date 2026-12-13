@@ -8,7 +8,7 @@ it (#625)
 **Supersedes / Related:**
 [ADR-357](adr-357.md) (the set at a `catch` is closed; a `match` naming every type arriving needs no `else`; stands, and this record makes the set it sees exact);
 [ADR-351](adr-351.md) D3 (the arguments every caller hands one parameter meet in it; changed by D1, D2 here: only for a kept parameter), D4 (`from(p)` in a ledger, replaced by the caller), D8 (kept code's set belongs to its storage; stands);
-[ADR-094](adr-094.md) D2 (`keeps` names the parameters a body keeps; D2 here reads it);
+[ADR-views-v5](adr-views-v5.md) D2 (`keeps` names the parameters a body keeps; D2 here reads it);
 [ADR-lambdas-v2](adr-lambdas-v2.md) D3 (once-ness of a code parameter is read off the body and never written; the same shape)
 
 ## 1. Question
@@ -99,7 +99,7 @@ caller.
 
 ### D2 — A kept code parameter stays a place.
 
-Where the body keeps the parameter (`keeps`, ADR-094 D2: stored in a field, a
+Where the body keeps the parameter (`keeps`, ADR-views-v5 D2: stored in a field, a
 list, a `Shared`, a task), its set belongs to the storage it enters, the union
 of everything put there in the storage's life (ADR-351 D8). Stored code really
 can come from any caller, and per-call precision for it would need flow
