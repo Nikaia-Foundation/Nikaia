@@ -10071,6 +10071,7 @@ signature = "[T](self: raw::PointerMut[T]) -> T"
 pub = true
 panics = false
 sync = true
+keeps = ["v"]
 signature = "[T](self: raw::PointerMut[T], v: T)"
 
 # The pointer `n` values of `T` further on (D2).
