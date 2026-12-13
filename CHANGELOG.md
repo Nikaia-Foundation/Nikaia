@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1738] — 2026-12-13
+
+**Builders' changes (#3707, #3713)**
+- A comptime is a value, not a place. Changing a `comptime` (assigning to it, handing it to a `mut` parameter, `for mut` over it, `raw::address_mut` of it) is refused with NK1139 and a help that changes a copy; `raw::address_mut` of one ended in an internal compiler error (NK1343), and the other forms changed a temporary copy without a word.
+- 1BRC bench: a 10,000-station input beside the 413 one (`gen <rows> <file> 10000`, a second table in `brc.nika`), and a size hint of 413 for the maps of `naive.rs`, `naive.nika`, `ai1.rs` and `examples/1brc.nika`, with the callgrind figures behind it in the README.
+
 ## [0.0.1737] — 2026-12-13
 
 **Builders' changes**

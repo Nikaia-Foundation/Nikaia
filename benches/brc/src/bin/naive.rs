@@ -22,7 +22,9 @@ fn main() {
 fn naive(path: &str) {
     let data = std::fs::read_to_string(path).expect("read the measurements");
     // min, max, sum, count.
-    let mut stats: HashMap<&str, (i32, i32, i64, i64)> = HashMap::new();
+    // A size hint of 413, the stations of the challenge's real file: the
+    // map is made once at that size, and grows only where a file has more.
+    let mut stats: HashMap<&str, (i32, i32, i64, i64)> = HashMap::with_capacity(413);
 
     for line in data.lines() {
         let (name, temp) = line.split_once(';').expect("a separator");

@@ -705,7 +705,13 @@ fn check_core_comptime_binding[H: CheckHost](
 		changing: false,
 		constant: constant,
 		built: evaluated,
-		without_mut: null,
+		// **A `comptime` is never changed** (ADR-287 D7, #3707): it is a value, not a place,
+		// so a change has nowhere to land.
+		without_mut: CheckImmutable {
+			at: Span { start: span.start, end: span.end },
+			kind: CheckKind::Comptime,
+			over: "",
+		},
 		empty_list: null,
 		open_number: null,
 		lanes_at_most: null,
