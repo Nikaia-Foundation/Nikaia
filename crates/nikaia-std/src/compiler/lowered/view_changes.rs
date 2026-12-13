@@ -1371,13 +1371,14 @@ pub(crate) fn vc_pointer_of(at: &Span, name: &str, value: &Expr, outer: &[VcView
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let made = ask.names.resolve(method);
-            if made != "offset" && made != "reading" && made != "cast" { return None; }
+            if made != "offset" && made != "reading" && made != "writing" && made != "cast" { return None; }
             let of = match vc_pointer_root(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let held = vc_last_named(outer, &of);
             if held < 0 || !unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.pointer { return None; }
             let mut view = (*unsafe { nikaia_std::proven::read(&outer, (held) as usize) }).clone();
             view.name = nikaia_std::block::Text::from(name.to_string());
             if made == "reading" { view.writes = false; }
+            if made == "writing" { view.writes = true; }
             return Some(view);
         },
         Expr::Unsafe(block, _) => {
@@ -1397,7 +1398,7 @@ pub(crate) fn vc_pointer_root(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let made = ask.names.resolve(method);
-            if made == "offset" || made == "reading" || made == "cast" { vc_pointer_root(receiver, ask) } else { None }
+            if made == "offset" || made == "reading" || made == "writing" || made == "cast" { vc_pointer_root(receiver, ask) } else { None }
         },
         _ => None,
     }

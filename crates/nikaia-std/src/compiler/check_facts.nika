@@ -404,6 +404,10 @@ pub struct CheckFacts {
 	/// the called path: the name, which the emitter writes around the call
 	/// as the allocation or the release of the block and its header.
 	pub raw_calls: collections::BTreeMap[i64, String],
+	/// **`raw::static_bytes(b, n)`** (ADR-pointers-v1 D17), by the node of
+	/// the called path: the byte and the length the build folded, which the
+	/// emitter lays down as one static run for the call site.
+	pub static_runs: collections::BTreeMap[i64, (i64, i64)],
 	/// **A method of `raw::Pointer[T]` or `raw::PointerMut[T]`**
 	/// (ADR-pointers-v1 D1, D2), by the call's node: its name, for the ones
 	/// the language below writes otherwise (`offset` counts in `isize`,
@@ -1500,6 +1504,7 @@ impl CheckFacts {
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
 			raw_calls: collections::BTreeMap(),
+			static_runs: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),
 			raw_indices: collections::BTreeSet(),
 			raw_mut_cuts: collections::BTreeSet(),
