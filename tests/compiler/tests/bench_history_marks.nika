@@ -1,11 +1,12 @@
 // tools/bench-history.nika page (#3475) on two days: the x axis spans those
 // two days, not the whole 30-day window, so each line of two days is a path
-// from the left edge of its panel to the right; a ratio below 1/2 (0.30) and
-// one above 32 (40.00) widen their panel's scale to 1/4 and 64, so neither is
-// clipped to the edge; a case counted on one day only is a larger marker at
-// the newest day with its ratio beside it. The table marks a ratio below 1 as
-// `bench-win`, above 1 as `bench-loss`, within 2 % as `bench-even`, and the
-// Rust entry's 1.00 not at all.
+// from the left edge of its panel to the right; each program is a line of its
+// CPU instruction count, on a linear scale from 0 in the panel's own unit
+// (here thousands: 30, 100 and 4000 read 0.03, 0.10 and 4.00, and the scale
+// runs to 4, so neither end is clipped); a case counted on one day only is a
+// larger marker at the newest day with its count beside it. The table keeps
+// the ratios and marks one below 1 as `bench-win`, above 1 as `bench-loss`,
+// within 2 % as `bench-even`, and the Rust entry's 1.00 not at all.
 use std::env
 use std::fs
 use std::process

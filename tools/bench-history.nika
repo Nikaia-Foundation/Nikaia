@@ -677,10 +677,10 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	// overlap and kept above the bottom of the image.
 	let mut order: Vec[i64] = []
 	let mut placed: Vec[bool] = []
-	for i in 0..<lines.len() {
+	for _ in 0..<lines.len() {
 		placed.push(false)
 	}
-	for k in 0..<lines.len() {
+	for _ in 0..<lines.len() {
 		let mut pick = -1
 		for i in 0..<lines.len() {
 			if !placed[i] && (pick < 0 || end_y[i] < end_y[pick]) {
