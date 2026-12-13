@@ -43,7 +43,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
         let g = (hash >> 32) as u32;
         let f1 = hash as u32;
         let f2 = (hash >> 16) as u32;
-        by_bucket[nikaia_std::index::at(g as i64 % buckets)].push((at, f1, f2));
+        (*unsafe { nikaia_std::proven::slot(&mut by_bucket, (g as i64 % buckets) as usize) }).push((at, f1, f2));
     }
     let mut order: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for b in 0..buckets {

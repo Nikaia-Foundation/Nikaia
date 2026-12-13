@@ -213,3 +213,36 @@ found relation gives.
 knuc loses 20.8 % of its Ir and 39 % of its data references, churn 22.5 %
 and 30 %; brc, whose table is inlined into the loop and whose cost is the
 byte-at-a-time hash and the key compare, stays within 0.2 %.
+
+## Masked values in loops and returns (2026-12-13, #3605 step 7)
+
+Two prover gains: a loop that sets a name to `e & m` (`e % m`) keeps
+`0 <= x <= m` (`0 <= x < m`) where `m` is known not below zero (#3682), and
+a call that returns `h & mask` after `mask < 0` returned is at most `mask`
+for its caller (#3683). Of the checks left after step 6, `stride + 16` in
+`insert_index` is proved now. Still checked: the `stride + 16` of
+`find_or_insert_index` and `find`, whose loop body holds a `for` with a
+`return` in it, so the loop's record is not built and no candidate is
+proposed; and the cuts in `add` and `rehash_in_place` indexed by
+`find_or_insert_index` and `insert_index`, which are refused as a list of
+lists, whose inner lengths the walk does not know (#385), not for a missing
+bound of the index (and `Table[K, V]` is generic, whose methods the found
+relations do not walk).
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, checks proved (step 6) | 195,769,722 | +30.5 % | 348,091 | 24,380,814 | 4,691,711 | 346,970 |
+| knuc | reference, masked values | 195,771,804 | +30.5 % | 348,186 | 24,381,535 | 4,691,698 | 346,972 |
+| churn | std (hashbrown) | 16,152,878 | | 176,366 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, checks proved (step 6) | 20,994,814 | +30.0 % | 175,988 | 2,878,801 | 122,096 | 9,218 |
+| churn | reference, masked values | 20,994,801 | +30.0 % | 176,008 | 2,878,797 | 122,089 | 9,210 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, checks proved (step 6) | 258,758,110 | -12.2 % | 2,121,562 | 73,553,642 | 5,934,743 | 54,433 |
+| brc | reference, masked values | 259,745,656 | -11.8 % | 2,120,968 | 73,596,360 | 5,934,828 | 54,433 |
+
+The proved `stride + 16` runs only on a rehash's probe, so knuc and churn
+stay within 0.01 %. brc's 0.4 % more Ir is not traced: `insert_index` runs
+only on a rehash there too, so the cause is suspected outside the table (a
+change of `std` since step 6), which a callgrind diff by function would
+settle.

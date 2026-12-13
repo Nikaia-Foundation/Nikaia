@@ -169,9 +169,10 @@ fn lin_term_in(
 			lin_term_in(expr, words, var, pinned, out, false, calls)
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
-			// **A mask's or a shift's result**, where the walk made it a
-			// name of its own (`bits_result_name`, #3105).
-			if op == BinaryOp::BitAnd || op == BinaryOp::Shr {
+			// **A mask's, a shift's or a remainder's result**, where the
+			// walk made it a name of its own (`bits_result_name`, #3105,
+			// #3682).
+			if op == BinaryOp::BitAnd || op == BinaryOp::Shr || op == BinaryOp::Rem {
 				let named = bits_result_name(expr)
 				if var(named) {
 					return built(logic::SolverTerm::Var(named), out)
@@ -283,6 +284,34 @@ fn and_facts(mut arena: logic::TermArena, result: i64, a: i64, b: i64) -> Vec[i6
 		out.push(arena.or([negative, inside]))
 	}
 	return out
+}
+
+/// **What `a % m` is, of two terms** (#3682): a remainder of a dividend
+/// not below zero by a positive divisor lies in `0..<m` and is at most the
+/// dividend (Part I 2.2: truncated toward zero); of any dividend by a
+/// positive divisor, `-m < result < m` with the dividend's sign.
+fn rem_facts(mut arena: logic::TermArena, result: i64, a: i64, m: i64) -> Vec[i64] sync {
+	let zero = arena.int(0)
+	let negative = arena.lt(a, zero)
+	let no_divisor = arena.le(m, zero)
+	let low = arena.le(zero, result)
+	let high = arena.lt(result, m)
+	let within = arena.le(result, a)
+	let inside = arena.and([low, high, within])
+	// Of any dividend, `|result| < m`, with the dividend's sign.
+	let below = arena.neg(m)
+	let above_least = arena.lt(below, result)
+	let under_most = arena.lt(result, m)
+	let near = arena.and([above_least, under_most])
+	let positive = arena.gt(a, zero)
+	let not_above = arena.le(result, zero)
+	let not_below = arena.ge(result, zero)
+	return [
+		arena.or([negative, no_divisor, inside]),
+		arena.or([no_divisor, near]),
+		arena.or([negative, not_below]),
+		arena.or([positive, not_above]),
+	]
 }
 
 /// **What `x >> k` is, for a constant `1 <= k <= 62`** (#3105, #1631): a
