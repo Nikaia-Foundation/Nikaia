@@ -3,7 +3,7 @@
 /// `values`, so `values[atoms[k]]` keeps its check and only `0 <=
 /// atoms[..]` is derived. `values[0]` ends the second call before it
 /// reaches the position past the end.
-fn eval(atoms: ref Vec[i64], values: ref Vec[bool]) -> bool {
+fn eval(atoms: Vec[i64], values: Vec[bool]) -> bool {
 	let mut k = 0
 	while k < atoms.len() {
 		if values[atoms[k]] {

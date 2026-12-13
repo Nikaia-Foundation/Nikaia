@@ -5,7 +5,7 @@
 // trait method whose code parameter may pause is NK1343 at
 // a pool above one thread for another cause.
 trait Walk {
-    fn each(ref self, f: fn(i64) sync) sync
+    fn each(self, f: fn(i64) sync) sync
 }
 
 struct S {
@@ -17,19 +17,19 @@ struct T {
 }
 
 impl Walk for S {
-    fn each(ref self, f: fn(i64) sync) sync {
+    fn each(self, f: fn(i64) sync) sync {
         f(self.n)
         f(self.n)
     }
 }
 
 impl Walk for T {
-    fn each(ref self, f: fn(i64) sync) sync {
+    fn each(self, f: fn(i64) sync) sync {
         f(self.m)
     }
 }
 
-fn through_a_bound[W: Walk](w: ref W) -> i64 {
+fn through_a_bound[W: Walk](w: W) -> i64 {
     let mut total = 0
     w.each(fn(v) { total = total + v })
     return total

@@ -6,7 +6,7 @@ pub struct Watches {
 	pub lists: Vec[Vec[i64]],
 }
 
-pub fn last_of(xs: ref Vec[Vec[i64]], f: i64) -> i64 sync {
+pub fn last_of(xs: Vec[Vec[i64]], f: i64) -> i64 sync {
 	if f < 0 || f >= xs.len() {
 		return -1
 	}
@@ -20,7 +20,7 @@ pub fn last_of(xs: ref Vec[Vec[i64]], f: i64) -> i64 sync {
 	return seen
 }
 
-pub fn count_of(w: ref Watches, f: i64) -> i64 sync {
+pub fn count_of(w: Watches, f: i64) -> i64 sync {
 	if f < 0 || f >= w.lists.len() {
 		return 0
 	}

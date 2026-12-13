@@ -19,26 +19,26 @@ fn dep(name: String, at: String?, count: i64) -> Dep {
     return Dep { name: f"{name}", path: at?.clone(), count: count, place: Place { city: f"{name}-town" } }
 }
 
-fn path_of(m: ref collections::BTreeMap[String, Dep], key: String) -> String {
+fn path_of(m: collections::BTreeMap[String, Dep], key: String) -> String {
     let p = m.get(key)?.path ?? return "none"
     return f"at {p}"
 }
 
-fn name_of(m: ref collections::BTreeMap[String, Dep], key: String) -> String {
+fn name_of(m: collections::BTreeMap[String, Dep], key: String) -> String {
     let n = m.get(key)?.name ?? return "nobody"
     return n.clone()
 }
 
-fn count_of(m: ref collections::BTreeMap[String, Dep], key: String) -> i64 {
+fn count_of(m: collections::BTreeMap[String, Dep], key: String) -> i64 {
     return m.get(key)?.count ?? 0
 }
 
-fn city_of(m: ref collections::BTreeMap[String, Dep], key: String) -> String {
+fn city_of(m: collections::BTreeMap[String, Dep], key: String) -> String {
     let place = m.get(key)?.place ?? return "nowhere"
     return place.city.clone()
 }
 
-fn ends(deps: ref Vec[Dep]) -> String {
+fn ends(deps: Vec[Dep]) -> String {
     let first = deps.first()?.name ?? return "empty"
     let last = deps.last()?.path ?? return f"{first} to none"
     return f"{first} to {last}"

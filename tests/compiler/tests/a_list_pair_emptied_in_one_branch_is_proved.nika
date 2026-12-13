@@ -12,7 +12,7 @@ struct Row {
 
 enum Rel { Le, Lt, Eq }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
@@ -20,7 +20,7 @@ fn first_k(row: ref Row) -> i64 {
 }
 
 // The issue's probe: the flag `e` empties `ks`.
-fn emptied(r: ref Row, e: bool) -> Row {
+fn emptied(r: Row, e: bool) -> Row {
 	let mut ks: Vec[i64] = []
 	for k in r.ks {
 		ks.push(k)
@@ -34,7 +34,7 @@ fn emptied(r: ref Row, e: bool) -> Row {
 
 // The shape of `sv_check.nika` and `sv_proof.nika`: one arm of a `match`
 // empties `ks` under a test of no name.
-fn divided(r: ref Row, rel: Rel, d: i64) -> Row {
+fn divided(r: Row, rel: Rel, d: i64) -> Row {
 	let mut ks: Vec[i64] = []
 	for k in r.ks {
 		ks.push(k / d)

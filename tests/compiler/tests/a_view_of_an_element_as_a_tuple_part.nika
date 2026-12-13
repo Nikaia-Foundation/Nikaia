@@ -1,9 +1,9 @@
 struct E { n: i64 }
 
-fn f(given: ref Vec[E]) -> i64 {
-    let mut w: Vec[(i64, ref E?)] = []
+fn f(given: Vec[E]) -> i64 {
+    let mut w: Vec[(i64, E?)] = []
     w.push((2, given[1]))
-    let t: (i64, ref E?) = (1, given[0])
+    let t: (i64, E?) = (1, given[0])
     return w.len() + t.0
 }
 

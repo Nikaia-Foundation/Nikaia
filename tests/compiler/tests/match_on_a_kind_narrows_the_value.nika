@@ -17,7 +17,7 @@ fn size[K](k: K) -> i64 sync {
 	}
 }
 
-fn lent_size[K](k: ref K) -> i64 sync {
+fn lent_size[K](k: K) -> i64 sync {
 	return match K::kind {
 		Text => k.len(),
 		I64 => k,
@@ -25,7 +25,7 @@ fn lent_size[K](k: ref K) -> i64 sync {
 	}
 }
 
-fn bump[K](k: K) -> K {
+fn bump[K](keep k: K) -> K {
 	return match K::kind {
 		I64 => k + 1,
 		Text => f"{k}!",

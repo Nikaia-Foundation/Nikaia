@@ -75,7 +75,7 @@ grammar Yml {
     rule Scalar -> String = s:until("\n") if(!s.is_empty()) -> { s }
 }
 
-fn show(v: ref Yaml) -> String {
+fn show(v: Yaml) -> String {
     return match v {
         Yaml::Scalar(s) => s.clone(),
         Yaml::Seq(items) => {

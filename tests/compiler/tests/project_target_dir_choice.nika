@@ -88,4 +88,4 @@ fn main() throws {
 
 // Cargo, recording for `build` the `NIKAIA_TARGET_DIR` it got and the
 // `--target-dir` (or `none`), and failing without building.
-comptime SHIM: ref String = "#!/bin/bash\ngot=none\nprev=\nfor a in \"$@\"; do\n  if [ \"$prev\" = --target-dir ]; then got=\"$a\"; fi\n  prev=\"$a\"\ndone\nif [ \"$1\" = build ]; then echo \"NIKAIA_TARGET_DIR=$NIKAIA_TARGET_DIR --target-dir=$got\" >> \"$SHIM_LOG\"; echo \"$NIKAIA_TARGET_DIR\" > \"$SHIM_LOG.dir\"; fi\nexit 3\n"
+comptime SHIM: String = "#!/bin/bash\ngot=none\nprev=\nfor a in \"$@\"; do\n  if [ \"$prev\" = --target-dir ]; then got=\"$a\"; fi\n  prev=\"$a\"\ndone\nif [ \"$1\" = build ]; then echo \"NIKAIA_TARGET_DIR=$NIKAIA_TARGET_DIR --target-dir=$got\" >> \"$SHIM_LOG\"; echo \"$NIKAIA_TARGET_DIR\" > \"$SHIM_LOG.dir\"; fi\nexit 3\n"

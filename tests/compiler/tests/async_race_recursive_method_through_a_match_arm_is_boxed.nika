@@ -14,7 +14,7 @@ struct Tree {
 }
 
 impl Tree {
-	fn tick(ref self, node: ref Node) -> i64 throws {
+	fn tick(self, node: Node) -> i64 throws {
 		return match node {
 			Node::Leaf(v) => v,
 			Node::Seq(children) => {

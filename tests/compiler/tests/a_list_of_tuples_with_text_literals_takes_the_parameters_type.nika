@@ -2,15 +2,15 @@
 // parameter it goes to (ADR-text-representation-v2 D3, D16): written at the call, bound by a
 // `let` without a type, or filled after an empty `let`, lent to a `ref` list
 // or kept by a published function.
-pub fn count(p: ref Vec[(String, Vec[i64])]) -> i64 {
+pub fn count(p: Vec[(String, Vec[i64])]) -> i64 {
     return p.len() as i64
 }
 
-pub fn names(p: ref Vec[String]) -> i64 {
+pub fn names(p: Vec[String]) -> i64 {
     return p.len() as i64
 }
 
-pub fn pairs(p: ref Vec[(String, i64)]) -> i64 {
+pub fn pairs(p: Vec[(String, i64)]) -> i64 {
     return p.len() as i64
 }
 

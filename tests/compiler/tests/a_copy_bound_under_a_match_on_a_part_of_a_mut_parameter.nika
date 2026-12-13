@@ -43,7 +43,7 @@ fn main() throws {
 	println(f"{left_is(s, 2)} {shown(s)}")
 }
 
-fn shown(s: ref Shape) -> String {
+fn shown(s: Shape) -> String {
 	return match s {
 		Shape::Dot(n) => f"{n}",
 		Shape::Pair { left, right, id } => f"({shown(left)} {shown(right)} {id})",

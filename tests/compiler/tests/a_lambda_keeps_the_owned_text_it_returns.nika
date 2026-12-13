@@ -6,7 +6,7 @@ fn apply(f: fn(s: String) -> String, s: String) -> String {
 	return f(s)
 }
 
-fn lend(f: fn(ref String) -> String, s: String) -> String {
+fn lend(f: fn(String) -> String, s: String) -> String {
 	return f(s)
 }
 

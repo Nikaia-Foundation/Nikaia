@@ -11,7 +11,7 @@ fn line_of(source: String, at: i64) -> i64 {
 
 /// And `a.max(b)` is one of the two: below the length on both sides, it is
 /// an index inside.
-fn later(xs: ref Vec[i64], a: i64, b: i64) -> i64 {
+fn later(xs: Vec[i64], a: i64, b: i64) -> i64 {
 	if a < 0 || b < 0 || a >= xs.len() || b >= xs.len() {
 		return 0
 	}

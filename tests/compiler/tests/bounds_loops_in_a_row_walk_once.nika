@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
-fn walks(nikaia: ref String, at: ref fs::Root, loops: i64) -> i64 throws {
+fn walks(nikaia: String, at: fs::Root, loops: i64) -> i64 throws {
 	let mut source = String()
 	source.push_str("fn sum(xs: Vec[i64]) -> i64 {\n\tlet mut s = 0\n")
 	for _ in 0..<loops {

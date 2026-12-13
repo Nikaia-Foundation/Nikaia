@@ -9,14 +9,14 @@ enum Expr {
 	Neg(Expr),
 }
 
-fn simplify(e: Expr) -> Expr {
+fn simplify(keep e: Expr) -> Expr {
 	return match e {
 		Expr::Add(Expr::Num(0) | Expr::Num(1), x) => x,
 		else => e,
 	}
 }
 
-fn simplified(e: ref Expr) -> i64 {
+fn simplified(e: Expr) -> i64 {
 	return match e {
 		Expr::Add(Expr::Num(0) | Expr::Num(1), x) => value(x),
 		else => -1,
@@ -30,7 +30,7 @@ fn unwrap(mut e: Expr) {
 	}
 }
 
-fn value(e: ref Expr) -> i64 {
+fn value(e: Expr) -> i64 {
 	return match e {
 		Expr::Num(n) => n,
 		else => -1,

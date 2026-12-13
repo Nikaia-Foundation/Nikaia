@@ -6,11 +6,11 @@ fn cloned(got: BV) -> String {
     return match got { BV::Int(i) => i.to_string(), BV::Text(t) => t.clone() }
 }
 
-fn moved_out(got: BV) -> String {
+fn moved_out(keep got: BV) -> String {
     return match got { BV::Int(i) => i.to_string(), BV::Text(t) => t }
 }
 
-fn lent(got: ref BV) -> String {
+fn lent(got: BV) -> String {
     return match got { BV::Int(i) => i.to_string(), BV::Text(t) => t.clone() }
 }
 

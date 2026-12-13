@@ -1,7 +1,7 @@
 struct E { n: i64 }
 
-fn f(given: ref Vec[E]) -> i64 {
-    let mut v: Vec[ref E?] = []
+fn f(given: Vec[E]) -> i64 {
+    let mut v: Vec[E?] = []
     v.push(given[1])
     return v.len()
 }

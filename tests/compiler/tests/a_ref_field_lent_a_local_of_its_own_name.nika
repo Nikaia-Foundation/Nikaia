@@ -5,15 +5,15 @@ struct N {
 }
 
 struct W {
-    pub a: ref N,
-    pub b: ref N,
+    pub a: N,
+    pub b: N,
 }
 
-fn show(w: ref W) -> i64 {
+fn show(w: W) -> i64 {
     return w.a.v + w.b.v
 }
 
-fn go(a: ref N) -> i64 {
+fn go(a: N) -> i64 {
     let b = N { v: 2 }
     return show(W { a: a, b: b })
 }
