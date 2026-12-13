@@ -259,31 +259,60 @@ impl Table[K: Key + Eq + Clone, V] {
 
 	/// `value` added to the one `key` holds, or a copy of `key` put in with
 	/// `value`: `*map.entry(key).or_insert(..) += value`.
+	///
+	/// Room is tested only where the key is put in, and only for an empty
+	/// bucket, as hashbrown's `insert` tests `growth_left`: a hit never asks.
 	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
-		if self.growth_left == 0 {
-			self.reserve_rehash()
+		let hash = key.hash64()
+		let region = self.end
+		if region != null {
+			let slots = region ?? return
+			let control = unsafe { slots.cast[u8]() }
+			let found = self.find_or_insert_index(slots, control, key, hash)
+			if found >= 0 {
+				unsafe {
+					let at = self.slot(slots, found)
+					at[0].value = plus(at[0].value, value)
+				}
+				return
+			}
+			// A free bucket was found, so there are fewer items than buckets:
+			// the test never leaves, and says so to the prover.
+			if self.items > self.mask {
+				return
+			}
+			let index = -1 - found
+			let was = unsafe { control[0..<self.mask + 17][index] }
+			if was != 0xFF || self.growth_left > 0 {
+				if was == 0xFF {
+					self.growth_left -= 1
+				}
+				self.items += 1
+				self.set_ctrl(control, index, tag_of(hash))
+				unsafe {
+					self.slot(slots, index).write(Slot { key: key.clone(), value })
+				}
+				return
+			}
 		}
+		self.insert_grown(key, value, hash)
+	}
+
+	/// A copy of `key`, which the table does not hold, put in with `value`
+	/// after making room: `reserve_rehash`, then the first free bucket of its
+	/// probe, which is empty, since neither growth leaves a tombstone. Out of
+	/// line, as hashbrown's cold `reserve_rehash`, so `add` stays one loop.
+	fn insert_grown(mut self, key: ref K, value: V, hash: u64) {
+		self.reserve_rehash()
 		let slots = self.end ?? return
 		let control = unsafe { slots.cast[u8]() }
-		let hash = key.hash64()
-		let found = self.find_or_insert_index(slots, control, key, hash)
-		if found >= 0 {
-			unsafe {
-				let at = self.slot(slots, found)
-				at[0].value = plus(at[0].value, value)
-			}
-			return
-		}
-		// A free bucket was found, so there are fewer items than buckets:
-		// the test never leaves, and says so to the prover.
+		let index = self.insert_index(control, hash)
+		// The growth left room for one more: the test never leaves, and says
+		// so to the prover.
 		if self.items > self.mask {
 			return
 		}
-		let index = -1 - found
-		let was = unsafe { control[0..<self.mask + 17][index] }
-		if was == 0xFF {
-			self.growth_left -= 1
-		}
+		self.growth_left -= 1
 		self.items += 1
 		self.set_ctrl(control, index, tag_of(hash))
 		unsafe {
@@ -323,9 +352,8 @@ impl Table[K: Key + Eq + Clone, V] {
 
 	/// Room for one more where none is left: an in-place rehash where half
 	/// the capacity would do, else a table twice as large
-	/// (`reserve_rehash_inner`). The caller asks only when `growth_left` is
-	/// 0, as hashbrown's inlined `reserve` does before its cold
-	/// `reserve_rehash`, so the common path is one comparison, not a call.
+	/// (`reserve_rehash_inner`). Asked only by `insert_grown`, when a new key
+	/// would fill an empty bucket and `growth_left` is 0.
 	fn reserve_rehash(mut self) {
 		let full = capacity_of(self.mask)
 		if self.items + 1 <= full / 2 {
