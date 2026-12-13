@@ -173,21 +173,31 @@ impl Session {
     /// in the connection's task before the handler, so a failed one ends that
     /// connection alone.
     pub(crate) async fn handshake(&mut self, socket: &TcpStream) -> Result<(), IoError> {
+        self.handshake_by(socket, None).await.map_err(plain)
+    }
+
+    /// [`Session::handshake`] with `deadline` on its waits, which a call with
+    /// `within:` (ADR-external-waits-v1) sets.
+    pub(crate) async fn handshake_by(
+        &mut self,
+        socket: &TcpStream,
+        deadline: Option<Instant>,
+    ) -> Result<(), ReadFailed> {
         while self.0.is_handshaking() {
-            self.flush(socket).await?;
+            self.flush_by(socket, deadline).await?;
             if !self.0.is_handshaking() {
                 break;
             }
             if !self.0.wants_read() {
-                return Err(IoError::Other("TLS: the handshake stalled".into()));
+                return Err(IoError::Other("TLS: the handshake stalled".into()).into());
             }
-            if !self.fill(socket, None).await.map_err(plain)? {
-                return Err(IoError::Other(
-                    "TLS: the peer closed during the handshake".into(),
-                ));
+            if !self.fill(socket, deadline).await? {
+                return Err(
+                    IoError::Other("TLS: the peer closed during the handshake".into()).into(),
+                );
             }
         }
-        self.flush(socket).await
+        self.flush_by(socket, deadline).await
     }
 
     /// The next plaintext the peer sent; empty where it closed. `deadline`
@@ -198,7 +208,7 @@ impl Session {
         deadline: Option<Instant>,
     ) -> Result<Vec<u8>, ReadFailed> {
         if self.0.is_handshaking() {
-            self.handshake(socket).await?;
+            self.handshake_by(socket, deadline).await?;
         }
         let mut buffer = vec![0_u8; CHUNK];
         loop {
@@ -208,7 +218,7 @@ impl Session {
                     return Ok(buffer);
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    self.flush(socket).await?;
+                    self.flush_by(socket, deadline).await?;
                     if !self.fill(socket, deadline).await? {
                         return Ok(Vec::new());
                     }
@@ -225,8 +235,19 @@ impl Session {
 
     /// All of `bytes`, encrypted and sent, awaiting room where there is none.
     pub(crate) async fn write(&mut self, socket: &TcpStream, bytes: &[u8]) -> Result<(), IoError> {
+        self.write_by(socket, bytes, None).await.map_err(plain)
+    }
+
+    /// [`Session::write`] with `deadline` on its waits, which a call with
+    /// `within:` (ADR-external-waits-v1) sets.
+    pub(crate) async fn write_by(
+        &mut self,
+        socket: &TcpStream,
+        bytes: &[u8],
+        deadline: Option<Instant>,
+    ) -> Result<(), ReadFailed> {
         if self.0.is_handshaking() {
-            self.handshake(socket).await?;
+            self.handshake_by(socket, deadline).await?;
         }
         let mut at = 0;
         while at < bytes.len() {
@@ -236,10 +257,10 @@ impl Session {
                 .write(&bytes[at..])
                 .map_err(|error| IoError::of(error, "a connection"))?;
             if taken == 0 && !self.0.wants_write() {
-                return Err(IoError::Other("a connection closed while writing".into()));
+                return Err(IoError::Other("a connection closed while writing".into()).into());
             }
             at += taken;
-            self.flush(socket).await?;
+            self.flush_by(socket, deadline).await?;
         }
         Ok(())
     }
@@ -258,15 +279,26 @@ impl Session {
 
     /// Sends what `rustls` has to send, awaiting room.
     async fn flush(&mut self, socket: &TcpStream) -> Result<(), IoError> {
+        self.flush_by(socket, None).await.map_err(plain)
+    }
+
+    /// [`Session::flush`] with `deadline` on its waits.
+    async fn flush_by(
+        &mut self,
+        socket: &TcpStream,
+        deadline: Option<Instant>,
+    ) -> Result<(), ReadFailed> {
         while self.0.wants_write() {
             let mut writing = socket;
             match self.0.write_tls(&mut writing) {
-                Ok(0) => return Err(IoError::Other("a connection closed while writing".into())),
+                Ok(0) => {
+                    return Err(IoError::Other("a connection closed while writing".into()).into());
+                }
                 Ok(_) => {}
-                Err(error) if would_block(&error) => wait(socket, Interest::Writable, None)
-                    .await
-                    .map_err(plain)?,
-                Err(error) => return Err(IoError::of(error, "a connection")),
+                Err(error) if would_block(&error) => {
+                    wait(socket, Interest::Writable, deadline).await?;
+                }
+                Err(error) => return Err(IoError::of(error, "a connection").into()),
             }
         }
         Ok(())

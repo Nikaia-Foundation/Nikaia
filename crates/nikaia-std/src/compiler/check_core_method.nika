@@ -185,8 +185,9 @@ fn check_core_method_an_empty_map_read(
 	return if held == wanted { at } else { -1 }
 }
 
-/// The option that is a witness: `set`'s `after`, `join`'s and a
-/// connection's `read`'s `within`; `-1` none.
+/// The option that is a witness: `set`'s `after`, `join`'s `within` and the
+/// `within` of any method some entry takes as `X(within)`
+/// (ADR-external-waits-v1 D4); `-1` none.
 fn check_core_method_witness(
 	world: ref CheckWorld,
 	method: ref String,
@@ -195,7 +196,7 @@ fn check_core_method_witness(
 	let mut wanted: String = ""
 	if method == "set" {
 		wanted = "after"
-	} else if method == "join" || method == "read" {
+	} else if method == "join" || check_core_method_a_within_form(world, method) {
 		wanted = "within"
 	} else {
 		return -1
@@ -480,10 +481,25 @@ fn check_core_method_task_handle(ty: ref Ty) -> bool {
 	}
 }
 
-/// `net::Connection`, whose `read(within: d)` waits at most `d` (ADR-326 D8).
-fn check_core_method_connection(ty: ref Ty) -> bool {
+/// Whether some entry of the ledgers takes `self` and is written
+/// `X::{method}(within)`: a `within:` on such a call may be its witness
+/// (ADR-external-waits-v1 D4).
+fn check_core_method_a_within_form(world: ref CheckWorld, method: ref String) -> bool sync {
+	let form = f"{method}(within)"
+	return ledger_candidates(world.library, world.library_methods, form).len() > 0
+		|| ledger_candidates(world.own, world.own_methods, form).len() > 0
+}
+
+/// Whether the receiver's type has the entry `T::{method}(within)`, which a
+/// `within: d` on the call reaches, whatever the method is called
+/// (ADR-external-waits-v1 D4, ADR-326 D8).
+fn check_core_method_within_entry(
+	world: ref CheckWorld,
+	ty: ref Ty,
+	method: ref String,
+) -> bool sync {
 	return match ty {
-		Ty::Named { name, .. } => name == "net::Connection",
+		Ty::Named { name, .. } => resolve_method(world, f"{name}::{method}(within)") != null,
 		else => false,
 	}
 }
@@ -2420,9 +2436,12 @@ fn check_core_method_walked[H: CheckHost](
 	}
 	// **The witness door, now that the receiver is typed** (ADR-281 D26),
 	// before `NK2203`.
-	let read_within = witness >= 0 && check_core_method_connection(on) && name == "read"
-	let within = (witness >= 0 && check_core_method_task_handle(on) && name == "join")
-		|| read_within
+	let join_within = witness >= 0 && check_core_method_task_handle(on) && name == "join"
+	let form_within = witness >= 0
+		&& !join_within
+		&& name != "set"
+		&& check_core_method_within_entry(world, on, name)
+	let within = join_within || form_within
 	let door = witness >= 0 && locked_content_of(on) != null && name == "set"
 	if witness >= 0 && !within && !door {
 		// Not a lock after all, so it was an option like any other.
@@ -2452,7 +2471,7 @@ fn check_core_method_walked[H: CheckHost](
 	if within {
 		let mut given: Vec[Expr] = args.clone()
 		given.push(config[witness].value.clone())
-		if read_within {
+		if form_within {
 			return check_core_method_called(
 				state,
 				world,
@@ -2462,7 +2481,7 @@ fn check_core_method_walked[H: CheckHost](
 				receiver,
 				method,
 				given,
-				"read(within)",
+				f"{name}(within)",
 				span,
 			)
 		}

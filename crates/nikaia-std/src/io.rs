@@ -797,6 +797,94 @@ pub async fn read_exact(n: i64) -> Result<crate::bytes::Bytes, IoError> {
     }
 }
 
+/// **`io::read_line(within: d)`** (ADR-external-waits-v1 D1, D4): a line,
+/// or [`crate::task::TimedOut`] once `d` has passed before a whole line came.
+/// The part of a line read so far stays in the buffer, so the next read hands
+/// out the whole line.
+#[cfg(feature = "async-io")]
+pub async fn read_line_within(
+    within: crate::time::Duration,
+) -> Result<Option<crate::block::Text>, crate::net::ReadFailed> {
+    let deadline = std::time::Instant::now() + within;
+    loop {
+        if let Some(line) = with_held(Held::take_a_line) {
+            return Ok(Some(line?));
+        }
+        if with_held(|held| held.ended) {
+            return Ok(None);
+        }
+        refill_until(deadline).await?;
+    }
+}
+
+/// **`io::read_exact(n; within: d)`** (ADR-external-waits-v1 D1, D4):
+/// [`read_exact`] with a deadline; the bytes read so far stay buffered.
+#[cfg(feature = "async-io")]
+pub async fn read_exact_within(
+    n: i64,
+    within: crate::time::Duration,
+) -> Result<crate::bytes::Bytes, crate::net::ReadFailed> {
+    let deadline = std::time::Instant::now() + within;
+    let want = usize::try_from(n).map_err(|_| {
+        IoError::of(
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("read_exact of {n} bytes"),
+            ),
+            STDIN,
+        )
+    })?;
+    loop {
+        if let Some(bytes) = with_held(|held| held.take_exact(want)) {
+            return Ok(bytes.into());
+        }
+        if with_held(|held| held.ended) {
+            return Err(IoError::of(
+                std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    format!("the input ended before {want} bytes"),
+                ),
+                STDIN,
+            )
+            .into());
+        }
+        refill_until(deadline).await?;
+    }
+}
+
+/// **`io::read(within: d)`** (ADR-external-waits-v1 D1, D4): the rest of
+/// standard input, or [`crate::task::TimedOut`] once `d` has passed before it
+/// ended; what came so far stays in the buffer the next read starts from.
+#[cfg(feature = "async-io")]
+pub async fn read_within(
+    within: crate::time::Duration,
+) -> Result<crate::block::List<u8>, crate::net::ReadFailed> {
+    let deadline = std::time::Instant::now() + within;
+    while !with_held(|held| held.ended) {
+        refill_until(deadline).await?;
+    }
+    Ok(crate::block::List::from(with_held(Held::take_rest)))
+}
+
+/// **`io::read_to_string(within: d)`** (ADR-external-waits-v1 D1, D4):
+/// [`read_within`], checked as text as [`read_to_string`] checks it.
+#[cfg(feature = "async-io")]
+pub async fn read_to_string_within(
+    within: crate::time::Duration,
+) -> Result<crate::block::Text, crate::net::ReadFailed> {
+    let deadline = std::time::Instant::now() + within;
+    while !with_held(|held| held.ended) {
+        refill_until(deadline).await?;
+    }
+    let bytes = with_held(Held::take_rest);
+    String::from_utf8(bytes)
+        .map(crate::block::Text::from)
+        .map_err(|e| {
+            let at = e.utf8_error().valid_up_to();
+            BadText::in_whole(STDIN, &crate::bytes::Bytes::from(e.into_bytes()), at).into()
+        })
+}
+
 /// Standard input, one line at a time, **as bytes** (Part III 17.1,
 /// [ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md)
 /// Option D): every line is handed out, text or not, without its `\n`, and a
@@ -910,6 +998,30 @@ async fn refill() -> Result<(), IoError> {
             Ok(())
         }
     }
+}
+
+/// **[`refill`] that waits at most until `deadline`** (ADR-external-waits-v1
+/// D1): the wait is a readiness registration on standard input's descriptor
+/// with the time left on it, and the chunk is read only once there is
+/// something to read, so a wait that runs out leaves no read behind it and
+/// the buffer as it was. A descriptor the poller cannot watch (a file,
+/// `/dev/null`) is always ready.
+#[cfg(feature = "async-io")]
+async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::ReadFailed> {
+    out_point();
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    if left.is_zero() {
+        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+    }
+    let ready =
+        crate::rt::io::waiting(&std::io::stdin(), crate::rt::Interest::Readable, Some(left))
+            .await
+            .unwrap_or(true);
+    if !ready {
+        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+    }
+    refill().await?;
+    Ok(())
 }
 
 /// What [`lines`] hands back.
@@ -1450,6 +1562,14 @@ impl Held {
     }
 
     /// The next `want` bytes, where that many are held.
+    /// All that is held and not handed out yet.
+    #[cfg(feature = "async-io")]
+    fn take_rest(&mut self) -> Vec<u8> {
+        let rest = self.held[self.at..].to_vec();
+        self.at = self.held.len();
+        rest
+    }
+
     fn take_exact(&mut self, want: usize) -> Option<Vec<u8>> {
         let rest = &self.held[self.at..];
         if rest.len() < want {
@@ -1687,6 +1807,10 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
 pub struct Stream {
     source: Box<dyn std::io::Read + Send>,
     shown: String,
+    /// Whether it reads standard input, whose descriptor a read with a
+    /// deadline waits on (ADR-external-waits-v1 D1); a file is always ready.
+    #[cfg_attr(not(feature = "async-io"), allow(dead_code))]
+    stdin: bool,
 }
 
 /// What a struct that holds a [`Stream`] prints for `Debug`: what it reads.
@@ -1730,6 +1854,7 @@ impl Stream {
         Stream {
             source: Box::new(StdinSource),
             shown: STDIN.to_owned(),
+            stdin: true,
         }
     }
 
@@ -1743,6 +1868,7 @@ impl Stream {
         Ok(Stream {
             source: Box::new(file),
             shown: asked.display().to_string(),
+            stdin: false,
         })
     }
 
@@ -1754,6 +1880,54 @@ impl Stream {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(e) => return Err(IoError::of(e, &self.shown)),
             }
+        }
+    }
+
+    /// **`stream.read(into; within: d)`** (ADR-external-waits-v1 D1, D4):
+    /// [`Stream::read`], or [`crate::task::TimedOut`] once `d` has passed and
+    /// standard input had nothing to read. What the shared buffer holds comes
+    /// back at once; the wait is a poll on the descriptor, and the read is
+    /// made only once it is ready, so a wait that runs out reads nothing.
+    #[cfg(feature = "async-io")]
+    pub fn read_within(
+        &mut self,
+        into: &mut [u8],
+        within: crate::time::Duration,
+    ) -> Result<i64, crate::net::ReadFailed> {
+        let waits = self.stdin
+            && !into.is_empty()
+            && with_held(|held| held.at == held.held.len() && !held.ended);
+        if waits {
+            out_point();
+            if !stdin_ready(within).map_err(|e| IoError::of(e, &self.shown))? {
+                return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+            }
+        }
+        Ok(self.read(into)?)
+    }
+}
+
+/// Whether standard input has something to read (or its end) within `limit`:
+/// one poll on its descriptor (ADR-external-waits-v1 D1). A descriptor the
+/// poller cannot watch (a file, `/dev/null`) is always ready.
+#[cfg(feature = "async-io")]
+fn stdin_ready(limit: std::time::Duration) -> std::io::Result<bool> {
+    use std::os::fd::AsFd;
+    let poller = polled::Poller::new()?;
+    let fd = std::io::stdin().as_fd().try_clone_to_owned()?;
+    if poller.add(fd, polled::Event::readable(0)).is_err() {
+        return Ok(true);
+    }
+    let mut events = polled::Events::new();
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match poller.wait(&mut events, Some(left)) {
+            Ok(0) if left.is_zero() => return Ok(false),
+            Ok(0) => continue,
+            Ok(_) => return Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
         }
     }
 }

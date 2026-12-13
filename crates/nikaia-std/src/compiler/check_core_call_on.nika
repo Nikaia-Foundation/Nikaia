@@ -3337,9 +3337,12 @@ fn check_core_a_safe_call[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let name: String = f"{world.words.resolve(method)}"
-	let read_within = witness >= 0 && check_core_method_connection(inner) && name == "read"
-	let within = (witness >= 0 && check_core_call_on_task_handle(inner) && name == "join")
-		|| read_within
+	let join_within = witness >= 0 && check_core_call_on_task_handle(inner) && name == "join"
+	let form_within = witness >= 0
+		&& !join_within
+		&& name != "set"
+		&& check_core_method_within_entry(world, inner, name)
+	let within = join_within || form_within
 	let door = witness >= 0 && locked_content_of(inner) != null && name == "set"
 	if witness >= 0 && !within && !door {
 		check_core_expr(state, world, host, config[witness].value, span)
@@ -3358,8 +3361,8 @@ fn check_core_a_safe_call[H: CheckHost](
 	} else if within {
 		given.push(config[witness].value.clone())
 		written = "join(within)"
-		if read_within {
-			written = "read(within)"
+		if form_within {
+			written = f"{name}(within)"
 		} else if timeout_at >= 0 {
 			given.push(config[timeout_at].value.clone())
 			written = "join(within, on_timeout)"

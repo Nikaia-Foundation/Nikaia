@@ -1,0 +1,19 @@
+// **`within:` reaches the entry `X(within)` by its form** (ADR-external-waits-v1
+// D4, #3725), for any function or method the ledger holds so, and the compiler
+// names none of them: `io::read_line(within:)` is `io::read_line(within)`,
+// `stream.read(into; within:)` is `io::Stream::read(within)`, and
+// `io::read(within:)` is `io::read(within)`. Input that is there comes back
+// however long the deadline.
+use std::io
+use std::time
+
+fn main() throws {
+	let header = io::read_line(within: 5.seconds()) ?? ""
+	println(f"header: {header}")
+	let mut stream = io::Stream::stdin()
+	let mut buf: Vec[u8] = [0; 4]
+	let n = stream.read(buf; within: 5.seconds())
+	println(f"stream: {n} bytes")
+	let rest = io::read(within: 5.seconds())
+	println(f"rest: {rest.len()} bytes")
+}
