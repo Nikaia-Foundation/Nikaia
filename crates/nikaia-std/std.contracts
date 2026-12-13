@@ -1186,6 +1186,63 @@ throws = ["io::IoError"]
 signature = "(mut self: ref io::Stream, mut into: Vec[u8]) -> i64"
 ensures = ["0 <= result", "result <= into.len()"]
 
+# **A read of standard input that waits at most `within`**
+# (ADR-external-waits-v1 D1, D2, D4; Part III 17.1): `io::read(within: d)` is
+# this entry, found by its form. Once `d` has passed before the input ended,
+# it throws `task::TimedOut`, beside `io::IoError`, and what it read so far
+# stays in the buffer the next read of standard input starts from.
+[fn."io::read(within)"]
+pub = true
+panics = false
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+touches = ["stdin write"]
+signature = "(within: time::Duration) -> Vec[u8]"
+
+# `io::read_to_string(within: d)`: the whole input as text, or
+# `task::TimedOut` once `d` has passed first (ADR-external-waits-v1 D1, D4);
+# what it read so far stays buffered.
+[fn."io::read_to_string(within)"]
+pub = true
+panics = false
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+touches = ["stdin write"]
+signature = "(within: time::Duration) -> String"
+
+# `io::read_line(within: d)`: one line, or `task::TimedOut` once `d` has passed
+# before a whole line came (ADR-external-waits-v1 D1, D4). The part of a line
+# read so far stays buffered, so the next `io::read_line` hands out the whole
+# line.
+[fn."io::read_line(within)"]
+pub = true
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+touches = ["stdin write"]
+signature = "(within: time::Duration) -> String?"
+
+# `io::read_exact(n; within: d)`: exactly `n` bytes, or `task::TimedOut` once
+# `d` has passed before they came (ADR-external-waits-v1 D1, D4); the bytes
+# read so far stay buffered.
+[fn."io::read_exact(within)"]
+pub = true
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+touches = ["stdin write"]
+signature = "(n: i64, within: time::Duration) -> Bytes"
+
+# `stream.read(into; within: d)`: the next bytes, or `task::TimedOut` once `d`
+# has passed and none came (ADR-external-waits-v1 D1, D4). A file is always
+# ready; standard input waits on its descriptor.
+[fn."io::Stream::read(within)"]
+pub = true
+panics = false
+sync = true
+touches = ["handle(self) write"]
+throws = ["io::IoError", "task::TimedOut"]
+signature = "(mut self: ref io::Stream, mut into: Vec[u8], within: time::Duration) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
+
 # Each element through a function, as a new list.
 #
 # Whether this pauses is the lambda's answer and not its own.
@@ -8154,6 +8211,19 @@ provenance = "untrusted"
 touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> process::Output"
 
+# **`child.wait(within: d)`** (ADR-external-waits-v1 D1, D4): the wait above,
+# or `task::TimedOut` once `d` has passed before the program ended. Running out
+# leaves the child running and held in `self`, so `kill` and a later `wait`
+# reach it. A wait that saw the program end hands back zero times and a `null`
+# `max_rss_kib`, as one after `try_wait` does.
+[fn."process::Child::wait(within)"]
+pub = true
+panics = false
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+touches = ["process(self) write"]
+signature = "(mut self: ref process::Child, within: time::Duration) -> process::Output"
+
 # **This process's id** (#3609): a platform primitive
 # (ADR-platform-layer-v1 D2), one call. It never changes within a run.
 [fn."process::id"]
@@ -8268,6 +8338,17 @@ touches = ["socket write"]
 throws = ["io::IoError"]
 signature = "(address: ref String; tls: net::Tls? = null) -> net::Connection"
 
+# `net::connect` with a deadline on the whole of it (ADR-external-waits-v1):
+# the connect and, with `tls:`, the handshake.
+#
+# When the time runs out first, this throws `task::TimedOut`.
+[fn."net::connect(within)"]
+pub = true
+panics = false
+touches = ["socket write"]
+throws = ["io::IoError", "task::TimedOut"]
+signature = "(address: ref String, within: time::Duration; tls: net::Tls? = null) -> net::Connection"
+
 # **TLS is an option of the socket** ([ADR-289](../../docs/specification/adr/adr-289.md)
 # D34, by ADR-303 D2: `rustls` on the `ring` provider). Past the handshake a
 # connection carries plaintext, so every protocol above `net` is unchanged.
@@ -8312,6 +8393,17 @@ panics = false
 touches = ["socket read"]
 throws = ["io::IoError"]
 signature = "(self: ref Listener) -> net::Connection"
+
+# The next connection, waiting at most `within` for one (ADR-external-waits-v1).
+#
+# When the time runs out first, this throws `task::TimedOut` and the listener
+# goes on listening.
+[fn."net::Listener::accept(within)"]
+pub = true
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError", "task::TimedOut"]
+signature = "(self: ref Listener, within: time::Duration) -> net::Connection"
 
 # The address it is **bound** to, which is what a caller that asked for port `0`
 # needs to know. Memory, so it touches nothing and cannot pause.
@@ -8369,6 +8461,17 @@ panics = false
 touches = ["socket write"]
 throws = ["io::IoError"]
 signature = "(mut self: ref Connection, bytes: ?)"
+
+# All of the bytes, within `within` (ADR-external-waits-v1).
+#
+# When the time runs out first, this throws `task::TimedOut` and **closes the
+# connection**: how much of the bytes the peer got is not known.
+[fn."net::Connection::write(within)"]
+pub = true
+panics = false
+touches = ["socket write"]
+throws = ["io::IoError", "task::TimedOut"]
+signature = "(mut self: ref Connection, bytes: ?, within: time::Duration)"
 
 # Who is on the other end.
 [fn."net::Connection::peer"]
@@ -8532,6 +8635,19 @@ touches = ["socket read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
 signature = "(mut self: ref net::Stream, mut into: Vec[u8]) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
+
+# Bytes into `into`, waiting at most `within` for them (ADR-external-waits-v1).
+#
+# Bytes already there come back at once. When the time runs out first, this
+# throws `task::TimedOut` and the stream stays open.
+[fn."net::Stream::read(within)"]
+pub = true
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError", "task::TimedOut"]
+provenance = "untrusted"
+signature = "(mut self: ref net::Stream, mut into: Vec[u8], within: time::Duration) -> i64"
 ensures = ["0 <= result", "result <= into.len()"]
 
 # --- `http1`: HTTP/1.1's text half (ADR-289 D13) -------------------------------

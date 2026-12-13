@@ -767,8 +767,41 @@ pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_within_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, config: &[ConfigArg]) -> i64 {
+    if name.ends_with(')') { return -1; }
+    let mut found: i64 = -1;
+    let mut at: i64 = 0;
+    while at < config.len() as i64 {
+        if world.words.resolve(unsafe { nikaia_std::proven::read(&config, (at) as usize) }.name) == "within" { found = at; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    if found < 0 || resolve_call(world, &format!("{}(within)", name)).is_none() { return -1; }
+    let plain: CheckResolved<'_> = match resolve_call(world, name) { Some(__nikaia_value) => __nikaia_value, None => return found };
+    let signature: Signature = match match plain.contract.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return found };
+    for option in signature.config.iter() { if option.name == "within" { return -1; } }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, name: &str, args: &[Expr], config: &[ConfigArg], span: &Span, filled: bool) -> Ty {
+    let at_within = check_core_call_within_at(world, name, config);
+    if at_within >= 0 {
+        let mut given: Vec<Expr> = args.copy_owned();
+        given.push(unsafe { nikaia_std::proven::read(&config, (at_within) as usize) }.value.clone());
+        let mut rest: Vec<ConfigArg> = vec![];
+        let mut at: i64 = 0;
+        while at < config.len() as i64 {
+            if at != at_within { rest.push((*unsafe { nikaia_std::proven::read(&config, (at) as usize) }).clone()); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        state.facts.within_calls.insert(id_of(func) as i64);
+        return check_core_call_named_call(state, world, host, func, &format!("{}(within)", name), &given, &rest, span, filled);
+    }
     check_core_call_names(state, world, func, name, args, span);
     if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
     if name == "raw::alloc" || name == "raw::free" {

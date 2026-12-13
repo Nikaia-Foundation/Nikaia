@@ -943,6 +943,10 @@ pub struct CheckFacts {
 	/// `fused_maps`) or its `len()`, which reads no element.
 	pub float_maps: collections::BTreeSet[i64],
 	pub witnessed_sets: collections::BTreeSet[i64],
+	/// **The calls a `within:` turned into their `X(within)` entry**
+	/// (ADR-external-waits-v1 D4), by the node of the called path: the
+	/// emitter calls `x_within` with the deadline after the arguments.
+	pub within_calls: collections::BTreeSet[i64],
 	pub pausing_methods: collections::BTreeSet[i64],
 	pub nullable_sites: collections::BTreeMap[i64, FactWrap],
 	pub concatenations: collections::BTreeSet[i64],
@@ -1651,6 +1655,7 @@ impl CheckFacts {
 			fused_maps: collections::BTreeSet(),
 			float_maps: collections::BTreeSet(),
 			witnessed_sets: collections::BTreeSet(),
+			within_calls: collections::BTreeSet(),
 			pausing_methods: collections::BTreeSet(),
 			nullable_sites: collections::BTreeMap(),
 			concatenations: collections::BTreeSet(),
