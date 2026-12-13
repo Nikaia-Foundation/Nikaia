@@ -1,0 +1,45 @@
+a full run of n-body, five rounds:
+game	n-body	time:rust	1125	5
+game	n-body	time:rust-safe	1500	5
+game	n-body	time:c	1000	5
+game	n-body	time:cpp	2000	5
+game	n-body	time:go	355000	5
+game	n-body	time:java	380000	5
+game	n-body	time:csharp	405000	5
+game	n-body	time:ada	430000	5
+game	n-body	time:python	455000	5
+game	n-body	time:speed	1275	5
+game	n-body	time-full	10	5
+# seed 7
+# n-body round 1: java cpp rust c go speed rust-safe python csharp ada
+# n-body round 2: cpp speed ada java rust-safe csharp c go python rust
+# n-body round 3: cpp go python rust-safe speed ada csharp rust java c
+# n-body round 4: rust-safe speed python csharp ada c go rust cpp java
+# n-body round 5: c python java rust csharp cpp rust-safe speed go ada
+a nightly run of n-body, the tie of rust and cpp:
+game	n-body	time:c	1000	3
+game	n-body	time:cpp	1099	3
+game	n-body	time:speed	1198	3
+# seed 7
+# n-body round 1: speed c cpp
+# n-body round 2: speed c cpp
+# n-body round 3: cpp speed c
+a nightly run of spectral-norm, no full run of it:
+game	spectral-norm	time:rust	1000	1
+game	spectral-norm	time:rust-safe	1100	1
+game	spectral-norm	time:c	1200	1
+game	spectral-norm	time:cpp	1300	1
+game	spectral-norm	time:go	1400	1
+game	spectral-norm	time:java	1500	1
+game	spectral-norm	time:csharp	1600	1
+game	spectral-norm	time:ada	1700	1
+game	spectral-norm	time:python	1800	1
+game	spectral-norm	time:speed	1900	1
+# seed 7
+# spectral-norm round 1: java cpp rust c go speed rust-safe python csharp ada
+is today's run a full one:
+nightly
+full: the compilers changed since 2026-12-01: rustc 1.97 -> rustc 1.98
+full: the last full run was 2026-12-01, another month
+full: asked
+full: no full run recorded
