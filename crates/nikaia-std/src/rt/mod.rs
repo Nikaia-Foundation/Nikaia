@@ -166,7 +166,7 @@ pub struct Runtime {
     parkers: std::sync::atomic::AtomicUsize,
     /// The executor for user tasks, at a `user-pool` above 1 with more
     /// than one worker, and not otherwise
-    /// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
+    /// ([ADR-threads-v2](../../../../docs/specification/adr/adr-threads-v2.md)
     /// D2, D6).
     ///
     /// **Started at the first spawn that needs it** ([`Runtime::pool_for_tasks`]),
@@ -322,7 +322,7 @@ pub fn user_cores() -> usize {
 
 /// Whether this target runs threads at all: a bare-metal target and
 /// `wasm32-unknown` do not, and there `user-pool` is one
-/// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md) D7).
+/// ([ADR-threads-v2](../../../../docs/specification/adr/adr-threads-v2.md) D7).
 const THREADS: bool = !cfg!(any(
     target_os = "none",
     all(target_arch = "wasm32", target_os = "unknown")
@@ -620,7 +620,7 @@ impl Runtime {
     }
 
     /// The executor a spawn puts its task on, started here the first time
-    /// one needs it (ADR-threads-v1 D2): at a `user-pool` above 1 with more
+    /// one needs it (ADR-threads-v2 D2): at a `user-pool` above 1 with more
     /// than one worker. `None` is the program's own thread (D6).
     pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
         if self.user_code != UserCode::Concurrent || self.pool_size() <= 1 {
@@ -632,7 +632,7 @@ impl Runtime {
         )
     }
 
-    /// How many threads run user code (ADR-372 D1, ADR-threads-v1 D2): the
+    /// How many threads run user code (ADR-372 D1, ADR-threads-v2 D2): the
     /// pool's where it started, which may have got fewer threads than it asked
     /// for, else the size it starts at. At least one.
     pub fn cores(&self) -> usize {

@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1739] — 2026-12-13
+
+**Builders' changes (#3714)**
+- The ledger records the runtime parts a function reaches - `reaches = ["tasks", "timers", "readiness"]`, inferred over the call graph and across packages, every part where a call cannot be seen into (ADR-threads-v2 D9).
+- ADR-threads-v2: a program links only the runtime parts it reaches - D9 records that the emitted fn main installs the pool, readiness, timers and admission a program can reach, never through a runtime value, a Cargo feature or a cfg, so std stays one build per machine; threads-v1 archived, D1-D8 unchanged.
+
 ## [0.0.1738] — 2026-12-13
 
 **Builders' changes (#3707, #3713)**

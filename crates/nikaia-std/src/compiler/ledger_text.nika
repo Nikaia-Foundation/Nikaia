@@ -258,6 +258,10 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.places {
 		out.push_str("places = true\n")
 	}
+	// **The runtime parts it reaches** (ADR-threads-v2 D9).
+	if contract.reaches.len() > 0 {
+		out.push_str(f"reaches = [{quoted_all(contract.reaches)}]\n")
+	}
 	// Claims about what a body does that no signature shows (ADR-rust-boundary-1 D6).
 	match contract.threads {
 		Threads::Undecided => {}

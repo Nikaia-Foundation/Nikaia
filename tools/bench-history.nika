@@ -12,7 +12,7 @@
 // --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
 // --tsv`); `variant` is `speed` (the game's safe Nikaia program,
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
-// `assume` pays), `checks-off` (the yaml package in Nikaia's default build,
+// `assume` pays), `checks-off` (the yaml package in Nikaia,
 // which drops only the overflow checks the compiler proves, #3291; the name
 // is kept for the history, whose older days also hold `checks-on`), a 1BRC Nikaia program (`1brc.nika`,
 // `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the codegen
@@ -42,7 +42,7 @@
 // per case (#3475), each an image of its own with its legend below it, in a
 // grid that wraps on a narrow screen, a line per program, Nikaia's in one
 // colour and the others' in another (the game's safe and unsafe Nikaia and
-// the fastest safe and fastest Rust entry; YAML's Nikaia's default build and
+// the fastest safe and fastest Rust entry; YAML's Nikaia line and
 // each library; 1BRC a panel per program, Nikaia's and the fastest Rust's at
 // 16 and 1 codegen units; the solver's ours, z3 and cvc5), on a linear scale
 // from 0 in the unit that suits the panel (millions, billions), a line of
@@ -57,7 +57,7 @@
 // `solver`, case an SMT-LIB logic, variant `ours`, `z3` or `cvc5`, its
 // instructions the median over the files all three solved and in place of
 // the mispredicted branches the files answered wrongly, draw a panel per
-// logic, ours divided by z3 and by cvc5, each in its own colour, a wrong
+// logic, the Nikaia solver's divided by z3 and by cvc5, each in its own colour, a wrong
 // answer as a red ring; and a solver section of the table, its wrong answers in a column.
 // And `DIR/progress.html`, the home page's last section (#3658): the bars of
 // the counts of suites `proved` (`proved compiler indexes|operations P N`,
@@ -335,7 +335,7 @@ fn point(
 // The chart's points (#3475): each program's own instructions, not a ratio.
 // The solver's lines are ours, z3 and cvc5 per logic; the game's the safe and
 // the unsafe Nikaia program and the fastest safe and fastest Rust entry;
-// YAML's Nikaia's default build and each library; 1BRC's a panel per program,
+// YAML's Nikaia line and each library; 1BRC's a panel per program,
 // Nikaia's and the fastest Rust's at 1 and 16 codegen units.
 fn points(rows: Vec[Row]) -> Vec[Point] {
 	let mut out: Vec[Point] = []
@@ -488,11 +488,11 @@ fn is_ours(line: String) -> bool {
 }
 
 // The lines a panel of `suite` may have, in the order of its legend; YAML's
-// are Nikaia's default build and each library of `shown`.
+// are the Nikaia line and each library of `shown`.
 fn lines_of(suite: String, shown: Vec[Point]) -> Vec[String] {
 	if is_solver(suite) { return ["ours", "z3", "cvc5"] }
 	if is_brc(suite) { return ["nikaia-16", "nikaia-1", "rust-16", "rust-1"] }
-	if is_game(suite) { return ["nikaia-unsafe", "nikaia-safe", "rust", "rust-safe"] }
+	if is_game(suite) { return ["nikaia-safe", "nikaia-unsafe", "rust-safe", "rust"] }
 	let mut out: Vec[String] = []
 	if is_yaml(suite) {
 		out.push("checks-off")
@@ -511,8 +511,8 @@ fn line_label(line: String) -> String {
 	if line == "nikaia-safe" { return "Nikaia (safe)" }
 	if line == "rust" { return "fastest Rust" }
 	if line == "rust-safe" { return "fastest safe Rust" }
-	if line == "ours" { return "our solver" }
-	if line == "checks-off" { return "Nikaia (default build)" }
+	if line == "ours" { return "Nikaia solver" }
+	if line == "checks-off" { return "Nikaia" }
 	if line == "nikaia-16" { return "Nikaia, 16 codegen units" }
 	if line == "nikaia-1" { return "Nikaia, 1 codegen unit" }
 	if line == "rust-16" { return "fastest Rust, 16 codegen units" }
@@ -566,7 +566,7 @@ fn cases_of(all: Vec[Point], suite: String) -> Vec[String] {
 // What a suite's panels count, and that fewer is better.
 fn suite_title(suite: String) -> String {
 	if is_solver(suite) {
-		return "solver: CPU instructions of our solver, z3 and cvc5, median per logic. Fewer is better."
+		return "solver: CPU instructions of the Nikaia solver, z3 and cvc5, median per logic. Fewer is better."
 	}
 	if is_yaml(suite) {
 		return f"{suite}: CPU instructions of Nikaia and of each library. Fewer is better."
@@ -848,7 +848,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia in its default build (only the overflow checks the compiler proves dropped), the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
+		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
 		out.push_str(yaml)
 	}
 	let brc = brc_table(rows, newest, false)
@@ -868,13 +868,13 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if solvers.len() > 0 {
 			against = f" against {solvers}"
 		}
-		out.push_str(f"Our solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly. Our solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
+		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
 		out.push_str(solver)
 	}
 	return out
 }
 
-// The newest day's solver rows: per logic the three medians, ours over z3
+// The newest day's solver rows: per logic the three medians, the Nikaia solver's over z3
 // and over cvc5, and the wrong answers, in bold where there is one; empty
 // when the day holds none.
 fn solver_table(rows: Vec[Row], newest: String) -> String {
@@ -886,7 +886,15 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 	}
 	if logics.len() == 0 { return String() }
 	let mut out = table_head(
-		["logic", "ours (M)", "z3 (M)", "cvc5 (M)", "ours ÷ z3", "ours ÷ cvc5", "wrong answers"],
+		[
+			"logic",
+			"Nikaia (M)",
+			"z3 (M)",
+			"cvc5 (M)",
+			"Nikaia ÷ z3",
+			"Nikaia ÷ cvc5",
+			"wrong answers",
+		],
 		1,
 	)
 	for logic in logics {
@@ -899,7 +907,7 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 				if r.variant != names[k] { continue }
 				counts[k] = r.instructions
 				if r.mispredicted > 0 {
-					wrong.push(f"{names[k]} {r.mispredicted}")
+					wrong.push(f"{line_label(names[k])} {r.mispredicted}")
 				}
 			}
 		}
@@ -927,7 +935,7 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 // unsafe row, the unsafe program (where none pays, the safe one again) over
 // the fastest entry, each program with its tokens and `unsafe` blocks.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
 	out.push_str(
 		table_head(
 			[
@@ -1226,8 +1234,8 @@ fn count_cells(r: Row?) -> String {
 }
 
 // The newest day's rows of the yaml suites as the table of
-// `benches/yaml/README.md`: per suite and input the Nikaia program in its
-// default build, then each Rust program; empty when the day holds none.
+// `benches/yaml/README.md`: per suite and input the Nikaia program,
+// then each Rust program; empty when the day holds none.
 fn yaml_table(rows: Vec[Row], newest: String) -> String {
 	let mut keys: Vec[String] = []
 	for r in rows {

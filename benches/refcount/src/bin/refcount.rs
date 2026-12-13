@@ -2,7 +2,7 @@
 //!
 //! When this was written, [ADR-037](../../../../docs/specification/adr/adr-037.md)
 //! D3 expanded `Shared` from the build switch `user_parallelism` (`no` gave
-//! `Rc`, `yes` gave `Arc`), since removed by ADR-threads-v1, which makes the
+//! `Rc`, `yes` gave `Arc`), since removed by ADR-threads-v2, which makes the
 //! choice **per value** (D3). Whether it could be made per value was left open there, and the
 //! question is only worth machinery if the atomic is worth avoiding. So this
 //! measures the thing the inference would buy, before the inference exists.

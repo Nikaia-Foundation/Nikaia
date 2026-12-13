@@ -5,20 +5,20 @@ chart.html, the lines, points and scale labels:
 <text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">2</text>
 <text x="38" y="59" text-anchor="end" font-size="11" class="bh-mute">3</text>
 <text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">4</text>
-<path d="M44,137 L234,137" fill="none" class="bh-a" stroke-width="2"/>
-<circle cx="44" cy="137" r="2.5" class="bh-af"/>
-<circle cx="234" cy="137" r="2.5" class="bh-af"/>
-<path d="M44,28 L234,28" fill="none" class="bh-c" stroke-width="2"/>
-<circle cx="44" cy="28" r="2.5" class="bh-cf"/>
-<circle cx="234" cy="28" r="2.5" class="bh-cf"/>
+<path d="M44,28 L234,28" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="28" r="2.5" class="bh-af"/>
+<circle cx="234" cy="28" r="2.5" class="bh-af"/>
+<path d="M44,137 L234,137" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="137" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="137" r="2.5" class="bh-cf"/>
 <path d="M44,135 L234,135" fill="none" class="bh-b" stroke-width="2"/>
 <circle cx="44" cy="135" r="2.5" class="bh-bf"/>
 <circle cx="234" cy="135" r="2.5" class="bh-bf"/>
 <path d="M44,135 L234,135" fill="none" class="bh-d" stroke-width="2"/>
 <circle cx="44" cy="135" r="2.5" class="bh-df"/>
 <circle cx="234" cy="135" r="2.5" class="bh-df"/>
-<text x="241" y="142" font-size="11" class="bh-af">0.03</text>
-<text x="241" y="13" font-size="11" class="bh-cf">4.00</text>
+<text x="241" y="13" font-size="11" class="bh-af">4.00</text>
+<text x="241" y="142" font-size="11" class="bh-cf">0.03</text>
 <text x="241" y="120" font-size="11" class="bh-bf">0.10</text>
 <text x="241" y="131" font-size="11" class="bh-df">0.10</text>
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">fasta</text>

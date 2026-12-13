@@ -12,7 +12,7 @@ pub(crate) fn float_digits_stop(b: &[u8], at: i64) -> i64 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn is_float_word(b: &[u8], at: i64, word: &str) -> bool {
-    let w = word.as_bytes();
+    let w = &word.as_bytes();
     if unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, at) } != w.len() as i64 { return false; }
     for i in 0..w.len() as i64 { if *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::add::<i64>(at, i)) as usize) } | 32 != *unsafe { nikaia_std::proven::read(&w, (i) as usize) } { return false; } }
     true
@@ -21,21 +21,21 @@ pub(crate) fn is_float_word(b: &[u8], at: i64, word: &str) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn writes_float(text: &str) -> bool {
-    let b = text.as_bytes();
+    let b = &text.as_bytes();
     let mut at: i64 = 0;
     if !b.is_empty() && (*unsafe { nikaia_std::proven::read(&b, (0) as usize) } == b'-' || *unsafe { nikaia_std::proven::read(&b, (0) as usize) } == b'+') { at = 1; }
-    if is_float_word(&b, at, "inf") || is_float_word(&b, at, "nan") { return true; }
-    let mut stop = float_digits_stop(&b, at);
+    if is_float_word(b, at, "inf") || is_float_word(b, at, "nan") { return true; }
+    let mut stop = float_digits_stop(b, at);
     if stop == at { return false; }
     if stop < b.len() as i64 && *unsafe { nikaia_std::proven::read(&b, (stop) as usize) } == b'.' {
-        let after = float_digits_stop(&b, unsafe { nikaia_std::proven::add::<i64>(stop, 1) });
+        let after = float_digits_stop(b, unsafe { nikaia_std::proven::add::<i64>(stop, 1) });
         if after == unsafe { nikaia_std::proven::add::<i64>(stop, 1) } { return false; }
         stop = after;
     }
     if stop < b.len() as i64 && (*unsafe { nikaia_std::proven::read(&b, (stop) as usize) } == b'e' || *unsafe { nikaia_std::proven::read(&b, (stop) as usize) } == b'E') {
         let mut from = unsafe { nikaia_std::proven::add::<i64>(stop, 1) };
         if from < b.len() as i64 && (*unsafe { nikaia_std::proven::read(&b, (from) as usize) } == b'-' || *unsafe { nikaia_std::proven::read(&b, (from) as usize) } == b'+') { from = unsafe { nikaia_std::proven::add::<i64>(from, 1) }; }
-        stop = float_digits_stop(&b, from);
+        stop = float_digits_stop(b, from);
         if stop == from { return false; }
     }
     stop == b.len() as i64
