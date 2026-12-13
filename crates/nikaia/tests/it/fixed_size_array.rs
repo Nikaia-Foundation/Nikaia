@@ -144,7 +144,7 @@ fn a_count_is_not_an_undeclared_type() {
 }
 
 /// **D2: it copies as its elements do**, which is what decides whether the
-/// compiler writes the `&` at a call ([ADR-094](../../../docs/specification/adr/adr-094.md)
+/// compiler writes the `&` at a call (ADR-views-v5
 /// D1). An `Array[i64, 3]` is copied the way a tuple of three `i64` is.
 #[test]
 fn an_array_of_numbers_is_passed_by_value() {

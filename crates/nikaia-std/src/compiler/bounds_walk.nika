@@ -14537,7 +14537,7 @@ fn bounding_method_call(
 		}
 		rules_capped_call(walk, name, method)
 	}
-	// **Only a `mut` parameter changes what it is handed** (ADR-094 D3):
+	// **Only a `mut` parameter changes what it is handed** (ADR-views-v5 D3):
 	// every other argument is `ref`, or a `Bytes` or a text view that no
 	// method changes (ADR-320), and keeps its length and its values.
 	if context.around.changing_methods.contains(method) {
@@ -15535,7 +15535,7 @@ fn changed_by_method(
 			out.elements.insert(f"{name}|*|")
 		}
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-094 D3).
+	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if context.around.changing_methods.contains(method) {
 		for arg in args {
 			bounding_element_changed(arg, words, out)
@@ -16218,7 +16218,7 @@ fn bounding_returns_round(
 						}
 					// A parameter not written `mut` changes only where it
 					// is bound again: a call it is handed to cannot change it
-					// (ADR-094 D3; #1516).
+					// (ADR-views-v5 D3; #1516).
 					let stays = if args[k].mutable {
 						length_stays(body, param, words)
 					} else {
@@ -16411,7 +16411,7 @@ fn bounding_returns_round(
 								)
 								if wanted.listed.contains(k) {
 									// A list not written `mut` changes only where it
-									// is bound again (ADR-094 D3), as D31's above.
+									// is bound again (ADR-views-v5 D3), as D31's above.
 									if args[k].mutable {
 										stays = length_stays(body, param, words)
 									}

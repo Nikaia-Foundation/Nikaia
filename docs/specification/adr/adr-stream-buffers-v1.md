@@ -14,7 +14,7 @@ buffer the plan names); [ADR-grammar-typed-read-v2](adr-grammar-typed-read-v2.md
 D7 (a `@stream` entry over a stream); [ADR-loop-failure-v2](adr-loop-failure-v2.md)
 D4 (`io::lines()` yields views); [ADR-149](adr-149.md) (a channel is only
 bounded, `send` pauses); [ADR-async-v7](adr-async-v7.md) D2 (what a task takes);
-[ADR-037](adr-037.md) D3 (a count per build); [ADR-views-v4](adr-views-v4.md)
+[ADR-037](adr-037.md) D3 (a count per build); [ADR-views-v5](adr-views-v5.md)
 D5 (a view is inferred, never written)
 
 ## 1. Question
@@ -58,7 +58,7 @@ file read as a stream, a connection's read side, the input of a `@stream`
 grammar entry over one (ADR-grammar-typed-read-v2 D7), `io::lines()`
 (ADR-loop-failure-v2 D4). It reads into a **stream buffer** taken from a pool
 of buffers of one size. A view of one is a view like any other: nothing is
-written, its state is in the ledger (ADR-views-v4 D5, ADR-tether-v1 D4).
+written, its state is in the ledger (ADR-views-v5 D5, ADR-tether-v1 D4).
 
 ### D2 — A view of a stream buffer lives one turn, or in a place counted while building; anything else is refused.
 
@@ -118,7 +118,7 @@ literal, part by part with no copy, is `std`'s.
 
 An item over a stream and an item over a `String` or `Bytes` are one type; only
 the buffer behind the views differs, and nothing in the source says which
-(ADR-views-v4 D5). An item handed to the Rust side carries a counted handle on
+(ADR-views-v5 D5). An item handed to the Rust side carries a counted handle on
 its buffer, so it is `'static` without its text copied; the Rust reader of
 ADR-grammar-typed-read-v2 D7 hands out views too.
 

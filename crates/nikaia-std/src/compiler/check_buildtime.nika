@@ -57,7 +57,7 @@ impl CheckState {
 		let mut fixed: String = "a `String`, as a view"
 		// **Text is the case with no length in it**, which is why the way out is
 		// shorter: a `comptime` `String` is a view of the text the build
-		// fixed (ADR-views-v4 D15, #1403), with no `ref` to write.
+		// fixed (ADR-views-v5 D15, #1403), with no `ref` to write.
 		let mut way_out: String = "Declare it as `String`: the text is built into the program, and a `comptime` `String` is a view of it."
 		match computed {
 			BuildValue::List(items) => {
@@ -282,7 +282,7 @@ impl CheckState {
 	/// **`NK1183`: a `let` that declares the element's type over a `for`
 	/// binding** ([ADR-185](../../docs/specification/adr/adr-185.md) D1).
 	///
-	/// A `for` lends ([ADR-094](../../docs/specification/adr/adr-094.md) D4),
+	/// A `for` lends (ADR-views-v5 D5),
 	/// so the binding is a **view** of the element and an annotation naming the
 	/// element is a type the value does not have. What came back was `rustc`'s
 	/// *mismatched types*, with *consider using clone here* as the way out —
@@ -417,7 +417,7 @@ impl CheckState {
 	/// borrow the program did not write).
 	///
 	/// **A parameter is the case where the `&` *is* the compiler's**
-	/// ([ADR-094](../../docs/specification/adr/adr-094.md) D1): the callee reads
+	/// (ADR-views-v5 D1): the callee reads
 	/// and the caller keeps, so `total(xs)` for a `Vec[i64]` needs no word. This
 	/// is the other side of that line, and it is worth a message of its own
 	/// because the two look identical on the page.

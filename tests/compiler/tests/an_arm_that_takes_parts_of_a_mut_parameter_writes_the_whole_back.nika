@@ -1,6 +1,6 @@
 // #576, the open shape of `a_mut_parameter_is_assigned_and_read_through`: a
 // `match` over a `mut` parameter whose arm takes the parts and assigns the
-// whole (ADR-094 D7). The arm works on the value taken out of the place and
+// whole (ADR-views-v5 D33). The arm works on the value taken out of the place and
 // writes the whole back; an arm that takes nothing reads a number it binds
 // as the number, and the place can be a field of the parameter.
 enum E {

@@ -1155,7 +1155,7 @@ fn walk_block(
 			}
 			Stmt::Assign { target, value, .. } => {
 				// **A literal set as an element of a `mut` parameter's place**
-				// (ADR-tether-v1 D27, ADR-views-v4 D32, #2425): `out[0] = E { v: s }`
+				// (ADR-tether-v1 D27, ADR-views-v5 D32, #2425): `out[0] = E { v: s }`
 				// points into the caller's argument, as one pushed there does.
 				if a_literal_set_into_a_place(asked, here, target, value) {
 					stores(unit, asked, target, span, own_buffer, here)
@@ -1867,7 +1867,7 @@ fn a_push_into_a_place(
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 ) -> bool {
-	// An element pushed or a value inserted (ADR-views-v4 D32).
+	// An element pushed or a value inserted (ADR-views-v5 D32).
 	let name = asked.names.resolve(method)
 	if name != "push" && name != "push_back" && name != "push_front" && name != "insert" {
 		return false
@@ -2249,7 +2249,7 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 }
 
 // **A call's result carries only what its result points into** (#1094,
-// ADR-views-v4 D8): an argument counts where the callee's ledger lists its
+// ADR-views-v5 D8): an argument counts where the callee's ledger lists its
 // parameter among `borrows`, so `leaf(e.key, input)` with `-> N` from `n`
 // carries no view of `input`. A callee nobody describes, one whose sources
 // are not known, or one that may keep an argument in another's place, is
@@ -2734,7 +2734,7 @@ fn rsrc_join(mut into: collections::BTreeSet[String], more: ref collections::BTr
 	into.extend(more.clone())
 }
 
-// **A source per view** (ADR-views-v4 D8): an entry is a parameter, which every view
+// **A source per view** (ADR-views-v5 D8): an entry is a parameter, which every view
 // of the value may point into, or `path:parameter`, which only the view at that
 // path does: `left:a` for `Pair { left: a, .. }`, `left.name:a` one further in.
 fn rsrc_param_of(entry: ref String) -> String {
@@ -2809,7 +2809,7 @@ fn rsrc_bare(param: ref String) -> String {
 	return rsrc_unheld(rsrc_unwhole(unloosed))
 }
 
-// **A source handed on whole** (`+a`, ADR-views-v4 D14, #3221): the value
+// **A source handed on whole** (`+a`, ADR-views-v5 D14, #3221): the value
 // itself, not yet cut. A callee that hands its parameter back as it is
 // keeps the mark, so the caller's held field (`^a`) stays one it moves in;
 // the first node that reads anything out of it takes the mark off.
@@ -3197,7 +3197,7 @@ fn rsrc_derived(
 	for whole in reach {
 		let entry = rsrc_unwhole_entry(whole)
 		let param = rsrc_param_of(entry)
-		// **Handed back whole by the callee** (ADR-views-v4 D14, #3221): what
+		// **Handed back whole by the callee** (ADR-views-v5 D14, #3221): what
 		// the argument was, a held field too; nothing is cut from it here.
 		if rsrc_param_of(whole).starts_with("+") {
 			out.insert(entry)
@@ -3731,7 +3731,7 @@ fn rsrc_struct_fields(
 			if written == named && ty.either && rsrc_text_or_none(asked, ty) && whole {
 				moves_in = true
 			}
-			// **A field whose type holds no view** (ADR-views-v4 D5, #1637)
+			// **A field whose type holds no view** (ADR-views-v5 D5, #1637)
 			// owns a parameter taken by value given to it whole: a sibling
 			// `ref` field does not make it a view of that parameter.
 			if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) {
@@ -4629,7 +4629,7 @@ fn rsrc_callee(
 			if written.starts_with("~") {
 				rsrc_join(out, rsrc_all_loose(mapped))
 			} else if written.starts_with("+") {
-				// **Handed back whole** (ADR-views-v4 D14, #3221): the
+				// **Handed back whole** (ADR-views-v5 D14, #3221): the
 				// argument comes back as it was given, so a held field of
 				// the caller's stays one it may move in.
 				rsrc_join(out, rsrc_whole_all(mapped))
@@ -4672,7 +4672,7 @@ fn rsrc_callee(
 }
 
 // The ledger's sources as (path, parameter): `returns = "left: ref(a)"` per
-// view (ADR-views-v4 D10), else every parameter for every view.
+// view (ADR-views-v5 D10), else every parameter for every view.
 fn rsrc_written_paths(contract: ref FnContract) -> Vec[(String, String)] {
 	let mut out: Vec[(String, String)] = []
 	if contract.returns.len() == 0 {
@@ -5049,7 +5049,7 @@ fn rsrc_function(
 	return false
 }
 
-// **What an `impl`'s trait declares for the method's result** (ADR-views-v4
+// **What an `impl`'s trait declares for the method's result** (ADR-views-v5
 // D14, #1224): `found` where the trait is one of this file's; `view` where the
 // result is a view at all (it writes `from`, or `ref` until the migration);
 // `from` the positions its `from` names, -1 for the receiver, else the
@@ -5238,7 +5238,7 @@ fn rsrc_report(
 				if trait_name != null && !trait_from.is_empty() {
 					let written = trait_from.join(" | ")
 					let message = f"{of} implements a trait method that hands back views of `{written}` only, but this hands back a view of `{owned}`, which it takes by value."
-					let note = f"The trait's result says `from {written}`, so `{owned}` is not lent: it is moved into {of} and ends with it, and a view of it can't outlive the call (ADR-views-v4 D14)."
+					let note = f"The trait's result says `from {written}`, so `{owned}` is not lent: it is moved into {of} and ends with it, and a view of it can't outlive the call (ADR-views-v5 D14)."
 					let help = f"Hand back a view of what the trait names, or write `from {written} | {owned}` on the trait's result."
 					out.push(refusal(
 						"NK2302",
@@ -5276,7 +5276,7 @@ fn rsrc_report(
 			named.push(source.clone())
 		}
 	}
-	// Two or more parameters reached is no refusal (ADR-views-v4 D8): the
+	// Two or more parameters reached is no refusal (ADR-views-v5 D8): the
 	// result points into each of them, and the ledger writes them all.
 	// An `impl` of a trait hands back what the trait's declaration names
 	// (D26): the receiver, else the only view. A result that writes `from`
@@ -5292,7 +5292,7 @@ fn rsrc_report(
 	if declared_result.found && !declared_result.view {
 		for source in named {
 			let message = f"{of} implements a trait method whose result is text of its own, but this hands back a view of `{source}`'s data."
-			let note: String = "The trait's result writes no `from`, so whoever calls it through the trait gets a value of its own (ADR-views-v4 D14)."
+			let note: String = "The trait's result writes no `from`, so whoever calls it through the trait gets a value of its own (ADR-views-v5 D14)."
 			let help = f"Hand back a copy with `.clone()`, or write `from {source}` on the trait's result."
 			out.push(refusal(
 				"NK2302",
@@ -5352,7 +5352,7 @@ fn rsrc_report(
 }
 
 // A function type that takes no view and hands one back has nothing to
-// point at; with several, the result points into each (ADR-views-v4 D8).
+// point at; with several, the result points into each (ADR-views-v5 D8).
 fn rsrc_function_type(
 	unit: ref Unit,
 	asked: ref Asked,
@@ -5409,14 +5409,14 @@ fn rsrc_function_types(
 pub struct ResultSource {
 	pub key: String,
 	pub borrows: Vec[String],
-	// Each view's own sources by its path where they differ (ADR-views-v4 D8, D10):
+	// Each view's own sources by its path where they differ (ADR-views-v5 D8, D10):
 	// `left: ref(a), right: ref(b)`; empty where every view has them all.
 	pub returns: String,
 }
 
 /// The answer of D25 for every function of the unit that hands back a view,
 /// the ledger's `ref(..)` (#580 step 5): a written `from` as written
-/// (ADR-views-v4 D10), else what the body reaches.
+/// (ADR-views-v5 D10), else what the body reaches.
 pub fn result_sources(
 	asked: ref Asked,
 	items: ref Vec[Spanned[Item]],
@@ -5632,7 +5632,7 @@ fn places_of(
 										arg.ty) && rsrc_lent(asked,
 											own_contract,
 											position) {
-												// **A lent list of text, or of structs that hold it** (ADR-views-v4
+												// **A lent list of text, or of structs that hold it** (ADR-views-v5
 												// D32, #2478): a part of an element a `for` walks of it, pushed
 												// into the place, points into the caller's list.
 												sources.push(named.clone())

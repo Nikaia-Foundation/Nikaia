@@ -190,8 +190,8 @@ buffers, held as ADR-stream-buffers-v1 says.
   as the parser produces them, and a `break` stops the parse. The call may also
   be held, passed on, handed back, stored, given to a task and combined
   (`zip`, `map`, `take`), as any sequence may.
-* **An item views the input it is parsed from** (ADR-views-v4 D5) and lives as
-  long as the input. A sequence handed back is `from` its input (ADR-views-v4
+* **An item views the input it is parsed from** (ADR-views-v5 D5) and lives as
+  long as the input. A sequence handed back is `from` its input (ADR-views-v5
   D16); one that must outlive the input takes it with `keep`, or its items are
   copied with `.clone()`. Such a copy is a buffer of its own (owner, December
   2, 2026), as a copy of text is (ADR-text-representation-v2 D9): where it is kept past the input

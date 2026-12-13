@@ -1,4 +1,4 @@
-// `let mut run = v[a..<b]` is a view of the list's run (ADR-views-v4 D11),
+// `let mut run = v[a..<b]` is a view of the list's run (ADR-views-v5 D11),
 // the `&mut` already: an element written or changed through it by index is
 // the list's own.
 fn main() throws {

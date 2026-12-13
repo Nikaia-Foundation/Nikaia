@@ -422,7 +422,7 @@ fn function_key(
 		// **Read back from Nikaia's spelling** (ADR-251 D4): the receiver says
 		// whether the call changes it, a `keep` what the body keeps, and a
 		// `from a | b` after the result, or a `ref(a | b)` in it, where it
-		// points (ADR-views-v4 D10).
+		// points (ADR-views-v5 D10).
 		let spelled = spelled_signature(unquoted(value, n), name)
 		if spelled.mutates {
 			entry.mutates = true
@@ -776,7 +776,7 @@ fn ledger_borrows_in_order(mut entry: FnContract) {
 	}
 }
 
-// `left: ref(a), right: ref(b)` (ADR-views-v4 D10): every parameter any view names.
+// `left: ref(a), right: ref(b)` (ADR-views-v5 D10): every parameter any view names.
 fn path_borrows_of(value: ref String, n: i64) -> Vec[String] throws {
 	let mut names: Vec[String] = []
 	for part in value.split("),") {
@@ -1044,7 +1044,7 @@ pub struct Spelling {
 	pub borrows: Vec[String],
 	/// Whether the receiver is written `ref mut self` or `mut self: T`.
 	pub mutates: bool,
-	/// The parameters written `keep` (ADR-views-v4 D2), `self` for the
+	/// The parameters written `keep` (ADR-views-v5 D2), `self` for the
 	/// receiver.
 	pub keeps: Vec[String],
 }
@@ -1057,7 +1057,7 @@ enum Piece {
 	/// `self: T`, `mut self: T`, `keep self: T`, or a bare type, which is the
 	/// receiver in the spelling before ADR-251.
 	Typed { ty: ref String, mutates: bool, kept: bool },
-	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v4 D2, D10).
+	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10).
 	Named { name: ref String, ty: ref String, mutable: bool, kept: bool },
 }
 
@@ -1276,7 +1276,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 	let mut result: Ty? = null
 	let mut borrows: Vec[String] = []
 	if parts.result != null {
-		// `T from a | b` (ADR-views-v4 D10, D14): the whole result is a view
+		// `T from a | b` (ADR-views-v5 D10, D14): the whole result is a view
 		// of what it names, which the compiler writes `ref(a | b) T`.
 		let result_text = from_as_pointed(parts.result ?? "")
 		result = typed(result_text, variables)
@@ -1570,7 +1570,7 @@ pub fn spell(
 	for k in 0..<parameters.len() {
 		if k == 0 && !is_named(parameters[0]) {
 			let written = receiver(parameters[0], key, mutates)
-			// `keep self` where the receiver is handed over (ADR-views-v4 D2).
+			// `keep self` where the receiver is handed over (ADR-views-v5 D2).
 			if keeps.contains("self") && (written == "self" || written.starts_with("self:")) {
 				written_parameters.push(f"keep {written}")
 			} else {
@@ -1579,7 +1579,7 @@ pub fn spell(
 			mutates_said = mutates
 		} else if keeps.contains(parameter_name(parameters[k])) && !parameters[k].starts_with("mut ") {
 			// **A kept parameter carries `keep`**, as the source writes it
-			// (ADR-views-v4 D2, D10); `keeps` beside it says the same.
+			// (ADR-views-v5 D2, D10); `keeps` beside it says the same.
 			written_parameters.push(f"keep {parameters[k]}")
 		} else {
 			written_parameters.push(parameters[k].clone())
@@ -1587,7 +1587,7 @@ pub fn spell(
 	}
 
 	// **Where the result points**, in the source's spelling where the whole
-	// result is the view, `-> String from a | b` (ADR-views-v4 D10, D14), and
+	// result is the view, `-> String from a | b` (ADR-views-v5 D10, D14), and
 	// else in the result - every `ref` in it, because a view the result holds
 	// may point into any view it was given.
 	let mut borrows_said = false
@@ -1651,7 +1651,7 @@ fn whole_view(result: ref String) -> String? {
 	return f"{slice(c, 0, starts[0])}{rest}"
 }
 
-// The compiler's `ref(a | b) T` for the file's `T from a | b` (ADR-views-v4
+// The compiler's `ref(a | b) T` for the file's `T from a | b` (ADR-views-v5
 // D10, D14); any other result as it is written.
 fn from_as_pointed(result: ref String) -> String {
 	let text = trimmed(result)

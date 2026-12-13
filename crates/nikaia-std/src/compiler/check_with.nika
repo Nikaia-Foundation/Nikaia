@@ -235,7 +235,7 @@ impl CheckState {
 	}
 
 	/// **The witness takes no `&`, and a written one is `NK1137`**
-	/// ([ADR-094](../../docs/specification/adr/adr-094.md) D1, at
+	/// (ADR-views-v5 D1, at
 	/// [ADR-281](../../docs/specification/adr/adr-281.md) D26's door).
 	///
 	/// The ledger declares `seen: &$T` — the witness is read and never stored,

@@ -1,5 +1,5 @@
 // #3635: a published function's parameter of a type variable that the body
-// only reads is lent (ADR-views-v4 D2, ADR-094 D2): the library's lowering
+// only reads is lent (ADR-views-v5 D2, ADR-views-v5 D2): the library's lowering
 // writes `rule: &R`, its ledger names no `keeps` for it, and the consumer's
 // lowering hands `&rule` too, so the call builds and `p` is usable after it.
 // The bound names the library's own trait, which the ledger writes as the

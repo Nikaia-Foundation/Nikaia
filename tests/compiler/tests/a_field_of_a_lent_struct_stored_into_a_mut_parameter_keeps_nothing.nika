@@ -1,6 +1,6 @@
 // A text field of a lent struct parameter, put into a struct literal that is
 // pushed into a `mut` parameter or handed back, is a view of that parameter
-// (ADR-views-v4 D5, D16, D32, #2478): `walk`'s `n` is inferred lent, not
+// (ADR-views-v5 D5, D16, D32, #2478): `walk`'s `n` is inferred lent, not
 // `keep`, so a caller passes a loop's view of an element, and uses `n` after
 // `wrap`.
 

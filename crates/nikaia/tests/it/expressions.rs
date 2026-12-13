@@ -399,7 +399,7 @@ fn a_library_option_is_filled_in_from_the_shipped_ledger() {
     );
     assert!(
         // The root gets the `&` the compiler writes for a parameter the callee
-        // only reads (ADR-094 D1); the options are filled in behind it.
+        // only reads (ADR-views-v5 D1); the options are filled in behind it.
         rust.contains(
             r#"fs::write(std::path::Path::new(&("o")), &fs::Root::Anywhere, "x", true, true)"#
         ),

@@ -261,7 +261,7 @@ pub fn trusted_library(
 /// packages is checked against the program's ledger, with those packages'
 /// contracts in it and their names as modules, as the build does
 /// (`project::lower_reading`). Alone it would meet `http::listen` as an unknown
-/// callee, which keeps what it is handed (ADR-094 D2 fails closed), and refuse
+/// callee, which keeps what it is handed (ADR-views-v5 D2 fails closed), and refuse
 /// a lambda's `serve(at)` the build accepts. Every other file is checked alone.
 ///
 /// **With a build-time directory, as the build has one** (ADR-321 D19, #1530): an option

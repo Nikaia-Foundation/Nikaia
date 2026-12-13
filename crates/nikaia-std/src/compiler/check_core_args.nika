@@ -45,7 +45,7 @@ fn check_core_args_keepers(state: ref CheckState, callee: ref FnContract?, at: i
 }
 
 /// Whether the callee is known and its parameter at `at` is `mut`: the
-/// argument is lent to it to change in place, not given away (ADR-094 D1).
+/// argument is lent to it to change in place, not given away (ADR-views-v5 D1).
 fn check_core_args_changes(callee: ref FnContract?, at: i64) -> bool {
 	let contract = callee ?? return false
 	let signature = contract.signature ?? return false
@@ -60,7 +60,7 @@ fn check_core_args_changes(callee: ref FnContract?, at: i64) -> bool {
 }
 
 /// Whether the callee is known and keeps nothing of the argument at `at`
-/// (ADR-094 D2): it only reads it.
+/// (ADR-views-v5 D2): it only reads it.
 fn check_core_args_reads(callee: ref FnContract?, at: i64) -> bool {
 	let contract = callee ?? return false
 	let signature = contract.signature ?? return false
@@ -88,7 +88,7 @@ fn check_core_args_lent(world: ref CheckWorld, callee: ref FnContract?, at: i64)
 
 /// Whether a method lends the argument at `at`, counted past its receiver,
 /// as the emitter writes the call (`emit_core_args`): an own method's
-/// parameter it does not keep, a library method's view (ADR-views-v4 D1).
+/// parameter it does not keep, a library method's view (ADR-views-v5 D1).
 fn check_core_args_lent_past_a_receiver(
 	world: ref CheckWorld,
 	callee: ref FnContract?,
@@ -107,7 +107,7 @@ fn check_core_args_lent_past_a_receiver(
 
 /// Whether `arg` is a field of `mut self` that a keeper takes out, to be
 /// given back: one whose type has an empty value or a stand-in
-/// (ADR-views-v4 D20, #1208).
+/// (ADR-views-v5 D20, #1208).
 fn check_core_args_taken_from_self[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -197,7 +197,7 @@ fn check_core_args_lambda_says_mut(
 	}
 }
 
-/// **What a run lambda changes that it captures** (ADR-views-v4 D17): the
+/// **What a run lambda changes that it captures** (ADR-views-v5 D17): the
 /// first binding bound outside it that its body changed, and the parameters
 /// of code it ran, which may change what they capture in turn.
 fn check_core_args_what_a_lambda_changes(
@@ -479,20 +479,20 @@ fn check_core_args_other[H: CheckHost](
 			else => {}
 		}
 	}
-	// **Nor one the callee lends** (ADR-views-v4 D2): a plain parameter of a
+	// **Nor one the callee lends** (ADR-views-v5 D2): a plain parameter of a
 	// function that does not keep it, where the call writes the reference,
 	// as `lends_in` answers for the emitter.
 	if !lends {
 		lends = check_core_args_lent(world, callee, at)
 	}
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
-	// (ADR-views-v4 D3, #1315), whatever its type and whichever file declares
+	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.
 	if !lends && state.changing_self && check_core_args_changes(callee, at) {
 		lends = true
 	}
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
-	// back (ADR-views-v4 D3, ADR-views-v4 D18, #1208): `NK2108` asks that it is.
+	// back (ADR-views-v5 D3, ADR-views-v5 D18, #1208): `NK2108` asks that it is.
 	let taken = !lends
 		&& state.changing_self
 		&& check_core_args_taken_from_self(state, world, host, arg, span)
@@ -1700,7 +1700,7 @@ fn check_core_a_called_field[H: CheckHost](
 		Ty::Fn { params, result, is_sync, can_throw, .. } => {
 			let pauses: bool = !is_sync
 			let fails: bool = can_throw
-			// **What it takes as a view or `mut` is lent to it** (ADR-views-v4
+			// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
 			// D2, D14), as through a function value called by name: an owned
 			// `String` field handed to `fn(String)` went below by value.
 			let found = check_core_arguments_to_code(

@@ -1,4 +1,4 @@
-// **A guard holds past a call that only lends the name** (ADR-094 D1, D3,
+// **A guard holds past a call that only lends the name** (ADR-views-v5 D1, D3,
 // ADR-raw-sinks-1 D14, D18, ADR-381 D1, #3159): `dir` passed
 // `path::is_below` and `process::is_operand`, and handed whole to a function
 // of the program that takes it without `mut` (in a statement, a branch or a

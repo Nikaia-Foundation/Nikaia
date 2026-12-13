@@ -44,7 +44,7 @@ test "a field may view a run" {
     assert(seen == ["host=h", "port=8080"])
 }
 
-// **A `Vec` is lent to a parameter and the caller writes nothing** (ADR-094
+// **A `Vec` is lent to a parameter and the caller writes nothing** (ADR-views-v5
 // D1, the rule `&str` already had): the callee reads and the caller keeps.
 fn slices_total(xs: ref Array[i64]) -> i64 {
     let mut sum = 0

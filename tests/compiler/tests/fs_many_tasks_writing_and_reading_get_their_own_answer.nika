@@ -1,6 +1,6 @@
 // Eight tasks on the pool, each writing then reading its own file 300 times,
 // each get their own answer back (a lost ring slot in the runtime's reads
-// once answered another task's operation). Joined with `drain()` (ADR-094 D4).
+// once answered another task's operation). Joined with `drain()` (ADR-views-v5 D5).
 use std::fs
 
 fn rounds(t: i64, root: fs::Root) -> i64 throws {
