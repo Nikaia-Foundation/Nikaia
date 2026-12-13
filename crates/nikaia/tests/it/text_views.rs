@@ -322,10 +322,11 @@ fn ref_string_outside_the_c_boundary_is_a_warning() {
             "{wanted}: {found:#?}"
         );
     }
-    // The two parameters and the option.
+    // `join`'s two parameters; `first`'s stays silent, its result points
+    // into it, where `ref` may change what is kept (#3338).
     assert_eq!(
         found.iter().filter(|m| m.contains("a parameter")).count(),
-        3,
+        2,
         "{found:#?}"
     );
     assert_eq!(ran("redundant_ref", source), "x,-\n");
