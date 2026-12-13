@@ -1,4 +1,4 @@
-// #1383 (ADR-361 D10): an index after a loop that reads a name the loop
+// #1383 (ADR-prover-loops-v1 D10): an index after a loop that reads a name the loop
 // changes is asked through the loop, as an `assert` there is. `count2`'s
 // `a[i]` and `partition`'s `a[i]` after the loop are proved, in every
 // build (D14), by the bound of `i` by the loop's turns (D13), with no

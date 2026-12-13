@@ -1,7 +1,7 @@
 /// A name a loop moves one way only, by steps that differ (the Lomuto
 /// counter grows by 0 or 1 a turn), stays on its side of its start: the
 /// closed forms give `i >= i@start`, so `lo <= i` is proved through the
-/// loop with no `assert` inside it (#1384, ADR-361 D5).
+/// loop with no `assert` inside it (#1384, ADR-prover-loops-v1 D5).
 fn pick(a: ref Vec[i64], lo: i64, hi: i64) -> i64 {
 	assert(0 <= lo)
 	assert(lo <= hi)

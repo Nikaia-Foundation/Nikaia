@@ -1,5 +1,5 @@
 // A `for` over a literal range: four turns of `n = n * 16 + d`, `d`
-// between 0 and 15, keep `n` within 0xFFFF (ADR-361 D12).
+// between 0 and 15, keep `n` within 0xFFFF (ADR-prover-loops-v1 D12).
 fn hex(ds: ref Vec[i64]) -> i64 {
     let mut n = 0
     for k in 0..<4 {

@@ -5,9 +5,9 @@
 //! without its growth path, where the caller has proved the room is there.
 //!
 //! The caller is the Nikaia compiler's generated code, at an index its
-//! `--optimization=remove-bounds-checks` pass proved: by a loop over the
+//! `--checks=proven-bounds-checks` pass proved: by a loop over the
 //! list's own length whose body cannot change that length, or by a
-//! certificate of the solver that its checker accepted (ADR-prover-checks-v1). Everywhere
+//! certificate of the solver that its checker accepted (ADR-prover-checks-v2). Everywhere
 //! else the generated code indexes with the check.
 //!
 //! Every `unsafe` in this crate, and the argument for it, is listed in
@@ -178,7 +178,7 @@ pub unsafe fn copy<T: Copy>(into: &mut [T], start: usize, end: usize, items: &[T
 }
 
 /// **A list with room ahead**, as [`push`] and [`extend`] append into it
-/// (ADR-prover-checks-v1 D13): Rust's `Vec`, and every list type that holds
+/// (ADR-prover-checks-v2 D13): Rust's `Vec`, and every list type that holds
 /// one (`task-block`'s `List`, which implements it beside its own growth).
 ///
 /// # Safety
@@ -228,7 +228,7 @@ unsafe impl<T> Room<T> for Vec<T> {
 }
 
 /// `value` appended to `items` without the growth path, where the caller
-/// proved the list has room for it (ADR-prover-checks-v1 D13): the value is
+/// proved the list has room for it (ADR-prover-checks-v2 D13): the value is
 /// written into the spare room first, and the length grows over it only
 /// then, so the length never counts a slot that was not written.
 ///
@@ -255,7 +255,7 @@ pub unsafe fn push<T, L: Room<T>>(items: &mut L, value: T) {
 
 /// `more` appended to `items` without the growth path, as
 /// `extend_from_slice` appends it, where the caller proved the list has
-/// room for all of it (ADR-prover-checks-v1 D13): the items are copied into
+/// room for all of it (ADR-prover-checks-v2 D13): the items are copied into
 /// the spare room first, and the length grows by exactly as many only then.
 ///
 /// # Safety
@@ -281,7 +281,7 @@ pub unsafe fn extend<T: Copy, L: Room<T>>(items: &mut L, more: &[T]) {
 }
 
 /// **A whole number whose `+`, `-` and `*` a proof keeps inside its type**
-/// (ADR-prover-checks-v1 D10): the operations [`add`], [`sub`] and
+/// (ADR-prover-checks-v2 D10): the operations [`add`], [`sub`] and
 /// [`mul`] take.
 pub trait Whole: Copy + core::fmt::Debug {
     #[doc(hidden)]

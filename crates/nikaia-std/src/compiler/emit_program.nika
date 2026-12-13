@@ -343,7 +343,7 @@ static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;"
 /// of some 70 chained rules passes rustc's default of 128 (yaml's did). A
 /// proc macro cannot set a crate attribute, so the crate root's writer does,
 /// with the value `crates/nikaia/src/lib.rs` already proves for the
-/// compiler's own grammar closure (ADR-314 D3). Finite still: a cycle is
+/// compiler's own grammar closure (ADR-prover-stated-facts-v1 D3). Finite still: a cycle is
 /// reported, only later.
 pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"512\"]\n"
 

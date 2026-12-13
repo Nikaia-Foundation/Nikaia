@@ -87,7 +87,7 @@ pub struct ProofsBook {
 	/// the file (its text: a path has no order to keep a set in), the line
 	/// and the function, where the asker knew them.
 	pub searched_at: collections::BTreeSet[(String?, i64?, String?)],
-	/// **Each loop's invariant** (ADR-361 D4), by the loop's place
+	/// **Each loop's invariant** (ADR-prover-loops-v1 D4), by the loop's place
 	/// (`src/main.nika:4:5`): its parts as `loop_parts_text` writes them.
 	pub invariants: collections::BTreeMap[String, String],
 	/// The places whose invariant this build used: what the file keeps.
@@ -1179,7 +1179,7 @@ fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
 	}
 }
 
-/// **The invariants the book holds for the file being checked** (ADR-361
+/// **The invariants the book holds for the file being checked** (ADR-prover-loops-v1
 /// D4), by the byte its loop starts at: the prover checks each with the
 /// three queries before it uses it. Nothing outside a build.
 pub fn proofs_invariants_here(t: ref ProofsThread) -> collections::BTreeMap[i64, String] {
@@ -1195,9 +1195,9 @@ pub fn proofs_invariants_here(t: ref ProofsThread) -> collections::BTreeMap[i64,
 	return out
 }
 
-/// **Keep the invariants a walk of the file being checked used** (ADR-361
+/// **Keep the invariants a walk of the file being checked used** (ADR-prover-loops-v1
 /// D4), by the byte each loop starts at; `kind` is `""` for the prover's,
-/// `"/bounds"` for the bounds walk's (ADR-361 D10), which reads only its
+/// `"/bounds"` for the bounds walk's (ADR-prover-loops-v1 D10), which reads only its
 /// own.
 pub fn proofs_record_at(
 	mut t: ProofsThread,

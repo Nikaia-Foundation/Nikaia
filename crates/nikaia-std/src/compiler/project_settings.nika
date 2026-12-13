@@ -1,5 +1,5 @@
 // The build settings' words (P1, #125): what `--refuted-claims`,
-// `--unproved-claims`, `--unproved-checks`, `--optimization`, `[build]
+// `--unproved-claims`, `--unproved-checks`, `--checks`, `--optimization`, `[build]
 // artifact` and `--cpu` may say, the cache's key of a build and what a panic
 // does on its target. The Rust adapter is `Settings` in `crates/nikaia/src/project.rs`: it keeps
 // `build: Build` and holds these words. P5a moved what `Settings` and
@@ -31,9 +31,14 @@ pub struct ProjectWords {
 	pub reentrancy_check: String,
 	/// `--optimization`, or `[build] optimization`: `name:level` words,
 	/// comma-separated, the last one for a name deciding
-	/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Empty where
+	/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1). Empty where
 	/// neither says anything.
 	pub optimization: String,
+	/// `--checks`, or `[build] checks`: `name:remove` or `name:keep` words
+	/// for the checks the compiler proved, comma-separated, the last one for
+	/// a name deciding ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md)
+	/// D15). Empty where neither says anything: every proved check removed.
+	pub proven_checks: String,
 	/// **What a claim shown false with values is**
 	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`, the
 	/// default, refuses the program; `warn` builds it, the claim checked where
@@ -149,45 +154,67 @@ pub fn environment(word: String) -> String throws {
 	}
 }
 
-/// **`name:on` or `name:off` words, comma-separated**, to what they decide
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D9). The names are
-/// `remove-bounds-checks` and `remove-overflow-checks`
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6); a later word for
-/// a name wins over an earlier one. **A name the words leave out is `on`**
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D11): a check the
-/// walk proved is dropped unless the build says `off`.
-pub fn optimizations(words: String) -> (BoundsChecks, OverflowChecks) throws {
+/// **`name:remove` or `name:keep` words, comma-separated**, to what they
+/// decide ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D15). The
+/// names are `proven-bounds-checks` and `proven-overflow-checks`; a later
+/// word for a name wins over an earlier one. **A name the words leave out is
+/// `remove`** (D11): a check the walk proved is dropped unless the build says
+/// `keep`. A check nothing proves stays at every word.
+pub fn proven_checks(words: String) -> (BoundsChecks, OverflowChecks) throws {
 	let mut bounds = BoundsChecks::Removed
 	let mut overflow = OverflowChecks::Removed
 	for word in words.split(",").map(fn(w) { w.trim() }).filter(fn(w) { !w.is_empty() }) {
 		let (name, level) = word.split_once(":")
-			?? throw ProjectSettingsRefusal::Refused(f"`--optimization={word}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`")
+			?? throw ProjectSettingsRefusal::Refused(f"`checks` word `{word}` needs `remove` or `keep`: write `proven-bounds-checks:keep` or `proven-overflow-checks:keep` to keep a check the compiler proved; `remove` is the default")
 		match name {
-			"remove-bounds-checks" => {
+			"proven-bounds-checks" => {
 				bounds = BoundsChecks::parse(level)
-					?? throw ProjectSettingsRefusal::Refused(f"`remove-bounds-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
+					?? throw ProjectSettingsRefusal::Refused(f"`proven-bounds-checks` is `remove` or `keep`, not `{level}`{project_settings_level_renamed(level)}")
 			},
-			// Read by `skip_free_at_exit`; checked here with the rest.
-			"skip-free-at-exit" => {
-				if !(match level { "on" | "off" => true, else => false }) {
-					throw ProjectSettingsRefusal::Refused(f"`{name}` is `on` or `off`, not `{level}`")
-				}
-			},
-			"remove-overflow-checks" => {
+			"proven-overflow-checks" => {
 				overflow = OverflowChecks::parse(level)
-					?? throw ProjectSettingsRefusal::Refused(f"`remove-overflow-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
+					?? throw ProjectSettingsRefusal::Refused(f"`proven-overflow-checks` is `remove` or `keep`, not `{level}`{project_settings_level_renamed(level)}")
 			},
-			// **Every build asks through a loop** (ADR-361 D14): the word
-			// that chose it is gone, not ignored.
-			"prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{word}`"),
-			else => throw ProjectSettingsRefusal::Refused(f"there is no optimization called `{name}`: the ones there are, are `remove-bounds-checks`, `remove-overflow-checks` and `skip-free-at-exit`"),
+			"remove-bounds-checks" | "remove-overflow-checks" => throw ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(
+				name,
+				level,
+			)),
+			else => throw ProjectSettingsRefusal::Refused(f"there is no check called `{name}` in `checks`: the ones there are, are `proven-bounds-checks` and `proven-overflow-checks`"),
 		}
 	}
 	return (bounds, overflow)
 }
 
+/// **`name:on` or `name:off` words, comma-separated**, checked
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1, D15). The one
+/// name left is `skip-free-at-exit` ([ADR-348](../../../docs/specification/adr/adr-348.md) D1), which
+/// [`skip_free_at_exit`] reads. `remove-bounds-checks` and
+/// `remove-overflow-checks` moved to `checks` (D15): they are refused naming
+/// the word that replaces them, not ignored.
+pub fn optimizations(words: String) throws {
+	for word in words.split(",").map(fn(w) { w.trim() }).filter(fn(w) { !w.is_empty() }) {
+		let (name, level) = word.split_once(":")
+			?? throw ProjectSettingsRefusal::Refused(f"`--optimization={word}` needs `on` or `off`: write `--optimization=skip-free-at-exit:on`")
+		match name {
+			"skip-free-at-exit" => {
+				if !(match level { "on" | "off" => true, else => false }) {
+					throw ProjectSettingsRefusal::Refused(f"`{name}` is `on` or `off`, not `{level}`")
+				}
+			},
+			"remove-bounds-checks" | "remove-overflow-checks" => throw ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(
+				name,
+				level,
+			)),
+			// **Every build asks through a loop** (ADR-prover-loops-v1 D14): the word
+			// that chose it is gone, not ignored.
+			"prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{word}`"),
+			else => throw ProjectSettingsRefusal::Refused(f"there is no optimization called `{name}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)"),
+		}
+	}
+}
+
 /// **Every build asks through a loop**
-/// ([ADR-361](../../../docs/specification/adr/adr-361.md) D14): an index's, an
+/// ([ADR-prover-loops-v1](../../../docs/specification/adr/adr-prover-loops-v1.md) D14): an index's, an
 /// overflow's or a shift's check a loop leaves open is asked once more through
 /// the loop's invariant, whatever the words say; [`optimizations`] refuses
 /// the word `prove-through-loops` that once chose it.
@@ -207,13 +234,27 @@ pub fn skip_free_at_exit(words: String) -> bool {
 		== "on"
 }
 
-/// **The words before ADR-prover-checks-v1 D9**: `basic` and `aggressive` were levels of
-/// how hard the compiler proved and whether it dropped what it proved, in one
-/// word. What is proved no longer depends on the option, so the old words name
-/// the one thing they still mean.
-fn project_settings_renamed(level: String) -> String {
+/// **The words before ADR-prover-checks-v2 D15**: `remove-bounds-checks`
+/// and `remove-overflow-checks` under `optimization`, `on` or `off`. The
+/// refusal names the word that replaces the one written.
+fn project_settings_moved_to_checks(name: ref String, level: ref String) -> String {
+	let checked = match name {
+		"remove-bounds-checks" => "proven-bounds-checks",
+		else => "proven-overflow-checks",
+	}
+	let kept = match level {
+		"off" => "keep",
+		else => "remove",
+	}
+	return f"`{name}` is now `{checked}` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = \"{checked}:{kept}\"` in `[build]`, or `--checks={checked}:{kept}`"
+}
+
+/// **The levels before ADR-prover-checks-v2 D15**: `on` removed a proved
+/// check, `off` kept it; `basic` and `aggressive`, older still, were `on`.
+fn project_settings_level_renamed(level: ref String) -> String {
 	return match level {
-		"aggressive" | "basic" => ". The compiler now proves the same at every build, and the option only says whether a proved check is written without it: `aggressive` and `basic` are `on`",
+		"on" | "aggressive" | "basic" => ". The level that removes a proved check is now `remove`, the default",
+		"off" => ". The level that keeps a proved check is now `keep`",
 		else => "",
 	}
 }
@@ -276,11 +317,11 @@ pub fn choices_key(
 	let races = if levels.is_empty() { "" } else { f"/races:{levels}" }
 	let removed_bounds = match bounds {
 		BoundsChecks::Kept => "",
-		else => f"/remove-bounds-checks:{bounds.name()}",
+		else => f"/proven-bounds-checks:{bounds.name()}",
 	}
 	let removed_overflow = match overflow {
 		OverflowChecks::Kept => "",
-		else => f"/remove-overflow-checks:{overflow.name()}",
+		else => f"/proven-overflow-checks:{overflow.name()}",
 	}
 	let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" }
 	// A library's lowering carries its entry points' wrappers,
@@ -349,8 +390,11 @@ comptime PROJECT_SETTINGS_TARGET_VAR: ref String = "NIKAIA_BUILD_TARGET"
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md) D36).
 comptime PROJECT_SETTINGS_REENTRANCY_VAR: ref String = "NIKAIA_REENTRANCY_CHECK"
 /// `--optimization`'s words, resolved
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1).
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1).
 comptime PROJECT_SETTINGS_OPTIMIZATION_VAR: ref String = "NIKAIA_OPTIMIZATION"
+/// `--checks`'s words, resolved
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D15).
+comptime PROJECT_SETTINGS_CHECKS_VAR: ref String = "NIKAIA_CHECKS"
 /// `--refuted-claims`, resolved ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
 comptime PROJECT_SETTINGS_REFUTED_VAR: ref String = "NIKAIA_REFUTED_CLAIMS"
 /// `--unproved-claims`, resolved ([ADR-380](../../../docs/specification/adr/adr-380.md) D2).
@@ -400,6 +444,7 @@ fn project_settings_checked(
 	target: String,
 	reentrancy_check: String,
 	optimization: String,
+	proven_checks: String,
 	refuted: String,
 	unproved: String,
 	checks: String,
@@ -420,6 +465,7 @@ fn project_settings_checked(
 		target: target,
 		reentrancy_check: reentrancy_check,
 		optimization: optimization,
+		proven_checks: proven_checks,
 		refuted_claims: refuted_claims,
 		unproved_claims: unproved_claims,
 		unproved_checks: unproved_checks,
@@ -456,6 +502,7 @@ pub fn project_settings_resolve(
 	// resolved word reaches the wrapper, which Cargo owns the arguments of.
 	let reentrancy_check = manifest("reentrancy-check", "yes")
 	let optimization = manifest("optimization", "")
+	let proven_checks = manifest("checks", "")
 	let refuted = manifest("refuted-claims", "error")
 	let unproved = manifest("unproved-claims", "error")
 	let checks = manifest("unproved-checks", "allow")
@@ -468,6 +515,7 @@ pub fn project_settings_resolve(
 		target,
 		reentrancy_check,
 		optimization,
+		proven_checks,
 		refuted,
 		unproved,
 		checks,
@@ -489,6 +537,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	let target = host.env_var(PROJECT_SETTINGS_TARGET_VAR) ?? default_target
 	let reentrancy_check = host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR) ?? "yes"
 	let optimization = host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR) ?? ""
+	let proven_checks = host.env_var(PROJECT_SETTINGS_CHECKS_VAR) ?? ""
 	let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
 	let unproved = host.env_var(PROJECT_SETTINGS_UNPROVED_VAR) ?? "error"
 	let checks = host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR) ?? "allow"
@@ -503,6 +552,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 		target,
 		reentrancy_check,
 		optimization,
+		proven_checks,
 		refuted,
 		unproved,
 		checks,
@@ -667,6 +717,7 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 		(PROJECT_SETTINGS_TARGET_VAR.clone(), words.target.clone()),
 		(PROJECT_SETTINGS_REENTRANCY_VAR.clone(), words.reentrancy_check.clone()),
 		(PROJECT_SETTINGS_OPTIMIZATION_VAR.clone(), words.optimization.clone()),
+		(PROJECT_SETTINGS_CHECKS_VAR.clone(), words.proven_checks.clone()),
 		(PROJECT_SETTINGS_REFUTED_VAR.clone(), words.refuted_claims.clone()),
 		(PROJECT_SETTINGS_UNPROVED_VAR.clone(), words.unproved_claims.clone()),
 		(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.clone(), words.unproved_checks.clone()),

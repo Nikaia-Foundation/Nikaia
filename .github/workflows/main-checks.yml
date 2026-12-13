@@ -2,9 +2,9 @@
 # 2026-12-10 and 2026-12-11: once a day, only when `main` moved, so that
 # neither `develop`'s CI nor `promote` waits for it or pays for it). The
 # programs of `tests/compiler` are built at
-# `remove-bounds-checks:off,remove-overflow-checks:off`: there every check
+# `proven-bounds-checks:keep,proven-overflow-checks:keep`: there every check
 # the prover proved still runs, and one that fails stops with a message that
-# names the proof (ADR-prover-checks-v1 D14), where `on`, the default, would
+# names the proof (ADR-prover-checks-v2 D14), where `remove`, the default, would
 # have dropped it. A Nikaia setting, not Rust's debug assertions: ADR-002 D5
 # keeps those off in every build, this one too.
 #
@@ -13,7 +13,7 @@
 #   finished run of this workflow tested; the same commit ends the run there,
 #   in seconds. A dispatch by hand always runs:
 #   `gh workflow run main-checks.yml --ref main`.
-# * **What**: `suite.yml` for x86-64 with `optimization` set; the workspace
+# * **What**: `suite.yml` for x86-64 with `checks` set; the workspace
 #   is built as on every push, and the Rust tests under `crates/nikaia/tests`
 #   keep the settings they name. The suite saves caches on `develop` only,
 #   so this run leaves them alone.
@@ -79,4 +79,4 @@ jobs:
     with:
       arch: x64
       runner: ubuntu-latest
-      optimization: "remove-bounds-checks:off,remove-overflow-checks:off"
+      checks: "proven-bounds-checks:keep,proven-overflow-checks:keep"

@@ -2492,7 +2492,7 @@ fn check_core_call_on_described[H: CheckHost](
 	// (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
 	// is one `extend_from_slice` of the array, four bytes in one store.
 	// **And an append into room the list has is a candidate for a proof**
-	// (ADR-prover-checks-v1 D13, #3124), as a written-out list is: the
+	// (ADR-prover-checks-v2 D13, #3124), as a written-out list is: the
 	// count the walk asks about is the array's `N`, from its type.
 	if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, found[0]) {
 		state.facts.slice_extends.insert(id_of(args[0]) as i64)

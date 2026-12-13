@@ -71,7 +71,7 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   the overflow checks the language promises. **Neither side uses link-time
   optimisation.**
 * **Safe and unsafe Nikaia.** Every Nikaia program is counted as it is
-  built by default (ADR-prover-checks-v1 D11): a check the compiler proved
+  built by default (ADR-prover-checks-v2 D11): a check the compiler proved
   is left out, and a check it did not prove stays. **Safe** is a program
   with no `unsafe` in its own source (`naive.nika`, `1brc.nika`,
   `fast.nika`); **unsafe** is one that states claims in

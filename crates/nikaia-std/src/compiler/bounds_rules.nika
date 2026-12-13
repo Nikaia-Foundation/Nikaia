@@ -5984,7 +5984,7 @@ fn rules_pair_grow(
 	return null
 }
 
-/// **A loop's head, of the pair rules** (D5, ADR-361 D4): of each value
+/// **A loop's head, of the pair rules** (D5, ADR-prover-loops-v1 D4): of each value
 /// whose lists the loop changes, the rule whole where it is whole at the
 /// entry and that is the invariant; else, where it is whole and a name `i`
 /// the loop changes lies in `0..X.len()` with `v == X[i]`, the hole `(i,

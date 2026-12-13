@@ -1,4 +1,4 @@
-// #432 (ADR-375 D5, ADR-361 D13): `find_all` hands back rising positions in
+// #432 (ADR-375 D5, ADR-prover-loops-v1 D13): `find_all` hands back rising positions in
 // the bytes, so its turn-th lies at or above `turn` and below `b.len()`; a
 // counter raised once a turn stays below the length (below 2^60) and an
 // `i64` holds it, `from:` or not. An `i32` counter keeps its check: 2^60 does

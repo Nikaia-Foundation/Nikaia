@@ -1,4 +1,4 @@
-// #1054, ADR-361 D2, D3: an `assert` inside a loop body, reading a name the
+// #1054, ADR-prover-loops-v1 D2, D3: an `assert` inside a loop body, reading a name the
 // loop changes, is asked through the loop it stands in: with the invariant at
 // the head of the turn, the condition, and the path from the head.
 fn f(n: i64) -> i64 sync {

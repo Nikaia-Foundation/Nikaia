@@ -28,10 +28,10 @@ fn lower(dir: &Path, source: &str) -> String {
         .args(["lower", input.to_str().unwrap()])
         .args(["--output", output.to_str().unwrap()])
         .args(["--no-cache"])
-        // Every check as written: the default drops a proved one (ADR-prover-checks-v1 D11).
+        // Every check as written: the default drops a proved one (ADR-prover-checks-v2 D11).
         .args([
-            "--optimization",
-            "remove-bounds-checks:off,remove-overflow-checks:off",
+            "--checks",
+            "proven-bounds-checks:keep,proven-overflow-checks:keep",
         ])
         .env("NIKAIA_CACHE_DIR", dir.join("cache"))
         .output()

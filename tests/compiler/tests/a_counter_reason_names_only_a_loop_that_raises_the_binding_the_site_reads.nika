@@ -1,4 +1,4 @@
-// #3365 (ADR-361 D7): the reason a check stayed names the loop that raises
+// #3365 (ADR-prover-loops-v1 D7): the reason a check stayed names the loop that raises
 // the binding the site reads, not a loop that raises another binding of the
 // same name. In `pick`, line 11's `at` is `found ?? -1`, which no loop
 // changes; the `at` the `while` raises is a new one inside the `for`. In

@@ -61,7 +61,7 @@ fn run(purpose: &str, source: &str, optimization: &str, input: &str) -> (bool, S
     let lowered = Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .current_dir(&dir)
         .args(["lower", "assume.nika", "--output", "assume.rs"])
-        .args(["--optimization", optimization])
+        .args(["--checks", optimization])
         .output()
         .expect("the nikaia binary runs");
     assert!(
@@ -125,7 +125,7 @@ fn an_assumed_index_carries_no_check_where_checks_are_removed() {
     let (ok, out, err) = run(
         "on",
         &PICK.replace("AT", "1"),
-        "remove-bounds-checks:on",
+        "proven-bounds-checks:remove",
         "",
     );
     assert!(ok, "{err}");
@@ -139,7 +139,7 @@ fn a_false_assumption_stops_where_no_checks_are_removed() {
     let (ok, out, err) = run(
         "off",
         &PICK.replace("AT", "5"),
-        "remove-bounds-checks:off,remove-overflow-checks:off",
+        "proven-bounds-checks:keep,proven-overflow-checks:keep",
         "",
     );
     assert!(!ok, "the index 6 is past the end: {out}");
@@ -149,7 +149,7 @@ fn a_false_assumption_stops_where_no_checks_are_removed() {
     let (ok, out, err) = run(
         "off-holds",
         &PICK.replace("AT", "0"),
-        "remove-bounds-checks:off,remove-overflow-checks:off",
+        "proven-bounds-checks:keep,proven-overflow-checks:keep",
         "",
     );
     assert!(ok, "{err}");
@@ -226,7 +226,7 @@ fn an_assume_over_standard_input_is_accepted() {
                   \x20   println(f\"{data[0]}\")\n\
                   }\n";
     assert!(codes(source).is_empty(), "{:?}", codes(source));
-    let (ok, out, err) = run("stdin", source, "remove-bounds-checks:on", "A");
+    let (ok, out, err) = run("stdin", source, "proven-bounds-checks:remove", "A");
     assert!(ok, "{err}");
     assert_eq!(out.trim(), "65");
 }
@@ -283,10 +283,10 @@ fn the_arithmetic_of_a_believed_claim_has_no_check() {
         !f.contains("unchecked_"),
         "a checked claim keeps its checks:\n{f}"
     );
-    let (ok, out, err) = run("sums-on", SUMS, "remove-overflow-checks:on", "");
+    let (ok, out, err) = run("sums-on", SUMS, "proven-overflow-checks:remove", "");
     assert!(ok, "{err}");
     assert_eq!(out.trim(), "3");
-    let (ok, out, err) = run("sums-off", SUMS, "remove-overflow-checks:off", "");
+    let (ok, out, err) = run("sums-off", SUMS, "proven-overflow-checks:keep", "");
     assert!(ok, "{err}");
     assert_eq!(out.trim(), "3");
 }

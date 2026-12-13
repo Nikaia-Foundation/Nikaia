@@ -253,7 +253,7 @@ fn repo_root() -> PathBuf {
 /// D5: each position `find_all(set; from: f)` yields is `f <= s < b.len()`
 /// for the bounds walk - from the call, and from a `let` the sequence is held
 /// under - so `b[s]` and `b[s - f]` (with `f >= 0`) are written without their
-/// check under `remove-bounds-checks:on`; after a `filter` the facts are gone
+/// check under `proven-bounds-checks:remove`; after a `filter` the facts are gone
 /// and the check stays.
 const POSITIONS: &str = "use std::bytes\n\
 \n\
@@ -303,7 +303,7 @@ fn a_position_find_all_yields_indexes_its_bytes_without_a_check() {
     let on = lowered_with(
         "byte-sets-positions",
         POSITIONS,
-        &["--optimization", "remove-bounds-checks:on"],
+        &["--checks", "proven-bounds-checks:remove"],
     );
     let unchecked = on.matches("nikaia_std::proven::read(").count();
     assert_eq!(unchecked, 3, "{on}");
@@ -314,7 +314,7 @@ fn a_position_find_all_yields_indexes_its_bytes_without_a_check() {
     let off = lowered_with(
         "byte-sets-positions-off",
         POSITIONS,
-        &["--optimization", "remove-bounds-checks:off"],
+        &["--checks", "proven-bounds-checks:keep"],
     );
     assert_eq!(off.matches("nikaia_std::proven::read(").count(), 0, "{off}");
     assert_eq!(
@@ -383,7 +383,7 @@ fn a_ref_argument_keeps_its_length_and_a_mut_one_does_not() {
     let on = lowered_with(
         "byte-sets-handed-on",
         HANDED_ON,
-        &["--optimization", "remove-bounds-checks:on"],
+        &["--checks", "proven-bounds-checks:remove"],
     );
     let handed = &on[on.find("fn handed").expect("handed")..];
     let handed = &handed[..handed.find("\n}").expect("its end")];

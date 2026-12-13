@@ -1,6 +1,6 @@
 // A `let mut` whole number whose value the prover cannot read, or which an
 // unreadable assignment changes, is a loose name of its type, as a `let`'s
-// is: an outside operation over it reads a goal (ADR-361 D9, #2108).
+// is: an outside operation over it reads a goal (ADR-prover-loops-v1 D9, #2108).
 use std::io
 use std::text
 

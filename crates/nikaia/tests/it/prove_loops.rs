@@ -1,4 +1,4 @@
-//! **The prover reads through a loop** (ADR-361 D1-D5, D7; issue #640 steps
+//! **The prover reads through a loop** (ADR-prover-loops-v1 D1, D2, D3, D4, D5, D7; issue #640 steps
 //! 3-6): a claim past a `while` that changes a whole number it reads is asked
 //! once more through the loop's invariant, which closed forms and intervals
 //! find and three queries check.
@@ -34,7 +34,7 @@ fn at_run_time(h: &Held) -> bool {
     matches!(h, Held::AtRunTime(_))
 }
 
-/// ADR-361 §1, the owner's program: both claims about `b` are proved.
+/// ADR-prover-loops-v1 §1, the owner's program: both claims about `b` are proved.
 #[test]
 fn the_owners_program_is_proved_through_its_loop() {
     let source = "fn main(a: int) throws {\n\
@@ -194,7 +194,7 @@ fn a_branch_that_assigns_leaves_either_value() {
     assert!(found.iter().all(at_run_time), "{found:#?}");
 }
 
-/// A `for` over a range is the `while` it means (ADR-361 D1): its binding
+/// A `for` over a range is the `while` it means (ADR-prover-loops-v1 D1): its binding
 /// starts at the range's start and goes up by one each turn.
 #[test]
 fn a_sum_over_an_exclusive_range_is_proved_past_the_loop() {
@@ -245,7 +245,7 @@ fn a_break_in_a_for_keeps_the_end_value_from_being_claimed() {
     assert!(at_run_time(&found[2]), "{found:#?}");
 }
 
-/// A `for` over a list counts its turns like a range (ADR-361 D13, #2888):
+/// A `for` over a list counts its turns like a range (ADR-prover-loops-v1 D13, #2888):
 /// the claim about the count is proved through the loop.
 #[test]
 fn a_for_over_a_list_is_proved_through_its_turns() {
@@ -344,7 +344,7 @@ fn invariant_lines(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// **ADR-361 D4**: the invariant used is kept in `nikaia.proofs` with its
+/// **ADR-prover-loops-v1 D4**: the invariant used is kept in `nikaia.proofs` with its
 /// loop's place and the strategy that found it; a second build reads it,
 /// checks it with the three queries and searches nothing, and leaves the
 /// file as it was - which `--locked` then accepts.
@@ -397,7 +397,7 @@ fn an_invariant_is_kept_and_read_back_without_a_search() {
     assert_eq!(invariants(&locked).0, 0);
 }
 
-/// **ADR-361 D4**: an invariant broken by hand fails the three queries and
+/// **ADR-prover-loops-v1 D4**: an invariant broken by hand fails the three queries and
 /// proves nothing: the build searches the loop again and writes the
 /// invariant it finds, and `--locked` refuses the file as it refuses any
 /// entry that does not check.

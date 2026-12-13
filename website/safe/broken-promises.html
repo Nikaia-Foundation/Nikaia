@@ -59,7 +59,7 @@ assert(n == 41)     // proved: the guard above handled the other case
       </div>
     <div class="safe-reading">
       <h2>Go deeper</h2>
-      <ul><li><a href="{{ "/guide/contracts.html" | relative_url }}">Guide: an assert the compiler checks</a></li><li><a href="{{ "/docs/specification/adr/adr-269.html" | relative_url }}">ADR-269: how a claim becomes a contract</a></li><li><a href="{{ "/docs/specification/adr/adr-270.html" | relative_url }}">ADR-270: the prover</a></li><li><a href="{{ "/docs/specification/adr/adr-361.html" | relative_url }}">ADR-361: loops and their invariants</a></li></ul>
+      <ul><li><a href="{{ "/guide/contracts.html" | relative_url }}">Guide: an assert the compiler checks</a></li><li><a href="{{ "/docs/specification/adr/adr-269.html" | relative_url }}">ADR-269: how a claim becomes a contract</a></li><li><a href="{{ "/docs/specification/adr/adr-270.html" | relative_url }}">ADR-270: the prover</a></li><li><a href="{{ "/docs/specification/adr/adr-prover-loops-v1.html" | relative_url }}">ADR-prover-loops-v1: loops and their invariants</a></li></ul>
     </div>
     <p class="safe-others">More under Safe, secure, reliable: <a href="{{ "/safe/conflicting-actions.html" | relative_url }}">Two tasks changing the same value</a><a href="{{ "/safe/stuck-tasks.html" | relative_url }}">Tasks that get stuck</a><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a><a href="{{ "/safe/unhandled-errors.html" | relative_url }}">Errors that go unhandled</a><a href="{{ "/safe/outside-data.html" | relative_url }}">Data from outside</a><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></p>
   </div>
@@ -180,7 +180,7 @@ fn main() throws {
         of the <code>if</code>. Every claim here is proved, so none of them costs anything when
         the program runs.
       </p>
-      <p><a href="{{ "/docs/specification/adr/adr-361.html" | relative_url }}">How a loop is proved →</a></p>
+      <p><a href="{{ "/docs/specification/adr/adr-prover-loops-v1.html" | relative_url }}">How a loop is proved →</a></p>
     </div>
     <div class="home-code markdown-body home-code-stack">
 <pre><code class="language-nika">fn steps(n: int) -&gt; int {

@@ -18,10 +18,10 @@ for at in 0..items.len() {
 ```
 
 The caller is the code the Nikaia compiler generates, at an index its
-`--optimization=remove-bounds-checks` pass proved inside: by a loop over the
+`--checks=proven-bounds-checks` pass proved inside: by a loop over the
 list's own length whose body cannot change that length (`basic`), or by a
 certificate of the solver that its checker accepted (`aggressive`) -
-[ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md). The argument for each
+[ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md). The argument for each
 call is the proof; this crate holds the one operation the proof licenses.
 
 ## Every `unsafe`, and why it is sound

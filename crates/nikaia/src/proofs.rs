@@ -265,12 +265,12 @@ pub fn ask(arena: &TermArena, facts: &[i64], goal: i64) -> Asked {
     THREAD.with(|t| block_on(answers::proofs_ask(&mut t.borrow_mut(), arena, facts, goal)))
 }
 
-/// The invariants the book holds for the file being checked (ADR-361 D4).
+/// The invariants the book holds for the file being checked (ADR-prover-loops-v1 D4).
 pub fn invariants_here() -> BTreeMap<i64, String> {
     THREAD.with(|t| answers::proofs_invariants_here(&t.borrow()))
 }
 
-/// Keep the invariants a walk of the file being checked used (ADR-361 D4).
+/// Keep the invariants a walk of the file being checked used (ADR-prover-loops-v1 D4).
 pub fn record_invariants(used: &BTreeMap<i64, String>) {
     THREAD.with(|t| answers::proofs_record_at(&mut t.borrow_mut(), used, ""));
 }
@@ -394,7 +394,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **ADR-361 D4**: a loop's place is its line and column, read back to
+    /// **ADR-prover-loops-v1 D4**: a loop's place is its line and column, read back to
     /// the same byte; one past its line's end is nothing.
     #[test]
     fn a_loop_place_reads_back_to_its_byte() {

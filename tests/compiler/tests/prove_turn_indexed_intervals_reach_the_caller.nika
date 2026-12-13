@@ -1,4 +1,4 @@
-// The claim proved through four turns (ADR-361 D12) stands before every
+// The claim proved through four turns (ADR-prover-loops-v1 D12) stands before every
 // `return`, so it is `hex`'s postcondition and its caller knows it of the
 // result.
 fn hex(ds: ref Vec[i64]) -> i64 {

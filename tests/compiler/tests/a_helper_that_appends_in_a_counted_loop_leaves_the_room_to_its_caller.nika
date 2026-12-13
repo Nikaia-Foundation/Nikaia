@@ -1,5 +1,5 @@
 // A helper that appends in a loop the turns of which a parameter counts
-// leaves the room to its caller (ADR-prover-checks-v1 D13, across a call,
+// leaves the room to its caller (ADR-prover-checks-v2 D13, across a call,
 // #3126): `pairs` appends at most `2 * k` items, `ranged` at most `3 * k +
 // 1`, so their calls prove `out.len() + 2 * k <= out.capacity()` and `0 <=
 // k`, the helpers' appends are proved under them, and the caller keeps its

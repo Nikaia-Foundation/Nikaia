@@ -1,5 +1,5 @@
 //! **A loop as Horn clauses, and an invariant checked by three queries**
-//! (ADR-361 D1, D4; issue #640 steps 1 and 2): the logic layer's loop
+//! (ADR-prover-loops-v1 D1, D4; issue #640 steps 1 and 2): the logic layer's loop
 //! problem, its SMT-LIB `HORN` text, and what makes a candidate invariant
 //! usable.
 
@@ -10,7 +10,7 @@ use nikaia_std::compiler::logic::logic_horn::{
 };
 use nikaia_std::compiler::logic::prover_arena::TermArena;
 
-/// ADR-361 §1's loop: `while i < a { i = i + 1; total = total + 10 }` from
+/// ADR-prover-loops-v1 §1's loop: `while i < a { i = i + 1; total = total + 10 }` from
 /// `i == 0`, `total == 0`, with `a > 0` and `a <= 10` holding throughout, and
 /// `total == 10 * a` asked past it.
 fn section_one(arena: &mut TermArena) -> LgLoop {

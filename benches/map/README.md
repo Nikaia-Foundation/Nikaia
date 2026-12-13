@@ -38,7 +38,7 @@ between two buckets of the rehash.
 
 Both programs built by `nikaia build` with `opt-level = 3`,
 `codegen-units = 1`, `incremental = false`, the default checks on (no
-`remove-*-checks`), run with `user-pool = 1` and `io-method = "blocking"`.
+`proven-*-checks`), run with `user-pool = 1` and `io-method = "blocking"`.
 Counted with `valgrind --tool=callgrind --branch-sim=yes` (Ir, mispredicts)
 and `valgrind --tool=cachegrind --cache-sim=yes` (D1, LL misses). The
 outputs are the same, byte for byte. The totals include the workload
@@ -191,7 +191,7 @@ Three compiler defects kept them, none the table's own code:
 
 `nikaia check --bounds`: 15 of 21 indexes proved (0 before) and 123 of 154
 operations (95). Still checked: the 3 `stride + 16`, whose
-`(stride + 16) & mask` no loop invariant is found for (ADR-361 D5: a
+`(stride + 16) & mask` no loop invariant is found for (ADR-prover-loops-v1 D5: a
 literal mask too), `simd::load(ctrl, index)` and `index - 16` in `remove`,
 of a value `?? return` takes out (#3284, no decision yet), and the cuts in
 `add` and `rehash_in_place` indexed by a method's result

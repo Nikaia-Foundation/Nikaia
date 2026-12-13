@@ -1,5 +1,5 @@
 /// A counter a `for` sets from its binding keeps its bound past the loop, as
-/// one it moves by `+=` does (ADR-361 D13, #3182): `i = 5 * k + 5` in each
+/// one it moves by `+=` does (ADR-prover-loops-v1 D13, #3182): `i = 5 * k + 5` in each
 /// turn of `for k in 0..<groups` leaves `i == 5 * groups`, at most `n`, so
 /// `chars[i - 1]` past the loop is proved, as it is after `i += 5`.
 pub fn flat(chars: Vec[u8]) -> i64 {

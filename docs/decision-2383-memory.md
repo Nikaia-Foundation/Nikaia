@@ -111,7 +111,7 @@ The Nikaia row did not record its build setting. The run of "The program
 allocator takes small blocks from size classes of its own" (#3298) counts
 564,946,428 for the same program with opt 3, one unit and overflow checks
 on (`RUSTFLAGS='-C overflow-checks=on'`, the checks the prover could not
-remove; those it proved are gone in every build, ADR-prover-checks-v1
+remove; those it proved are gone in every build, ADR-prover-checks-v2
 D11). Which setting gave the 446.8 M row is not known. Name the setting
 with each figure and compare an arena against the same one.
 
