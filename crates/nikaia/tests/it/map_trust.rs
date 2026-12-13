@@ -206,13 +206,14 @@ fn entry_calling(other: &str) -> String {
 /// **The map the socket fills is keyed in whichever file it stands**, and
 /// the map of the file that reads nothing, filled with what the program wrote
 /// and only handed to its own helper, is a class of its own and stays fast.
+///
+/// A private helper a `pub` function reaches takes the seed parameter
+/// (ADR-010 D9): its signature is then generic over the hasher and the map
+/// its caller makes says which one it is.
 fn assert_keyed_everywhere(rust: &str) {
-    let size_n = rust
-        .lines()
-        .find(|l| l.contains("fn size_n("))
-        .expect("`size_n` is lowered");
+    let size_n = the_signature_of(rust, "size_n");
     assert!(
-        size_n.contains("HashMap<i64, i64>") && !size_n.contains("Trusted"),
+        size_n.contains("HashMap<i64, i64") && !size_n.contains("Trusted"),
         "{size_n}"
     );
     let socket_map = rust
@@ -221,11 +222,30 @@ fn assert_keyed_everywhere(rust: &str) {
         .find(|l| l.contains("let mut m"))
         .expect("serve's map");
     assert!(!socket_map.contains("Trusted"), "{socket_map}");
-    let size = rust
-        .lines()
-        .find(|l| l.contains("fn size("))
-        .expect("`size` is lowered");
-    assert!(size.contains("TrustedMap<&str, i64>"), "{size}");
+    let size = the_signature_of(rust, "size");
+    assert!(
+        size.contains("TrustedMap<&str, i64>") || size.contains("HashMap<&str, i64, __S"),
+        "{size}"
+    );
+    let quiet_map = the_map_made_in(rust, "quiet");
+    assert!(quiet_map.contains("TrustedMap"), "{quiet_map}");
+}
+
+/// The line that declares function `name`, plain or generic over the seed.
+fn the_signature_of(rust: &str, name: &str) -> String {
+    rust.lines()
+        .find(|l| l.contains(&*format!("fn {name}(")) || l.contains(&*format!("fn {name}<")))
+        .unwrap_or_else(|| panic!("`{name}` is not lowered in:\n{rust}"))
+        .to_text()
+}
+
+/// The `let mut m` of function `name`.
+fn the_map_made_in(rust: &str, name: &str) -> String {
+    rust.lines()
+        .skip_while(|l| !l.contains(&*format!("fn {name}(")))
+        .find(|l| l.contains("let mut m"))
+        .unwrap_or_else(|| panic!("no map in `{name}` in:\n{rust}"))
+        .to_text()
 }
 
 #[test]
@@ -311,8 +331,12 @@ fn a_package_that_reads_only_files_keeps_the_fast_map_in_every_file() {
         ],
     );
     let rust = package_rust(&dir);
-    let size = rust.lines().find(|l| l.contains("fn size(")).expect("size");
-    assert!(size.contains("TrustedMap"), "{size}");
+    // `size`, reached from `pub fn counted`, is generic over the seed
+    // (ADR-010 D9); both maps handed to it are fast.
+    for caller in ["quiet", "counted"] {
+        let map = the_map_made_in(&rust, caller);
+        assert!(map.contains("TrustedMap"), "{map}");
+    }
     let report = trust_report(&dir);
     assert!(!report.contains("keyed, per-process"), "{report}");
     compiles(&rust, &dir);
