@@ -1383,6 +1383,18 @@ fn check_core_flow_parts(
 	return out
 }
 
+/// **An enum of the package's own that copies** (#3737).
+fn check_core_flow_a_copied_enum(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Named { name, .. } => state.enums.contains_key(name) && state.a_package_copy(world, ty),
+		else => false,
+	}
+}
+
 /// **A `T?` of a value that copies plainly** (#3736): an `i64?` bound out of
 /// a view is copied out as the `i64` is, so it is the option, not a
 /// reference to it.
@@ -2282,9 +2294,15 @@ fn check_core_flow_match[H: CheckHost](
 	// the `T?`, and below it is the `Option<&T>` the map lends.
 	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
 	let copied = match on {
-		// **So is a value of the package's own that copies** (#3737).
+		// **So is an enum of the package's own that copies** (#3737): its
+		// arms take the value apart. A struct or a tuple read stays the
+		// view, which an arm may hand back as one.
 		Ty::Nullable(inner) => copies_as_a_view(inner)
-			|| (a_map_read && (a_copy_by_value(inner) || state.a_package_copy(world, inner))),
+			|| (a_map_read && (a_copy_by_value(inner) || check_core_flow_a_copied_enum(
+				state,
+				world,
+				inner,
+			))),
 		else => false,
 	}
 	if copied {
