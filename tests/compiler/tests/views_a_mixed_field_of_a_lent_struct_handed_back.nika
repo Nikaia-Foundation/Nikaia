@@ -2,8 +2,8 @@
 // the struct: `fn label<'r>(e: &'r Entry<'r>)` (#1341).
 struct Entry { key: String }
 struct Seen { at: String }
-fn label(e: ref Entry) -> String { return e.key }
-fn place(s: ref Seen) -> String { return s.at }
+fn label(e: Entry) -> String { return e.key }
+fn place(s: Seen) -> String { return s.at }
 fn main() throws {
     let text = f"  hello\nworld"
     let a = Entry { key: text.trim() }

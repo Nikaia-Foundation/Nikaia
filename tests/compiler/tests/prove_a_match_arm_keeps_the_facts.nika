@@ -3,7 +3,7 @@
 /// of an `if`. A name the arm's pattern binds hides the outer one, so what
 /// was known of that does not reach the arm: `xs[i]` under the pattern `i`
 /// stays checked.
-pub fn in_arm(xs: ref Vec[i64], i: i64, k: i64) -> i64 {
+pub fn in_arm(xs: Vec[i64], i: i64, k: i64) -> i64 {
 	if i < 0 || i >= xs.len() {
 		return 0
 	}
@@ -13,7 +13,7 @@ pub fn in_arm(xs: ref Vec[i64], i: i64, k: i64) -> i64 {
 	}
 }
 
-pub fn in_optional_arm(xs: ref Vec[i64], i: i64, step: i64?) -> i64 {
+pub fn in_optional_arm(xs: Vec[i64], i: i64, step: i64?) -> i64 {
 	if i < 0 || i >= xs.len() {
 		return 0
 	}
@@ -23,7 +23,7 @@ pub fn in_optional_arm(xs: ref Vec[i64], i: i64, step: i64?) -> i64 {
 	}
 }
 
-pub fn hidden(xs: ref Vec[i64], i: i64, other: i64) -> i64 {
+pub fn hidden(xs: Vec[i64], i: i64, other: i64) -> i64 {
 	if i < 0 || i >= xs.len() {
 		return 0
 	}

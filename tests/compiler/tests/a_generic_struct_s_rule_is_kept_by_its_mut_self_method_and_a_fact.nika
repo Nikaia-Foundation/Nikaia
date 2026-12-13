@@ -23,26 +23,26 @@ fn table_of[K](mask: i64) -> T[K]? {
 }
 
 impl T[K] {
-	fn put(mut self, i: i64, key: K) {
+	fn put(mut self, i: i64, keep key: K) {
 		self.slots[i & self.mask] = self.keys.len()
 		self.keys.push(key)
 		self.items = self.mask + 1
 	}
 
-	fn room(ref self) -> i64 {
+	fn room(self) -> i64 {
 		return self.mask + 17
 	}
 
-	fn at(ref self, i: i64) -> i64 {
+	fn at(self, i: i64) -> i64 {
 		return self.slots[i & self.mask]
 	}
 }
 
-fn buckets[K](t: ref T[K]) -> i64 {
+fn buckets[K](t: T[K]) -> i64 {
 	return t.mask + 1
 }
 
-fn widest[K](tables: ref Vec[T[K]]) -> i64 {
+fn widest[K](tables: Vec[T[K]]) -> i64 {
 	let mut most = 0
 	for t in tables {
 		if t.mask + 17 > most {

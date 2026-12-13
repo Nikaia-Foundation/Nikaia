@@ -5,7 +5,7 @@
 
 struct P { name: String }
 
-fn look(p: ref P) -> i64 { return p.name.len() }
+fn look(p: P) -> i64 { return p.name.len() }
 
 fn count(s: String) -> i64 { return s.len() }
 

@@ -1,19 +1,19 @@
 struct E { n: i64 }
 
-fn a(given: ref Vec[E], c: bool) -> i64 {
-    let y: ref E? = if c { null } else { given[1] }
+fn a(given: Vec[E], c: bool) -> i64 {
+    let y: E? = if c { null } else { given[1] }
     return (y ?? return 0).n
 }
 
-fn b(given: ref Vec[E], c: bool) -> i64 {
-    let y: ref E? = match c {
+fn b(given: Vec[E], c: bool) -> i64 {
+    let y: E? = match c {
         true => null
         else => given[1]
     }
     return (y ?? return 0).n
 }
 
-fn r(given: ref Vec[E], c: bool) -> ref E? {
+fn r(given: Vec[E], c: bool) -> E? {
     if c { null } else { given[1] }
 }
 

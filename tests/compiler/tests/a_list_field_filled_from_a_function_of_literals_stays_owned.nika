@@ -8,11 +8,11 @@ fn kind_of(t: String) -> String {
     return "other"
 }
 
-fn stats(hits: ref Vec[String]) -> String {
+fn stats(hits: Vec[String]) -> String {
     return f"{hits.len()}"
 }
 
-fn score(lines: ref Vec[String]) -> Score {
+fn score(lines: Vec[String]) -> Score {
     let mut kinds: Vec[String] = []
     for t in lines {
         kinds.push(kind_of(t))

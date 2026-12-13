@@ -25,7 +25,7 @@ impl Error for ErrorSumsConfig {
 }
 
 // The shape: an error of the program's own, and a file read, in one function.
-fn error_sums_load(path: String) -> String throws {
+fn error_sums_load(keep path: String) -> String throws {
     if path == "" { throw ErrorSumsConfig::Unnamed }
     let text = fs::read_to_string(path, fs::Root::Anywhere)
     if text == "" { throw ErrorSumsConfig::Empty(path) }
@@ -64,7 +64,7 @@ test "the program's own member is matched and keeps its site" {
     assert(text == "unnamed")
 }
 
-fn error_sums_again(path: String) -> String throws {
+fn error_sums_again(keep path: String) -> String throws {
     return error_sums_load(path) catch {
         match error {
             ErrorSumsConfig::Empty(p) => f"defaulted for {p}"

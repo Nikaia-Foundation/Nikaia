@@ -3,7 +3,7 @@
 enum Item { Fn { name: String?, public: bool }, Enum { name: String, public: bool }, Other }
 enum Pair { A(String?, i64), B(String, i64), C }
 
-fn names(items: ref Vec[Item]) -> Vec[String] {
+fn names(items: Vec[Item]) -> Vec[String] {
     let mut out: Vec[String] = []
     for item in items {
         let name = match item {
@@ -16,7 +16,7 @@ fn names(items: ref Vec[Item]) -> Vec[String] {
     return out
 }
 
-fn firsts(pairs: ref Vec[Pair]) -> Vec[String] {
+fn firsts(pairs: Vec[Pair]) -> Vec[String] {
     let mut out: Vec[String] = []
     for pair in pairs {
         let first = match pair {

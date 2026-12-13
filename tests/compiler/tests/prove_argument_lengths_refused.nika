@@ -4,12 +4,12 @@
 // in a function of their own they would be carried back to its entry
 // (ADR-269 D20). Proved cases: `prove_argument_lengths`.
 
-fn g(xs: ref Vec[u8]) -> i64 {
+fn g(xs: Vec[u8]) -> i64 {
 	assert(xs.len() >= 40)
 	return xs.len()
 }
 
-fn h(b: ref Bytes) -> i64 {
+fn h(b: Bytes) -> i64 {
 	assert(b.len() >= 4)
 	return b.len()
 }

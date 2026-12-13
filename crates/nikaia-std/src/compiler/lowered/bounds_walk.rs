@@ -4842,10 +4842,7 @@ pub(crate) fn bounding_loop_invariant(walk: &mut BoundsWalk, stmt: &Stmt, start:
         }
     }
     let mut asked: Vec<i64> = vec![];
-    asked.reserve(offered.iter().size_hint().0); for (guess, _) in offered.iter() {
-        let guess = nikaia_std::num::value(guess);
-        asked.push(guess);
-    }
+    for (guess, _) in offered { asked.push(guess); }
     ({ let __nikaia_arg2 = format!("  loop: offered {}\n    held where reached: {}", bounding_texts(&walk, &asked), bounding_texts(&walk, &guesses)); bounding_turn_row(walk, start, __nikaia_arg2) });
     if (guesses.len() as i64) == proposals.fixed.len() as i64 { return None; }
     if guesses.is_empty() { return None; }
@@ -7100,10 +7097,7 @@ pub(crate) fn bounding_for(walk: &mut BoundsWalk, bindings: &[winnow_grammar::Sy
     let mut past: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if walk.through_loops && all_turns.is_some() && !breaks(body, words) {
         let mut counters: Vec<(String, i64, i64, Option<i64>)> = vec![];
-        for (name, low, high, floor) in steps.iter() {
-            let low = nikaia_std::num::value(low);let high = nikaia_std::num::value(high);let floor = *floor;
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match filled.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |list| { length_of(list) == *name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { counters.push((nikaia_std::block::Text::from(name.to_string()), low, high, floor)); }
-        }
+        for (name, low, high, floor) in steps { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match filled.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |list| { length_of(list) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { counters.push((nikaia_std::block::Text::from(name.to_string()), low, high, floor)); } }
         past = bounding_turn_bounds(walk, facts, &counters, nikaia_std::index::or(all_turns, || 0));
     }
     let mut paired: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -7114,9 +7108,8 @@ pub(crate) fn bounding_for(walk: &mut BoundsWalk, bindings: &[winnow_grammar::Sy
         left.push_in((nikaia_std::block::Text::from(x.to_string()), e), nikaia_std::block::place::Block);
     }
     let mut set_left: Vec<(String, i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let kept = kept;
-    set_left.reserve_in(setters.iter().size_hint().0, nikaia_std::block::place::Block); for (x, term) in setters.iter() {
-        let term = nikaia_std::num::value(term);
-        let e = bounding_rename(walk, facts, x);
+    for (x, term) in setters {
+        let e = bounding_rename(walk, facts, &x);
         set_left.push_in((nikaia_std::block::Text::from(x.to_string()), term, e), nikaia_std::block::place::Block);
     }
     let mut reached: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);

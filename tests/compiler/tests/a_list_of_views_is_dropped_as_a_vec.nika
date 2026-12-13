@@ -8,7 +8,7 @@ fn read(p: String) -> String {
 	return p + "\nb\n\nc"
 }
 
-fn shown(costs: Vec[ref String]) -> String {
+fn shown(costs: Vec[String]) -> String {
 	return costs.join(",")
 }
 

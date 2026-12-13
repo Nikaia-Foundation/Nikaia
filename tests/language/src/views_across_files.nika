@@ -6,7 +6,7 @@ struct ViewsAcrossLine {
     count: i64
 }
 
-fn views_across_first(text: ref String) -> ViewsAcrossLine {
+fn views_across_first(text: String) -> ViewsAcrossLine {
     if text == "" {
         return ViewsAcrossLine { first: ViewsAcrossToken::Gap, count: 0 }
     }

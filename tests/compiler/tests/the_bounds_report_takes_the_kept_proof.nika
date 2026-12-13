@@ -3,7 +3,7 @@
 // contracts. Its rows are those a walk of its own gives. The guards are `if`s,
 // not `assert`s: an `assert` publishes a `requires` the ledger's check does
 // not see, and the report would ask another question and walk again.
-pub fn loops(a: ref Vec[i64], lo: i64, hi: i64) -> Vec[i64] sync {
+pub fn loops(a: Vec[i64], lo: i64, hi: i64) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	if lo < 0 || hi < lo || hi > a.len() {
 		return out

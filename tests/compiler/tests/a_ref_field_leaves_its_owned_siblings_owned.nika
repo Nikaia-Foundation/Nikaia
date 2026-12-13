@@ -3,17 +3,17 @@
 // moves into an owned sibling field; only `name` points into the caller's
 // data.
 struct Plain { items: Vec[i64] }
-struct Holder { name: ref Plain, items: Vec[i64] }
+struct Holder { name: Plain, items: Vec[i64] }
 
-fn make(name: ref Plain, keep items: Vec[i64]) -> Holder {
+fn make(name: Plain, keep items: Vec[i64]) -> Holder {
     return Holder { name: name, items: items }
 }
 
-fn make_short(name: ref Plain, keep items: Vec[i64]) -> Holder {
+fn make_short(name: Plain, keep items: Vec[i64]) -> Holder {
     return Holder { name, items }
 }
 
-fn make_bound(name: ref Plain, keep items: Vec[i64]) -> Holder {
+fn make_bound(name: Plain, keep items: Vec[i64]) -> Holder {
     let h = Holder { name: name, items: items }
     return h
 }

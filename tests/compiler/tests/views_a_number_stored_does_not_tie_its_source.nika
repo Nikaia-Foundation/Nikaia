@@ -11,12 +11,12 @@ struct Grammar {
 }
 
 struct Machine {
-	bs: ref Bytes,
+	bs: Bytes,
 	pos: i64,
 	expected: Vec[String],
 }
 
-fn expect(mut m: Machine, what: String) {
+fn expect(mut m: Machine, keep what: String) {
 	m.expected.push(what)
 }
 
@@ -30,7 +30,7 @@ fn literal(mut m: Machine, t: String) -> bool {
 	return true
 }
 
-fn failed(g: ref Grammar, mut m: Machine, idx: i64) {
+fn failed(g: Grammar, mut m: Machine, idx: i64) {
 	m.expected = [g.rules[idx].label.clone()]
 }
 
