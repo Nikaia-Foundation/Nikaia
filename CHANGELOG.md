@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1744] — 2026-12-13
+
+****
+- A `for` over a list the function owns as a whole variable (a `let`, a `let mut`, a `keep` parameter), at that variable's last use, takes the elements it hands to something that keeps them, without `.drain()` or `.clone()`; read later, it lends, and the `NK1102`/`NK1131` help marks the later read.
+
 ## [0.0.1743] — 2026-12-13
 
 **Builders' changes (#3625)**
