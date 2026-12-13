@@ -15342,8 +15342,9 @@ fn changed_by_method(
 // --- frames (ADR-prover-found-facts-v1 D12) -----------------------------------------------------
 
 /// **The frame of the method a call runs** (ADR-prover-found-facts-v1 D12), found by its
-/// receiver's own type (`Type::method`); none where the type is not one of
-/// this program's, is generic, or the method has no frame.
+/// receiver's own type (`Type::method`, a generic one's by its bare name);
+/// none where the type is not one of this program's or the method has no
+/// frame.
 fn called_frame(call: ref Expr, method: ref String, context: ref BoundsContext) -> BoundsChanged? {
 	let owner = context.std_receivers.get(node_key(call)) ?? return null
 	return context.around.frames.get(f"{owner}::{method}")?.clone()

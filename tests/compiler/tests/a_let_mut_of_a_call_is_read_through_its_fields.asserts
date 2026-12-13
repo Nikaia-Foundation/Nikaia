@@ -52,4 +52,4 @@ asserts in tests/a_let_mut_of_a_call_is_read_through_its_fields.nika: 48 - not p
     tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:64  where a method that changes it ends  proved
     tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:70  where a method that changes it ends  proved
     tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:77  where a value of it is built  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  not found  `T`: items <= mask - `grow` does not keep it, so what it would prove is checked
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  not looked for  `T`: no rule over `mask` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it

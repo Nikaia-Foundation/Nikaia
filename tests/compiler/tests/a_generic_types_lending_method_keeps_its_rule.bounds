@@ -1,0 +1,5 @@
+bounds in tests/a_generic_types_lending_method_keeps_its_rule.nika: 0 indexes, 0 proved; 4 operations, 4 proved
+    26  self.mask + 17  proved
+    31  self.mask + 17  proved
+    35  self.mask + 17  proved
+    38  self.mask + 17  proved
