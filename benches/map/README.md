@@ -361,3 +361,44 @@ is not traced (a change of the compiler since f96eda6c is suspected; a
 callgrind diff by function on both builds would settle it). The issue's
 figure, 161.6 M against 195.8 M, came from a scratch variant on an older
 build and is not comparable.
+
+## std's map on the Nikaia table (2026-12-13, #3754, stopped)
+
+`runtime/table.nika` is the reference made `std`'s: generic over the element
+`T` (the map's `(K, V)`), each lookup taking the key's hash and an equality,
+each growth a hasher, as hashbrown's `HashTable` does, with the entry,
+`insert_unique`, erase, `shrink_to`, `clone`, `clear` and a walk in bucket
+order. `map.rs` over it keeps every map, block and budget test of
+`tests/compiler` unchanged (271 programs, iteration order included), but
+counts more instructions in every map workload, past #3754's 5 % line, so
+`map.rs` stays on hashbrown and the switch waits on a local branch
+(`wip/3754-map-on-table`, ahead of the commit that added the table).
+
+Method as above (`opt-level = 3`, one codegen unit, `incremental = false`,
+`io-method = "blocking"`, callgrind Ir), `std` before at 4561532e
+(hashbrown), after with `map.rs` over the table at f93cdfc1; `benches/brc`
+by `brc.nika -- 1000000 --tsv` (one core), `benches/game` by `game.nika`
+(Ir per unit). The `brc` and game rows were counted on the table's first
+form, before its methods took `slots` and `control` as the reference's do;
+on it the `std_map.nika` rows were knuc 196,595,193, churn 20,625,922 and
+brc 316,159,509. The outputs are the same, byte for byte.
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,989,474 | 194,941,318 | +30.0 % |
+| `std_map.nika` churn | 16,159,864 | 21,085,819 | +30.5 % |
+| `std_map.nika` brc | 294,671,715 | 320,692,645 | +8.8 % |
+| `examples/1brc.nika`, 1 unit | 149,569,360 | 172,431,234 | +15.3 % |
+| `benches/brc/naive.nika`, 1 unit | 372,169,795 | 416,833,491 | +12.0 % |
+| game k-nucleotide (per letter) | 278.2 | 354.9 | +27.6 % |
+| game binary-trees (per node) | 76.4 | 76.4 | 0 |
+
+The cost is the probe, inlined into each caller (knuc's `main`: 185.6 M Ir
+of its own against hashbrown's 131.7 M, conditional branches 23.3 M against
+10.2 M): the checks the reference's rules let the prover drop stay.
+`nikaia check --bounds` proves 9 of the table's 21 indexes and 12 of its 90
+operations (the reference: 15 of 21, 123 of 154). The rules
+(`0 <= mask < 2^40`, `0 <= items <= mask + 1`) are not written: a call of
+the `hasher` parameter in `resize` and `rehash_in_place`, which a generic
+table needs where the reference called its key's own `hash64`, drops every
+field of `self` for the prover, and no rule holds past it.
