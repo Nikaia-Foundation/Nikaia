@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1730] — 2026-12-13
+
+**Builders' changes (#3684, #3690)**
+- A literal of a type with a rule, and a value written with a generic struct of the program's (`G[K]`), are known by their type in the rule search, so a write of `g.mask` no longer counts against another type's `mask`: `T`'s rule over `mask` is looked for again beside a generic `G` (ADR-369 D4, #3684).
+- A return in an inner for or while is an exit of the outer loop's turn, so the outer loop keeps its record and its candidates; a whole number handed to an unknown callee is no list whose length a loop changes (ADR-prover-loops-v1 D1, D5, #3690)
+
 ## [0.0.1729] — 2026-12-13
 
 **A label that views the input, handed to a @stream entry's repeated rule over a stream, is refused with NK2309 (#3321)**
