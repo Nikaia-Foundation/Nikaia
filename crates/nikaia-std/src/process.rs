@@ -734,6 +734,35 @@ impl Child {
             timed_out: false,
         })
     }
+
+    /// **`child.wait(within: d)`** (ADR-external-waits-v1 D1, D4): [`wait`]
+    /// once the program has ended, or [`crate::task::TimedOut`] once `d` has
+    /// passed first. Running out leaves the child where it was, running and
+    /// held here, so a `kill` and a later `wait` reach it. Whether it ended is
+    /// asked of the system between pauses that grow to 50 ms, so the wait
+    /// gives the thread up and holds no worker; one that saw it end hands
+    /// back the times `try_wait` leaves (zero, `null`).
+    ///
+    /// [`wait`]: Child::wait
+    #[cfg(feature = "async-io")]
+    pub async fn wait_within(
+        &mut self,
+        within: crate::time::Duration,
+    ) -> Result<Output, crate::net::ReadFailed> {
+        let deadline = Instant::now() + within;
+        let mut pause = Duration::from_millis(1);
+        loop {
+            if self.child.is_none() || self.try_wait()?.is_some() {
+                return Ok(self.wait().await?);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+            }
+            crate::time::sleep(pause.min(left)).await;
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
+    }
 }
 
 // **`exit` throws `Exit`, a fatal error** ([ADR-345](../../../docs/specification/adr/adr-345.md)).
