@@ -1290,6 +1290,8 @@ impl EmitState {
             let hidden = match self.seeded_calls.get(nikaia_std::index::as_text(&callee_last)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let mut fill: &'static str = "nikaia_std::hash::Keyed";
             if self.trusted_input { fill = "nikaia_std::hash::Fast"; }
+            if walk.fill_open { fill = "_"; }
+            walk.fill_open = false;
             let mut fills: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             for at in 0..hidden.0 { if at < hidden.1 { fills.push_in(String::from("_"), nikaia_std::block::place::Block); } else { fills.push_in(nikaia_std::block::Text::from(fill.to_string()), nikaia_std::block::place::Block); } }
             out.push(&format!("::<{}>", nikaia_std::block::Text::from(fills.join(", "))));

@@ -214,7 +214,7 @@ impl EmitState {
             Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 let text = emit_text(world, name);
-                let seeded = is_public && !is_extern && self.seeds.arity(&text) > 0;
+                let seeded = !is_extern && self.seeds.arity(&text) > 0;
                 if seeded { emit_seeds_declare_type(&mut walk.place, 0); }
                 let mut derives = self.derives(world, name);
                 let by_hand = seeded && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&text)) && derives.contains("PartialEq");
