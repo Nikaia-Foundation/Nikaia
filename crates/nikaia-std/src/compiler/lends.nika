@@ -106,8 +106,12 @@ fn lends_with(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger], o
 			let a_lent_variable = (own || !signature.takes_a_receiver())
 				&& !contract.by_value.contains(name)
 				&& a_plain_variable(ty)
+			// **A fixed array of copied elements past two machine words is
+			// lent as one that moves is** (ADR-views-v5 D4, #3732): the
+			// function only reads it, so `&[u8; 256]` costs what the
+			// reference costs where the value was a copy at every call.
 			return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result)
-				&& (moves(ty) || a_lent_variable)
+				&& (moves(ty) || a_lent_variable || a_large_fixed_array(ty))
 				&& !a_ledger_copies(ty, copying)
 				&& !contract.keeps.contains(name)
 		}
@@ -121,6 +125,52 @@ fn a_run_parameter(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, view } => !view && base_name(name) == ARRAY && args.len() == 1,
 		else => false,
+	}
+}
+
+/// The bytes past which a fixed array of copied elements is lent rather than
+/// copied (#3732): the Rust ABI hands an aggregate of up to two machine words
+/// over in registers, a larger one as a copy in memory.
+comptime LENT_PAST_BYTES: i64 = 16
+
+/// Whether a parameter's type is an `Array[T, N]` of copied elements of more
+/// than `LENT_PAST_BYTES` bytes; an element whose size is not known here
+/// answers no, and the array stays a value as before.
+fn a_large_fixed_array(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { view, .. } => !view && copied_bytes(ty) > LENT_PAST_BYTES,
+		else => false,
+	}
+}
+
+/// The bytes of a value of copied numbers, `bool`, `char` and fixed arrays of
+/// them; 0 where the size is not known here.
+fn copied_bytes(ty: ref Ty) -> i64 {
+	return match ty {
+		Ty::Named { name, args, view } => if view { 0 } else if base_name(name) == ARRAY {
+			if args.len() != 2 {
+				return 0
+			}
+			let count = match args[1] {
+				Ty::Count(n) => n,
+				else => 0,
+			}
+			copied_bytes(args[0]) * count
+		} else {
+			number_bytes(base_name(name))
+		},
+		else => 0,
+	}
+}
+
+/// The bytes of a number, a `bool` or a `char`; 0 for any other name.
+fn number_bytes(name: ref String) -> i64 {
+	return match name {
+		"u8" | "i8" | "bool" => 1,
+		"u16" | "i16" => 2,
+		"u32" | "i32" | "f32" | "char" => 4,
+		"u64" | "i64" | "f64" | "usize" | "isize" => 8,
+		else => 0,
 	}
 }
 

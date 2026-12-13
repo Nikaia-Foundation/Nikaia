@@ -1262,7 +1262,7 @@ impl EmitState {
     pub(crate) fn emit_stmt_proven_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         out.push("*");
         out.open_unsafe();
-        out.push("nikaia_std::proven::read(&");
+        if self.a_lent_fixed_array(world, &scope.function, base) { out.push("nikaia_std::proven::read(&*"); } else { out.push("nikaia_std::proven::read(&"); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         out.push(", __nikaia_at)");
         out.close_unsafe();
