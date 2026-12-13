@@ -3674,7 +3674,7 @@ pub(crate) fn bounding_each(walk: &mut BoundsWalk, iter: &Expr, item: i64, turn:
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let ty = match *nikaia_std::index::get(&context.std_receivers, &(node_key(iter))) { Some(__nikaia_value) => __nikaia_value, None => return out };
             let each = match *nikaia_std::index::get(&context.each, &(format!("{}::{}", ty, words.resolve(method)))) { Some(__nikaia_value) => __nikaia_value, None => return out };
-            let path = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return out };
+            let path = path_of(receiver, words);
             if (args.len() as i64) != each.params.len() as i64 { return out; }
             let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
             for k in 0..args.len() as i64 { given.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&each.params, (k) as usize) }).to_string()), bounding_given(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, context, program, words)); }
@@ -3690,7 +3690,8 @@ pub(crate) fn bounding_each(walk: &mut BoundsWalk, iter: &Expr, item: i64, turn:
             given.insert(String::from("item"), item);
             let before = nikaia_std::index::or(turn, || bounding_fresh(walk).into());
             given.insert(String::from("turn"), before);
-            given.insert(length_of("self"), bounding_length_named(walk, &path, true));
+            let length = if path.is_some() { bounding_length_named(walk, nikaia_std::index::or(path.as_deref(), || ""), true) } else { bounding_fresh(walk) };
+            given.insert(length_of("self"), length);
             out.reserve(each.conditions.iter().size_hint().0); for nodes in each.conditions.iter() {
                 let read = walk.arena.adopt(nodes);
                 out.push(walk.arena.substitute(read, &given));
