@@ -3013,7 +3013,16 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
                 return Some(v);
             }
             if *op == BinaryOp::Shr { return bounding_shifted(walk, lhs, rhs, span.start as i64, facts, context, program, words); }
-            return bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words);
+            let plain = bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words);
+            if plain.is_none() && *op == BinaryOp::Rem {
+                let a = match bounding_lin(walk, lhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let m = match bounding_lin(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if walk.arena.constant(m).is_some() { return None; }
+                let (name, v) = bounding_defined(walk, "remainder");
+                ({ let __nikaia_arg1 = rem_facts(&mut walk.arena, v, a, m); walk.defining.insert(name, __nikaia_arg1) });
+                return Some(v);
+            }
+            return plain;
         },
         Expr::Block(block, _) => {
             let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
@@ -5264,7 +5273,7 @@ pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: 
         let fact = nikaia_std::num::value(fact);
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         walk.arena.variables(fact, &mut read);
-        for name in read.iter() { if name.ends_with(".len()") { ints.insert(nikaia_std::block::Text::from(name.to_string())); } }
+        for name in read.iter() { if name.ends_with(".len()") || name.contains('.') && !name.contains('#') && !name.contains('@') && !name.contains('~') && !name.contains('[') { ints.insert(nikaia_std::block::Text::from(name.to_string())); } }
     }
     for name in changed.values.iter() {
         if !entry.ints.contains(nikaia_std::index::as_text(&name)) && walk.flagged.contains_key(nikaia_std::index::as_text(&name)) && !name.contains('.') && !walk.pinned.contains(nikaia_std::index::as_text(&name)) && !walk.shape.constants.contains_key(nikaia_std::index::as_text(&name)) {

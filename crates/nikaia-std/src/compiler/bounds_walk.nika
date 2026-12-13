@@ -5316,7 +5316,22 @@ fn bounding_lin(
 					words,
 				)
 			}
-			return bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words)
+			let plain = bounding_lin_of(walk, op, lhs, rhs, facts, context, program, words)
+			// **`a % m` by a term lies in `0..<m` and at most `a`** where `a`
+			// is not negative and `m` positive (#3682), as `rem_facts` says:
+			// a remainder by a known divisor is the term above, or the
+			// interval `bounding_range` finds.
+			if plain == null && op == BinaryOp::Rem {
+				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
+				let m = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+				if walk.arena.constant(m) != null {
+					return null
+				}
+				let (name, v) = bounding_defined(walk, "remainder")
+				walk.defining.insert(name, rem_facts(walk.arena, v, a, m))
+				return v
+			}
+			return plain
 		},
 		// **A call checked against a type's rule first** (ADR-369 D3): the
 		// block the rule's `assert`s are put in has the call's value (#776).
@@ -9307,9 +9322,16 @@ fn bounding_while_proposals(
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		walk.arena.variables(fact, read)
 		for name in read {
-			if name.ends_with(".len()") {
-				ints.insert(name.clone())
-			}
+			// A field of a name is a whole number the turns read too (#3682):
+			// `stride = (stride + 16) & self.mask`.
+			if name.ends_with(".len()")
+				|| (name.contains(".")
+						&& !name.contains("#")
+						&& !name.contains("@")
+						&& !name.contains("~")
+						&& !name.contains("[")) {
+							ints.insert(name.clone())
+						}
 		}
 	}
 	for name in changed.values {
