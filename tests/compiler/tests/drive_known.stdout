@@ -1,0 +1,22 @@
+== three known tests pass
+KNOWN timing N s
+KNOWN moved a.nika (#11)
+KNOWN moved b.nika (#11)
+KNOWN moved c.nika (#12, #13)
+commits 3
+exit ok: true
+--- known: a.nika passes, moved into tests/
+
+--- known: b.nika passes, moved into tests/
+Fixes #11
+
+--- known: c.nika passes, moved into tests/
+Fixes #12
+M  other.txt
+== no report
+KNOWN timing N s
+KNOWN failed: error: cannot read tests
+commits 0
+exit ok: true
+
+M  other.txt
