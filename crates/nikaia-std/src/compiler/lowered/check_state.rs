@@ -452,6 +452,7 @@ pub struct CheckState {
     pub run_code: collections::BTreeSet<String>,
     pub dsl_drivers: collections::BTreeSet<String>,
     pub said_rings: collections::BTreeSet<Vec<String>>,
+    pub member_batch: Option<collections::BTreeMap<String, Vec<Option<String>>>>,
     pub computing_default: bool,
     pub handed_over: Option<CheckHanded>,
     pub in_parallel: Option<i64>,

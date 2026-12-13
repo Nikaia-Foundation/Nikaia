@@ -991,6 +991,10 @@ pub struct CheckState {
 	/// loop from a different corner — which is one mistake said as many times
 	/// as it has members.
 	pub said_rings: collections::BTreeSet[Vec[String]],
+	/// **The wire names of every `members[S](..; name: f)` of the package**,
+	/// by `S::f`, from one build-time run (#3607); null until the first
+	/// call asks, empty where the run did not answer.
+	pub member_batch: collections::BTreeMap[String, Vec[String?]]?,
 	/// **The option whose default is being computed** (ADR-318 D7): a
 	/// refusal's way out for it is a `T?`, not a `let` in place of a
 	/// `comptime` it never was.
