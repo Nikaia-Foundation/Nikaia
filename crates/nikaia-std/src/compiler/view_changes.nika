@@ -111,6 +111,18 @@ struct VcView {
 	/// arm's name), watched only by a call that changes the place and is
 	/// handed it (ADR-views-v5 D11, #1300); its later uses are not followed.
 	lent_only: bool,
+	/// Whether it is a raw pointer into a place (`raw::address(xs[0])`,
+	/// ADR-pointers-v1 D4): a change other than through it, a move of the
+	/// place and a new value of it each end it, and a use afterwards is
+	/// `NK2306`.
+	pointer: bool,
+	/// Whether that pointer points into an element or a field of its root
+	/// (`xs[0]`, `s.f`): a move of the root ends it. A pointer to a whole
+	/// variable, which may be a copied number, is ended only by a change.
+	into_a_part: bool,
+	/// Whether that pointer writes (`raw::address_mut`): handed to a call, it
+	/// lends its place `mut` for the call (D5).
+	writes: bool,
 }
 
 struct VcWalk {
@@ -944,6 +956,22 @@ fn vc_changes_in(
 			})
 		}
 	}
+	// **A writing pointer handed to a call lends its place `mut`**
+	// (ADR-pointers-v1 D5): the call may write through it, which changes the
+	// place for every view of it still used, and no other argument reads it.
+	for call in calls {
+		vc_pointer_handed(call, at, views, walk)
+		if call.method {
+			continue
+		}
+		for handed in call.names {
+			let pointer_name = handed ?? continue
+			let p = vc_last_named(views, pointer_name)
+			if p >= 0 && views[p].pointer && views[p].writes {
+				vc_written_through(pointer_name, at, views, walk)
+			}
+		}
+	}
 	let mut changed: Vec[(String, String)] = []
 	for call in calls {
 		if !call.method {
@@ -959,6 +987,20 @@ fn vc_changes_in(
 	for (root, path) in changed {
 		if vc_any_watches(views, root, path) {
 			vc_refuse(root, at, views, walk)
+		}
+	}
+	// **A write through a pointer into a place changes the place**
+	// (ADR-pointers-v1 D5): `p.offset(1).write(7)` while a view of what `p`
+	// points into is used.
+	for node in nodes {
+		match node {
+			Expr::MethodCall { receiver, method, .. } => {
+				if ask.names.resolve(method) == "write" {
+					let through = vc_pointer_root(receiver, ask) ?? continue
+					vc_written_through(through, at, views, walk)
+				}
+			}
+			else => {}
 		}
 	}
 	// **A loop's place is not handed to a `mut` parameter in its body
@@ -1119,6 +1161,9 @@ fn vc_view_of(
 				looped: false,
 				exclusive: false,
 				lent_only: false,
+				pointer: false,
+				into_a_part: false,
+				writes: false,
 			}
 		}
 		// **A method of text that hands back a view of it** (ADR-views-v5 D9,
@@ -1205,6 +1250,9 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		looped: true,
 		exclusive: viewed,
 		lent_only: false,
+		pointer: false,
+		into_a_part: false,
+		writes: false,
 	}
 }
 
@@ -1232,6 +1280,9 @@ fn vc_place_view(
 		looped: false,
 		exclusive: false,
 		lent_only: false,
+		pointer: false,
+		into_a_part: false,
+		writes: false,
 	}
 }
 
@@ -1419,6 +1470,9 @@ fn vc_kept_in_places(
 			looped: false,
 			exclusive: false,
 			lent_only: false,
+			pointer: false,
+			into_a_part: false,
+			writes: false,
 		})
 	}
 	return out
@@ -1651,6 +1705,9 @@ fn vc_stored_in(
 				looped: false,
 				exclusive: false,
 				lent_only: false,
+				pointer: false,
+				into_a_part: false,
+				writes: false,
 			})
 		}
 	}
@@ -1960,6 +2017,16 @@ fn vc_assign(
 	mut walk: VcWalk,
 ) {
 	let root = root_of(ask.names, target) ?? return
+	// **A write through a pointer into a place changes the place** (ADR-pointers-v1
+	// D5): `p[0] = 7` while a view of what `p` points into is used.
+	vc_written_through(root, at, views, walk)
+	// **A new value of the place ends a pointer into it** (D4).
+	if whole {
+		let pointed = vc_last_pointing(views, root, false)
+		if pointed >= 0 {
+			vc_refuse_pointer(root, "given a new value", at, views[pointed], walk)
+		}
+	}
 	let viewer = vc_first_viewing(views, root)
 	if (whole && vc_looped_over(views, root))
 		|| (!whole && vc_any_watches(views, root, vc_path_of(target, ask))) {
@@ -2019,6 +2086,16 @@ fn vc_let(
 		let source = given_cut_source(value, ask.names) ?? ""
 		vc_refuse_given_cut(source, name, at, views, walk)
 	}
+	// **A raw pointer into a place is watched as a view of it while it is
+	// used** (ADR-pointers-v1 D4): `let p = raw::address_mut(xs[0])`, and a
+	// pointer made of one (`p.offset(1)`, `p.reading()`, `p.cast[U]()`).
+	match vc_pointer_of(at, name, value, views, ask) {
+		null => {}
+		pointer => {
+			views.push(pointer)
+			return
+		}
+	}
 	// **A position is a view of its text while it is used**
 	// (ADR-text-positions-v3 D9, #2523): `let m = t.find(";") ?? return`.
 	match ask.positions[at.start as i64] {
@@ -2070,6 +2147,7 @@ fn vc_let(
 			lent.insert(moved.clone())
 			continue
 		}
+		vc_pointer_moved(moved, at, views, walk)
 		for mut view in views {
 			if view.roots.contains(moved) {
 				view.roots.insert(name.clone())
@@ -2097,12 +2175,16 @@ fn vc_let(
 			looped: false,
 			exclusive: false,
 			lent_only: false,
+			pointer: false,
+			into_a_part: false,
+			writes: false,
 		})
 	}
 	// A move into a local (D3): the new name holds the same data, followed
 	// as the argument was, and the old buffer lives in the frame's keep from
 	// its `let`.
 	let other = vc_variable(value, ask) ?? return
+	vc_pointer_moved(other, at, views, walk)
 	let mut viewer: String? = null
 	for mut view in views {
 		if view.roots.contains(other) {
@@ -2288,6 +2370,10 @@ fn vc_refuse_hand_over(
 		return
 	}
 	let view = views[held]
+	if view.pointer {
+		vc_refuse_pointer(root, f"handed to `{callee}`", at, view, walk)
+		return
+	}
 	let name = view.name.clone()
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{callee}` keeps `{root}` and may change or discard it", true),
@@ -2359,6 +2445,223 @@ fn vc_refuse_given_cut(
 	})
 }
 
+/// **A raw pointer into a place** (ADR-pointers-v1 D4), where `value` takes
+/// one: `raw::address(xs[0])`, `raw::address_mut(buf[i])`, the last value of
+/// an `unsafe` block that does, or a pointer made of one by `offset`,
+/// `reading` or `cast`, which holds as long as the pointer it is made of.
+fn vc_pointer_of(
+	at: ref Span,
+	name: ref String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	match value {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, ask.names),
+				else => "",
+			}
+			if args.len() != 1 || (called != "raw::address" && called != "raw::address_mut") {
+				return null
+			}
+			let place = args[0]
+			let mut view = vc_place_view(at, name, place, outer, ask) ?? return null
+			let root = root_of(ask.names, place) ?? ""
+			view.from = f"`{name}` is taken here, a pointer into `{root}`"
+			view.help = f"Take the pointer into `{root}` again after this, and use that one: a pointer into a place holds until the place is moved or changed other than through it."
+			view.pointer = true
+			view.writes = called == "raw::address_mut"
+			view.into_a_part = match place {
+				Expr::Variable(_, _) => false,
+				else => true,
+			}
+			return view
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = ask.names.resolve(method)
+			if made != "offset" && made != "reading" && made != "cast" {
+				return null
+			}
+			let of = vc_pointer_root(receiver, ask) ?? return null
+			let held = vc_last_named(outer, of)
+			if held < 0 || !outer[held].pointer {
+				return null
+			}
+			let mut view = outer[held].clone()
+			view.name = name.clone()
+			if made == "reading" {
+				view.writes = false
+			}
+			return view
+		}
+		Expr::Unsafe(block, _) => {
+			if block.stmts.len() == 0 {
+				return null
+			}
+			return match block.stmts[block.stmts.len() - 1].node {
+				Stmt::Expr(last) => vc_pointer_of(at, name, last, outer, ask),
+				else => null,
+			}
+		}
+		else => {
+			return null
+		}
+	}
+}
+
+/// The variable a pointer expression starts from, through `offset`,
+/// `reading` and `cast`: `p` of `p.offset(1).reading()`.
+fn vc_pointer_root(expr: ref Expr, ask: ref VcAsk) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = ask.names.resolve(method)
+			if made == "offset" || made == "reading" || made == "cast" {
+				vc_pointer_root(receiver, ask)
+			} else {
+				null
+			}
+		}
+		else => null,
+	}
+}
+
+/// The last pointer still to be used that points into `root`, or `-1`;
+/// with `moved`, only one into a part of it, which a move of `root` ends.
+fn vc_last_pointing(views: ref Vec[VcView], root: ref String, moved: bool) -> i64 {
+	let mut i = views.len() - 1
+	while i >= 0 {
+		let view = views[i]
+		if view.pointer
+			&& view.used != null
+			&& view.roots.contains(root)
+			&& (!moved || view.into_a_part) {
+				return i
+			}
+		i -= 1
+	}
+	return -1
+}
+
+/// **A move of a place ends a pointer into it** (ADR-pointers-v1 D4):
+/// `let ys = xs`, `Holder { xs: xs }` while a pointer into `xs[0]` is used.
+fn vc_pointer_moved(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+	let pointed = vc_last_pointing(views, root, true)
+	if pointed >= 0 {
+		vc_refuse_pointer(root, "moved", at, views[pointed], walk)
+	}
+}
+
+/// **A write through a pointer is a change in place of what it points
+/// into** (ADR-pointers-v1 D5): a view of that place still used afterwards
+/// is `NK2305`, as for any change. `name` is the variable written through;
+/// nothing happens where it is no pointer into a place.
+fn vc_written_through(name: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+	let held = vc_last_named(views, name)
+	if held < 0 || !views[held].pointer {
+		return
+	}
+	for root in views[held].roots {
+		let mut i = views.len() - 1
+		while i >= 0 {
+			let view = views[i]
+			if !view.pointer && view.used != null && view.roots.contains(root) {
+				vc_refuse_by(root, at, views, i, walk)
+				return
+			}
+			i -= 1
+		}
+	}
+}
+
+/// **A call handed a writing pointer into a place and a view of the same
+/// place is refused** (ADR-pointers-v1 D5, ADR-views-v5 D11): the pointer
+/// lends the place `mut` for the whole call.
+fn vc_pointer_handed(call: ref VcCall, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+	let callee = call.callee ?? return
+	for i in 0..<call.names.len() {
+		let pointer_name = call.names[i] ?? continue
+		let p = vc_last_named(views, pointer_name)
+		if p < 0 || !views[p].pointer || !views[p].writes {
+			continue
+		}
+		for k in 0..<call.names.len() {
+			if k == i {
+				continue
+			}
+			let other = call.names[k] ?? continue
+			let v = vc_last_named(views, other)
+			if v < 0 || views[v].pointer {
+				continue
+			}
+			for root in views[p].roots {
+				if !views[v].roots.contains(root) {
+					continue
+				}
+				let labels: Vec[CheckLabel] = [
+					vc_label(
+						at.clone(),
+						root,
+						f"`{root}` is handed to `{callee}` to change through `{pointer_name}`, and read through `{other}`",
+						true,
+					),
+					vc_label(views[v].made.clone(), other, views[v].from.clone(), false),
+				]
+				walk.findings.push(Finding {
+					code: "NK2305",
+					span: at.clone(),
+					message: f"`{other}` is read here, but `{callee}` may change `{root}` through `{pointer_name}` in the same call.",
+					notes: [f"A `raw::PointerMut` into `{root}` lends `{root}` for the whole call, as a `mut` parameter does, so no argument beside it reads `{root}`."],
+					help: f"Read what you need into a value of its own before the call, with `{other}.clone()`, and hand that.",
+					warning: false,
+					labels: labels,
+				})
+				return
+			}
+		}
+	}
+}
+
+/// The refusal of a use of a pointer into `root` after `root` was moved,
+/// changed other than through it, or given a new value (ADR-pointers-v1
+/// D4): `NK2306`, at that statement.
+fn vc_refuse_pointer(
+	root: ref String,
+	verb: String,
+	at: ref Span,
+	view: ref VcView,
+	mut walk: VcWalk,
+) {
+	let name = view.name.clone()
+	let mut labels: Vec[CheckLabel] = [
+		vc_label(at.clone(), root, f"`{root}` is {verb} here", true),
+		vc_label(view.made.clone(), name, view.from.clone(), false),
+	]
+	match view.used {
+		null => {}
+		used => labels.push(vc_label(
+			used.clone(),
+			name,
+			f"`{name}` is used here, after it",
+			false,
+		)),
+	}
+	let help: String = match view.help {
+		null => "",
+		written => written.clone(),
+	}
+	walk.findings.push(Finding {
+		code: "NK2306",
+		span: at.clone(),
+		message: f"`{root}` is {verb} here, but the raw pointer `{name}` into it is used later.",
+		notes: [f"A pointer into `{root}` holds until `{root}` is moved, changed other than through the pointer, or ends."],
+		help: help,
+		warning: false,
+		labels: labels,
+	})
+}
+
 fn vc_refuse(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
 	let held = vc_last_viewing(views, root)
 	if held < 0 {
@@ -2389,6 +2692,10 @@ fn vc_refuse_by(
 	mut walk: VcWalk,
 ) {
 	let view = views[held]
+	if view.pointer {
+		vc_refuse_pointer(root, "changed", at, view, walk)
+		return
+	}
 	let name = view.name.clone()
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{root}` changes here", true),

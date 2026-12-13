@@ -1,0 +1,13 @@
+error[NK2306]: `xs` is moved here, but the raw pointer `p` into it is used later.
+  --> tests/a_raw_pointer_used_after_its_list_moved_is_refused.nika:7:12
+   |
+ 6 | 		let p = raw::address_mut(xs[0])
+   |       - `p` is taken here, a pointer into `xs`
+ 7 | 		let ys = xs
+   |            ^^ `xs` is moved here
+ 8 | 		p.write(9)
+   |   - `p` is used here, after it
+   |
+   = note: A pointer into `xs` holds until `xs` is moved, changed other than through the pointer, or ends.
+   = help: Take the pointer into `xs` again after this, and use that one: a pointer into a place holds until the place is moved or changed other than through it.
+1 other error

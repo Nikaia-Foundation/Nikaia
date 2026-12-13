@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1737] — 2026-12-13
+
+**Builders' changes**
+- Raw pointers into a place: `raw::address`, `raw::address_mut`, `p.to_address()` and `raw::from_address` inside `unsafe` (ADR-pointers-v1 D2, D3); a block statement whose last call has a value no longer fails to build, and `nikaia fmt` keeps a block statement's `{` on its own line.
+- check: reading a field through `?.` of an optional member whose type copies (`m.trust?.stdin`) no longer moves the member
+- Build-time member names: one build-time run now answers every `members[..](..; name: f)` of a package, not one run per call.
+
 ## [0.0.1736] — 2026-12-13
 
 **Builders' changes (#3699, #3700)**

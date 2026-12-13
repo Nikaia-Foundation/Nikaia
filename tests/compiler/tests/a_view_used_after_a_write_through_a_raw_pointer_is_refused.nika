@@ -1,0 +1,11 @@
+use std::raw
+
+fn main() throws {
+	let mut xs: Vec[u8] = [1, 2, 3]
+	let v = xs[0..<2]
+	unsafe {
+		let p = raw::address_mut(xs[0])
+		p.write(9)
+	}
+	println(f"{v[0]}")
+}
