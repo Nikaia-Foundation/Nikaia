@@ -9,6 +9,8 @@ pub fn comptime_keeps(item: &Item, words: &winnow_grammar::InternerContext) -> b
     match item {
         Item::Fn { name, .. } => { let name = *name; a_symbols_text(words, name) != "main" },
         Item::Comptime { .. } => false,
+        Item::Test { .. } => false,
+        Item::Bench { .. } => false,
         _ => true,
     }
 }
@@ -27,8 +29,19 @@ pub fn comptime_sub_program(items: &mut Vec<Spanned<Item>>, source: &[Spanned<It
     let turn: Option<ComptimeTurn> = comptime_turn_of(value);
     if turn.is_some() {
         let one = match turn { Some(__nikaia_value) => __nikaia_value, None => return false };
-        items.push(Spanned { node: comptime_turn_function(&one, &returns, &mut *intern), span: Span::nowhere(), doc: None, attributes: vec![] });
-        handed = comptime_turn_call(&one, &mut *intern);
+        items.push(Spanned { node: comptime_turn_function(&one, &returns, TURN_MARK, &mut *intern), span: Span::nowhere(), doc: None, attributes: vec![] });
+        handed = comptime_turn_call(&one, TURN_MARK, &mut *intern);
+    }
+    let turns = comptime_turns_of(value);
+    if !turns.is_empty() {
+        let element = match comptime_written_type(&match comptime_element_of(ty) { Some(__nikaia_value) => __nikaia_value, None => return false }, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut calls: Vec<Expr> = vec![];
+        for at in 0..turns.len() as i64 {
+            let name = format!("{}_{}", TURN_MARK, at);
+            items.push(Spanned { node: comptime_turn_function(unsafe { nikaia_std::proven::read(&turns, (at) as usize) }, &element, &name, &mut *intern), span: Span::nowhere(), doc: None, attributes: vec![] });
+            calls.push(comptime_turn_call(unsafe { nikaia_std::proven::read(&turns, (at) as usize) }, &name, &mut *intern));
+        }
+        handed = Expr::ListLit { items: calls, id: fresh_id() };
     }
     stmts.push(Spanned { node: Stmt::Return(Some(handed)), span: Span::nowhere(), doc: None, attributes: vec![] });
     items.push(Spanned { node: comptime_a_function(Some(value_fn), Some(returns), stmts), span: Span::nowhere(), doc: None, attributes: vec![] });
@@ -56,6 +69,7 @@ pub(crate) struct ComptimeTurn {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
     let (func, args) = match value {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
@@ -79,7 +93,33 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Item {
+pub(crate) fn comptime_turns_of(value: &Expr) -> Vec<ComptimeTurn> {
+    let mut out: Vec<ComptimeTurn> = vec![];
+    let items = match value {
+        Expr::ListLit { items, .. } => items,
+        _ => return out,
+    };
+    for item in items.iter() {
+        match comptime_turn_of(item) {
+            None => { return vec![]; },
+            Some(one) => { out.push(one); },
+        }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_element_of(ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => Some((*nikaia_std::index::get(&args, 0)).clone()),
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named: &str, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Item {
     let every = turn.field == "";
     let mut list = comptime_plain("Vec", &mut *intern);
     if every { list = returns.clone(); } else {
@@ -101,18 +141,18 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, intern
     let start = Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(list.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } };
     let stmts: Vec<Spanned<Stmt>> = vec![nowhere(start), nowhere(each), nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id()))))];
     let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")] }];
-    Item::Fn { name: Some(intern(TURN_MARK)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(list), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
+    Item::Fn { name: Some(intern(named)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(list), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, named: &str, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
     let path: Vec<winnow_grammar::Symbol> = turn.on.split("::").map(|segment| { intern(segment) }).collect::<Vec<_>>();
     let on = match path.len() == 1 {
         true => Expr::Variable(*nikaia_std::index::get(&path, 0), fresh_id()),
         false => Expr::Path(path, fresh_id()),
     };
-    let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(TURN_MARK), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
+    let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(named), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
     let called = Expr::Call { func: nikaia_std::block::Boxed::new(instance), args: vec![], config: vec![], id: fresh_id() };
     if turn.field == "" { return called; }
     Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(called), method: intern("remove"), types: vec![], args: vec![Expr::LitInt { value: 0, negative: false, id: fresh_id() }], config: vec![], id: fresh_id() }
@@ -613,7 +653,7 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
     if line >= first && line <= last { return None; }
     let helpers = nikaia_std::text::find_first(&program, &gr_dump_helpers());
     if helpers.is_some() && line > cr_lines(&nikaia_std::block::Text::from({ let __nikaia_at = (match helpers { Some(__nikaia_value) => __nikaia_value, None => return None }.start).byte(); unsafe { nikaia_std::proven::text_cut(&program, 0, __nikaia_at) } }.to_string())) { return None; }
-    let table = match nikaia_std::text::find_first(&program, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let table = match nikaia_std::text::rfind(&program, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shut = match nikaia_std::text::find(&program, &"];\n", table.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut best: i64 = -1;
     let mut at: i64 = -1;
