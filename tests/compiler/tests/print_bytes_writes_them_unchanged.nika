@@ -1,6 +1,6 @@
 // `print` and `println` of `Bytes` write them unchanged (ADR-019 D7, #1859):
 // bytes that are not text, a view of them, and the line end `println` adds.
-fn shown(b: ref Bytes) throws {
+fn shown(b: Bytes) throws {
     println(b)
 }
 

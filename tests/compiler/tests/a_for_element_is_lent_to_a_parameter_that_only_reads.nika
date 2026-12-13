@@ -8,7 +8,7 @@ fn older(p: Person, than: int) -> bool {
     return p.age > than
 }
 
-fn greet_all(team: ref Vec[Person]) throws {
+fn greet_all(team: Vec[Person]) throws {
     for p in team {
         if older(p, 30) {
             greet(p)

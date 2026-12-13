@@ -6,7 +6,7 @@ struct Entry {
     names: Vec[String],
 }
 
-fn add(mut m: collections::HashMap[String, Entry], keys: ref Vec[String]) {
+fn add(mut m: collections::HashMap[String, Entry], keys: Vec[String]) {
     for k in keys {
         let mut x = m[k] ?? continue
         x.names.push("n")

@@ -2,10 +2,10 @@
 // view fields lend (ADR-views-v5 D5, #1225): `b.w = W { own: l }` keeps `l`,
 // so the caller may not use it after the call.
 struct L { n: i64, tag: String }
-struct W { own: ref L, k: i64 }
+struct W { own: L, k: i64 }
 struct Holder { w: W? }
 
-fn go(l: L, mut b: Holder) {
+fn go(keep l: L, mut b: Holder) {
     b.w = W { own: l, k: 1 }
 }
 

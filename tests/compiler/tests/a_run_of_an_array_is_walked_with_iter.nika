@@ -1,4 +1,4 @@
-fn dot(xs: ref Array[i64], ys: ref Array[i64]) -> i64 {
+fn dot(xs: Array[i64], ys: Array[i64]) -> i64 {
     let mut total = 0
     for (x, y) in xs.iter().zip(ys.iter()) {
         total = total + x * y

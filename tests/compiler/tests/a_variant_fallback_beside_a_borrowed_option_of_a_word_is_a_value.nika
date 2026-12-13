@@ -7,7 +7,7 @@ enum Stmt {
     Assign { op: BinaryOp?, n: i64 },
     Other,
 }
-fn shown(s: ref Stmt) -> String {
+fn shown(s: Stmt) -> String {
     return match s {
         Stmt::Assign { op, .. } => match op ?? BinaryOp::Mul {
             BinaryOp::Add => "add",

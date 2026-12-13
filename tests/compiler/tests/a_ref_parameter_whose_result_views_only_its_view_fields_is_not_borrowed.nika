@@ -13,12 +13,12 @@ fn docs(input: String) -> Vec[Doc] {
 	}
 	return out
 }
-fn ev_text(s: ref Sc) -> String {
+fn ev_text(s: Sc) -> String {
 	if s.quoted { return s.value.clone() }
 	if s.raw.starts_with("x") { return f"{s.raw}~" }
 	return s.raw
 }
-fn handed_over(d: ref Doc) -> Vec[Ev] {
+fn handed_over(d: Doc) -> Vec[Ev] {
 	let mut out: Vec[Ev] = []
 	out.push(Ev { text: ev_text(d.root), n: 1 })
 	return out

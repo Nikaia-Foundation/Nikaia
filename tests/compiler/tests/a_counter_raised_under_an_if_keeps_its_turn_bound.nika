@@ -4,7 +4,7 @@
 // past `if a[j] < 3 { i = i + 1 }`, which both branches hold. `pair`'s
 // `a[i]` after the loop is proved by the counter the condition compares
 // (`j <= hi`), though `i` also grows by one each turn.
-fn count(a: ref Vec[i64], lo: i64, hi: i64) -> i64 {
+fn count(a: Vec[i64], lo: i64, hi: i64) -> i64 {
     assert(0 <= lo)
     assert(lo <= hi)
     assert(hi < a.len())
@@ -21,7 +21,7 @@ fn count(a: ref Vec[i64], lo: i64, hi: i64) -> i64 {
     return s - a[i]
 }
 
-fn pair(a: ref Vec[i64], lo: i64, hi: i64) -> i64 {
+fn pair(a: Vec[i64], lo: i64, hi: i64) -> i64 {
     assert(0 <= lo)
     assert(lo <= hi)
     assert(hi < a.len())

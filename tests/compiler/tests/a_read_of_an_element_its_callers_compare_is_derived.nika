@@ -8,13 +8,13 @@ struct H {
 }
 
 impl H {
-	fn ins(ref self, v: i64) -> i64 {
+	fn ins(self, v: i64) -> i64 {
 		let k = self.ys[v]
 		let a = [5, 6]
 		return a[k + 1]
 	}
 
-	pub fn get(ref self, v: i64) -> i64 {
+	pub fn get(self, v: i64) -> i64 {
 		if v >= 0 && v < self.ys.len() && self.ys[v] == -1 {
 			return self.ins(v)
 		}
@@ -22,26 +22,26 @@ impl H {
 	}
 }
 
-fn pick(ys: ref Vec[i64], v: i64) -> i64 {
+fn pick(ys: Vec[i64], v: i64) -> i64 {
 	let k = ys[v]
 	let a = [5, 6]
 	return a[k + 1]
 }
 
-pub fn look(ys: ref Vec[i64], v: i64) -> i64 {
+pub fn look(ys: Vec[i64], v: i64) -> i64 {
 	if v >= 0 && v < ys.len() && ys[v] == -1 {
 		return pick(ys, v)
 	}
 	return 0
 }
 
-fn below(ys: ref Vec[i64], v: i64) -> i64 {
+fn below(ys: Vec[i64], v: i64) -> i64 {
 	let k = ys[v]
 	let a = [5, 6]
 	return a[k]
 }
 
-pub fn twice(ys: ref Vec[i64], v: i64) -> i64 {
+pub fn twice(ys: Vec[i64], v: i64) -> i64 {
 	if v >= 0 && v < ys.len() && ys[v] < 1 && ys[v] >= 0 {
 		return below(ys, v)
 	}

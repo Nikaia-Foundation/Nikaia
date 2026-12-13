@@ -3,7 +3,7 @@
 pub struct MutLentColumns { pub vars: MutLentVars }
 
 impl MutLentColumns {
-	pub fn diff(mut self, n: String) -> i64 {
+	pub fn diff(mut self, keep n: String) -> i64 {
 		return mut_lent_row_of(n, self.vars)
 	}
 }

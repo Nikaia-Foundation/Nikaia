@@ -44,7 +44,7 @@ fn tableau(n: i64) -> Tableau {
 
 /// A private function whose callers prove its index: its derived claim is
 /// added after its callers are walked, and the held rules are asked again.
-fn nth(xs: ref Vec[i64], k: i64) -> i64 {
+fn nth(xs: Vec[i64], k: i64) -> i64 {
 	return xs[k]
 }
 

@@ -7,7 +7,7 @@ impl H {
     fn inferred(self) -> U? { return self.o }
     fn named(self) -> U? from self { return self.o }
     fn tail(self) -> U? from self { self.o }
-    fn marked(self) -> ref U? { return self.o }
+    fn marked(self) -> U? { return self.o }
     fn maybe(self, c: bool) -> U? from self {
         if c {
             return null

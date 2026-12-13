@@ -3,7 +3,7 @@
 // also from a lambda inside it, keeps working.
 fn alt(name: String) -> i64? sync { return name.len() }
 
-fn deep(n: i64, known: fn(ref String) -> i64? sync) -> i64 sync {
+fn deep(n: i64, known: fn(String) -> i64? sync) -> i64 sync {
     if n == 0 { return known("a") ?? 0 }
     let more = fn(name) { known(name) ?? alt(name) }
     return deep(n - 1, more)
@@ -11,9 +11,9 @@ fn deep(n: i64, known: fn(ref String) -> i64? sync) -> i64 sync {
 
 fn twice(x: i64, f: fn(i64) -> i64 sync) -> i64 sync { return f(f(x)) }
 
-fn leaf(n: i64, known: fn(ref String) -> i64? sync) -> i64 sync { return n + (known("abc") ?? 0) }
+fn leaf(n: i64, known: fn(String) -> i64? sync) -> i64 sync { return n + (known("abc") ?? 0) }
 
-fn same(n: i64, known: fn(ref String) -> i64? sync) -> i64 sync {
+fn same(n: i64, known: fn(String) -> i64? sync) -> i64 sync {
     if n == 0 { return twice(1, fn(x) { leaf(x, known) }) }
     return same(n - 1, known) + leaf(n, known)
 }

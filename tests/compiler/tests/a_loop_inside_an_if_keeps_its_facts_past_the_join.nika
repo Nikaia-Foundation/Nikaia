@@ -2,7 +2,7 @@
 // `cut <= 3` holds after `if n > 5 { while cut < 3 { cut += 1 } }`, on the
 // branch that ran the loop and on the one that left `cut` at 0.
 
-fn scan(b: ref Bytes) -> i64 {
+fn scan(b: Bytes) -> i64 {
     let n = b.len()
     let mut cut = 0
     if n > 5 {

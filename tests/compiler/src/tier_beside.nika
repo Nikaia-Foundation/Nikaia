@@ -9,7 +9,7 @@ fn tier_beside_lit(engine: String) -> String {
 	return "both"
 }
 
-fn tier_beside_mid(theory: String) -> String {
+fn tier_beside_mid(keep theory: String) -> String {
 	return tier_beside_set(theory)
 }
 

@@ -10,16 +10,16 @@ struct Levels {
 }
 
 impl Levels {
-	fn assign(ref mut self, x: i64) {
+	fn assign(mut self, x: i64) {
 		self.trail.push(x)
 	}
 
-	fn decide(ref mut self, x: i64) {
+	fn decide(mut self, x: i64) {
 		self.marks.push(self.trail.len())
 		self.assign(x)
 	}
 
-	fn fill(ref mut self, n: i64) {
+	fn fill(mut self, n: i64) {
 		let mut i = 0
 		while i < n {
 			self.trail.push(i)
@@ -27,13 +27,13 @@ impl Levels {
 		}
 	}
 
-	fn replay(ref mut self, xs: ref Vec[i64]) {
+	fn replay(mut self, xs: Vec[i64]) {
 		for x in xs {
 			self.assign(x)
 		}
 	}
 
-	fn carried(ref self) -> i64 {
+	fn carried(self) -> i64 {
 		let top = if self.marks.len() > 0 { self.marks[0] } else { self.trail.len() }
 		let mut sum = 0
 		for i in 0..<top {

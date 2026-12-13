@@ -807,6 +807,10 @@ own driver run:
   callgrind (`docs/measuring.md`) and won back in the compiler, `std` or
   `speed.nika`. Other `performance` issues are not this lane's (owner,
   2026-12-13: "nicht 1brc, sondern reverse complement").
+* **1BRC lane, `docs/briefs/1brc/`** (owner, 2026-12-13): the issues
+  labelled `1brc`: `examples/1brc.nika` closer to `fast.nika` and
+  `fast-unsafe.nika`, and the performance page's 1BRC comparisons. It starts
+  with the comparisons' headings (#3545) and the generated tables (#3404).
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

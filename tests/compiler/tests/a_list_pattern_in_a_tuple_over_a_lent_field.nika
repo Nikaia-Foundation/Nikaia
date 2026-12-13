@@ -2,24 +2,24 @@
 // slice, `&(a.args)[..]`, and leaves the other positions as they are (#896).
 struct A { args: Vec[i64] }
 
-fn one(a: ref A, b: bool) -> String {
-    return match (ref a.args, b) {
+fn one(a: A, b: bool) -> String {
+    return match (a.args, b) {
         ([], true) => "none",
         ([x], true) => f"one {x}",
         else => "more",
     }
 }
 
-fn two(a: ref A, c: ref A) -> String {
-    return match (ref a.args, ref c.args) {
+fn two(a: A, c: A) -> String {
+    return match (a.args, c.args) {
         ([x], [y]) => f"pair {x} {y}",
         ([], [] | [_]) => "left empty",
         else => "other",
     }
 }
 
-fn alone(a: ref A) -> String {
-    return match ref a.args {
+fn alone(a: A) -> String {
+    return match a.args {
         [] => "empty",
         [x] => f"single {x}",
         else => "many",

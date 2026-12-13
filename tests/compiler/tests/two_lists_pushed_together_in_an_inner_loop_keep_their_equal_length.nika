@@ -3,7 +3,7 @@
 /// `queue` and `ways` grow by the same count on every outer turn, so
 /// `next < queue.len()` proves `ways[next]`. Both functions are `pub` so
 /// no precondition derived from their callers proves it instead.
-pub fn by_for(calls: ref Vec[Vec[i64]]) -> i64 sync {
+pub fn by_for(calls: Vec[Vec[i64]]) -> i64 sync {
 	let mut queue: Vec[i64] = [0]
 	let mut ways: Vec[i64] = [0]
 	let mut next = 0
@@ -22,7 +22,7 @@ pub fn by_for(calls: ref Vec[Vec[i64]]) -> i64 sync {
 	return s
 }
 
-pub fn by_while(calls: ref Vec[Vec[i64]]) -> i64 sync {
+pub fn by_while(calls: Vec[Vec[i64]]) -> i64 sync {
 	let mut queue: Vec[i64] = [0]
 	let mut ways: Vec[i64] = [0]
 	let mut next = 0
