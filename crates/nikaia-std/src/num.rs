@@ -143,7 +143,7 @@ pub fn to_f32(value: f64) -> f32 {
 /// **What a cast's operand is, where it arrived as a view**
 /// ([ADR-182](../../../docs/specification/adr/adr-182.md) D1).
 ///
-/// A `for` lends ([ADR-094](../../../docs/specification/adr/adr-094.md) D4), so
+/// A `for` lends ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D5), so
 /// `for n in NS` binds a **view** of each element — which is right, and is what
 /// lets the loop read without copying. Rust's `as` does not see through one:
 /// `casting &i32 as i64 is invalid`, about a noun the program does not contain,

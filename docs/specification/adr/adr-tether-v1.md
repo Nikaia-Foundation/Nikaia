@@ -19,7 +19,7 @@ ledger; the rule this restates over escape; determinism),
 [ADR-037](adr-037.md) D7 (a decision the compiler makes per value and shows
 rather than asks for - D4's model),
 [ADR-276](adr-276.md) (a keyword is the most expensive thing a language adds),
-[ADR-094](adr-094.md) D4 (a read through the brackets is a view),
+[ADR-views-v5](adr-views-v5.md) D5 (a read through the brackets is a view),
 [ADR-313](adr-313.md) D1 (the prelude's list),
 [ADR-184](adr-184.md) D1 and D4 (a view is spelled `ref X`; `&` left the
 language),
@@ -369,7 +369,7 @@ already answers.
 
 *Added October 11, 2026 (#580).*
 
-*Changed by [ADR-views-v4](adr-views-v4.md) D8, D9: each view a result holds points into the parameters that reach it, a run-time choice into their union, and nothing is refused for it; a caller may give an argument up while a view of it lives, and only a change in place is refused (`NK2305`).*
+*Changed by [ADR-views-v5](adr-views-v5.md) D8, D9: each view a result holds points into the parameters that reach it, a run-time choice into their union, and nothing is refused for it; a caller may give an argument up while a view of it lives, and only a change in place is refused (`NK2305`).*
 
 ```nika
 impl Checker {
@@ -507,7 +507,7 @@ one lifetime, `fn words<'a>(s: &'a str, v: &mut Vec<&'a str>)`, which is what
 the language below writes for it. At the call, an argument made in the call
 moves into the keep of the frame that keeps the place's owner (D10), and a
 named argument may not be changed in place while the place is read (`NK2305`,
-[ADR-views-v4](adr-views-v4.md) D9).
+[ADR-views-v5](adr-views-v5.md) D9).
 
 **Why.** D24's reasons hold unchanged: the developer writes what the program
 means, and how long the buffer lives is the compiler's bookkeeping. A view

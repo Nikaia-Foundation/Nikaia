@@ -114,7 +114,7 @@ fn a_template_capture_is_not_a_deferred_parameter() {
     );
     assert!(!rust.contains("NikaiaDslParams"), "{rust}");
     // `.iter()` and not `&`, which is the ordinary `for`'s rule
-    // ([ADR-094](../../../docs/specification/adr/adr-094.md) D4): since D1 a
+    // (ADR-views-v5 D5): since D1 a
     // parameter the body only reads is already a view, and `&rows` would then
     // be a reference to one.
     assert!(rust.contains("for r in rows.iter()"), "{rust}");

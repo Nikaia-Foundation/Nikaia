@@ -1,6 +1,6 @@
 // A `Wide[T]` parameter is a copy: its methods keep nothing of the caller's,
 // so a file that writes `keep` elsewhere does not ask `keep w` of it (Part I
-// 2.2, ADR-views-v4 D2, #2706).
+// 2.2, ADR-views-v5 D2, #2706).
 fn owned(keep v: Vec[u64]) -> Vec[u64] sync {
     let o = v
     return o

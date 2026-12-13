@@ -170,7 +170,7 @@ names nothing of the program ([ADR-grammar-typed-read-v2](adr-grammar-typed-read
 pub enum Access { Owned, Shared, SharedMut }
 ```
 
-*Changed by [ADR-views-v4](adr-views-v4.md) D4: `ref` left the language, and with it
+*Changed by [ADR-views-v5](adr-views-v5.md) D4: `ref` left the language, and with it
 the access `Ref`; a view is a value the compiler infers, not a way of reaching
 it a type can name.*
 

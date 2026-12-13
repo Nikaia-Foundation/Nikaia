@@ -1,5 +1,5 @@
 // A field handed by value to a function that takes it without `mut`
-// (`println(c.at)`) is no write (ADR-094 D3), so the rule found over it,
+// (`println(c.at)`) is no write (ADR-views-v5 D3), so the rule found over it,
 // `0 <= at <= c.len()`, stays (ADR-369 D4, #2796) and the index in
 // `peek` is proved, as with `let at = c.at; println(at)`.
 struct Cursor {

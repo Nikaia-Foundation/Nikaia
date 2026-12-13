@@ -96,7 +96,7 @@ pub fn parse_findings_failure(
 }
 
 /// **`mut` in front of one name of a lambda's tuple parameter is not supported yet**
-/// (`NK1307`, ADR-views-v4 D24, section 6): refused now, possible later, and not
+/// (`NK1307`, ADR-views-v5 D24, section 6): refused now, possible later, and not
 /// refused on purpose. `at` is the byte the `mut` starts at.
 pub fn parse_findings_mut_name_in_a_tuple(at: i64) -> Finding {
 	let span = Span { start: at as u32, end: (at + 3) as u32 }

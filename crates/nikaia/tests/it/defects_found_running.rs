@@ -856,7 +856,7 @@ fn a_parameter_moved_into_a_let_mut_stays_owned() {
 }
 
 /// **An argument that uses what an earlier one lends to a `mut` parameter is
-/// bound before the call** (ADR-094 D3): `f(w, g(w, 1), 2)` lowered to
+/// bound before the call** (ADR-views-v5 D3): `f(w, g(w, 1), 2)` lowered to
 /// `f(&mut w, g(&mut w, 1), 2)`, which `rustc` refused (`E0499`): the first
 /// `&mut` is held for the whole call. Every argument up to that one that does
 /// something is bound in order, so `trace` still runs first.

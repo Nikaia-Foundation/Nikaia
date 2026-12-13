@@ -1,6 +1,6 @@
 // The counter-case of #1637: an owned field of a struct with a `ref` field
 // given a lent parameter is refused, since the field owns its value
-// (ADR-views-v4 D5).
+// (ADR-views-v5 D5).
 struct Plain { items: Vec[i64] }
 struct Holder { name: ref Plain, items: Vec[i64] }
 

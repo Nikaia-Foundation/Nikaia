@@ -1,4 +1,4 @@
-// What is changed says `mut`, for a parameter (ADR-094 D3) and a `let`
+// What is changed says `mut`, for a parameter (ADR-views-v5 D3) and a `let`
 // (Part I 2.1): the caller's value is what a `mut` parameter changes. Where
 // the word is asked for, and what is refused, stays in
 // `crates/nikaia/tests/mut_bindings.rs`.

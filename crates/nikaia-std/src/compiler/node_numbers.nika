@@ -13,7 +13,7 @@
 // **Where a node was read moves into the span table here** (D4): the span a
 // rule put on the id is the entry `id - first` of the list the pass returns,
 // `null` where no rule gave one. The tree goes in and comes out by value
-// (ADR-094 D7).
+// (ADR-views-v5 D33).
 
 use std::node_id
 

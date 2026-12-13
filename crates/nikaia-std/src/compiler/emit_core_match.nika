@@ -2094,7 +2094,7 @@ impl EmitState {
 			}
 			let key = node_key(arm.body)
 			// **An arm that takes a part out of a `mut` parameter works on the value
-			// taken out of the place** (ADR-094 D7, #576): the place holds a
+			// taken out of the place** (ADR-views-v5 D33, #576): the place holds a
 			// stand-in meanwhile, the arm binds the parts by value, and writes the
 			// whole back with its assignment. The first `match` only chooses the
 			// arm, so it binds nothing.

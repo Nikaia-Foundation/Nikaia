@@ -1,5 +1,5 @@
 // A list of views handed on by value at its last use is not dropped
-// after it (#2923, ADR-views-v4 D5): the drop read a moved value.
+// after it (#2923, ADR-views-v5 D5): the drop read a moved value.
 
 fn who() -> String {
     let mut s = String()

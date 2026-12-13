@@ -7,7 +7,7 @@ are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
 **Supersedes / Related:**
 [ADR-c-boundary-v1](adr-c-boundary-v1.md) D9 (an address C may keep is this record's pointer; D5 and D7 stay the forms to reach for), D3 (what `unsafe` holds), D4 (what is not said is fail-closed), D11 (`T?` over a non-null address is one word);
-[ADR-views-v4](adr-views-v4.md) D9, D11 (a change in place while a view lives, a value lent `mut` for a whole call);
+[ADR-views-v5](adr-views-v5.md) D9, D11 (a change in place while a view lives, a value lent `mut` for a whole call);
 [ADR-tether-v1](adr-tether-v1.md) D23 (a buffer moves into the anchor of whatever holds its views);
 [ADR-037](adr-037.md) D7 (what is observable is written, what is not is inferred, safe as the floor);
 [ADR-raw-sinks-1](adr-raw-sinks-1.md) D4, D5 (a dependency's key holds only where the program repeats it);
@@ -145,11 +145,11 @@ creation of a buffer precedes every pointer to it and ends none.
 
 A write through a `PointerMut[T]` into a place is a change in place of that
 place: a view of it still used afterwards is `NK2305`, as for any change
-([ADR-views-v4](adr-views-v4.md) D9). Handing a `PointerMut[T]` into a place to
+([ADR-views-v5](adr-views-v5.md) D9). Handing a `PointerMut[T]` into a place to
 a call is a `mut` hand-over of that place for the call, and handing a
 `Pointer[T]` lends it, so a call given both the pointer and a view of the same
 place is refused as a call given a value `mut` and a view of it
-([ADR-views-v4](adr-views-v4.md) D11).
+([ADR-views-v5](adr-views-v5.md) D11).
 
 ### D6 — A pointer into a place does not leave the place's scope.
 
@@ -244,7 +244,7 @@ drop one when it erases. Found by the reference table of #3605.*
 `p[i]` is the value at element `i` behind `p` as a place, as `xs[i]` is for a
 list: it is read, its fields are read and changed, it is assigned, and it is
 viewed for a statement or with `let mut` by the rules of a list element
-([ADR-views-v4](adr-views-v4.md) D18-D23), a part moved out of it being D18's
+([ADR-views-v5](adr-views-v5.md) D18-D23), a part moved out of it being D18's
 taking. `p[0]` is the value `p` points at. Through a `raw::Pointer[T]` the
 place is read only; a change through one is refused as a change of a `let`.
 Nothing about it is checked: whether element `i` is within the allocation
@@ -269,7 +269,7 @@ table of #3605 4.3 times hashbrown's data references.*
 ### D15 — A pointer is cut as a run: `p[a..<b]`, inside `unsafe`.
 
 `p[a..<b]` is the run of elements `a` up to `b` behind `p`, a view as
-`xs[a..<b]` is of a list ([ADR-views-v4](adr-views-v4.md), Part I 6.5): read
+`xs[a..<b]` is of a list ([ADR-views-v5](adr-views-v5.md), Part I 6.5): read
 only through a `raw::Pointer[T]`, changeable in place through a
 `raw::PointerMut[T]`. Making it is the program's claim that the `b - a`
 elements exist and are initialised (D7), and it is written inside `unsafe`;

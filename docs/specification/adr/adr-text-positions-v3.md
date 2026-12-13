@@ -19,7 +19,7 @@ kept by where the number came from) and D6's text half (`find` on text gives an
 **Related:** ADR-320 D1, D3, D4 (a text is UTF-8 and read through a view that
 names its unit), Part I 6.6 (a view keeps the sources it points into), Part II
 (a grammar's `here` and `span`), [ADR-364](adr-364.md) (`split_once`),
-[ADR-views-v4](adr-views-v4.md) D32 (the source of what a `mut` parameter
+[ADR-views-v5](adr-views-v5.md) D32 (the source of what a `mut` parameter
 receives, inferred, and `from`)
 
 ## 1. Question
@@ -183,7 +183,7 @@ fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {
 ```
 
 There the parameter is written `p: text::Pos from a`, the spelling
-[ADR-views-v4](adr-views-v4.md) D32 gives a source that cannot be read off a
+[ADR-views-v5](adr-views-v5.md) D32 gives a source that cannot be read off a
 function. Without it the function is refused with `NK1214`, whose help writes
 the line with each text parameter to choose from. A written `from` is held to:
 a use of the position with another text is `NK1214`, and a call hands it a

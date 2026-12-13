@@ -1,5 +1,5 @@
 // A `let` over a field of a `mut` parameter is a taking when its name is
-// handed to a function that keeps that parameter (ADR-views-v4 D23); the
+// handed to a function that keeps that parameter (ADR-views-v5 D23); the
 // field is given back by the assignment after it, so `walk` is accepted.
 
 struct Node {

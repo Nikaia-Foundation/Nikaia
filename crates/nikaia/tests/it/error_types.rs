@@ -202,7 +202,7 @@ fn a_librarys_error_travels_in_an_envelope() {
          fn main() { }\n",
     );
     assert!(rust.contains("Thrown<io::IoError>"), "{rust}");
-    // **The root gets its own `&` from the compiler** (ADR-094 D1): the entry only
+    // **The root gets its own `&` from the compiler** (ADR-views-v5 D1): the entry only
     // reads it, so the declaration is `&Root` and the call writes no reference.
     assert!(
         rust.contains(

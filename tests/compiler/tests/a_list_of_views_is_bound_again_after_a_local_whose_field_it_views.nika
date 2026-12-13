@@ -1,5 +1,5 @@
 // A list of `ref Tree` declared before a local whose field it views is
-// bound again after that local (ADR-views-v4 D5, #3306): the `Tree` lies in
+// bound again after that local (ADR-views-v5 D5, #3306): the `Tree` lies in
 // the local's field, not in its own type's name.
 struct Arm { body: Tree }
 enum Tree { Leaf(i64), Arms(Vec[Arm]) }

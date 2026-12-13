@@ -1,5 +1,5 @@
 // `for (k, mut v) in m` writes the map's values in place (`iter_mut()`),
-// `for (_, mut v) in m` too (`values_mut()`) (ADR-views-v4 section 6, #1133).
+// `for (_, mut v) in m` too (`values_mut()`) (ADR-views-v5 section 6, #1133).
 use std::collections
 
 fn main() throws {

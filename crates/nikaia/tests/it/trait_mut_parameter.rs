@@ -1,5 +1,5 @@
 //! A trait method's `mut` parameter lowers to `&mut T` in the declaration as
-//! it does in the impl ([ADR-094](../../../docs/specification/adr/adr-094.md)
+//! it does in the impl (ADR-views-v5
 //! D3), so the two agree and a call changes the caller's value.
 
 use crate::common;

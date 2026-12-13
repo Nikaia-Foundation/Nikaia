@@ -918,7 +918,7 @@ fn check_crossings_entry(
 		return FactPausing::Function("map_list")
 	}
 	// A `mut` parameter is a `&mut Vec` already, and handed on as it is: a
-	// second `&mut` may not be taken of it (ADR-094 D3).
+	// second `&mut` may not be taken of it (ADR-views-v5 D3).
 	if key == "Vec::sort_by_key" {
 		let named: String = state.flow.receiver_name?.clone() ?? ""
 		let local = state.binding(named) ?? return FactPausing::Lent("sort_by_key")

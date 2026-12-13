@@ -1,4 +1,4 @@
-// A `for` lends, and a `let` over a place is a view of it (ADR-094 D4): what
+// A `for` lends, and a `let` over a place is a view of it (ADR-views-v5 D5): what
 // the programs that lend compute. The lowering and the refusals are
 // `crates/nikaia/tests/lending.rs`.
 

@@ -7,7 +7,10 @@
 // `lsp_uri_path` checked, `--bounds` said proved. A book with a lost side
 // file keeps no trace, and its walks are searched again. How many
 // certificates pass 4 KiB follows the prover's encoding, so the test asks
-// only that one does and that each side file is written again.
+// only that one does and that each side file is written again. Since return
+// bounds (#3683) bound `lsp_hex`, the checks of `lsp_uri_path` have short
+// certificates; `lsp_byte`, which adds two such results outside a loop, gives
+// one over 4 KiB (a 7056-byte side file on 2026-12-13, #3694).
 use std::env
 use std::fs
 use std::process
@@ -29,7 +32,7 @@ fn main() throws {
 	fs::write(
 		"lsp.nika",
 		dir,
-		"/// The path a `file://` URI names, each `%XX` decoded.\nfn lsp_uri_path(uri: ref String) -> String? {\n\tlet rest = uri.strip_prefix(\"file://\") ?? return null\n\tlet given: Vec[u8] = rest.bytes().collect()\n\tlet mut decoded: Vec[u8] = []\n\tlet mut i = 0\n\twhile i < given.len() as i64 {\n\t\tlet b = given[i]\n\t\tif b == 37 && i + 2 < given.len() as i64 {\n\t\t\tlet high = lsp_hex(given[i + 1])\n\t\t\tlet low = lsp_hex(given[i + 2])\n\t\t\tif high >= 0 && low >= 0 {\n\t\t\t\tdecoded.push((high * 16 + low) as u8)\n\t\t\t\ti += 3\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tdecoded.push(b)\n\t\ti += 1\n\t}\n\tlet bytes = Bytes(decoded)\n\tlet path = bytes.text() catch { return null }\n\treturn path.clone()\n}\n\n/// The value of a hexadecimal digit, or -1.\nfn lsp_hex(b: u8) -> i64 {\n\tlet d = b as i64\n\tif d >= 48 && d <= 57 {\n\t\treturn d - 48\n\t}\n\tif d >= 65 && d <= 70 {\n\t\treturn d - 55\n\t}\n\tif d >= 97 && d <= 102 {\n\t\treturn d - 87\n\t}\n\treturn -1\n}\n",
+		"/// The path a `file://` URI names, each `%XX` decoded.\nfn lsp_uri_path(uri: ref String) -> String? {\n\tlet rest = uri.strip_prefix(\"file://\") ?? return null\n\tlet given: Vec[u8] = rest.bytes().collect()\n\tlet mut decoded: Vec[u8] = []\n\tlet mut i = 0\n\twhile i < given.len() as i64 {\n\t\tlet b = given[i]\n\t\tif b == 37 && i + 2 < given.len() as i64 {\n\t\t\tlet high = lsp_hex(given[i + 1])\n\t\t\tlet low = lsp_hex(given[i + 2])\n\t\t\tif high >= 0 && low >= 0 {\n\t\t\t\tdecoded.push((high * 16 + low) as u8)\n\t\t\t\ti += 3\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tdecoded.push(b)\n\t\ti += 1\n\t}\n\tlet bytes = Bytes(decoded)\n\tlet path = bytes.text() catch { return null }\n\treturn path.clone()\n}\n\n/// The value of a hexadecimal digit, or -1.\nfn lsp_hex(b: u8) -> i64 {\n\tlet d = b as i64\n\tif d >= 48 && d <= 57 {\n\t\treturn d - 48\n\t}\n\tif d >= 65 && d <= 70 {\n\t\treturn d - 55\n\t}\n\tif d >= 97 && d <= 102 {\n\t\treturn d - 87\n\t}\n\treturn -1\n}\n\n/// The byte two hexadecimal digits name, or -1.\nfn lsp_byte(first: u8, second: u8) -> i64 {\n\tlet upper = lsp_hex(first)\n\tlet lower = lsp_hex(second)\n\tif upper >= 0 && lower >= 0 {\n\t\treturn upper * 16 + lower\n\t}\n\treturn -1\n}\n",
 	)
 	// `$1` the toolchain, `$2` the scratch root. `low SALT CACHE` lowers and
 	// says whether the addition is written proved.

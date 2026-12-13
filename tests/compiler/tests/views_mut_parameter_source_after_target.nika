@@ -1,5 +1,5 @@
 // A view handed into a `mut` parameter whose source the caller declares after
-// the list (ADR-views-v4 D32, #2815): the source's buffer moves into the
+// the list (ADR-views-v5 D32, #2815): the source's buffer moves into the
 // frame's keep, as for a result that views it (D9), so it lives as long as
 // the list. Both an argument of its own and a struct's field.
 struct E { v: String }

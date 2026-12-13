@@ -1,5 +1,5 @@
 //! The compiler writes the `&` at the call
-//! ([ADR-094](../../../docs/specification/adr/adr-094.md) D1 and D2 together) —
+//! (ADR-views-v5 D1 and D2 together) —
 //! the third of that record's five steps, and the one the first two were built
 //! for.
 //!
@@ -123,7 +123,7 @@ fn a_copy_type_is_not_lent() {
 }
 
 /// **An own method's argument it does not keep is lent**, at the declaration
-/// and at the call alike (ADR-views-v4 D1): the declaration is this program's, the
+/// and at the call alike (ADR-views-v5 D1): the declaration is this program's, the
 /// type checker knows which entry `s.measure(t)` goes to, and `lends_in_own`
 /// answers for it as for a free function's parameter.
 #[test]
@@ -261,7 +261,7 @@ fn an_argument_whose_type_is_not_known_is_still_lent() {
 }
 
 /// **A parameter a method *changes* is not lent**
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D3's half of D1's
+/// (ADR-views-v5 D3's half of D1's
 /// rule), and this is the one the corpus could not have found.
 ///
 /// The ledger's type language spells a view `&T` and has no second spelling for
@@ -338,7 +338,7 @@ fn the_mutates_column_renders_and_parses_back() {
 /// `out.push_str(name)` for a `name: String` passed the check and was
 /// `rustc`'s *expected `&str`, found `String`*. **The compiler writes the
 /// `&` there now** (0.0.377): a parameter declared a view is lent at a method
-/// as at a free function (ADR-094 D1), and a `ref` the program writes at a
+/// as at a free function (ADR-views-v5 D1), and a `ref` the program writes at a
 /// method call stays its own.
 #[test]
 fn push_str_takes_a_view_and_says_so() {

@@ -11,7 +11,7 @@
 //! **The thing to prevent is the dangling dereference**, and D1's answer is
 //! that a buffer is a **view** and lives for the call — which is what a view is
 //! everywhere else in this language
-//! ([ADR-094](../../../docs/specification/adr/adr-094.md)). Nothing is stored
+//! (ADR-views-v5). Nothing is stored
 //! and nothing escapes, so the shape that dangles cannot be written.
 
 use crate::common;
@@ -165,7 +165,7 @@ fn the_shapes_do_not_fit_each_other() {
 /// [ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D5 in part).
 ///
 /// A parameter this language may change is written `mut name: T`
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D3) — the word goes
+/// (ADR-views-v5 D3) — the word goes
 /// in front of the **name**, because what it decides is also what the caller
 /// sees.
 ///
@@ -406,7 +406,7 @@ fn a_size_takes_an_i64_and_the_conversion_is_written() {
     );
     // **And no `&` in front of it.** `keeps::moves` did not name `usize` or
     // `isize`, so a type it did not name was one that *moves* and the compiler
-    // lent the count ([ADR-094](../../../docs/specification/adr/adr-094.md)
+    // lent the count (ADR-views-v5
     // D1) — `read(0, buf.as_mut_ptr(), &buf.len() as i64)`, which is not Rust.
     // No program could write a `usize` before this record, so the first
     // declaration to name one is the first program to meet it.
@@ -473,7 +473,7 @@ fn an_opaque_handle_is_an_address_and_a_cleanup() {
 /// cleanup, so the handle goes with it and Rust's own move is what keeps it
 /// from being released twice.
 ///
-/// The `&` [ADR-094](../../../docs/specification/adr/adr-094.md) D1 would
+/// The `&` ADR-views-v5 D1 would
 /// otherwise write is the wrong address as well as the wrong ownership:
 /// `&FILE` is `FILE**` where C wants `FILE*`.
 #[test]

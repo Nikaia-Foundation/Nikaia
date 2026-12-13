@@ -1,6 +1,6 @@
 // `hand` hands back its parameter, a view of the argument; a view of a
 // nullable number is read as the nullable number, as a view of a number is
-// read as the number (ADR-views-v4 D12, #1239).
+// read as the number (ADR-views-v5 D12, #1239).
 fn hand[T](x: T) -> T {
 	return x
 }
