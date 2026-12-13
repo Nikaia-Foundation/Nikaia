@@ -17,6 +17,16 @@ is counted against the fastest entry that does not, Rust #3, which is safe. The 
 copied unchanged, with their header, the link to the entry and its revised
 BSD licence.
 
+Beside Rust, each problem but json is counted against the fastest C (gcc)
+and C++ (g++) entry that needs no library beyond the compiler's own
+(`c-N.c`, `cpp-N.cpp`; #3744), copied the same way. They rank by the game's
+measurements of 2022-05-12, the last its repository mirror on GitHub holds.
+They are a line of their own on the chart and two more ratios in the table,
+not the row a Nikaia program is held to. Entries left out for a library:
+binary-trees gcc #2 and #3 (apr) and g++ #7 (Boost, oneTBB); fasta g++ #8
+(Boost); k-nucleotide gcc #1 (khash), its one C entry, so k-nucleotide has no
+C line. binary-trees g++ #4 and fasta g++ #7 failed in that run.
+
 This file holds the programs and the method, not the figures, so that
 nothing in it goes stale. The figures are on the
 [performance page](https://nikaia-lang.org/research/performance/), counted
@@ -31,16 +41,16 @@ nikaia run benches/game/game.nika -- json     # json-small, -large, -deep
 
 ## The programs
 
-| problem | what it exercises | safe Nikaia | unsafe Nikaia | fastest safe Rust entry | fastest Rust entry |
-|---|---|---|---|---|---|
-| n-body | floats in a tight loop | [`speed.nika`](n-body/speed.nika): `simd::Fixed[f64, 4]` | no unsafe needed | [Rust #3](n-body/rust-safe-3.rs) | [Rust #9](n-body/rust-9.rs) |
-| spectral-norm | floats, nested loops, calls | [`speed.nika`](spectral-norm/speed.nika): `simd::Fixed[f64, 2]` | no unsafe needed | [Rust #5](spectral-norm/rust-safe-5.rs), threads | [Rust #6](spectral-norm/rust-6.rs), threads |
-| fannkuch-redux | small arrays, permutations | [`speed.nika`](fannkuch-redux/speed.nika): arrays of 16, no allocation | [`speed-unsafe.nika`](fannkuch-redux/speed-unsafe.nika): one `assume` on the flip table's index | [Rust #4](fannkuch-redux/rust-safe-4.rs), threads | [Rust #6](fannkuch-redux/rust-6.rs), threads |
-| binary-trees | many short-lived small objects | [`main.nika`](binary-trees/main.nika): a recursive enum; the faster form is an arena, which Nikaia does not offer | no unsafe needed | [Rust #5](binary-trees/rust-5.rs), the fastest entry, safe | the same |
-| fasta | generated text, a random generator, output | [`speed.nika`](fasta/speed.nika): a letter table, `Bytes` written a block at a time | [`speed-unsafe.nika`](fasta/speed-unsafe.nika): one `assume` on the letter table's index | [Rust #9](fasta/rust-safe-9.rs), held to one core | [Rust #7](fasta/rust-7.rs), held to one core |
-| k-nucleotide | hash maps keyed by short text | [`speed.nika`](k-nucleotide/speed.nika): two-bit codes as `u64` keys | no unsafe needed | [Rust #3](k-nucleotide/rust-3.rs), threads: the fastest entry without an unmaintained crate, safe | the same |
-| reverse-complement | large byte buffers, table lookup | [`speed.nika`](reverse-complement/speed.nika): in place, `std::simd` load, lookup and store | no unsafe needed | [Rust #2](reverse-complement/rust-safe-2.rs), threads | [Rust #1](reverse-complement/rust-1.rs), threads |
-| json | reading and writing JSON | [`json/tree/src/main.nika`](json/tree/src/main.nika) | no unsafe needed | none: `serde_json`'s own source uses `unsafe` | [`serde_json`](json/rust-tree.rs), [its own README](json/README.md) |
+| problem | what it exercises | safe Nikaia | unsafe Nikaia | fastest safe Rust entry | fastest Rust entry | fastest C entry | fastest C++ entry |
+|---|---|---|---|---|---|---|---|
+| n-body | floats in a tight loop | [`speed.nika`](n-body/speed.nika): `simd::Fixed[f64, 4]` | no unsafe needed | [Rust #3](n-body/rust-safe-3.rs) | [Rust #9](n-body/rust-9.rs) | [gcc #9](n-body/c-9.c) | [g++ #0](n-body/cpp-0.cpp) |
+| spectral-norm | floats, nested loops, calls | [`speed.nika`](spectral-norm/speed.nika): `simd::Fixed[f64, 2]` | no unsafe needed | [Rust #5](spectral-norm/rust-safe-5.rs), threads | [Rust #6](spectral-norm/rust-6.rs), threads | [gcc #6](spectral-norm/c-6.c), OpenMP | [g++ #6](spectral-norm/cpp-6.cpp), OpenMP |
+| fannkuch-redux | small arrays, permutations | [`speed.nika`](fannkuch-redux/speed.nika): arrays of 16, no allocation | [`speed-unsafe.nika`](fannkuch-redux/speed-unsafe.nika): one `assume` on the flip table's index | [Rust #4](fannkuch-redux/rust-safe-4.rs), threads | [Rust #6](fannkuch-redux/rust-6.rs), threads | [gcc #6](fannkuch-redux/c-6.c), threads | [g++ #6](fannkuch-redux/cpp-6.cpp), OpenMP |
+| binary-trees | many short-lived small objects | [`main.nika`](binary-trees/main.nika): a recursive enum; the faster form is an arena, which Nikaia does not offer | no unsafe needed | [Rust #5](binary-trees/rust-5.rs), the fastest entry, safe | the same | [gcc #5](binary-trees/c-5.c), threads | [g++ #5](binary-trees/cpp-5.cpp), threads |
+| fasta | generated text, a random generator, output | [`speed.nika`](fasta/speed.nika): a letter table, `Bytes` written a block at a time | [`speed-unsafe.nika`](fasta/speed-unsafe.nika): one `assume` on the letter table's index | [Rust #9](fasta/rust-safe-9.rs), held to one core | [Rust #7](fasta/rust-7.rs), held to one core | [gcc #9](fasta/c-9.c) | [g++ #6](fasta/cpp-6.cpp), threads, held to one core |
+| k-nucleotide | hash maps keyed by short text | [`speed.nika`](k-nucleotide/speed.nika): two-bit codes as `u64` keys | no unsafe needed | [Rust #3](k-nucleotide/rust-3.rs), threads: the fastest entry without an unmaintained crate, safe | the same | none: gcc #1 needs khash | [g++ #2](k-nucleotide/cpp-2.cpp), threads |
+| reverse-complement | large byte buffers, table lookup | [`speed.nika`](reverse-complement/speed.nika): in place, `std::simd` load, lookup and store | no unsafe needed | [Rust #2](reverse-complement/rust-safe-2.rs), threads | [Rust #1](reverse-complement/rust-1.rs), threads | [gcc #7](reverse-complement/c-7.c), threads | [g++ #2](reverse-complement/cpp-2.cpp) |
+| json | reading and writing JSON | [`json/tree/src/main.nika`](json/tree/src/main.nika) | no unsafe needed | none: `serde_json`'s own source uses `unsafe` | [`serde_json`](json/rust-tree.rs), [its own README](json/README.md) | none | none |
 
 Not here yet: mandelbrot, whose binary image output waits for its program
 (#1616; `print` of `Bytes`, ADR-019 D7, is built since); regex-redux, which
@@ -58,7 +68,12 @@ By [`docs/measuring.md`](../../docs/measuring.md):
   the game builds it: `opt-level = 3`, one codegen unit, its `target-cpu`.
   The Nikaia program with the same `opt-level` and unit count at
   `x86-64-v3`, the least level that holds the game's `ivybridge`, with
-  overflow checks off, as the Rust entry is built.
+  overflow checks off, as the Rust entry is built. A C entry is built as
+  the game builds it, `gcc -pipe -Wall -O3 -fomit-frame-pointer
+  -march=ivybridge` and its own flags (`-fopenmp`, `-pthread`); a C++ entry
+  with `g++ -c -pipe -O3 -fomit-frame-pointer -march=ivybridge`, its
+  `-std=` and flags, and linked with its libraries (`-lpthread`, `-fopenmp`).
+  Each entry's header holds its build line.
 * **The same output.** Every program of a problem prints the same bytes, or
   the run stops. Long outputs are compared and shown by
   their md5.
@@ -67,7 +82,9 @@ By [`docs/measuring.md`](../../docs/measuring.md):
   reverse-complement, at 250000 the input of k-nucleotide.
 * **Threads.** callgrind runs one thread at a time and counts them all. An
   entry on threads is counted as it is. fasta's entry waits by spinning, which callgrind counts
-  instead of the work, so it runs on one core.
+  instead of the work, so it runs on one core; so does its C++ entry, whose
+threads take one lock in turn (48 G instructions unpinned, 1.4 G on one
+core, the same output).
 * **Standard input.** Nikaia programs that read it run with
   `io-method = "blocking"`, since valgrind 3.22 hangs on the `io_uring` wait.
 * **Tokens and `unsafe`.** Each program's length by `scripts/tokens.nika`,
