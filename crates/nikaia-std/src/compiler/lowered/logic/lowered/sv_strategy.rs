@@ -83,6 +83,7 @@ pub(crate) fn sv_strategy_size(n: i64) -> i64 {
     nikaia_std::index::or(n.checked_neg(), || 9223372036854775807i64)
 }
 
+#[inline(always)]
 pub(crate) fn sv_features(cnf: &SvCnf) -> SvFeatures {
     let mut f = SvFeatures { columns: cnf.query.columns as i64, reals: cnf.query.reals.len() as i64, atoms: 0, clauses: cnf.query.clauses.len() as i64, disjunctions: 0, nonzeros: 0, interval: 0, difference: 0, max_coefficient: 0, max_constant: 0, boolean: 0 };
     let mut ones: i64 = 0;

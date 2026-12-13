@@ -122,6 +122,7 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn interpolated(&mut self) {
         let mut depth = 0;
         while self.at < self.c.len() as i64 {
@@ -136,6 +137,7 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn verbatim(&mut self) {
         let mut k = self.at + 1;
         while k + 4 < self.c.len() as i64 {
@@ -158,6 +160,7 @@ pub(crate) fn migrate_ahead(c: &[scalar], k: i64) -> scalar {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_character_end(c: &[scalar], at: i64) -> i64 {
     let mut k = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     if k < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (k) as usize) } == '\\' { k = unsafe { nikaia_std::proven::add::<i64>(k, 2) }; } else { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }

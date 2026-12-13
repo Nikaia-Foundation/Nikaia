@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1734] — 2026-12-13
+
+**Builders' changes (#3697, #3698)**
+- Bounds: the positions of a `simd` mask written inline in a `for` (`group.eq(simd::splat(t)).positions()`) are known below 64, as for a named mask, so `pos + bit` loses its overflow check.
+- Inlining: a function whose body holds a loop and that a loop's direct callee calls once is now written #[inline(always)] (ADR-370 D2, third case). In the map reference, churn drops from 21.0 M to 19.1 M instructions and knuc from 205.0 M to 178.8 M; the compiler's own check --bounds of gate.nika drops 11.5 %.
+
 ## [0.0.1733] — 2026-12-13
 
 **Builders' changes**

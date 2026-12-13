@@ -130,6 +130,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_callback_crosses(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, out: bool) -> Option<String> {
         if out { return Some(String::from("Hand back a value; a function is a parameter's shape: a callback.")); }
         let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };

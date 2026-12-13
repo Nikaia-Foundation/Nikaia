@@ -1013,6 +1013,7 @@ pub(crate) fn check_core_call_on_names_fit(name: &str, args: &[Ty], wanted: &str
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_call_on_tuple_fits(parts: &[Ty], want: &Ty) -> bool {
     match want {
         Ty::Tuple(wanted) => {

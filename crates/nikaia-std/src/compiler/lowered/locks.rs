@@ -353,6 +353,7 @@ pub(crate) fn described(library: &Ledger, key: &str) -> Option<Lock> {
     Some(contract.touches_a_lock.clone())
 }
 
+#[inline(always)]
 pub(crate) fn is_a_variant(declared: &collections::BTreeSet<String>, callee: &str) -> bool {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in callee.split("::") { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }

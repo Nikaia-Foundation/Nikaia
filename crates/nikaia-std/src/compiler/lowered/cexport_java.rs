@@ -133,6 +133,7 @@ pub(crate) fn cx_java_fields_laid(fields: &[(String, CxPart)], ctx: &CxCtx) -> (
     (members, offsets, end, align)
 }
 
+#[inline(always)]
 pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i64, i64) {
     if !record.is_enum() {
         let (members, _, size, align) = cx_java_fields_laid(&record.fields, ctx);
@@ -160,6 +161,7 @@ pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i6
     (format!("MemoryLayout.structLayout({})", nikaia_std::block::Text::from(members.join(", "))), end, align)
 }
 
+#[inline(always)]
 pub(crate) fn cx_java_union_start(record: &CxRecord, ctx: &CxCtx) -> i64 {
     let mut union_align: i64 = 1;
     for variant in record.variants.iter() {

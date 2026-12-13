@@ -300,6 +300,7 @@ pub(crate) fn types_word_by_ref(names: &winnow_grammar::InternerContext, ty: &Ty
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn types_word_by_ref_here(names: &winnow_grammar::InternerContext, ty: &Type, plain: &collections::BTreeSet<String>, position: &str, span: &Span, at: &Span, word: &str, out: &mut Vec<Finding>) {
     if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
     let name = nikaia_std::block::Text::from(names.resolve(ty.name).to_string());
@@ -475,6 +476,7 @@ pub(crate) fn written_foreign(names: &winnow_grammar::InternerContext, ty: &Type
 
 pub(crate) fn written_at(names: &winnow_grammar::InternerContext, ty: &Type, known: &collections::BTreeSet<String>, a_parameter: bool, span: &Span, out: &mut Vec<Finding>) { written_at_the_boundary(names, ty, known, a_parameter, false, span, out); }
 
+#[inline(always)]
 pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, ty: &Type, known: &collections::BTreeSet<String>, a_parameter: bool, at_c: bool, span: &Span, out: &mut Vec<Finding>) {
     if ty.is_mut && (ty.is_view || ty.is_slice) && !at_c {
         out.push(refusal("NK1158", span.clone(), String::from("`ref mut` can only be used when talking to C."), vec![String::from("`ref mut` is only for `extern \"C\"` declarations. Everywhere else, Nikaia has its own way to say it.")], String::from("Put `mut` in front of the name instead: `fn fill(mut out: Vec[i64])`.")));

@@ -229,18 +229,20 @@ pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &winnow
     #[allow(unused_mut)] let mut looped: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut all = all;
     let mut recursive: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut looped = looped;
     let mut looping: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut looped = looped;
+    let mut loops: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut looped = looped;
+    let mut calls: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut looped = looped;
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => {
                 let name = *name;
-                emit_holes_loop_fn(host, words, name, body, &mut all, &mut looped, &mut recursive, &mut looping);
+                emit_holes_loop_fn(host, words, name, body, &mut all, &mut looped, &mut recursive, &mut looping, &mut loops, &mut calls);
             },
             Item::Impl { methods, .. } => {
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            emit_holes_loop_fn(host, words, name, body, &mut all, &mut looped, &mut recursive, &mut looping);
+                            emit_holes_loop_fn(host, words, name, body, &mut all, &mut looped, &mut recursive, &mut looping, &mut loops, &mut calls);
                         },
                         _ => { },
                     }
@@ -252,20 +254,35 @@ pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &winnow
     let mut sites: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for each in all.iter() { sites.insert(nikaia_std::block::Text::from(each.to_string()), nikaia_std::index::or(sites.get(nikaia_std::index::as_text(&each)), || 0) + 1); }
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for each in looped.iter() { if nikaia_std::index::or(sites.get(nikaia_std::index::as_text(&each)), || 0) <= 2 && !recursive.contains(nikaia_std::index::as_text(&each)) && looping.contains(nikaia_std::index::as_text(&each)) { names.insert(nikaia_std::block::Text::from(each.to_string())); } }
+    for each in looped.iter() {
+        if nikaia_std::index::or(sites.get(nikaia_std::index::as_text(&each)), || 0) <= 2 && !recursive.contains(nikaia_std::index::as_text(&each)) && looping.contains(nikaia_std::index::as_text(&each)) { names.insert(nikaia_std::block::Text::from(each.to_string())); }
+        for callee in nikaia_std::index::or(match calls.get(nikaia_std::index::as_text(&each)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { if nikaia_std::index::or(sites.get(nikaia_std::index::as_text(&callee)), || 0) <= 2 && !nikaia_std::list::contains(&looped, &callee) && !recursive.contains(nikaia_std::index::as_text(&callee)) && loops.contains(nikaia_std::index::as_text(&callee)) { names.insert(nikaia_std::block::Text::from(callee.to_string())); } }
+    }
     names
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>, body: &Block, all: &mut Vec<String>, looped: &mut Vec<String>, recursive: &mut collections::BTreeSet<String>, looping: &mut collections::BTreeSet<String>) {
+#[inline(always)]
+pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>, body: &Block, all: &mut Vec<String>, looped: &mut Vec<String>, recursive: &mut collections::BTreeSet<String>, looping: &mut collections::BTreeSet<String>, loops: &mut collections::BTreeSet<String>, calls: &mut collections::BTreeMap<String, Vec<String>>) {
     let mut own: Vec<String> = vec![];
     let depth = emit_holes_loop_block(host, words, body, false, &mut own, looped);
     match name {
         Some(symbol) => {
             let own_name: String = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
             if depth == 1 { looping.insert(nikaia_std::block::Text::from(own_name.to_string())); }
+            if depth > 0 { loops.insert(nikaia_std::block::Text::from(own_name.to_string())); }
+            #[allow(unused_mut)] let mut once: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            #[allow(unused_mut)] let mut twice: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut once = once;
+            for each in own.iter() { if nikaia_std::list::contains(&once, &each) { twice.push_in(nikaia_std::block::Text::from(each.to_string()), nikaia_std::block::place::Block); } else { once.push_in(nikaia_std::block::Text::from(each.to_string()), nikaia_std::block::place::Block); } }
+            let mut single: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut twice = twice;
+            for each in once.iter() { if !nikaia_std::list::contains(&twice, &each) { single.push(nikaia_std::block::Text::from(each.to_string())); } }
+            if calls.contains_key(nikaia_std::index::as_text(&own_name)) { single.clear(); }
+            calls.insert(nikaia_std::block::Text::from(own_name.to_string()), single);
             if nikaia_std::list::contains(&own, &own_name) { recursive.insert(own_name); }
         },
         None => { },
@@ -372,6 +389,7 @@ pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: 
 impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn emit_holes_of<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, host: &H, literal: &Expr) -> Vec<Expr> {
         let mut out: Vec<Expr> = vec![];
         match literal {

@@ -527,6 +527,7 @@ pub(crate) fn check_function_ends_in(expr: &Expr, grows: bool) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_function_arms_end_in(arms: &[MatchArm], grows: bool) -> bool {
     for arm in arms.iter() { if check_function_ends_in(&arm.body, grows) { return true; } }
     false

@@ -153,6 +153,7 @@ pub(crate) fn copies_plainly(ty: &Ty) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn all_copy(types: &[Ty]) -> bool {
     for ty in types.iter() { if !copies_plainly(ty) { return false; } }
     true

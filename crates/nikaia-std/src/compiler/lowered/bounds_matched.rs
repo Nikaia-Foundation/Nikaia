@@ -52,6 +52,7 @@ pub(crate) fn bm_matched(words: &winnow_grammar::InternerContext, rules: &collec
     }
 }
 
+#[inline(always)]
 pub(crate) fn bm_bound(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, bound_name: &str, what: &Pattern, found: &mut BmMatched) {
     let class = bm_class(words, rules, what);
     if class.is_some() {

@@ -92,6 +92,7 @@ pub(crate) fn escape_scalar(n: i64) -> Option<scalar> {
     None
 }
 
+#[inline(always)]
 pub(crate) fn a_byte(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
     let mut written = nikaia_std::block::Text::from(so_far.to_string());
     let mut end = from;
@@ -109,6 +110,7 @@ pub(crate) fn a_byte(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
     EscapeRead::Means { value: byte, next: end }
 }
 
+#[inline(always)]
 pub(crate) fn a_character(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
     let mut written = nikaia_std::block::Text::from(so_far.to_string());
     if from >= c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } != '{' { return not_an_escape(&written, "`\\u` takes its digits in braces, as `\\u{1F600}`"); }

@@ -64,6 +64,7 @@ pub(crate) fn lent_item(names: &winnow_grammar::InternerContext, aliases: &colle
     Ty::Named { name: unaliased_in(aliases, names.resolve(ty.name)), args: vec![], view: false }
 }
 
+#[inline(always)]
 pub(crate) fn code_as_read(names: &winnow_grammar::InternerContext, ty: &Type) -> Type {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return ty.clone() };
     if !code_lends_unmarked(names, ty) { return ty.clone(); }
@@ -86,6 +87,7 @@ pub(crate) fn code_as_read(names: &winnow_grammar::InternerContext, ty: &Type) -
     read
 }
 
+#[inline(always)]
 pub(crate) fn code_spelled(names: &winnow_grammar::InternerContext, ty: &Type) -> CodeNames {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return CodeNames::none() };
     if (code.param_names.len() as i64) != ty.generics.len() as i64 { return CodeNames::none(); }

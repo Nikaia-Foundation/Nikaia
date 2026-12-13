@@ -1893,7 +1893,8 @@ impl EmitState {
 				}
 				// **A body with a loop that a loop calls from one of at most
 				// two places** (#3208, ADR-370 D2): rustc leaves it out of
-				// line. A function of this crate only, and not an `async fn`.
+				// line, and one call below that loop too (#3698, D2's third
+				// case). A function of this crate only, and not an `async fn`.
 				if hint == null
 					&& !is_public
 					&& pausing == ""

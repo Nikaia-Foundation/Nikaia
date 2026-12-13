@@ -110,6 +110,7 @@ pub(crate) fn counts(over: &[CountedLoop], binding: &str) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn indexes_its_loop(over: &[CountedLoop], list: &str, at: &str) -> bool {
     for o in over.iter() { if o.list == list && o.binding == at { return true; } }
     false
@@ -148,6 +149,7 @@ pub(crate) fn counted_maybe(expr: Option<&Expr>, over: &[CountedLoop], words: &w
 
 pub(crate) fn counted_maybe_block(block: Option<&Block>, over: &[CountedLoop], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) { counted_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, &mut copied(over), words, out); }
 
+#[inline(always)]
 pub(crate) fn counted_children(expr: &Expr, over: &[CountedLoop], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) {
     match expr {
         Expr::Match { value, arms, .. } => {
@@ -235,6 +237,7 @@ pub(crate) fn counted_children(expr: &Expr, over: &[CountedLoop], words: &winnow
     }
 }
 
+#[inline(always)]
 pub(crate) fn counted_blocks(expr: &Expr, over: &[CountedLoop], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) {
     match expr {
         Expr::Block(b, _) => { counted_block(b, &mut copied(over), words, out); },
@@ -552,6 +555,7 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
     }
 }
 
+#[inline(always)]
 pub(crate) fn seek_arms(arms: &[MatchArm], seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     for arm in arms.iter() {
         if seek_maybe((arm.guard).as_ref(), seek, words) { return true; }
@@ -560,6 +564,7 @@ pub(crate) fn seek_arms(arms: &[MatchArm], seek: &Seek, words: &winnow_grammar::
     false
 }
 
+#[inline(always)]
 pub(crate) fn seek_holes(parts: &[FPart], seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     for part in parts.iter() {
         match part {
@@ -570,6 +575,7 @@ pub(crate) fn seek_holes(parts: &[FPart], seek: &Seek, words: &winnow_grammar::I
     false
 }
 
+#[inline(always)]
 pub(crate) fn seek_select(arms: &[SelectArm], seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     for arm in arms.iter() { if seek_expr(&arm.value, seek, words) || seek_block(&arm.body, seek, words) { return true; } }
     false

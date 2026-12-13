@@ -302,6 +302,7 @@ pub(crate) fn known_kind(kind: &str) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn call_parameters(signature: &Signature) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for i in 0..signature.params.len() as i64 { if i > 0 || unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0 != "self" { out.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0.to_string())); } }
@@ -510,6 +511,7 @@ pub(crate) fn called_key(func: &Expr, names: &winnow_grammar::InternerContext) -
     }
 }
 
+#[inline(always)]
 pub(crate) fn joined_segments(segments: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -554,6 +556,7 @@ pub(crate) fn else_diverts(block: Option<&Block>, bound: bool) -> bool {
     diverts_within(&written.stmts, bound)
 }
 
+#[inline(always)]
 pub(crate) fn an_arm_throws(arms: &[MatchArm], bound: bool) -> bool {
     for arm in arms.iter() { if holds_throw(&arm.body, bound) { return true; } }
     false

@@ -61,6 +61,7 @@ pub(crate) fn result_from_parameters(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     names
 }
 
+#[inline(always)]
 pub(crate) fn result_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, function: &str, at: &Span, ret_from: &[winnow_grammar::Symbol], parameters: &[String], out: &mut Vec<CheckFinding>) -> bool {
     for source in ret_from.iter() {
         let source = *source;

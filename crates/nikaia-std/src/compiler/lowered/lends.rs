@@ -49,6 +49,7 @@ pub fn a_ledger_copies(ty: &Ty, copying: &[&Ledger]) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn described_as_copying(name: &str, copying: &[&Ledger]) -> bool {
     for ledger in copying.iter() {
         let ledger = *ledger;
@@ -68,6 +69,7 @@ pub fn moves(ty: &Ty) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn a_name_that_moves(name: &str, args: &[Ty], view: bool) -> bool {
     let base = base_name(name);
     if base == ARRAY { return any_moves(args); }
@@ -79,6 +81,7 @@ pub(crate) fn a_name_that_moves(name: &str, args: &[Ty], view: bool) -> bool {
     true
 }
 
+#[inline(always)]
 pub(crate) fn any_moves(types: &[Ty]) -> bool {
     for one in types.iter() { if moves(one) { return true; } }
     false
@@ -150,6 +153,7 @@ pub(crate) fn keeps_at(contract: &FnContract, at: i64) -> bool {
     nikaia_std::list::contains(&contract.keeps, &parameter)
 }
 
+#[inline(always)]
 pub(crate) fn parameter_at(contract: &FnContract, at: i64) -> Option<String> {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut position: i64 = 0;
