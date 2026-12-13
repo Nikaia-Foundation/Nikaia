@@ -28,7 +28,10 @@ fn main() throws {
     // so its manifest says `files = true` and the map takes the fast hash
     // (ADR-trust-v1 D2).
     let data = fs::read_to_string(path, fs::Root::Anywhere)
-    let mut stations: collections::HashMap[String, Stats] = collections::HashMap()
+    // A size hint of 413, the stations of the challenge's real file, as
+    // `naive.rs` has it: the map is made once at that size, and grows only
+    // where a file has more.
+    let mut stations: collections::HashMap[String, Stats] = collections::HashMap(capacity: 413)
 
     for line in data.lines() {
         let at = line.find(";") ?? panic("a separator")

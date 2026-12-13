@@ -2445,7 +2445,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
                     state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }));
                 },
-                Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, kept.kind == CheckKind::Parameter, span); },
+                Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, &kept.kind, span); },
             }
         } else { state.a_for_mut_over_a_place(world, iter, &over, span); }
     }

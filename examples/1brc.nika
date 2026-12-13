@@ -134,7 +134,10 @@ struct Summary {
 
 impl Summary {
     fn() -> Summary {
-        return Summary { stations: collections::HashMap() }
+        // A size hint of 413, the stations of the challenge's real file: each
+        // piece's map is made once at that size, and grows only where a file
+        // has more.
+        return Summary { stations: collections::HashMap(capacity: 413) }
     }
 
     fn record(mut self, m: Reading) {
