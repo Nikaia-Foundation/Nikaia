@@ -400,6 +400,15 @@ unsigned twin's, which gives the same quotient and remainder.
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*).
 
+*Widened (supervisor, cleanup lane, 2026-12-13, #3626):* a parameter read as
+the **dividend of `/` or `%`, or shifted right**, proposes `0 <= x`, so that a
+division by a power of two whose dividend is proved not negative lowers to a
+shift (spectral-norm's `den(i, j)`, called only with `2 * k` and `2 * k + 1`
+for `k` in a range from 0). It is proposed, proved and removed like the other
+shapes; a caller that does not prove it leaves the division as it is. Decided
+as obvious on the same grounds as the widenings above: a new shape for a
+claim the walk proposes, no new rule and no new refusal.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write

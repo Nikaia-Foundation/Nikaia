@@ -111,6 +111,41 @@ pub(crate) fn load_of(running: i64, waiting: i64) -> Load {
     }
 }
 
+/// **How admission reads the machine, where the program installed it**
+/// (ADR-threads-v2 D9): [`load_of`], set by [`install`]
+/// (`rt::install_admission`), which the generated `main` calls where the
+/// program can start a task. Reached through this pointer alone, so a
+/// program that installs none reads no descriptor or memory figure.
+static ADMISSION: std::sync::OnceLock<fn(i64, i64) -> Load> = std::sync::OnceLock::new();
+
+/// Install admission's view of the machine (ADR-threads-v2 D9).
+pub(crate) fn install() {
+    let _ = ADMISSION.set(load_of);
+}
+
+/// **The load `main`'s budget is decided on** (ADR-327 D14, D15): the
+/// machine's, where admission is installed; else no figure of the system,
+/// so the budget is the runtime's own (supervisor on #3711, 2026-12-13:
+/// main's own budget reads no `Load` where admission is not installed).
+pub(crate) fn load_of_the_program(running: i64, waiting: i64) -> Load {
+    if let Some(load) = ADMISSION.get() {
+        return load(running, waiting);
+    }
+    Load {
+        running,
+        waiting,
+        descriptors_in_use: 0,
+        descriptors_allowed: 0,
+        memory_reported: 0,
+        memory_held: i64::try_from(crate::block::held()).unwrap_or(i64::MAX),
+        ended: 0,
+        elapsed: Duration::ZERO,
+        shortest: Duration::ZERO,
+        started: 0,
+        halted_first: 0,
+    }
+}
+
 /// **The rest of a task, as a gate polls it**: `true` where it ended.
 pub trait Pollable {
     fn poll_here(&self, cx: &mut std::task::Context<'_>) -> bool;
