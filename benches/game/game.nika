@@ -865,7 +865,264 @@ fn measure_tsv(
 // The entries of the languages beyond Rust, C and C++, by problem: see
 // `others`.
 fn other_entries() -> Vec[(String, Entry)] {
-	return []
+	return [
+		("n-body", Entry { source: "benches/game/n-body/go-3.go", label: "Go #3", variant: "go" }),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/java-4.java",
+				label: "Java #4",
+				variant: "java",
+				bin: "nbody",
+			},
+		),
+		(
+			"n-body",
+			Entry { source: "benches/game/n-body/csharp-9.cs", label: "C# #9", variant: "csharp" },
+		),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "nbody",
+			},
+		),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/python-1.py",
+				label: "Python #1",
+				variant: "python",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry { source: "benches/game/spectral-norm/go-4.go", label: "Go #4", variant: "go" },
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/java-3.java",
+				label: "Java #3",
+				variant: "java",
+				bin: "spectralnorm",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/csharp-5.cs",
+				label: "C# #5",
+				variant: "csharp",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/ada-4.ada",
+				label: "Ada #4",
+				variant: "ada",
+				bin: "spectralnorm",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/python-8.py",
+				label: "Python #8",
+				variant: "python",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry { source: "benches/game/fannkuch-redux/go-3.go", label: "Go #3", variant: "go" },
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/java-1.java",
+				label: "Java #1",
+				variant: "java",
+				bin: "fannkuchredux",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/csharp-8.cs",
+				label: "C# #8",
+				variant: "csharp",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/ada-3.ada",
+				label: "Ada #3",
+				variant: "ada",
+				bin: "fannkuchredux",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/python-4.py",
+				label: "Python #4",
+				variant: "python",
+			},
+		),
+		(
+			"binary-trees",
+			Entry { source: "benches/game/binary-trees/go-2.go", label: "Go #2", variant: "go" },
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/java-7.java",
+				label: "Java #7",
+				variant: "java",
+				bin: "binarytrees",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/csharp-7.cs",
+				label: "C# #7",
+				variant: "csharp",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/ada-3.ada",
+				label: "Ada #3",
+				variant: "ada",
+				bin: "binarytrees",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/python-5.py",
+				label: "Python #5",
+				variant: "python",
+			},
+		),
+		("fasta", Entry { source: "benches/game/fasta/go-2.go", label: "Go #2", variant: "go" }),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/java-6.java",
+				label: "Java #6",
+				variant: "java",
+				bin: "fasta",
+			},
+		),
+		(
+			"fasta",
+			Entry { source: "benches/game/fasta/csharp-5.cs", label: "C# #5", variant: "csharp" },
+		),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/ada-5.ada",
+				label: "Ada #5",
+				variant: "ada",
+				bin: "fasta",
+			},
+		),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/python-5.py",
+				label: "Python #5",
+				variant: "python",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry { source: "benches/game/k-nucleotide/go-7.go", label: "Go #7", variant: "go" },
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/java-6.java",
+				label: "Java #6",
+				variant: "java",
+				bin: "knucleotide",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/csharp-6.cs",
+				label: "C# #6",
+				variant: "csharp",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "knucleotide",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/python-3.py",
+				label: "Python #3",
+				variant: "python",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/go-5.go",
+				label: "Go #5",
+				variant: "go",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/java-8.java",
+				label: "Java #8",
+				variant: "java",
+				bin: "revcomp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/csharp-8.cs",
+				label: "C# #8",
+				variant: "csharp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "revcomp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/python-6.py",
+				label: "Python #6",
+				variant: "python",
+			},
+		),
+	]
 }
 
 // The other languages' entries of a problem, timed but not counted: the
