@@ -1,6 +1,5 @@
 // The yaml package against the tuned Rust YAML libraries (#1517): it
-// generates the inputs, builds every program at both overflow-check settings,
-// checks that the programs of a comparison print the same output byte for
+// generates the inputs, builds every program, checks that the programs of a comparison print the same output byte for
 // byte, counts each with callgrind and prints the table `README.md` keeps,
 // with each program's length in tokens.
 //
@@ -12,9 +11,9 @@
 // (`tools/bench-history.nika`, #3291): one per program, input and setting,
 // `suite case variant instructions mispredicted`, tab-separated. `suite` is
 // `yaml-events`, `yaml-load` or `yaml-typed`, `case` the input, `variant`
-// `checks-on` or `checks-off` for the Nikaia program and the Rust program's
-// name (`libyaml`, `saphyr-parser`, `serde_yaml`, `saphyr`) for its count
-// with checks off, the comparison column of the table. `--rust-from FILE`
+// `checks-off` for the Nikaia program (its default build, the name kept for
+// the history) and the Rust program's name (`libyaml`, `saphyr-parser`,
+// `serde_yaml`, `saphyr`) for the Rust programs. `--rust-from FILE`
 // takes the Rust rows from FILE (rows of that form) instead of counting
 // them, but for the input `suite`, whose cases are those every program of
 // the day agrees on, so it is always counted. `--dry-run` builds and counts
@@ -24,7 +23,10 @@
 // branches (`--branch-sim=yes`, conditional and indirect), over the whole
 // process. Release builds on both sides with the same settings:
 // `opt-level = 3`, link-time optimisation on (`lto = true`), one codegen
-// unit; each counted with overflow checks on and off.
+// unit, every program built with overflow checks off, as `game` does: for
+// Nikaia that is its default build, which keeps the checks the compiler
+// cannot prove, written by Nikaia itself, and drops the ones it proves
+// (ADR-prover-checks-v2 D11); the Rust programs at their fastest.
 use std::cli
 use std::fs
 use std::process
@@ -198,9 +200,8 @@ fn scalars(bytes: i64) -> String {
 struct Program {
 	// The name in the table.
 	name: String,
-	// The binary at overflow checks on and off.
-	on: String,
-	off: String,
+	// The binary.
+	bin: String,
 	// The source counted for tokens.
 	source: String,
 }
@@ -227,28 +228,24 @@ incremental = false
 	)
 }
 
-// `source` built as a Nikaia project at both settings; the binaries are
-// copied out to `{work}/bin/{name}.on` and `.off`.
+// `source` built as a Nikaia project, its default build; the binary is
+// copied out to `{work}/bin/{name}`.
 fn build_nikaia(nikaia: String, repo: String, work: String, name: String, source: String) throws {
 	let dir = f"{work}/{name}"
 	must(f"mkdir -p {dir}/src && cp {source} {dir}/src/main.nika", "copy")
 	nikaia_toml(dir.clone(), repo.clone())
-	for setting in ["on", "off"] {
-		must(
-			f"cd {dir} && RUSTFLAGS='-C overflow-checks={setting}' {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}.{setting}",
-			f"nikaia build of {name} ({setting}, log in {dir}/build.log)",
-		)
-	}
+	must(
+		f"cd {dir} && RUSTFLAGS='-C overflow-checks=off' {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}",
+		f"nikaia build of {name} (log in {dir}/build.log)",
+	)
 }
 
-// The Rust programs, each setting in a target directory of its own.
+// The Rust programs, with overflow checks off.
 fn build_rust(repo: String, work: String) throws {
-	for setting in ["on", "off"] {
-		must(
-			f"RUSTFLAGS='-C overflow-checks={setting}' CARGO_TARGET_DIR={work}/rust-{setting} cargo build -q --release --bins --manifest-path {repo}/benches/yaml/Cargo.toml",
-			f"cargo build ({setting})",
-		)
-	}
+	must(
+		f"RUSTFLAGS='-C overflow-checks=off' CARGO_TARGET_DIR={work}/rust cargo build -q --release --bins --manifest-path {repo}/benches/yaml/Cargo.toml",
+		"cargo build",
+	)
 }
 
 // The yaml package as the Rust crate `nikaia_yaml`, and `facade/` over it.
@@ -262,19 +259,16 @@ fn build_facade(nikaia: String, repo: String, work: String) throws {
 		f"cd {work}/yaml && {nikaia} build >build.log 2>&1",
 		f"nikaia build of the package (log in {work}/yaml/build.log)",
 	)
-	for setting in ["on", "off"] {
-		must(
-			f"cd {work}/facade && RUSTFLAGS='-C overflow-checks={setting}' CARGO_TARGET_DIR={work}/facade-{setting} cargo build -q --release && cp {work}/facade-{setting}/release/typed-facade {work}/bin/typed_facade.{setting}",
-			f"cargo build of the facade ({setting})",
-		)
-	}
+	must(
+		f"cd {work}/facade && RUSTFLAGS='-C overflow-checks=off' CARGO_TARGET_DIR={work}/facade cargo build -q --release && cp {work}/facade/release/typed-facade {work}/bin/typed_facade",
+		"cargo build of the facade",
+	)
 }
 
 fn rust(work: String, repo: String, name: String, label: String) -> Program {
 	return Program {
 		name: label,
-		on: f"{work}/rust-on/release/{name}",
-		off: f"{work}/rust-off/release/{name}",
+		bin: f"{work}/rust/release/{name}",
 		source: f"{repo}/benches/yaml/src/bin/{name}.rs",
 	}
 }
@@ -282,8 +276,7 @@ fn rust(work: String, repo: String, name: String, label: String) -> Program {
 fn nika(work: String, repo: String, name: String, label: String) -> Program {
 	return Program {
 		name: label,
-		on: f"{work}/bin/{name}.on",
-		off: f"{work}/bin/{name}.off",
+		bin: f"{work}/bin/{name}",
 		source: f"{repo}/benches/yaml/{name}/{name}.nika",
 	}
 }
@@ -297,13 +290,13 @@ fn agreed(repo: String, programs: Vec[Program]) -> String throws {
 	let cases = sh(f"find {suite} -name in.yaml | sort").stdout
 	let mut out = String()
 	for case in cases.lines() {
-		let first = sh(f"{programs[0].on} {case}").stdout
+		let first = sh(f"{programs[0].bin} {case}").stdout
 		if first == "error\n" {
 			continue
 		}
 		let mut same = true
 		for p in programs {
-			if sh(f"{p.on} {case}").stdout != first {
+			if sh(f"{p.bin} {case}").stdout != first {
 				same = false
 			}
 		}
@@ -314,17 +307,15 @@ fn agreed(repo: String, programs: Vec[Program]) -> String throws {
 	return out
 }
 
-// Every program at both settings prints the first one's output for `args`.
+// Every program prints the first one's output for `args`.
 fn same_output(work: String, programs: Vec[Program], args: String, what: String) throws {
 	let want = f"{work}/out/want"
-	must(f"{programs[0].on} {args} > {want}", f"{programs[0].name} on {what}")
+	must(f"{programs[0].bin} {args} > {want}", f"{programs[0].name} on {what}")
 	for p in programs {
-		for bin in [p.on.clone(), p.off.clone()] {
-			let r = sh(f"{bin} {args} | cmp -s - {want}")
-			if r.code != 0 {
-				println(f"FAIL: {bin} prints another output than {programs[0].on} for {what}")
-				process::exit(1)
-			}
+		let r = sh(f"{p.bin} {args} | cmp -s - {want}")
+		if r.code != 0 {
+			println(f"FAIL: {p.bin} prints another output than {programs[0].bin} for {what}")
+			process::exit(1)
 		}
 	}
 }
@@ -370,26 +361,25 @@ fn tokens(repo: String, nikaia: String, source: String) -> String throws {
 	return fields[0].clone()
 }
 
-// One comparison: every input counted for every program at both settings, a
-// table row each, the last column against the fewest instructions any Rust
-// program of the comparison needed with checks off.
+// One comparison: every input counted for every program, a table row each,
+// the last column against the fewest instructions any Rust program of the
+// comparison needed.
 fn compare(work: String, programs: Vec[Program], inputs: Vec[(String, String)]) -> String throws {
 	let mut out = String()
 	for (label, args) in inputs {
 		same_output(work, programs, args, label)
-		let mut rows: Vec[(String, Count, Count)] = []
+		let mut rows: Vec[(String, Count)] = []
 		let mut best = 0
 		for p in programs {
-			let on = count(work, p.on, args)
-			let off = count(work, p.off, args)
-			if !p.on.contains("/bin/") && (best == 0 || off.instructions < best) {
-				best = off.instructions
+			let counted = count(work, p.bin, args)
+			if !p.bin.contains("/bin/") && (best == 0 || counted.instructions < best) {
+				best = counted.instructions
 			}
-			rows.push((p.name.clone(), on, off))
+			rows.push((p.name.clone(), counted))
 		}
-		for (name, on, off) in rows {
+		for (name, counted) in rows {
 			out.push_str(
-				f"| {label} | {name} | {millions(on.instructions)} | {millions(on.mispredicted)} | {millions(off.instructions)} | {millions(off.mispredicted)} | {ratio(off.instructions, best)} |\n",
+				f"| {label} | {name} | {millions(counted.instructions)} | {millions(counted.mispredicted)} | {ratio(counted.instructions, best)} |\n",
 			)
 		}
 	}
@@ -416,8 +406,8 @@ fn rust_row(rows: String, suite: String, case: String, variant: String) -> Strin
 }
 
 // One comparison's rows: for every input, the Nikaia program (the first of
-// `programs`) at both settings, then each Rust program, named `names[i]`,
-// with checks off, from `rows` where it holds it. `dry` counts nothing:
+// `programs`, variant `checks-off`), then each Rust program, named
+// `names[i]`, from `rows` where it holds it. `dry` counts nothing:
 // every Nikaia row counts as one fixed `Count` and every Rust row counted
 // as another, which shows which rows a run counts.
 fn measure_tsv(
@@ -439,18 +429,11 @@ fn measure_tsv(
 			out.push_str(tsv_row(
 				suite,
 				case,
-				"checks-on",
-				Count { instructions: 2100000, mispredicted: 2100 },
-			))
-			out.push_str(tsv_row(
-				suite,
-				case,
 				"checks-off",
 				Count { instructions: 2000000, mispredicted: 2000 },
 			))
 		} else {
-			out.push_str(tsv_row(suite, case, "checks-on", count(work, nikaia.on, args)))
-			out.push_str(tsv_row(suite, case, "checks-off", count(work, nikaia.off, args)))
+			out.push_str(tsv_row(suite, case, "checks-off", count(work, nikaia.bin, args)))
 		}
 		for i in 1..<programs.len() {
 			let taken = rust_row(rows, suite, case, names[i])
@@ -464,7 +447,7 @@ fn measure_tsv(
 					Count { instructions: 1000000, mispredicted: 1000 },
 				))
 			} else {
-				out.push_str(tsv_row(suite, case, names[i], count(work, programs[i].off, args)))
+				out.push_str(tsv_row(suite, case, names[i], count(work, programs[i].bin, args)))
 			}
 		}
 	}
@@ -533,8 +516,7 @@ fn main() throws {
 	let typed: Vec[Program] = [
 		Program {
 			name: "nikaia_yaml::from_str",
-			on: f"{work}/bin/typed_facade.on",
-			off: f"{work}/bin/typed_facade.off",
+			bin: f"{work}/bin/typed_facade",
 			source: f"{repo}/benches/yaml/facade/src/main.rs",
 		},
 		rust(work, repo, "typed_serde_yaml", "serde_yaml::from_str"),
@@ -551,8 +533,8 @@ fn main() throws {
 	let mut with_load = generated.clone()
 	with_load.push(("suite", suite_load.clone()))
 
-	println("| input | program | instructions (M), checks on | mispredicted (M), on | instructions (M), checks off | mispredicted (M), off | instructions off / fastest Rust |")
-	println("|---|---|---:|---:|---:|---:|---:|")
+	println("| input | program | instructions (M) | mispredicted (M) | instructions / fastest Rust |")
+	println("|---|---|---:|---:|---:|")
 	print(compare(work, events, with_events))
 	print(compare(work, load, with_load))
 	print(compare(work, typed, [("large", f"{input}/large.yaml")]))
@@ -605,8 +587,7 @@ fn history_rows(repo: String, work: String, mb: i64, rows: String, dry: bool) ->
 	let typed: Vec[Program] = [
 		Program {
 			name: "nikaia_yaml::from_str",
-			on: f"{work}/bin/typed_facade.on",
-			off: f"{work}/bin/typed_facade.off",
+			bin: f"{work}/bin/typed_facade",
 			source: f"{repo}/benches/yaml/facade/src/main.rs",
 		},
 		rust(work, repo, "typed_serde_yaml", "serde_yaml::from_str"),

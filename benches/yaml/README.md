@@ -15,43 +15,43 @@ Nikaia at `ee410d63` (winnow-grammar `9562bd0`), rustc 1.97.0,
 serde_yaml 0.9.34 over unsafe-libyaml 0.2.11, saphyr and saphyr-parser
 0.0.6; an Intel Xeon at 2.10 GHz; large input 10 MB. Millions of
 instructions and of mispredicted branches; the last column is the
-instructions with checks off over those of the fastest Rust program of the
-row's input.
+instructions over those of the fastest Rust program of the row's input.
+Fewer instructions is better; below 1 Nikaia needs fewer.
 
-| input | program | instructions, checks on | mispredicted, on | instructions, checks off | mispredicted, off | off / fastest Rust |
-|---|---|---:|---:|---:|---:|---:|
-| small | yaml::events | 0.7 | 0.0 | 0.6 | 0.0 | 0.99 |
-| small | unsafe-libyaml | 0.7 | 0.0 | 0.7 | 0.0 | 1.09 |
-| small | saphyr-parser | 0.6 | 0.0 | 0.6 | 0.0 | 1.00 |
-| large | yaml::events | 2627.9 | 16.4 | 2148.9 | 12.1 | 0.71 |
-| large | unsafe-libyaml | 3537.4 | 23.2 | 3562.5 | 22.5 | 1.17 |
-| large | saphyr-parser | 3142.4 | 23.8 | 3040.4 | 20.0 | 1.00 |
-| deep | yaml::events | 71.0 | 0.1 | 59.1 | 0.1 | 0.73 |
-| deep | unsafe-libyaml | 191.2 | 0.3 | 188.6 | 0.2 | 2.33 |
-| deep | saphyr-parser | 88.3 | 0.2 | 81.0 | 0.2 | 1.00 |
-| scalars | yaml::events | 96.2 | 0.3 | 92.2 | 0.3 | 0.59 |
-| scalars | unsafe-libyaml | 363.6 | 0.3 | 378.4 | 0.3 | 2.43 |
-| scalars | saphyr-parser | 162.8 | 0.2 | 155.6 | 0.2 | 1.00 |
-| suite | yaml::events | 5.7 | 0.1 | 4.9 | 0.1 | 0.93 |
-| suite | unsafe-libyaml | 6.6 | 0.1 | 6.6 | 0.1 | 1.24 |
-| suite | saphyr-parser | 5.4 | 0.1 | 5.3 | 0.1 | 1.00 |
-| small | yaml::load | 0.8 | 0.0 | 0.7 | 0.0 | 1.03 |
-| small | serde_yaml::Value | 0.9 | 0.0 | 0.9 | 0.0 | 1.20 |
-| small | saphyr::Yaml | 0.7 | 0.0 | 0.7 | 0.0 | 1.00 |
-| large | yaml::load | 4058.5 | 29.2 | 3612.6 | 25.2 | 0.89 |
-| large | serde_yaml::Value | 5756.9 | 36.7 | 5769.3 | 36.3 | 1.42 |
-| large | saphyr::Yaml | 4410.3 | 35.8 | 4054.4 | 30.1 | 1.00 |
-| deep | yaml::load | 93.3 | 0.2 | 81.6 | 0.2 | 0.68 |
-| deep | serde_yaml::Value | 240.0 | 0.4 | 237.3 | 0.3 | 1.99 |
-| deep | saphyr::Yaml | 130.9 | 0.3 | 119.5 | 0.3 | 1.00 |
-| scalars | yaml::load | 105.4 | 0.4 | 93.6 | 0.3 | 0.64 |
-| scalars | serde_yaml::Value | 356.2 | 0.4 | 371.0 | 0.4 | 2.52 |
-| scalars | saphyr::Yaml | 165.5 | 0.6 | 147.1 | 0.4 | 1.00 |
-| suite | yaml::load | 6.3 | 0.1 | 5.6 | 0.1 | 0.94 |
-| suite | serde_yaml::Value | 8.7 | 0.1 | 8.7 | 0.1 | 1.47 |
-| suite | saphyr::Yaml | 6.4 | 0.1 | 5.9 | 0.1 | 1.00 |
-| large | nikaia_yaml::from_str | 3844.5 | 30.0 | 3384.9 | 25.0 | 0.82 |
-| large | serde_yaml::from_str | 4085.5 | 26.7 | 4107.7 | 27.7 | 1.00 |
+| input | program | instructions (M) | mispredicted (M) | instructions / fastest Rust |
+|---|---|---:|---:|---:|
+| small | yaml::events | 0.6 | 0.0 | 0.99 |
+| small | unsafe-libyaml | 0.7 | 0.0 | 1.09 |
+| small | saphyr-parser | 0.6 | 0.0 | 1.00 |
+| large | yaml::events | 2148.9 | 12.1 | 0.71 |
+| large | unsafe-libyaml | 3562.5 | 22.5 | 1.17 |
+| large | saphyr-parser | 3040.4 | 20.0 | 1.00 |
+| deep | yaml::events | 59.1 | 0.1 | 0.73 |
+| deep | unsafe-libyaml | 188.6 | 0.2 | 2.33 |
+| deep | saphyr-parser | 81.0 | 0.2 | 1.00 |
+| scalars | yaml::events | 92.2 | 0.3 | 0.59 |
+| scalars | unsafe-libyaml | 378.4 | 0.3 | 2.43 |
+| scalars | saphyr-parser | 155.6 | 0.2 | 1.00 |
+| suite | yaml::events | 4.9 | 0.1 | 0.93 |
+| suite | unsafe-libyaml | 6.6 | 0.1 | 1.24 |
+| suite | saphyr-parser | 5.3 | 0.1 | 1.00 |
+| small | yaml::load | 0.7 | 0.0 | 1.03 |
+| small | serde_yaml::Value | 0.9 | 0.0 | 1.20 |
+| small | saphyr::Yaml | 0.7 | 0.0 | 1.00 |
+| large | yaml::load | 3612.6 | 25.2 | 0.89 |
+| large | serde_yaml::Value | 5769.3 | 36.3 | 1.42 |
+| large | saphyr::Yaml | 4054.4 | 30.1 | 1.00 |
+| deep | yaml::load | 81.6 | 0.2 | 0.68 |
+| deep | serde_yaml::Value | 237.3 | 0.3 | 1.99 |
+| deep | saphyr::Yaml | 119.5 | 0.3 | 1.00 |
+| scalars | yaml::load | 93.6 | 0.3 | 0.64 |
+| scalars | serde_yaml::Value | 371.0 | 0.4 | 2.52 |
+| scalars | saphyr::Yaml | 147.1 | 0.4 | 1.00 |
+| suite | yaml::load | 5.6 | 0.1 | 0.94 |
+| suite | serde_yaml::Value | 8.7 | 0.1 | 1.47 |
+| suite | saphyr::Yaml | 5.9 | 0.1 | 1.00 |
+| large | nikaia_yaml::from_str | 3384.9 | 25.0 | 0.82 |
+| large | serde_yaml::from_str | 4107.7 | 27.7 | 1.00 |
 
 | program | tokens |
 |---|---:|
@@ -254,9 +254,11 @@ the path, else a release build of the repository's own.
   and the `[build.x86_64-linux]` table `bench.nika` writes for the Nikaia
   projects, which build the package with the program). The Nikaia programs
   are built with the default `optimization` keys.
-* **Overflow checks on and off, on both sides**: each program is built twice,
-  with `RUSTFLAGS="-C overflow-checks=on"` and `=off`. Nikaia keeps them by
-  default; Cargo's release profile has them off.
+* **Nikaia's default build against the fastest Rust**, as `game` measures:
+  every program is built with `RUSTFLAGS="-C overflow-checks=off"`. For
+  Nikaia that is its default build: it keeps the checks the compiler cannot
+  prove, written by Nikaia itself, and drops the ones it proves
+  (ADR-prover-checks-v2 D11). Cargo's release profile has them off too.
 * **Each program a binary of its own**; the Rust programs are one crate with a
   workspace of its own, so its dependencies stay out of the repository's
   `Cargo.lock`.
