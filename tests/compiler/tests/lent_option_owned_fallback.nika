@@ -11,14 +11,14 @@ struct Row {
     name: String,
 }
 
-fn size_of(z: ref Zone?) -> i64 {
+fn size_of(z: Zone?) -> i64 {
     match z ?? Zone::Options([]) {
         Zone::Options(v) => return v.len(),
         Zone::Plain => return -1,
     }
 }
 
-fn total(x: ref Vec[i64]?) -> i64 {
+fn total(x: Vec[i64]?) -> i64 {
     let v = x ?? []
     return v.len()
 }
@@ -28,17 +28,17 @@ fn fallback() -> Vec[i64] throws {
     return [7, 8, 9]
 }
 
-fn lazy(x: ref Vec[i64]?) -> i64 throws {
+fn lazy(x: Vec[i64]?) -> i64 throws {
     let v = x ?? fallback()
     return v.len()
 }
 
-fn label(r: ref Row?, n: i64) -> String {
+fn label(r: Row?, n: i64) -> String {
     let s = r?.name ?? f"row {n}"
     return f"<{s}>"
 }
 
-fn inside(xs: ref Vec[i64]?) -> i64 {
+fn inside(xs: Vec[i64]?) -> i64 {
     let mut total = 0
     for k in 0..<4 {
         if k > 0 {

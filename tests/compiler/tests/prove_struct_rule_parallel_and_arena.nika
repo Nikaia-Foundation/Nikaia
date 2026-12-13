@@ -14,12 +14,12 @@ struct Row {
 }
 
 impl Row {
-	fn add(ref mut self, col: i64, k: i64) {
+	fn add(mut self, col: i64, k: i64) {
 		self.cols.push(col)
 		self.ks.push(k)
 	}
 
-	fn total(ref self) -> i64 {
+	fn total(self) -> i64 {
 		let mut i = 0
 		let mut sum = 0
 		while i < self.cols.len() {
@@ -30,7 +30,7 @@ impl Row {
 	}
 }
 
-fn row_sum(r: ref Row) -> i64 {
+fn row_sum(r: Row) -> i64 {
 	let mut i = 0
 	let mut last = 0
 	while i < r.cols.len() {
@@ -46,24 +46,24 @@ struct Arena {
 }
 
 impl Arena {
-	fn node(ref mut self, value: i64) -> i64 {
+	fn node(mut self, value: i64) -> i64 {
 		self.nodes.push(value)
 		return self.nodes.len() - 1
 	}
 
-	fn link(ref mut self, value: i64) {
+	fn link(mut self, value: i64) {
 		let at = self.node(value)
 		self.links.push(at)
 	}
 
-	fn follow(ref self, i: i64) -> i64 {
+	fn follow(self, i: i64) -> i64 {
 		if i < 0 || i >= self.links.len() {
 			return 0
 		}
 		return self.nodes[self.links[i]]
 	}
 
-	fn follow_held(ref self, i: i64) -> i64 {
+	fn follow_held(self, i: i64) -> i64 {
 		if i < 0 || i >= self.links.len() {
 			return 0
 		}
@@ -78,16 +78,16 @@ struct Grid {
 }
 
 impl Grid {
-	fn add(ref mut self, col: i64, k: i64) {
+	fn add(mut self, col: i64, k: i64) {
 		self.cols.push(col)
 		self.ks.push(k)
 	}
 
-	fn widen(ref mut self, col: i64) {
+	fn widen(mut self, col: i64) {
 		self.cols.push(col)
 	}
 
-	fn total(ref self) -> i64 {
+	fn total(self) -> i64 {
 		let mut i = 0
 		let mut sum = 0
 		while i < self.cols.len() {
@@ -104,21 +104,21 @@ struct Loose {
 }
 
 impl Loose {
-	fn node(ref mut self, value: i64) -> i64 {
+	fn node(mut self, value: i64) -> i64 {
 		self.nodes.push(value)
 		return self.nodes.len() - 1
 	}
 
-	fn link(ref mut self, value: i64) {
+	fn link(mut self, value: i64) {
 		let at = self.node(value)
 		self.links.push(at)
 	}
 
-	fn point(ref mut self, at: i64) {
+	fn point(mut self, at: i64) {
 		self.links.push(at)
 	}
 
-	fn follow(ref self, i: i64) -> i64 {
+	fn follow(self, i: i64) -> i64 {
 		if i < 0 || i >= self.links.len() {
 			return 0
 		}

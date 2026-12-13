@@ -3,7 +3,7 @@
 // list filled by one push per element of `a` and then indexed below
 // `a.len()` is proved the same way for each of the three (`std::bigint`'s
 // quotient buffer).
-fn plain(a: ref Vec[i64]) -> Vec[i64] sync {
+fn plain(a: Vec[i64]) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for _ in 0..<a.len() {
 		out.push(0)
@@ -14,7 +14,7 @@ fn plain(a: ref Vec[i64]) -> Vec[i64] sync {
 	return out
 }
 
-fn made(a: ref Vec[i64]) -> Vec[i64] sync {
+fn made(a: Vec[i64]) -> Vec[i64] sync {
 	let mut out: Vec[i64] = Vec()
 	for _ in 0..<a.len() {
 		out.push(0)
@@ -25,7 +25,7 @@ fn made(a: ref Vec[i64]) -> Vec[i64] sync {
 	return out
 }
 
-fn roomy(a: ref Vec[i64]) -> Vec[i64] sync {
+fn roomy(a: Vec[i64]) -> Vec[i64] sync {
 	let mut out: Vec[i64] = Vec(capacity: a.len())
 	for _ in 0..<a.len() {
 		out.push(0)

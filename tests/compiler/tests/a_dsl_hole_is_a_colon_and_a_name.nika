@@ -11,7 +11,7 @@ struct Db {
 }
 
 impl Db {
-    fn prepare(ref self, statement: ref String; ...args: Self::dsl) -> Self::dsl throws {
+    fn prepare(self, statement: String; ...args: Self::dsl) -> Self::dsl throws {
         println(f"{self.name}: {statement}")
         return args
     }

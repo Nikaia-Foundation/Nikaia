@@ -2,7 +2,7 @@
 /// D2, #1397): the only call hands `eval` positions of `values`, so the
 /// value read out of `atoms` indexes `values` with no check, and `--bounds`
 /// names the found precondition on the list's values.
-fn eval(atoms: ref Vec[i64], values: ref Vec[bool]) -> bool {
+fn eval(atoms: Vec[i64], values: Vec[bool]) -> bool {
 	let mut k = 0
 	while k < atoms.len() {
 		let atom = atoms[k]

@@ -26,7 +26,7 @@ fn double(mut e: Expr) {
 	}
 }
 
-fn total(e: ref Expr) -> i64 {
+fn total(e: Expr) -> i64 {
 	return match e {
 		Expr::Num(n) => n,
 		Expr::Add { lhs, rhs } => total(lhs) + total(rhs),

@@ -2890,3 +2890,237 @@ fn clone_holds_a_view(ty: ref Ty) -> bool {
 		else => true,
 	}
 }
+
+/// **Whether a `for` walks a name at its last use** (ADR-views-v5 D34,
+/// #3692), by the `for`'s start: `read` where something reads the name after
+/// the head - the loop's body, a later statement, a later round of a loop
+/// around it (`round`) - in the statement `at`, at the node `node` where one
+/// names it (-1 where the name stands in a hole). Unread, `bound` says what
+/// binds the name: `let`, the head of a `for` around, or `parameter` where
+/// nothing in the body does (a name a `match` arm binds is no list of the
+/// function's own).
+pub struct CheckLastWalk {
+	pub bound: String,
+	pub read: bool,
+	pub round: bool,
+	pub at: Span,
+	pub node: i64,
+}
+
+/// A `for` over a name whose last use is not decided yet: where the `for`
+/// starts, and the name.
+struct CheckWalkOpen {
+	at: i64,
+	name: String,
+}
+
+/// **The `for`s over a name, and whether something reads the name after the
+/// head** (ADR-views-v5 D34, #3692): asked of a body before it is walked,
+/// since the head decides whether the elements are lent or taken. By the
+/// words written, as `names_in` reads them, so it errs toward a read: a later
+/// statement that writes the name, or binds it anew, keeps the loop lending.
+/// Each arm of an `if` or a `match` is its own path. A `for` inside another
+/// expression, or in a lambda, is not asked, and lends.
+fn check_last_walks(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeMap[i64, CheckLastWalk] {
+	let mut out: collections::BTreeMap[i64, CheckLastWalk] = collections::BTreeMap()
+	let open = check_last_walks_block(words, body, out)
+	for one in open {
+		out.insert(one.at, check_last_walk_unread("parameter"))
+	}
+	return out
+}
+
+/// A `for` nothing reads the name of again.
+fn check_last_walk_unread(bound: ref String) -> CheckLastWalk {
+	return CheckLastWalk {
+		bound: bound.clone(),
+		read: false,
+		round: false,
+		at: Span { start: 0, end: 0 },
+		node: -1,
+	}
+}
+
+/// The `for`s of a block, each decided where a later statement of the block
+/// names its list or a statement before it binds the list; the others are
+/// asked of the block around.
+fn check_last_walks_block(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	mut out: collections::BTreeMap[i64, CheckLastWalk],
+) -> Vec[CheckWalkOpen] {
+	let mut open: Vec[CheckWalkOpen] = []
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		let inner = check_last_walks_stmt(words, stmt, out)
+		for one in inner {
+			let read = check_last_walks_read_after(words, block, at as i64 + 1, one.name)
+			if read != null {
+				out.insert(one.at, read ?? check_last_walk_unread(""))
+			} else if check_last_walks_bound_before(words, block, at as i64, one.name) {
+				out.insert(one.at, check_last_walk_unread("let"))
+			} else {
+				open.push(CheckWalkOpen { at: one.at, name: one.name.clone() })
+			}
+		}
+	}
+	return open
+}
+
+/// The first statement of `block` from `from` on that names `name`.
+fn check_last_walks_read_after(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	from: i64,
+	name: ref String,
+) -> CheckLastWalk? {
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		if at as i64 >= from {
+			let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in_statement(stmt.node, words, named)
+			if named.contains(name) {
+				return CheckLastWalk {
+					bound: "",
+					read: true,
+					round: false,
+					at: stmt.span.clone(),
+					node: check_last_walks_node(words, stmt.node, name),
+				}
+			}
+		}
+	}
+	return null
+}
+
+/// The first node of a statement that is the name `name`, -1 for none.
+fn check_last_walks_node(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	name: ref String,
+) -> i64 {
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::Variable(word, _) => if words.resolve(word) == name {
+				return id_of(expr) as i64
+			},
+			else => {},
+		}
+	}
+	return -1
+}
+
+/// Whether a `let` of `block` before `before` binds `name`.
+fn check_last_walks_bound_before(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	before: i64,
+	name: ref String,
+) -> bool {
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		if at as i64 < before {
+			match stmt.node {
+				Stmt::Let { names, .. } => if names.iter().any(fn(word) {
+					words.resolve(word) == name
+				}) {
+					return true
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
+/// The `for`s of a statement not decided inside it, and the statement's own.
+fn check_last_walks_stmt(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Spanned[Stmt],
+	mut out: collections::BTreeMap[i64, CheckLastWalk],
+) -> Vec[CheckWalkOpen] {
+	match stmt.node {
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			let mut inner = check_last_walks_block(words, body, out)
+			match handler {
+				null => {},
+				caught => inner.extend(check_last_walks_block(words, caught, out)),
+			}
+			// A name the head binds is bound anew each round; any other
+			// list is walked again by the next round.
+			for one in inner {
+				if bindings.iter().any(fn(word) { words.resolve(word) == one.name }) {
+					out.insert(one.at, check_last_walk_unread("for"))
+				} else {
+					out.insert(one.at, check_last_walks_round(words, stmt, one.name))
+				}
+			}
+			let list: String = match iter {
+				Expr::Variable(word, _) => words.resolve(word).clone(),
+				else => return [],
+			}
+			let mut read = check_last_walks_read_after(words, body, 0, list)
+			if read == null && handler != null {
+				read = check_last_walks_read_after(words, handler ?? return [], 0, list)
+			}
+			if read != null {
+				out.insert(stmt.span.start as i64, read ?? check_last_walk_unread(""))
+				return []
+			}
+			return [CheckWalkOpen { at: stmt.span.start as i64, name: list }]
+		},
+		Stmt::While { body, .. } => {
+			let inner = check_last_walks_block(words, body, out)
+			for one in inner {
+				out.insert(one.at, check_last_walks_round(words, stmt, one.name))
+			}
+			return []
+		},
+		Stmt::Expr(value) => return check_last_walks_expr(words, value, out),
+		else => return [],
+	}
+}
+
+/// A later round of the loop `stmt` reads `name` again.
+fn check_last_walks_round(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Spanned[Stmt],
+	name: ref String,
+) -> CheckLastWalk {
+	return CheckLastWalk {
+		bound: "",
+		read: true,
+		round: true,
+		at: stmt.span.clone(),
+		node: check_last_walks_node(words, stmt.node, name),
+	}
+}
+
+/// The `for`s in the blocks of an `if`, a `match` or a block written as a
+/// statement: each arm is a path of its own, so none reads another's names.
+fn check_last_walks_expr(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	mut out: collections::BTreeMap[i64, CheckLastWalk],
+) -> Vec[CheckWalkOpen] {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let mut open = check_last_walks_block(words, then_branch, out)
+			match else_branch {
+				null => {},
+				other => open.extend(check_last_walks_block(words, other, out)),
+			}
+			return open
+		},
+		Expr::Match { arms, .. } => {
+			let mut open: Vec[CheckWalkOpen] = []
+			for arm in arms {
+				open.extend(check_last_walks_expr(words, arm.body, out))
+			}
+			return open
+		},
+		Expr::Block(block, _) => return check_last_walks_block(words, block, out),
+		Expr::Unsafe(block, _) => return check_last_walks_block(words, block, out),
+		else => return [],
+	}
+}

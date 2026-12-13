@@ -7,11 +7,11 @@ struct Entry {
     name: String,
 }
 
-fn by_id(e: ref Entry) -> i64 sync {
+fn by_id(e: Entry) -> i64 sync {
     return e.id
 }
 
-fn by_length(e: ref Entry) -> i64 sync {
+fn by_length(e: Entry) -> i64 sync {
     return e.name.len()
 }
 

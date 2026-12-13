@@ -4,11 +4,11 @@ struct Ty { k: i64 }
 enum E { A { r: Ty? } }
 struct N { r: Ty? }
 
-fn g(t: ref Ty) -> bool { return t.k == 1 }
+fn g(t: Ty) -> bool { return t.k == 1 }
 
-fn h(t: ref Ty?) -> i64 { return t?.k ?? 0 }
+fn h(t: Ty?) -> i64 { return t?.k ?? 0 }
 
-fn f(ret: ref Ty?, n: ref N, e: ref E) -> bool {
+fn f(ret: Ty?, n: N, e: E) -> bool {
     let one = (ret != null && g(ret)) || (n.r != null && g(n.r))
     return match e {
         E::A { r } if r != null && g(r) => true,
@@ -16,7 +16,7 @@ fn f(ret: ref Ty?, n: ref N, e: ref E) -> bool {
     }
 }
 
-fn read(ret: ref Ty?, ts: ref Vec[Ty?]) -> i64 {
+fn read(ret: Ty?, ts: Vec[Ty?]) -> i64 {
     let mut sum = 0
     if ret != null {
         let x = ret

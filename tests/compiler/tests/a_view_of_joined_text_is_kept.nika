@@ -7,7 +7,7 @@ fn first(xs: Vec[String]) -> String {
     return t.trim()
 }
 
-fn first_lent(xs: ref Vec[String]) -> String {
+fn first_lent(xs: Vec[String]) -> String {
     let t = xs.join("-")
     return t.trim()
 }

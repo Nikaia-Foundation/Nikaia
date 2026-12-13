@@ -2,7 +2,7 @@
 // function the kind test is (ADR-type-kinds-v1 D11, #3571): no copy is named
 // after a type parameter that is not known yet.
 
-pub fn size[K](k: ref K) -> i64 sync {
+pub fn size[K](k: K) -> i64 sync {
 	return match K::kind {
 		Text => k.len(),
 		I64 => k,
@@ -15,7 +15,7 @@ pub struct Table[K] {
 }
 
 impl Table[K] {
-	pub fn weight(ref self) -> i64 sync {
+	pub fn weight(self) -> i64 sync {
 		let mut sum = 0
 		for k in self.keys {
 			sum += size(k)

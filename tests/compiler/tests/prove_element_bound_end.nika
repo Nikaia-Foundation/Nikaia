@@ -9,7 +9,7 @@ struct Table {
     values: Vec[i64],
 }
 
-fn positive(values: ref Vec[i64]) -> i64 {
+fn positive(values: Vec[i64]) -> i64 {
     let mut kept: Vec[i64] = []
     for at in 0..<values.len() {
         if values[at] > 0 { kept.push(at) }
@@ -21,7 +21,7 @@ fn positive(values: ref Vec[i64]) -> i64 {
     return count
 }
 
-fn first_over(table: ref Table, n: i64) -> i64 {
+fn first_over(table: Table, n: i64) -> i64 {
     let mut kept: Vec[i64] = []
     for at in 0..<table.values.len() {
         if table.values[at] > n { kept.push(at) }
@@ -35,7 +35,7 @@ fn first_over(table: ref Table, n: i64) -> i64 {
     return -1
 }
 
-fn copied(values: ref Vec[i64]) -> i64 {
+fn copied(values: Vec[i64]) -> i64 {
     let mut kept: Vec[i64] = []
     for at in 0..<values.len() {
         kept.push(at)
@@ -62,7 +62,7 @@ fn popped(mut values: Vec[i64]) -> i64 {
     return -1
 }
 
-fn rebound(first: Vec[i64], second: Vec[i64]) -> i64 {
+fn rebound(keep first: Vec[i64], keep second: Vec[i64]) -> i64 {
     let mut values = first
     let mut kept: Vec[i64] = []
     for at in 0..<values.len() {
@@ -91,7 +91,7 @@ fn handed(mut values: Vec[i64]) -> i64 {
     return -1
 }
 
-fn one_outside(values: ref Vec[i64]) -> i64 {
+fn one_outside(values: Vec[i64]) -> i64 {
     let mut kept: Vec[i64] = []
     for at in 0..<values.len() {
         kept.push(at)

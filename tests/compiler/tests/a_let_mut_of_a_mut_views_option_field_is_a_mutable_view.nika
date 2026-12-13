@@ -16,7 +16,7 @@ struct C {
     sig: Sig?,
 }
 
-fn add(mut m: collections::HashMap[String, C], k: ref String) {
+fn add(mut m: collections::HashMap[String, C], k: String) {
     let mut c = m[k] ?? return
     let mut s = c.sig ?? return
     s.names.push("n")

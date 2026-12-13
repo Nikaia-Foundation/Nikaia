@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn sh(dir: ref fs::Root, script: String) -> String throws {
+fn sh(dir: fs::Root, script: String) -> String throws {
 	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
 }
 

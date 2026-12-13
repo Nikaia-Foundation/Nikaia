@@ -2,7 +2,7 @@
 /// past it holds on that side's path, and the other side's value joins it
 /// (#2887, ADR-prover-loops-v1 D9). Before the fix the join dropped the loop, and
 /// `cut >= 0` past the `if` was "nothing before it shows it".
-fn tail_cut(b: ref Vec[u8]) -> i64 {
+fn tail_cut(b: Vec[u8]) -> i64 {
 	let n = b.len()
 	let mut cut = 0
 	if n > 256 {

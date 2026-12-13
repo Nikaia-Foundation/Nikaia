@@ -14,11 +14,11 @@ fn words(input: String) -> Vec[Word] {
     return out
 }
 
-fn collect(w: ref Word, mut out: Vec[Use]) {
+fn collect(w: Word, mut out: Vec[Use]) {
     out.push(Use { text: w.text, at: w.at * 10 })
 }
 
-fn uses(ws: ref Vec[Word]) -> Vec[Use] {
+fn uses(ws: Vec[Word]) -> Vec[Use] {
     let mut out: Vec[Use] = []
     for w in ws {
         collect(w, out)

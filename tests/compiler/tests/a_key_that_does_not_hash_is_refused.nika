@@ -11,7 +11,7 @@ struct Outer { inner: Q, n: i64 }
 struct Name { text: String }
 
 impl Eq for Name {
-    fn eq(ref self, other: ref Self) -> bool sync {
+    fn eq(self, other: Self) -> bool sync {
         return self.text.to_lowercase() == other.text.to_lowercase()
     }
 }

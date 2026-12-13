@@ -10,20 +10,20 @@ struct Holder {
     r: Range,
 }
 
-fn plain(k: ref Range) -> i64 {
+fn plain(k: Range) -> i64 {
     let mut o = Range { lo: 0, hi: 0 }
     o = k
     return o.lo + o.hi
 }
 
-fn maybe(k: ref Range) -> i64 {
+fn maybe(k: Range) -> i64 {
     let mut o: Range? = null
     o = k
     let got = o ?? return -1
     return got.hi
 }
 
-fn field(k: ref Range) -> i64 {
+fn field(k: Range) -> i64 {
     let mut h = Holder { r: Range { lo: 0, hi: 0 } }
     h.r = k
     return h.r.lo

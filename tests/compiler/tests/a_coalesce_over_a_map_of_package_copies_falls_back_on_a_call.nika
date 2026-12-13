@@ -13,7 +13,7 @@ fn zero() -> R {
 	return R { n: 0 }
 }
 
-fn sub(a: ref R, b: ref R) -> R? {
+fn sub(a: R, b: R) -> R? {
 	return R { n: a.n.checked_sub(b.n) ?? return null }
 }
 

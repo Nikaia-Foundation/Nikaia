@@ -3,7 +3,7 @@
 /// how that method's calls are lowered (#1335).
 pub struct NamedLikeHolder { pub n: i64 }
 
-pub fn named_like_frame_of(holder: ref NamedLikeHolder?, extra: i64) -> i64 {
+pub fn named_like_frame_of(holder: NamedLikeHolder?, extra: i64) -> i64 {
 	return (holder?.n ?? 0) + extra
 }
 

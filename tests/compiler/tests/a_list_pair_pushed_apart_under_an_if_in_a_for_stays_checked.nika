@@ -7,14 +7,14 @@ struct Row {
 	constant: i64,
 }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
 	return 0
 }
 
-fn dense(ks: ref Vec[i64], c: i64) -> Row {
+fn dense(ks: Vec[i64], c: i64) -> Row {
 	let mut r = Row { cols: [], ks: [], constant: c }
 	let mut i: u32 = 0
 	for k in ks {

@@ -5,7 +5,7 @@
 // `child` was then unbounded. `2 * i + 1` is free of overflow once
 // `0 <= i < xs.len()` holds at each turn. `down` is `sv_sat.nika`'s
 // `heap_down`, with a `while true` and two ways out.
-fn sift(xs: ref Vec[i64], start: i64) -> i64 {
+fn sift(xs: Vec[i64], start: i64) -> i64 {
     assert(start >= 0 && start < xs.len())
     let mut s = 0
     let mut i = start
@@ -23,7 +23,7 @@ struct Heap {
 }
 
 impl Heap {
-    fn down(ref mut self, start: i64) {
+    fn down(mut self, start: i64) {
         let mut i = start
         let v = self.heap[i]
         let n = self.heap.len()

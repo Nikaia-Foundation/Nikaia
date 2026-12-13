@@ -13,13 +13,13 @@ enum V {
 struct N {
 	v: V,
 }
-fn text(s: ref Sc) -> String sync {
+fn text(s: Sc) -> String sync {
 	if s.k == 0 {
 		return s.raw
 	}
 	return s.value
 }
-fn scalar_text(n: ref N) -> String sync {
+fn scalar_text(n: N) -> String sync {
 	return match n.v {
 		V::S(s) => text(s)
 		else => "null"

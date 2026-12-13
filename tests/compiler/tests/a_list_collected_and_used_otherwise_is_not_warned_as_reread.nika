@@ -19,7 +19,7 @@ fn kept(s: String) -> Vec[scalar] {
     return cs
 }
 
-fn count(cs: ref Vec[scalar]) -> i64 {
+fn count(cs: Vec[scalar]) -> i64 {
     return cs.len() as i64
 }
 
