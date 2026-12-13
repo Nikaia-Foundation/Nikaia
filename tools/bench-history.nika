@@ -12,8 +12,9 @@
 // --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
 // --tsv`); `variant` is `speed` (the game's safe Nikaia program,
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
-// `assume` pays), `checks-on` or `checks-off` (the yaml package at either
-// overflow-check setting, #3291), a 1BRC Nikaia program (`1brc.nika`,
+// `assume` pays), `checks-off` (the yaml package in Nikaia's default build,
+// which drops only the overflow checks the compiler proves, #3291; the name
+// is kept for the history, whose older days also hold `checks-on`), a 1BRC Nikaia program (`1brc.nika`,
 // `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the codegen
 // units, 1 or 16, or `16-v3`, 16 units at `x86-64-v3`, #3292, #3544),
 // `size:VARIANT` (the program of VARIANT, its tokens in place of the
@@ -41,8 +42,9 @@
 // newest: per suite a title and a small panel per case (#3475), each an
 // image of its own with its legend below it, in a grid that wraps on a
 // narrow screen, with two lines in two colours (the game's safe Nikaia over
-// the safe Rust entry and `checks-on` dashed, its unsafe Nikaia over the
-// fastest entry and `checks-off` solid; 1BRC a panel per program, dashed
+// the safe Rust entry dashed, its unsafe Nikaia over the fastest entry
+// solid; YAML one solid line, Nikaia's default build over the fastest Rust;
+// 1BRC a panel per program, dashed
 // at 1 codegen unit, solid at 16), on a log scale that spans the panel's
 // ratios, the line at 1× "as many instructions as Rust", a line of one
 // day a marker, the newest ratio beside each line's end; and
@@ -463,13 +465,13 @@ fn power(k: i64) -> String {
 	return f"{n}"
 }
 
-// A suite's two lines, the dashed one first: the safe Nikaia program over the
-// safe Rust entry and the unsafe one over the fastest entry, with overflow
-// checks on and off, at 1 and 16 codegen units, or ours
-// over z3 and over cvc5.
+// A suite's lines, the dashed one first: the safe Nikaia program over the
+// safe Rust entry and the unsafe one over the fastest entry, at 1 and 16
+// codegen units, or ours over z3 and over cvc5; YAML has one, Nikaia's
+// default build over the fastest Rust, drawn solid.
 fn variants(suite: String) -> Vec[String] {
 	if is_solver(suite) { return ["z3", "cvc5"] }
-	if is_yaml(suite) { return ["checks-on", "checks-off"] }
+	if is_yaml(suite) { return ["checks-off"] }
 	if is_brc(suite) { return ["units-1", "units-16"] }
 	return ["safe", "unsafe"]
 }
@@ -510,15 +512,17 @@ fn legend(suite: String) -> String {
 		solid = "ours vs cvc5"
 		below = "Below 1×: our solver needs fewer CPU instructions than the other, which is better."
 	} else if is_yaml(suite) {
-		dashed = "Nikaia, overflow checks on"
-		solid = "Nikaia, overflow checks off"
+		dashed = ""
+		solid = "Nikaia (default build: only proved overflow checks dropped) vs the fastest Rust"
 	} else if is_brc(suite) {
 		dashed = "Nikaia vs Rust, 1 codegen unit"
 		solid = "Nikaia vs Rust, 16 codegen units"
 	}
 	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
 	let mut out = "<figcaption class=\"bench-legend\">"
-	out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"bh-a\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/></svg>{dashed}</span>")
+	if dashed.len() > 0 {
+		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"bh-a\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/></svg>{dashed}</span>")
+	}
 	out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"bh-b\" stroke-width=\"2\"/></svg>{solid}</span>")
 	if is_solver(suite) {
 		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
@@ -597,8 +601,11 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	let mut end_x = [0, 0]
 	let mut end_y = [0, 0]
 	let mut said = [String(), String()]
-	for v in 0..<2 {
-		let class = if v == 0 { "bh-a" } else { "bh-b" }
+	// A suite of one line draws it solid, in the second colour.
+	let solo = names.len() == 1
+	for v in 0..<names.len() {
+		let dashed = v == 0 && !solo
+		let class = if dashed { "bh-a" } else { "bh-b" }
 		let mut path = String()
 		let mut marks = String()
 		for p in shown {
@@ -623,7 +630,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		if counts[v] == 1 {
 			out.push_str(f"<circle cx=\"{end_x[v]}\" cy=\"{end_y[v]}\" r=\"4.5\" class=\"{class}f\"/>\n")
 		} else {
-			let dash = if v == 0 { " stroke-dasharray=\"6 4\"" } else { "" }
+			let dash = if dashed { " stroke-dasharray=\"6 4\"" } else { "" }
 			out.push_str(f"<path d=\"{path}\" fill=\"none\" class=\"{class}\" stroke-width=\"2\"{dash}/>\n")
 		}
 		out.push_str(marks)
@@ -637,9 +644,9 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		label_y[upper] = middle - 6
 		label_y[1 - upper] = middle + 6
 	}
-	for v in 0..<2 {
+	for v in 0..<names.len() {
 		if counts[v] == 0 { continue }
-		let class = if v == 0 { "bh-af" } else { "bh-bf" }
+		let class = if v == 0 && !solo { "bh-af" } else { "bh-bf" }
 		out.push_str(f"<text x=\"{end_x[v] + 7}\" y=\"{label_y[v] + 4}\" font-size=\"11\" class=\"{class}\">{said[v]}×</text>\n")
 	}
 	out.push_str("</svg>\n")
@@ -759,7 +766,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.\n\n")
+		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia in its default build (only the overflow checks the compiler proves dropped), the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
 		out.push_str(yaml)
 	}
 	let brc = brc_table(rows, newest, false)
@@ -1137,9 +1144,8 @@ fn count_cells(r: Row?) -> String {
 }
 
 // The newest day's rows of the yaml suites as the table of
-// `benches/yaml/README.md`: per suite and input the Nikaia program at both
-// settings in one row, then each Rust program, its checks-on cells empty;
-// empty when the day holds none.
+// `benches/yaml/README.md`: per suite and input the Nikaia program in its
+// default build, then each Rust program; empty when the day holds none.
 fn yaml_table(rows: Vec[Row], newest: String) -> String {
 	let mut keys: Vec[String] = []
 	for r in rows {
@@ -1155,11 +1161,9 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			"input",
 			"program",
 			"own source uses unsafe",
-			"instructions (M), checks on",
-			"mispredicted (M), on",
-			"instructions (M), checks off",
-			"mispredicted (M), off",
-			"off / fastest Rust",
+			"instructions (M)",
+			"mispredicted (M)",
+			"instructions / fastest Rust",
 		],
 		3,
 	)
@@ -1168,13 +1172,10 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 		let suite = parts[0].clone()
 		let case = parts[1].clone()
 		let best = fastest_rust(rows, newest, suite, case)
-		let mut on: Row? = null
 		let mut off: Row? = null
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case { continue }
-			if r.variant == "checks-on" {
-				on = r.clone()
-			} else if r.variant == "checks-off" {
+			if r.variant == "checks-off" {
 				off = r.clone()
 			}
 		}
@@ -1183,14 +1184,14 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			c => marked_cell(c.instructions, best),
 		}
 		out.push_str(
-			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{word_cell("no")}{count_cells(on)}{count_cells(off)}{shown}</tr>\n",
+			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{word_cell("no")}{count_cells(off)}{shown}</tr>\n",
 		)
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
 				continue
 			}
 			out.push_str(
-				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{word_cell(yaml_unsafe(r.variant))}{count_cells(null)}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
+				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{word_cell(yaml_unsafe(r.variant))}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
 			)
 		}
 	}
