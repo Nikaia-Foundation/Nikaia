@@ -657,7 +657,7 @@ fn main() throws {
         println(f"refused: {dir}/ESCALATE exists")
         process::exit(2)
     }
-    let free = text::parse_i64(process::run("sh", ["-c", "df -m --output=avail / | tail -1"]).stdout.trim()) ?? 0
+    let free = (fs::free_space("/", fs::Root::Anywhere) catch { 0 }) / 1048576
     if free < 3072 { agent_escalate(dir, f"less than 3 GB free ({free} MB)") }
     let today = process::run("date", ["+%F"]).stdout.trim().clone()
     let mut spent = 0

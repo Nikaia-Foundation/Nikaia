@@ -304,12 +304,14 @@
 // The scripts are run as programs: a script cannot `use` another.
 
 use std::cli
+use std::collections
 use std::env
 use std::fs
 use std::io
 use std::path
 use std::process
 use std::text
+use std::time
 
 fn drive_exe() -> String throws {
 	for exe in ["target/fast/nikaia", "target/release/nikaia"] {
@@ -748,9 +750,9 @@ fn drive_lock_dir() -> String {
 	return "target/suite.lock"
 }
 
-// This driver's pid: the parent of the shell it starts.
+// This driver's pid.
 fn drive_pid() -> String throws {
-	return process::run("sh", ["-c", "echo $PPID"]).stdout.trim().clone()
+	return f"{process::id()}"
 }
 
 // Releases the suite lock if this driver holds it; every exit path calls it.
@@ -4277,13 +4279,12 @@ fn drive_cycle(exe: String, dir: String, lines_file: String) -> String throws {
 	return c.stdout
 }
 
-// Free disk in MB, as agent.nika reads it (`df -m` of /);
+// Free disk in MB, as agent.nika reads it (`fs::free_space` of /);
 // NIKAIA_DRIVE_FREE_MB stands in for it (for tests, #1521).
 fn drive_free() -> i64 throws {
 	let fake = env::var("NIKAIA_DRIVE_FREE_MB") ?? ""
 	if fake != "" { return text::parse_i64(fake) ?? 0 }
-	let df = process::run("sh", ["-c", "df -m --output=avail / | tail -1"])
-	return text::parse_i64(df.stdout.trim()) ?? 0
+	return (fs::free_space("/", fs::Root::Anywhere) catch { 0 }) / 1048576
 }
 
 // Removes each sandbox `nikaia-test-<pid>-<n>` of `nikaia test` and each
@@ -4412,7 +4413,7 @@ fn drive_drop_incremental(target: String, step: String) throws {
 		if busy {
 			what = f"{dir} kept (a cargo or rustc builds into {target})"
 		} else {
-			let mb = text::parse_i64(process::run("sh", ["-c", "du -sm \"$1\" | cut -f1", "sh", dir.clone()]).stdout.trim()) ?? 0
+			let mb = drive_mb(fs::size(dir, drive_here()) catch { 0 })
 			process::run("rm", ["-rf", "--", dir.clone()])
 			what = f"{dir} {mb} MB"
 		}
@@ -4492,11 +4493,20 @@ fn drive_briefs_gone(dir: String) throws {
 	}
 	let mut mb: i64 = 0
 	if paths.len() > 0 {
-		let mut args: Vec[String] = ["-c", "du -scm -- \"$@\" 2>/dev/null | tail -1 | cut -f1; rm -rf -- \"$@\"", "sh"]
-		for p in paths { args.push(p.clone()) }
-		mb = text::parse_i64(process::run("sh", args).stdout.trim()) ?? 0
+		let mut bytes: i64 = 0
+		for p in paths {
+			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+		}
+		mb = drive_mb(bytes)
 	}
 	drive_log(f"CLEANUP removed {briefs} briefs, {mb} MB")
+}
+
+// `bytes` in MB, rounded up as `du -m` rounds.
+fn drive_mb(bytes: i64) -> i64 {
+	return (bytes + 1048575) / 1048576
 }
 
 // Removes, in each directory of DIRS, every file `<name>-<16 hex
@@ -4505,10 +4515,45 @@ fn drive_briefs_gone(dir: String) throws {
 // in target/*/deps. The newest hash of each name stays, whatever its age.
 // Returns how many files went.
 fn drive_old_deps(dirs: Vec[String]) -> i64 throws {
-	let mut args: Vec[String] = ["-c", "cut=$(($(date +%s) - 10800)); for d in \"$@\"; do [ -d \"$d\" ] || continue; find \"$d\" -maxdepth 1 -type f -printf '%T@ %f\\n' | sort -rn | awk -v cut=$cut -v d=\"$d\" '{ if (match($2, /-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/)) { name = substr($2, 1, RSTART - 1); h = substr($2, RSTART + 1, 16); if (!(name in keep)) keep[name] = h; else if (h != keep[name] && $1 + 0 < cut) print d \"/\" $2 } }'; done | { n=0; while read -r f; do rm -f \"$f\" && n=$((n + 1)); done; echo $n; }", "sh"]
-	for dir in dirs { args.push(dir.clone()) }
-	let out = process::run("sh", args)
-	return text::parse_i64(out.stdout.trim()) ?? 0
+	let cut = time::since_epoch() - 10800.seconds()
+	let mut n = 0
+	for dir in dirs {
+		if !(fs::exists(dir.clone(), fs::Root::Anywhere) catch { false }) { continue }
+		let root = fs::Root::Dir(dir.clone())
+		// Newest first, as `sort -rn` of the change times.
+		let mut files: Vec[(i64, String)] = []
+		for name in fs::read_dir(".", root) {
+			let m = fs::metadata(name, root) catch { continue }
+			if m.is_file() { files.push((0 - m.modified().in_nanos(), name.display())) }
+		}
+		files.sort()
+		let mut keep: collections::HashMap[String, String] = collections::HashMap()
+		for (age, file) in files {
+			let (name, hash) = drive_dep_parts(file) ?? continue
+			let kept = keep.get(name) ?? ""
+			if kept == "" {
+				keep.insert(name.clone(), hash.clone())
+			} else if hash != kept && 0 - age < cut.in_nanos() {
+				fs::remove(file, root) catch { continue }
+				n += 1
+			}
+		}
+	}
+	return n
+}
+
+// `<name>-<16 hex digits><rest>` as (name, the 16 digits), at the first `-`
+// the digits follow; `null` for a file without one.
+fn drive_dep_parts(file: String) -> (String, String)? {
+	let parts: Vec[String] = file.split("-").map(fn(p) { p.clone() }).collect()
+	for k in 1..<parts.len() {
+		let head: Vec[u8] = parts[k].bytes().take(16).collect()
+		if head.len() == 16 && head.iter().all(fn(b) { (b >= 48 && b <= 57) || (b >= 97 && b <= 102) }) {
+			let digits = text::from_utf8(head) catch { return null }
+			return (parts[0..<k].iter().join("-"), digits)
+		}
+	}
+	return null
 }
 
 // Free disk before agents start: under 6 GB the cleanup runs at once, and

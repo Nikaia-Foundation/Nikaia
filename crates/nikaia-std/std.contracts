@@ -481,6 +481,29 @@ touches = ["file(from) read", "file(to) write"]
 throws = ["io::IoError"]
 signature = "(from: ref fs::Path, to: ref fs::Path, root: ref fs::Root) -> u64"
 
+# **The bytes under a name** (#3609): a file's length, or the lengths of
+# every file `fs::walk` lists under a directory, summed; 0 for a directory
+# with no files, `NotFound` for a name that is not there. Written in Nikaia,
+# `src/runtime/paths.nika` (`tree_size`), over `fs::walk` and `fs::metadata`,
+# so it pauses where `fs::walk` does.
+[fn."fs::size"]
+pub = true
+panics = false
+touches = ["file(path) read"]
+throws = ["io::IoError"]
+signature = "(path: ref fs::Path, root: ref fs::Root) -> i64"
+
+# **The bytes an unprivileged writer may still use on the file system that
+# holds a name** (#3609): a platform primitive (ADR-platform-layer-v1 D2,
+# D4), one `statvfs`. `sync`, as `fs::metadata` is: one system call.
+[fn."fs::free_space"]
+pub = true
+panics = false
+sync = true
+touches = ["file(path) read"]
+throws = ["io::IoError"]
+signature = "(path: ref fs::Path, root: ref fs::Root) -> i64"
+
 # A file copied from one root into another, its permission bits kept: the
 # first platform primitive (ADR-platform-layer-v1 D4, D7 item 1).
 [fn."fs::copy_between"]
@@ -7654,6 +7677,17 @@ sync = true
 touches = ["clock read"]
 signature = "() -> time::Duration"
 
+# **A moment as UTC in ISO 8601** (#3609), `2026-12-13T09:05:00Z`, what
+# `date -u +%FT%TZ` writes: `since` is the span since the Unix epoch that
+# `time::since_epoch()` reads, in whole seconds. Written in Nikaia,
+# `src/runtime/time_spans.nika` (`utc_text`).
+[fn."time::utc_text"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(since: time::Duration) -> String"
+
 # The span since the run's first reading of the monotonic clock: what
 # `time::Real`'s `now` reads (ADR-steps-v1 D5). `std`'s own.
 [fn."time::since_start"]
@@ -8119,6 +8153,37 @@ throws = ["io::IoError"]
 provenance = "untrusted"
 touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> process::Output"
+
+# **This process's id** (#3609): a platform primitive
+# (ADR-platform-layer-v1 D2), one call. It never changes within a run.
+[fn."process::id"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> i64"
+
+# **The id of the process that started this one** (#3609): a platform
+# primitive (ADR-platform-layer-v1 D2), one call; 0 off Unix. Once that
+# process has ended it is whichever process took this one over, so it is read
+# as the process's state.
+[fn."process::parent_id"]
+pub = true
+panics = false
+sync = true
+touches = ["process read"]
+signature = "() -> i64"
+
+# **Where `process::run(program, ..)` would start `program` from** (#3609):
+# itself where it holds a path separator, else the first runnable file of
+# that name on `PATH` (with `PATHEXT`'s endings on Windows), the lookup `run`
+# and `spawn` make; null where there is none. `command -v`'s answer.
+[fn."process::find_program"]
+pub = true
+panics = false
+sync = true
+touches = ["env read", "file read"]
+signature = "(program: ref String) -> fs::Path?"
 
 # Throw `process::Exit::Code(code)`, with `code` from 0 to 255: a fatal error
 # (ADR-345), which a `catch` takes only in an arm naming it. At the end of

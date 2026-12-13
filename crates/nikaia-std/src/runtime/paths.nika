@@ -101,3 +101,21 @@ pub fn root_confined(root: ref fs::Root) -> fs::Root sync {
         fs::Root::Anywhere => fs::Root::Dir(here),
     }
 }
+
+/// **`fs::size(path, root)`: the bytes under a name** (#3609), the figure
+/// `du` gives without its blocks: a file's length, or the lengths of every
+/// file `fs::walk` lists under a directory, summed, a link followed as
+/// `fs::metadata` follows it. A directory with no files is 0, and a name that
+/// is not there throws `NotFound`, as `fs::metadata` does. `fs.rs`
+/// re-exports it as `fs::size`, and `std.contracts` writes its entry.
+pub fn tree_size(path: ref fs::Path, root: ref fs::Root) -> i64 throws {
+	let top = fs::metadata(path, root)
+	if !top.is_dir() {
+		return top.len()
+	}
+	let mut total = 0
+	for name in fs::walk(path, root) {
+		total += fs::metadata(path.join(name), root).len()
+	}
+	return total
+}

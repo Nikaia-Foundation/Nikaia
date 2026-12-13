@@ -100,3 +100,29 @@ pub fn span_nanos_i64(n: i64) -> time::Duration sync {
 pub fn span_nanos_i32(n: i32) -> time::Duration sync {
     return span_nanos_i64(n as i64)
 }
+
+/// **`time::utc_text(since)`: a moment as UTC in ISO 8601** (#3609),
+/// `2026-12-13T09:05:00Z`, `date -u +%FT%TZ`'s text: `since` is the span
+/// since the Unix epoch `time::since_epoch()` reads, whole seconds, the
+/// calendar the proleptic Gregorian one. `time_platform.rs` re-exports it as
+/// `time::utc_text`, and `std.contracts` writes its entry.
+pub fn utc_text(since: time::Duration) -> String sync {
+	let seconds = since.in_seconds()
+	let days = seconds / 86400
+	let rest = seconds % 86400
+	// The day's civil date, counted from 0000-03-01 so a leap day ends a
+	// year: H. Hinnant's `civil_from_days`, for days on or after the epoch.
+	let shifted = days + 719468
+	let era = shifted / 146097
+	let of_era = shifted - era * 146097
+	let year_of_era = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365
+	let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100)
+	let shifted_month = (5 * of_year + 2) / 153
+	let day = of_year - (153 * shifted_month + 2) / 5 + 1
+	let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 }
+	let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 }
+	let hour = rest / 3600
+	let minute = rest % 3600 / 60
+	let second = rest % 60
+	return f"{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z"
+}
