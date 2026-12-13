@@ -1,0 +1,16 @@
+// A catch handler whose match arm yields T for a call returning T? is not... (#3726)
+//
+// A pattern names every part of a positional variant (Part I 3.4, NK1253):
+// a bare `io::IoError::NotText`, of a variant that carries an `io::BadText`,
+// names none, and is refused rather than handed to rustc.
+use std::io
+
+fn main() throws {
+	let line = io::read_line() catch {
+		match error {
+			io::IoError::NotText => "bad"
+			else => "failed"
+		}
+	}
+	println(line ?? "")
+}

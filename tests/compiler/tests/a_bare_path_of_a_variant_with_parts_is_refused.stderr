@@ -1,0 +1,9 @@
+error[NK1253]: The pattern `io::IoError::NotText` names 0 part(s), but the variant carries 1.
+   --> tests/a_bare_path_of_a_variant_with_parts_is_refused.nika:10:3
+    |
+ 10 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: A pattern names every part of a positional variant, in order; `_` ignores one.
+    = help: Write `io::IoError::NotText(_)` and bind the parts you need.
+1 type error

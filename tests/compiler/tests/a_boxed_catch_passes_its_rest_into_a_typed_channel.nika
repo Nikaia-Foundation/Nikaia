@@ -1,0 +1,21 @@
+// A boxed catch passes its rest into a channel of one type (#3727)
+//
+// The box a catch holds is opened into the channel it is thrown into
+// (ADR-280 D11): main throws io::IoError, the rest of the box once
+// task::TimedOut is taken.
+use std::io
+use std::task
+use std::time
+
+fn main() throws {
+	let name = io::read_line(within: 30.seconds()) catch {
+		match error {
+			task::TimedOut => {
+				println("no answer")
+				null
+			}
+			else => throw error
+		}
+	}
+	println(f"hello {name ?? "guest"}")
+}
