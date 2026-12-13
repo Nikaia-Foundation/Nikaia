@@ -360,10 +360,28 @@ impl EmitState {
         };
         let loose = walk.unpinned;
         if pinned { walk.unpinned = false; }
+        walk.fill_open = self.emit_stmt_fills_open(world, &walk, node);
         self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
+        walk.fill_open = false;
         walk.trusting = outer;
         walk.unpinned = loose;
         Ok(())
+    }
+    pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> bool {
+        let (value, open) = match node {
+            Stmt::Let { names, ty, value, .. } => (value, ty.is_some() && !walk.unpinned || walk.unpinned && names.len() == 1 && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }))))),
+            Stmt::Return(value) => (match value { Some(__nikaia_value) => __nikaia_value, None => return false }, walk.unpinned),
+            _ => return false,
+        };
+        if !open { return false; }
+        let func = match value {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+            _ => return false,
+        };
+        let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
+        if parts.is_empty() { return false; }
+        self.seeded_calls.contains_key(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) })))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -609,9 +627,7 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
-        let seeded = emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written);
-        if walk.unpinned && self.returned_lets.contains(&at) { return format!(": {}", emit_seeds_open(&seeded)); }
-        format!(": {}", seeded)
+        format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
