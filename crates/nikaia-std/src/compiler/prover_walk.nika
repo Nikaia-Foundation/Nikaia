@@ -14542,6 +14542,14 @@ fn prover_follow_mutables(
 				if !pinned.contains(n) {
 					prover_mutable_list(walk, n, ty, value, scope, words)
 				}
+				let of_a_call = match value {
+					Expr::Call { .. } => true,
+					Expr::MethodCall { .. } => true,
+					else => false,
+				}
+				if of_a_call && !pinned.contains(n) {
+					prover_mutable_fields(walk, scope, n, ty, span, program, words)
+				}
 				// A call's result `prover_let` read (#1009): followed from
 				// what the callee ensures, or dropped if not followed.
 				let term = value_term(
@@ -16152,4 +16160,62 @@ fn prover_own_rules(
 		}
 	}
 	return (names, claims)
+}
+
+/// **A `let mut` of a call's result of a struct of the program is read
+/// through its fields** (ADR-prover-walk-v1 D3, D15; ADR-369 D3, #3651), as
+/// a `mut self`'s are: each whole-number field a name of the walk, known
+/// from the type's rule given after the `let` and after each call that
+/// changes the value, the written value after a write, unknown again where
+/// anything else may change it (`prover_paths_changed`). A generic struct's
+/// fields are names as any struct's are (ADR-369 D6). Not where a lambda or
+/// a task may change the value, which no statement shows (`pinned`).
+fn prover_mutable_fields(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	name: ref String,
+	ty: ref Type?,
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let mut declared: String = ""
+	if ty != null {
+		let t = ty ?? return
+		if t.is_tuple || t.is_nullable {
+			return
+		}
+		declared = words.resolve(t.name).clone()
+	} else {
+		let given = walk.state.whole_lets.get(span.start as i64)?.clone() ?? return
+		declared = match given.find("[") {
+			at => given.before(at.start).clone(),
+			null => given,
+		}
+	}
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: struct_name, fields, .. } => {
+				if words.resolve(struct_name) != declared {
+					continue
+				}
+				for field in fields {
+					let field_ty = words.resolve(field.ty.name)
+					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
+						continue
+					}
+					let path = f"{name}.{words.resolve(field.name)}"
+					scope.rebind(walk.arena, path)
+					scope.ints.insert(path.clone())
+					scope.loose.insert(path.clone())
+					scope.mutables.insert(path.clone())
+					if field_ty.starts_with("u") {
+						scope.not_negative(walk.arena, path)
+					}
+				}
+				return
+			},
+			else => {},
+		}
+	}
 }

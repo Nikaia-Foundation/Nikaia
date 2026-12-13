@@ -5830,6 +5830,8 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
             if mutable && names.len() == 1 {
                 let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 if !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_list(walk, &n, (ty).as_ref(), value, scope, words); }
+                let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. });
+                if of_a_call && !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_fields(walk, scope, &n, (ty).as_ref(), &span, program, words); }
                 let term = value_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
                 let of_call = term.is_none() && match value {
                     Expr::Call { .. } => scope.ints.contains(nikaia_std::index::as_text(&n)),
@@ -6715,5 +6717,43 @@ pub(crate) fn prover_own_rules(owner: &str, program: &Program, words: &winnow_gr
         }
     }
     (names, claims)
+}
+
+pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
+    let mut declared: String = String::from("");
+    if ty.is_some() {
+        let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
+        if t.is_tuple || t.is_nullable { return; }
+        declared = nikaia_std::block::Text::from(words.resolve(t.name).to_string());
+    } else {
+        let given = match match walk.state.whole_lets.get(&(span.start as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        declared = match nikaia_std::text::find_first(&given, &"[") {
+            Some(at) => nikaia_std::block::Text::from(given.before(at.start).to_string()),
+            None => given,
+        };
+    }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { name: struct_name, fields, .. } => {
+                let struct_name = *struct_name;
+                if words.resolve(struct_name) != declared { continue; }
+                for field in fields.iter() {
+                    let field_ty = words.resolve(field.ty.name);
+                    if !field.ty.generics.is_empty() || !is_whole_number(field_ty) { continue; }
+                    let path = format!("{}.{}", name, words.resolve(field.name));
+                    scope.rebind(&walk.arena, &path);
+                    scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
+                    scope.loose.insert(nikaia_std::block::Text::from(path.to_string()));
+                    scope.mutables.insert(nikaia_std::block::Text::from(path.to_string()));
+                    if field_ty.starts_with('u') { scope.not_negative(&mut walk.arena, &path); }
+                }
+                return;
+            },
+            _ => { },
+        }
+    }
 }
 
