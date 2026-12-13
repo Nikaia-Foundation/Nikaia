@@ -125,7 +125,7 @@ impl Text {
             }
         } else {
             let capacity = self.bytes.capacity();
-            let (ptr, capacity) = Self::push_slow(self.bytes.as_mut_ptr(), len, capacity, c);
+            let (ptr, len, capacity) = Self::push_slow(self.bytes.as_mut_ptr(), len, capacity, c);
             // SAFETY: `push_slow` returned the buffer of the bytes whose
             // parts it took, grown where it had to, with `c` written after
             // `len`: written over the old parts without dropping them, it has
@@ -134,7 +134,7 @@ impl Text {
             unsafe {
                 std::ptr::write(
                     &mut self.bytes,
-                    PlacedVec::from_raw_parts_in(ptr, len + c.len_utf8(), capacity, Address),
+                    PlacedVec::from_raw_parts_in(ptr, len, capacity, Address),
                 );
             }
         }
@@ -188,7 +188,12 @@ impl Text {
 
     /// `push`'s other paths: a character wider than a byte, or no room left.
     /// Writes `c` after the first `len` bytes, and hands back the buffer's
-    /// pointer and capacity; `push` sets the length.
+    /// pointer, its new length and its capacity, which `push` writes back.
+    ///
+    /// **The new length comes back too** (#3706): where `push` added
+    /// `c.len_utf8()` itself, LLVM shared that addition with the fast path's
+    /// `len + 1` at a caller's loop (`mov $1` and a jump per character, 1.8
+    /// million instructions of yaml's events bench on `scalars`).
     ///
     /// **It takes the bytes as their parts** (#3172), as `grown` does: out
     /// of line with the text by `&mut`, it let the text's address escape, so
@@ -200,7 +205,7 @@ impl Text {
     /// has its room.
     #[cold]
     #[inline(never)]
-    fn push_slow(ptr: *mut u8, len: usize, capacity: usize, c: char) -> (*mut u8, usize) {
+    fn push_slow(ptr: *mut u8, len: usize, capacity: usize, c: char) -> (*mut u8, usize, usize) {
         // SAFETY: the parts of a live `Vec`, which `push` read from it.
         let mut bytes =
             ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, Address) });
@@ -218,7 +223,7 @@ impl Text {
                 encoded.len(),
             );
         }
-        (bytes.as_mut_ptr(), bytes.capacity())
+        (bytes.as_mut_ptr(), len + encoded.len(), bytes.capacity())
     }
 
     /// The text, unchecked: it only ever grew by whole `str`s.
