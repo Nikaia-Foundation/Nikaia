@@ -35,6 +35,11 @@ reports under *Briefs and reports*.
   confirmation that a routine step was done. The same holds for a message to
   another session. Detail decisions are the session's own; it takes them and
   records them in the drive log, the reports or the issues, not in a message.
+* **A turn woken by the machinery ends without a word** (owner, 2026-12-13):
+  a monitor that expired and was re-armed, a heartbeat, a driver event, a
+  peer session's note. Such a turn does its work and writes no text at all,
+  not even one line, unless there is progress of substance (an issue of the
+  lane finished or blocked) or a decision for the owner.
 * **Every message to the owner begins with the time** (owner, 2026-11-07):
   `HH:MM` in the owner's time zone (Europe/Berlin, `TZ=Europe/Berlin date
   +%H:%M`), before the first word, in replies, status updates and questions

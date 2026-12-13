@@ -30,14 +30,18 @@ fn main() throws {
 		dir,
 		"/// The path a `file://` URI names, each `%XX` decoded.\nfn lsp_uri_path(uri: ref String) -> String? {\n\tlet rest = uri.strip_prefix(\"file://\") ?? return null\n\tlet given: Vec[u8] = rest.bytes().collect()\n\tlet mut decoded: Vec[u8] = []\n\tlet mut i = 0\n\twhile i < given.len() as i64 {\n\t\tlet b = given[i]\n\t\tif b == 37 && i + 2 < given.len() as i64 {\n\t\t\tlet high = lsp_hex(given[i + 1])\n\t\t\tlet low = lsp_hex(given[i + 2])\n\t\t\tif high >= 0 && low >= 0 {\n\t\t\t\tdecoded.push((high * 16 + low) as u8)\n\t\t\t\ti += 3\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tdecoded.push(b)\n\t\ti += 1\n\t}\n\tlet bytes = Bytes(decoded)\n\tlet path = bytes.text() catch { return null }\n\treturn path.clone()\n}\n\n/// The value of a hexadecimal digit, or -1.\nfn lsp_hex(b: u8) -> i64 {\n\tlet d = b as i64\n\tif d >= 48 && d <= 57 {\n\t\treturn d - 48\n\t}\n\tif d >= 65 && d <= 70 {\n\t\treturn d - 55\n\t}\n\tif d >= 97 && d <= 102 {\n\t\treturn d - 87\n\t}\n\treturn -1\n}\n",
 	)
-	// `$1` the toolchain, `$2` the scratch root. `low SALT CACHE` lowers and
-	// says whether the addition is written proved.
+	// `$1` the toolchain, `$2` the scratch root, `$3` the key of the entry
+	// for the addition's question, the one whose absence the trace adopts:
+	// named here, so the test lowers four times whatever the size of the
+	// book (#3703). `low SALT CACHE` lowers and says whether the addition is
+	// written proved.
 	fs::write(
 		"warm.sh",
 		tmp,
-		"N=$1; T=$2; D=$T/crates/nikaia-std/src/compiler\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh cold)\"\ncp $D/nikaia.proofs $T/whole.proofs\nfor k in $(grep ' proved ' $T/whole.proofs | cut -d' ' -f1); do\n\tgrep -vF \"$k \" $T/whole.proofs > $D/nikaia.proofs\n\tif [ \"$(low dropped warm)\" = checked ] && ! grep -qF \"$k \" $D/nikaia.proofs; then\n\t\techo 'a book without one entry, a trace that adopts the walk: checked'\n\t\tcp $T/whole.proofs $D/nikaia.proofs\n\t\techo \"the whole book again, the warm cache: $(low dropped warm)\"\n\t\tcp $T/whole.proofs $D/nikaia.proofs\n\t\techo \"the whole book again, a cold cache: $(low again colder)\"\n\t\texit 0\n\tfi\n\trm -rf $T/warm\ndone\necho 'no entry whose absence the trace adopts'\n",
+		"N=$1; T=$2; K=$3; D=$T/crates/nikaia-std/src/compiler\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh cold)\"\ncp $D/nikaia.proofs $T/whole.proofs\nif ! grep -qF \"$K proved \" $T/whole.proofs; then\n\techo \"no proved entry $K: the question of the addition has another key now\"\n\texit 0\nfi\ngrep -vF \"$K \" $T/whole.proofs > $D/nikaia.proofs\nif [ \"$(low dropped warm)\" != checked ] || grep -qF \"$K \" $D/nikaia.proofs; then\n\techo 'a book without the entry: the trace does not adopt the walk'\n\texit 0\nfi\necho 'a book without one entry, a trace that adopts the walk: checked'\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, the warm cache: $(low dropped warm)\"\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, a cold cache: $(low again colder)\"\n",
 	)
 	let root = tmp.path().to_text()
-	let out = process::run("sh", [f"{root}/warm.sh", nikaia, root.clone()]; dir: root)
+	let entry = "fSk(=dgN2tr2Ndi.LxTbqmlq7_9RUC)c8%^o7HIp"
+	let out = process::run("sh", [f"{root}/warm.sh", nikaia, root.clone(), entry]; dir: root)
 	print(out.stdout)
 }

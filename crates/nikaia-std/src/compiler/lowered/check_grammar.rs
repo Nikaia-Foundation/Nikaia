@@ -776,6 +776,109 @@ impl CheckState {
     }
 }
 
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_viewing_label<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, span: &Span) -> Option<CheckFinding> {
+        let parts: Vec<String> = key.split("::").map(|p| { nikaia_std::block::Text::from(p.to_string()) }).collect::<Vec<_>>();
+        if parts.len() != 2 { return None; }
+        for item in world.here.items.iter() {
+            match &item.node {
+                Item::Grammar(def) => { if world.here.text(def.name) == *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } { return self.grammar_viewing_label_in(world, host, def, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, span); } },
+                _ => { },
+            }
+        }
+        None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_viewing_label_in<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, book: &str, entry: &str, span: &Span) -> Option<CheckFinding> {
+        let mut results: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+        let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for rule in gram.rules.iter() {
+            rules.insert(nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string()));
+            let written: Option<Type> = match rule.ret_type.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if written.is_some() {
+                let one = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                results.insert(nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string()), host.type_of(&one));
+            }
+        }
+        let borrowing = borrowing_types(world.words, world.here.items);
+        let outer_results = self.rule_results.copy_owned();
+        let outer_binding = self.next_binding;
+        self.rule_results = results;
+        let mut found: Option<CheckFinding> = None;
+        for rule in gram.rules.iter() {
+            if !rule.stream || world.words.resolve(rule.name) != entry || found.is_some() { continue; }
+            for alt in rule.alts.iter() {
+                let _nikaia_turn = nikaia_std::block::Turn::start();
+                let seq: Vec<Spanned<Pattern>> = match grammar_ungrouped(&alt.pattern.node) {
+                    Pattern::Seq(elements) => elements.copy_owned(),
+                    _ => vec![],
+                };
+                let mut bound: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                for element in seq.iter() {
+                    let (called, read) = grammar_repeated_call(world, &element.node);
+                    if found.is_none() && called != "" { for (name, ty) in bound.iter() { if found.is_none() && nikaia_std::list::contains(&read, &name) && grammar_ty_views(ty, &borrowing) { found = Some(grammar_viewing_label_refusal(name, ty, book, entry, &called, span)); } } }
+                    for local in self.bindings_of(world, &element.node, &rules) { bound.push_in((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone()), nikaia_std::block::place::Turn); }
+                }
+            }
+        }
+        self.rule_results = outer_results;
+        self.next_binding = outer_binding;
+        found
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_repeated_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> (String, Vec<String>) {
+    let repeated = match grammar_ungrouped(pattern) {
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_ungrouped(&pat.node) },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_ungrouped(&pat.node) },
+        _ => return (String::from(""), vec![]),
+    };
+    match repeated {
+        Pattern::Call { name, args, .. } => {
+            let name = *name;
+            let mut read: Vec<String> = vec![];
+            for arg in args.iter() { for one in names_read(arg, world.words) { read.push(one); } }
+            return (nikaia_std::block::Text::from(world.words.resolve(name).to_string()), read);
+        },
+        _ => return (String::from(""), vec![]),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_ty_views(ty: &Ty, borrowing: &collections::BTreeSet<String>) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if view || borrowing.contains(nikaia_std::index::as_text(&name)) { return true; }
+            for arg in args.iter() { if grammar_ty_views(arg, borrowing) { return true; } }
+            return false;
+        },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return grammar_ty_views(inner, borrowing) },
+        Ty::Tuple(parts) => {
+            for part in parts.iter() { if grammar_ty_views(part, borrowing) { return true; } }
+            return false;
+        },
+        _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_viewing_label_refusal(label: &str, ty: &Ty, book: &str, entry: &str, called: &str, span: &Span) -> CheckFinding {
+    let notes: Vec<String> = vec![format!("`{}::{}` reads a stream a block at a time, and `{}` is bound before the repetition of `{}`, which takes it in every later block, after the block `{}` views is gone (winnow-grammar ADR 27 §3).", book, entry, label, called, label), String::from("Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.")];
+    let help: String = format!("Make `{}` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it.", label); #[allow(clippy::redundant_locals)] let notes = notes;
+    check_refusal("NK2309", span, format!("`{}` views the input, a `{}`, and is handed to `{}`, repeated by the stream rule `{}` over input read in blocks.", label, ty.shown(), called, entry), notes, Some(help))
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_called_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {

@@ -71,7 +71,7 @@ fn every_site_is_listed_with_what_became_of_it() {
     assert!(
         out.lines()
             .next()
-            .is_some_and(|l| l.ends_with("indexes on, operations on")),
+            .is_some_and(|l| l.ends_with("indexes remove, operations remove")),
         "{out}"
     );
 }
@@ -86,7 +86,7 @@ fn a_build_that_removes_nothing_proves_the_same_and_says_so() {
     assert!(
         kept.lines()
             .next()
-            .is_some_and(|l| l.ends_with("indexes off, operations off")),
+            .is_some_and(|l| l.ends_with("indexes keep, operations keep")),
         "{kept}"
     );
     assert_eq!(

@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1729] — 2026-12-13
+
+**A label that views the input, handed to a @stream entry's repeated rule over a stream, is refused with NK2309 (#3321)**
+- A `@stream` entry walked over a stream refuses a label that views the input and is handed to its repeated rule with NK2309, in Nikaia's words instead of winnow-grammar's ADR 27 §3 message
+
 ## [0.0.1728] — 2026-12-13
 
 **main may be declared -> never**
