@@ -36,15 +36,17 @@ its own tests. Every index in its source is proved, and of its 101 arithmetic
 operations 77 are proved and the other 24 are justified by a named bound.
 
 The [benchmark](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md)
-counts instructions with callgrind, with overflow checks on and off, against
-`saphyr-parser`, `unsafe-libyaml`, `saphyr::Yaml` and `serde_yaml`, and checks
-that every program prints the same output byte for byte. Its README holds the
-current table, the commit it was counted at, the method and the causes still
-open; this page does not copy its figures, so that they cannot fall behind.
-In short, the events are now within 1.5 times the instructions of
-`saphyr-parser` on four of its five inputs and need fewer than it on long
-scalars, and the tree and the typed reading are close to their Rust
-counterparts on the large input.
+counts instructions with callgrind against `saphyr-parser`, `unsafe-libyaml`,
+`saphyr::Yaml` and `serde_yaml`, and checks that every program prints the same
+output byte for byte; its README holds the method and the causes still open.
+The table below is its newest daily count, on the large input.
+
+<!-- bench-history yaml -->
+The newest daily count could not be fetched when this page was built. The
+[README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md)
+holds the table of the last run counted by hand, and the
+[performance page](../performance/) shows the daily counts.
+<!-- /bench-history yaml -->
 
 We expect the package to reach `saphyr-parser`, and in the end to need fewer
 instructions than it. That is a hypothesis these questions test. The present
@@ -79,7 +81,7 @@ what a default build leaves out.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 50 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 72%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 20%"></span></div></div>
-<p class="rq-note">The benchmark is built and most of the causes it found are fixed. With checks off, the events are within 1.5 times the instructions of saphyr-parser on four of the five inputs and below it on long scalars; the test suite is still further behind. The <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md">README</a> has the figures.</p>
+<p class="rq-note">The benchmark is built and most of the causes it found are fixed. The table above shows the newest daily count against saphyr-parser; the <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md">README</a> has the method and every input.</p>
 </div>
 
 The benchmark compares the package's events with `saphyr-parser` and with

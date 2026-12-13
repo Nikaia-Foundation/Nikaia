@@ -511,10 +511,7 @@ stays checked under kind (c).
 
 ## 9. Against z3 and cvc5 on SMT-LIB (#1338)
 
-The prover research page (`website/research/prover/index.md`, *Against z3
-and cvc5*) summarises this section and links it without copying its counts;
-when this section is measured again, check only that its summary still
-holds.
+This section is the record of the run below; the [performance page](https://nikaia-lang.org/research/performance/) shows the daily count on the 50-file sample. The prover research page summarises it; when it is measured again, check that the summary still holds.
 
 **Ran on 2026-11-20** (0.0.1481, at 0e4862662), on the set `scripts/solver.nika
 fetch` builds from GitHub at fixed commits (`tests/solver/SOURCES.md`): 578
