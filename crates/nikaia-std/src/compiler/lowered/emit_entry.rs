@@ -53,6 +53,7 @@ impl EmitState {
         let closing: &'static str = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else { ".absurd()" };
         let returns: &'static str = if never && !fails { " -> ()" } else { "" };
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
+        text = format!("{}{}", text, runtime_installs(&self.own_contracts, concurrent));
         text = format!("{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", text, user_code);
         let exits = main_exits(&self.own_contracts);
         let enter: &'static str = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); ";
@@ -237,6 +238,21 @@ impl EmitState {
         text = format!("{}    #[allow(dead_code)]\n    fn __hold_at<const N: usize>(self, keeps: [std::sync::Arc<nikaia_std::tether::Keep>; N], at: [nikaia_std::tether::At; {}]) -> nikaia_std::tether::Holding<__Views_{}, N> {{\n        nikaia_std::tether::Holding::new(keeps, move |keeps| self.__rebase_at(&keeps, at))\n    }}\n}}\n", text, k, ty);
         text
     }
+}
+
+pub(crate) fn runtime_installs(own: &Ledger, concurrent: bool) -> String {
+    let (any, tasks) = main_reaches(own);
+    let mut text: String = String::from("");
+    if any { text.push_str("    nikaia_std::rt::install_io();\n    nikaia_std::rt::install_admission();\n"); }
+    if concurrent && tasks { text.push_str("    nikaia_std::rt::install_pool();\n"); }
+    text
+}
+
+pub(crate) fn main_reaches(own: &Ledger) -> (bool, bool) {
+    let contract = match own.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return (true, true) };
+    let mut tasks = false;
+    for part in contract.reaches.iter() { if part == "tasks" { tasks = true; } }
+    (!contract.reaches.is_empty(), tasks)
 }
 
 pub(crate) fn main_exits(own: &Ledger) -> bool {
