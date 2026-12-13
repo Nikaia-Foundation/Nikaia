@@ -2336,7 +2336,7 @@ pub(crate) fn check_core_stmt_the_later_read_named(state: &mut CheckState, world
     for expr in visited_in_block(body) {
         match expr {
             Expr::Variable(word, _) => { let word = *word; if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { world.words.resolve(*b) == world.words.resolve(word) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-                match world.here.spans.get(&id_of(expr)).copied() {
+                match world.here.spans.get(&id_of(expr)) {
                     None => { },
                     Some(placed) => { uses.insert(placed.start as i64); },
                 }
