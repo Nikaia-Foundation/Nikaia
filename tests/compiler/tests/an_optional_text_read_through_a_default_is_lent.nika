@@ -26,7 +26,7 @@ fn tag_shown(tag: String?) -> String {
     return f"[{tag ?? ""}]"
 }
 
-fn size(n: ref Node) -> i64 {
+fn size(n: Node) -> i64 {
     return tag_length(n.tag)
 }
 

@@ -13,17 +13,17 @@ struct R {
 }
 
 impl R {
-	fn use_it(ref mut self, f: ref F) -> i64 {
+	fn use_it(mut self, f: F) -> i64 {
 		self.n += 1
 		return f.xs.len() + self.n
 	}
 
-	fn bump(ref mut self, k: i64) -> i64 {
+	fn bump(mut self, k: i64) -> i64 {
 		self.n += k
 		return self.n
 	}
 
-	fn go(ref mut self, k: String) -> i64 {
+	fn go(mut self, k: String) -> i64 {
 		let a = self.bump(self.n)
 		let b = self.bump(self.f.xs.len())
 		let n = self.n

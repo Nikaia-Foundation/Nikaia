@@ -11,7 +11,7 @@ enum Shape {
 	Other,
 }
 
-fn longer(k: ref Kind) -> Kind {
+fn longer(k: Kind) -> Kind {
 	return match k {
 		Kind::Named(n) => Kind::Named(n.clone() + "!"),
 		else => Kind::Other,

@@ -8,7 +8,7 @@ enum Expr {
 	Add(Expr, Expr),
 }
 
-fn is_num(e: ref Expr) -> bool {
+fn is_num(e: Expr) -> bool {
 	return match e {
 		Expr::Num(_) => true,
 		else => false,
@@ -29,7 +29,7 @@ fn small_first(e: Expr) -> i64 {
 	}
 }
 
-fn negated_number(e: ref Expr) -> bool {
+fn negated_number(e: Expr) -> bool {
 	return match e {
 		Expr::Add(Expr::Neg(inner), _) if is_num(inner) => true,
 		else => false,

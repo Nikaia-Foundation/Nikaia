@@ -16,7 +16,7 @@ fn main() throws {
     let v: Vec[Item] = [Item { name: "a" }]
     let c: Array[Item] = v
     println(f"{c.len()} {v.len()} {c[0].name}")
-    let r: ref Array[Item] = v
+    let r: Array[Item] = v
     println(f"{r.len()} {v.len()}")
     let bag = Bag { items: [Item { name: "b" }, Item { name: "c" }] }
     let d: Array[Item] = bag.items

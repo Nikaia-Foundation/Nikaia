@@ -10,14 +10,14 @@ fn need(n: i64) -> i64 {
 	return n
 }
 
-fn kind(t: ref Vec[i64]) -> i64 {
+fn kind(t: Vec[i64]) -> i64 {
 	if t.len() != 1 {
 		return 0
 	}
 	return t[0] + 1
 }
 
-fn f(t: ref Vec[i64]) -> i64 {
+fn f(t: Vec[i64]) -> i64 {
 	let k = kind(t)
 	if k == 0 {
 		return 0
@@ -25,7 +25,7 @@ fn f(t: ref Vec[i64]) -> i64 {
 	return need(t.len() as i64)
 }
 
-pub fn g(t: ref Vec[i64]) -> i64 {
+pub fn g(t: Vec[i64]) -> i64 {
 	let k = kind(t)
 	if k == 0 {
 		return 0

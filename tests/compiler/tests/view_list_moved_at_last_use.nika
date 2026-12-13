@@ -7,7 +7,7 @@ fn who() -> String {
     s
 }
 
-fn count(v: ref Vec[ref String]) -> i64 {
+fn count(v: Vec[String]) -> i64 {
     v.len() as i64
 }
 

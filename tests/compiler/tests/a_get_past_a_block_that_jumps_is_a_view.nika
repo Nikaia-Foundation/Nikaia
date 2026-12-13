@@ -7,7 +7,7 @@ use std::collections
 struct Entry { n: i64 }
 struct Held { key: String, entry: Entry }
 
-fn differing(entries: ref collections::HashMap[String, Entry], known: ref collections::HashMap[String, Held], texts: ref Vec[String]) -> i64 {
+fn differing(entries: collections::HashMap[String, Entry], known: collections::HashMap[String, Held], texts: Vec[String]) -> i64 {
     let mut missing = 0
     for text in texts {
         let held = known.get(text) ?? {

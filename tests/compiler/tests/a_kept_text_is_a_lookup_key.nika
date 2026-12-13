@@ -3,7 +3,7 @@
 // `&&String` (#99).
 use std::collections
 
-fn look(keys: ref Vec[String], m: ref collections::BTreeMap[String, String]) -> Vec[String] {
+fn look(keys: Vec[String], m: collections::BTreeMap[String, String]) -> Vec[String] {
     let mut out: Vec[String] = []
     for key in keys.iter() {
         let named = f"n_{key}"
@@ -13,8 +13,8 @@ fn look(keys: ref Vec[String], m: ref collections::BTreeMap[String, String]) -> 
     return out
 }
 
-fn count(keys: ref Vec[String], m: ref collections::BTreeMap[String, String], s: ref collections::BTreeSet[String]) -> i64 {
-    let mut views: Vec[ref String] = []
+fn count(keys: Vec[String], m: collections::BTreeMap[String, String], s: collections::BTreeSet[String]) -> i64 {
+    let mut views: Vec[String] = []
     let mut n = 0
     for key in keys.iter() {
         let named = f"n_{key}"

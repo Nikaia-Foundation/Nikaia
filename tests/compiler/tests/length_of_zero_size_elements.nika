@@ -5,7 +5,7 @@
 // D13). `index + k` stays checked: two lengths together may pass 2^63 - 1.
 struct Z {}
 
-fn a(hs: ref Vec[Z]) -> i64 {
+fn a(hs: Vec[Z]) -> i64 {
 	let mut index = 0
 	let mut k = 0
 	while index < hs.len() {

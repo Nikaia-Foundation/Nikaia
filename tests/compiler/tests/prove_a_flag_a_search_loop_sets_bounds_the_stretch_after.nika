@@ -3,16 +3,16 @@
 // was.len()` with it; where nothing was found both are set to the lengths.
 // The walk keeps what held where a flag was set as `!found || fact`, so the
 // reads `was[k]` and `now[k]` in `for k in i..<a` and `j..<b` are proved.
-fn same_from(was: ref Vec[ref String], a: i64, now: ref Vec[ref String], b: i64) -> bool {
+fn same_from(was: Vec[String], a: i64, now: Vec[String], b: i64) -> bool {
 	if a == was.len() as i64 || b == now.len() as i64 {
 		return a == was.len() as i64 && b == now.len() as i64
 	}
 	return was[a] == now[b]
 }
 
-fn diff(old: ref String, new: ref String) -> String {
-	let was: Vec[ref String] = old.split("\n").collect()
-	let now: Vec[ref String] = new.split("\n").collect()
+fn diff(old: String, new: String) -> String {
+	let was: Vec[String] = old.split("\n").collect()
+	let now: Vec[String] = new.split("\n").collect()
 	let mut out = String()
 	let mut i = 0
 	let mut j = 0

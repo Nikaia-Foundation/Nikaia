@@ -5,7 +5,7 @@ struct Named {
     name: String,
 }
 
-fn same(v: ref String, list: ref String, at: ref String) -> bool {
+fn same(v: String, list: String, at: String) -> bool {
     return v == f"{list}[{at}]"
 }
 

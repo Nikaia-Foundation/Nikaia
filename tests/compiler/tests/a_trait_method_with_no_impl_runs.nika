@@ -2,9 +2,9 @@
 // package runs its callback, so a generic caller lends it a borrowing lambda.
 use std::collections
 trait H {
-    fn ask(ref self, known: fn(ref String) -> i64? sync) -> i64? sync
+    fn ask(self, known: fn(String) -> i64? sync) -> i64? sync
 }
-fn look[T: H](host: ref T, names: ref collections::BTreeMap[String, i64]) -> i64 {
+fn look[T: H](host: T, names: collections::BTreeMap[String, i64]) -> i64 {
     return host.ask(fn(n) { names.get(n) }) ?? 0
 }
 fn main() throws {

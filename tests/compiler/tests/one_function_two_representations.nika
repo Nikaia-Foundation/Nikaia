@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-comptime PROGRAM: ref String = "fn total(s: Shared[Vec[i64]]) -> i64 {
+comptime PROGRAM: String = "fn total(s: Shared[Vec[i64]]) -> i64 {
     let mut t = 0
     for x in s { t += x }
     return t

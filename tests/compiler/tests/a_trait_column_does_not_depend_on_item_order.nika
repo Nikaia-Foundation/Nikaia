@@ -11,7 +11,7 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-fn ledger_of(nikaia: String, dir: ref fs::Root, items: Vec[String]) -> String throws {
+fn ledger_of(nikaia: String, dir: fs::Root, items: Vec[String]) -> String throws {
     process::run("mkdir", ["-p", dir.path().to_text()])
     fs::write("p.nika", dir, items.join("\n"))
     process::run(nikaia, ["lower", "p.nika"]; dir: dir.path().to_text())

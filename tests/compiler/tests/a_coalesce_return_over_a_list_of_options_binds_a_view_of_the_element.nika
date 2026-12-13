@@ -1,27 +1,27 @@
 // #819: `let e = v[0] ?? return` over a list of options (non-Copy elements) binds a view of the element: alone, nested, chained, in loops, a field, a `match`; `let mut` and a map read stay as they were.
 use std::collections
 struct Entry { n: i64, s: String }
-fn first(v: ref Vec[Entry?]) -> i64 {
+fn first(v: Vec[Entry?]) -> i64 {
     let e = v[0] ?? return 0
     e.n
 }
-fn nums(v: ref Vec[i64?]) -> i64 {
+fn nums(v: Vec[i64?]) -> i64 {
     let e = v[0] ?? return 0
     e
 }
-fn texts(v: ref Vec[String?]) -> i64 {
+fn texts(v: Vec[String?]) -> i64 {
     let e = v[0] ?? return 0
     e.len()
 }
-fn nested(v: ref Vec[Vec[Entry?]]) -> i64 {
+fn nested(v: Vec[Vec[Entry?]]) -> i64 {
     let e = v[0][0] ?? return 0
     e.n
 }
-fn three(a: ref Vec[Entry?], b: ref Vec[Entry?], c: ref Vec[Entry?]) -> i64 {
+fn three(a: Vec[Entry?], b: Vec[Entry?], c: Vec[Entry?]) -> i64 {
     let e = a[0] ?? b[0] ?? c[0] ?? return 0
     e.n
 }
-fn looped(v: ref Vec[Entry?]) -> i64 {
+fn looped(v: Vec[Entry?]) -> i64 {
     let mut s = 0
     for i in 0..<v.len() {
         let e = v[i] ?? continue
@@ -33,7 +33,7 @@ fn looped(v: ref Vec[Entry?]) -> i64 {
     }
     s
 }
-fn mapped(m: ref collections::HashMap[String, Entry]) -> i64 {
+fn mapped(m: collections::HashMap[String, Entry]) -> i64 {
     let e = m["a"] ?? return 0
     e.n
 }
@@ -47,14 +47,14 @@ fn muts(mut v: Vec[Entry?]) -> i64 {
     e.n
 }
 enum Shape { Dot, Line(String) }
-fn shaped(v: ref Vec[Shape?]) -> i64 {
+fn shaped(v: Vec[Shape?]) -> i64 {
     let e = v[0] ?? return 0
     match e {
         Shape::Line(s) => s.len(),
         else => 1,
     }
 }
-fn fields(v: ref Vec[Entry?]) -> i64 {
+fn fields(v: Vec[Entry?]) -> i64 {
     let e = v[0] ?? return 0
     e.s.len() + e.n
 }
