@@ -475,12 +475,11 @@ impl Table[K: Key + Eq + Clone, V] {
 		self.growth_left = capacity_of(self.mask) - self.items
 	}
 
-	/// The pairs moved out in bucket order, a group at a time
-	/// (`FullBucketsIndices`: the lanes below 0x80 of each group of 16), the
-	/// region given back and the table left empty.
-	fn take_pairs(mut self) -> Vec[Slot[K, V]] {
-		let mut out: Vec[Slot[K, V]] = []
-		let slots = self.end ?? return out
+	/// Each pair moved out and handed to `each` in bucket order, a group at
+	/// a time (`FullBucketsIndices`: the lanes below 0x80 of each group of
+	/// 16), where it stands; the region given back and the table left empty.
+	fn drain(mut self, each: fn(keep Slot[K, V]) sync) {
+		let slots = self.end ?? return
 		let control = unsafe { slots.cast[u8]() }
 		let buckets = self.mask + 1
 		unsafe {
@@ -490,7 +489,7 @@ impl Table[K: Key + Eq + Clone, V] {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
 				for bit in group.lt(simd::splat(0x80)).positions() {
 					if at + bit < buckets {
-						out.push(self.slot(slots, at + bit).read())
+						each(self.slot(slots, at + bit).read())
 					}
 				}
 				at += 16
@@ -501,7 +500,6 @@ impl Table[K: Key + Eq + Clone, V] {
 		self.mask = 0
 		self.items = 0
 		self.growth_left = 0
-		return out
 	}
 }
 
@@ -526,12 +524,12 @@ fn knuc() throws {
 	let keys = table.items
 	let mut sum: u64 = 0
 	let mut most = 0
-	for pair in table.take_pairs() {
+	table.drain(fn(pair) {
 		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
 		if pair.value > most {
 			most = pair.value
 		}
-	}
+	})
 	println(f"{keys} keys, most {most}, checksum {sum}")
 }
 
@@ -554,9 +552,9 @@ fn churn() throws {
 	}
 	let keys = table.items
 	let mut sum: u64 = 0
-	for pair in table.take_pairs() {
+	table.drain(fn(pair) {
 		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
-	}
+	})
 	println(f"{keys} keys, {erased} erased, checksum {sum}")
 }
 
@@ -618,7 +616,8 @@ fn brc() throws {
 		)
 	}
 	let count = stations.items
-	let mut pairs = stations.take_pairs()
+	let mut pairs: Vec[Slot[String, Stats]] = []
+	stations.drain(fn(pair) { pairs.push(pair) })
 	pairs.sort_by fn(a, b) { a.key.compare(b.key) }
 	let mut sum: i64 = 0
 	let mut at = 0
