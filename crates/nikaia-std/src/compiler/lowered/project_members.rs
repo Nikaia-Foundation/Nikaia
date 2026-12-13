@@ -658,7 +658,10 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
             Err(_error) => { continue; },
         };
         let mut read: Vec<u8> = vec![];
-        for b in bytes.iter().copied() { read.push(b); }
+        for b in bytes.iter() {
+            let b = *b;
+            read.push(b);
+        }
         if hash::sha256_hex(&read) != *recorded { own.moved.push(nikaia_std::block::Text::from(file.to_string())); }
     }
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -687,7 +690,10 @@ pub(crate) async fn project_members_sources_that_moved<H: ProjectMembersForeignH
             Err(_error) => { continue; },
         };
         let mut read: Vec<u8> = vec![];
-        for b in bytes.iter().copied() { read.push(b); }
+        for b in bytes.iter() {
+            let b = *b;
+            read.push(b);
+        }
         if hash::sha256_hex(&read) != *recorded { out.push(nikaia_std::block::Text::from(file.to_string())); }
     }
     out
@@ -700,7 +706,10 @@ pub async fn project_members_proofs_digest<H: ProjectMembersForeignHost>(root: &
         Err(_error) => { return String::from(""); },
     };
     let mut all: Vec<u8> = vec![];
-    for b in book.iter().copied() { all.push(b); }
+    for b in book.iter() {
+        let b = *b;
+        all.push(b);
+    }
     let dir = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.proofs.d")));
     let names = match fs::read_dir(&dir, &fs::Root::Anywhere) {
         Ok(value) => value,
@@ -712,7 +721,10 @@ pub async fn project_members_proofs_digest<H: ProjectMembersForeignHost>(root: &
             Ok(value) => value,
             Err(_error) => { continue; },
         });
-        for b in file.iter().copied() { all.push(b); }
+        for b in file.iter() {
+            let b = *b;
+            all.push(b);
+        }
     }
     hash::sha256_hex(&all)
 }

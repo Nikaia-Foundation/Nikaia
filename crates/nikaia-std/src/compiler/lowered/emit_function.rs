@@ -1458,13 +1458,15 @@ impl EmitState {
                 sites += 1;
             }
         }
-        for at in self.facts.negations.keys().copied() {
+        for at in self.facts.negations.keys() {
+            let at = *at;
             if nodes.contains(&at) {
                 if !proven.negations.contains(&at) { return false; }
                 sites += 1;
             }
         }
-        for at in self.facts.arithmetic.keys().copied() {
+        for at in self.facts.arithmetic.keys() {
+            let at = *at;
             if at >= start && at < end {
                 if !proven.arithmetic.contains(&at) { return false; }
                 sites += 1;

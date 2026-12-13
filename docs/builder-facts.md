@@ -46,6 +46,7 @@ together with the specification section and an example test.
 * A brief that needs a new NK code without naming a reserved one is blocked at once; search `docs/supervisor.md` and the brief for an NK block before planning. (issue-1318)
 * **ADRs live in `docs/specification/adr/`** (there is no `docs/adr/`); search them with the Grep tool, since a `grep -r` from the root runs into `target/`. (issue-1397, issue-1280)
 * A report or edit script written through a heredoc runs every backticked word as a command; quote the delimiter (`<<'EOF'`) and expand the paths separately. (issue-1458, issue-1485)
+* **Never `cp`, `mv`, `rm` or `install` onto `/dev/null`**: `cp X /dev/null` with the device gone (or as root after an `rm`) leaves a regular file there, which every later `2>/dev/null` appends to and every probe reads as stdin; from 2026-12-12 it fed one rustc's E0554 output to another's probe and turned the outside-data tests red at random. Discard output with a redirect (`>/dev/null`, `2>/dev/null`), empty a file with `: > FILE`. (#3704)
 * `/usr/bin/time` does not exist here; time a command with the bash `time` keyword or `date +%s.%N` before and after. (issue-1470)
 * FnContract.returns describes views (issue-2853)
 * A program builds against the working tree's std, so a "before" figure needs `NIKAIA_SYSROOT` pointing at a copy of HEAD's `crates/` with `Cargo.toml` and `Cargo.lock` beside it. (issue-3410)
