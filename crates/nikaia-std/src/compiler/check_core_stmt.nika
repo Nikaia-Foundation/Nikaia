@@ -4141,10 +4141,17 @@ fn check_core_stmt_a_list_type(ty: ref Ty) -> bool sync {
 /// (ADR-iterator-v2 D2): `T` is what its `next` hands back without the
 /// `null`, a step fails as `next` does, and the words after the `impl`'s type
 /// are the sequence's shape (D3). `null` for every other type, and for a
-/// program that declares a trait named `Iterator` of its own (D1).
-fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? sync {
+/// program that declares a trait named `Iterator` of its own (D1). A generic
+/// type's `T` is what `bound` gives its parameters, the receiver's arguments
+/// (`arguments_of`): a `Walk[i64]` hands out what `Walk[T]`'s `next` does
+/// with `i64` for `T`.
+fn check_core_stmt_declared_walk(
+	world: ref CheckWorld,
+	over: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> Ty? sync {
 	let name: String = match over {
-		Ty::Named { name, args, view } => if args.len() == 0 && !view { name.clone() } else {
+		Ty::Named { name, view, .. } => if !view { name.clone() } else {
 			return null
 		},
 		else => return null,
@@ -4159,7 +4166,7 @@ fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? syn
 	let contract = world.own.functions[f"{name}::next"] ?? return null
 	let result = contract.signature?.result ?? return null
 	let item = match result {
-		Ty::Nullable(inner) => inner.clone(),
+		Ty::Nullable(inner) => substitute(inner, bound),
 		else => return null,
 	}
 	let mut shape = Shape::none()
@@ -4293,7 +4300,7 @@ fn check_core_stmt_for[H: CheckHost](
 	if walked_empty.0 >= 0 {
 		state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone())
 	}
-	let declared = check_core_stmt_declared_walk(world, written)
+	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(written))
 	let a_declared_walk = declared != null
 	let over = declared ?? written.clone()
 	if a_declared_walk {
