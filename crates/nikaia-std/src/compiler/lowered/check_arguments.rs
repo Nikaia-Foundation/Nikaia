@@ -449,7 +449,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 Some(other) => { if *other == string_ty() { literal_wants = string_ty(); } },
             }
         }
-        let a_lent_variable = own && check_arguments_a_var(&declared) && (lent || declared.is_a_view());
+        let a_lent_variable = check_arguments_a_var(&declared) && (own && (lent || declared.is_a_view()) || !own && lent && !declared.is_a_view());
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let array = state.array_literal(world, &found_here, &want, value, span);

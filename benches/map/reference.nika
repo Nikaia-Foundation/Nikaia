@@ -97,6 +97,8 @@ struct Table[K, V] {
 	mask: i64,
 	items: i64,
 	growth_left: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "the mask is a power of two minus one"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
 }
 
 /// An empty table of `buckets` buckets: the slots, not written, and after
@@ -104,6 +106,9 @@ struct Table[K, V] {
 /// D16). The region is counted in slots, the control bytes rounded up to
 /// whole ones.
 fn table_of[K, V](buckets: i64) -> Table[K, V] {
+	if buckets < 1 || buckets > 1_099_511_627_776 {
+		return empty_table()
+	}
 	let slot = raw::size_of[Slot[K, V]]()
 	let room = buckets + (buckets + 16 + slot - 1) / slot
 	let slots: raw::PointerMut[Slot[K, V]]? = unsafe { raw::alloc(room) }
@@ -152,7 +157,7 @@ impl Table[K: Key + Eq + Clone, V] {
 				if bit != null {
 					return self.fixed(slots, (pos + (bit ?? 0)) & self.mask)
 				}
-				stride += 16
+				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
 			}
 		}
@@ -208,7 +213,7 @@ impl Table[K: Key + Eq + Clone, V] {
 				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
 					return -1 - self.fixed(slots, insert)
 				}
-				stride += 16
+				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
 			}
 		}
@@ -234,7 +239,7 @@ impl Table[K: Key + Eq + Clone, V] {
 				if group.eq(simd::splat(0xFF)).any() {
 					return null
 				}
-				stride += 16
+				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
 			}
 		}
@@ -255,13 +260,18 @@ impl Table[K: Key + Eq + Clone, V] {
 			}
 			return
 		}
+		// A free bucket was found, so there are fewer items than buckets:
+		// the test never leaves, and says so to the prover.
+		if self.items > self.mask {
+			return
+		}
 		let index = -1 - found
 		let was = unsafe { self.control(slots)[0..<self.mask + 17][index] }
 		if was == 0xFF {
 			self.growth_left -= 1
 		}
-		self.set_ctrl(slots, index, tag_of(hash))
 		self.items += 1
+		self.set_ctrl(slots, index, tag_of(hash))
 		unsafe {
 			slots.offset(index).write(Slot { key: key.clone(), value })
 		}
@@ -273,6 +283,11 @@ impl Table[K: Key + Eq + Clone, V] {
 	fn remove(mut self, key: ref K) -> V? {
 		let index = self.find(key) ?? return null
 		let slots = self.slots ?? return null
+		// `key` was found, so the table holds an item: never leaves.
+		if self.items < 1 {
+			return null
+		}
+		self.items -= 1
 		let (leading, trailing) = unsafe {
 			let ctrl = self.control(slots)[0..<self.mask + 17]
 			let before: simd::Fixed[u8, 16] = simd::load(ctrl, (index - 16) & self.mask)
@@ -287,7 +302,6 @@ impl Table[K: Key + Eq + Clone, V] {
 			self.growth_left += 1
 			self.set_ctrl(slots, index, 0xFF)
 		}
-		self.items -= 1
 		let pair = unsafe { slots.offset(index).read() }
 		return pair.value
 	}
@@ -314,6 +328,16 @@ impl Table[K: Key + Eq + Clone, V] {
 	fn resize(mut self, cap: i64) {
 		let mut grown: Table[K, V] = table_of(buckets_for(cap))
 		let into = grown.slots ?? return
+		// `buckets_for(cap)` holds `cap` items, and the caller asks for more
+		// than the table holds: the test never leaves, and says so to the
+		// prover.
+		let mask = grown.mask
+		if mask + 1 < self.items {
+			unsafe {
+				raw::free(into)
+			}
+			return
+		}
 		let from = self.slots
 		if from != null {
 			let old = from ?? return
@@ -339,8 +363,8 @@ impl Table[K: Key + Eq + Clone, V] {
 			}
 		}
 		self.slots = grown.slots
-		self.mask = grown.mask
-		self.growth_left = capacity_of(grown.mask) - self.items
+		self.mask = mask
+		self.growth_left = capacity_of(mask) - self.items
 	}
 
 	/// The tombstones cleared without growing (`rehash_in_place`): every

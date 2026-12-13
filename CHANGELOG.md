@@ -8,6 +8,25 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1725] — 2026-12-13
+
+**drive: free the ledger tree's and target/release's incremental/ after the ledgers and the perf gate, and sweep dead fs::scratch trees (#3668)**
+- The driver frees the ledger tree's and target/release's incremental caches after the ledgers and the perf gate, and removes the scratch trees of dead processes, so one block no longer fills the disk (#3668).
+
+## [0.0.1724] — 2026-12-13
+
+**Builders' changes (#3633, #3667)**
+- Fixed: an if or match joining text made in the function and a lent view, whose view is handed back, now builds; the keep holds only the made text and copies neither arm (was rustc NK1343).
+- The driver moves fixed known defects into tests/ by itself: before each push it runs `nikaia test --known`, commits each test that now passes alone and puts `Fixes #N` on the commit that moves an issue's last known test, so the push closes it.
+
+## [0.0.1723] — 2026-12-13
+
+**Builders' changes (#3632, #3635)**
+- Fixed: a `let mut` bound to a view of text, grown (f-string, `+`, a trim cut) and handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343); text grown with `+=` and handed back is no longer refused as a view of what was appended (NK2302).
+- Fixed: a let mut bound to a view of text, grown (f-string, +, a trim cut) and then handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343).
+- Fixed: text grown with += and then handed back as a view is no longer refused as a view of what was appended (NK2302).
+- A generic `std` function written in Nikaia lends a parameter it only reads: `text::decoded(raw, rule)` builds, and the caller keeps `rule`.
+
 ## [0.0.1722] — 2026-12-12
 
 **Builders' changes (#2721)**

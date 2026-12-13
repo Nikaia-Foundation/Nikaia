@@ -10,6 +10,9 @@
 // briefs, those of a closed issue go with their run files and claude session
 // dir, unless their debrief is not reviewed yet; an open issue's and an
 // unposted brief stay.
+// `--drop-incremental TARGET` (#3668), the cleanup after a step: TARGET's
+// incremental/ goes, with a `fs::scratch` tree of a dead process, unless a
+// cargo names TARGET in its environment.
 use std::env
 use std::fs
 use std::process
@@ -53,7 +56,7 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
-    let paths = ["target/debug", "target/nikaia-example-tests", "tmp/nikaia-test-999999999-0", "tmp/nikaia-test-1-0", "tmp/other"]
+    let paths = ["target/debug", "target/nikaia-example-tests", "tmp/nikaia-test-999999999-0", "tmp/nikaia-test-1-0", "tmp/nikaia-scratch-999999999-0-7", "tmp/nikaia-scratch-1-0-7", "tmp/other"]
     for path in paths { process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]) }
     let env: Vec[(String, String)] = [("TMPDIR", f"{tmp.path().to_text()}/tmp"), ("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", "9000")]
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env.clone())
@@ -69,11 +72,24 @@ fn main() throws {
     fs::write("bin/cargo", tmp, "#!/bin/sh\nsleep 60\n")
     process::run("chmod", ["+x", f"{tmp.path().to_text()}/bin/cargo"])
     let pid = process::run("sh", ["-c", "./bin/cargo clippy --all-targets >/dev/null 2>&1 & echo $!"]; dir: tmp.path().to_text()).stdout.trim().clone()
-    let busy = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env)
+    let busy = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env.clone())
     process::run("kill", [pid])
     println(busy.stdout.trim())
     let kept = fs::exists("target/debug", tmp)
     println(f"target/debug with a cargo running: {kept}")
+    // After a step (#3668): the target's incremental/ goes, then not while a
+    // cargo names the target directory.
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner", f"{tmp.path().to_text()}/tmp/nikaia-scratch-999999999-1-7"])
+    let step = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]; dir: tmp.path().to_text(), env: env.clone())
+    println(step.stdout.trim())
+    println(f"incremental: {fs::exists("target/ledger-target/fast/incremental", tmp)}, scratch of a dead process: {fs::exists("tmp/nikaia-scratch-999999999-1-7", tmp)}, of a live one: {fs::exists("tmp/nikaia-scratch-1-0-7", tmp)}")
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner"])
+    let abs = process::run("realpath", [f"{tmp.path().to_text()}/target/ledger-target/fast"]).stdout.trim().clone()
+    let builder = process::run("sh", ["-c", "./bin/cargo build >/dev/null 2>&1 & echo $!"]; dir: tmp.path().to_text(), env: [("CARGO_TARGET_DIR", abs)]).stdout.trim().clone()
+    let held = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]; dir: tmp.path().to_text(), env: env.clone())
+    process::run("kill", [builder])
+    println(held.stdout.trim())
+    println(f"incremental with a cargo building there: {fs::exists("target/ledger-target/fast/incremental", tmp)}")
     // Before an agent (a dry run of a NEXT line): under 6 GB free the cleanup
     // runs at once; still under 3 GB after it, the driver escalates.
     let lane = test_lane(repo.clone(), "drive_cleanup")

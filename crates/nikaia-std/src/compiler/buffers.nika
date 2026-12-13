@@ -234,6 +234,10 @@ pub struct BufferAsk {
 	/// each takes its local's buffer, so it views nothing (ADR-text-representation-v2
 	/// D32, #2291).
 	pub given: ref collections::BTreeSet[i64],
+	/// The values of the `let mut`s the text tiers copied into text of
+	/// their own, since the body grows them (`grown_lets`, #3135): each
+	/// local is a buffer of this frame (#3632).
+	pub grown: ref collections::BTreeSet[i64],
 }
 
 // One local, as far as this walk needs it: the statement that binds it, the
@@ -3024,6 +3028,12 @@ fn made_here(
 	if names.len() != 1 {
 		return Buffer::None
 	}
+	// **A view a `let mut` grows is copied into text of its own**
+	// (ADR-text-representation-v2 D32, #3135): a buffer of this frame, so a
+	// view of it that leaves lives in the caller's keep (#3632).
+	if ask.grown.contains(node_key(value)) {
+		return Buffer::Named("String")
+	}
 	match value {
 		Expr::MethodCall { receiver, method, .. } => {
 			let called = ask.names.resolve(method)
@@ -3135,6 +3145,14 @@ fn tails_made_here(
 		if a_text_literal(tail) {
 			continue
 		}
+		// **A lent parameter beside text made here** (#3633): the choice is
+		// both kinds (`EitherText`), and the keep takes only the text made
+		// here (`put_either`), so `let full = if c { f"{p}{s}" } else { s }`
+		// binds this frame's buffer as the literal's case does, and the view
+		// stays the caller's.
+		if a_lent_text(tail, ask, walk) {
+			continue
+		}
 		let inner = match tail {
 			Expr::If { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
 			Expr::Match { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
@@ -3151,6 +3169,27 @@ fn tails_made_here(
 		made = ty
 	}
 	return made
+}
+
+// Whether an expression names text the function is lent: a text parameter,
+// or a view of no buffer of this frame; no buffer of its own.
+fn a_lent_text(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	let local = match expr {
+		Expr::Variable(name, _) => local_of(ask.names.resolve(name), walk) ?? return false,
+		else => return false,
+	}
+	if local.buffer || local.keeps {
+		return false
+	}
+	// A view bound here of nothing this frame made: of a parameter, or of
+	// static text (`let v = s.trim()`).
+	if !local.parameter {
+		return local.text && local.origins.len() == 0
+	}
+	let written = local.ty ?? return false
+	return ask.names.resolve(written.name) == "String"
+		&& written.generics.len() == 0
+		&& !written.is_nullable
 }
 
 // Whether an expression is a text literal, `"…"`.

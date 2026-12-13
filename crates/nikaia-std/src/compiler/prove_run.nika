@@ -334,6 +334,7 @@ fn prove_walked(
 		raw_relays: [],
 		leaving: ProverLeaving::of(program, own, words),
 		free_functions: prove_free_functions(program, words),
+		rule_loops: collections::BTreeMap(),
 	}
 	let answers = prover_passes(
 		walk,

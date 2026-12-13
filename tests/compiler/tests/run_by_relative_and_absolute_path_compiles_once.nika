@@ -1,10 +1,10 @@
-// One script run by a relative and by an absolute path in turn: its
-// generated places table names the path as given (ADR-300 D9), so the two
-// runs compile different Rust. With one place in the run cache each run took
-// it from the other and compiled the program again, which made the driver's
-// tests that run scripts/drive.nika both ways pay `rustc` on every call. Each
-// form now keeps its own compiled program: after one run of each, later runs
-// compile nothing (the programs' inodes stay).
+// One script run by a relative and by an absolute path in turn. With one
+// place in the run cache per spelling each run took it from the other and
+// compiled the program again, which made the driver's tests that run
+// scripts/drive.nika both ways pay `rustc` on every call. The program is now
+// built under the file's canonical path (ADR-300 D10, #2449): both spellings
+// share one compiled program, and later runs compile nothing (its inode
+// stays).
 use std::env
 use std::fs
 use std::process

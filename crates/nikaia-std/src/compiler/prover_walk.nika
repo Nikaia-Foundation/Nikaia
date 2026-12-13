@@ -62,6 +62,10 @@ pub struct ProverWalk {
 	/// before the walk: a call's precondition asks whether its callee is one
 	/// at every call, too often to read every item each time.
 	pub free_functions: collections::BTreeSet[String],
+	/// **The type's rules each loop keeps** (ADR-369 D7), by the loop's
+	/// start, as terms: given again past it, where the walk learns the
+	/// paths it changed anew.
+	pub rule_loops: collections::BTreeMap[i64, Vec[i64]],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -1416,15 +1420,29 @@ fn prover_stmt(
 				chained,
 				span.start as i64,
 			)
+			let head: Expr? = cond.clone()
+			let rules = prover_loop_rules(walk, head, body, scope, changed, program, words, ask)
 			let mut inner = scope.clone()
 			for n in changed {
 				if prover_loop_keeps(n, changed, body, scope, words) {
 					continue
 				}
+				// **A followed whole number the loop changes stays one, loose**
+				// (ADR-361 D9, #2648): past the loop it holds some value a turn
+				// gave it, so a guard on it there proves an index.
+				let followed = scope.mutables.contains(n)
+					&& scope.ints.contains(n)
+					&& !moved.contains(n)
 				inner.rebind(walk.arena, n)
 				scope.rebind(walk.arena, n)
 				prover_relength(walk, n, inner)
 				prover_relength(walk, n, scope)
+				if followed {
+					inner.ints.insert(n.clone())
+					inner.loose.insert(n.clone())
+					scope.ints.insert(n.clone())
+					scope.loose.insert(n.clone())
+				}
 			}
 			for n in state {
 				inner.ints.insert(n.clone())
@@ -1432,6 +1450,9 @@ fn prover_stmt(
 				scope.ints.insert(n.clone())
 				scope.loose.insert(n.clone())
 			}
+			prover_rules_given(walk, inner, rules)
+			prover_rules_given(walk, scope, rules)
+			walk.rule_loops.insert(span.start as i64, rules)
 			for (n, bits) in kept_bits {
 				inner.bounded_bits(walk.arena, n, bits)
 				scope.bounded_bits(walk.arena, n, bits)
@@ -3592,15 +3613,26 @@ fn prover_for(
 		chained,
 		span.start as i64,
 	)
+	let rules = prover_loop_rules(walk, null, body, scope, changed, program, words, ask)
 	let mut inner = scope.clone()
 	for n in changed {
 		if prover_loop_keeps(n, changed, body, scope, words) {
 			continue
 		}
+		// **A followed whole number the loop changes stays one, loose**
+		// (ADR-361 D9, #2648): past the loop it holds some value a turn
+		// gave it, so a guard on it there proves an index.
+		let followed = scope.mutables.contains(n) && scope.ints.contains(n) && !moved.contains(n)
 		inner.rebind(walk.arena, n)
 		scope.rebind(walk.arena, n)
 		prover_relength(walk, n, inner)
 		prover_relength(walk, n, scope)
+		if followed {
+			inner.ints.insert(n.clone())
+			inner.loose.insert(n.clone())
+			scope.ints.insert(n.clone())
+			scope.loose.insert(n.clone())
+		}
 	}
 	for n in state {
 		inner.ints.insert(n.clone())
@@ -3608,6 +3640,9 @@ fn prover_for(
 		scope.ints.insert(n.clone())
 		scope.loose.insert(n.clone())
 	}
+	prover_rules_given(walk, inner, rules)
+	prover_rules_given(walk, scope, rules)
+	walk.rule_loops.insert(span.start as i64, rules)
 	for (n, bits) in kept_bits {
 		inner.bounded_bits(walk.arena, n, bits)
 		scope.bounded_bits(walk.arena, n, bits)
@@ -4462,6 +4497,7 @@ fn prover_if(
 			else_leaves,
 			else_branch,
 			span,
+			program,
 			words,
 		)
 	}
@@ -4749,6 +4785,7 @@ fn prover_join(
 	else_leaves: bool,
 	else_branch: ref Block?,
 	span: Span,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) sync {
 	if scope.mutables.is_empty() {
@@ -4758,6 +4795,19 @@ fn prover_join(
 	prover_lengths_changed(then_assigns, then_branch, scope, walk.state.readers, words)
 	let mut else_assigns = prover_else_assigns(else_branch, words)
 	prover_else_lengths_changed(else_assigns, else_branch, scope, walk.state.readers, words)
+	// **A path a call in a branch changes is joined as a written one**
+	// (ADR-prover-walk-v1 D15): each side's value, with the type's rule
+	// given after the call (ADR-369 D2).
+	then_assigns.extend(prover_paths_moved(walk, then_branch, scope, program, words))
+	if else_branch != null {
+		else_assigns.extend(prover_paths_moved(
+			walk,
+			else_branch ?? then_branch,
+			scope,
+			program,
+			words,
+		))
+	}
 	if !prover_changes_followed(scope, then_assigns)
 		&& !prover_changes_followed(scope, else_assigns) {
 			return
@@ -5131,6 +5181,18 @@ fn prover_match(
 		}
 		let mut assigns = prover_arm_assigns(arm.body, words)
 		prover_arm_lengths_changed(assigns, arm.body, scope, walk.state.readers, words)
+		// **A path a call in a block arm changes is joined as a written
+		// one** (ADR-prover-walk-v1 D15), as an `if`'s branch's is.
+		match arm.body {
+			Expr::Block(block, _) => assigns.extend(prover_paths_moved(
+				walk,
+				block,
+				scope,
+				program,
+				words,
+			)),
+			else => {},
+		}
 		let mut own_names = prover_arm_own_names(arm.body, words)
 		own_names.extend(bound)
 		sides.push(ProverArm {
@@ -12337,8 +12399,17 @@ fn prover_paths_changed(
 		return
 	}
 	prover_mut_params_ready(walk, program, words)
+	// **An `if`'s branches and a `match`'s block arms are joined by it**
+	// (ADR-361 D9, `prover_join`, `prover_match`), which joins what a call
+	// in them changes too: past it, only its condition, its scrutinee, a
+	// guard and an arm that is no block change a path.
+	let asked = if before { [stmt.clone()] } else { prover_unjoined_parts(stmt) }
 	for n in gone {
-		if !prover_path_changed(stmt, n, walk.state, program, words) {
+		let mut changes = false
+		for part in asked {
+			changes = changes || prover_path_changed(part, n, walk.state, program, words)
+		}
+		if !changes {
 			continue
 		}
 		let looped = match stmt {
@@ -12352,6 +12423,33 @@ fn prover_paths_changed(
 		scope.rebind(walk.arena, n)
 		scope.ints.insert(n.clone())
 		scope.loose.insert(n.clone())
+	}
+}
+
+/// The parts of `stmt` its own join does not see to: an `if`'s condition,
+/// a `match`'s scrutinee, guards and arms that are no block; anything else
+/// whole.
+fn prover_unjoined_parts(stmt: ref Stmt) -> Vec[Stmt] {
+	let expr = match stmt {
+		Stmt::Expr(e) => e,
+		else => return [stmt.clone()],
+	}
+	return match expr {
+		Expr::If { cond, .. } => [Stmt::Expr(cond.clone())],
+		Expr::Match { value, arms, .. } => {
+			let mut parts = [Stmt::Expr(value.clone())]
+			for arm in arms {
+				if arm.guard != null {
+					parts.push(Stmt::Expr((arm.guard ?? return [stmt.clone()]).clone()))
+				}
+				match arm.body {
+					Expr::Block(_, _) => {},
+					else => parts.push(Stmt::Expr(arm.body.clone())),
+				}
+			}
+			parts
+		},
+		else => [stmt.clone()],
 	}
 }
 
@@ -14094,13 +14192,12 @@ fn prover_changes_here(
 				return path_within(base, place) || path_within(place, base)
 			}
 			let callee = mut_scan_variable(func, words) ?? return expression_says(expr, seek, words)
+			// A path handed whole is lent as a name is (#3159): `cap(self.mask)`
+			// changes `self.mask` only where `cap` takes it `mut`.
 			for (i, arg) in args.iter().enumerate() {
+				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
 				if holds_path(arg, base, words)
-					&& (!is_variable(
-						arg,
-						base,
-						words,
-					) || prover_mut_param_in(params, callee, i as i64)) {
+					&& (!whole || prover_mut_param_in(params, callee, i as i64)) {
 						return true
 					}
 			}
@@ -14447,6 +14544,17 @@ fn prover_follow_mutables(
 	words: ref winnow_grammar::InternerContext,
 ) {
 	prover_paths_changed(walk, stmt, scope, false, program, words)
+	// **What the loop's rules keep holds past it** (ADR-369 D7), over the
+	// paths learned again just now.
+	let looped = match stmt {
+		Stmt::For { .. } => true,
+		Stmt::While { .. } => true,
+		else => false,
+	}
+	if looped {
+		let rules = walk.rule_loops.get(span.start as i64)?.clone() ?? []
+		prover_rules_given(walk, scope, rules)
+	}
 	prover_follow_lengths(walk, stmt, span, scope, words)
 	prover_follow_elements(walk, stmt, scope, program, words)
 	match stmt {
@@ -14455,6 +14563,14 @@ fn prover_follow_mutables(
 				let n = words.resolve(names[0]).clone()
 				if !pinned.contains(n) {
 					prover_mutable_list(walk, n, ty, value, scope, words)
+				}
+				let of_a_call = match value {
+					Expr::Call { .. } => true,
+					Expr::MethodCall { .. } => true,
+					else => false,
+				}
+				if of_a_call && !pinned.contains(n) {
+					prover_mutable_fields(walk, scope, n, ty, span, program, words)
 				}
 				// A call's result `prover_let` read (#1009): followed from
 				// what the callee ensures, or dropped if not followed.
@@ -15843,4 +15959,285 @@ fn prover_readers(
 		}
 	}
 	return readers
+}
+
+/// **A type's rule, tried as a loop's invariant** (ADR-369 D7): in a method
+/// that changes `self`, each rule of a type of the program, over `self` and
+/// over every binding of the type the loop changes. A turn that changes the
+/// binding only through the type's own methods - each ends with the rule
+/// holding (D2) - keeps it; proved at the loop's entry, it holds at the head
+/// of each turn and past the loop (`prover_rules_given`). A turn that writes
+/// a field, hands one on or binds the name again keeps nothing, and the
+/// fields are forgotten as before (ADR-361 D1). The rules over the paths,
+/// as terms.
+fn prover_loop_rules(
+	mut walk: ProverWalk,
+	cond: ref Expr?,
+	body: ref Block,
+	scope: ref ProverScope,
+	changed: ref collections::BTreeSet[String],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+) -> Vec[i64] {
+	let mut kept: Vec[i64] = []
+	if !scope.mutables.iter().any(fn(n) { n.starts_with("self.") }) {
+		return kept
+	}
+	let mut bound: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for stmt in body.stmts {
+		prover_rule_bindings(stmt.node, walk.state, program, words, bound)
+	}
+	if bound.is_empty() {
+		return kept
+	}
+	prover_mut_params_ready(walk, program, words)
+	for (b, owner) in bound {
+		let under = f"{b}."
+		let mut paths: Vec[String] = []
+		for n in scope.mutables {
+			if n.starts_with(under) && !n.ends_with(".len()") && !n.contains("#") {
+				paths.push(n.clone())
+			}
+		}
+		if !paths.iter().any(fn(p) { changed.contains(p) }) {
+			continue
+		}
+		let mut keeps = true
+		for stmt in body.stmts {
+			keeps = keeps
+				&& prover_keeps_rule(stmt.node, b, owner, paths, walk.state, program, words)
+		}
+		if cond != null {
+			let head = Stmt::Expr((cond ?? return kept).clone())
+			for p in paths {
+				keeps = keeps && !prover_path_changed(head, p, walk.state, program, words)
+			}
+		}
+		if !keeps {
+			continue
+		}
+		let (fields, claims) = prover_own_rules(owner, program, words)
+		for claim in claims {
+			let term = claim_term(
+				claim,
+				words,
+				fn(name) { fields.contains(name) && scope.ints.contains(f"{b}.{name}") },
+				fn(name) {
+					if fields.contains(name) {
+						return null
+					}
+					return prover_pinned(walk.state.pinned, scope, name)
+				},
+				walk.arena.nodes,
+			) ?? continue
+			let mut renames: collections::BTreeMap[String, i64] = collections::BTreeMap()
+			for f in fields {
+				if scope.ints.contains(f"{b}.{f}") {
+					renames.insert(f.clone(), walk.arena.var(f"{b}.{f}"))
+				}
+			}
+			let over = walk.arena.substitute(term, renames)
+			if prover_proves_here(walk, over, scope, ask) {
+				kept.push(over)
+			}
+		}
+	}
+	return kept
+}
+
+/// **The rules a loop keeps hold at the head of each turn and past it**
+/// (ADR-369 D7): the paths they read stay names of the walk.
+fn prover_rules_given(mut walk: ProverWalk, mut scope: ProverScope, rules: ref Vec[i64]) {
+	for term in rules {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(term, read)
+		for n in read {
+			if scope.mutables.contains(n) {
+				scope.ints.insert(n.clone())
+				scope.loose.insert(n.clone())
+			}
+		}
+		if !scope.facts.contains(term) {
+			scope.facts.push(term)
+		}
+	}
+}
+
+/// The bindings `stmt` calls a method of a program's type with rules on, by
+/// name, with the type (ADR-369 D7).
+fn prover_rule_bindings(
+	stmt: ref Stmt,
+	state: ref ProverState,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, String],
+) {
+	for expr in check_visit_stmt(stmt) {
+		match expr {
+			Expr::MethodCall { receiver, .. } => {
+				match receiver {
+					Expr::Variable(name, _) => {
+						let callee = state.method_callees.get(id_of(receiver) as i64) ?? continue
+						let cut = callee.rfind("::") ?? continue
+						let owner = callee.before(cut.start).clone()
+						let n = words.resolve(name).clone()
+						if !out.contains_key(n)
+							&& !prover_own_rules(owner, program, words).1.is_empty() {
+								out.insert(n, owner)
+							}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			prover_rule_bindings(inner.node, state, program, words, out)
+		}
+	}
+}
+
+/// **Whether `stmt` changes the binding `b` of the type `owner` only
+/// through the type's own methods** (ADR-369 D7): no write to it or a
+/// field, no `let` of its name, nothing handed on that holds one of
+/// `paths`, as `prover_path_changed` reads a change.
+fn prover_keeps_rule(
+	stmt: ref Stmt,
+	b: ref String,
+	owner: ref String,
+	paths: ref Vec[String],
+	state: ref ProverState,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for p in paths {
+		let seek = Seek::ElementsChanged(p.clone())
+		if statement_says(stmt, seek, words) {
+			return false
+		}
+		for expr in check_visit_stmt(stmt) {
+			let lent = match expr {
+				Expr::MethodCall { receiver, args, .. } => {
+					let on = path_of(receiver, words) ?? ""
+					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+					if on == b && callee.starts_with(f"{owner}::") {
+						!any_holds_path(args, p, words)
+					} else if on == p {
+						!any_holds_path(args, p, words)
+					} else if !path_within(p, on) {
+						false
+					} else {
+						prover_lends_receiver(program, words, callee) && !any_holds_path(
+							args,
+							p,
+							words,
+						)
+					}
+				},
+				else => false,
+			}
+			if !lent && prover_changes_here(expr, seek, p, state.mut_params, words) {
+				return false
+			}
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if !prover_keeps_rule(inner.node, b, owner, paths, state, program, words) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+/// The fields and the rules' claims of the program's own type `owner`
+/// (ADR-369 D1); none for a type with no rule.
+fn prover_own_rules(
+	owner: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> (collections::BTreeSet[String], Vec[Expr]) {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut claims: Vec[Expr] = []
+	for item in program.items {
+		match item.node {
+			Item::Struct { name, fields, rules, .. } => {
+				if words.resolve(name) != owner {
+					continue
+				}
+				for field in fields {
+					names.insert(words.resolve(field.name).clone())
+				}
+				for rule in rules {
+					let found = tr_a_rule(words, rule.node, rule.span) ?? continue
+					claims.push(found.claim)
+				}
+				return (names, claims)
+			},
+			else => {},
+		}
+	}
+	return (names, claims)
+}
+
+/// **A `let mut` of a call's result of a struct of the program is read
+/// through its fields** (ADR-prover-walk-v1 D3, D15; ADR-369 D3, #3651), as
+/// a `mut self`'s are: each whole-number field a name of the walk, known
+/// from the type's rule given after the `let` and after each call that
+/// changes the value, the written value after a write, unknown again where
+/// anything else may change it (`prover_paths_changed`). A generic struct's
+/// fields are names as any struct's are (ADR-369 D6). Not where a lambda or
+/// a task may change the value, which no statement shows (`pinned`).
+fn prover_mutable_fields(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	name: ref String,
+	ty: ref Type?,
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let mut declared: String = ""
+	if ty != null {
+		let t = ty ?? return
+		if t.is_tuple || t.is_nullable {
+			return
+		}
+		declared = words.resolve(t.name).clone()
+	} else {
+		let given = walk.state.whole_lets.get(span.start as i64)?.clone() ?? return
+		declared = match given.find("[") {
+			at => given.before(at.start).clone(),
+			null => given,
+		}
+	}
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: struct_name, fields, .. } => {
+				if words.resolve(struct_name) != declared {
+					continue
+				}
+				for field in fields {
+					let field_ty = words.resolve(field.ty.name)
+					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
+						continue
+					}
+					let path = f"{name}.{words.resolve(field.name)}"
+					scope.rebind(walk.arena, path)
+					scope.ints.insert(path.clone())
+					scope.loose.insert(path.clone())
+					scope.mutables.insert(path.clone())
+					if field_ty.starts_with("u") {
+						scope.not_negative(walk.arena, path)
+					}
+				}
+				return
+			},
+			else => {},
+		}
+	}
 }

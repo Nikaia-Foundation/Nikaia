@@ -448,6 +448,11 @@ pub struct TextTiers {
 	/// the local's buffer, so the list's element owns its text and nothing
 	/// tethers the local in the caller (ADR-text-representation-v2 D32, #2291).
 	pub given_pushes: collections::BTreeSet[i64],
+	/// **The values of the `let mut`s that grow a view, each copied into
+	/// text of its own** (ADR-text-representation-v2 D32, #3135), by their
+	/// nodes: the local is a buffer of its frame, and a view of it that
+	/// leaves lives in the caller's keep (#3632).
+	pub grown_lets: collections::BTreeSet[i64],
 }
 
 /// A move into a position that must hold text of its own while a view of
@@ -1029,6 +1034,9 @@ struct Flows {
 	/// parameter's list**, taken as text of their own: each is given the
 	/// local's buffer (ADR-text-representation-v2 D32, #2291).
 	given_cuts: collections::BTreeSet[i64],
+	/// The values of the `let mut`s that grow a view, made text of their
+	/// own (#3135, #3632).
+	grown_lets: collections::BTreeSet[i64],
 	/// The arms that are a `String` parameter of the function walked, in a
 	/// choice handed to a parameter that keeps its text, by their nodes, and
 	/// the parameter's word (#716).
@@ -1074,6 +1082,7 @@ fn no_flows() -> Flows {
 		changed: collections::BTreeSet(),
 		viewed_arms: collections::BTreeSet(),
 		given_cuts: collections::BTreeSet(),
+		grown_lets: collections::BTreeSet(),
 		param_arm_into: collections::BTreeMap(),
 		kept_through: collections::BTreeSet(),
 		forced: collections::BTreeMap(),
@@ -3768,6 +3777,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.through = []
 					local.unkept = false
 					bind_tier_local(name, local, walk)
+					walk.flows.grown_lets.insert(node_key(value))
 					return no_kinds()
 				}
 			// **And any other view it grows is copied** (#3135): text of its own.
@@ -3786,6 +3796,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 							local.through = []
 							local.unkept = false
 							bind_tier_local(name, local, walk)
+							walk.flows.grown_lets.insert(node_key(value))
 							return no_kinds()
 						}
 				}
@@ -9407,6 +9418,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.changed.extend(from.changed.clone())
 	into.viewed_arms.extend(from.viewed_arms.clone())
 	into.given_cuts.extend(from.given_cuts.clone())
+	into.grown_lets.extend(from.grown_lets.clone())
 	into.kept_through.extend(from.kept_through.clone())
 	for (word, count) in from.arm_uses {
 		let before = into.arm_uses[word] ?? 0
@@ -10960,6 +10972,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		viewed_arms: viewed_arms,
 		refused_moves: refused_moves,
 		given_pushes: walk.flows.given_cuts.clone(),
+		grown_lets: walk.flows.grown_lets.clone(),
 	}
 }
 

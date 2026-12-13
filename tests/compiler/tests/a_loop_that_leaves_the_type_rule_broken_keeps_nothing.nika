@@ -1,0 +1,30 @@
+// A loop whose turn ends with the type's rule broken keeps nothing
+// (ADR-369 D7): the body writes `self.items` past the rule after the call,
+// so the rule is no invariant of the loop, the fields are forgotten at the
+// head of each turn as before, and the rule claimed before the call and at
+// the method's end is not proved.
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "mask"),
+	assert(items >= 0 && items <= mask + 1; message: "items"),
+}
+
+impl T {
+	fn touch(mut self, i: i64) {
+		self.items = self.items + i - i
+	}
+
+	fn looped(mut self) {
+		for at in 0..<3 {
+			self.touch(at)
+			self.items = self.mask + 2
+		}
+	}
+}
+
+fn main() throws {
+	let mut t = T { mask: 7, items: 5 }
+	t.looped()
+	println(f"{t.items}")
+}

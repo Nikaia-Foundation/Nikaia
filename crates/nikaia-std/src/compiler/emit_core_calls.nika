@@ -1134,14 +1134,17 @@ impl EmitState {
 					&& emit_text(world, segments[1]) == "store_be",
 				else => false,
 			}
-			// A `mut` parameter is already a `&mut`, lent on (ADR-094 D3).
-			let lent_on = match args[0] {
-				Expr::Variable(name, _) => self.changes_in_place(
-					scope.function,
-					emit_text(world, name),
-				),
-				else => false,
-			}
+			// A `mut` parameter is already a `&mut`, lent on (ADR-094 D3);
+			// so is a `mut` cut of a list or a `raw` run (ADR-views-v4 D11,
+			// #3605).
+			let lent_on = self.facts.reborrowed_args.contains(node_key(args[0]))
+				|| match args[0] {
+					Expr::Variable(name, _) => self.changes_in_place(
+						scope.function,
+						emit_text(world, name),
+					),
+					else => false,
+				}
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
 			out.open_unsafe()
 			let lent = if lent_on { "&mut *" } else { "&mut " }
