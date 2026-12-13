@@ -477,7 +477,7 @@ struct BoundsWalk {
 	/// (each write is checked where it stands), so they stand beside the
 	/// facts, not among the newest `most_facts()`, and join a question that
 	/// names that element (`bounding_known`).
-	rule_facts: Vec[(String, i64)],
+	rule_facts: Vec[(String, i64, i64)],
 	/// **The `capped` bounds among `rule_facts`** (ADR-prover-found-facts-v1 D2, #1785): the
 	/// fresh name that stands at most the length while it lasts, the length,
 	/// the element and the bound (`rules_capped_stand`).
@@ -2697,9 +2697,9 @@ fn bounding_nearest(
 	}
 	let mut count_names = walk.arena.variable_count()
 	let mut unread: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	for (each, fact) in walk.rule_facts {
+	for (each, fact, numbered) in walk.rule_facts {
 		let read = walk.arena.variable_ids(fact)
-		let mut id = walk.arena.variable_id(each) ?? -1
+		let mut id = numbered
 		if id < 0 {
 			id = unread.get(each) ?? count_names
 			if id == count_names {
@@ -2724,16 +2724,15 @@ fn bounding_nearest(
 	let ways = starts.len()
 	starts.push(names.len())
 	let mut readers: Vec[Vec[i64]] = []
-	let mut reached: Vec[bool] = []
 	for _ in 0..<count_names {
 		readers.push([])
-		reached.push(false)
 	}
 	for k in 0..<ways {
 		for j in starts[k]..<starts[k + 1] {
 			readers[names[j]].push(k)
 		}
 	}
+	let mut reached = [false; count_names]
 	// `open` is a heap of the ways reached and not taken yet, keyed
 	// `bounding_open_key`: the nearest, of one distance the newest, first,
 	// as a scan over every way in order would take it. A key a nearer one
@@ -2969,10 +2968,7 @@ fn bounding_known_of(
 	}
 	if !walk.rule_facts.is_empty() {
 		// The variable numbers the goal and the facts read (#2062).
-		let mut read: Vec[bool] = []
-		for _ in 0..<walk.arena.variable_count() {
-			read.push(false)
-		}
+		let mut read = [false; walk.arena.variable_count()]
 		for v in walk.arena.variable_ids(asked) {
 			read[v] = true
 		}
@@ -2981,8 +2977,7 @@ fn bounding_known_of(
 				read[v] = true
 			}
 		}
-		for (each, fact) in walk.rule_facts {
-			let id = walk.arena.variable_id(each) ?? -1
+		for (_, fact, id) in walk.rule_facts {
 			if id >= 0 && read[id] && rules_standing(walk, facts, fact) {
 				all.push(fact)
 			}
@@ -12532,7 +12527,7 @@ fn bounding_for(
 					of_every = true
 				}
 			}
-			for (each, fact) in walk.rule_facts.clone() {
+			for (each, fact, _) in walk.rule_facts.clone() {
 				if each == element && rules_standing(walk, facts, fact) {
 					stated.push(walk.arena.substitute(fact, given))
 					of_every = true

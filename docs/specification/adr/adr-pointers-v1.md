@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618); D16: December 12, 2026 (supervisor, #3618); D17: December 13, 2026 (owner, #3605)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618); D16: December 12, 2026 (supervisor, #3618); D17: December 13, 2026 (owner, #3605); D18: December 13, 2026 (supervisor, #3587)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -355,6 +355,42 @@ an empty map allocates nothing and its pointer is never null. Measured on the
 map reference table: removing the nullable slots pointer saves 34 M Ir in
 knuc. Eager allocation (option B) costs about 30 Ir for every map that stays
 empty and wins only at the first insert, within codegen noise.*
+
+### D18 — Raw memory in a place: `raw::alloc_in[T, P](count)`.
+
+```nika
+fn grow[P: raw::Place](mut self, room: i64) {
+    let base = unsafe { raw::alloc_in[Slot[K, V], P](room) } ?? return
+    ...
+}
+```
+
+`raw::alloc_in[T, P](count)` is `raw::alloc` in the place `P`: one of
+`raw::Outside`, `raw::Block` and `raw::Turn`, the places of
+[ADR-327](adr-327.md) D19, each a type of no size that implements
+`raw::Place`. It is written inside `unsafe`, as `raw::alloc` is, and
+`raw::alloc[T](count)` stays `raw::alloc_in[T, raw::Outside](count)`.
+`raw::free(p)` gives back memory of any place: the address says where it
+is, as the running task's block already answers. A function that allocates
+for a collection takes the place as a type parameter bounded by `raw::Place`,
+so the build writes one copy per place and nothing of the place is kept in
+the value or read while the program runs.
+
+An empty table that points at the static group of D17 does not know its
+place, and needs not: an operation told its place grows the table there. One
+that asks the address (ADR-327 D19's case the build cannot tell) finds the static
+group, which is no place's memory, and grows the table outside, as ADR-327 D19 grows
+every collection made where the build cannot tell. The marks of ADR-327 D19 serve
+lists and texts, whose empty state reads nothing; a table's empty state must
+be read as `EMPTY` bytes, so it keeps the one static group.
+
+**Why.** ADR-327 D19 hands the place to the operations that allocate; `std`'s map
+table, written in Nikaia with `raw` (#3605), is such an operation and so
+needs `raw::alloc` with a place. A place as a type parameter is what ADR-327 D19
+already chose for the collections in Rust; written the same way in Nikaia it
+lowers to the same code. Rejected: a place as a run-time value (ADR-327 D19 removed
+it); one `alloc` per place by name (three spellings for one operation, and a
+generic table could not pick among them).
 
 ## 5. Consequences
 
