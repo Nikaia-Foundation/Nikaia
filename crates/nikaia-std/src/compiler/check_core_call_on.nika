@@ -3060,6 +3060,31 @@ fn check_core_call_on_declared_type_parameters(
 	return found
 }
 
+/// **A conversion of a lent number reads the number** (ADR-387 D1, #3699):
+/// `bits_as_`, `truncating_` and `checked_` are Rust's `as` and `try_from`,
+/// which take the value, not a view of it, so a name that is a view of a
+/// number (a `ref self` of `i64`) is copied out at the call.
+fn check_core_call_on_converted_view(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	entry: ref String,
+) sync {
+	if !entry.starts_with("bits_as_")
+		&& !entry.starts_with("truncating_")
+		&& !entry.starts_with("checked_") {
+			return
+		}
+	let named = match receiver {
+		Expr::Variable(_, _) => true,
+		else => false,
+	}
+	if named && state.a_view_that_copies(world, on) {
+		state.facts.copied_views.insert(id_of(receiver) as i64)
+	}
+}
+
 fn check_core_call_on[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3116,6 +3141,7 @@ fn check_core_call_on[H: CheckHost](
 	let type_name = check_core_call_on_type_name(on)
 	check_core_call_on_weighs(state, on, entry)
 	check_core_call_on_hashed_key(state, world, on, entry, span)
+	check_core_call_on_converted_view(state, world, on, receiver, entry)
 	// **A copy of a number, a `bool`, a `char` or a tuple is the derived one.**
 	if entry == "clone" && args.len() == 0 {
 		let copied: Ty? = check_core_call_on_copied(on)

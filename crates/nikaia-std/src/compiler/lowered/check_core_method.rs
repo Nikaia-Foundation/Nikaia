@@ -1213,13 +1213,13 @@ pub(crate) fn check_core_method_code_lent(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: Ty) -> Ty {
+pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
     let owner: String = match on {
         Ty::Named { name: ref owner, .. } => nikaia_std::block::Text::from(owner.to_string()),
         _ => String::from(""),
     };
     if owner == "" || world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", owner, name)))) { return on; }
-    nikaia_std::index::or(check_core_stmt_declared_walk(world, &on), || on.into())
+    nikaia_std::index::or(check_core_stmt_declared_walk(world, &on, bound), || on.into())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1282,7 +1282,8 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     on = check_core_method_literal(state, receiver, on);
     on = check_core_method_stream_walked(world, receiver, &name, on);
     let before: Ty = on.clone();
-    on = check_core_method_declared_walk(world, &name, on);
+    let bound = state.arguments_of(&on);
+    on = check_core_method_declared_walk(world, &name, on, &bound);
     if before != on { check_core_stmt_declared_reached(state, &before, &on); }
     state.open_receiver_placed(world, receiver, &on, span);
     if safe {
