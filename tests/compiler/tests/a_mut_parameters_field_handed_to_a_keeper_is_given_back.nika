@@ -1,4 +1,4 @@
-// #949, Part I 6.5, ADR-094 D7: a field of a `mut` parameter handed to a
+// #949, Part I 6.5, ADR-views-v5 D33: a field of a `mut` parameter handed to a
 // callee that keeps it is taken out (no copy), and given back by assignment;
 // a struct-typed part with no empty value leaves a stand-in meanwhile, and a
 // `break` of a loop inside a view's block does not leave the view.

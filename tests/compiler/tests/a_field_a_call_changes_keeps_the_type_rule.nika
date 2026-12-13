@@ -1,6 +1,6 @@
 // A whole-number field handed whole to a free function that takes it
 // without `mut` (`capacity(self.mask)`) is lent, as a name is (#3159,
-// ADR-094 D3), so what is known of it stays; and a path a `mut self` call
+// ADR-views-v5 D3), so what is known of it stays; and a path a `mut self` call
 // in an `if` or a `match` arm changes is joined with the type's rule given
 // after the call, not forgotten past it (ADR-prover-walk-v1 D15, ADR-369
 // D2). The rule claimed before each `self.halve()` and at the end of

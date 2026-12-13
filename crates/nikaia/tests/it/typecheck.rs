@@ -133,7 +133,7 @@ fn no_program_in_the_repository_has_a_type_error() {
 /// **A file of a project with packages is checked with them** (#679), as
 /// `nikaia build` checks it. `hello-http`'s `serve(at: String)` hands `at` to
 /// `http::listen`, which lends it; alone the call is an unknown callee, which
-/// keeps what it is handed (ADR-094 D2 fails closed), and the lambda that
+/// keeps what it is handed (ADR-views-v5 D2 fails closed), and the lambda that
 /// calls `serve(at, ...)` again on every restart was refused with `NK2105`.
 #[test]
 fn a_package_file_is_checked_with_the_packages_it_uses() {

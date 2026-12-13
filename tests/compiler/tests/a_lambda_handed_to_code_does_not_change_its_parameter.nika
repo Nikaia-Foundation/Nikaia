@@ -1,5 +1,5 @@
 // #3335: a lambda handed to code of type `fn(fn(Box) -> i64)` takes `b` without
-// `mut`, so assigning its field is refused (ADR-094 D3).
+// `mut`, so assigning its field is refused (ADR-views-v5 D3).
 struct Box {
 	n: i64,
 }

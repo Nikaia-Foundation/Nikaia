@@ -603,7 +603,7 @@ fn check_function_shrunk_leaves(
 	}
 }
 
-/// **The names a body keeps** (ADR-views-v4 D23, #1994): a name returned,
+/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned,
 /// stored into a place that is not a local, or put into a container
 /// (`push`, `insert`, ...). Syntactic, because it is asked at the `let`,
 /// before the uses have been walked: a `let` over a part of a `mut` place
@@ -1309,7 +1309,7 @@ fn check_function_frame[H: CheckHost](
 			&& !arg.ty.is_slice
 			&& arg.ty.code == null
 			&& !arg.mutable
-		// **And a type parameter it only reads is a view of one** (ADR-views-v4
+		// **And a type parameter it only reads is a view of one** (ADR-views-v5
 		// D2, #1342): `c: C` lowers `c: &C`, so `c` handed on to another lent
 		// `C` is passed as it is, not behind a second `&`.
 		let type_parameter = arg.ty.generics.len() == 0

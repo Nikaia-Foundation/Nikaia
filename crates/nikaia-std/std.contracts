@@ -28,7 +28,7 @@
 # An absent `sync` means *not* sync - which is the promise this file exists to
 # make. An absent *entry* means nothing is known, and a caller may not assume.
 #
-# **`keeps` reads the same way** (ADR-094 D2): absent on a *present* entry says
+# **`keeps` reads the same way** (ADR-views-v5 D2): absent on a *present* entry says
 # the function keeps none of what it is given, so a caller may lend them. The
 # six entries below that carry one are the ones whose argument outlives the call
 # - `Vec::push`, `String::push`, `HashMap::entry`, `Entry::or_insert` and the
@@ -4681,7 +4681,7 @@ sync = true
 touches = []
 signature = "[T](self: ref Array[T, ?]) -> Seq[ref(self) T] sync ends sized"
 
-# **A changeable run changes in place** (ADR-views-v4 D11, #1209): an array
+# **A changeable run changes in place** (ADR-views-v5 D11, #1209): an array
 # of a `mut` place, a `mut xs: Array[T]` and a part `v[a..<b]` of a `mut`
 # list are sorted, swapped, turned round and filled as a list is. They are
 # Rust's `[T]` methods.
@@ -4752,7 +4752,7 @@ sync = true
 touches = []
 signature = "(; capacity: i64 = 0) -> Vec[?]"
 
-# **`drain` takes the elements away** (ADR-094 D4). A `for` lends, so the body
+# **`drain` takes the elements away** (ADR-views-v5 D5). A `for` lends, so the body
 # that hands an element to something which keeps it says so here - and below it
 # is `into_iter`, because what D4 writes is *removing a name from scope*.
 # A copy of the list ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D34):
@@ -5454,7 +5454,7 @@ sync = true
 touches = []
 signature = "(mut self: ref Vec[?])"
 
-# **Every element set to one value, in place** (ADR-views-v4 D11, #1209).
+# **Every element set to one value, in place** (ADR-views-v5 D11, #1209).
 #
 # The list **keeps** the value: each place gets a copy of it.
 [fn."Vec::fill"]
@@ -8034,7 +8034,7 @@ fields = ["pub code: i64", "pub ok: bool", "pub stdout: String", "pub stderr: St
 #
 # The wait gives the thread up, so other tasks run while the program does.
 #
-# **It keeps every list and text it is handed** (ADR-views-v4 D14, #1797):
+# **It keeps every list and text it is handed** (ADR-views-v5 D14, #1797):
 # `args`, `env`, `env_remove`, `stdin`, `stdout` and `stderr` are owned
 # below, so a parameter handed to one is moved, not lent.
 [fn."process::run"]

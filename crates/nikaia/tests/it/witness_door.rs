@@ -240,7 +240,7 @@ fn the_door_is_the_same_door_through_a_reach() {
     assert!(rust.contains("set_after(stand + 1, &stand)?"), "{rust}");
 }
 
-/// **And the `&` that makes it one is the compiler's to write** (ADR-094 D1).
+/// **And the `&` that makes it one is the compiler's to write** (ADR-views-v5 D1).
 ///
 /// `lends` withholds its claim on every method argument, because the emitter
 /// cannot resolve a receiver ([ADR-288](../../../docs/specification/adr/adr-288.md)),

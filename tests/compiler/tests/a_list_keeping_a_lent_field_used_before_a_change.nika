@@ -1,6 +1,6 @@
 // A local that keeps a literal's part lent into a text field may be used
 // before its source changes, and a copied part leaves the source free
-// (ADR-views-v4 D9, #3019).
+// (ADR-views-v5 D9, #3019).
 struct N {
 	raw: String,
 	k: i64,

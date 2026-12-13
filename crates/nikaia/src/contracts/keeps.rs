@@ -2,7 +2,7 @@
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/contracts/keeps.rs
 //
-// Which parameters a body **keeps** ([ADR-094](../../../docs/specification/adr/adr-094.md) D2).
+// Which parameters a body **keeps** (ADR-views-v5 D2).
 //
 // The question the caller is asked today and should not be: `page(entries)` or
 // `page(&entries)`. Whether an argument is lent or handed over is a fact about
@@ -27,7 +27,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //
 // **Three readers act on it** (`lends` below): the emitter writing a
 // declaration, the emitter writing a call, and the checker refusing a `&`
-// somebody wrote. ADR-094 §5's first step had none, on purpose, so that the
+// somebody wrote. ADR-views-v5 §7's first step had none, on purpose, so that the
 // answer could be diffed against the corpus before one call site changed.
 
 use std::collections::BTreeMap;
@@ -39,7 +39,7 @@ use super::Ledger;
 
 /// Whether a callee **lends** the parameter at `at`, so that the compiler
 /// writes the reference and the caller does not
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D1, D2).
+/// (ADR-views-v5 D1, D2).
 ///
 /// One answer with three readers — the emitter writing the declaration, the
 /// emitter writing the call, and the checker refusing a `&` somebody wrote —

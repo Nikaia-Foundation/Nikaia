@@ -633,7 +633,7 @@ impl CheckState {
     pub(crate) fn a_lent_sequence_is_taken(&mut self, what: &str, holder: &str, again: &str, ty: &Ty, span: &Span) {
         if self.reading_only || !a_sequence_that_is_used_up(ty) { return; }
         let item = an_item_text(ty);
-        self.findings.push(check_refusal("NK2702", span, format!("{} is a sequence lent by {}, and using it up would take it out of {}.", what, holder, again), vec![format!("A sequence of `{}` makes its elements as they're asked for, so walking it uses it up (ADR-105 D2): a `for`, a `collect()`, a `count()` or any other walk, or a `let` that names it.", item), String::from("A `for` over a list or a map, or an index into one, only lends the element (ADR-094 D4), and the container would still hold a sequence already used up.")], Some(String::from("Take the sequences out of the container to walk them: `for w in list.drain()`."))));
+        self.findings.push(check_refusal("NK2702", span, format!("{} is a sequence lent by {}, and using it up would take it out of {}.", what, holder, again), vec![format!("A sequence of `{}` makes its elements as they're asked for, so walking it uses it up (ADR-105 D2): a `for`, a `collect()`, a `count()` or any other walk, or a `let` that names it.", item), String::from("A `for` over a list or a map, or an index into one, only lends the element (ADR-views-v5 D5), and the container would still hold a sequence already used up.")], Some(String::from("Take the sequences out of the container to walk them: `for w in list.drain()`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -980,7 +980,7 @@ impl CheckState {
         if others.contains(nikaia_std::index::as_text(&root)) { return; }
         self.flow.clones.retain(|held| { held.node != node });
         let what: String = nikaia_std::index::or(dotted_path(world, receiver), || root.into());
-        self.a_needless_clone(&check_span_at(world, value, span), format!("`{}` is only lent to this call: `.clone()` copies it only to lend the copy.", what), vec![String::from("A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).")], String::from("Delete `.clone()`."), clone_deleted(world, value, receiver));
+        self.a_needless_clone(&check_span_at(world, value, span), format!("`{}` is only lent to this call: `.clone()` copies it only to lend the copy.", what), vec![String::from("A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).")], String::from("Delete `.clone()`."), clone_deleted(world, value, receiver));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1116,7 +1116,7 @@ impl CheckState {
         }
         let node = id_of(iter) as i64;
         self.flow.clones.retain(|held| { held.node != node });
-        self.a_needless_clone(&check_span_at(world, iter, span), format!("`{}` is copied only to be walked: nothing in the loop changes it or takes it.", path), vec![String::from("A `for` over a place lends its elements (ADR-094 D4), so the loop can walk the place itself.")], String::from("Delete `.clone()`."), clone_deleted(world, iter, &receiver));
+        self.a_needless_clone(&check_span_at(world, iter, span), format!("`{}` is copied only to be walked: nothing in the loop changes it or takes it.", path), vec![String::from("A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself.")], String::from("Delete `.clone()`."), clone_deleted(world, iter, &receiver));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1254,7 +1254,7 @@ impl CheckState {
                 if a_root_segment(&taken.path) == one.root && taken.seq > one.seq && taken.seq <= last_seq { needed = true; }
             }
             if needed { continue; }
-            self.a_needless_clone(&one.span, format!("`{}` is a copy of a part of `{}` that is only read: nothing changes `{}` while `{}` is in use.", one.name, one.root, one.root, one.name), vec![String::from("A `let` over a field or an element is a view of it (ADR-094 D4), so it can read the place itself.")], String::from("Delete `.clone()`; the copy is only read."), match one.edit.as_ref() {
+            self.a_needless_clone(&one.span, format!("`{}` is a copy of a part of `{}` that is only read: nothing changes `{}` while `{}` is in use.", one.name, one.root, one.root, one.name), vec![String::from("A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.")], String::from("Delete `.clone()`; the copy is only read."), match one.edit.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             });

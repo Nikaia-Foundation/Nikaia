@@ -1,5 +1,5 @@
 // Pieces of a lent text pushed into a `mut` list parameter from a caller's
-// loop over owned texts (#2480, ADR-views-v4 D32): `out` holds views of the
+// loop over owned texts (#2480, ADR-views-v5 D32): `out` holds views of the
 // elements of `words`, declared before it, so `words` lives as long as `out`.
 // Once rustc said `words` does not live long enough (the list was bound again
 // after `out`, #490's rebind). Both a list of text and a list of structs.

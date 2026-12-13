@@ -29,7 +29,7 @@ pub struct EmitSeedsEnd {
 }
 
 /// A result of several view fields: each source parameter's own lifetime and
-/// the result's lifetime arguments (ADR-views-v4 D8).
+/// the result's lifetime arguments (ADR-views-v5 D8).
 pub struct EmitSplit {
 	pub own: Vec[EmitPair],
 	pub fields: Vec[String],
@@ -520,7 +520,7 @@ impl EmitState {
 	}
 
 	/// Whether the result points into the parameter `name`, whole
-	/// (`borrows`) or by path (`returns`, ADR-views-v4 D10).
+	/// (`borrows`) or by path (`returns`, ADR-views-v5 D10).
 	fn emit_fn_result_points_into(ref self, key: ref String, name: ref String) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		if c.borrows.contains(name) {
@@ -702,7 +702,7 @@ impl EmitState {
 										}
 								} else if carrying.len() > 1 {
 									// **Several lent parameters that hold views**
-									// (ADR-views-v4 D16, #3197): a result that
+									// (ADR-views-v5 D16, #3197): a result that
 									// points into no other place is from what
 									// they view, so each is written over the one
 									// `'a` the result is, as one such parameter
@@ -1126,7 +1126,7 @@ impl EmitState {
 					&& self.tethered_position(key, "<result>")
 				let shared = source_name != null && !source_kept
 				// **A parameter handed back whole is borrowed apart from what
-				// it views** (ADR-views-v4 D12, #1498): `fn leaf<'r, 'a>(n: &'r
+				// it views** (ADR-views-v5 D12, #1498): `fn leaf<'r, 'a>(n: &'r
 				// N<'a>) -> &'r N<'a>`, so a copy of the result outlives the
 				// argument it was read from.
 				let mut lifted_whole = false
@@ -1196,7 +1196,7 @@ impl EmitState {
 				// **`keep xs: Array[T]` is an array of any length, and the call
 				// says which** (ADR-184 D3): a `const` parameter per position.
 				// A lent or `mut` one is a view of a run, `&[T]` or `&mut [T]`
-				// (ADR-views-v4 D11, #1209).
+				// (ADR-views-v5 D11, #1209).
 				let mut lengths: Vec[String] = []
 				let mut runs: Vec[bool] = []
 				let mut open: Vec[String] = []
@@ -1257,7 +1257,7 @@ impl EmitState {
 					let written_as_a_view = lent_option || self.emit_fn_written_as_view(key, at)
 					let mut ty = each.ty.clone()
 					// **A plain `Bytes` the ledger lends as a kept `ref Bytes`
-					// is written as one** (ADR-views-v4 D15, #2367): `&Bytes`.
+					// is written as one** (ADR-views-v5 D15, #2367): `&Bytes`.
 					if written_as_a_view && !lent_option && !ty.is_view {
 						ty.is_view = true
 					}
@@ -1375,7 +1375,7 @@ impl EmitState {
 								spelled = f"dyn {bound}"
 							}
 						// **Code run one call at a time changes what it
-						// captures** (ADR-views-v4 D17), whoever calls:
+						// captures** (ADR-views-v5 D17), whoever calls:
 						// `&mut impl FnMut`, `&mut impl AsyncFnMut`. Code run
 						// from tasks at once stays shared.
 						if runs
@@ -1388,7 +1388,7 @@ impl EmitState {
 								reference = f"{reference}mut "
 							}
 						// **Code run from tasks at once is shared between
-						// threads** where user code overlaps (ADR-views-v4
+						// threads** where user code overlaps (ADR-views-v5
 						// D17, ADR-292 D6): `&(impl Fn(..) + Send + Sync)`.
 						if runs
 							&& ty.code != null
@@ -1713,7 +1713,7 @@ impl EmitState {
 					)
 				}
 				// **One lifetime per parameter a view field points into**
-				// (ADR-views-v4 D8).
+				// (ADR-views-v5 D8).
 				let returns_text = self.emit_fn_returns(key)
 				if shared && !source_nested && several_at.len() >= 2 && returns_text != null {
 					let mut sources: Vec[String] = []
@@ -2054,13 +2054,13 @@ impl EmitState {
 }
 
 /// **Each source parameter's own lifetime, and the result's lifetime
-/// arguments** (ADR-views-v4 D8, D10), where the result is a struct of several view
+/// arguments** (ADR-views-v5 D8, D10), where the result is a struct of several view
 /// fields and `returns` names one of `sources` for each; null where it does
 /// not.
 ///
 /// A union (`ref(a | b)`) is one lifetime over its group: every parameter a
 /// field may view is tied to the others it may view, and to nothing else
-/// (ADR-views-v4 D8). A group is named by its lowest parameter, `'r` first and
+/// (ADR-views-v5 D8). A group is named by its lowest parameter, `'r` first and
 /// `'r1`, `'r2` after.
 fn emit_split_lifetimes(
 	state: ref EmitState,
@@ -2429,7 +2429,7 @@ fn emit_lends_own_text(
 	let all = visited_in_block(body)
 	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
 	// **A part of a `mut` parameter bound by a `let` or assigned is no
-	// loan of the result** (ADR-views-v4 D23, #3197): the `let` is a view
+	// loan of the result** (ADR-views-v5 D23, #3197): the `let` is a view
 	// only while its name is read and a taking where it is kept, and an
 	// assignment changes the part. `taken_text(mut s: Scalar)` handing back
 	// `let value = s.value` views only what `s` views.
@@ -2874,12 +2874,12 @@ fn emit_may_hold_a_view(
 	return true
 }
 
-/// **The trait of code that may change what it captures** (ADR-views-v4 D17):
+/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
 /// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
 /// and the same behind `dyn` or `for<'call>`.
 impl EmitState {
 	/// **Whether a function runs its parameter of code `param` from tasks at
-	/// once** (ADR-views-v4 D17): the file's own walk, or the function's ledger
+	/// once** (ADR-views-v5 D17): the file's own walk, or the function's ledger
 	/// entry, which the package's other files decided it from.
 	fn emit_fn_code_at_once(ref self, key: ref String, param: ref String) -> bool {
 		if self.facts.code_at_once.contains(f"{key}::{param}") {

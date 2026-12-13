@@ -496,7 +496,7 @@ pub trait CheckWalkedPasses {
 	/// check found each `let` with no type written binds (#3383).
 	fn view_findings(ref self, lets: ref collections::BTreeMap[i64, Ty]) -> Vec[CheckFinding] sync
 	/// A change in place of data a view still to be used may point into
-	/// (`NK2305`, ADR-views-v4 D9).
+	/// (`NK2305`, ADR-views-v5 D9).
 	fn view_change_findings(
 		ref self,
 		lent: ref collections::BTreeSet[i64],

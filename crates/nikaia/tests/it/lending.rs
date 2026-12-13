@@ -1,5 +1,5 @@
 //! A `for` lends, and a `let` over a place is a view of it
-//! ([ADR-094](../../../docs/specification/adr/adr-094.md) D4) — the second of
+//! (ADR-views-v5 D5) — the second of
 //! that record's five steps.
 //!
 //! **This one changes what existing programs mean**, which the first step

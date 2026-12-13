@@ -796,7 +796,7 @@ impl CheckState {
 
 	/// **The values a rule takes** (ADR-grammar-syntax-v1 D12): its parameters and its
 	/// options, each a local of its patterns and of its actions.
-	/// A value written plain or `ref` is lent (ADR-grammar-actions-v1 D7, ADR-views-v4
+	/// A value written plain or `ref` is lent (ADR-grammar-actions-v1 D7, ADR-views-v5
 	/// D1): the action reads the caller's, as a function's parameter does.
 	/// Plain text is a view of text there, as in a function (ADR-text-representation-v2 D2),
 	/// and any other lent value a view of its type (#3197): a part of it given

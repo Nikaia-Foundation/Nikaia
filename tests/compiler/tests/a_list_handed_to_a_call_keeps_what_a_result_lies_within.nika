@@ -1,5 +1,5 @@
 /// A list parameter not written `mut` keeps its length when the body hands
-/// it to a call (ADR-094 D3), so a result found at most its length stays
+/// it to a call (ADR-views-v5 D3), so a result found at most its length stays
 /// found so (ADR-prover-found-facts-v1 D8, #1516): `start`'s result bounds the slice in
 /// `head` though `start` asks `is_mark(input, i)` on the way.
 fn is_mark(input: ref Bytes, i: i64) -> bool sync {

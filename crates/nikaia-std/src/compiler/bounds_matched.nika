@@ -402,7 +402,7 @@ fn bm_each(
 }
 
 /// **The methods the ledgers describe that change what they are handed**: one
-/// that takes a parameter other than its receiver `mut` (ADR-094 D3), by its
+/// that takes a parameter other than its receiver `mut` (ADR-views-v5 D3), by its
 /// last name (`fs::File::read`). Every other argument a method is handed is
 /// `ref` and keeps its length across the call.
 fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[String] {
@@ -492,7 +492,7 @@ fn bm_read_params(contract: ref FnContract) -> (Vec[(String, bool)], Vec[(String
 
 /// **The free functions the ledgers describe that a call names by one
 /// word** (`println`), each with its parameters, `true` where one is `mut`:
-/// only such a parameter changes what it is handed (ADR-094 D3), so a field
+/// only such a parameter changes what it is handed (ADR-views-v5 D3), so a field
 /// handed to another is no write (ADR-369 D4, #2796). A function under a
 /// path (`hash::…`) is not named so and is left out.
 fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {

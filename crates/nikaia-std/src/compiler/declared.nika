@@ -83,7 +83,7 @@ pub fn written_ty(
 		return Ty::Nullable(written_ty(names, aliases, inner))
 	}
 	// **One that writes `from` is read as the views it names**
-	// (ADR-views-v4 D14, `code_as_read`).
+	// (ADR-views-v5 D14, `code_as_read`).
 	if ty.code != null {
 		let read = code_as_read(names, ty)
 		let code = read.code ?? return Ty::Unknown
@@ -154,11 +154,11 @@ fn lent_item(
 }
 
 /// **A function type that writes `from`, read as the views it names**
-/// (ADR-views-v4 D14): its result is a view, and so is each parameter the
+/// (ADR-views-v5 D14): its result is a view, and so is each parameter the
 /// `from` names, which the code lends. `fn(s: String) -> String from s` is
 /// the type `fn(ref String) -> ref String` was; a parameter the `from` does not
 /// name is as written, and the read type writes no `from` of its own. **A
-/// plain text parameter is lent all the same** (ADR-views-v4 D2, #1254):
+/// plain text parameter is lent all the same** (ADR-views-v5 D2, #1254):
 /// `fn(s: String) -> i64` is the type `fn(ref String) -> i64` was, so a
 /// closure that fits it reads a view and the caller's text stays its own.
 /// Any other type is as written.
@@ -189,7 +189,7 @@ fn code_as_read(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Typ
 }
 
 /// **The names a written function type gives its parameters**, and the
-/// ones its `from` names, for messages (#2007, ADR-views-v4 D14): none where
+/// ones its `from` names, for messages (#2007, ADR-views-v5 D14): none where
 /// a parameter goes unnamed.
 fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> CodeNames {
 	let code = ty.code ?? return CodeNames::none()
@@ -209,7 +209,7 @@ fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Cod
 }
 
 /// **Whether a function type lends its parameter at `at` as a view**
-/// (ADR-views-v4 D2, D14): one its `from` names, or a plain one, unless it
+/// (ADR-views-v5 D2, D14): one its `from` names, or a plain one, unless it
 /// writes `keep` (Part I §C, #1466): text, a struct, a type variable, a type
 /// with arguments (#1504). A number, a `bool`, a `char` and a `scalar` stay
 /// as written: a read copies them. A payloadless enum or a ledger copy, which
@@ -255,7 +255,7 @@ fn code_lends_unmarked(names: ref winnow_grammar::InternerContext, ty: ref Type)
 	return false
 }
 
-/// Whether a function type's `from` names its parameter at `at` (ADR-views-v4
+/// Whether a function type's `from` names its parameter at `at` (ADR-views-v5
 /// D14): the code lends it, and its result may point into it.
 fn code_reads(code: ref Code, at: i64) -> bool {
 	if at >= code.param_names.len() {
@@ -371,7 +371,7 @@ fn declared_function(
 		let owner = target?.clone() ?? "Self"
 		let self_name: String = "self"
 		params.push((self_name, Ty::Named { name: owner, args: [], view: subject.is_ref }))
-		// **The declaration and not the body** (ADR-094 D3): `&mut self` is
+		// **The declaration and not the body** (ADR-views-v5 D3): `&mut self` is
 		// the claim.
 		mutates = subject.is_mut && subject.is_ref
 	}
@@ -576,7 +576,7 @@ fn declared_trait_method(
 		result: result,
 		pos_from: pos_from,
 	}
-	// **A written `from` as written** (ADR-views-v4 D10): the source a caller
+	// **A written `from` as written** (ADR-views-v5 D10): the source a caller
 	// through the trait reads.
 	contract.borrows = method.ret_from.iter().map(fn(source) {
 		names.resolve(source).clone()

@@ -146,7 +146,7 @@ impl CheckState {
 	}
 
 	/// **A `null` arm beside arms that read an element off a place, under a
-	/// `ref E?`, is an optional view** (ADR-views-v4 D5, #655): every other arm is
+	/// `ref E?`, is an optional view** (ADR-views-v5 D5, #655): every other arm is
 	/// lent, `null` stays `None`. True where the arms were lent.
 	fn lend_choice_beside_null(
 		ref mut self,
@@ -882,7 +882,7 @@ impl CheckState {
 impl CheckState {
 	/// **A view moved into a part of a tuple the receiver keeps** (#909):
 	/// `files.push((name, 1))` with `name` an element the `for` lends
-	/// (ADR-094 D4), into a `Vec[(String, i64)]`. A tuple literal's parts are
+	/// (ADR-views-v5 D5), into a `Vec[(String, i64)]`. A tuple literal's parts are
 	/// checked against the wanted tuple's, as a struct literal's fields are,
 	/// with the place's code (`NK1102`). A text literal part is built where
 	/// it is kept (ADR-text-representation-v2 D4).
@@ -990,7 +990,7 @@ impl CheckState {
 	}
 
 	/// **A tuple a walk or a `let` over a place lends, kept by a receiver of
-	/// tuples of their own** (ADR-text-representation-v2 D2, ADR-094 D4, #2754): `for pair in
+	/// tuples of their own** (ADR-text-representation-v2 D2, ADR-views-v5 D5, #2754): `for pair in
 	/// pairs { into.push(pair) }` over a `ref Vec[(u32, String)]`. A tuple
 	/// has no view of its own in this compiler, so the binding's type stays
 	/// `(u32, String)` and fits; its parts are read as the views they are
@@ -1273,7 +1273,7 @@ impl CheckState {
 		let mut at = Span { start: span.start, end: span.end }
 		if value != null {
 			let whole = value ?? return
-			// **Refused by the views pass instead** (#1386, ADR-views-v4 D14).
+			// **Refused by the views pass instead** (#1386, ADR-views-v5 D14).
 			if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) {
 				return
 			}
@@ -1332,7 +1332,7 @@ impl CheckState {
 				self.flow.field_either = mixed
 			}
 			// **An arm that reads off a place, under a `let` that declares a
-			// view, is lent** (ADR-views-v4 D5, #613).
+			// view, is lent** (ADR-views-v5 D5, #613).
 			if what == "let" && check_core_stmt_element_view(self, world, arm, ty, want) == 1 {
 				self.facts.lent_reads.insert(node_key(arm))
 				ty = match want {

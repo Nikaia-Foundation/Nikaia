@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/check_takes.nika
 //
 // **What was taken, what was read after, and what a loop or a lambda takes
-// again** (ADR-collections-v4, ADR-094 D7; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
+// again** (ADR-collections-v4, ADR-views-v5 D33; `NK2101`, `NK2105`, `NK2108`, `NK2702`), moved
 // from the compiler's checker (ADR-294, #125, #558). A walk records each taking
 // and each read with the statement it stands in and the choices it is under; a
 // pass at the end of the body asks which reads come after which takings.
@@ -277,12 +277,12 @@ impl CheckState {
 	}
 
 	/// **A part of a `mut` parameter or of a `let mut` view, taken out to be
-	/// given back** (ADR-views-v4 D18, D20; ADR-094 D7): a field of either, handed
+	/// given back** (ADR-views-v5 D18, D20; ADR-views-v5 D33): a field of either, handed
 	/// to something that keeps it. What stands in the place meanwhile: empty
 	/// where the type's empty value does, the stand-in otherwise; `null` where
 	/// `path` is no such part, or no stand-in exists, and the hand-over stays
 	/// what it was. Not inside a lambda, which is a function of its own; of
-	/// `self` only where the method takes `mut self` (ADR-views-v4 D3, #1208).
+	/// `self` only where the method takes `mut self` (ADR-views-v5 D3, #1208).
 	fn a_part_taken_out(
 		ref self,
 		world: ref CheckWorld,
@@ -312,7 +312,7 @@ impl CheckState {
 	}
 
 	/// **An element of a list in a `mut` place, handed to something that
-	/// keeps it, is taken out** (ADR-views-v4 D18, D20, #1208): `keep(w[i])`
+	/// keeps it, is taken out** (ADR-views-v5 D18, D20, #1208): `keep(w[i])`
 	/// with `mut w`, `keep(self.w[i])` in a `mut self` method. `false` where
 	/// it is no such element, or its type has no empty value or stand-in.
 	/// Not where a `let` binds it or an assignment moves it: that taking is
@@ -418,7 +418,7 @@ impl CheckState {
 		return true
 	}
 
-	/// **An element of a list as a place** (ADR-views-v4 D18, #1208): `w[1]`,
+	/// **An element of a list as a place** (ADR-views-v5 D18, #1208): `w[1]`,
 	/// `self.w[i]`, where the index is a literal or a name, so that a
 	/// give-back written the same way is seen to be one. Where `read`, only
 	/// a list's element (not a map's entry, not a part).
@@ -462,7 +462,7 @@ impl CheckState {
 	}
 
 	/// **A `let mut` view of a place, or the element of a `for mut`**
-	/// (ADR-views-v4 D18, D25): a change through it reaches the place.
+	/// (ADR-views-v5 D18, D25): a change through it reaches the place.
 	/// A `let` of an element read is a view too (#1044), but changes nothing.
 	fn a_changing_view(ref self, name: ref String) -> bool sync {
 		let local = self.binding(name) ?? return false
@@ -481,7 +481,7 @@ impl CheckState {
 		return f"the view of `{place}`"
 	}
 
-	/// **Where a view's block ends** (ADR-views-v4 D19): the parts taken out of
+	/// **Where a view's block ends** (ADR-views-v5 D19): the parts taken out of
 	/// a view bound in `frame` must be back by `end`.
 	fn views_end(ref mut self, frame: i64, end: i64) sync {
 		for mut out in self.parts_out {
@@ -676,7 +676,7 @@ impl CheckState {
 
 	/// The same, of the expression `node` where one stands for the value: a
 	/// field of a `mut` parameter or of a `let mut` view is **taken out**
-	/// there, to be given back (ADR-views-v4 D18).
+	/// there, to be given back (ADR-views-v5 D18).
 	fn hands_over_path_of(
 		ref mut self,
 		world: ref CheckWorld,
@@ -1302,7 +1302,7 @@ impl CheckState {
 
 	/// `NK2702`: a sequence a list lends, used up (#1424). A walk takes the
 	/// sequence by value (ADR-105 D2), and a `for` over a list or an index
-	/// into it only lends the element (ADR-094 D4): the walk would take it
+	/// into it only lends the element (ADR-views-v5 D5): the walk would take it
 	/// out of a list that still holds it.
 	fn a_lent_sequence_is_taken(
 		ref mut self,
@@ -1322,7 +1322,7 @@ impl CheckState {
 			f"{what} is a sequence lent by {holder}, and using it up would take it out of {again}.",
 			[
 				f"A sequence of `{item}` makes its elements as they're asked for, so walking it uses it up (ADR-105 D2): a `for`, a `collect()`, a `count()` or any other walk, or a `let` that names it.",
-				"A `for` over a list or a map, or an index into one, only lends the element (ADR-094 D4), and the container would still hold a sequence already used up.",
+				"A `for` over a list or a map, or an index into one, only lends the element (ADR-views-v5 D5), and the container would still hold a sequence already used up.",
 			],
 			"Take the sequences out of the container to walk them: `for w in list.drain()`.",
 		))
@@ -1427,7 +1427,7 @@ impl CheckState {
 	}
 
 	/// **`NK2108`: a part taken out of a `mut` parameter and not given back**
-	/// (ADR-094 D7, Part I 6.5).
+	/// (ADR-views-v5 D33, Part I 6.5).
 	///
 	/// The parameter is the caller's, and is whole whenever the caller can see
 	/// it: on every way out of the function, and with no call that can fail
@@ -1468,7 +1468,7 @@ impl CheckState {
 			}
 			// The ways out after the taking, as (at, seq, index in `ways`), and
 			// the end of the function (-1) unless the arm left. **A view's
-			// ways out are its block's** (ADR-views-v4 D19): its end, and a
+			// ways out are its block's** (ADR-views-v5 D19): its end, and a
 			// `break` or a `continue` of a loop around the frame it is bound in.
 			let mut ends: i64 = 9223372036854775807
 			if out.ends >= 0 {
@@ -1584,7 +1584,7 @@ impl CheckState {
 			at_the_way = way.span.clone()
 		}
 		let fails = some && how == "fails"
-		// **A view is named with the place it stands for** (ADR-views-v4 D19).
+		// **A view is named with the place it stands for** (ADR-views-v5 D19).
 		let a_view = out.frame >= 0
 		let mut named: String = f"`{subject}`"
 		let mut left: String = "the function"
@@ -1635,7 +1635,7 @@ impl CheckState {
 			})
 		}
 		let mut kept: String = f"`{subject}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
-		// **`mut self` is the caller's too** (ADR-views-v4 D3, #1208).
+		// **`mut self` is the caller's too** (ADR-views-v5 D3, #1208).
 		let of_self = !a_view && subject == "self"
 		if of_self {
 			kept = f"The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
@@ -1908,7 +1908,7 @@ impl CheckState {
 		}
 		let local = self.binding(name) ?? return
 		// Only a `let`: a parameter is lent unless its body keeps it
-		// (ADR-views-v4 D2), so handing it on would make the caller's copy.
+		// (ADR-views-v5 D2), so handing it on would make the caller's copy.
 		if !clone_of_a_let(local)
 			|| !self.flow.clone_owners.contains(local.id)
 			|| local.view_of != ""
@@ -1943,8 +1943,8 @@ impl CheckState {
 		})
 	}
 
-	/// **A clone handed to a parameter that only lends** (ADR-094 D1,
-	/// ADR-views-v4 D2): `m.get(key.clone())` copies `key` only to lend the
+	/// **A clone handed to a parameter that only lends** (ADR-views-v5 D1,
+	/// ADR-views-v5 D2): `m.get(key.clone())` copies `key` only to lend the
 	/// copy; the compiler writes the `&` at the call by itself. Only a place
 	/// (a name, or a field or index chain of one), only where the callee
 	/// changes nothing it is handed, hands back no view of the position, and
@@ -2024,7 +2024,7 @@ impl CheckState {
 		self.a_needless_clone(
 			check_span_at(world, value, span),
 			f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.",
-			["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2)."],
+			["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2)."],
 			"Delete `.clone()`.",
 			clone_deleted(world, value, receiver),
 		)
@@ -2259,8 +2259,8 @@ impl CheckState {
 			},
 			else => return,
 		}
-		// **A clone whose elements the loop keeps is needed** (ADR-094 D4,
-		// ADR-views-v4 D2, #3159): without it the `for` lends, each element
+		// **A clone whose elements the loop keeps is needed** (ADR-views-v5 D5,
+		// ADR-views-v5 D2, #3159): without it the `for` lends, each element
 		// is a view, and the keeping is refused. So neither this sentence
 		// nor the last-use one (`a_clone_seen`) is said of it.
 		if self.a_walked_element_kept(world, items, handed_before) {
@@ -2314,7 +2314,7 @@ impl CheckState {
 		self.a_needless_clone(
 			check_span_at(world, iter, span),
 			f"`{path}` is copied only to be walked: nothing in the loop changes it or takes it.",
-			["A `for` over a place lends its elements (ADR-094 D4), so the loop can walk the place itself."],
+			["A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself."],
 			"Delete `.clone()`.",
 			clone_deleted(world, iter, receiver),
 		)
@@ -2587,7 +2587,7 @@ impl CheckState {
 			self.a_needless_clone(
 				one.span,
 				f"`{one.name}` is a copy of a part of `{one.root}` that is only read: nothing changes `{one.root}` while `{one.name}` is in use.",
-				["A `let` over a field or an element is a view of it (ADR-094 D4), so it can read the place itself."],
+				["A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself."],
 				"Delete `.clone()`; the copy is only read.",
 				one.edit?.clone(),
 			)

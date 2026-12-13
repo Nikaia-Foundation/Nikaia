@@ -185,7 +185,7 @@ fn a_loop_repeats_its_body() {
              return dsl html { <table><for r in :rows><tr><td>{r.n}</td></tr></for></table> } eod\n\
          }",
     );
-    // `.iter()` and not `&`, which is the ordinary `for`'s rule (ADR-094 D4):
+    // `.iter()` and not `&`, which is the ordinary `for`'s rule (ADR-views-v5 D5):
     // since D1 a parameter the body only reads is already a view.
     assert!(emitted.contains("for r in rows.iter() {"), "{emitted}");
     assert!(

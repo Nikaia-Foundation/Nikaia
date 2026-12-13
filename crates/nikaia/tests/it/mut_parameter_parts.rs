@@ -1,6 +1,6 @@
 //! A part taken out of a `mut` parameter is given back before the function is
 //! left, and no call that can fail stands in between
-//! ([ADR-094](../../../docs/specification/adr/adr-094.md) D7, Part I 6.5,
+//! (ADR-views-v5 D33, Part I 6.5,
 //! `NK2108`, #576).
 //!
 //! The caller's value is whole whenever the caller can see it. Before this the
