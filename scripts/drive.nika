@@ -1268,7 +1268,10 @@ fn drive_no_bump() -> bool throws {
 // in `target/proved-<sha8>/target`), runs `lower-std --bounds --asserts
 // --sysroot <worktree>/crates` and `scripts/proved.nika` on the report in the
 // worktree, appends one line to DIR/proved.log (drive_proved_lines) and its
-// lines to DIR/proved.out, and removes `target/proved-<sha8>` with the
+// lines to DIR/proved.out, writes the whole summary of proved.nika (every
+// reason and the files with the most unproved sites, about 30 KB) over
+// DIR/proved-last.txt, one file a lane, so the lane can see which unproved
+// sites no issue covers without measuring again, and removes `target/proved-<sha8>` with the
 // worktree. The driver prints DIR/proved.out at each round and while it waits
 // for a suite (drive_proved_report): `PROVED <version> <sha8>: ...` with the
 // change since the last line of the log, and `PROVED FELL ...` (a WAKE,
@@ -1354,6 +1357,9 @@ fn drive_proved(dir: String, sha: String) throws {
 	}
 	let summed = process::run("sh", ["-c", f"cd '{tree}' && {cache} '{exe}' run scripts/proved.nika -- bounds-report.txt"])
 	let version = drive_proved_version(drive_read(f"{tree}/CHANGELOG.md"))
+	if summed.ok && summed.stdout.starts_with("proved: ") {
+		fs::write(f"{dir}/proved-last.txt", drive_here(), f"{version} {sha}\n" + summed.stdout)
+	}
 	for l in drive_proved_summed(dir, version, sha, summed) { drive_append(out, l) }
 	drive_proved_clean(base)
 }
