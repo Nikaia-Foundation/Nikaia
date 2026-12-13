@@ -17,6 +17,8 @@ pub(crate) fn main_refused_type(ty: &Type, words: &winnow_grammar::InternerConte
     None
 }
 
+pub(crate) fn main_never_written(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple }
+
 pub(crate) fn main_option_word(name: &str) -> String { nikaia_std::block::Text::from(name.replace('_', "-")) }
 
 impl CheckState {
@@ -24,10 +26,14 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub fn main_parameters(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, span: &Span) {
         match item {
-            Item::Fn { name, receiver, args, config, .. } => {
+            Item::Fn { name, receiver, args, config, ret_type, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => return };
                 if receiver.is_some() || world.words.resolve(called) != "main" { return; }
+                match ret_type {
+                    None => { },
+                    Some(ty) => { if !main_never_written(ty, world.words) { self.findings.push(check_refusal("NK1393", span, format!("`main` is declared to return `{}`, but `main` hands back nothing.", main_written_type(ty, world.words)), vec![String::from("`main` ends the program: it returns nothing, or says `-> never` where it never comes back; the exit status is set by a fatal error or `process::exit` (Part I 5.5).")], Some(String::from("Leave the result out, or write `-> never` for a `main` that never ends; end the program with `process::exit(code)` for another exit status.")))); } },
+                }
                 let note: &'static str = "A parameter of `main` is a word the program is started with: `int`, a fixed-width integer, `f64`, `bool`, `String`, or one of these behind `?`; the last subject parameter may be a `Vec[T]` of one of them (Part I 5.5).";
                 let mut maybe: String = String::from("");
                 for index in 0..args.len() as i64 {
