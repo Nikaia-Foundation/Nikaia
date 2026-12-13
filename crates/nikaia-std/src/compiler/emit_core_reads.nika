@@ -675,6 +675,14 @@ impl EmitState {
 						self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
 						return
 					}
+				// **A method that makes text of its own makes it for the
+				// statement** (ADR-278 D21): `s.replace("# ", "").split("\t")`
+				// kept in a `let` holds `s.replace("# ", "")` as it holds `f()`.
+				// `to_string` of text is the text itself (ADR-text-representation-v2 D8).
+				if viewed && node_key(at) != whole && owns_its_text(name) && name != "to_string" {
+					self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
+					return
+				}
 				// **An element read out of a list is a view of it too** (#2391):
 				// `gather().first()` is Rust's `Option<&String>` into the list.
 				let views = viewed

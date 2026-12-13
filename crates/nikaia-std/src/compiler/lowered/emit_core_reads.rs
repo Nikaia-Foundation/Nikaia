@@ -321,6 +321,10 @@ impl EmitState {
                     self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?;
                     return Ok(());
                 }
+                if viewed && node_key(at) != whole && owns_its_text(&name) && name != "to_string" {
+                    self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?;
+                    return Ok(());
+                }
                 let views = viewed || views_what_it_is_called_on(&name) || name == "first" || name == "last" || name == "get";
                 self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
             },
