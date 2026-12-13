@@ -10,7 +10,7 @@ has no heading here; `CLAUDE.md` draws the line.
 
 ## [0.0.1724] — 2026-12-13
 
-**Builders' changes (#3633, #N`, #3667)**
+**Builders' changes (#3633, #3667)**
 - Fixed: an if or match joining text made in the function and a lent view, whose view is handed back, now builds; the keep holds only the made text and copies neither arm (was rustc NK1343).
 - The driver moves fixed known defects into tests/ by itself: before each push it runs `nikaia test --known`, commits each test that now passes alone and puts `Fixes #N` on the commit that moves an issue's last known test, so the push closes it.
 
