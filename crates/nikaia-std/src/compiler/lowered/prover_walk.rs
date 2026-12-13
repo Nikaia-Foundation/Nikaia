@@ -3118,10 +3118,7 @@ pub(crate) fn raw_sink_literal_items(value: &Expr) -> Option<Vec<&Expr>> {
                 match &unsafe { nikaia_std::proven::read(&branch.stmts, (0) as usize) }.node {
                     Stmt::Expr(tail) => {
                         let inner = match raw_sink_literal_items(tail) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                        all.reserve(inner.iter().size_hint().0); for item in inner.iter() {
-                            let item = *item;
-                            all.push(item);
-                        }
+                        for item in inner { all.push(item); }
                     },
                     _ => { return None; },
                 }
