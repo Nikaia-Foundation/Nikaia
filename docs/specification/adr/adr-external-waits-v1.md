@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** December 13, 2026 (owner, decided with the supervisor on [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), option B of the decision paper)
-**Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), in part - how a program gets out of a wait on I/O that never answers. The supervisor's liveness check (option E) is refused (section 6); a runtime check for a global hang (option C) is not decided here.
+**Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527) - how a program gets out of a wait on I/O that never answers. The supervisor's liveness check (option E) is refused (section 6); the other options were not chosen.
 **Supersedes / Related:**
 [ADR-wait-order-v1](adr-wait-order-v1.md) (waits between tasks, refused by the compiler; its section 6 left this open);
 [ADR-326](adr-326.md) D8 (`net::Connection::read(within:)`, the model for this one);
@@ -154,13 +154,10 @@ marks the one meant to run for ever. A liveness check could not stop such a
 child either, since a task is cancelled only at a pause point it never
 reaches; it could only start a replacement beside it.
 
-These options from #3527 stay open there:
-
-* **C, a runtime check for a global hang**: the paper recommends refusing it.
-* **D, making a partial hang visible**: belongs to "Decision: a program can see
-  its running tasks" (#3513).
-* **F, compiler-inserted pause checks in loops**: refused in the paper for its
-  cost; open with C.
+#3527 was closed with B (owner, 2026-12-13). Its other options were not
+chosen: C, a runtime check for a global hang, and F, compiler-inserted pause
+checks in loops. D, making a partial hang visible, belongs to "Decision: a
+program can see its running tasks" (#3513).
 
 ## 7. Where it is specified
 
