@@ -1,5 +1,5 @@
 // #1009: what a branch's own `let` of a call bounds of a mutable whole
-// number reaches the join after the `if` (ADR-361 D9).
+// number reaches the join after the `if` (ADR-prover-loops-v1 D9).
 fn small(a: i64) -> i64 {
 	if a < 0 || a > 10 {
 		return 0

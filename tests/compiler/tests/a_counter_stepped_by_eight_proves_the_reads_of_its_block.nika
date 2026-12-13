@@ -1,5 +1,5 @@
 /// A counter grown by the same constant on every path of a turn is its
-/// start plus that constant times the turns (ADR-361 D5 item 1, D13, #3009):
+/// start plus that constant times the turns (ADR-prover-loops-v1 D5 item 1, D13, #3009):
 /// `t` moves by 8 from 0 while below 64, so it is at most 56 in the body and
 /// every `k[t + r]` with `r < 8` is in, the whole turns rounding `8 * turns
 /// < 64` down.

@@ -25,6 +25,7 @@ pub struct ProjectWords {
     pub target: String,
     pub reentrancy_check: String,
     pub optimization: String,
+    pub proven_checks: String,
     pub refuted_claims: String,
     pub unproved_claims: String,
     pub unproved_checks: String,
@@ -77,29 +78,54 @@ pub fn environment(word: String) -> Result<String, nikaia_std::error::Thrown<Pro
     })
 }
 
-pub fn optimizations(words: &str) -> Result<(BoundsChecks, OverflowChecks), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+pub fn proven_checks(words: &str) -> Result<(BoundsChecks, OverflowChecks), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let mut bounds = BoundsChecks::Removed;
     let mut overflow = OverflowChecks::Removed;
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
-        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`", word)), &"optimizations")) };
+        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`checks` word `{}` needs `remove` or `keep`: write `proven-bounds-checks:keep` or `proven-overflow-checks:keep` to keep a check the compiler proved; `remove` is the default", word)), &"proven_checks")) };
         match AsRef::<str>::as_ref(&name) {
-            "remove-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`remove-bounds-checks` is `on` or `off`, not `{}`{}", level, project_settings_renamed(level))), &"optimizations")) }; },
-            "skip-free-at-exit" => { if !matches!(AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
-            "remove-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`remove-overflow-checks` is `on` or `off`, not `{}`{}", level, project_settings_renamed(level))), &"optimizations")) }; },
-            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{}`", word)), &"optimizations")); },
-            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the ones there are, are `remove-bounds-checks`, `remove-overflow-checks` and `skip-free-at-exit`", name)), &"optimizations")); },
+            "proven-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-bounds-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
+            "proven-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-overflow-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
+            "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"proven_checks")); },
+            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no check called `{}` in `checks`: the ones there are, are `proven-bounds-checks` and `proven-overflow-checks`", name)), &"proven_checks")); },
         }
     }
     Ok((bounds, overflow))
+}
+
+pub fn optimizations(words: &str) -> Result<(), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+    for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
+        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=skip-free-at-exit:on`", word)), &"optimizations")) };
+        match AsRef::<str>::as_ref(&name) {
+            "skip-free-at-exit" => { if !matches!(AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
+            "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"optimizations")); },
+            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{}`", word)), &"optimizations")); },
+            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)", name)), &"optimizations")); },
+        }
+    }
+    Ok(())
 }
 
 pub fn prove_through_loops(words: &str) -> bool { true }
 
 pub fn skip_free_at_exit(words: &str) -> bool { nikaia_std::index::or(words.split(',').map(|w| { w.trim() }).filter_map(|w| { w.strip_prefix("skip-free-at-exit:") }).last(), || "") == "on" }
 
-pub(crate) fn project_settings_renamed(level: &str) -> &'static str {
+pub(crate) fn project_settings_moved_to_checks(name: &str, level: &str) -> String {
+    let checked = match name {
+        "remove-bounds-checks" => "proven-bounds-checks",
+        _ => "proven-overflow-checks",
+    };
+    let kept = match level {
+        "off" => "keep",
+        _ => "remove",
+    };
+    format!("`{}` is now `{}` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = \"{}:{}\"` in `[build]`, or `--checks={}:{}`", name, checked, checked, kept, checked, kept)
+}
+
+pub(crate) fn project_settings_level_renamed(level: &str) -> &'static str {
     match level {
-        "aggressive" | "basic" => ". The compiler now proves the same at every build, and the option only says whether a proved check is written without it: `aggressive` and `basic` are `on`",
+        "on" | "aggressive" | "basic" => ". The level that removes a proved check is now `remove`, the default",
+        "off" => ". The level that keeps a proved check is now `keep`",
         _ => "",
     }
 }
@@ -135,11 +161,11 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let races = if levels.is_empty() { String::from("") } else { format!("/races:{}", levels) };
     let removed_bounds = match bounds {
         BoundsChecks::Kept => String::from(""),
-        _ => format!("/remove-bounds-checks:{}", bounds.name()),
+        _ => format!("/proven-bounds-checks:{}", bounds.name()),
     };
     let removed_overflow = match overflow {
         OverflowChecks::Kept => String::from(""),
-        _ => format!("/remove-overflow-checks:{}", overflow.name()),
+        _ => format!("/proven-overflow-checks:{}", overflow.name()),
     };
     let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" };
     let library = if words.artifact == "c-library" { format!("/c-library:{}", words.symbol_prefix) } else if words.artifact == "rust-library" { String::from("/rust-library") } else { String::from("") };
@@ -184,6 +210,8 @@ pub(crate) const PROJECT_SETTINGS_REENTRANCY_VAR: &str = "NIKAIA_REENTRANCY_CHEC
 
 pub(crate) const PROJECT_SETTINGS_OPTIMIZATION_VAR: &str = "NIKAIA_OPTIMIZATION";
 
+pub(crate) const PROJECT_SETTINGS_CHECKS_VAR: &str = "NIKAIA_CHECKS";
+
 pub(crate) const PROJECT_SETTINGS_REFUTED_VAR: &str = "NIKAIA_REFUTED_CLAIMS";
 
 pub(crate) const PROJECT_SETTINGS_UNPROVED_VAR: &str = "NIKAIA_UNPROVED_CLAIMS";
@@ -216,14 +244,14 @@ pub trait ProjectSettingsHost {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn project_settings_checked(target: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: Option<String>) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+pub(crate) fn project_settings_checked(target: String, reentrancy_check: String, optimization: String, proven_checks: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: Option<String>) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let refuted_claims = refuted_claims(refuted)?;
     let unproved_claims = unproved_claims(unproved)?;
     let unproved_checks = unproved_checks(checks)?;
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false })
+    Ok(ProjectWords { target, reentrancy_check, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -233,6 +261,7 @@ pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String,
     }, || manifest("target", default_target).into());
     let reentrancy_check = manifest("reentrancy-check", "yes");
     let optimization = manifest("optimization", "");
+    let proven_checks = manifest("checks", "");
     let refuted = manifest("refuted-claims", "error");
     let unproved = manifest("unproved-claims", "error");
     let checks = manifest("unproved-checks", "allow");
@@ -241,13 +270,14 @@ pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String,
     let made = manifest("artifact", "program");
     let named = nikaia_std::block::Text::from(nikaia_std::index::or(package, || "program").replace('-', "_"));
     let symbol_prefix = manifest("symbol-prefix", &named);
-    Ok(project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?)
+    Ok(project_settings_checked(target, reentrancy_check, optimization, proven_checks, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?)
 }
 
 pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, host: &H) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let target = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TARGET_VAR).map(String::from), || String::from(default_target));
     let reentrancy_check = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR), || "yes".into());
     let optimization = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR), || "".into());
+    let proven_checks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CHECKS_VAR), || "".into());
     let refuted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_REFUTED_VAR), || "error".into());
     let unproved = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_UNPROVED_VAR), || "error".into());
     let checks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR), || "allow".into());
@@ -258,7 +288,7 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR).is_some();
     let level = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CPU_VAR), || "".into());
     let cpu: Option<String> = if level.is_empty() { None } else { Some(level) };
-    #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
+    #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, optimization, proven_checks, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
     words.kani = host.env_var(PROJECT_SETTINGS_KANI_VAR).is_some();
     let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
@@ -369,7 +399,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
 }
 
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
+    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.proven_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
     if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
     if !words.races.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_RACES_VAR.to_string()), nikaia_std::block::Text::from(words.races.join("\u{1f}")))); }
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }

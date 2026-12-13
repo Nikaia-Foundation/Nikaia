@@ -1,6 +1,6 @@
 // A loop guard `cut > 0 && b[cut - 1] != 10` bounds `cut` by its first
 // conjunct: the loop ends with `cut >= 0`, as it does under `cut > 0`
-// alone (ADR-361 D5, #2817).
+// alone (ADR-prover-loops-v1 D5, #2817).
 fn last_line_start(b: ref Vec[u8]) -> i64 {
     let mut cut = b.len()
     while cut > 0 && b[cut - 1] != 10 {

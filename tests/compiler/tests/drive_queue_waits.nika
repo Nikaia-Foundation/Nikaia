@@ -56,7 +56,7 @@ fn main() throws {
     fs::write("issue-22.md.run1.report.md", dir, "Result: blocked\nFound: a gap (#900)\nNeeds: #906\n")
     fs::write("issue-23.md.report.md", dir, "Result: blocked\nFound: a gap, see #906\nNeeds: supervisor decision\n")
     fs::write("issue-25.md.run1.report.md", dir, "Result: blocked\nNeeds: #903\n")
-    fs::write("issue-30.md.run1.report.md", dir, "Result: blocked\nFound: none\nNeeds: owner decision: probe `fn f() (ADR-361 D13, #903)`\n")
+    fs::write("issue-30.md.run1.report.md", dir, "Result: blocked\nFound: none\nNeeds: owner decision: probe `fn f() (ADR-prover-loops-v1 D13, #903)`\n")
     fs::write("issue-31.md.run1.report.md", dir, "Result: blocked\nFound: a gap, probe `w`\nNeeds: none\n")
     fs::write("issue-27.md.report.md", dir, "Result: blocked\nFound: a gap, see #906\nNeeds: supervisor decision")
     process::run(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--report-aside", lane.clone(), "issue-27.md", "906"]; dir: repo.clone())

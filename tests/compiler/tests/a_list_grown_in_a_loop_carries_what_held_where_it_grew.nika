@@ -1,4 +1,4 @@
-/// A list that grows inside a loop is a flag (ADR-361 D15, #1848): `at`
+/// A list that grows inside a loop is a flag (ADR-prover-loops-v1 D15, #1848): `at`
 /// gains an element only under `i < args.len()`, and `i` starts at 0 and
 /// only grows, so past the loop a non-empty `at` gives `args.len() >= 1`,
 /// the precondition of `need`.

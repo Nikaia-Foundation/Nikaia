@@ -1,5 +1,5 @@
 // A file with `test` blocks is proved once, with its tests, and the
-// lowering takes that proof (ADR-361 D17, #3303). A test can call a private
+// lowering takes that proof (ADR-prover-loops-v1 D17, #3303). A test can call a private
 // function, whose derived preconditions are what all its callers prove
 // (ADR-prover-found-facts-v1 D11): `a_at`'s callers all bound its index, so
 // its read is written without a check; the test reads `a_peek` at an index

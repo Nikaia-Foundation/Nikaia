@@ -1,0 +1,16 @@
+// **`main` may be declared `-> never`** (ADR-never-v1 D11, Part I 5.5): a
+// `main` that never comes back says so and is checked as every `never`
+// function is; this one ends through `process::exit`, whose code is the
+// program's exit status.
+use std::process
+
+fn main() -> never throws {
+	let mut turns = 0
+	while true {
+		turns += 1
+		if turns == 3 {
+			println(f"after {turns} turns")
+			process::exit(0)
+		}
+	}
+}

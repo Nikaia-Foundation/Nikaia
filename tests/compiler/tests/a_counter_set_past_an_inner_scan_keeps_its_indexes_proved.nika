@@ -3,7 +3,7 @@
 // where only bounds tie `j`; an `if` that sets `i` on both branches keeps
 // the hull `j + 1 <= i <= j + 2` and `start == i#k`. So `i >= 0` holds at
 // the end of a turn and every `bs[j]` and `bs[i]` is proved, on both
-// branches and past a `continue` (ADR-361 D2, D13).
+// branches and past a `continue` (ADR-prover-loops-v1 D2, D13).
 fn lines(raw: String) -> i64 sync {
 	let bs = raw.bytes
 	let n = bs.len() as i64

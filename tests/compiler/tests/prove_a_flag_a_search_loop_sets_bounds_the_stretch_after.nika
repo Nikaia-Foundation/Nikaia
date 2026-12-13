@@ -1,4 +1,4 @@
-// #1787 (ADR-361 D5): the stretch `fix_diff` writes out. The search loop
+// #1787 (ADR-prover-loops-v1 D5): the stretch `fix_diff` writes out. The search loop
 // sets `found` only where `b >= j && b <= now.len()` held, and leaves `a <=
 // was.len()` with it; where nothing was found both are set to the lengths.
 // The walk keeps what held where a flag was set as `!found || fact`, so the

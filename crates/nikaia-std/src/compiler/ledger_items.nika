@@ -5,7 +5,7 @@
 // the parameters an `impl` head puts in scope, a literal, the entries an
 // `extern` block and a grammar make, the value a build-time computation comes
 // to as the literal both languages spell alike, and the `ensures` an
-// expression function publishes (ADR-314 D3). The ledger itself, the checker
+// expression function publishes (ADR-prover-stated-facts-v1 D3). The ledger itself, the checker
 // and the build-time directory that computes a default stay Rust.
 
 use std::collections
@@ -418,7 +418,7 @@ pub struct PublishedEnsures {
 }
 
 /// **A `sync` function whose body is one `return e` publishes
-/// `ensures result == e`** (ADR-314 D3): the expression is the function, as
+/// `ensures result == e`** (ADR-prover-stated-facts-v1 D3): the expression is the function, as
 /// SPARK reads an expression function. Only a free function returning a whole
 /// number, and only where the prover reads the condition back - over the
 /// parameters and `result` - so a caller in another package can rely on what it
@@ -1011,7 +1011,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	ledger_derives(ledger, derives)
 	ledger_code_at_once(ledger, derives)
 	host.infer_sync(ledger)
-	// **An expression function's `ensures`** (ADR-314 D3): after `sync`,
+	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)
 	// **Every function's precondition, before any unit is proved** (ADR-269
@@ -1167,7 +1167,7 @@ fn ledger_requires_set(
 	return true
 }
 
-/// Every expression function's published `ensures` (ADR-314 D3), written
+/// Every expression function's published `ensures` (ADR-prover-stated-facts-v1 D3), written
 /// into its entry.
 fn ledger_expression_ensures[H: LedgerInferHost](
 	mut ledger: Ledger,

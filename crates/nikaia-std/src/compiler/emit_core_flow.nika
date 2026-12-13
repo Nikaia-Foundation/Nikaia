@@ -119,7 +119,7 @@ fn emit_flow_is_whole(ty: ref String) -> bool {
 		|| ty == "usize"
 }
 
-/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v1 D10): the
+/// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v2 D10): the
 /// operation without its check, `debug_assert`ed, from `proven-index`.
 fn emit_flow_proven(op: BinaryOp) -> String {
 	return match op {
@@ -950,7 +950,7 @@ impl EmitState {
 				}
 			}
 		// **An operation proved to stay inside its type** is written without its
-		// check, naming the type the proof was about (ADR-prover-checks-v1 D7).
+		// check, naming the type the proof was about (ADR-prover-checks-v2 D10).
 		if self.proven_arithmetic.contains_key(site) && !wide.widen && !wide.inferred {
 			let ty = (self.proven_arithmetic.get(site) ?? "").clone()
 			// **A shift proved to count inside its type's width** (ADR-prover-walk-v1
@@ -983,7 +983,7 @@ impl EmitState {
 			return
 		}
 		// **At `off` a proved operation is written as an unproved one is**
-		// (ADR-prover-checks-v1 D14), and its place, where Rust's panic names
+		// (ADR-prover-checks-v2 D14), and its place, where Rust's panic names
 		// it (the start of the operation), goes into the table of sites.
 		let tested = self.tested_arithmetic.contains_key(site) && !wide.widen && !wide.inferred
 		self.check_arithmetic(

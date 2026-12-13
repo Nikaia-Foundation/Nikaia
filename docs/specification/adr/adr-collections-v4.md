@@ -566,12 +566,12 @@ entry. A `k` below zero stops the program; a `k`
 the list already has room for changes nothing. Nothing is written into the
 new room, so nothing is filled ahead and nothing can be read from it: the
 length grows only by an append, after its items are written
-([ADR-prover-checks-v1](adr-prover-checks-v1.md) D13).
+([ADR-prover-checks-v2](adr-prover-checks-v2.md) D13).
 
 It lowers to Rust's `Vec::reserve` (and `task-block`'s `List::reserve`), with
 its amortising growth; `reserve_exact` is not taken, since a program that knows
 the final size says it with `Vec(capacity:)`. The bounds walk reads it as a
-room fact, `capacity >= len + k` (ADR-prover-checks-v1 D13), so the appends
+room fact, `capacity >= len + k` (ADR-prover-checks-v2 D13), so the appends
 it can tie to `k` lose their growth path. `resize` (D44) was weighed and
 remains for a buffer the program writes into by place: as a way to make room
 it fills the room with a value the program overwrites at once.

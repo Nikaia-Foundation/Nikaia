@@ -101,7 +101,7 @@ fn run(purpose: &str, source: &str) -> (bool, String, String) {
         .args(["lower", "rules.nika", "--output", "rules.rs"])
         // A rule not proved is checked where it must hold (ADR-380 D2).
         .args(["--unproved-claims", "warn"])
-        .args(["--optimization", "remove-bounds-checks:on"])
+        .args(["--checks", "proven-bounds-checks:remove"])
         .output()
         .expect("the nikaia binary runs");
     assert!(
@@ -331,7 +331,7 @@ fn run_package(purpose: &str, main: &str) -> (bool, String, String) {
     .expect("write main.nika");
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .current_dir(&dir)
-        .args(["run", "--optimization", "remove-bounds-checks:on"])
+        .args(["run", "--checks", "proven-bounds-checks:remove"])
         .args(["--unproved-claims", "warn"])
         .env_remove("RUST_BACKTRACE")
         .output()

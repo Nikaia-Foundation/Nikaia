@@ -1,5 +1,5 @@
 // An append the bounds walk proves within the list's room is written
-// without its growth path (ADR-prover-checks-v1 D13, #3119): `proven::push`
+// without its growth path (ADR-prover-checks-v2 D13, #3119): `proven::push`
 // and `proven::extend`. `Vec(capacity: n)` has room for at least `n`, a
 // proved append keeps what is known of the room, and `resize(m)` leaves
 // room for `m`. The output is what the appends with their growth path give.

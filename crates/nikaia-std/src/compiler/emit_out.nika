@@ -19,7 +19,7 @@ pub struct EmitMapEntry {
 }
 
 /// **A check the language makes, at its place in the generated text**
-/// (ADR-prover-checks-v1 D14): `at` is the byte where Rust's panic names
+/// (ADR-prover-checks-v2 D14): `at` is the byte where Rust's panic names
 /// it, `what` what was proved of it (`index inside the list`, `sum inside
 /// i64`), or for a check the walk did not prove its kind alone (`sum`), so
 /// that a proved place another check of the same kind shares is left out of
@@ -62,11 +62,11 @@ pub struct EmitOut {
 	pub buf: String,
 	pub entries: Vec[EmitMapEntry],
 	/// How many `unsafe { … }` blocks of a proved operation the text being
-	/// written is inside (ADR-prover-checks-v1 D11): a proved read inside a proved index
+	/// written is inside (ADR-prover-checks-v2 D11): a proved read inside a proved index
 	/// writes no second `unsafe`, which `rustc` would call unnecessary.
 	pub unsafe_depth: i64,
-	/// The checks written at `remove-*-checks:off`, for the table of sites
-	/// (ADR-prover-checks-v1 D14).
+	/// The checks written at `proven-*-checks:keep`, for the table of sites
+	/// (ADR-prover-checks-v2 D14).
 	pub checks: Vec[EmitCheck],
 }
 
@@ -81,7 +81,7 @@ impl EmitOut {
 	}
 
 	/// Opens the `unsafe` block a proved operation stands in: `unsafe { `,
-	/// only where no such block is open already (ADR-prover-checks-v1 D11).
+	/// only where no such block is open already (ADR-prover-checks-v2 D11).
 	fn open_unsafe(ref mut self) {
 		if self.unsafe_depth == 0 {
 			self.buf.push_str("unsafe { ")
@@ -98,7 +98,7 @@ impl EmitOut {
 	}
 
 	/// **Whether the text from `start` begins with an `unsafe { … }` block and
-	/// goes on after it** (ADR-prover-checks-v1 D11): `unsafe { add(i, 3) } == n` as a
+	/// goes on after it** (ADR-prover-checks-v2 D11): `unsafe { add(i, 3) } == n` as a
 	/// statement or a tail, which Rust reads as the block statement and then
 	/// a stray `== n`, so the caller writes it in brackets. **A field or a
 	/// call read off the block goes on it** (#2346): Rust reads a `.` or a
@@ -132,7 +132,7 @@ impl EmitOut {
 		return self.buf.len()
 	}
 
-	/// **A check about to be written** (ADR-prover-checks-v1 D14): what is
+	/// **A check about to be written** (ADR-prover-checks-v2 D14): what is
 	/// written next is the operation Rust's panic places the check at.
 	fn check(ref mut self, what: ref String, proved: bool) {
 		self.checks.push(EmitCheck { at: self.buf.len(), what: what.clone(), proved: proved })

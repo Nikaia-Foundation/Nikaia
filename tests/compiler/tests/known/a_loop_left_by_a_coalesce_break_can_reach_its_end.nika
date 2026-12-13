@@ -1,0 +1,10 @@
+// Known defect: A loop left only by `?? break` is taken for one that never ends: internal error instead of NK1391 / NK1104 (#3695)
+fn spin(xs: Vec[i64]) -> never {
+	while true {
+		let v = xs.first() ?? break
+	}
+}
+
+fn main() throws {
+	spin([])
+}
