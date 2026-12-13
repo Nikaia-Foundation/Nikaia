@@ -28,11 +28,11 @@ fn bare(kind: K) -> E sync {
 	return E { kind: kind, name: "" }
 }
 
-fn opening(kind: K, n: ref N) -> E sync {
+fn opening(kind: K, n: N) -> E sync {
 	return E { kind: kind, name: n.name }
 }
 
-fn placed(p: P, n: ref N) -> F sync {
+fn placed(p: P, n: N) -> F sync {
 	return F { p: p, name: n.name }
 }
 

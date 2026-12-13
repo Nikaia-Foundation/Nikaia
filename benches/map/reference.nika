@@ -24,20 +24,20 @@ use std::simd
 /// What a key of the table answers: its hash. A program outside `std` has no
 /// hash of a value to call, so the keys bring their own.
 trait Key {
-	fn hash64(ref self) -> u64 sync
+	fn hash64(self) -> u64 sync
 }
 
 /// `std`'s Fx round of one word (`runtime/hash.nika`, `fx_add` then
 /// `fx_finish`).
 impl Key for i64 {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		return (self as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
 	}
 }
 
 /// The Fx round a byte at a time, then the length.
 impl Key for String {
-	fn hash64(ref self) -> u64 sync {
+	fn hash64(self) -> u64 sync {
 		let mut hash: u64 = 0
 		for b in self.bytes() {
 			hash = (hash.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
@@ -151,7 +151,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// Bucket `i`'s slot, of `slots`, the control bytes' address as a slot's:
 	/// the slots run backward from there, as hashbrown's `bucket(i)` counts
 	/// them, so slot `mask` is the region's start.
-	fn slot(ref self, slots: raw::PointerMut[Slot[K, V]], i: i64) -> raw::PointerMut[Slot[K, V]] {
+	fn slot(self, slots: raw::PointerMut[Slot[K, V]], i: i64) -> raw::PointerMut[Slot[K, V]] {
 		unsafe {
 			return slots.offset(-1 - i)
 		}
@@ -169,7 +169,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The first bucket of a group that is empty or deleted, from `pos`; in a
 	/// table smaller than a group that may be a mirror of a full one, and
 	/// then the first such of group 0 (`fix_insert_index`).
-	fn insert_index(ref self, control: raw::PointerMut[u8], hash: u64) -> i64 {
+	fn insert_index(self, control: raw::PointerMut[u8], hash: u64) -> i64 {
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
 		unsafe {
@@ -187,7 +187,7 @@ impl Table[K: Key + Eq + Clone, V] {
 		}
 	}
 
-	fn fixed(ref self, control: raw::PointerMut[u8], index: i64) -> i64 {
+	fn fixed(self, control: raw::PointerMut[u8], index: i64) -> i64 {
 		unsafe {
 			let ctrl = control[0..<self.mask + 17]
 			if ctrl[index] < 0x80 {
@@ -200,7 +200,7 @@ impl Table[K: Key + Eq + Clone, V] {
 
 	/// Whether bucket `index` holds `key`, compared in place (ADR-pointers-v1
 	/// D14).
-	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
+	fn holds(self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: K) -> bool {
 		unsafe {
 			return self.slot(slots, index)[0].key == key
 		}
@@ -210,10 +210,10 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// in)`: one pass, hashbrown's `find_or_find_insert_index_inner`, whose
 	/// `Ok` and `Err` the pair is.
 	fn find_or_insert_index(
-		ref self,
+		self,
 		slots: raw::PointerMut[Slot[K, V]],
 		control: raw::PointerMut[u8],
-		key: ref K,
+		key: K,
 		hash: u64,
 	) -> (bool, i64) {
 		let tag = tag_of(hash)
@@ -246,7 +246,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	}
 
 	/// The bucket holding `key`, or nothing.
-	fn find(ref self, key: ref K) -> i64? {
+	fn find(self, key: K) -> i64? {
 		let hash = key.hash64()
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
@@ -277,7 +277,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	///
 	/// Room is tested only where the key is put in, and only for an empty
 	/// bucket, as hashbrown's `insert` tests `growth_left`: a hit never asks.
-	fn add(mut self, key: ref K, value: V, plus: fn(mut V, V) sync) {
+	fn add(mut self, key: K, value: V, plus: fn(mut V, V) sync) {
 		let hash = key.hash64()
 		let slots = self.end
 		let control = unsafe { slots.cast[u8]() }
@@ -314,7 +314,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// after making room: `reserve_rehash`, then the first free bucket of its
 	/// probe, which is empty, since neither growth leaves a tombstone. Out of
 	/// line, as hashbrown's cold `reserve_rehash`, so `add` stays one loop.
-	fn insert_grown(mut self, key: ref K, value: V, hash: u64) {
+	fn insert_grown(mut self, key: K, value: V, hash: u64) {
 		self.reserve_rehash()
 		// The growth left room for one more, in a region of its own: the test
 		// leaves only where no memory was had, and says so to the prover.
@@ -335,7 +335,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The value `key` held, taken out by hashbrown's `erase`: `EMPTY` where
 	/// no probe can have passed the bucket while its group was full, else
 	/// `DELETED`.
-	fn remove(mut self, key: ref K) -> V? {
+	fn remove(mut self, key: K) -> V? {
 		let index = self.find(key) ?? return null
 		let slots = self.end
 		let control = unsafe { slots.cast[u8]() }
@@ -610,7 +610,7 @@ struct Stats {
 
 impl Stats {
 	/// `other`'s readings added to these, in place.
-	fn merge(mut self, other: ref Stats) {
+	fn merge(mut self, other: Stats) {
 		if other.min < self.min {
 			self.min = other.min
 		}

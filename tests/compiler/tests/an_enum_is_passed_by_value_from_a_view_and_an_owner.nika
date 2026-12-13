@@ -23,14 +23,14 @@ fn describe(op: Op) -> String {
     }
 }
 
-fn eval(t: ref Tree) -> i64 {
+fn eval(t: Tree) -> i64 {
     match t {
         Tree::Leaf(n) => n
         Tree::Node(op, l, r) => apply(op, eval(l), eval(r))
     }
 }
 
-fn names(ops: ref Vec[Op]) -> Vec[String] {
+fn names(ops: Vec[Op]) -> Vec[String] {
     let mut out: Vec[String] = []
     for op in ops {
         out.push(describe(op))
@@ -38,7 +38,7 @@ fn names(ops: ref Vec[Op]) -> Vec[String] {
     return out
 }
 
-fn first(ops: ref Vec[Op]) -> String {
+fn first(ops: Vec[Op]) -> String {
     let op = ops[0]
     return describe(op)
 }

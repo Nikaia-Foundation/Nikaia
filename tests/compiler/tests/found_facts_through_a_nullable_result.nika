@@ -3,7 +3,7 @@
 /// loop index below `xs.len()`, so the value a `let` narrowed by `!= null`, a
 /// `?? return`, a `match` arm's name, or a `??` whose default is in range
 /// hands on indexes `xs`.
-fn pick(xs: ref Vec[i64]) -> i64? sync {
+fn pick(xs: Vec[i64]) -> i64? sync {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] > 3 {
@@ -14,7 +14,7 @@ fn pick(xs: ref Vec[i64]) -> i64? sync {
 	return null
 }
 
-fn find(xs: ref Vec[i64]) -> i64 sync {
+fn find(xs: Vec[i64]) -> i64 sync {
 	let i = pick(xs) ?? return -1
 	return xs[i]
 }

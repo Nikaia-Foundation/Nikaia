@@ -19,7 +19,7 @@ pub fn step(n: i64) -> i64 {
 	return level(n) + 1
 }
 
-pub fn position(xs: ref Vec[i64], v: i64) -> i64 {
+pub fn position(xs: Vec[i64], v: i64) -> i64 {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] == v {

@@ -19,12 +19,12 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn lock(p: ref fs::Root) -> String throws {
+fn lock(p: fs::Root) -> String throws {
 	return fs::read_to_string("nikaia.lock", p)
 }
 
 // The record of the crates: the lock from its first `[[dependencies]]` on.
-fn record(text: ref String) -> String {
+fn record(text: String) -> String {
 	let m = text.find("\n[[dependencies]]\n") ?? return ""
 	return f"{text.after(m.start).trim_start()}"
 }

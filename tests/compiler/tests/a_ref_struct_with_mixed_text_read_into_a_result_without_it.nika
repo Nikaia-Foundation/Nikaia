@@ -13,7 +13,7 @@ fn parse(input: String) -> Vec[Node] {
 	return out
 }
 
-fn events(n: ref Node) -> Vec[Ev] {
+fn events(n: Node) -> Vec[Ev] {
 	let mut out: Vec[Ev] = []
 	out.push(Ev { tag: null, raw: n.raw })
 	return out

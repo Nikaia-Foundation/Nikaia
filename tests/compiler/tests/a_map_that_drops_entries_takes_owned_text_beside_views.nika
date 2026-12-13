@@ -11,7 +11,7 @@ fn make(s: String) -> String {
 	o
 }
 
-fn keyed(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+fn keyed(keys: Vec[String], more: Vec[String]) -> i64 {
 	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for k in keys {
 		let n = k.split(":").last() ?? continue
@@ -24,7 +24,7 @@ fn keyed(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
 	m.len()
 }
 
-fn valued(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+fn valued(keys: Vec[String], more: Vec[String]) -> i64 {
 	let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	for k in keys {
 		let n = k.split(":").last() ?? continue
@@ -37,7 +37,7 @@ fn valued(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
 	m.len()
 }
 
-fn pieces(keys: ref Vec[String], more: ref Vec[String]) -> String {
+fn pieces(keys: Vec[String], more: Vec[String]) -> String {
 	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	m.insert("lit", 0)
 	m.insert(keys[0], 1)

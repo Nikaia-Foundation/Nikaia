@@ -29,7 +29,7 @@ struct Count {
 	ended: SharedMut[i64],
 }
 
-fn counted(c: ref Count, n: i64) -> i64 {
+fn counted(c: Count, n: i64) -> i64 {
 	c.running.update fn(mut r) { r += 1 }
 	let now = c.running.get()
 	c.most.update fn(mut m) { m = m.max(now) }

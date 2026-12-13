@@ -4,7 +4,7 @@ pub struct Tok {
     pub word: String,
 }
 
-fn words(input: ref Bytes) -> Vec[Tok] throws {
+fn words(input: Bytes) -> Vec[Tok] throws {
     let t = input.text()
     let mut out: Vec[Tok] = []
     for w in t.split(" ") {

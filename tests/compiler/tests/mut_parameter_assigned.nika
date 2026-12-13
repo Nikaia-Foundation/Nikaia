@@ -15,7 +15,7 @@ fn twice(mut n: i64) {
     bump(n)
 }
 
-fn step(mut n: i64, xs: ref Vec[i64]) {
+fn step(mut n: i64, xs: Vec[i64]) {
     n = xs[n] + n.abs() - (-n)
 }
 

@@ -5,10 +5,10 @@
 use std::collections
 
 struct E { n: i64 }
-fn written_of(e: ref E) -> String {
+fn written_of(e: E) -> String {
     return f"<{e.n}>"
 }
-fn through(m: ref collections::BTreeMap[String, E], keys: ref Vec[String], shown: fn(ref E) -> String sync) -> String {
+fn through(m: collections::BTreeMap[String, E], keys: Vec[String], shown: fn(E) -> String sync) -> String {
     let mut out: String = ""
     for k in keys {
         out.push_str(shown(m[k] ?? continue))

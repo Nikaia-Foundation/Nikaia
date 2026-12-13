@@ -1,5 +1,5 @@
 // Known defect: NK1102 refuses a correct program: a ref String parameter's tethered result joined with ?? in the caller (#3675)
-fn suffix(s: ref String) -> String? sync {
+fn suffix(s: String) -> String? sync {
 	return s.strip_prefix("!!")
 }
 
@@ -25,7 +25,7 @@ struct Expr {
 	name: String,
 }
 
-fn uses(e: ref Expr) -> bool {
+fn uses(e: Expr) -> bool {
 	return e.name.len() > 0
 }
 

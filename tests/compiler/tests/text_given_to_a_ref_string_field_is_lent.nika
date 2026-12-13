@@ -2,7 +2,7 @@
 // lent, as `ref text` would lend it (#929).
 
 struct Held {
-    input: ref String,
+    input: String,
 }
 
 fn first(h: Held) -> String {

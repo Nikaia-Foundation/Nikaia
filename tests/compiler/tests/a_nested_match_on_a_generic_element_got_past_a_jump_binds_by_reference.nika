@@ -7,14 +7,14 @@ enum Out { Expr(In), Ret }
 struct Spanned[T] { node: T, at: i64 }
 struct Block { stmts: Vec[Spanned[Out]] }
 
-fn is_leaf(e: ref In) -> bool {
+fn is_leaf(e: In) -> bool {
     return match e {
         In::Leaf(_) => true,
         else => false,
     }
 }
 
-fn always(block: ref Block, at: i64) -> bool {
+fn always(block: Block, at: i64) -> bool {
     let got = block.stmts.get(at) ?? return false
     return match got.node {
         Out::Ret => true,

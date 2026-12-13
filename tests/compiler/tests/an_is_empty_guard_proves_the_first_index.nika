@@ -1,13 +1,13 @@
 /// `xs.is_empty()` says what `xs.len() == 0` says to the bounds walk
 /// (#2629): returned on, or denied, it proves `xs[0]`.
-pub fn first_after_return(xs: ref Vec[i64]) -> i64 {
+pub fn first_after_return(xs: Vec[i64]) -> i64 {
 	if xs.is_empty() {
 		return 0
 	}
 	return xs[0]
 }
 
-pub fn first_where_not_empty(xs: ref Vec[i64]) -> i64 {
+pub fn first_where_not_empty(xs: Vec[i64]) -> i64 {
 	if !xs.is_empty() {
 		return xs[0]
 	}

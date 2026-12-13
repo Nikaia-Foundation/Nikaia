@@ -13,7 +13,7 @@ pub struct Tok {
 
 pub struct Unit {}
 
-fn params(tokens: ref Vec[Tok]) -> Vec[i64] sync {
+fn params(tokens: Vec[Tok]) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for k in 0..<tokens.len() {
 		if text_at(tokens, k + 1) == ":" {
@@ -23,14 +23,14 @@ fn params(tokens: ref Vec[Tok]) -> Vec[i64] sync {
 	return out
 }
 
-pub fn text_at(tokens: ref Vec[Tok], k: i64) -> String sync {
+pub fn text_at(tokens: Vec[Tok], k: i64) -> String sync {
 	if k >= 0 && k < tokens.len() {
 		return tokens[k].text.clone()
 	}
 	return ""
 }
 
-pub fn lent(tokens: ref Vec[Tok]) -> Vec[bool] sync {
+pub fn lent(tokens: Vec[Tok]) -> Vec[bool] sync {
 	let mut out: Vec[bool] = []
 	for k in params(tokens) {
 		out.push(text_at(tokens, k + 2) == "ref")
@@ -38,7 +38,7 @@ pub fn lent(tokens: ref Vec[Tok]) -> Vec[bool] sync {
 	return out
 }
 
-pub fn last_after(tokens: ref Vec[Tok]) -> i64 sync {
+pub fn last_after(tokens: Vec[Tok]) -> i64 sync {
 	let mut last = 0
 	let held = params(tokens)
 	for k in held {
@@ -47,7 +47,7 @@ pub fn last_after(tokens: ref Vec[Tok]) -> i64 sync {
 	return last
 }
 
-fn unit_positions(units: ref Vec[Unit]) -> Vec[i64] sync {
+fn unit_positions(units: Vec[Unit]) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for k in 0..<units.len() {
 		out.push(k)
@@ -55,7 +55,7 @@ fn unit_positions(units: ref Vec[Unit]) -> Vec[i64] sync {
 	return out
 }
 
-pub fn unit_after(units: ref Vec[Unit]) -> i64 sync {
+pub fn unit_after(units: Vec[Unit]) -> i64 sync {
 	let mut last = 0
 	for k in unit_positions(units) {
 		if k + 2 > last {

@@ -3,7 +3,7 @@
 // is a power of two: the quotients and remainders are the ones the signed
 // division gives. A dividend that may be negative keeps the signed one.
 
-fn triangle(v: ref Vec[i64]) -> i64 sync {
+fn triangle(v: Vec[i64]) -> i64 sync {
 	let n = v.len()
 	let mut s = 0
 	for i in 0..<n {
@@ -14,7 +14,7 @@ fn triangle(v: ref Vec[i64]) -> i64 sync {
 	return s
 }
 
-fn thirds(v: ref Vec[i64]) -> i64 sync {
+fn thirds(v: Vec[i64]) -> i64 sync {
 	let n = v.len()
 	let mut s = 0
 	for k in 0..<n {
@@ -23,7 +23,7 @@ fn thirds(v: ref Vec[i64]) -> i64 sync {
 	return s
 }
 
-fn beside_a_comparison(v: ref Vec[i64]) -> i64 sync {
+fn beside_a_comparison(v: Vec[i64]) -> i64 sync {
 	let n = v.len()
 	let mut s = 0
 	for k in 0..<n {
@@ -35,7 +35,7 @@ fn beside_a_comparison(v: ref Vec[i64]) -> i64 sync {
 	return s
 }
 
-fn below_zero(v: ref Vec[i64]) -> i64 sync {
+fn below_zero(v: Vec[i64]) -> i64 sync {
 	let n = v.len()
 	let mut s = 0
 	for k in 0..<n {

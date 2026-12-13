@@ -11,7 +11,7 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
-fn built(nikaia: ref String, body: ref String) -> String throws {
+fn built(nikaia: String, body: String) -> String throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 	process::run("mkdir", ["-p", f"{dir}/src"])

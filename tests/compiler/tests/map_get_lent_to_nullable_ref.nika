@@ -6,7 +6,7 @@ struct Wrap {
     n: i64,
 }
 
-fn size(how: ref Wrap?) -> i64 {
+fn size(how: Wrap?) -> i64 {
     let w = how ?? return -1
     return w.n
 }

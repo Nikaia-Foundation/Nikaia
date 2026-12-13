@@ -8,11 +8,11 @@ struct Walk {
 	walked: i64,
 }
 
-fn step(around: ref Walk) -> i64 sync {
+fn step(around: Walk) -> i64 sync {
 	return around.order[around.walked]
 }
 
-fn peek(around: ref Walk) -> i64 sync {
+fn peek(around: Walk) -> i64 sync {
 	return around.order[around.walked]
 }
 

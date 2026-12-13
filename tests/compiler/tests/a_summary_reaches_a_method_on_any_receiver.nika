@@ -8,14 +8,14 @@ fn need(n: i64) -> i64 {
     return n
 }
 
-fn kind(t: ref Vec[i64]) -> i64 {
+fn kind(t: Vec[i64]) -> i64 {
     if t.len() != 1 {
         return 0
     }
     return t[0] + 1
 }
 
-pub fn free(t: ref Vec[i64]) -> i64 {
+pub fn free(t: Vec[i64]) -> i64 {
     let k = kind(t)
     if k == 0 {
         return 0
@@ -23,7 +23,7 @@ pub fn free(t: ref Vec[i64]) -> i64 {
     return need(t.len() as i64)
 }
 
-pub fn free_in_a_condition(t: ref Vec[i64]) -> i64 {
+pub fn free_in_a_condition(t: Vec[i64]) -> i64 {
     if kind(t) == 0 {
         return 0
     }
@@ -35,21 +35,21 @@ pub struct Reader {
 }
 
 impl Reader {
-    fn kind(ref self, t: ref Vec[i64]) -> i64 {
+    fn kind(self, t: Vec[i64]) -> i64 {
         if t.len() != 1 {
             return 0
         }
         return self.base + 1
     }
 
-    fn sized(t: ref Vec[i64]) -> i64 {
+    fn sized(t: Vec[i64]) -> i64 {
         if t.len() != 2 {
             return 0
         }
         return 5
     }
 
-    pub fn own(ref self, t: ref Vec[i64]) -> i64 {
+    pub fn own(self, t: Vec[i64]) -> i64 {
         let k = self.kind(t)
         if k == 0 {
             return 0
@@ -57,7 +57,7 @@ impl Reader {
         return need(t.len() as i64)
     }
 
-    pub fn in_a_value(ref self, t: ref Vec[i64]) -> i64 {
+    pub fn in_a_value(self, t: Vec[i64]) -> i64 {
         if self.kind(t) == 0 {
             return 0
         }
@@ -65,7 +65,7 @@ impl Reader {
     }
 }
 
-pub fn other(r: ref Reader, t: ref Vec[i64]) -> i64 {
+pub fn other(r: Reader, t: Vec[i64]) -> i64 {
     let k = r.kind(t)
     if k == 0 {
         return 0
@@ -73,7 +73,7 @@ pub fn other(r: ref Reader, t: ref Vec[i64]) -> i64 {
     return need(t.len() as i64)
 }
 
-pub fn by_path(t: ref Vec[i64]) -> i64 {
+pub fn by_path(t: Vec[i64]) -> i64 {
     let k = Reader::sized(t) + 0
     if k == 0 {
         return 0
