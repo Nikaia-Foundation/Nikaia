@@ -2509,10 +2509,14 @@ impl EmitState {
 					|| self.map_key(index, true) != null {
 						return false
 					}
-				let mut lent_on = false
+				// **A binding that is already a `&mut`** - a `mut` cut of a
+				// list or a `raw` run (ADR-views-v4 D11) - is lent on, as
+				// the plain write's is (#3605).
+				let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 				match base {
 					Expr::Variable(name, _) => {
-						lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+						lent_on = lent_on
+							|| self.changes_in_place(scope.function, emit_text(world, name))
 					},
 					else => {},
 				}

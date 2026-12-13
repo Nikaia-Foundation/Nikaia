@@ -4290,6 +4290,14 @@ pub(crate) fn bounding_word_inside(walk: &mut BoundsWalk, list: &str, node: i64,
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_index(walk: &mut BoundsWalk, base: &Expr, index: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let cut = match base {
+        Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
+        _ => false,
+    };
+    if cut {
+        if bounding_cut_index(walk, base, index, facts, context, program, words, &mut *ask) { walk.proven.indices.insert(node_key(base)); }
+        return;
+    }
     let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     if bounding_inside(walk, &list, node_key(base), index, facts, context, program, words, &mut *ask) {
         walk.proven.indices.insert(node_key(base));
@@ -6272,6 +6280,8 @@ pub(crate) fn bounding_let(walk: &mut BoundsWalk, names: &[winnow_grammar::Symbo
         let root = words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
         measured = bounding_measured(walk, &facts, root, root, value, context, program, words);
         for fact in bounding_room_made(walk, &facts, root, value, context, program, words) { measured.push_in(fact, nikaia_std::block::place::Block); }
+        let cut = bounding_cut_length(walk, &facts, root, value, context, program, words);
+        if cut.is_some() { measured.push_in(nikaia_std::index::or(cut, || 0), nikaia_std::block::place::Block); }
         field_facts = bounding_fields_found(walk, &facts, root, value, &mut field_paths, context, program, words, &mut &mut *ask);
         let read = bounding_field_read_found(walk, &facts, root, value, context, program, words, &mut &mut *ask);
         if !read.is_empty() { field_paths.push(nikaia_std::block::Text::from(root.to_string())); }
@@ -8310,6 +8320,29 @@ pub(crate) fn bounding_extend_count(walk: &mut BoundsWalk, added: &Expr, facts: 
     }
     let fixed = match context.array_lengths.get(&node_key(added)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
     Some(walk.arena.int(fixed))
+}
+
+pub(crate) fn bounding_cut_length(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    match value {
+        Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; },
+        _ => { return None; },
+    }
+    let span = match bounding_extend_count(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if bounding_touches(&walk, span, root) { return None; }
+    let len = walk.arena.var(&length_of(root));
+    Some(walk.arena.equal(len, span))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_cut_index(walk: &mut BoundsWalk, base: &Expr, index: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
+    if walk.collecting { return false; }
+    let span = match bounding_extend_count(walk, base, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let at = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let zero = walk.arena.int(0);
+    let low = walk.arena.ge(at, zero);
+    let high = walk.arena.lt(at, span);
+    let goal = walk.arena.and(vec![low, high]);
+    bounding_proves_goal(walk, facts, goal, &mut *ask)
 }
 
 pub(crate) fn bounding_children(walk: &mut BoundsWalk, expr: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
