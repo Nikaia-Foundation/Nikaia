@@ -5,7 +5,7 @@
 //     nikaia run -- measurements.txt
 //     {Bulawayo=8.9/8.9/8.9, Hamburg=-3.4/4.3/12.0}
 //
-// It parses on every core the runtime's `user-pool` gives it (ADR-threads-v1
+// It parses on every core the runtime's `user-pool` gives it (ADR-threads-v2
 // D2); for timing, add `opt-level = 3` under `[build.x86_64-linux]` in nikaia.toml.
 // Name the project `brc`, not `1brc`: a package name cannot start with a digit.
 // The operator chooses the command line and the measurements, so its

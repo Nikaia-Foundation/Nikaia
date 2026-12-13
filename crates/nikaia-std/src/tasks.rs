@@ -2725,7 +2725,7 @@ pub fn unfailing<T, E: std::fmt::Display>(joined: Result<T, E>) -> T {
 }
 
 /// **At `user-pool = 1` a task of [`on_pool`] runs where it is started**
-/// (ADR-threads-v1 D6: one user thread keeps the order the program is
+/// (ADR-threads-v2 D6: one user thread keeps the order the program is
 /// written in): a body queued on another thread would run beside the main
 /// line, which is the order one thread does not have.
 fn one_user_thread() -> bool {
@@ -2803,7 +2803,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
 
 /// **A body of [`on_pool`] or [`on_pool_lent`] run where it is started.**
 /// On a thread of the pool it runs in the block of the piece around it, as
-/// before. At one user thread (ADR-threads-v1 D6) it runs as [`pooled`]
+/// before. At one user thread (ADR-threads-v2 D6) it runs as [`pooled`]
 /// runs it on a pool thread: as a task's, in a block of its task's budget
 /// (ADR-327 D13, D15), its value with what it still holds outside, so it
 /// is charged as it is at every other `user-pool` setting. In the task's

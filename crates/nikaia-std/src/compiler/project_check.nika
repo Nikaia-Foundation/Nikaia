@@ -510,7 +510,7 @@ pub struct ProjectCheckSaid {
 /// refused with the tally.
 ///
 /// A `NK25xx` crossing is refused at every build: a program is built once
-/// and runs at any `user-pool` (ADR-threads-v1 D1, D2), so no build exists
+/// and runs at any `user-pool` (ADR-threads-v2 D1, D2), so no build exists
 /// where the crossing does not happen.
 ///
 /// `unproved_checks` is the package's `unproved-checks`: at `error` each

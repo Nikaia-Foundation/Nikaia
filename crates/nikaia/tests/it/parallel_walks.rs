@@ -61,7 +61,7 @@ const WALKS: &str = "fn weight(x: i64) -> i64 {\n\
 
 /// **D1: the walks, the order of a `collect`, a `for` over one, and a
 /// `SharedMut` changed through `update`** - on a target without threads the
-/// list's `iter()` (ADR-threads-v1 D7), else every core, and the same lines
+/// list's `iter()` (ADR-threads-v2 D7), else every core, and the same lines
 /// at both.
 #[test]
 fn a_parallel_walk_means_the_same_at_both_settings() {
