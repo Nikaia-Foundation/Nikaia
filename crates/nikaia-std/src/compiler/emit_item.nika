@@ -363,7 +363,7 @@ impl EmitState {
 				let text = emit_text(world, name)
 				// **A `pub` struct's map positions are its hidden type
 				// parameters** (ADR-010 D9), numbered by the fields in order.
-				let seeded = is_public && !is_extern && self.seeds.arity(text) > 0
+				let seeded = !is_extern && self.seeds.arity(text) > 0
 				if seeded {
 					emit_seeds_declare_type(walk.place, 0)
 				}
