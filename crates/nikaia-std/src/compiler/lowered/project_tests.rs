@@ -448,6 +448,21 @@ pub(crate) fn project_tests_bounds_outcome(program: &ProgramTest, outcome: &Proj
     ProjectTestsOutcome { ended_well: outcome.ended_well, stopped: outcome.stopped, passed: outcome.passed && right, stdout: outcome.stdout.copy_of(), stderr: nikaia_std::block::Text::from(outcome.stderr.to_string()), files: outcome.files.copy_owned(), bounds, unordered: nikaia_std::block::Text::from(outcome.unordered.to_string()) }
 }
 
+pub(crate) fn project_tests_explain_printed(want: Option<&[u8]>, outcome: &ProjectTestsOutcome) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    match want {
+        None => { },
+        Some(want) => {
+            if *want != outcome.stdout {
+                nikaia_std::io::println(format_args!("standard output (- expected, + printed):"))?;
+                nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_tests_difference(want, &outcome.stdout)))), false, false)?;
+                return Ok(());
+            }
+        },
+    }
+    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.stdout.text_lossy()))), false, false)?;
+    Ok(())
+}
+
 #[inline(always)]
 pub(crate) fn project_tests_explain_bounds(outcome: &ProjectTestsOutcome) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     for (name, want, got) in outcome.bounds.iter() {
@@ -1424,6 +1439,7 @@ pub struct ProjectTestsFailed {
     pub label: String,
     pub outcomes: Vec<(String, ProjectTestsOutcome)>,
     pub output: Option<OutputTest>,
+    pub printed: Option<Bytes>,
 }
 
 pub trait ProjectTestsHost {
@@ -1436,10 +1452,20 @@ pub async fn project_tests_program_done(program: &ProgramTest, outcomes: Vec<(St
     let label = project_tests_program_label(program);
     if bless {
         let blessed = project_tests_bless_program(program, &outcomes, stderr).await?;
-        if !project_tests_blessed_line(&label, &blessed)? { return Ok(Some(ProjectTestsFailed { label, outcomes, output: None })); }
+        if !project_tests_blessed_line(&label, &blessed)? {
+            return Ok(Some(ProjectTestsFailed { label, outcomes, output: None, printed: match program.stdout.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } }));
+        }
         return Ok(None);
     }
-    if !project_tests_verdict(&label, &outcomes)? { return Ok(Some(ProjectTestsFailed { label, outcomes, output: None })); }
+    if !project_tests_verdict(&label, &outcomes)? {
+        return Ok(Some(ProjectTestsFailed { label, outcomes, output: None, printed: match program.stdout.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } }));
+    }
     Ok(None)
 }
 
@@ -1457,7 +1483,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
             if !agree { nikaia_std::io::println(format_args!("at user-pool = {}:", setting))?; }
             match &one.output {
                 None => {
-                    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.stdout.text_lossy()))), false, false)?;
+                    project_tests_explain_printed((one.printed).as_deref(), outcome)?;
                     project_tests_explain_bounds(outcome)?;
                     nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.unordered))), false, false)?;
                 },
@@ -1538,7 +1564,7 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
         #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
         outcomes.reserve(test_builds.iter().size_hint().0); for (setting, binary) in test_builds.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.block_outcome(setting, binary, number)?)); }
         let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
-        if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: None }); }
+        if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: None, printed: None }); }
     }
     for output in outputs.iter() {
         #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
@@ -1546,10 +1572,10 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
         let label = project_tests_output_label(output); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if bless {
             let blessed = project_tests_bless(output, &outcomes).await?;
-            if !project_tests_blessed_line(&label, &blessed)? { failed.push(ProjectTestsFailed { label, outcomes, output: Some(output.clone()) }); }
+            if !project_tests_blessed_line(&label, &blessed)? { failed.push(ProjectTestsFailed { label, outcomes, output: Some(output.clone()), printed: None }); }
             continue;
         }
-        if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: Some(output.clone()) }); }
+        if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: Some(output.clone()), printed: None }); }
     }
     for program in host.program_failures(bless, stderr)? { failed.push(program); }
     Ok(failed)
