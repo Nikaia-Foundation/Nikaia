@@ -1022,6 +1022,7 @@ pub(crate) fn check_core_stmt_holds_code(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], deep: bool, ty: Option<&Type>, value: &Expr, span: &Span) -> Ty {
     let by_use: Option<Ty> = match state.flow.let_lambda_use.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2457,6 +2458,7 @@ pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &C
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, armed: bool, span: &Span) -> Ty {
     state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates");
     let collected = a_collect_of_a_chain(world, iter).is_some();
@@ -2867,6 +2869,7 @@ pub(crate) fn check_core_stmt_jump(state: &mut CheckState, word: &str, span: &Sp
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_stmt_a_stream_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, ty: Option<&Type>, value: &Expr, span: &Span) {
     if names.len() != 1 || !shape.is_empty() || mutable || ty.is_some() || !grammar_a_stream_call(world, value) { return; }
     let fixed = match value {
@@ -6072,6 +6075,7 @@ pub(crate) fn check_core_param_holds_outside(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_param_kept(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, uses: &[&Expr], name: &str, modes: &collections::BTreeMap<String, Vec<(bool, bool)>>, outside: &collections::BTreeMap<String, Vec<bool>>) -> bool {
     let mut named = 0;
     let mut kept = 0;
@@ -6137,6 +6141,7 @@ pub(crate) fn check_core_param_own_kept(state: &CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_param_binds<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &'a Block, uses: &[&'a Expr], name: &str, made: &mut Vec<&'a Expr>) -> bool {
     let mut other = check_core_param_binds_in(world, body, name, made);
     for expr in uses.iter() {

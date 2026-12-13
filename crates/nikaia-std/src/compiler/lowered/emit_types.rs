@@ -7,6 +7,7 @@ pub(crate) fn emit_base(name: &str) -> String {
     last
 }
 
+#[inline(always)]
 pub(crate) fn emit_segments(world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(path.iter().size_hint().0); for symbol in path.iter() {
@@ -75,6 +76,7 @@ impl EmitState {
             _ => false,
         }
     }
+    #[inline(always)]
     pub(crate) fn looks_inside_parts(&self, world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol], parts: &[MatchPattern]) -> bool {
         for at in 0..parts.len() as i64 {
             if self.boxed_part(world, path, at) && !binds_a_part(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { return true; }
@@ -82,6 +84,7 @@ impl EmitState {
         }
         false
     }
+    #[inline(always)]
     pub(crate) fn looks_inside_fields(&self, world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol], fields: &[PatternField]) -> bool {
         for field in fields.iter() {
             if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { return true; }
@@ -89,6 +92,7 @@ impl EmitState {
         }
         false
     }
+    #[inline(always)]
     pub(crate) fn looks_inside_any(&self, world: &EmitWorld<'_, '_, '_, '_>, alternatives: &[MatchPattern]) -> bool {
         for alternative in alternatives.iter() { if self.looks_inside_a_box(world, alternative) { return true; } }
         false
@@ -102,6 +106,7 @@ impl EmitState {
         let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.carries_a_view(world, result)
     }
+    #[inline(always)]
     pub(crate) fn carries_a_written_view(&self, world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
         if ty.is_view && !ty.lasting || self.borrows(world, ty.name) { return true; }
         for inner in ty.generics.iter() { if self.carries_a_view(world, inner) { return true; } }

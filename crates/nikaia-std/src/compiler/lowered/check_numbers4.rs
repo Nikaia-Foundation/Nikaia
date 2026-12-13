@@ -73,6 +73,7 @@ pub(crate) fn literals_in(expr: &Expr) -> Vec<(i64, Integer)> {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn open_part_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<i64> {
         let field: String = match expr {
             Expr::Field { name, .. } => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -356,6 +357,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_call_of_numbers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr]) -> bool {
         if args.is_empty() { return false; }
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };

@@ -86,6 +86,7 @@ impl EmitSeedsTables {
         for c in calls.iter() { if self.barriers.contains(nikaia_std::index::as_text(&c.callee)) || self.fixed.contains(nikaia_std::index::as_text(&c.callee)) || self.private.contains(nikaia_std::index::as_text(&c.callee)) { for r in c.roots.iter() { if nikaia_std::list::contains(&held, &r) { return true; } } } }
         false
     }
+    #[inline(always)]
     pub(crate) fn close_barriers(&mut self, bodies: &[EmitSeedsBody]) {
         for _ in 0..4 {
             let mut changed = false;
@@ -643,6 +644,7 @@ pub(crate) fn emit_seeds_own(place: &mut EmitSeedsPlace) -> String {
     fresh
 }
 
+#[inline(always)]
 pub(crate) fn emit_seeds_last_start(c: &[scalar]) -> i64 {
     let mut from: i64 = 0;
     let mut at: i64 = 0;
@@ -692,6 +694,7 @@ pub(crate) fn emit_seeds_within_hit(place: &EmitSeedsPlace, path: &str) -> bool 
     place.within_target.is_some() && emit_seeds_last(path) == target
 }
 
+#[inline(always)]
 pub(crate) fn emit_seeds_closing(c: &[scalar], open: i64) -> i64 {
     let mut depth = 0;
     let mut at = open;
@@ -718,6 +721,7 @@ pub fn emit_seeds_write(text: &str, place: &mut EmitSeedsPlace, fast: bool, tabl
     out
 }
 
+#[inline(always)]
 pub(crate) fn emit_seeds_run(run: &mut EmitSeedsRun, place: &mut EmitSeedsPlace, fast: bool, tables: &EmitSeedsTables, inside: bool) {
     while run.at < run.c.len() as i64 {
         let ch = *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at));

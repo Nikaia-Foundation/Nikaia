@@ -91,6 +91,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn arms_to_ask<'r>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &'r Expr) -> Vec<CheckArm<'r>> {
         let mut asked: Vec<CheckArm<'_>> = vec![];
         if !is_a_choice(value) { return asked; }
@@ -541,6 +542,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_tuple_of_views_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, found: &Ty, want: &Ty, span: &Span) -> bool {
         let found_parts: Vec<Ty> = match found {
             Ty::Tuple(parts) => parts.copy_owned(),

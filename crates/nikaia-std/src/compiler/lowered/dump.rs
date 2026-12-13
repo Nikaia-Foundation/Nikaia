@@ -65,6 +65,7 @@ pub(crate) fn dump_nullable(shapes: &Shapes, inner: &Ty, expr: &str, depth: i64,
     None
 }
 
+#[inline(always)]
 pub(crate) fn dump_tuple(shapes: &Shapes, parts: &[Ty], expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(p\");\n", pad)); };

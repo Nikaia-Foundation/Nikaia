@@ -231,6 +231,7 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[ConfigArg], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match func {
         Expr::Path(path, _) => {
@@ -301,6 +302,7 @@ pub(crate) fn bt_operate(op: &BinaryOp, left: &BuildValue, right: &BuildValue) -
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn bt_interpolated<H: BtHost>(parts: &[FPart], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let mut format: String = String::from("");
     let mut values: Vec<BuildValue> = nikaia_std::block::list(nikaia_std::block::place::Block);

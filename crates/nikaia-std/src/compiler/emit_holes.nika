@@ -369,6 +369,14 @@ fn emit_holes_fold_callees[H: EmitHolesHost](
 /// instructions on x86 and 30 % more on arm64. By name, as
 /// `emit_holes_fold_callees`: a method of another type with the same name
 /// counts too, so the bound holds for both.
+///
+/// **One step below the loop** (#3698, ADR-370 D2's third case): a name
+/// whose body holds a loop, nested or not, called at no more than two places
+/// of the file, never inside a loop, not by itself, and once in the body of
+/// a function a loop calls. rustc 1.97 leaves such a body out of line too
+/// (`benches/map/reference.nika`'s `find_or_insert_index`, which `add`
+/// calls); a body without a loop it inlines on its own, and forced, `fixed`
+/// counted more.
 fn emit_holes_loop_callees[H: EmitHolesHost](
 	host: ref H,
 	words: ref winnow_grammar::InternerContext,
@@ -378,10 +386,23 @@ fn emit_holes_loop_callees[H: EmitHolesHost](
 	let mut looped: Vec[String] = []
 	let mut recursive: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut looping: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut loops: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut calls: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
 			Item::Fn { name, body, .. } => {
-				emit_holes_loop_fn(host, words, name, body, all, looped, recursive, looping)
+				emit_holes_loop_fn(
+					host,
+					words,
+					name,
+					body,
+					all,
+					looped,
+					recursive,
+					looping,
+					loops,
+					calls,
+				)
 			},
 			Item::Impl { methods, .. } => {
 				for method in methods {
@@ -396,6 +417,8 @@ fn emit_holes_loop_callees[H: EmitHolesHost](
 								looped,
 								recursive,
 								looping,
+								loops,
+								calls,
 							)
 						},
 						else => {},
@@ -414,13 +437,23 @@ fn emit_holes_loop_callees[H: EmitHolesHost](
 		if (sites.get(each) ?? 0) <= 2 && !recursive.contains(each) && looping.contains(each) {
 			names.insert(each.clone())
 		}
+		for callee in calls.get(each)?.clone() ?? [] {
+			if (sites.get(callee) ?? 0) <= 2
+				&& !looped.contains(callee)
+				&& !recursive.contains(callee)
+				&& loops.contains(callee) {
+					names.insert(callee.clone())
+				}
+		}
 	}
 	return names
 }
 
 /// The calls of one function's body into `all`, those inside a loop into
-/// `looped` too, and its name into `recursive` where it calls itself and into
-/// `looping` where it holds a loop but no loop inside a loop.
+/// `looped` too, and its name into `recursive` where it calls itself, into
+/// `looping` where it holds a loop but no loop inside a loop, and into `loops`
+/// where it holds any loop. Into `calls` under its name, the names its body
+/// calls exactly once; none where two functions have that name.
 fn emit_holes_loop_fn[H: EmitHolesHost](
 	host: ref H,
 	words: ref winnow_grammar::InternerContext,
@@ -430,6 +463,8 @@ fn emit_holes_loop_fn[H: EmitHolesHost](
 	mut looped: Vec[String],
 	mut recursive: collections::BTreeSet[String],
 	mut looping: collections::BTreeSet[String],
+	mut loops: collections::BTreeSet[String],
+	mut calls: collections::BTreeMap[String, Vec[String]],
 ) sync {
 	let mut own: Vec[String] = []
 	let depth = emit_holes_loop_block(host, words, body, false, own, looped)
@@ -439,6 +474,28 @@ fn emit_holes_loop_fn[H: EmitHolesHost](
 			if depth == 1 {
 				looping.insert(own_name.clone())
 			}
+			if depth > 0 {
+				loops.insert(own_name.clone())
+			}
+			let mut once: Vec[String] = []
+			let mut twice: Vec[String] = []
+			for each in own {
+				if once.contains(each) {
+					twice.push(each.clone())
+				} else {
+					once.push(each.clone())
+				}
+			}
+			let mut single: Vec[String] = []
+			for each in once {
+				if !twice.contains(each) {
+					single.push(each.clone())
+				}
+			}
+			if calls.contains_key(own_name) {
+				single.clear()
+			}
+			calls.insert(own_name.clone(), single)
 			if own.contains(own_name) {
 				recursive.insert(own_name)
 			}

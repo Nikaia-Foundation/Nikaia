@@ -160,6 +160,7 @@ pub(crate) fn sv_sx_lemma(parts: &[SvPart], book: &mut SvBook) -> Option<SvClaus
     sv_sx_lemma_of(mult, book)
 }
 
+#[inline(always)]
 pub(crate) fn sv_sx_lemma_of(mult: SvMult, book: &mut SvBook) -> Option<SvClause> {
     let mut row = sv_row_constant(0);
     let mut equality = true;
@@ -291,6 +292,7 @@ pub(crate) fn sv_big_coef(x: &SvBigRow, v: i64) -> bigint::BigInt {
     (*nikaia_std::index::get(&x.ks, nikaia_std::index::at(at))).clone()
 }
 
+#[inline(always)]
 pub(crate) fn sv_big_reduced(cols: Vec<i64>, ks: Vec<bigint::BigInt>) -> SvBigRow {
     let one = sv_big(1);
     let mut g = sv_big(0);
@@ -832,6 +834,7 @@ impl SvSimplex {
         }
         SvPivoted::Left
     }
+    #[inline(always)]
     pub(crate) fn entering(&self, r: i64, below: bool, bland: bool) -> Vec<i64> {
         let b = *nikaia_std::index::get(&self.basic, nikaia_std::index::at(r));
         let mut out: Vec<i64> = vec![];
@@ -916,6 +919,7 @@ impl SvSimplex {
             self.pivots += 1;
         }
     }
+    #[inline(always)]
     pub(crate) fn fractional(&self) -> i64 {
         let mut v: i64 = 0;
         while v < self.var_col.len() as i64 {
@@ -935,6 +939,7 @@ impl SvSimplex {
         }
         false
     }
+    #[inline(always)]
     pub(crate) fn rational_values(&self) -> Option<collections::BTreeMap<String, SvRat>> {
         let mut delta = sv_int(1);
         let mut v: i64 = 0;
@@ -970,6 +975,7 @@ impl SvSimplex {
         }
         Some(out)
     }
+    #[inline(always)]
     pub(crate) fn integer_values(&self) -> collections::BTreeMap<String, i64> {
         let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         let mut v: i64 = 0;
@@ -1162,6 +1168,7 @@ impl SvSimplex {
         }
         true
     }
+    #[inline(always)]
     pub(crate) fn big_narrowed_rows(&self) -> Option<Vec<SvRow>> {
         let mut out: Vec<SvRow> = Vec::with_capacity(nikaia_std::count::of(self.big_rows.len() as i64));
         out.reserve(self.big_rows.iter().size_hint().0); for row in self.big_rows.iter() {
@@ -1177,6 +1184,7 @@ impl SvSimplex {
         }
         Some(out)
     }
+    #[inline(always)]
     pub(crate) fn big_narrowed_values(&self) -> Option<Vec<SvDelta>> {
         let mut out: Vec<SvDelta> = Vec::with_capacity(nikaia_std::count::of(self.big_values.len() as i64));
         out.reserve(self.big_values.iter().size_hint().0); for x in self.big_values.iter() { out.push(match sv_big_delta_narrow(x) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -1400,6 +1408,7 @@ impl SvSimplex {
         let clause = match small { Some(__nikaia_value) => __nikaia_value, None => match sv_sx_big_lemma_of(kept, quotients, book) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() } };
         SvChecked::Conflict(clause)
     }
+    #[inline(always)]
     pub(crate) fn big_feasible(&mut self, start: i64, book: &mut SvBook) -> SvChecked {
         let mut count = start;
         loop {
@@ -1424,6 +1433,7 @@ impl SvSimplex {
         if !self.big_enter() { return self.big_unknown(); }
         self.big_feasible(count, book)
     }
+    #[inline(always)]
     pub(crate) fn big_fractional(&self) -> i64 {
         let one = sv_big(1);
         let mut v: i64 = 0;
@@ -1434,6 +1444,7 @@ impl SvSimplex {
         }
         -1
     }
+    #[inline(always)]
     pub(crate) fn big_integer_values(&self) -> Option<collections::BTreeMap<String, i64>> {
         let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         let mut v: i64 = 0;
@@ -1449,6 +1460,7 @@ impl SvSimplex {
         }
         Some(out)
     }
+    #[inline(always)]
     pub(crate) fn big_rational_values(&self) -> Option<collections::BTreeMap<String, SvRat>> {
         let mut delta = sv_big_rat_int(sv_big(1));
         let mut v: i64 = 0;
@@ -1822,6 +1834,7 @@ impl SvSimplex {
         }
         Some(sum)
     }
+    #[inline(always)]
     pub(crate) fn gcd_conflict(&mut self, book: &mut SvBook) -> Option<SvClause> {
         let vars = self.gcd_vars.copy_owned();
         self.gcd_vars = vec![];
@@ -1922,6 +1935,7 @@ impl SvSimplex {
         let rb = match book.round(b_id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         book.farkas(vec![SvSrc::Fact(ra), SvSrc::Fact(rb)], vec![1, 1])
     }
+    #[inline(always)]
     pub(crate) fn fractional_basic(&self) -> i64 {
         let mut v: i64 = 0;
         while ((v) as usize) < self.var_col.len() {
@@ -2406,6 +2420,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn sv_real_test_answer(source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let script = match sv_smtlib_script(source) {
@@ -2551,6 +2566,7 @@ pub(crate) fn sv_cuts_test_le(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_c
 
 pub(crate) fn sv_cuts_test_eq(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_cuts_test_row1(&ks, c), rel: SvRel::Eq } }
 
+#[inline(always)]
 pub(crate) fn sv_cuts_test_kinds(steps: &[SvStep]) -> String {
     let mut f = 0;
     let mut c = 0;
@@ -2571,6 +2587,7 @@ pub(crate) fn sv_cuts_test_kinds(steps: &[SvStep]) -> String {
     format!("{} farkas, {} combine, {} round, {} split, {} learn", f, c, r, s, l)
 }
 
+#[inline(always)]
 pub(crate) fn sv_cuts_test_broken(steps: &[SvStep], how: &str) -> Vec<SvStep> {
     let mut out: Vec<SvStep> = vec![];
     let mut rounds = 0;

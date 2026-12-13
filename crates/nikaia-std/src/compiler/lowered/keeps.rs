@@ -341,6 +341,7 @@ pub(crate) fn viewed_by_last(block: &Block, interner: &winnow_grammar::InternerC
     }
 }
 
+#[inline(always)]
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let callee = resolved_callee(func, interner, own, library);
@@ -523,6 +524,7 @@ pub(crate) fn keeps_blocks_in(expr: &Expr, interner: &winnow_grammar::InternerCo
     }
 }
 
+#[inline(always)]
 pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     match expr {
         Expr::StructLit { name, fields, .. } => {
@@ -967,6 +969,7 @@ pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger) -> bool {
 
 pub(crate) fn keeps_lendable(name: &str, context: &KeepsBody<'_, '_>) -> bool { context.lent.contains(nikaia_std::index::as_text(&name)) || name != "self" && context.parameters.contains(nikaia_std::index::as_text(&name)) }
 
+#[inline(always)]
 pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     match expr {

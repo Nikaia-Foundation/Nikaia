@@ -41,6 +41,7 @@ pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
     false
 }
 
+#[inline(always)]
 pub(crate) fn mem_a_trait_is_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     if mem_unit_has_trait(&world.here, name) { return true; }
     for unit in world.beside.iter() { if mem_unit_has_trait(unit, name) { return true; } }
@@ -170,6 +171,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_variant_pattern_with_other_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], written: i64, span: &Span) {
         if path.len() != 2 { return; }
         let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
@@ -206,6 +208,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn one_rest_at_most(&mut self, parts: &[MatchPattern], span: &Span) -> bool {
         let mut rests = 0;
         for part in parts.iter() { if pattern_is_rest(part) { rests += 1; } }
@@ -236,6 +239,7 @@ impl CheckState {
     }
 }
 
+#[inline(always)]
 pub(crate) fn parts_hold_a_rest(parts: &[MatchPattern]) -> bool {
     for part in parts.iter() {
         match part {

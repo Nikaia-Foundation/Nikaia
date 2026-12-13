@@ -100,6 +100,7 @@ impl EmitState {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.fails_with, &"task::TimedOut") || nikaia_std::list::contains(&self.group_widened(world, key), &"task::TimedOut")
     }
+    #[inline(always)]
     pub(crate) fn holds_a_detached_failure(&self, key: &str) -> bool {
         let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for (started, _) in tasks.iter() {

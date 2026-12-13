@@ -187,6 +187,7 @@ pub(crate) fn item_c_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, node: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn item_all_unit(variants: &[EnumVariant]) -> bool {
     for variant in variants.iter() {
         let plain = matches!(variant.fields, VariantFields::Unit);

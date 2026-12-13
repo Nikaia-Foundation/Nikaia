@@ -358,6 +358,7 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
     }
 }
 
+#[inline(always)]
 pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     match look {
         Look::Bound => { match expr {

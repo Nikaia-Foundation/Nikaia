@@ -137,6 +137,7 @@ pub(crate) fn print_throws_body_fails(tokens: &[MigrateToken], open: i64, close:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn print_throws_names(fns: &[PrintThrowsFn], failing: &[bool], outside: &[String]) -> (collections::BTreeSet<String>, collections::BTreeSet<String>) {
     let mut free: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -150,6 +151,7 @@ pub(crate) fn print_throws_names(fns: &[PrintThrowsFn], failing: &[bool], outsid
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn print_throws_lambdas(tokens: &[MigrateToken]) -> Vec<(i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64)> = vec![];
     for k in 0..tokens.len() as i64 {

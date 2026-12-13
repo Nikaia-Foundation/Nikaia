@@ -135,6 +135,7 @@ impl CheckState {
     pub(crate) fn names_a_binding_or_a_function(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool { self.lookup(name).is_some() || resolve_call(world, name).is_some() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn names_a_function_by_path(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for part in segments.iter() {
@@ -145,6 +146,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn any_names_something(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr]) -> bool {
         for arg in args.iter() { if self.names_something_here(world, arg) { return true; } }
         false

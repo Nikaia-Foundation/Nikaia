@@ -250,6 +250,7 @@ pub(crate) fn handle_args_fit(found: &[Ty], wanted: &[Ty]) -> bool {
     set_within(&raw, &handle_marker_set(unsafe { nikaia_std::proven::read(&wanted, (1) as usize) })) && set_within(&handle_marker_set(unsafe { nikaia_std::proven::read(&found, (2) as usize) }), &handle_marker_set(unsafe { nikaia_std::proven::read(&wanted, (2) as usize) }))
 }
 
+#[inline(always)]
 pub(crate) fn sequence(item: &str, is_sync: bool, pauses: bool, can_throw: bool, parallel: bool, shape: &Shape) -> String {
     let word = if parallel { PAR } else { SEQ };
     let mut out = format!("{}[{}]", word, item);
@@ -277,6 +278,7 @@ pub(crate) fn ty_shown(ty: &Ty) -> String {
     }
 }
 
+#[inline(always)]
 pub(crate) fn shown_listed(parts: &[Ty]) -> String {
     let mut out: String = String::from("");
     for part in parts.iter() {
@@ -296,6 +298,7 @@ pub(crate) fn shown_named(name: &str, args: &[Ty]) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn shown_code(params: &[Ty], result: Option<&Ty>, is_sync: bool, can_throw: bool, spelled: &CodeNames) -> String {
     let named = (spelled.params.len() as i64) == params.len() as i64;
     let mut listed: String = String::from("");
@@ -1578,6 +1581,7 @@ pub(crate) fn bind_item(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeM
     }
 }
 
+#[inline(always)]
 pub(crate) fn bind_code(pattern_params: &[Ty], pattern_result: Option<&Ty>, actual: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
     match actual {
         Ty::Fn { params, result, .. } => {

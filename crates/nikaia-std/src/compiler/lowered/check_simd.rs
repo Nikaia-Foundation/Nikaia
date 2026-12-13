@@ -414,6 +414,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn lanes_at_most_made(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) -> Option<i64> {
         let parts = match func {
             Expr::Path(parts, _) => parts,
@@ -441,6 +442,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn lanes_at_most_all(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr]) -> Option<i64> {
         if items.is_empty() { return None; }
         let mut most: i64 = 0;

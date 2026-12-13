@@ -318,6 +318,7 @@ pub(crate) fn plan_of(item: &Item, target: Option<String>, ask: &BufferAsk<'_, '
     Some(plan)
 }
 
+#[inline(always)]
 pub(crate) fn task_stream_plans(body: &Block, plan: &mut BufferPlan, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) {
     let mut tasks: Vec<Block> = vec![];
     task_bodies(body, &mut *holes_of, &mut tasks);
@@ -434,6 +435,7 @@ pub fn counted_keeps(plan: &BufferPlan) -> collections::BTreeSet<i64> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn keeps_count(item: &Item, owner: &str, walk: &BufferWalk, plan: &mut BufferPlan, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
     let counted = counted_keeps(&plan);
     if counted.is_empty() { return; }
@@ -648,6 +650,7 @@ pub(crate) fn stream_for_body_in(value: &Expr, at: i64) -> Option<Block> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn names_in_order(counted: &[String], binding: &str, looped: &Block, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     for name in counted.iter() { if name.contains('.') || !let_of_literal(body, name, ask) { return false; } }
     if counted.len() == 1 { return true; }
@@ -740,6 +743,7 @@ pub(crate) fn let_of_literal(block: &Block, name: &str, ask: &BufferAsk<'_, '_, 
     false
 }
 
+#[inline(always)]
 pub(crate) fn received_in_order(receiver: &str, task_body: &Block, kept: &collections::BTreeSet<String>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if kept.len() > 1 { return false; }
     let mut receiving: Option<Block> = None;
@@ -884,6 +888,7 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
     (Some(StreamChannel { sender: nikaia_std::block::Text::from(sender.to_string()), receiver: nikaia_std::block::Text::from(receiver.to_string()), made: callee_at, capacity, held: unsafe { nikaia_std::proven::add::<i64>(1, kept.len() as i64) }, kept: names, in_order }), None)
 }
 
+#[inline(always)]
 pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<(String, i64, i64)> {
     for stmt in body.stmts.iter() {
         match &stmt.node {
@@ -1152,6 +1157,7 @@ pub(crate) fn a_stream_made(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
     }
 }
 
+#[inline(always)]
 pub(crate) fn note_stream_gather(gathered: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String, walk: &mut BufferWalk) {
     let callee = match stream_items_of(gathered, ask, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return };
     for (_, span) in walk.stream_gathers.iter() {
@@ -1360,6 +1366,7 @@ pub(crate) fn placeable(buffer: i64, arg: i64, held: Option<&collections::BTreeM
     if strict { 2 } else { 1 }
 }
 
+#[inline(always)]
 pub(crate) fn buffer_depth(buffer: i64, walk: &BufferWalk) -> i64 {
     for (_, sourced) in walk.sources.iter() {
         let at = match &sourced.source {
@@ -1377,6 +1384,7 @@ pub(crate) fn held_among(held: Option<&collections::BTreeMap<i64, collections::B
     buffers.contains(&buffer)
 }
 
+#[inline(always)]
 pub(crate) fn reput_buffer(buffer: i64, walk: &BufferWalk) -> bool {
     for (_, bound) in walk.reassigned.iter() {
         let bound = nikaia_std::num::value(bound);
@@ -1451,6 +1459,7 @@ pub(crate) fn buffer_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
     walk.stream_span = outer;
 }
 
+#[inline(always)]
 pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) {
     let at = span.start as i64;
     match stmt {
@@ -1819,6 +1828,7 @@ pub(crate) fn ending_of(block: &Block) -> Option<Expr> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str, owner: Option<&str>) -> Option<String> {
     let mut found: Option<String> = None;
     let typed = nikaia_std::index::or(match owner {
@@ -1938,6 +1948,7 @@ pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
     None
 }
 
+#[inline(always)]
 pub(crate) fn text_field_of_a_call(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Option<String> {
     let (base, field) = match value {
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
@@ -2965,6 +2976,7 @@ pub(crate) fn owned_by_every_method(ledger: &Ledger, methods: &MethodIndex, meth
     any
 }
 
+#[inline(always)]
 pub(crate) fn call_origins(func: &Expr, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let callee = written_callee(ask.names, func, &mut &mut *unaliased);
     let named = nikaia_std::index::or(match callee.as_ref() {
@@ -3198,6 +3210,7 @@ pub(crate) fn copies_a_struct_of_views(receiver: &Expr, ask: &BufferAsk<'_, '_, 
     walk.struct_items.contains(&(local.at, name))
 }
 
+#[inline(always)]
 pub(crate) fn a_library_struct_of_views(name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if !name.contains("::") { return false; }
     let found = match *nikaia_std::index::get(&ask.own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false } };
@@ -3229,6 +3242,7 @@ pub(crate) fn buffers_view_call(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
     }
 }
 
+#[inline(always)]
 pub(crate) fn a_static_view_result(contract: &FnContract) -> bool {
     if takes_a_keep(contract) { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3511,6 +3525,7 @@ pub(crate) fn source_at(source: &Source) -> i64 {
     }
 }
 
+#[inline(always)]
 pub(crate) fn held_one_per_buffer(id: &(i64, String), source: &Source, shedding: &[String], walk: &BufferWalk, plan: &mut BufferPlan) {
     plan.element_keepers.extend(shedding.iter().cloned());
     for (place, puts) in walk.puts_into.iter() {
@@ -3530,6 +3545,7 @@ pub(crate) fn held_one_per_buffer(id: &(i64, String), source: &Source, shedding:
     }
 }
 
+#[inline(always)]
 pub(crate) fn all_held(id: &(i64, String), shedding: &[String], walk: &BufferWalk) -> bool {
     let mut held: collections::BTreeSet<(String, i64)> = collections::BTreeSet::new();
     for (place, puts) in walk.puts_into.iter() {
@@ -3591,6 +3607,7 @@ pub(crate) fn source_refusal(source: &Source, what: &str, why: &str, help: &str)
     refusal("NK2304", span, format!("{} {}", named, what), vec![nikaia_std::block::Text::from(why.to_string())], nikaia_std::block::Text::from(help.to_string()))
 }
 
+#[inline(always)]
 pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, plan: &mut BufferPlan) {
     let mut found: Vec<Finding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for keeper in plan.element_keepers.iter() {
@@ -3807,6 +3824,7 @@ pub(crate) fn untethered_owned_items(value: &Expr, ty: Option<&Type>, ask: &Buff
     untethered_called_list(value, ask, false)
 }
 
+#[inline(always)]
 pub(crate) fn untethered_called_list(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, sure: bool) -> bool {
     let called = match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
@@ -3968,6 +3986,7 @@ pub(crate) fn untethered_root(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
     }
 }
 
+#[inline(always)]
 pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Option<String> {
     let (name, fields) = match value {
         Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
@@ -4046,6 +4065,7 @@ pub(crate) fn untethered_returned_one(value: &Expr, at: &Span, asked: &Untethere
     walk.anchored.insert(source_at(bound), bound.clone());
 }
 
+#[inline(always)]
 pub(crate) fn untethered_unplaced(value: &Expr, at: &Span, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut UntetheredWalk) {
     if asked.owned_text || asked.text {
         let list = untethered_element(value, ask, &walk);

@@ -185,7 +185,11 @@ unsafe fn temp_swar(p: *const u8) -> (i64, usize) {
 
 // ---- the stations: open addressing, linear probing ---------------------------
 
-const BITS: u32 = 12;
+// 16,384 slots: the 1BRC rules allow up to 10,000 station names, and the probe
+// loop below ends only at a match or an empty slot. The assistant's first
+// version had 4,096 slots and looped forever past 4,096 names (owner,
+// 2026-12-13); with 413 names the change costs nothing measurable.
+const BITS: u32 = 14;
 
 #[derive(Clone, Copy)]
 struct Slot<'a> {

@@ -345,6 +345,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn items_of(value: &Expr) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     match value {
