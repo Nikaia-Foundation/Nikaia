@@ -37,6 +37,9 @@
   --nk-header-bg: rgba(255, 255, 255, 0.86);
   --nk-win-bg: #dcf3e2;
   --nk-loss-bg: #fbe1e1;
+  --nk-chart-a: #1a67a3;
+  --nk-chart-b: #c2410c;
+  --nk-chart-bad: #d62728;
 }
 
 /*
@@ -64,6 +67,9 @@
     --nk-header-bg: rgba(12, 17, 25, 0.86);
   --nk-win-bg: #15352a;
   --nk-loss-bg: #3f1d24;
+  --nk-chart-a: #62b0ea;
+  --nk-chart-b: #f59e5b;
+  --nk-chart-bad: #ff6b6b;
   }
 }
 
@@ -85,6 +91,9 @@
   --nk-header-bg: rgba(12, 17, 25, 0.86);
   --nk-win-bg: #15352a;
   --nk-loss-bg: #3f1d24;
+  --nk-chart-a: #62b0ea;
+  --nk-chart-b: #f59e5b;
+  --nk-chart-bad: #ff6b6b;
 }
 
 /* Named so that a system set to dark can still be overridden back. */
@@ -106,6 +115,9 @@
   --nk-header-bg: rgba(255, 255, 255, 0.86);
   --nk-win-bg: #dcf3e2;
   --nk-loss-bg: #fbe1e1;
+  --nk-chart-a: #1a67a3;
+  --nk-chart-b: #c2410c;
+  --nk-chart-bad: #d62728;
 }
 
 /*
@@ -206,6 +218,72 @@ body {
 .markdown-body table.bench td.bench-loss {
   background-color: var(--nk-loss-bg);
 }
+
+/*
+ * The chart of the same page (`chart.html`): per suite its title and a grid
+ * of panels, each a block of its own with its legend below it. The grid
+ * wraps: three or two side by side on a wide screen, one under another on a
+ * phone, where each panel takes the full width and stays legible. The
+ * panels' colours are the theme's.
+ */
+.bench-charts {
+  margin: 1.5rem 0;
+}
+
+.bench-suite + .bench-suite {
+  margin-top: 1.75rem;
+}
+
+.markdown-body .bench-suite-title {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}
+
+.bench-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+
+.markdown-body .bench-panel {
+  margin: 0;
+  padding: 0.5rem 0.5rem 0.75rem;
+  border: 1px solid var(--nk-border);
+  border-radius: 6px;
+  background-color: var(--nk-bg);
+}
+
+.bench-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bench-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.25rem;
+  padding-left: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--nk-fg);
+}
+
+.bench-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.bench-charts .bh-fg { fill: var(--nk-fg); }
+.bench-charts .bh-mute { fill: var(--nk-fg-muted); }
+.bench-charts .bh-grid { stroke: var(--nk-border); }
+.bench-charts .bh-one { stroke: var(--nk-fg); }
+.bench-charts .bh-a { stroke: var(--nk-chart-a); }
+.bench-charts .bh-af { fill: var(--nk-chart-a); }
+.bench-charts .bh-b { stroke: var(--nk-chart-b); }
+.bench-charts .bh-bf { fill: var(--nk-chart-b); }
+.bench-charts .bh-bad { stroke: var(--nk-chart-bad); }
 
 /* Inline `code`. The block form is the Shiki `<pre>` further down. */
 .markdown-body code,
