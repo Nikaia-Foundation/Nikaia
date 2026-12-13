@@ -121,7 +121,7 @@ fn main() throws {
 ```text
 $ nikaia check --bounds checks.nika
 bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - proven checks: indexes keep, operations keep
-     4  total + xs[i]  checked: a counter the loop on line 3 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+     4  total + xs[i]  checked: a counter the loop on line 3 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
      4  xs[i]          proved
     10  xs[0]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     15  part * 100     proved
@@ -194,7 +194,7 @@ fn main() throws {
 $ nikaia check --bounds counters.nika
 bounds in counters.nika: 0 indexes, 0 proved; 2 operations, 1 proved - proven checks: indexes keep, operations keep
      5  n += 1  proved
-    15  n += 1  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    15  n += 1  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
 Checked counters.nika
 ```
 
@@ -435,7 +435,7 @@ bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - proven chec
      3  part * 100 / whole  proved
      3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
      8  depth - 1           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     15  xs[i + 1]           proved
     15  i + 1               proved
     16  i * 2 + 1           proved
@@ -487,7 +487,7 @@ callers as a precondition, published in the package's contract, and checked once
 not proved ([ADR-381](../docs/specification/adr/adr-381.md), decided).
 
 The search for loop invariants is a portfolio that grows
-([ADR-361](../docs/specification/adr/adr-361.md) D5). Today it tries closed forms, intervals
+([ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md) D5). Today it tries closed forms, intervals
 and guess-and-check; octagons, k-induction and property-directed reachability are the next
 strategies in the record. The same record describes `nikaia prove --propose`, by which an
 outside program, a language model among them, may suggest invariants that the compiler then

@@ -1731,7 +1731,7 @@ impl EmitState {
 				return
 			}
 		}
-		// **`-x` proved to stay inside its type** (ADR-314 D5) is written
+		// **`-x` proved to stay inside its type** (ADR-prover-stated-facts-v1 D5) is written
 		// without its check, by `proven-index` (ADR-378 D2).
 		if negation && self.proven_negations.contains_key(node_key(node)) {
 			let ty = (self.proven_negations.get(node_key(node)) ?? "").clone()

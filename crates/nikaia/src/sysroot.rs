@@ -863,7 +863,7 @@ fn lower_package_in_book(
     // (`modules_tests_as_functions`) with the list that names them
     // (`modules_test_wrappers`), from the file parsed again. Parsed once,
     // here: the ledger proves that parse and keeps the proof for its
-    // lowering (ADR-361 D17).
+    // lowering (ADR-prover-loops-v1 D17).
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
         .zip(&parsed)

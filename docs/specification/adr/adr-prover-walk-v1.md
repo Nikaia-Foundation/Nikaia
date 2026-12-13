@@ -15,9 +15,9 @@ finds about data and across calls),
 [ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D9-D10 (what the prover reads),
 [ADR-270](adr-270.md) D1 (Fourier-Motzkin in the logic layer), D5 (a check is dropped only on a certificate its checker accepts), D19-D23 (`nikaia.proofs`),
 [ADR-collections-v4](adr-collections-v4.md) D13 (an assignment's value is computed before the place it writes),
-[ADR-314](adr-314.md) (`ensures`), [ADR-375](adr-375.md) D5
+[ADR-prover-stated-facts-v1](adr-prover-stated-facts-v1.md) (`ensures`), [ADR-375](adr-375.md) D5
 (`ensures_each`; "other searches take the same entry when a program needs
-it"), [ADR-361](adr-361.md) D13 (a `for` counts its turns),
+it"), [ADR-prover-loops-v1](adr-prover-loops-v1.md) D13 (a `for` counts its turns),
 Part I 2.2 (a length is an `i64`), Part III 14.2 and the
 `optimization` paragraph of `30-nikaia-tooling.md` (what a proof reads)
 
@@ -272,7 +272,7 @@ for i in 0..<line.len() + 1 { row.push(i) }   // line.len() + 1 is proved
 
 `len()` of a list, text, `Bytes`, map or set whose elements take at least one
 byte is a fact of the walk: **below 2^60**, the same on every target. It is
-read where the walk reads `len()`, as a callee's promise is read (ADR-314
+read where the walk reads `len()`, as a callee's promise is read (ADR-prover-stated-facts-v1
 D3), and a tighter bound the program gives replaces it.
 
 **Why memory and not the language below.** Rust promises an allocation of at
@@ -320,7 +320,7 @@ The length of a list, text, `Bytes`, map or set, and the number of turns a
 `for` takes, is a fact `0 <= n <= 2^63 - 1` for every proof, whether or not
 its elements take space: `len()` hands back an `i64` (Part I 2.2). D11's tighter `n < 2^60` stays where elements take space. So `i < xs.len()`
 proves `i + 1`, and a counter that grows by one a turn in a `for` over `xs`
-is below `xs.len()` before it grows (ADR-361 D13), for every element type.
+is below `xs.len()` before it grows (ADR-prover-loops-v1 D13), for every element type.
 
 **Why.** It is what the type says; leaving it out made the proof depend on
 the element type for a bound that does not.
@@ -329,7 +329,7 @@ the element type for a bound that does not.
 
 A ledger entry whose result is a `Seq` may carry `ensures_count`, facts over
 `count` (the number of items the sequence yields), `self` and the entry's
-parameters, as `ensures` does over a result (ADR-314) and `ensures_each`
+parameters, as `ensures` does over a result (ADR-prover-stated-facts-v1) and `ensures_each`
 over each item (ADR-375 D5). The walk reads them where the count becomes a
 length: the list a `collect()` written right after the producer binds, the
 value of `.count()`, and the turns of a `for` over it. They hold only where

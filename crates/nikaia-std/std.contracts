@@ -8760,7 +8760,7 @@ signature = "(ref self, byte: u8; from: i64 = 0) -> i64?"
 # **Each position lies at or after `from` and inside the bytes** (ADR-375 D5):
 # a fact for the bounds walk on the name a `for` binds. **The positions
 # rise**, so the one after `turn` others lies at or above `turn`, and a `for`
-# over them turns fewer times than the bytes are long (ADR-361 D13, #432).
+# over them turns fewer times than the bytes are long (ADR-prover-loops-v1 D13, #432).
 # **How it goes from one hit to the next is the program's** (ADR-375 D6):
 # `ByBlock` reads the next block when the last one's hits are spent,
 # `AfterHit` looks for each hit in the half block right after the one before.

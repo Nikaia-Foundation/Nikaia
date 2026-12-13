@@ -1,5 +1,5 @@
 /// A `bool` set `true` inside a loop carries what held where it was set
-/// (ADR-361 D13, D5 item 4, #1848): `seen` rises only under
+/// (ADR-prover-loops-v1 D13, D5 item 4, #1848): `seen` rises only under
 /// `i < args.len()`, and `i` starts at 0 and only grows, so past the loop
 /// `seen` gives `args.len() >= 1`, the precondition of `need`.
 fn need(n: i64) -> i64 {

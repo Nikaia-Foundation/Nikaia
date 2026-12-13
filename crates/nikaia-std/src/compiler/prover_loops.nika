@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/prover_loops.nika
 //
-// **A loop, read by the prover through its invariant** (ADR-361 D1-D5,
+// **A loop, read by the prover through its invariant** (ADR-prover-loops-v1 D1-D5,
 // D7): the frontend's half. A `while` whose turn changes whole numbers the
 // walk follows becomes the logic layer's loop problem (`logic_horn.nika`):
 // each path through the body is one alternative of a turn, or a way out of
@@ -18,7 +18,7 @@ use std::collections
 use std::text
 use logic
 
-/// **A loop the walk passed, as the logic layer states it** (ADR-361 D1),
+/// **A loop the walk passed, as the logic layer states it** (ADR-prover-loops-v1 D1),
 /// kept in the scope after it until one of its names is bound again.
 pub struct LoopRecord {
 	/// Where the loop starts, which names its values before it and at the
@@ -34,29 +34,29 @@ pub struct LoopRecord {
 	/// proved or dropped as any is (D4).
 	pub ranged: collections::BTreeSet[String],
 	/// **The state names a turn moves one way only by amounts the path made
-	/// up** (ADR-361 D13, a name that only grows keeps its start, #3155):
+	/// up** (ADR-prover-loops-v1 D13, a name that only grows keeps its start, #3155):
 	/// `i += len` with `len` read from the data, `true` where every amount
 	/// adds, `false` where every one takes away. A guess of its side of its
 	/// start, which the walk checks as any (D4).
 	pub grows: collections::BTreeMap[String, bool],
-	/// **A `for` over a range's binding** (ADR-361 D1), the last state
+	/// **A `for` over a range's binding** (ADR-prover-loops-v1 D1), the last state
 	/// name: it starts at the range's start and goes up by one each turn.
 	/// Empty for a `while`.
 	pub counter: String,
 	/// **Each path that ends a turn**, what it met and each state name's
 	/// value over the head of the turn: the input of the turn-indexed
-	/// intervals (ADR-361 D12).
+	/// intervals (ADR-prover-loops-v1 D12).
 	pub turns: Vec[LoopTurn],
 	/// **The claims of the `assert`s in the body that read a state name**,
 	/// each read over the head of the turn on the path that reaches it:
-	/// candidates of their own (ADR-361 D3, D5.4).
+	/// candidates of their own (ADR-prover-loops-v1 D3, D5.4).
 	pub asserts: Vec[i64],
 	/// **The path it was passed on, where a branch joined after it**
-	/// (ADR-361 D9, #2887): each join's tag of the side the loop stood in,
+	/// (ADR-prover-loops-v1 D9, #2887): each join's tag of the side the loop stood in,
 	/// which what holds past it is said under. Empty where it stands on
 	/// every path.
 	pub guard: Vec[i64],
-	/// **The names a later loop bound again** (ADR-361 D2, #2888), each to
+	/// **The names a later loop bound again** (ADR-prover-loops-v1 D2, #2888), each to
 	/// its value where that loop is reached (`loop_before_name`): what holds
 	/// past this loop is said of those values, so a claim past both is asked
 	/// through each. Empty until a later loop changes one of its names.
@@ -78,7 +78,7 @@ pub struct LoopTurn {
 }
 
 /// **The invariant the strategies found and the three queries proved**
-/// (ADR-361 D4, D5): its parts, each with the strategy that proposed it.
+/// (ADR-prover-loops-v1 D4, D5): its parts, each with the strategy that proposed it.
 pub struct LoopFound {
 	pub parts: Vec[(i64, String)],
 }
@@ -164,7 +164,7 @@ fn loop_untyped(at: i64) -> String? sync {
 	return null
 }
 
-/// **A `while` as the logic layer's loop problem** (ADR-361 D1): `state` the
+/// **A `while` as the logic layer's loop problem** (ADR-prover-loops-v1 D1): `state` the
 /// whole numbers its turn changes, `facts` what holds before it, `ints` the
 /// whole numbers the prover reads there. Nothing where a turn holds what this
 /// does not follow - a way out it does not know, more paths than it counts.
@@ -250,7 +250,7 @@ fn loop_record_typed(
 	)
 }
 
-/// **A `for` over a range as the `while` it means** (ADR-361 D1): its
+/// **A `for` over a range as the `while` it means** (ADR-prover-loops-v1 D1): its
 /// binding `counter` is a state name that starts at `low` and goes up by one
 /// at the end of each turn, a `continue`'s too; the loop ends once it passes
 /// `high` (`inclusive`) or reaches it. `low` and `high` are terms over the
@@ -567,7 +567,7 @@ fn loop_record_of(
 }
 
 /// **Which way a turn moves `name`, where it adds amounts the path made up**
-/// (ADR-361 D13, #3155): on every path that ends a turn, `name` plus a sum
+/// (ADR-prover-loops-v1 D13, #3155): on every path that ends a turn, `name` plus a sum
 /// of names made up on the path (`len~7`, a `let` read from the data) and a
 /// constant, of one sign where each made-up name is large: `true` up,
 /// `false` down; none where a path reads another name, sets `name` anew or
@@ -708,7 +708,7 @@ fn loop_read(
 }
 
 /// **A value a `let` or an assignment of the body gives**, read on `path`: a
-/// `bool` literal is the number 1 or 0 (ADR-361 D13).
+/// `bool` literal is the number 1 or 0 (ADR-prover-loops-v1 D13).
 ///
 /// **A `min` or `max` of two such terms is a name of its own** (#3085), fresh
 /// on the path, with what `min_max_facts` says of it among the path's
@@ -814,7 +814,7 @@ fn loop_constant(
 	return arena.constant(term)
 }
 
-/// **The list a statement `list.push(x)` grows by one** (ADR-361 D15), or
+/// **The list a statement `list.push(x)` grows by one** (ADR-prover-loops-v1 D15), or
 /// empty.
 fn loop_grown(
 	stmt: ref Stmt,
@@ -870,7 +870,7 @@ fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: ref String
 	path.values.insert(name.clone(), fresh)
 }
 
-/// **The statements of a block, on each live path** (ADR-361 D1): the paths
+/// **The statements of a block, on each live path** (ADR-prover-loops-v1 D1): the paths
 /// still running after it; each that left is in `ends`. Nothing where a
 /// statement leaves in a way this does not follow.
 fn loop_block(
@@ -892,7 +892,7 @@ fn loop_block(
 	let mut live = first.clone()
 	for stmt in block.stmts {
 		let mut next: Vec[LoopPath] = []
-		// **A followed list's length in the state** (ADR-361 D15): one more
+		// **A followed list's length in the state** (ADR-prover-loops-v1 D15): one more
 		// past `list.push(x)`, `n` more past an `extend` of `n` items;
 		// unknown before and past any other statement
 		// that may change it, an `if` only by its condition (its branches
@@ -1620,7 +1620,7 @@ fn loop_expr_stmt(
 			return true
 		},
 		// **A `throw` leaves the function** as a `return` does: a way out
-		// that never reaches past the loop, not a turn (ADR-361 D12).
+		// that never reaches past the loop, not a turn (ADR-prover-loops-v1 D12).
 		Expr::Throw(_, _) => {
 			ends.push(LoopEnd { kind: "return", path: path.clone() })
 			return true
@@ -1650,7 +1650,7 @@ fn loop_expr_stmt(
 	}
 }
 
-/// **The candidates, cheapest strategy first** (ADR-361 D5): closed forms
+/// **The candidates, cheapest strategy first** (ADR-prover-loops-v1 D5): closed forms
 /// - a name a turn changes by one constant on every path is its start plus
 /// that constant times the turns taken, and a counter stops at its bound -
 /// then intervals.
@@ -1690,7 +1690,7 @@ fn loop_candidates(
 		}
 	}
 	// A name a turn moves one way by amounts read from the data keeps its
-	// start (ADR-361 D13, #3155).
+	// start (ADR-prover-loops-v1 D13, #3155).
 	for (name, up) in record.grows {
 		let here = arena.var(name)
 		let before = arena.var(loop_before_name(name, start))
@@ -1861,7 +1861,7 @@ fn loop_flagged_origin() -> String {
 	return "flag facts"
 }
 
-/// **What held where a flag rose** (ADR-361 D13, D15): a state name some path
+/// **What held where a flag rose** (ADR-prover-loops-v1 D13, D15): a state name some path
 /// of the turn raises - sets to a constant, as a `bool` set `true`, or adds
 /// to, as a list's length that grew - and no path lowers offers
 /// `x == x@ || fact` for each fact that held on every path that raised it,
@@ -1953,7 +1953,7 @@ fn loop_flagged(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64
 }
 
 /// **`facts` with the names `state` and the names made up on the path
-/// projected out** (ADR-361 D15), by Fourier-Motzkin over whole numbers: a
+/// projected out** (ADR-prover-loops-v1 D15), by Fourier-Motzkin over whole numbers: a
 /// name of `directions` with its bound added, the facts that read a name left
 /// without one dropped. At most 2 names and 8 facts that read them; past that
 /// only the facts that read none are kept. Each form says `form <= 0`.
@@ -2084,7 +2084,7 @@ fn loop_form_term(mut arena: logic::TermArena, f: ref Form) -> i64? sync {
 	return arena.le(l, r)
 }
 
-/// **Differences of two state names that keep a sign** (ADR-361 D5.2, the
+/// **Differences of two state names that keep a sign** (ADR-prover-loops-v1 D5.2, the
 /// first octagons): where on every path the step of `x` is at most that of
 /// `y`, `x - y` never grows past its start, `x - y <= x@ - y@`; the other
 /// way round it never falls below it. Two names that both step by one
@@ -2150,7 +2150,7 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 /// (ADR-prover-found-facts-v1 D4, #3364): two lists pushed together inside
 /// an inner loop. Where on every turn either both step by the same constant
 /// or neither steps by one, and on some turn neither does, `x - x@ == y - y@`
-/// is a guess, proved or dropped as any is (ADR-361 D4): the inner loop's
+/// is a guess, proved or dropped as any is (ADR-prover-loops-v1 D4): the inner loop's
 /// facts say whether the made-up steps agree.
 fn loop_alike(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
 	let mut found: Vec[(i64, String)] = []
@@ -2200,17 +2200,17 @@ fn loop_start_of(
 }
 
 /// The most turns a loop may take for the turn-indexed intervals
-/// (ADR-361 D12).
+/// (ADR-prover-loops-v1 D12).
 fn loop_turns_most() -> i64 sync {
 	return 16
 }
 
-/// The origin `--asserts` names for a turn-indexed interval (ADR-361 D7).
+/// The origin `--asserts` names for a turn-indexed interval (ADR-prover-loops-v1 D7).
 fn loop_unrolled_origin() -> String sync {
 	return "turn-indexed intervals"
 }
 
-/// **Turn-indexed intervals** (ADR-361 D12: unrolling stated as an
+/// **Turn-indexed intervals** (ADR-prover-loops-v1 D12: unrolling stated as an
 /// invariant): where a counter goes from a known start by one constant to a
 /// constant limit, the loop takes at most `T` turns; nothing is proposed
 /// where `T` is more than 16 or not read. For every other state name with a
@@ -2688,7 +2688,7 @@ fn loop_known_value(arena: ref logic::TermArena, facts: ref Vec[i64], name: ref 
 	return null
 }
 
-/// **The invariant, found and checked** (ADR-361 D4, D5): every candidate
+/// **The invariant, found and checked** (ADR-prover-loops-v1 D4, D5): every candidate
 /// that holds at entry, then those a turn keeps while the others are
 /// assumed, until none falls; what is left is asked once more as one
 /// invariant, by the three queries' first two - the third is the claim's
@@ -2758,7 +2758,7 @@ fn loop_found(
 	return LoopFound { parts: kept }
 }
 
-/// **A conjunction proved part by part** (ADR-361 D4): `facts` give every
+/// **A conjunction proved part by part** (ADR-prover-loops-v1 D4): `facts` give every
 /// part, each a query of its own with its own certificate; anything else is
 /// one query. An invariant's turn query asked whole adds its parts' cases up
 /// past the solver's budget (seven turn-indexed intervals already do), where
@@ -2782,7 +2782,7 @@ fn loop_proved_each(
 	}
 }
 
-/// **What holds past the loop** (ADR-361 D4): what held before it, about
+/// **What holds past the loop** (ADR-prover-loops-v1 D4): what held before it, about
 /// the values it started from; the invariant at the head of the last turn;
 /// and one of the ways out that reach past it, from there.
 fn loop_facts(
@@ -2825,12 +2825,12 @@ fn loop_facts(
 }
 
 /// The name of a state name's value at the head of the turn a point in the
-/// loop's body stands in: tied to the name itself there (ADR-361 D2, D3).
+/// loop's body stands in: tied to the name itself there (ADR-prover-loops-v1 D2, D3).
 fn loop_turn_name(name: ref String, start: i64) -> String {
 	return f"{name}^{start}"
 }
 
-/// **What holds inside the loop's body** (ADR-361 D2, D3): what held before
+/// **What holds inside the loop's body** (ADR-prover-loops-v1 D2, D3): what held before
 /// it, about the values it started from, and the invariant at the head of the
 /// turn the point stands in. The condition and the path from the head are the
 /// walk's own facts there.
@@ -2861,7 +2861,7 @@ fn loop_turn_facts(
 	return facts
 }
 
-/// **The invariant as `--asserts` names it** (ADR-361 D7): its parts, each
+/// **The invariant as `--asserts` names it** (ADR-prover-loops-v1 D7): its parts, each
 /// start the facts before the loop pin written as its value, and the
 /// strategies that found them.
 fn loop_found_text(
@@ -2914,7 +2914,7 @@ fn loop_said(
 	return f"proved {place} the loop that changes `{changes}`, with the invariant `{parts.join(" && ")}`, found by {origins.join(" and ")} and checked by three queries"
 }
 
-/// **Why a claim past a loop stays open** (ADR-361 D7): the loop and the
+/// **Why a claim past a loop stays open** (ADR-prover-loops-v1 D7): the loop and the
 /// names it changes.
 fn loop_open_text(records: ref Vec[LoopRecord]) -> String {
 	let mut names: Vec[String] = []
@@ -2928,7 +2928,7 @@ fn loop_open_text(records: ref Vec[LoopRecord]) -> String {
 	return f"nothing before it shows it; no invariant found for the loop that changes `{names.join("`, `")}` carries it"
 }
 
-/// **What a turn's path does to a flag** (ADR-361 D15): 1 where it raises
+/// **What a turn's path does to a flag** (ADR-prover-loops-v1 D15): 1 where it raises
 /// it - sets it to a constant, or adds a positive constant to it - 0 where
 /// it leaves it, -1 where it may lower it.
 fn loop_raise(arena: ref logic::TermArena, value: i64, flag: ref String) -> i64 {
@@ -2946,7 +2946,7 @@ fn loop_raise(arena: ref logic::TermArena, value: i64, flag: ref String) -> i64 
 	return if form.k > 0 { 1 } else { 0 }
 }
 
-/// **Whether a state name is a flag** (ADR-361 D15): some path of a turn
+/// **Whether a state name is a flag** (ADR-prover-loops-v1 D15): some path of a turn
 /// raises it and none lowers it.
 fn loop_is_flag(arena: ref logic::TermArena, record: ref LoopRecord, flag: ref String) -> bool {
 	let mut rises = false
@@ -2963,7 +2963,7 @@ fn loop_is_flag(arena: ref logic::TermArena, record: ref LoopRecord, flag: ref S
 	return rises
 }
 
-/// **Whether a claim reads what one of the loops changes** (ADR-361 D2):
+/// **Whether a claim reads what one of the loops changes** (ADR-prover-loops-v1 D2):
 /// through the facts that tie its names to others, one of their state names; or, as a flag's fact ties what held where it
 /// rose to the flag (D15), a fact that reads a flag of one of them.
 fn loop_reads(
@@ -3049,7 +3049,7 @@ fn loop_key(arena: ref logic::TermArena, record: ref LoopRecord) -> String {
 	return parts.join(" ; ")
 }
 
-/// **An invariant as `nikaia.proofs` keeps it** (ADR-361 D4): its parts in
+/// **An invariant as `nikaia.proofs` keeps it** (ADR-prover-loops-v1 D4): its parts in
 /// order, each `strategy=term`, joined by `;`. A term is written as its
 /// operator and its operands, `ge(i,0)`; a space in a strategy's name is a
 /// `-`.
@@ -3248,7 +3248,7 @@ fn loop_built(mut arena: logic::TermArena, op: ref String, args: Vec[i64]) -> i6
 	return null
 }
 
-/// **The invariant `nikaia.proofs` holds for a loop, checked** (ADR-361
+/// **The invariant `nikaia.proofs` holds for a loop, checked** (ADR-prover-loops-v1
 /// D4): its parts read back, then the three queries asked of them as of any
 /// invariant found - nothing is searched. Nothing where the text does not
 /// read or a query is not proved; the loop is then searched as if the file

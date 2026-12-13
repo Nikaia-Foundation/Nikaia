@@ -30,7 +30,7 @@ bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes
    148  self.place[…]                  proved
    151  self.heap[i]                   proved
    152  self.place[…]                  proved
-   157  self.heap[i]                   checked: a name the loop on line 158 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+   157  self.heap[i]                   checked: a name the loop on line 158 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
    159  i - 1                          proved
    160  self.heap[parent]              proved
    164  self.heap[i]                   proved

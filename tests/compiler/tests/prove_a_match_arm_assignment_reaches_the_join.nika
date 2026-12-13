@@ -1,7 +1,7 @@
 // #1021: what each arm of a `match` assigns reaches the join after it, an
 // arm that leaves drops out, and a whole-number literal or range pattern is
 // a fact of its arm; an arm that assigns nothing keeps the old value
-// (ADR-361 D9).
+// (ADR-prover-loops-v1 D9).
 enum Size {
 	Small,
 	Medium,

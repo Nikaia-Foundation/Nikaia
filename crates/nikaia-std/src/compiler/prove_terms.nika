@@ -12,7 +12,7 @@
 
 use logic
 
-/// **A value a `let mut` or an assignment gives, as a term** (ADR-361 D13,
+/// **A value a `let mut` or an assignment gives, as a term** (ADR-prover-loops-v1 D13,
 /// #1848): a `bool` name is a number to the walk, `true` 1 and `false` 0, so a
 /// flag a loop sets is a state name like a counter. `lin_term` itself reads
 /// numbers only: the ledgers and the summaries read it too.
@@ -139,7 +139,7 @@ fn lin_term_in(
 			built(logic::SolverTerm::Var(element), out)
 		},
 		// **A call's result**, where the walk made it a name of its own
-		// (`call_result_name`, ADR-314 D3).
+		// (`call_result_name`, ADR-prover-stated-facts-v1 D3).
 		Expr::Call { .. } => {
 			let name = call_result_name(expr)
 			let ran = pinned(name)
@@ -161,7 +161,7 @@ fn lin_term_in(
 		// **A conversion into a whole number keeps the value or stops the
 		// program** (Part III A.2), so where it goes on the number is the one
 		// converted: `c as i32` over a name `var` admits is that name
-		// (ADR-314 D3's `result == c as i32 - 48`).
+		// (ADR-prover-stated-facts-v1 D3's `result == c as i32 - 48`).
 		Expr::Cast { expr, ty, .. } => {
 			if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) {
 				return null
@@ -560,7 +560,7 @@ pub fn claim_term(
 ) -> i64? {
 	return match expr {
 		Expr::LitBool(b, _) => built(logic::SolverTerm::Bool(b), out),
-		// **A `bool` name the walk follows is a number** (ADR-361 D13):
+		// **A `bool` name the walk follows is a number** (ADR-prover-loops-v1 D13):
 		// `true` is 1, so the claim is that it is at least 1 (#1848).
 		Expr::Variable(name, _) => {
 			let n = words.resolve(name)

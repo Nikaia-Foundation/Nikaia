@@ -98,7 +98,7 @@ pub fn optimizations(words: &str) -> Result<(), nikaia_std::error::Thrown<Projec
         match AsRef::<str>::as_ref(&name) {
             "skip-free-at-exit" => { if !matches!(AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
             "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"optimizations")); },
-            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{}`", word)), &"optimizations")); },
+            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{}`", word)), &"optimizations")); },
             _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)", name)), &"optimizations")); },
         }
     }

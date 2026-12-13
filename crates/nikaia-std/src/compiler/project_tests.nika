@@ -80,7 +80,7 @@ pub struct ProgramTest {
 	/// writing this to standard error (#1260).
 	pub stops: Bytes?,
 	/// `NAME.bounds`: its `--bounds` report (#1069), where there is one;
-	/// every build asks through a loop, so there is one report (ADR-361 D14).
+	/// every build asks through a loop, so there is one report (ADR-prover-loops-v1 D14).
 	pub bounds: Bytes?,
 	/// `NAME.asserts`: its `check --asserts` report (ADR-269 D7), where
 	/// there is one.
@@ -390,11 +390,11 @@ pub fn project_tests_known_dir(root: ref fs::Path) -> fs::Path {
 fn project_tests_programs_in(dir: fs::Path) -> Vec[ProgramTest] throws {
 	let at = fs::Root::Dir(dir.clone())
 	let mut tests: Vec[ProgramTest] = []
-	// **One `--bounds` expectation per test** (ADR-361 D14): a
+	// **One `--bounds` expectation per test** (ADR-prover-loops-v1 D14): a
 	// `NAME.loops.bounds` left from the switch is an error, not a file
 	// nothing reads.
 	for stem in project_tests_stems(at, ".loops.bounds", false) {
-		throw ProjectTestsRefusal::Refused(f"tests/{stem}.loops.bounds: a test program has one `--bounds` expectation, `{stem}.bounds`, since every build asks a check through its loop (ADR-361 D14): move what it holds into `{stem}.bounds` and delete it")
+		throw ProjectTestsRefusal::Refused(f"tests/{stem}.loops.bounds: a test program has one `--bounds` expectation, `{stem}.bounds`, since every build asks a check through its loop (ADR-prover-loops-v1 D14): move what it holds into `{stem}.bounds` and delete it")
 	}
 	for name in project_tests_stems(at, ".nika", false) {
 		let stdout = project_tests_optional(f"{name}.stdout", at)
@@ -422,7 +422,7 @@ fn project_tests_programs_in(dir: fs::Path) -> Vec[ProgramTest] throws {
 /// The `.bounds`, `.asserts` and `.sharing` files in the package's `tests/` with no test
 /// program beside them (#1069), by file name: each is an error, not an
 /// expectation nothing checks. A `.loops.bounds` is left to
-/// [`program_tests`], which refuses every one (ADR-361 D14).
+/// [`program_tests`], which refuses every one (ADR-prover-loops-v1 D14).
 pub fn project_tests_stray_bounds(root: ref fs::Path) -> Vec[String] {
 	let at = fs::Root::Dir(root.join("tests"))
 	let mut stray: Vec[String] = []
@@ -1902,7 +1902,7 @@ pub struct ProjectTestsReports {
 /// --asserts` and `check --sharing` compute them for
 /// the program in a package prepared in `own`. **Once per program, not once
 /// per setting**: what is proved does not depend on the build's settings
-/// (ADR-prover-checks-v2 D9, ADR-361 D14), and a check of a program that stresses the
+/// (ADR-prover-checks-v2 D9, ADR-prover-loops-v1 D14), and a check of a program that stresses the
 /// prover is the longest part of its test. Nothing is checked for a program
 /// that expects neither.
 pub fn project_tests_reports[H: ProjectTestsProgramHost](

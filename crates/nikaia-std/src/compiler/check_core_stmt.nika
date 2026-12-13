@@ -4078,7 +4078,7 @@ fn check_core_stmt_for[H: CheckHost](
 	state.a_loop_over_a_nullable(world, over, iter, span)
 	state.a_loop_over_what_holds_no_elements(world, over, iter, span)
 	// **A `for` walks what it counts, one turn per element or entry**
-	// (ADR-361 D13): its length is recorded as `.len()`'s is.
+	// (ADR-prover-loops-v1 D13): its length is recorded as `.len()`'s is.
 	if check_core_method_counted(over) {
 		state.facts.std_lengths.insert(id_of(iter) as i64)
 		if state.elements_take_space(over) {

@@ -1,4 +1,4 @@
-//! **The prover follows a `let mut` through each assignment** (ADR-361 D9;
+//! **The prover follows a `let mut` through each assignment** (ADR-prover-loops-v1 D9;
 //! issue #642 steps 1-2): an assignment gives the name a new value over the
 //! old one, and after an `if` that changes it the name is either side's
 //! value. A binding handed to a call or changed from a lambda stays out.

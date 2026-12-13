@@ -1,7 +1,7 @@
-# ADR-361: A Loop Is a Problem in Horn Clauses; the Compiler Finds Its Invariant With a Growing Portfolio of Strategies, Checks Every One, and Takes Proposals From Outside Programs, an LLM Among Them, Only to Check Them
+# ADR-prover-loops-v1: A Loop Is a Problem in Horn Clauses; the Compiler Finds Its Invariant With a Growing Portfolio of Strategies, Checks Every One, and Takes Proposals From Outside Programs, an LLM Among Them, Only to Check Them
 
-**Status:** Accepted; D10 (the checks the compiler writes itself are asked through a loop under `prove-through-loops:on`) added October 20, 2026; D12 (per-turn intervals as candidates for a loop of at most 16 turns) added October 30, 2026 (#639); D13 (a `for` counts its turns, counters bounded by them) added October 31, 2026 (#1053); D14 (every build asks through a loop, the switch removed) added November 8, 2026; D16 (the ledger asks through a loop, the lowering takes its proofs) added November 20, 2026 (#2451)
-**Date:** October 17, 2026
+**Status:** Accepted
+**Date:** December 13, 2026
 **Answers:** what the prover knows after a loop that changes a name a claim
 reads, left open by [ADR-269](adr-269.md) §6 (*Loop invariants*) and D16;
 whether an invariant must be written; how invariants are found; and how a
@@ -15,7 +15,7 @@ proof file, certificates, SMT-LIB at the edge, the strategy layer, `--locked`,
 the logic as a public package, a counted budget); [ADR-258](adr-258.md) D2
 (only who needs it pays); [ADR-359](adr-359.md) D2 (a second query only for a
 claim left open); [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D1 (an inductive bound, kept only
-where it carries itself); [ADR-314](adr-314.md) §2 (what other tools do with
+where it carries itself); [ADR-prover-stated-facts-v1](adr-prover-stated-facts-v1.md) §2 (what other tools do with
 loops); issue [#599](https://github.com/Nikaia-Foundation/Nikaia/issues/599)
 point 4; issue [#639](https://github.com/Nikaia-Foundation/Nikaia/issues/639)
 (unrolling for special cases); Part III 13.2, 13.3, 14.2
@@ -66,7 +66,7 @@ sources.
 
 | Option | Example | Why it lost | See |
 | :--- | :--- | :--- | :--- |
-| Keep today's stop | both claims of §1 checked at run time | the compiler sees every line and proves nothing | D2 |
+| Stop at the loop | both claims of §1 checked at run time | the compiler sees every line and proves nothing | D2 |
 | Only written invariants | `assert(i <= a && total == 10 * i)` required in the loop | the author proves what the compiler can see; Nikaia does not make the author write what can be found | D3 |
 | Only simple counters | `x = x + k` found, nothing else | the prover is meant to grow strong, not stop at the first easy case | D5 |
 | One method, PDR from the start | Spacer's algorithm in the solver first | the largest piece first, while cheaper ones prove the common loops; it comes when the others are exhausted | D5 |
@@ -95,10 +95,9 @@ the condition.
 ### D2 — A claim a loop stands before is asked through the loop, where it is left open.
 
 A claim that reads a name a loop changes, after the loop or inside it, is first
-asked as today. Where that leaves it neither proved nor refuted, it is asked
+asked without the loop. Where that leaves it neither proved nor refuted, it is asked
 once more through the loop's problem (D1), as ADR-359 D2 asks once more with a
-callee's summary. A claim decided without the loop never pays for it. This
-replaces the first stop of ADR-269 D16.
+callee's summary. A claim decided without the loop never pays for it.
 
 ### D3 — Nobody has to write an invariant; an `assert` may be one, by the flow, not by its place.
 
@@ -120,8 +119,7 @@ decides whether it is believed.
 ### D5 — Invariants are found by a portfolio that grows.
 
 The strategy layer (ADR-270 D14) holds the methods and the order they are tried
-in, each under the build's counted budget (ADR-270 D25). They are added one by
-one:
+in, each under the build's counted budget (ADR-270 D25), in this order:
 
 1. closed forms: a name changed by the same constant on every path of a turn
    is its start plus that constant times the turns taken;
@@ -147,7 +145,7 @@ next build reads and `--locked` checks without searching (ADR-270 D22). A wrong
 proposal costs time and nothing else. Sending the program's code to a service
 outside the machine happens only by that command and that entry, never by
 itself. The same interface takes an LLM, a tool that learns from test runs, or
-another solver that already does what D5 has not built yet.
+another solver that does what D5's strategies do not.
 
 **The exchange is a child process and one JSON line per problem, each way**, as
 `protoc` plugins and language servers talk to their host. The compiler starts
@@ -168,13 +166,12 @@ manifest.
 `--asserts` names, for a claim proved through a loop, the invariant it used and
 where that came from; for one left open, the loop and the names it changes.
 
-### D8 — The order and the criterion.
+### D8 — The criterion.
 
-Built in this order: D1 and D4 with D2; D5's closed forms and intervals with
-D7; D6; then octagons, k-induction, guess and check; PDR when D5 says. The first
-step is done when §1's two claims are proved, lowering the standalone files and
-`std`'s tools costs at most 5 % more instructions, and every invariant used
-passed D4.
+What a loop's proof costs is held to the build it serves: lowering the
+standalone files and `std`'s tools with the search through loops costs at most
+5 % more instructions than without it, every invariant used passes D4, and
+§1's two claims are proved.
 
 ### D9 — A `let mut` binding is followed through each assignment.
 
@@ -190,13 +187,7 @@ binding handed to a call or changed from a lambda stays outside: another piece
 of code could change it while the prover believes a value. A claim decided
 without these names never pays for them (D2, ADR-258 D2).
 
-### D10 — The checks the compiler writes itself are asked through a loop too, under `prove-through-loops:on`.
-
-*Its default `off` and the switch itself are superseded by D14 (November 8, 2026): every build asks through a loop.*
-
-```toml
-optimization = "remove-bounds-checks:on,remove-overflow-checks:on,prove-through-loops:on"
-```
+### D10 — The checks the compiler writes itself are asked through a loop too.
 
 ```nika
 assert(xs.len() == 16384)
@@ -206,32 +197,22 @@ while true {
 }
 ```
 
-An index's check and an overflow check are claims as an `assert` is. Under the optimization `prove-through-loops:on` each one that
-reads a name a loop changes, and that the walk of ADR-prover-walk-v1 leaves open, is asked
-once more through the loop's problem (D2), and is proved or stays as D4 says.
-Under `off`, the default, these checks are asked as ADR-prover-walk-v1 asks them and
-never through a loop; an `assert` is asked through a loop under either.
-The switch changes what is proved and therefore what is written, never what a
-program means: a check that is not proved stays, and the program stops where it
-would stop with every optimization `off`.
+An index's check, an overflow check and a shift's check are claims as an
+`assert` is. Each one that reads a name a loop changes, and that the walk of
+ADR-prover-walk-v1 leaves open, is asked once more through the loop's problem
+(D2), and is proved or stays as D4 says, in every build (D14). It changes what
+is proved and therefore what is written, never what a program means: a check
+that is not proved stays, and the program stops where it would stop with
+every proved check kept (`checks` at `keep`, ADR-prover-checks-v2 D14).
 
 **Why.** The fastest loops over a buffer carry their bounds from one turn to
 the next - a position that only grows below a length, a slot masked into a
 table - and a program should not have to restate them as an `assert` to lose
-the check, as D3 says for every invariant. Asking every check of every loop
-through its problem costs compile time that most builds do not want: a check
-the walk leaves open is far more common than an `assert`, and each costs the
-three queries of D4. The choice of how much to prove, for how much compile time,
-is the build's, as the choice of what proved checks to drop already is.
-A check that is not asked today - a shift count's - is asked through a loop
-once it is a claim at all. Rejected: always on, which makes every debug build pay for the release's
-proofs; an `assert` per loop in the program, against D3; a separate flag per
-kind of check, which nobody would set apart.
+the check, as D3 says for every invariant. Rejected: an `assert` per loop in
+the program, against D3; a separate setting per kind of check, which nobody
+would set apart.
 
-*Decided October 20, 2026.*
-
-
-### D11 — In every build (D14; once under `prove-through-loops:on`), a field of every element of a list is one summary.
+### D11 — In every build, a field of every element of a list is one summary.
 
 A loop that writes `xs[at].f` for a whole-number field `f` keeps one fact for
 `f` over all of `xs`'s elements (array smashing, as Astrée and Frama-C/EVA do):
@@ -252,18 +233,14 @@ fold has read and `|sum|` at most `K` times that, wherever the step is split
 into methods. A fact a method cannot see at its entry is not needed then.
 
 Rejected: quantified invariants and ghost variables written by the program
-(Dafny, SPARK), which the owner did not pursue; array partitioning (Cousot,
+(Dafny, SPARK), which ask the program to write what the walk can find (D3); array partitioning (Cousot,
 Cousot and Logozzo), whose cost buys precision per slot that no check here
 needs; full polyhedra, where the two templates suffice. Like D10 it changes
-what is proved, never what a program means; `std` and the tools are lowered
-with it `off`.
-
-*Decided by the supervising session on the owner's direction (October 20,
-2026: decide what is needed for the goal), from #770.*
+what is proved, never what a program means ([#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)).
 
 ### D12 — A loop with a constant trip count of at most 16 turns gets per-turn interval candidates.
 
-(Owner, 2026-10-30, #639.) Where a loop's number of turns is a constant the
+([#639](https://github.com/Nikaia-Foundation/Nikaia/issues/639).) Where a loop's number of turns is a constant the
 prover reads (a range over literal bounds, a counter against a literal limit)
 and at most 16, the portfolio (D5) proposes, for each whole-number name the
 loop changes, an interval indexed by the turn: at the start of turn `k` the
@@ -271,7 +248,7 @@ name lies in the interval that `k` turns of the body give from its start. Each
 candidate is checked like any other (D4); one that does not hold is dropped,
 and the claim falls back to the other strategies. A `throw` inside such a loop
 is an exit of the loop, not a turn. This is unrolling for a special case, not
-the general way (ADR-314 §2: SPARK unrolls up to 20 turns): beyond 16 turns, or
+the general way (ADR-prover-stated-facts-v1 §2: SPARK unrolls up to 20 turns): beyond 16 turns, or
 with a trip count the prover does not read, nothing is proposed, and only a
 claim that needs the candidate pays for it (ADR-258 D2). It lets a range built
 up digit by digit over a few turns (`v = v * 16 + d`, four turns) be proved,
@@ -279,9 +256,8 @@ which interval widening loses. Part III 14.2 says it with the build.
 
 ### D13 — A `for` loop counts its turns; a name that grows by at most `k` a turn is bounded by `k` times the turns.
 
-(Architect, 2026-10-31, under *Language decisions*, #1053 step 4: D5 item 2
-names octagons, ADR-prover-walk-v1 D11 bounds every length below 2^60; this joins them.
-It changes what is proved, never what a program means.) A `for` over a list, a
+(D5 item 2 names octagons, ADR-prover-walk-v1 D11 bounds every length below
+2^60; this joins them. It changes what is proved, never what a program means.) A `for` over a list, a
 map, a set or another collection with a length has a turn count `t` the
 program cannot name: at the start of each turn `0 <= t < len`, where `len` is
 the collection's length where the loop is reached (a `for` cannot change what
@@ -294,15 +270,14 @@ size along any path of one turn, the portfolio proposes `n - n@ <= k * t`
 (or `n@ - n <= k * t`), and `n - n@ == k * t` where every path adds exactly
 `k`. Each candidate is checked like any other (D4). So `at += 1` in
 `for x in xs`, from `at = 0`, is proved: `at < xs.len() < 2^60`. The walk of
-the checks (ADR-prover-walk-v1) takes these candidates at both settings of
-`prove-through-loops`, as it takes #711's growing counters; under `on` they
-are also the portfolio's for D10. A name grown by an inner loop, by a
+the checks (ADR-prover-walk-v1) takes these candidates, as it takes #711's
+growing counters, and they are also the portfolio's for D10. A name grown by an inner loop, by a
 non-constant amount, or reset in the loop gets none of them. Part III 14.2
 says it with the build.
 
 Two such names that only grow are related the same way, whether or not
-anything counts the turns (#1634, owner 2026-11-15: a counter is proved from
-the bound of the loop that raises it, never assumed): where no path of a turn
+anything counts the turns (#1634: a counter is proved from the bound of the
+loop that raises it, never assumed): where no path of a turn
 adds more to `n` than to `m`, `n - n@ <= m - m@` holds at each head, D5 item
 2's octagon. So in `while a < cap { if c { a += 1; b += 1 } }` the `b += 1`
 lies below `cap`. A counter no such bound reaches stays checked, and the
@@ -337,47 +312,45 @@ counter that grows. When the loop multiplies, `e` must be a constant. So
 `while tries < 40 { cap = cap * 2; tries += 1 }` from `cap = 16` proves
 `cap * 2`, and `tries < n` leaves it checked.
 
-A name that only grows keeps its start (supervisor, 2026-12-03, an evident
-completion of the above): where every path of a turn changes a whole-number
+A name that only grows keeps its start: where every path of a turn changes a whole-number
 name `n` only by adding amounts the walk proves at least `0` (at most `0`),
 constant or not, the guess `n >= n@` (`n <= n@`) is offered, D5 item 4, and
 checked like any guess. So `while i < n { let len = (chars[i] as i64) + 1;
 ... i += len }` from `i = 0` keeps `0 <= i`, and `chars[i]` is proved. It
-bounds one side only; the turns still bound nothing for such a name. Found
-while making Base85N's decoder as fast as its Rust crate, whose segments
-advance by a length read from the data.
+bounds one side only; the turns still bound nothing for such a name. A
+decoder whose segments advance by a length read from the data, Base85N's
+among them, needs it.
 
-### D14 — Every build asks its checks through a loop; `prove-through-loops` is removed.
+### D14 — Every build asks its checks through a loop; the search runs once.
 
-(Owner's question, 2026-11-08: "why does every build pay, the proofs are
-reused"; decided by the supervisor under *Language decisions*, built by #1473. It changes what
-is proved, never what a program means. Supersedes D10's default and its
-*Rejected: always on*.) D10 kept the switch `off` by default because asking
-every open check through its loop costs compile time a debug build does not
-want. That reasoning missed ADR-270 D4: the search for an invariant runs once,
-its result is an entry of the committed `nikaia.proofs`, and a later build
-only reads it and checks it with the three queries of D4; `--locked` searches
-nothing. Measured with callgrind on 2026-11-08 (the quicksort of
-`tests/mut_list_length_kept_across_call.nika` as a project): the first build
-`on` counts 355 M instructions, a rebuild after a source change 313-317 M `on`
-with the proof file and 313-314 M `off`, so with the entries present the
-switch costs nothing measurable; only the first search pays (on single files
-without a proof file, +0.6 % for `cexport_model.nika`, +18 % for
-`project_features.nika`). So every build asks an index's, an overflow's and a
-shift's check that a loop leaves open through the loop, as D10 says for `on`,
-and D11's summary holds in every build. The word `prove-through-loops` in
-`optimization` is refused with a message that names this decision, and a
-test program has one `--bounds` expectation, `NAME.bounds`, no
-`NAME.loops.bounds`. A body without a proof file (a single `check FILE`, the
-lowering of `std`) pays the search each time it is checked, as an `assert`
-asked through a loop already does under D10. Rejected: only where `checks`
-is at `remove`, which keeps two settings of what is proved, a
-cache key and two expectations per test for a cost the proof file removes.
+Every build asks an index's, an overflow's and a shift's check that a loop
+leaves open through the loop (D10), and D11's summary holds in every build.
+It changes what is proved, never what a program means, and there is no
+setting for it: the word `prove-through-loops` in `optimization` is refused
+with a message that names this decision, and a test program has one
+`--bounds` expectation, `NAME.bounds`.
+
+**Why every build.** The search for an invariant runs once (ADR-270 D4): its
+result is an entry of the committed `nikaia.proofs`, and a later build only
+reads it and checks it with the three queries of D4; `--locked` searches
+nothing. The number that decided it, from callgrind on the quicksort of
+`tests/mut_list_length_kept_across_call.nika` as a project: the first build
+with the search counts 355 M instructions, a rebuild after a source change
+313-317 M with the proof file and 313-314 M without the search, so with the
+entries present it costs nothing measurable; only the first search pays (on
+single files without a proof file, +0.6 % for `cexport_model.nika`, +18 % for
+`project_features.nika`). A body without a proof file (a single `check FILE`,
+the lowering of `std`) pays the search each time it is checked, as an
+`assert` asked through a loop does.
+
+**Rejected:** a setting that asks through a loop only in some builds (for
+one, only where `checks` is at `remove`): it keeps two settings of what is
+proved, a cache key and two expectations per test for a cost the proof file
+removes.
 
 ### D15 — A list that grows in a loop is a flag; what held where it grew is kept, the names the loop changes projected out.
 
-(Decided by the supervisor under *Language decisions*, 2026-11-16, from
-[#1848](https://github.com/Nikaia-Foundation/Nikaia/issues/1848). It changes
+([#1848](https://github.com/Nikaia-Foundation/Nikaia/issues/1848). It changes
 what is proved, never what a program means.) D13's flag paragraph offers what
 held where a loop sets a `bool` `true` as the guess `!flag || fact`. That rule
 names no walk, so it holds for the walk of `assert`s and preconditions as for
@@ -394,42 +367,40 @@ more instructions. Facts about a list's elements stay under *Not decided here*.
 
 ### D16 — The ledger's panics inference asks through a loop too; the lowering takes its proofs.
 
-(Decided by the supervisor under *Language decisions*, 2026-11-20, from
-[#2451](https://github.com/Nikaia-Foundation/Nikaia/issues/2451). It changes
-what is proved, never what a program means.) The ledger inferred a unit's
-`panics` without loops because D10 kept what a ledger says independent of an
-optimization switch. D14 removed that switch: asking through a loop is no
-longer a setting but what every build does, so D10's reason is gone, and the
-lowering proved every unit a second time, through loops, beside the ledger's
-proof without them (`nikaia check` of `packages/logic`: 100.5 G of 303.4 G
-instructions in the second proof). The ledger now asks each unit's checks
-through a loop as D14 says. The lowering reuses the ledger's proof of a unit
-and asks again only a check that a published `ensures` or `requires` of
-another unit could close. A ledger may then list fewer `panics`, which only
-strengthens it. Criterion: the second proof is gone from the
-callgrind of `nikaia check` on `packages/logic`, and the first search of the
-standalone files costs at most 5 % more instructions. Rejected: keeping the
-ledger without loops and caching the lowering's proof apart, which keeps two
-answers to one question.
+([#2451](https://github.com/Nikaia-Foundation/Nikaia/issues/2451). It changes
+what is proved, never what a program means.) Asking through a loop is what
+every build does (D14), not a setting, so what a ledger says may depend on it.
+The ledger asks each unit's checks through a loop as D14 says. The lowering
+reuses the ledger's proof of a unit and asks again only a check that a
+published `ensures` or `requires` of another unit could close. A ledger may
+then list fewer `panics`, which only strengthens it.
+
+**Why.** Otherwise the lowering proves every unit a second time, through
+loops, beside the ledger's proof without them: in `nikaia check` of
+`packages/logic`, that second proof is 100.5 G of 303.4 G instructions.
+Criterion: no second proof in the callgrind of `nikaia check` on
+`packages/logic`, and the first search of the standalone files costs at most
+5 % more instructions. Rejected: a ledger without loops beside a cached
+lowering proof, which keeps two answers to one question.
 
 ### D17 — A file lowered with its tests is proved once, with its tests.
 
-(Decided by the supervisor under *Language decisions*, 2026-12-05, from
-[#3303](https://github.com/Nikaia-Foundation/Nikaia/issues/3303). It changes
+([#3303](https://github.com/Nikaia-Foundation/Nikaia/issues/3303). It changes
 what is proved, never what a program means.) D16 has the lowering take the
 ledger's proof of a unit. A file with `test` blocks is lowered with its tests
-as free functions, so the lowering's unit is not the ledger's: the ledger
-proved the file without them, the emit found no kept proof for the parse it
-lowers and proved the whole file again (`emit sv_simplex.nika` 45.9 s, 0.085 s
-with its 13 `test` blocks removed). The ledger now proves such a file as the
-lowering lowers it, its tests included, and keeps that proof under the key the
+as free functions, so the lowering's unit is not the ledger's: a ledger that
+proved the file without them leaves the emit no kept proof for the parse it
+lowers, and it proves the whole file again (`emit sv_simplex.nika` 45.9 s,
+0.085 s with its 13 `test` blocks removed). So the ledger proves such a file as
+the lowering lowers it, its tests included, and keeps that proof under the key the
 lowering asks with; the emit reuses it as D16 says. The tests stay in the one
 proof because they can change it: a test can write a field (ADR-369) and call
 a private function, whose derived preconditions are what all its callers prove
 (ADR-prover-found-facts-v1 D11). A ledger entry of a private function may then
 carry fewer facts, which is what the lowered code needs. Criterion: the second
 proof is gone from the callgrind of `nikaia lower-std` on `packages/logic`, and
-the emit of `sv_simplex.nika` needs at most a third of its instructions before.
+the emit of `sv_simplex.nika` needs at most a third of the instructions of a
+second proof.
 Rejected: taking the no-tests proof for the file's functions, which D11 and
 ADR-369 make unsound once a test calls or writes; proving the test functions as
 a unit of their own beside the file, which leaves the same question for the
@@ -438,7 +409,7 @@ callees they reach.
 ## 5. Reasons
 
 * **The compiler sees the loop; the author should not have to restate it.**
-  The direction the owner set for the prover is to find, not to demand.
+  The prover finds; it does not demand.
 * **One problem, many methods.** Horn clauses are what every method in §2
   solves; fixing the problem and not the method lets the portfolio grow, and
   lets #599's users and outside solvers speak the same form.
@@ -454,8 +425,7 @@ callees they reach.
 
 * **Part III 14.2** reads a `let mut` through its assignments (D9) and a name a loop changes through the loop's invariant
   and says what `--asserts` shows; **13.2** has `nikaia prove --propose`;
-  **13.3** the `[prove]` table. ADR-269 D16's first stop and its open item on
-  loop invariants point here.
+  **13.3** the `[prove]` table.
 * **What it costs.** The loop's form and its translation; one more query round
   for a claim left open; each strategy as it is added; a proposer's format.
 * **What it risks.** A wrong translation of a loop into clauses would ask the
@@ -466,5 +436,3 @@ callees they reach.
 **Not decided here:** invariants over a list's elements and other quantified
 facts; loops in a function's result summary (ADR-359); unrolling beyond D12's
 constant trip count of at most 16 turns; which proposers the project ships, if any.
-
-*Decided October 17, 2026 ([#640](https://github.com/Nikaia-Foundation/Nikaia/issues/640)).*

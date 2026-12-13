@@ -1,4 +1,4 @@
-//! **Every build proves through loops** (ADR-361 D10, D14, #767, #1473): an
+//! **Every build proves through loops** (ADR-prover-loops-v1 D10, D14, #767, #1473): an
 //! index's or an overflow's check that reads a name a loop changes, and that
 //! ADR-prover-walk-v1's walk leaves open, is asked once more through the loop's
 //! invariant - found from the facts the loop is reached with, and checked
@@ -217,7 +217,7 @@ fn prove_through_loops_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("ADR-361 D14"), "{stderr}");
+    assert!(stderr.contains("ADR-prover-loops-v1 D14"), "{stderr}");
 }
 
 /// What `nikaia --bounds lower` reports of `source` with every optimization on.
@@ -266,7 +266,7 @@ fn main() throws {
 }
 ";
 
-/// ADR-361 D4: a guard `if c { break }` makes `!c` a candidate that holds at
+/// ADR-prover-loops-v1 D4: a guard `if c { break }` makes `!c` a candidate that holds at
 /// each turn's head (not where the loop is left), and `find_all` keeps the
 /// length of what it searches: the word read at `pos` is proved inside.
 #[test]

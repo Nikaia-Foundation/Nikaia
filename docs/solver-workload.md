@@ -389,7 +389,7 @@ its check (ADR-prover-checks-v2 D4). All its overflow checks together cost 1.4 %
 
 ### 8.4 What blocks an overflow proof in the corpus (0.0.393)
 
-For [ADR-314](specification/adr/adr-314.md). Every `+`, `-` and `*` of one
+For [ADR-prover-stated-facts-v1](specification/adr/adr-prover-stated-facts-v1.md). Every `+`, `-` and `*` of one
 whole-number type (`Checked::arithmetic`) in the 46 files that lower alone,
 lowered at `remove-overflow-checks:aggressive` with a temporary print at each
 site the walk tried: 129 sites, 23 proved. The other 106 were read one by one

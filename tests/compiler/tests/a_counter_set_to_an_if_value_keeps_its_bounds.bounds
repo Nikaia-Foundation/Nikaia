@@ -8,9 +8,9 @@ bounds in tests/a_counter_set_to_an_if_value_keeps_its_bounds.nika: 13 indexes, 
     14  l + 1             proved
     14  xs[l]             proved
     14  l + 1             proved
-    15  s + xs[i]         checked: a counter the loop on line 12 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    15  s + xs[i]         checked: a counter the loop on line 12 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     15  xs[i]             proved
-    18  s + xs[i]         checked: a counter the loop on line 12 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    18  s + xs[i]         checked: a counter the loop on line 12 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     18  xs[i]             proved
     28  self.heap[i]      proved
     31  2 * i + 1         proved

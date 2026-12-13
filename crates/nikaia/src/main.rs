@@ -67,7 +67,7 @@ pub struct Cli {
     /// type. `remove`, the default, writes it without its check; `keep` keeps
     /// the check. What is proved does not depend on them, and a check nothing
     /// proves stays either way; every build asks a check a loop leaves open
-    /// through the loop's invariant (ADR-361 D14).
+    /// through the loop's invariant (ADR-prover-loops-v1 D14).
     ///
     /// May be given more than once; overrides `nikaia.toml`'s
     /// `[build] checks`.

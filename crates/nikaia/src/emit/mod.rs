@@ -90,7 +90,7 @@ pub struct Build {
     /// takes one allocator.
     pub counts_heap: bool,
     /// **A check a loop leaves open is asked once more through the loop's
-    /// invariant** ([ADR-361](../../docs/specification/adr/adr-361.md) D10),
+    /// invariant** ([ADR-prover-loops-v1](../../docs/specification/adr/adr-prover-loops-v1.md) D10),
     /// in every build (D14): `true` wherever a build is made. It changes what
     /// is proved, never what a program means.
     pub prove_through_loops: bool,
@@ -906,7 +906,7 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
         published: &crate::contracts::Ledger,
     ) -> nikaia_std::compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
-        // (ADR-361 D16), else proved here.
+        // (ADR-prover-loops-v1 D16), else proved here.
         let proven = crate::bounds::proven_taken(
             self.parsed,
             self.beside,

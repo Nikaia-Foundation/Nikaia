@@ -5987,7 +5987,7 @@ fn drive_blocked_on(report: String, handled: bool) -> Vec[String] {
 		if l.starts_with("Found:") { found.push(l) }
 	}
 	// A `#N` the lines only quote (a backtick or "..." span, drive_unquoted)
-	// holds nothing up: #2646's run-1 report cited ADR-361's #1634 inside its
+	// holds nothing up: #2646's run-1 report cited ADR-prover-loops-v1's #1634 inside its
 	// probe under `Needs: owner decision` and was held by it.
 	if partial || (blocked && handled) { return drive_hash_numbers(drive_unquoted(needs.join("\n"))) }
 	if !blocked { return [] }

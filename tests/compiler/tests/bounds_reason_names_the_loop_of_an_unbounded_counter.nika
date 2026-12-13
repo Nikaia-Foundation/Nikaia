@@ -1,4 +1,4 @@
-// #1634 (ADR-361 D7, D13): a counter no bound of its loop reaches stays
+// #1634 (ADR-prover-loops-v1 D7, D13): a counter no bound of its loop reaches stays
 // checked, and the report names the loop that raises it. `forever`'s loop
 // leaves only where `n` meets `target`, which a negative `target` never
 // does: no exit test bounds it from above; `twice` raises `n` by two where

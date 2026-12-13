@@ -1,4 +1,4 @@
-// #1053 step 4 (ADR-361 D13): a `for` counts its turns, and a counter is
+// #1053 step 4 (ADR-prover-loops-v1 D13): a `for` counts its turns, and a counter is
 // bounded by them. `ranged`'s `k += 1` is proved at both settings (`k == t`,
 // `t < n`); `every`, `some`, `same` and `entries` walk a collection whose
 // length the checker records, so their counters are proved too (`t <

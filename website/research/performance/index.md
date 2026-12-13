@@ -170,7 +170,7 @@ cannot overlap let reads and writes be reordered, and in Nikaia that fact
 comes from the language rather than the prover, because a function declares
 what it keeps and changes and a value may not change while a view of it is
 in use ([ADR-views-v4](/docs/specification/adr/adr-views-v4.html)). Bounds on a loop let checks move
-out of it ([ADR-361](/docs/specification/adr/adr-361.html)). In the solver's own kernels,
+out of it ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html)). In the solver's own kernels,
 converting an index with a check for a negative value cost the big-number
 kernel a factor of 3.3 against hand-written Rust
 ([solver workload](/docs/solver-workload.html), section 8).

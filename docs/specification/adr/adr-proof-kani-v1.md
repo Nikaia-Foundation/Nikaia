@@ -12,7 +12,7 @@ not run that check? (the owner, 2026-11-22; the work is the issues in section 5)
   the same output (D8).
 * [ADR-002](adr-002.md) D5: a Nikaia build has `debug-assertions = false`,
   with no key to change it. Not changed here: section 4, D7.
-* [ADR-361](adr-361.md): a loop's invariants are found (D5), each one used is
+* [ADR-prover-loops-v1](adr-prover-loops-v1.md): a loop's invariants are found (D5), each one used is
   checked (D4) and kept in `nikaia.proofs` with its origin; a `for` counts its
   turns (D13).
 * [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md): the callers' facts become a function's facts (D1),
@@ -151,7 +151,7 @@ no test run and no setting other than the switch writes anything for Kani.
 
 ### D2 — loop facts become `loop_invariant` on the unchanged `for`
 
-In the mode, each invariant the prover used for a loop (ADR-361 D4, read from
+In the mode, each invariant the prover used for a loop (ADR-prover-loops-v1 D4, read from
 `nikaia.proofs` or from the walk that made it) becomes a
 `#[kani::loop_invariant(…)]` on that loop, in the loop's own variables. The
 loop keeps the form every build emits (`for k in 0..n as i64`, `for x in

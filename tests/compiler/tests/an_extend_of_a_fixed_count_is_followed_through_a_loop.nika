@@ -1,5 +1,5 @@
 // The loop prover follows a list's length past `extend` of a count fixed
-// where it is written, as it does past `push` (ADR-361 D15,
+// where it is written, as it does past `push` (ADR-prover-loops-v1 D15,
 // ADR-prover-checks-v2 D13): four items written out or a `to_be_bytes()`
 // per five characters keep `5 * out.len() <= 4 * i`, so each append into
 // `Vec(capacity: 4 * (n / 5))` lies within the room; a `break` before it

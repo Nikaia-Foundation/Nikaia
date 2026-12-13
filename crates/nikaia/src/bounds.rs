@@ -54,7 +54,7 @@ pub struct Proven {
     /// (ADR-285 D32), by node.
     pub nonnegative: HashSet<i64>,
     /// Of the negations asked, those proved to stay inside their type
-    /// (ADR-314 D5), by node.
+    /// (ADR-prover-stated-facts-v1 D5), by node.
     pub negations: HashSet<i64>,
     /// **The appends the walk left checked where the list had room it
     /// knew** (ADR-prover-checks-v2 D13, #3177), by the receiver's node: the
@@ -82,7 +82,7 @@ pub struct Proven {
 
 /// **Every index and every operation the walks prove**
 /// (`tools/bounds_proven.nika`): `facts` are the checker's, what may be read
-/// and proved; `ledgers` answer what a callee ensures (ADR-314 D3);
+/// and proved; `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
 /// are the package's other files (ADR-prover-found-facts-v1 D11).
 pub fn proven(
@@ -105,7 +105,7 @@ pub fn proven(
 }
 
 /// **A unit's proof, made once for its ledger and taken by its lowering**
-/// ([ADR-361](../../docs/specification/adr/adr-361.md) D16): the ledger's
+/// ([ADR-prover-loops-v1](../../docs/specification/adr/adr-prover-loops-v1.md) D16): the ledger's
 /// panics inference proves a unit through loops ([`proven_for_lowering`]),
 /// and the lowering takes that proof ([`proven_taken`]) where it would ask
 /// the same question, by the same parsed file, the same files beside it, the

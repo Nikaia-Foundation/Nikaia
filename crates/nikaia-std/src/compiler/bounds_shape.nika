@@ -35,7 +35,7 @@ pub struct BodyShape {
 	pub aliases: collections::BTreeMap[String, String],
 	/// Every name the body itself binds, by `let`, a loop or a pattern: a
 	/// grammar binding of that name is not what the body reads everywhere
-	/// (ADR-314 D1).
+	/// (ADR-prover-stated-facts-v1 D1).
 	pub bound: collections::BTreeSet[String],
 	/// Of `bound`, the names bound more than once.
 	pub twice: collections::BTreeSet[String],

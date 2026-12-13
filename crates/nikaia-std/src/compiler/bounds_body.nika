@@ -29,11 +29,11 @@ enum Ask {
 	Changes(String),
 	/// The names a deferred body changes or hands on.
 	Pinned,
-	/// **Every name assigned anywhere** (ADR-361 D1): what a loop's turn may
+	/// **Every name assigned anywhere** (ADR-prover-loops-v1 D1): what a loop's turn may
 	/// change, deferred or not.
 	Assigned,
 	/// **The names the prover may not follow as a mutable whole number**
-	/// (ADR-361 D1): what a deferred body changes, and every name handed to a
+	/// (ADR-prover-loops-v1 D1): what a deferred body changes, and every name handed to a
 	/// call or a method, which a `mut` parameter changes in place with
 	/// nothing at the call to show it (Part I 6.4). Not a name handed to one
 	/// of the functions named in the walk's `readers` or in the set (the
@@ -41,7 +41,7 @@ enum Ask {
 	/// method's receiver: no method on a whole number changes it. Both only
 	/// outside a deferred body.
 	Untracked(collections::BTreeSet[String]),
-	/// **What may give `name` a value other than `binding`** (ADR-361 D13,
+	/// **What may give `name` a value other than `binding`** (ADR-prover-loops-v1 D13,
 	/// #1516): an assignment to it that is not `name = binding`, one in a
 	/// deferred body or a `match` arm (whose pattern may bind the name
 	/// again), and the name handed to a call or a method, whose `mut`
@@ -71,7 +71,7 @@ pub fn breaks(body: ref Block, words: ref winnow_grammar::InternerContext) -> bo
 }
 
 /// **How many `break`s and `continue`s leave this loop's turn** from its
-/// body (ADR-361 D10): each is a place an invariant must hold.
+/// body (ADR-prover-loops-v1 D10): each is a place an invariant must hold.
 fn turn_jumps(body: ref Block, words: ref winnow_grammar::InternerContext) -> i64 {
 	let mut found = tally()
 	tally_block(body, Ask::Jumps, collections::BTreeSet(), false, words, found)
@@ -91,7 +91,7 @@ fn pinned_in(
 	return found.names
 }
 
-/// **Every name a statement assigns**, at any depth (ADR-361 D1).
+/// **Every name a statement assigns**, at any depth (ADR-prover-loops-v1 D1).
 fn assigned_in_statement(
 	stmt: ref Stmt,
 	words: ref winnow_grammar::InternerContext,
@@ -101,7 +101,7 @@ fn assigned_in_statement(
 	return found.names
 }
 
-/// **Every name a block assigns**, at any depth (ADR-361 D1).
+/// **Every name a block assigns**, at any depth (ADR-prover-loops-v1 D1).
 fn assigned_in(
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
@@ -111,7 +111,7 @@ fn assigned_in(
 	return found.names
 }
 
-/// **Every name an expression assigns**, at any depth (ADR-361 D1).
+/// **Every name an expression assigns**, at any depth (ADR-prover-loops-v1 D1).
 fn assigned_in_expr(
 	expr: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -121,7 +121,7 @@ fn assigned_in_expr(
 	return found.names
 }
 
-/// **Whether `body` changes `name` only by `name = binding`** (ADR-361 D13,
+/// **Whether `body` changes `name` only by `name = binding`** (ADR-prover-loops-v1 D13,
 /// #1516): every assignment to it is that one, outside a deferred body and a
 /// `match` arm, it is handed to no call or method, and nothing in the body
 /// binds `binding` again, so each value it takes there is one the binding
@@ -144,7 +144,7 @@ fn follows_only(
 	return !found.found && !rebinds(body, binding, words)
 }
 
-/// **Whether `body` changes `name` only by `name = counter`** (ADR-361 D13,
+/// **Whether `body` changes `name` only by `name = counter`** (ADR-prover-loops-v1 D13,
 /// #3261), the twin of `follows_only` for a `while` whose last statement
 /// grows `counter`: as there, but `counter` is bound again by that
 /// statement only, so each value `name` takes is one the counter had
@@ -176,7 +176,7 @@ fn follows_only_counter(
 }
 
 /// **The one statement of `body` that sets `name` from the turn**
-/// (ADR-361 D13, #3182): its index, where `name = value` stands among the
+/// (ADR-prover-loops-v1 D13, #3182): its index, where `name = value` stands among the
 /// body's own statements and is the only change of `name` in it (no other
 /// assignment, none deferred or in a `match` arm, no call or method handed
 /// it), no `continue` before it ends a turn short of it, no statement
@@ -246,12 +246,12 @@ fn set_once(
 }
 
 /// **The names in `body` the prover may not follow as mutable whole
-/// numbers** (ADR-361 D1): changed by a deferred body or through an index or
+/// numbers** (ADR-prover-loops-v1 D1): changed by a deferred body or through an index or
 /// a field, or handed to a call or a method that may change it: not to one
 /// of `readers`, the functions whose parameters are all read-only (Part I:
 /// only a `mut` parameter changes the caller's value). Nor to `push` on a
 /// list the block binds as a `Vec` or a list literal and never binds again
-/// (ADR-361 D15): `Vec::push` takes its value, so `at.push(i)` leaves `i`
+/// (ADR-prover-loops-v1 D15): `Vec::push` takes its value, so `at.push(i)` leaves `i`
 /// as it was; such a method is kept among the readers as `at.push`, a key no
 /// function's name can be.
 fn untracked_in(

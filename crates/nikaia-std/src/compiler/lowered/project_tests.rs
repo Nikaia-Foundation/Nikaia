@@ -349,7 +349,7 @@ pub fn project_tests_known_dir(root: &std::path::Path) -> fs::Path { nikaia_std:
 pub(crate) async fn project_tests_programs_in(dir: &fs::Path) -> Result<Vec<ProgramTest>, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
     let at = fs::Root::Dir(nikaia_std::fs::path::clone(&(dir)));
     let mut tests: Vec<ProgramTest> = vec![];
-    for stem in project_tests_stems(&at, ".loops.bounds", false) { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("tests/{}.loops.bounds: a test program has one `--bounds` expectation, `{}.bounds`, since every build asks a check through its loop (ADR-361 D14): move what it holds into `{}.bounds` and delete it", stem, stem, stem)), &"project_tests_programs_in").into()); }
+    for stem in project_tests_stems(&at, ".loops.bounds", false) { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("tests/{}.loops.bounds: a test program has one `--bounds` expectation, `{}.bounds`, since every build asks a check through its loop (ADR-prover-loops-v1 D14): move what it holds into `{}.bounds` and delete it", stem, stem, stem)), &"project_tests_programs_in").into()); }
     for name in project_tests_stems(&at, ".nika", false) {
         let stdout = project_tests_optional(std::path::Path::new(&(format!("{}.stdout", name))), &at).await?;
         let stderr = project_tests_optional(std::path::Path::new(&(format!("{}.stderr", name))), &at).await?;

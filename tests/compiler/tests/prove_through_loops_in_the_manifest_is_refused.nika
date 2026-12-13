@@ -1,4 +1,4 @@
-// Every build asks a check a loop leaves open through the loop (ADR-361 D14,
+// Every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14,
 // #1473): the word `prove-through-loops` that once chose it is refused, in
 // `[build] optimization` and on the command line alike, naming the decision.
 use std::env

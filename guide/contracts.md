@@ -128,7 +128,7 @@ what holds on every turn. The compiler looks for such a fact itself and uses it 
 three checks: it holds before the first turn, each turn keeps it, and when the loop ends it
 gives the claim. `--asserts` prints the fact and how it was found. In `price`, `p` is
 followed through each assignment and both sides of the `if`
-([ADR-361](../docs/specification/adr/adr-361.md)).
+([ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md)).
 
 ```nika
 fn steps(n: int) -> int {
@@ -331,7 +331,7 @@ commit 7e84ae5c523c8b9937bb4faacc6d029bf49d4f75
 
 **Specification:** [ADR-269](../docs/specification/adr/adr-269.md) (the rules),
 [ADR-270](../docs/specification/adr/adr-270.md) (the solver),
-[ADR-361](../docs/specification/adr/adr-361.md) (loops),
+[ADR-prover-loops-v1](../docs/specification/adr/adr-prover-loops-v1.md) (loops),
 [ADR-cli-v1](../docs/specification/adr/adr-cli-v1.md) (`main`'s parameters).
 
 ---

@@ -18,7 +18,7 @@ numbered records now in the history, with new numbers;
 outside data is not dropped) ·
 [ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D18 (only what is written is a contract);
 [ADR-270](adr-270.md) D19-D22 (`nikaia.proofs`);
-[ADR-361](adr-361.md) D3, D4, D13 (nobody has to write an invariant; every one used is checked);
+[ADR-prover-loops-v1](adr-prover-loops-v1.md) D3, D4, D13 (nobody has to write an invariant; every one used is checked);
 [ADR-369](adr-369.md) D4 (found rules of a type)
 
 ## 1. Question
@@ -340,7 +340,7 @@ every call site proves. A claim is proposed from the shapes the walk already
 reads: a comparison between an argument and a length or a constant at the
 call site, and the facts a call site's guard gives. Each is then a fact at the
 callee's entry, as a written `assert` at the top is (ADR-269 D5), and an
-obligation at every call site, asked like any other claim (ADR-361 D4). A
+obligation at every call site, asked like any other claim (ADR-prover-loops-v1 D4). A
 function taken as a value (a lambda, a function pointer) has call sites the
 walk does not see and derives none. A derived precondition is never a
 refusal: a caller that does not prove it removes it, and the checks it would

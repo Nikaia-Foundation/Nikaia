@@ -205,7 +205,7 @@ fn bounds_report_sites(
 					}
 				}
 			},
-			// A grammar's actions are walked too (ADR-314 D1).
+			// A grammar's actions are walked too (ADR-prover-stated-facts-v1 D1).
 			Item::Grammar(def) => {
 				for rule in def.rules {
 					for alt in rule.alts {
@@ -701,7 +701,7 @@ fn bounds_report_site(
 				})
 			}
 		},
-		// **A negation** (ADR-314 D5): it leaves its type only from the type's
+		// **A negation** (ADR-prover-stated-facts-v1 D5): it leaves its type only from the type's
 		// least value.
 		Expr::Unary { op, expr: operand, .. } => {
 			let key = node_key(expr)

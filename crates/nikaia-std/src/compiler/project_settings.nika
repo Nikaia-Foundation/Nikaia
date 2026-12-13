@@ -202,16 +202,16 @@ pub fn optimizations(words: String) throws {
 				name,
 				level,
 			)),
-			// **Every build asks through a loop** (ADR-361 D14): the word
+			// **Every build asks through a loop** (ADR-prover-loops-v1 D14): the word
 			// that chose it is gone, not ignored.
-			"prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{word}`"),
+			"prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{word}`"),
 			else => throw ProjectSettingsRefusal::Refused(f"there is no optimization called `{name}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)"),
 		}
 	}
 }
 
 /// **Every build asks through a loop**
-/// ([ADR-361](../../../docs/specification/adr/adr-361.md) D14): an index's, an
+/// ([ADR-prover-loops-v1](../../../docs/specification/adr/adr-prover-loops-v1.md) D14): an index's, an
 /// overflow's or a shift's check a loop leaves open is asked once more through
 /// the loop's invariant, whatever the words say; [`optimizations`] refuses
 /// the word `prove-through-loops` that once chose it.

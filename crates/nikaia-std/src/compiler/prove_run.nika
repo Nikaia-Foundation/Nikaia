@@ -153,7 +153,7 @@ fn prove_whole(below: String) -> bool {
 /// `PROVE_RUN_ROUNDS` times over: the walk is repeated with its value. A
 /// build that cannot compile and run code gives none (`null`), and no rounds.
 ///
-/// **The invariants in `nikaia.proofs`** (ADR-361 D4) are checked and used
+/// **The invariants in `nikaia.proofs`** (ADR-prover-loops-v1 D4) are checked and used
 /// without a search. A walk that searched one is repeated with what it found,
 /// so that what the file keeps is what the next build, reading it, asks: the
 /// book is the thread's, so the adapter asks it (`asked_so_far`,
@@ -478,7 +478,7 @@ pub fn prove_implies(
 
 /// **The ledger with what the prover published of each function** (ADR-269
 /// D17, #776): its postconditions are facts about a call's result for the
-/// bounds walk, as a described callee's are (ADR-314 D3), and its
+/// bounds walk, as a described callee's are (ADR-prover-stated-facts-v1 D3), and its
 /// preconditions goals at a call. The ledger file gets them only after the
 /// program is lowered.
 pub fn prove_with_published(
