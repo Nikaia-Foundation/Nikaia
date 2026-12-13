@@ -9078,13 +9078,15 @@ fields = ["pub running: i64", "pub waiting: i64", "pub descriptors_in_use: i64",
 # **How many tasks may start until the next decision, and the budget each
 # of them gets** (ADR-async-v7 D18, ADR-327 D7, D15): the bytes a task
 # starting now may hold, kept until it ends; less than a segment (64 KiB)
-# is a segment.
+# is a segment. A decision that starts none and sets `again` is asked again
+# once that time has passed, or earlier where a task of the form ends; left
+# out, it is asked again at the next round (ADR-async-v7 D51 rule 5).
 [type."task::Decision"]
 pub = true
 crosses = true
 compares = true
 copies = true
-fields = ["pub start: i64", "pub budget: i64"]
+fields = ["pub start: i64", "pub budget: i64", "pub again: time::Duration? = null"]
 
 # **Who decides when the next task of a form starts** (ADR-async-v7 D18):
 # `async(admission: s) { … }` takes one; asked where a task wants to start
@@ -9174,6 +9176,16 @@ panics = true
 sync = true
 touches = []
 signature = "(ref mut self, load: task::Load) -> i64"
+
+# **When to be asked again where nothing starts** (ADR-async-v7 D51 rule
+# 5): once the beat since the last start has passed, or, while a stage's
+# tasks have not all halted, once the beat since it opened has; at most `T`.
+[fn."task::Adaptive::next_ask"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(ref self) -> time::Duration"
 
 # **The headroom, `M`** (ADR-async-v7 D51 rule 1): the tasks of the form
 # that half the free descriptors and half the free memory carry; at least
