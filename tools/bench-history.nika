@@ -1435,6 +1435,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 	let counted = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}"
 	let mut out = String()
 	if cases.len() > 0 {
+		out.push_str("### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries\n\n")
 		out.push_str(game_table(rows, cases, newest, counted))
 	}
 	let yaml = yaml_table(rows, newest)
@@ -1442,7 +1443,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
+		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
 		out.push_str(yaml)
 	}
 	let brc = brc_table(rows, newest, false)
@@ -1450,7 +1451,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, per row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		out.push_str(f"### 1BRC: each Nikaia program vs. the fastest Rust program of its kind\n\nPer row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
 		for c in comparisons() {
 			let compared = brc_comparison_table(rows, newest, c)
 			if compared.len() == 0 { continue }
@@ -1459,9 +1460,9 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 			} else {
 				""
 			}
-			out.push_str(f"**{c.title}.** {c.about}{beside}\n\n{compared}\n")
+			out.push_str(f"#### 1BRC: {c.title}\n\n{c.about}{beside}\n\n{compared}\n")
 		}
-		out.push_str("**All programs.** Every program of the run, without a ratio.\n\n")
+		out.push_str("#### 1BRC: all programs\n\nEvery program of the run, without a ratio.\n\n")
 		out.push_str(brc)
 	}
 	let solver = solver_table(rows, newest)
@@ -1476,7 +1477,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
 			""
 		}
-		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
+		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\nCounted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
 		out.push_str(solver)
 	}
 	return out

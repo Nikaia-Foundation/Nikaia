@@ -1,4 +1,6 @@
 table.md:
+### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries
+
 Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
 
 <table class="bench">
@@ -11,7 +13,9 @@ Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.
 </tbody>
 </table>
 
-The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+### YAML: the yaml package vs. the fastest Rust YAML library
+
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
 <thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
@@ -24,9 +28,13 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-1BRC, per row of a run of 1 000 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
+### 1BRC: each Nikaia program vs. the fastest Rust program of its kind
 
-**Naive vs. naive.** naive.nika vs. naive.rs, the same simple program in both languages.
+Per row of a run of 1 000 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
+
+#### 1BRC: Naive vs. naive
+
+naive.nika vs. naive.rs, the same simple program in both languages.
 
 <table class="bench">
 <thead><tr><th>Setting</th><th>Opponent</th><th class="num">naive.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">naive.nika vs. naive.rs</th></tr></thead>
@@ -37,7 +45,9 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-**Written as a grammar vs. safe Rust.** examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.
+#### 1BRC: Written as a grammar vs. safe Rust
+
+examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.
 
 <table class="bench">
 <thead><tr><th>Setting</th><th>Opponent</th><th class="num">examples/1brc.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">examples/1brc.nika vs. fastest safe Rust</th></tr></thead>
@@ -47,7 +57,9 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-**Safe vs. safe.** fast.nika vs. the fastest Rust program with no unsafe in its source.
+#### 1BRC: Safe vs. safe
+
+fast.nika vs. the fastest Rust program with no unsafe in its source.
 
 <table class="bench">
 <thead><tr><th>Setting</th><th>Opponent</th><th class="num">fast.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">fast.nika vs. fastest safe Rust</th></tr></thead>
@@ -58,7 +70,9 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-**Unsafe vs. unsafe.** fast-unsafe.nika vs. the fastest Rust program that uses unsafe. The C++ program `1brc-simd` is shown beside it, not counted as the opponent.
+#### 1BRC: Unsafe vs. unsafe
+
+fast-unsafe.nika vs. the fastest Rust program that uses unsafe. The C++ program `1brc-simd` is shown beside it, not counted as the opponent.
 
 <table class="bench">
 <thead><tr><th>Setting</th><th>Opponent</th><th class="num">fast-unsafe.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">fast-unsafe.nika vs. fastest unsafe Rust</th><th class="num">1brc-simd (C++), instructions per row</th></tr></thead>
@@ -69,7 +83,9 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-**All programs.** Every program of the run, without a ratio.
+#### 1BRC: all programs
+
+Every program of the run, without a ratio.
 
 <table class="bench">
 <thead><tr><th>Program</th><th>Style</th><th>Language, mode</th><th>UTF-8 checked</th><th class="num">Instructions, x86-64</th><th class="num">Mispredicted, x86-64</th><th class="num">Instructions, x86-64-v3</th><th class="num">Mispredicted, x86-64-v3</th><th class="num">Tokens</th></tr></thead>
@@ -91,7 +107,9 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 
 Changed by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.
 
-The Nikaia solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+### Solver: the Nikaia solver vs. z3 and cvc5
+
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
 <table class="bench">
 <thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th><th class="num">wrong answers</th></tr></thead>
