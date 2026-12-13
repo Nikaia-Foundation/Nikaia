@@ -327,13 +327,9 @@ fn only_a_plain_main_is_wrapped() {
         "a file with no entry point must not gain one: {no_main}"
     );
 
-    // A `main` that hands back a value is not the shape the wrapper writes, so
-    // it is emitted exactly as written rather than guessed at.
-    let returns = lower(&dir, "fn main() -> i64 { return 0 }", &[]);
-    assert!(
-        !returns.contains("__nikaia_main"),
-        "a `main` the wrapper cannot type must keep its own name: {returns}"
-    );
+    // A `main` that hands back a value is refused before the wrapper is
+    // written (`NK1393`, ADR-never-v1 D11): the test of that is
+    // `tests/compiler/tests/a_main_with_a_result_is_refused.nika`.
 
     std::fs::remove_dir_all(&dir).ok();
 }
