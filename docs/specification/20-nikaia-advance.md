@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1730 (Draft)
+**Version:** 0.0.1732 (Draft)
 **Date:** 2026-12-13
 
 ---
@@ -935,7 +935,7 @@ pub trait Admission {
 }
 ```
 
-`decide` runs on the runtime's side, on a beat it chooses; `Load` carries what the runtime counts (children running and waiting, descriptors in use and allowed, the memory the system reports and what the tasks hold, and, since the last decision, the children that ended, `ended`, the time that passed, `elapsed`, and the shortest time one took from its start to its end, `shortest`), and `Decision` how many children may start until the next decision and the budget each of them gets: a block of whole 64 KiB segments up to it, kept until the task ends (ADR-327 D15). `main`'s budget is the first decision, taken before `main` runs. **`std`'s strategy, `task::Adaptive()`, starts children while descriptors and memory allow, as above, and `limit:` caps it on top.** The window of running children that ended children open ([ADR-async-v7](adr/adr-async-v7.md) D50) is not its default: a child that pauses would hold its place in it, and at one core the next child would not start until that one ended (#3517). A program that wants the window writes it as its own `admission:` from `ended`, `elapsed` and `shortest`. Every form that admits children reads it: a group, a pausing `par_iter` chain and the queue of an `async` loop. **What this guarantees:** no fan-out, and no memory a child allocates through Nikaia, ends the program. **What it does not cover:** memory a Rust crate or a C library keeps, other processes, and the kernel's buffers.
+`decide` runs on the runtime's side, on a beat it chooses; `Load` carries what the runtime counts (children running and waiting, descriptors in use and allowed, the memory the system reports and what the tasks hold, and, since the last decision, the children that started, `started`, those that reached their first pause or their end, `halted_first`, the children that ended, `ended`, the time that passed, `elapsed`, and the shortest time one took from its start to its end, `shortest`), and `Decision` how many children may start until the next decision and the budget each of them gets: a block of whole 64 KiB segments up to it, kept until the task ends (ADR-327 D15). `main`'s budget is the first decision, taken before `main` runs. **`std`'s strategy, `task::Adaptive()`, delays starts and never withholds them** ([ADR-async-v7](adr/adr-async-v7.md) D51): it starts children in stages, the first a sixteenth of the headroom `M` that half the free descriptors and half the free memory carry (at least `task::cores()`, at most `M`), the next doubled once every child of the stage reached its first halt or one beat `T` (10 ms) passed, not grown above half occupancy and halved above three quarters, and at least one start per beat while children wait, so a paused child holds no place; `limit:` caps it on top. Every form that admits children reads it: a group, a pausing `par_iter` chain and the queue of an `async` loop. **What this guarantees:** no fan-out, and no memory a child allocates through Nikaia, ends the program. **What it does not cover:** memory a Rust crate or a C library keeps, other processes, and the kernel's buffers.
 
 ### 12.1. The `sync` Keyword (CPU Constraints)
 Every function in Nikaia may pause unless it says otherwise. The `sync` keyword marks a function that **never pauses** and is never moved between threads mid-execution.
@@ -1192,6 +1192,8 @@ one lock, or a block that does not name one value per lock, is refused with
 
 **The property is coarse.** It says *a lock*, never *which* lock.
 
+**A lock wait is no wait point of the wait order** (12.5, ADR-wait-order-v1 D1). This section's rule already keeps locks out of a circle, so the check of tasks waiting on each other leaves them out.
+
 The property is not 12.2's ordering rule. That rule needs to know *which* lock, and takes it from what the operation touches.
 
 **A function handed outward is judged by its body, never by its type.** Where a rule asks whether a lambda touches a lock and the lambda is not run on the spot, because it is handed to foreign code or kept by the callee, the answer is computed from the body. A lambda is its captures, and no type writes those down.
@@ -1247,6 +1249,31 @@ let msg = rx.recv() // Waits (non-blocking yield) for the message
 **An end ends at its last use.** A `Sender` or a `Receiver` bound by a `let` is dropped right after the statement that uses it last, not at the end of its scope; so is a join handle, whose last use is the `join` that takes it. A receiver that walks a channel sees `null` once every sender is gone, so `tx.send(1)`, `tx.send(2)` and then `w.join()` of the task that sums what `rx` receives ends: `tx` is gone before the `join` waits. An end a task captures or a call keeps moves there, and is dropped where that one stops using it (ADR-wait-order-v1 D2).
 
 **No end travels through a channel.** A `Sender`, a `Receiver` or a join handle reaches a task at its start, as a capture, an argument or a field of what is handed to it. A channel whose value type holds one, itself or in a part, is refused at the `bounded` call (`NK2721`): the task that received it would owe a wait point it cannot know. The filling end `channel::Reply` is the exception and travels with a request (ADR-wait-order-v1 D7).
+
+#### Wait order
+
+**Tasks may not wait on each other in a circle** (ADR-wait-order-v1 D1). The wait points are `recv`, a `for` over a receiver, `send`, `join`, the end of a group, `answer.wait()` and the use of an `async e` value; `try_send`, `fill`, timers, I/O and lock waits are none. At each wait point the compiler looks at the ends the waiting task still holds, an end being held until its last use (above), and each held end owes something: a `Sender` of `c` owes data on `c`, a `Receiver` of `c` owes room in `c`, a filling end owes its reply, and a started task always owes its end; a join handle, an `Answer` or a future owes nothing. Each wait draws an edge from what the task owes to what it waits on, except a sender waiting for room on its own channel and a receiver waiting for data on its own, made at the same site (D2). A cycle among the edges of one function and the tasks it starts is refused with `NK2720` (D1); a call of a function of the same file that is handed an end is followed into its body (D10). The message names each wait and the end held across it, a label marks each wait, and the help names the ways out that apply: drop the end before the wait, merge the channels into one channel of an enum, hand the result back through `join`, send with `try_send` on one edge, or start the work as a task of its own (D8).
+
+```nika
+use std::channel
+
+fn main() throws {
+    let (tx_b, rx_b) = channel::bounded[i64](1)
+    let (tx_c, rx_c) = channel::bounded[i64](1)
+    let d = async(detached) fn {
+        let x = rx_b.recv() ?? return 0   // d waits on `rx_b` while it holds `rx_c`
+        let y = rx_c.recv() ?? return 0
+        let z = rx_c.recv() ?? return 0
+        return x + y + z
+    }
+    tx_c.send(1)
+    tx_c.send(2)                          // main waits on room in `tx_c` while it holds `tx_b`: NK2720
+    tx_b.send(3)
+    println(f"{d.join()}")
+}
+```
+
+**A race needs one arm that keeps the order** (D6). The arms of an `async(race)` are tried in written order, and the first whose waits keep the edges free of a cycle is taken as the race's; where no arm does, the race is refused with `NK2722`, a label at each arm's wait.
 
 ### 12.6. Data Parallelism (`par_iter`)
 `par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection whose values come back ([ADR-async-v7](adr/adr-async-v7.md) D24); a loop starts statement tasks only, which give no value (12.7, Part I 8.1.2).
@@ -1319,7 +1346,7 @@ At one worker, `fold` is one sequential fold: one accumulator, every element in 
 
 Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool beside the main line at more than one worker: from its start where its captured values can be copied, moved or shared with it for its run, or where the main line does not pause before its value is first needed; otherwise from the start of the part of the main line that needs its value, and the group's thread waits for it where its value is first needed ([ADR-async-v7](adr/adr-async-v7.md) D20). A task that may pause and **shares nothing** (it borrows nothing, and no holder of a plain-counted value it holds stays outside it) is polled on the pool as a whole at more than one worker: it pauses and resumes on any thread of the pool, one thread at a time, also when it only waits and also when it may fail; one whose body starts a group of its own stays, since that group's tasks take their places in the gates around it ([ADR-async-v7](adr/adr-async-v7.md) D45). A moved task carries the gates around it, so a group a function it calls starts on the pool is under the same `limit:`; a gate counts atomically where a task under it moves, and a task started under a gate that counts plainly stays where it is ([ADR-async-v7](adr/adr-async-v7.md) D15, D18, D45). Any other task that may pause is run by its group. At more than one worker, the pausing tasks of one group that stay take turns on one thread: they run at the same time as each other, but not on separate cores, so such a task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
 
-**A statement `async e` in a loop** starts one task per pass, beside the passes after it ([ADR-async-v7](adr/adr-async-v7.md) D49). Its group is the innermost `async { }` around the loop in the same function, else the block that holds the outermost loop, so nested loops add to one group; it is never the loop's body, which would wait at the end of each pass. An `async { }` in a loop's body is a group per pass and waits at the end of it. Only a group a loop adds to has a size known at run time and pays an allocation for its tasks; a group whose tasks are counted in the source is laid out without one. Its unstarted tasks are bounded: it holds at most as many as its form may run at once, `limit: n` where written, else the strategy's window (D50). Where that queue is full, the loop pauses at the `async` until one of the group's tasks ends and the next queued one starts; meanwhile its thread polls the group's tasks, as a group's end does, so waiting tasks take at most as much memory as running ones. Such a task runs beside its own later passes, so it is checked against itself as two tasks are (`NK2104`), leaving out a lock it changes, as a `par_iter` lambda's runs combine through one (12.6); and the statements of the loop's later passes, those before the `async` too, are in its window (8.1.2 of Part I). The value form, `async(handle)` and `async(deferred)` stay refused in a loop (`NK2120`): values over a collection are a `par_iter` chain's (12.6).
+**A statement `async e` in a loop** starts one task per pass, beside the passes after it ([ADR-async-v7](adr/adr-async-v7.md) D49). Its group is the innermost `async { }` around the loop in the same function, else the block that holds the outermost loop, so nested loops add to one group; it is never the loop's body, which would wait at the end of each pass. An `async { }` in a loop's body is a group per pass and waits at the end of it. Only a group a loop adds to has a size known at run time and pays an allocation for its tasks; a group whose tasks are counted in the source is laid out without one. Its unstarted tasks are bounded: it holds at most as many as its form may run at once, `limit: n` where written, else the strategy's current stage, at least `task::cores()` (D51). Where that queue is full, the loop pauses at the `async` until the next queued task starts; meanwhile its thread polls the group's tasks, as a group's end does, so waiting tasks take at most as much memory as running ones. Such a task runs beside its own later passes, so it is checked against itself as two tasks are (`NK2104`), leaving out a lock it changes, as a `par_iter` lambda's runs combine through one (12.6); and the statements of the loop's later passes, those before the `async` too, are in its window (8.1.2 of Part I). The value form, `async(handle)` and `async(deferred)` stay refused in a loop (`NK2120`): values over a collection are a `par_iter` chain's (12.6).
 
 ```nika
 async(limit: 4) {

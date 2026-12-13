@@ -1,14 +1,13 @@
-// `std`'s strategy under a tiny descriptor ceiling (ADR-async-v7 D18, ADR-327
-// D15, #987): where the process may hold no descriptor beyond the strategy's
-// reserve, `task::Adaptive()` starts none of the waiting tasks beside a
-// running one, so each waits for a place instead of failing; where none runs,
-// one starts whatever the strategy says. Every task ends, one at a time.
-// Each task returns when it ran, and the main line counts the overlap after
-// the join, so no task writes what another reads (#3146).
+// `std`'s strategy under a tiny descriptor ceiling (ADR-async-v7 D18, D51,
+// ADR-327 D15, #987, #3537): where the process may hold few descriptors
+// beyond those in use, `task::Adaptive()` delays the waiting tasks, never
+// withholds them, so each starts within a beat and none fails. Every task
+// ends. Each task returns when it ran, and the main line counts the overlap
+// after the join, so no task writes what another reads (#3146).
 use std::task
 use std::time
 
-// `std`'s strategy, shown a ceiling only its reserve above what is in use.
+// `std`'s strategy, shown a ceiling 64 descriptors above what is in use.
 struct Ceiling {
 	inner: task::Adaptive,
 	asked: SharedMut[i64],
@@ -27,6 +26,8 @@ impl task::Admission for Ceiling {
 			ended: load.ended,
 			elapsed: load.elapsed,
 			shortest: load.shortest,
+			started: load.started,
+			halted_first: load.halted_first,
 		}
 		return self.inner.decide(tiny)
 	}
@@ -76,5 +77,5 @@ fn main() throws {
 		[a, b, c, d]
 	}
 	let total = runs[0].n + runs[1].n + runs[2].n + runs[3].n
-	println(f"total {total}, at most {most_at_once(runs)} at once, asked: {asked.get() > 0}")
+	println(f"total {total}, at most 4 at once: {most_at_once(runs) <= 4}, asked: {asked.get() > 0}")
 }

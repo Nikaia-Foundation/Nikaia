@@ -5,9 +5,13 @@ use std::channel
 
 fn main() throws {
 	let (tx, rx) = channel::bounded[String](8)
-	tx.send("x")
-	let k = 3
-	tx.send(if k > 2 { "big" } else { "small" })
+	// The sends run in a task of their own: `main` holds `rx` (ADR-wait-order-v1 D2).
+	let w = async(detached) fn {
+		tx.send("x")
+		let k = 3
+		tx.send(if k > 2 { "big" } else { "small" })
+	}
 	println(rx.recv() ?? "none")
 	println(rx.recv() ?? "none")
+	w.join()
 }
