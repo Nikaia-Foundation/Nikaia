@@ -1,0 +1,16 @@
+// Known defect: An if-expression joining an f-string and a lent view, whose view is handed back, reaches rustc (NK1343) (#3633)
+fn core_suffix(s: String, p: String) -> String? sync {
+	let full = if p.len() > 0 { f"{p}{s}" } else { s }
+	return full.strip_prefix("!!")
+}
+
+fn named_kind(s: String, p: String) -> i64 sync {
+	return match core_suffix(s, p) ?? "" {
+		"int" => 1
+		else => 0
+	}
+}
+
+fn main() throws {
+	println(f"{named_kind("!!int", "")} {named_kind("int", "!!")}")
+}
