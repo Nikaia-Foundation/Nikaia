@@ -119,7 +119,7 @@ pub(crate) fn held_literal(literal: &str, ty: &Ty) -> String {
 }
 
 pub(crate) fn held_nullable(literal: &str, inner: &Ty) -> String {
-    if literal == "None" { return nikaia_std::block::Text::from(literal.to_string()); }
+    if literal == "None" || literal == "null" { return String::from("None"); }
     if owned_text(inner) && literal.starts_with("\"") { return format!("Some(String::from({}))", literal); }
     format!("Some({})", literal)
 }

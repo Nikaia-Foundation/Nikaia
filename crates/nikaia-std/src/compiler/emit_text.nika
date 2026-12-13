@@ -181,8 +181,10 @@ fn held_literal(literal: ref String, ty: ref Ty) -> String {
 }
 
 fn held_nullable(literal: ref String, inner: ref Ty) -> String {
-	if literal == "None" {
-		return literal.clone()
+	// `null` is how a `std.contracts` field writes it, `None` how an own
+	// declaration records it (#3710).
+	if literal == "None" || literal == "null" {
+		return "None"
 	}
 	if owned_text(inner) && literal.starts_with("\"") {
 		return f"Some(String::from({literal}))"
