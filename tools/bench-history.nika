@@ -58,7 +58,8 @@
 // instructions the median over the files all three solved and in place of
 // the mispredicted branches the files answered wrongly, draw a panel per
 // logic, the Nikaia solver's divided by z3 and by cvc5, each in its own colour, a wrong
-// answer as a red ring; and a solver section of the table, its wrong answers in a column.
+// answer as a red ring; and a solver section of the table, its wrong answers in a column
+// where a solver answered wrongly that day.
 // And `DIR/progress.html`, the home page's last section (#3658): the bars of
 // the counts of suites `proved` (`proved compiler indexes|operations P N`,
 // which `proved` writes from `scripts/proved.nika`'s summary), `leading`
@@ -574,10 +575,10 @@ fn suite_title(suite: String) -> String {
 	return f"{suite}: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better."
 }
 
-// A panel's legend, below its image: what each of its `lines` is, for the
-// solver what a ring marks, and that fewer instructions is better. Each key
-// is a small image of the line.
-fn legend(suite: String, lines: Vec[String]) -> String {
+// A panel's legend, below its image: what each of its `lines` is, what a
+// ring marks where the panel has one (`ringed`), and that fewer instructions
+// is better. Each key is a small image of the line.
+fn legend(lines: Vec[String], ringed: bool) -> String {
 	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
 	let mut out = "<figcaption class=\"bench-legend\">"
 	for line in lines {
@@ -585,7 +586,7 @@ fn legend(suite: String, lines: Vec[String]) -> String {
 		let dashed = if dash.len() > 0 { f" stroke-dasharray=\"{dash}\"" } else { "" }
 		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class_of(lines, line)}\" stroke-width=\"2\"{dashed}/></svg>{escaped(line_label(line))}</span>")
 	}
-	if is_solver(suite) {
+	if ringed {
 		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
 	}
 	out.push_str("<span class=\"bench-note\">Fewer CPU instructions is better.</span>")
@@ -652,6 +653,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"bh-one\"/>\n")
 		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"bh-mute\">{month_day(day)}</text>\n")
 	}
+	let mut ringed = false
 	let mut end_x: Vec[i64] = []
 	let mut end_y: Vec[i64] = []
 	let mut said: Vec[String] = []
@@ -674,6 +676,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 			}
 			marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" class=\"{class}f\"/>\n")
 			if p.wrong {
+				ringed = true
 				marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/>\n")
 			}
 			count += 1
@@ -732,7 +735,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines, lines[i])}f\">{said[i]}</text>\n")
 	}
 	out.push_str("</svg>\n")
-	out.push_str(legend(suite, lines))
+	out.push_str(legend(lines, ringed))
 	return out
 }
 
@@ -868,15 +871,24 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if solvers.len() > 0 {
 			against = f" against {solvers}"
 		}
-		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
+		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else { "" }
+		out.push_str(f"The Nikaia solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
 		out.push_str(solver)
 	}
 	return out
 }
 
+// Whether a solver answered a file wrongly on the newest day.
+fn any_wrong(rows: Vec[Row], newest: String) -> bool {
+	for r in rows {
+		if r.date == newest && is_solver(r.suite) && r.mispredicted > 0 { return true }
+	}
+	return false
+}
+
 // The newest day's solver rows: per logic the three medians, the Nikaia solver's over z3
-// and over cvc5, and the wrong answers, in bold where there is one; empty
-// when the day holds none.
+// and over cvc5, and, where a solver answered wrongly that day, the wrong
+// answers, in bold where there is one; empty when the day holds none.
 fn solver_table(rows: Vec[Row], newest: String) -> String {
 	let mut logics: Vec[String] = []
 	for r in rows {
@@ -885,18 +897,12 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 		}
 	}
 	if logics.len() == 0 { return String() }
-	let mut out = table_head(
-		[
-			"logic",
-			"Nikaia (M)",
-			"z3 (M)",
-			"cvc5 (M)",
-			"Nikaia ÷ z3",
-			"Nikaia ÷ cvc5",
-			"wrong answers",
-		],
-		1,
-	)
+	let wrongly = any_wrong(rows, newest)
+	let mut heads = ["logic", "Nikaia (M)", "z3 (M)", "cvc5 (M)", "Nikaia ÷ z3", "Nikaia ÷ cvc5"]
+	if wrongly {
+		heads.push("wrong answers")
+	}
+	let mut out = table_head(heads, 1)
 	for logic in logics {
 		let mut counts = [0, 0, 0]
 		let mut wrong: Vec[String] = []
@@ -919,7 +925,9 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 		for k in 1..<3 {
 			cells.push_str(marked_cell(counts[0], counts[k]))
 		}
-		let shown_wrong = if wrong.len() > 0 {
+		let shown_wrong = if !wrongly {
+			""
+		} else if wrong.len() > 0 {
 			f"<td><strong>{escaped(wrong.join(", "))}</strong></td>"
 		} else {
 			"<td>none</td>"
