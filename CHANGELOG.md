@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1728] — 2026-12-13
+
+**main may be declared -> never**
+- `main` may be declared `-> never` (with or without `throws`) and is checked as every `never` function; any other result of `main` is `NK1393` instead of an internal error (ADR-never-v1 D11, #3696).
+
 ## [0.0.1727] — 2026-12-13
 
 **NK1261 stays silent on a ref String parameter the function keeps or whose result points into it (#3338)**

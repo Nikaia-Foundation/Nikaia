@@ -1,7 +1,7 @@
 # ADR-never-v1: A function that never comes back says `-> never`, and a call of it is a jump
 
 **Status:** Accepted
-**Date:** 2026-12-12
+**Date:** 2026-12-12; D11: 2026-12-13
 **Answers:** May a program write the type a jump has, so that a function that
 never comes back (one that only fails, one that runs forever) says so, and
 what does the compiler then check? It is [ADR-276](adr-276.md) §6's open
@@ -170,6 +170,34 @@ leaves. It is never reached, which is the diagnostic ADR-276 §6 asks for in
 place of silence. The `return` ADR-276 D6 leaves legal after a `while true`
 stays legal. Added on 2026-12-12, after the first build.
 
+### D11 — `main` hands back nothing, or is `-> never`; any other result is `NK1393` (owner, 2026-12-13).
+
+```nika
+fn main() -> never throws {
+	let server = net::listen(8080)?
+	while true {
+		serve(server.accept()?)
+	}
+}
+```
+
+`main` may be declared `-> never`, with or without `throws`, and is then
+checked as every `never` function is (D2, D3: `NK1391`, `NK1392`); a call of it
+is a jump (D4). Any other declared result of `main` is refused (`NK1393`):
+`main` ends the program, and its exit status is set by a fatal error or
+`process::exit` (Part III A.2), not by a returned value. The wrapper the
+runtime starts takes such a `main` as one that returns nothing.
+
+**Why.** `never` means for `main` what it means for every function: Part I 5.5
+calls a call of `main` an ordinary call, so an exception for it would be the
+one place a function may not say it never comes back, and the checker could
+not prove a server's promise. Before, every declared result of `main` passed
+the checker and ended in rustc (an internal error). A returned exit status
+(`-> i64`, as C's `int main`) would be a second way beside a fatal error and
+`process::exit`, and is not taken. Rust allows `fn main() -> !`; Go, Swift and
+Kotlin give `main` no result (from memory, not checked). Decided by the owner
+on the decision paper of 2026-12-13 (option C of A-D).
+
 ## 5. Consequences
 
 * A failing helper is called where a jump stands; a function that runs
@@ -189,4 +217,3 @@ stays legal. Added on 2026-12-12, after the first build.
 
 * **`never` in other positions** (D1): a type argument (`Result[T, never]`),
   a field, a parameter. Asked again when a program needs one.
-* **`main` declared `-> never`**: `main`'s result follows Part I 5.5.
