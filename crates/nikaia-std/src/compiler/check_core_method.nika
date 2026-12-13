@@ -335,16 +335,19 @@ fn check_core_method_ledger_type(on: ref Ty, bytes: bool) -> String {
 	}
 }
 
-/// The name of the program's own type, without type arguments, whose
-/// method `written` is; empty for any other.
+/// The name of the program's own type whose method `written` is, its type
+/// arguments left off; empty for any other. **A generic type's method is
+/// one body for every instance** (#3605): its frame and its postconditions
+/// are keyed by the bare name (ADR-prover-found-facts-v1 D12, ADR-269 D17),
+/// so a call of a method that only lends `self` changes none of its fields.
 fn check_core_method_own_type(
 	world: ref CheckWorld,
 	on: ref Ty,
 	written: ref String,
 ) -> String sync {
 	return match on {
-		Ty::Named { name, args, .. } => {
-			if args.len() == 0 && resolve_method(world, f"{name}::{written}") != null {
+		Ty::Named { name, .. } => {
+			if resolve_method(world, f"{name}::{written}") != null {
 				name.clone()
 			} else {
 				""

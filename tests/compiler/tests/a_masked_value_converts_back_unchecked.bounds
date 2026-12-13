@@ -1,0 +1,9 @@
+bounds in tests/a_masked_value_converts_back_unchecked.nika: 1 indexes, 1 proved; 5 operations, 5 proved
+    10  self.mask + 17  proved
+    10  self.mask + 17  proved
+    10  t.mask + 17     proved
+    10  t.mask + 17     proved
+    10  t.mask + 17     proved
+    19  self.ctrl[…]    proved
+  derived  local: 0 <= mask, proved at the calls on lines 36
+  derived  tag: hash <= self.ctrl.len(), hash < self.ctrl.len(), proved at the calls on lines 36

@@ -174,8 +174,10 @@ pub mod bigint {
 /// hand here.
 ///
 /// `question_mark` is allowed for the reason it is in `tools` below: `?? return
-/// null` is lowered as a `match`, which is how the language writes a `?`.
-#[allow(clippy::question_mark)]
+/// null` is lowered as a `match`, which is how the language writes a `?`;
+/// `needless_borrow` because the lowering writes a text cut of a `ref String`
+/// parameter (`text::decoded`) as `&raw`, as it writes one of text of its own.
+#[allow(clippy::question_mark, clippy::needless_borrow)]
 pub mod text {
     /// The language's word for one character, which the lowered file writes.
     #[allow(unused_imports)]
@@ -661,6 +663,8 @@ pub mod prelude {
     pub use crate::simd;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
+    // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).
+    pub use crate::raw::Address as _;
     // A copy of bytes, from a `Bytes` or a `&[u8]` (ADR-320 D11).
     pub use crate::bytes::ByteCopy as _;
     // A text's graphemes, `s.graphemes` (ADR-320 D9).

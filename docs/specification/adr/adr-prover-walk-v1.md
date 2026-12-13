@@ -353,6 +353,58 @@ Rejected: an `assert` in the program; a special rule for `split` in the walk
 (a fact belongs to the ledger entry that states the producer's other
 promises, so a package's own sequences can state theirs the same way).
 
+### D15 — A write to a path is learned, as an assignment to a `let mut` is.
+
+*December 12, 2026, supervisor.*
+
+D3 ends a fact about a path at the next write to it. The write itself is a
+fact: after `self.mask = e` (or `x.f op= e`), the path holds `e`'s value, and
+the walk reads the path as that value from there on, as it reads a `let mut`
+after `n = e`, until the next thing D3 names may change it again. A path that
+a `mut self` method writes is therefore a name of the walk in that method, not
+only where the body never changes it: before the first write it holds what it
+held at entry (with the type's rule, ADR-369 D3), and after each write what
+was written.
+
+```nika
+struct T { mask: i64, assert(mask >= 0) }
+impl T {
+    fn grow(mut self) {
+        self.mask = self.mask * 2 + 1      // mask >= 0 at entry, so this is >= 1
+    }                                      // the rule is proved at the end
+}
+```
+
+A method that writes its type's fields is where a rule is broken and made
+good again (ADR-369 D2); a walk that forgets the path at the write proves no
+rule a growing table keeps.
+
+### D16 — An `unsafe` block is walked with what is known where it stands.
+
+*December 12, 2026, supervisor.*
+
+`unsafe` admits operations the compiler does not check (ADR-pointers-v1 D2);
+it does not change what the safe code around it knows. The walk enters an
+`unsafe` block as it enters any block: every fact about a name or a path
+holds inside, the block's own writes and calls change them as D3 and D15
+say, and what the block learns holds after it. A pointer changes a name only
+as ADR-pointers-v1 D5 says: `raw::address_mut(place)` hands the place on to be
+changed, so the facts about its root end there, as for a call that changes it
+(D3). A read or write through a pointer into raw memory (D7) touches no name
+of the walk. Checks and claims inside the block are proved as anywhere else
+(ADR-pointers-v1 D14, D15).
+
+```nika
+fn put(mut self) -> i64 {
+    self.mask = 3
+    let w = unsafe { self.width() }   // self.mask is 3 here, as outside
+    return w
+}
+```
+
+A table's cuts, loads and rule claims stand inside the `unsafe` block that
+reaches its memory; a walk that starts that block blind proves none of them.
+
 ## 3. Consequences
 
 * The walk is a second client of the solver beside `assert` (ADR-269), with

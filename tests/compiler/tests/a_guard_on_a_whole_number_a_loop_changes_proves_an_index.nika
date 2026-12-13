@@ -1,0 +1,27 @@
+// A `let mut` whole number a loop changes stays a whole number past the
+// loop, of which nothing more is known, so a guard on it proves an index
+// (ADR-prover-loops-v1 D9, ADR-prover-refusals-v1 D7, #2648). Both forms drew NK1302
+// "a part of it is not a whole number it reads".
+use std::cli
+use std::text
+
+fn main() throws {
+	let mut counted: Vec[i64] = [0, 0]
+	let mut callee = -1
+	for a in cli::args() {
+		callee = text::parse_i64(a) ?? -1
+	}
+	if callee >= 0 && callee < counted.len() {
+		counted[callee] = counted[callee] + 1
+	}
+	let mut picked = -1
+	let mut k = 0
+	while k < 3 {
+		picked = text::parse_i64("1") ?? -1
+		k += 1
+	}
+	if picked >= 0 && picked < counted.len() {
+		counted[picked] = counted[picked] + 2
+	}
+	println(f"{counted[0]} {counted[1]}")
+}

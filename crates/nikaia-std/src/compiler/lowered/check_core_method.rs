@@ -215,7 +215,7 @@ pub(crate) fn check_core_method_ledger_type(on: &Ty, bytes: bool) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_own_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, written: &str) -> String {
     match on {
-        Ty::Named { name, args, .. } => { if args.is_empty() && resolve_method(world, &format!("{}::{}", name, written)).is_some() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") } },
+        Ty::Named { name, .. } => { if resolve_method(world, &format!("{}::{}", name, written)).is_some() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") } },
         _ => String::from(""),
     }
 }

@@ -30,7 +30,7 @@ fn lowered(tmp: ref fs::Root, words: Vec[String]) -> String throws {
 }
 
 fn counted(said: String, rust: String) throws {
-	println(f"{said}: {rust.matches("unsafe").count()} unsafe, {rust.matches("proven::").count()} proven::, {rust.matches("unsafe { nikaia_std::proven::read(").count()} proven::read, {rust.matches("unsafe { nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::index::get(&xs").count()} index::get, {rust.matches("x + x").count()} x + x")
+	println(f"{said}: {rust.matches("unsafe").count() - rust.matches("unused_unsafe").count()} unsafe, {rust.matches("proven::").count()} proven::, {rust.matches("unsafe { nikaia_std::proven::read(").count()} proven::read, {rust.matches("unsafe { nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::index::get(&xs").count()} index::get, {rust.matches("x + x").count()} x + x")
 }
 
 fn main() throws {

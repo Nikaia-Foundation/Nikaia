@@ -127,6 +127,9 @@ pub struct Build {
     /// build of its own, so they reach its private names. Every other build
     /// keeps the package private.
     pub every_item_public: bool,
+    /// **`--kani`** (#2721): the crate `cargo kani` checks, its proved
+    /// functions harnessed. Off, the lowering is the plain one.
+    pub kani: bool,
 }
 
 impl Default for Build {
@@ -145,6 +148,7 @@ impl Default for Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            kani: false,
         }
     }
 }
@@ -170,6 +174,7 @@ impl Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            kani: false,
         })
     }
 
@@ -752,6 +757,7 @@ impl<'p> Emitter<'p> {
                 offered_to_rust: build.offered_to_rust,
                 every_item_public: build.every_item_public,
                 environment_untrusted: crate::contracts::environment_is_untrusted(),
+                kani: build.kani,
             },
             graphs,
         )
@@ -918,6 +924,7 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
             indices: proven.indices.into_iter().collect(),
             arithmetic: proven.arithmetic.into_iter().collect(),
             negations: proven.negations.into_iter().collect(),
+            conversions: proven.conversions.into_iter().collect(),
             calls: proven.calls,
         }
     }

@@ -322,6 +322,17 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, base, index) });
             }
         },
+        Expr::Call { func, args: given, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let key = node_key(func);
+            if given.len() >= 2 && facts.lists.contains(&key) && !walk.seen.contains(&key) {
+                walk.seen.insert(key);
+                let proved = facts.proven_indices.contains(&key);
+                let mut blocked: Option<String> = None;
+                if !proved { blocked = Some(blocked_index(unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }, args, body, words, source, &walk.gate)); }
+                walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }) });
+            }
+        },
         Expr::MethodCall { receiver, method, args: given, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let key = node_key(receiver);

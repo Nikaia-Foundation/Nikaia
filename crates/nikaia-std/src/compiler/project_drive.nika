@@ -1072,10 +1072,18 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 		env.push(("NIKAIA_NO_CACHE", "1"))
 	}
 	// The entry it names and the name, `\u{1f}` between: only that file is
-	// said under another name, not a package the program depends on.
+	// said under another name, not a package the program depends on. **The
+	// name is the file's canonical path, not its spelling** (#2449): the
+	// abort table bakes it into the program, so a spelling would build the
+	// file again for each way it is named; `nikaia run` hands the spelling
+	// to the program it starts (`env.nika`'s `SHOWN_VAR`).
 	match host.shown_as() {
 		null => {},
-		(entry, written) => env.push(("NIKAIA_SHOWN_AS", f"{entry}\u{1f}{written}")),
+		(entry, written) => {
+			let given: fs::Path = written
+			let named = project_members_canonical(given).display()
+			env.push(("NIKAIA_SHOWN_AS", f"{entry}\u{1f}{named}"))
+		},
 	}
 	// **Absolute**, because the wrapper runs in a directory Cargo chose.
 	match host.allowlist() {

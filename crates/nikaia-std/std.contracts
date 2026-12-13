@@ -706,6 +706,7 @@ pub = false
 panics = false
 sync = true
 touches = []
+keeps = ["value"]
 signature = "[S, K](value: S) -> K?"
 
 [fn."kind::is_text"]
@@ -3487,6 +3488,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+keeps = ["value"]
 signature = "[T](value: T) -> Wide[T]"
 
 # The exact product of two `T`s, what `widening_mul` gives as halves.
@@ -3495,6 +3497,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+keeps = ["a", "b"]
 signature = "[T](a: T, b: T) -> Wide[T]"
 
 # The value `high * 2^w + low`, the low half in the unsigned type of `T`'s width.
@@ -3503,6 +3506,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+keeps = ["high"]
 signature = "[T](low: ?, high: T) -> Wide[T]"
 
 # The halves `from_halves` takes: the low one unsigned, the high one a `T`.
@@ -5657,7 +5661,7 @@ pub = true
 panics = true
 sync = true
 touches = []
-keeps = ["build"]
+keeps = ["build", "policy"]
 signature = "[T, P: supervisor::Restart](build: fn() -> T sync; policy: P = supervisor::Backoff()) -> SharedMut[T]"
 
 # **A shared value tasks may update in any order** (ADR-races-v1 D4): the
@@ -5669,6 +5673,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+keeps = ["value"]
 signature = "[T](value: T) -> SharedMut[T]"
 
 [fn."SharedMut::access"]
@@ -6400,6 +6405,48 @@ sync = true
 touches = []
 views = ["s: borrowed"]
 signature = "(s: String) -> String"
+
+# One piece of decoded text (ADR-text-representation-v2 D36): a part of the
+# text as written, from byte `start` up to byte `end`, or one character the
+# decoding puts in its place. Written in Nikaia, `src/text.nika`.
+[type."text::Piece"]
+pub = true
+crosses = true
+compares = true
+copies = true
+variants = ["Raw(i64, i64)", "Char(scalar)"]
+
+# How a package decodes the text it reads (ADR-text-representation-v2 D36):
+# `plain` says whether there is anything to decode at all, `pieces` hands
+# `each` the decoded text in pieces, in order, and stops where `each`
+# answers `false`.
+[trait."text::Decode"]
+
+[fn."text::Decode::plain"]
+pub = true
+sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+signature = "(ref self, raw: String) -> bool"
+
+[fn."text::Decode::pieces"]
+pub = true
+sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+signature = "(ref self, raw: String, each: fn(ref text::Piece) -> bool sync)"
+
+# The text `raw` says, decoded by `rule` (ADR-text-representation-v2 D36):
+# `raw` itself where there is nothing to decode, else the pieces written once
+# into text of its own (D38). Written in Nikaia, `src/text.nika`.
+[fn."text::decoded"]
+pub = true
+panics = true
+sync = true
+returns = "ref(raw)"
+locks = "?"
+keeps = ["raw"]
+mixed = ["<result>"]
+views = ["raw: borrowed", "<result>: borrowed"]
+signature = "[R: text::Decode](raw: ref String, rule: R) -> String"
 
 # Whether the scalar `code` steers a log: C0, DEL, C1, a line or paragraph
 # separator, or a bidi control (ADR-398 D2).
@@ -8362,7 +8409,7 @@ fields = ["pub message: String"]
 pub = true
 sync = true
 touches = []
-keeps = ["body"]
+keeps = ["body", "policy"]
 signature = "[P: supervisor::Restart](body: fn() throws; restart: supervisor::Kind = supervisor::Kind::Permanent, policy: P = supervisor::Backoff()) -> supervisor::Child"
 
 # No `touches`, the fail-closed answer: what the children do is theirs.
@@ -9263,6 +9310,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+keeps = ["a", "b"]
 signature = "[V](mask: ?, a: V, b: V) -> V"
 
 # The lanes in the order written, `simd::Fixed::from([…])`: as many as the type
@@ -9814,6 +9862,50 @@ panics = false
 sync = true
 touches = []
 signature = "[T](self: raw::PointerMut[T]) -> raw::Pointer[T]"
+
+# A pointer to `place`, read through (D2). Any place may be read through, so
+# `place` is lent, not moved; outside `unsafe` it is `NK1143`.
+[fn."raw::address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](place: ref T) -> raw::Pointer[T]"
+
+# A pointer to `place`, read and written through (D2, D3): `place` is handed
+# over `mut`, so of a place the function may not change it is `NK1138` (a
+# parameter) or `NK1139` (a `let`), as a change through it would be.
+[fn."raw::address_mut"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](mut place: ref T) -> raw::PointerMut[T]"
+
+# The address as an integer (D2). Addresses are unsigned and at most 64 bits
+# wide on every target this compiler builds for, so the integer is a `u64`.
+[fn."raw::Pointer::to_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::Pointer[T]) -> u64"
+
+[fn."raw::PointerMut::to_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::PointerMut[T]) -> u64"
+
+# The pointer at the integer address `a`, or `null` for `0` (D2, D7): it is
+# the program's, checked by nothing, and read and written as C's `T *` is.
+[fn."raw::from_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](a: u64) -> raw::PointerMut[T]?"
 
 # --- `regex`: a pattern searched (ADR-regex-1, run-time patterns) ------------
 #

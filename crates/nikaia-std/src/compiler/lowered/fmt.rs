@@ -270,7 +270,11 @@ pub(crate) fn fmt_joins(before: &[FmtToken], line: &[FmtToken]) -> bool {
     let last = (*nikaia_std::index::get(&before, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(before.len() as i64, 1) }))).clone();
     if last.kind == FmtKind::Comment || last.multi { return false; }
     let first = (*nikaia_std::index::get(&line, 0)).clone();
-    if first.kind == FmtKind::Open && first.text == "{" { return fmt_head(&unsafe { nikaia_std::proven::read(&before, (0) as usize) }.text); }
+    if first.kind == FmtKind::Open && first.text == "{" {
+        let opened = last.kind == FmtKind::Open && last.text == "{";
+        let closed = before.len() == 1 && last.kind == FmtKind::Close;
+        return !opened && !closed && fmt_head(&unsafe { nikaia_std::proven::read(&before, (0) as usize) }.text);
+    }
     if first.text == "else" && first.kind == FmtKind::Word {
         let arm = line.len() > 1 && unsafe { nikaia_std::proven::read(&line, (1) as usize) }.text == "=>";
         return !arm && last.kind == FmtKind::Close && last.text == "}";

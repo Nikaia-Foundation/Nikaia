@@ -56,6 +56,9 @@ pub struct Proven {
     /// Of the negations asked, those proved to stay inside their type
     /// (ADR-prover-stated-facts-v1 D5), by node.
     pub negations: HashSet<i64>,
+    /// Of the narrowing conversions, those proved to fit (ADR-285 D12), by
+    /// the operand's node.
+    pub conversions: HashSet<i64>,
     /// **The appends the walk left checked where the list had room it
     /// knew** (ADR-prover-checks-v2 D13, #3177), by the receiver's node: the
     /// report lists them.
@@ -410,6 +413,7 @@ pub fn proven_asked(
         arithmetic: all.arithmetic.into_iter().collect(),
         nonnegative: all.nonnegative.into_iter().collect(),
         negations: all.negations.into_iter().collect(),
+        conversions: all.conversions.into_iter().collect(),
         appends_open: all.appends_open.into_iter().collect(),
         nonnegative_locals: counters.into_inner(),
         calls: all.calls,

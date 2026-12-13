@@ -1,0 +1,27 @@
+use std::raw
+
+struct Pair {
+	left: i64,
+	right: i64,
+}
+
+fn main() throws {
+	let pair = Pair { left: 3, right: 4 }
+	let mut count: i64 = 5
+	unsafe {
+		let p = raw::address(pair.right)
+		println(p.read())
+		let q = raw::address_mut(count)
+		q.write(q.read() + 1)
+		println(q.read())
+		let room = raw::alloc[i64](1) ?? return
+		room.write(9)
+		let a = room.to_address()
+		let back = raw::from_address[i64](a) ?? return
+		println(back == room)
+		println(back.read())
+		println(raw::from_address[i64](0) == null)
+		raw::free(room)
+	}
+	println(count)
+}

@@ -1,0 +1,12 @@
+// An annotation does not take the stamp off a value read from a lock
+// (ADR-281 D23, D24, D25, #2333): `let k: i64 = n.get()` names what is under
+// the stamp, so `n.set(k + 1)` is `NK2205`, as with `let k = n.get()`. Before,
+// the declared type replaced the stamped one and both `set`s were accepted.
+fn main() throws {
+	let n: SharedMut[i64] = SharedMut(0)
+	let k: i64 = n.get()
+	n.set(k + 1)
+	let order: SharedMut[Vec[i64]] = SharedMut([1, 2])
+	let seen: Vec[i64] = order.get()
+	n.set(seen[0])
+}

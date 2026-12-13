@@ -170,12 +170,16 @@ impl EmitNeeds {
 	}
 
 	/// The lines at the top of the emitted file; with `root`, the file is
-	/// its crate's root and opens with the crate's recursion limit (#2714).
-	pub fn preamble(ref self, root: bool) -> String {
+	/// its crate's root and opens with the crate's recursion limit (#2714),
+	/// and with `kani` Kani's features (#2721).
+	pub fn preamble(ref self, root: bool, kani: bool) -> String {
 		let mut out: String = ""
 		if root {
 			out.push_str(EMIT_PROGRAM_RECURSION_LIMIT)
 			out.push_str(EMIT_PROGRAM_GLOB_SHADOWING)
+			if kani {
+				out.push_str(EMIT_PROGRAM_KANI_FEATURES)
+			}
 		}
 		if self.uses_grammar {
 			out.push_str("use winnow_grammar::grammar;\n")

@@ -16,6 +16,7 @@ pub struct EmitContractsProven {
 	pub indices: collections::BTreeSet[i64],
 	pub arithmetic: collections::BTreeSet[i64],
 	pub negations: collections::BTreeSet[i64],
+	pub conversions: collections::BTreeSet[i64],
 	pub calls: collections::BTreeMap[i64, String],
 }
 
@@ -39,6 +40,9 @@ pub struct EmitContractsBuild {
 	/// `[build] environment = "untrusted"` (ADR-397 D4): the program's
 	/// `main` does not stop a privileged start (D3).
 	pub environment_untrusted: bool,
+	/// `--kani` (#2721): the crate head opens Kani's features, and each
+	/// proved function gets its harness.
+	pub kani: bool,
 }
 
 /// The state, which checks a statement holds and which are proved, and what
@@ -234,6 +238,18 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	} else {
 		collections::BTreeMap()
 	}
+	// **The sites `--kani` reads** (#2721): proved, whatever the build
+	// removes. Without the switch nothing is copied.
+	let mut kani: EmitContractsProven? = null
+	if build.kani {
+		kani = EmitContractsProven {
+			indices: proven.indices.clone(),
+			arithmetic: proven.arithmetic.clone(),
+			negations: proven.negations.clone(),
+			conversions: proven.conversions.clone(),
+			calls: collections::BTreeMap(),
+		}
+	}
 	let mut state = EmitState {
 		described: described.clone(),
 		// **A dependency's type keeps its places where it is written**
@@ -284,6 +300,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		offered_to_rust: build.offered_to_rust,
 		every_item_public: build.every_item_public,
 		environment_untrusted: build.environment_untrusted,
+		kani: kani,
 		raw_path_checks: collections::BTreeMap(),
 		fails: tables.fails,
 		trusted_input: build.trusted,
@@ -299,6 +316,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		proven_indices: proven_indices,
 		proven_arithmetic: proven_arithmetic,
 		proven_negations: proven_negations,
+		proven_conversions: if build.overflow_removed { proven.conversions.clone() } else { collections::BTreeSet() },
 		tested_indices: tested_indices,
 		tested_arithmetic: tested_arithmetic,
 		tested_negations: tested_negations,

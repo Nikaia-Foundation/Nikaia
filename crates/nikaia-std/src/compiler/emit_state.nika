@@ -87,6 +87,9 @@ pub struct EmitState {
 	pub proven_arithmetic: collections::BTreeMap[i64, String],
 	/// The negations whose overflow check the build drops, with the type.
 	pub proven_negations: collections::BTreeMap[i64, String],
+	/// The narrowing conversions whose check the build drops, proved to fit
+	/// (ADR-285 D12), by operand.
+	pub proven_conversions: collections::BTreeSet[i64],
 	/// **A proved check the build keeps** (ADR-prover-checks-v2 D14): at
 	/// `proven-bounds-checks:keep` the index nodes proved, written as an
 	/// unproved one is and listed in the table of sites by their place.
@@ -101,6 +104,11 @@ pub struct EmitState {
 	pub bounds_tested: bool,
 	/// Whether it keeps the overflow checks (`proven-overflow-checks:keep`).
 	pub overflow_tested: bool,
+	/// **`--kani`** (#2721), read once: the crate head opens Kani's
+	/// features, and each function whose every check is proved gets a
+	/// harness (`EmitState::kani_all_proved`). The sites proved, whatever
+	/// the build removes; `null` without the switch.
+	pub kani: EmitContractsProven?,
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.

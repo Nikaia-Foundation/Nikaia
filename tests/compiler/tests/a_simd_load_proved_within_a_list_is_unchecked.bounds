@@ -1,0 +1,10 @@
+bounds in tests/a_simd_load_proved_within_a_list_is_unchecked.nika: 4 indexes, 3 proved; 4 operations, 4 proved
+    12  self.mask + 17                        proved
+    12  self.mask + 17                        proved
+    12  15 + 17                               proved
+    12  t.mask + 17                           proved
+    17  simd::load(self.ctrl, h & self.mask)  proved
+    21  self.ctrl[h & self.mask]              proved
+    26  simd::load(ctrl, at)                  checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    33  ctrl[i]                               proved
+  derived  tag: 0 <= h, proved at the calls on lines 36

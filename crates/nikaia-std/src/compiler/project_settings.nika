@@ -104,6 +104,9 @@ pub struct ProjectWords {
 	/// instruction it has, in the program and in `std`. None is the baseline,
 	/// and no `-C target-cpu` at all.
 	pub cpu: String?,
+	/// **`--kani`** (#2721): the lowering writes the crate `cargo kani`
+	/// checks, its proved functions harnessed. Off, nothing it writes changes.
+	pub kani: bool,
 }
 
 /// `error` or `warn`, what `--refuted-claims` and `[build] refuted-claims`
@@ -340,7 +343,9 @@ pub fn choices_key(
 	// A package lowered for its own `tests/` programs has every item `pub`,
 	// a build of its own beside the private one (ADR-403 D4).
 	let open = if every_item_public { "/every-item-pub" } else { "" }
-	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
+	// The crate `cargo kani` checks is a lowering of its own (#2721).
+	let kani = if words.kani { "/kani" } else { "" }
+	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -413,6 +418,8 @@ comptime PROJECT_SETTINGS_TESTS_VAR: ref String = "NIKAIA_TESTS"
 /// The CPU level `--cpu` named, so that the wrapper's lowering answers
 /// `target::has` in a `comptime` for it (ADR-371 D6).
 comptime PROJECT_SETTINGS_CPU_VAR: ref String = "NIKAIA_CPU"
+/// `--kani`, so that the wrapper's lowering writes the harnesses (#2721).
+comptime PROJECT_SETTINGS_KANI_VAR: ref String = "NIKAIA_KANI"
 
 /// What the settings ask of the compiler (P5a): `std` reads no environment
 /// variable yet (#922), and `native` is what `rustc` says
@@ -473,6 +480,7 @@ fn project_settings_checked(
 		bind: null,
 		bind_features: null,
 		cpu: cpu,
+		kani: false,
 	}
 }
 
@@ -555,6 +563,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 		tests,
 		cpu,
 	)
+	words.kani = host.env_var(PROJECT_SETTINGS_KANI_VAR) != null
 	let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
 	if !trusted.is_empty() {
 		words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
@@ -729,6 +738,9 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 	match words.cpu?.clone() {
 		level => env.push((PROJECT_SETTINGS_CPU_VAR.clone(), level)),
 		null => {},
+	}
+	if words.kani {
+		env.push((PROJECT_SETTINGS_KANI_VAR.clone(), "1"))
 	}
 	return env
 }

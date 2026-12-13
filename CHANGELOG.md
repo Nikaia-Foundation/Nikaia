@@ -8,6 +8,68 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1727] — 2026-12-13
+
+**NK1261 stays silent on a ref String parameter the function keeps or whose result points into it (#3338)**
+- NK1261 no longer calls `ref` redundant on a text parameter the function keeps or whose result points into it, where `ref` may change what is inferred to be kept (#3338).
+
+## [0.0.1726] — 2026-12-13
+
+**Builders' changes (#3675, #3681)**
+- A `??` over a call result that views a parameter, only read, no longer makes the function keep that parameter (NK1102 at its callers).
+- A function that stores a call's result viewing its `String` parameter (`all.push(suffix(s) ?? "")`, `w.name = trimmed(s)`) no longer fails in rustc (NK1343): the parameter is lent for as long as where the result goes.
+
+## [0.0.1725] — 2026-12-13
+
+**drive: free the ledger tree's and target/release's incremental/ after the ledgers and the perf gate, and sweep dead fs::scratch trees (#3668)**
+- The driver frees the ledger tree's and target/release's incremental caches after the ledgers and the perf gate, and removes the scratch trees of dead processes, so one block no longer fills the disk (#3668).
+
+## [0.0.1724] — 2026-12-13
+
+**Builders' changes (#3633, #3667)**
+- Fixed: an if or match joining text made in the function and a lent view, whose view is handed back, now builds; the keep holds only the made text and copies neither arm (was rustc NK1343).
+- The driver moves fixed known defects into tests/ by itself: before each push it runs `nikaia test --known`, commits each test that now passes alone and puts `Fixes #N` on the commit that moves an issue's last known test, so the push closes it.
+
+## [0.0.1723] — 2026-12-13
+
+**Builders' changes (#3632, #3635)**
+- Fixed: a `let mut` bound to a view of text, grown (f-string, `+`, a trim cut) and handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343); text grown with `+=` and handed back is no longer refused as a view of what was appended (NK2302).
+- Fixed: a let mut bound to a view of text, grown (f-string, +, a trim cut) and then handed back as a view, now lives in the caller's keep, where rustc used to refuse it (NK1343).
+- Fixed: text grown with += and then handed back as a view is no longer refused as a view of what was appended (NK2302).
+- A generic `std` function written in Nikaia lends a parameter it only reads: `text::decoded(raw, rule)` builds, and the caller keeps `rule`.
+
+## [0.0.1722] — 2026-12-12
+
+**Builders' changes (#2721)**
+- Raw pointers into a place: `raw::address`, `raw::address_mut`, `p.to_address()` and `raw::from_address` inside `unsafe` (ADR-pointers-v1 D2, D3); a block statement whose last call has a value no longer fails to build, and `nikaia fmt` keeps a block statement's `{` on its own line.
+- Kani mode: `--kani` writes a `#[cfg(kani)]` harness for each function the prover fully proved, runnable with `cargo kani`; without it, lowering is unchanged.
+
+## [0.0.1721] — 2026-12-12
+
+**nikaia check --constructs lists the syntax constructs a file uses, by line (#3666)**
+- `nikaia check --constructs FILE` prints each syntax construct (Item, Stmt, Expr, MatchPattern variant) a file uses with its line, read by the parser, for the specification's coverage analysis.
+
+## [0.0.1720] — 2026-12-12
+
+**A mut list parameter handed lists made outside grows outside**
+- A `mut` parameter of a `Vec` that every call of its function hands a list made outside grows with `place::Outside` and asks no address (ADR-327 D19, #3596).
+
+## [0.0.1719] — 2026-12-12
+
+**Builders' changes (#3651, #3658)**
+- A binding of a type with a rule holds the rule as a fact after its construction, after a call of a method that changes it, and after a new value is assigned to it (ADR-369 D3, #3651).
+- Home page: where Nikaia stands. A last section of the home page shows three bars counted daily by the workflow bench-history: the index accesses and arithmetic steps the compiler proves in its own code, the benchmarks (Benchmarks Game, 1BRC) where a safe Nikaia program runs fewer instructions than the fastest Rust one per CPU level, and the share of the compiler written in Nikaia, each with the day and commit it was counted on; `tools/self-hosting.nika` counts the self-hosted share in Nikaia.
+
+## [0.0.1718] — 2026-12-12
+
+**winnow-grammar 9562bd0: an arm that begins with a capture is skipped where its first byte does not stand (#3192)**
+- Grammars: an alternative that begins with `text(..)`, `bytes(..)` or `intern(..)` is skipped when the next byte cannot start it (winnow-grammar 9562bd0); yaml events on the 10 MB input 3 % fewer instructions, load 3 % fewer
+
+## [0.0.1717] — 2026-12-12
+
+**A throwing `mut self` method claims its type's rule before each call that may fail, so the rule is a fact at every entry (ADR-369 D2, D3) (#3425)**
+- A `mut self` method that `throws` now checks its type's rule before each call that may fail, not only where it returns or throws, so the rule holds wherever a caller catches the failure and is a fact at every method's entry (`self.slots[3]` proved from `assert(slots.len() == 4)`); claims before calls that cannot fail are dropped, and NK1300 names the field path it cannot read instead of `self` (#3425)
+
 ## [0.0.1716] — 2026-12-12
 
 **One filter over the block's memory answers outside first**

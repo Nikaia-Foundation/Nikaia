@@ -823,7 +823,17 @@ impl ProverState {
 			// reads that is not a whole number of the proof.
 			let unread = unread_name(names, scope)
 			if unread != null {
-				why = f"`{unread ?? ""}` is not a whole number the prover reads"
+				let root = unread ?? ""
+				// **The path under it the claim reads, where there is one**
+				// (#3425): `self.slots.len()`, not `self`, which is no number.
+				let path = unread_path(cond, root, scope, words)
+				if path == null {
+					why = f"`{root}` is not a whole number the prover reads"
+				} else if scope.fixed.contains(root) {
+					why = f"`{path ?? ""}` is not a whole number the prover reads"
+				} else {
+					why = f"`{path ?? ""}` is not a whole number the prover reads: the function may change it, and a field of `{root}` it changes is not followed"
+				}
 			}
 		} else if only_params && at.no_precondition != null {
 			let no = claim_text_of(at.no_precondition) ?? ""
@@ -1485,6 +1495,55 @@ impl ProverState {
 /// **The first binding a claim reads that is not a whole number of the
 /// proof**: a local whose length is not one either, so that a claim about a
 /// text's `len()` does not name the text.
+/// **The first path from `root` a claim reads that is no name of the
+/// proof** (D7, #3425): `self.slots.len()` of `self.slots.len() == 4`, a
+/// field `self.at`; nothing where the claim reads `root` itself.
+fn unread_path(
+	expr: ref Expr,
+	root: ref String,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "len" {
+				let path = path_of(receiver, words) ?? ""
+				if path != root
+					&& path_root(path) == root
+					&& !scope.ints.contains(length_of(path)) {
+						return length_of(path)
+					}
+			}
+			let inner = unread_path(receiver, root, scope, words)
+			if inner != null {
+				return inner
+			}
+			for arg in args {
+				let found = unread_path(arg, root, scope, words)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		},
+		Expr::Field { .. } => {
+			let path = path_of(expr, words) ?? return null
+			if path_root(path) == root && !scope.ints.contains(path)
+				&& !scope.ints.contains(length_of(path)) {
+					return path
+				}
+			return null
+		},
+		Expr::Binary { lhs, rhs, .. } => return unread_path(lhs, root, scope, words)
+			?? unread_path(rhs, root, scope, words),
+		Expr::Unary { expr: inner, .. } => return unread_path(inner, root, scope, words),
+		Expr::Cast { expr: inner, .. } => return unread_path(inner, root, scope, words),
+		Expr::Index { base, index, .. } => return unread_path(base, root, scope, words)
+			?? unread_path(index, root, scope, words),
+		else => return null,
+	}
+}
+
 fn unread_name(names: ref collections::BTreeSet[String], scope: ref ProverScope) -> String? {
 	for n in names {
 		if scope.locals.contains(n)

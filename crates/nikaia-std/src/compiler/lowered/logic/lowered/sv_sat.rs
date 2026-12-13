@@ -405,7 +405,7 @@ impl SvSat {
             { let __nikaia_stored = 0; nikaia_std::index::set(&mut self.value, nikaia_std::index::at(v), __nikaia_stored); }
             { let __nikaia_stored = -1; nikaia_std::index::set(&mut self.reason, nikaia_std::index::at(v), __nikaia_stored); }
             { let __nikaia_stored = l % 2u32 == 0u32; nikaia_std::index::set(&mut self.phase, nikaia_std::index::at(v), __nikaia_stored); }
-            if *nikaia_std::index::get(&self.place, nikaia_std::index::at(v)) < 0 { self.heap_insert(u32::try_from(v).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+            if *nikaia_std::index::get(&self.place, nikaia_std::index::at(v)) < 0 { self.heap_insert(v as u32); }
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         }
         if start < self.undone { self.undone = start; }

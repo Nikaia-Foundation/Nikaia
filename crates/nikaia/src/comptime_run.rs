@@ -170,7 +170,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
                 acc.join(&crate::emit::needs_of(unit))
             });
         // The program is its crate's root (#2714).
-        needs.preamble(true)
+        needs.preamble(true, false)
     }
 
     fn emit_unit(

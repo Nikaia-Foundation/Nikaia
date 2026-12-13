@@ -379,6 +379,77 @@ pub(crate) fn grammar_positions_over_both(world: &CheckWorld<'_, '_, '_, '_, '_,
     Some(check_refusal("NK1187", span, format!("`{}` is handed text and a `Bytes`, and its grammar uses `{}`, whose type depends on which.", key, written), notes, Some(format!("Hand the entries of `{}` one kind of input.", named))))
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_member_calls(pattern: &Pattern) -> Vec<Pattern> {
+    let mut out: Vec<Pattern> = vec![];
+    match pattern {
+        Pattern::Members { key, sep, on_name, fields, .. } => {
+            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name;
+            if on_name.is_some() && !fields.is_empty() { out.push(pattern.clone()); }
+            for one in grammar_member_calls(&key.node) { out.push(one); }
+            for one in grammar_member_calls(&sep.node) { out.push(one); }
+        },
+        Pattern::Seq(parts) => { for part in parts.iter() { for one in grammar_member_calls(&part.node) { out.push(one); } } },
+        Pattern::Choice(parts) => { for part in parts.iter() { for one in grammar_member_calls(&part.node) { out.push(one); } } },
+        Pattern::Ref { args, .. } => { for part in args.iter() { for one in grammar_member_calls(&part.node) { out.push(one); } } },
+        Pattern::Bind { pat, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            out = grammar_member_calls(&pat.node);
+        },
+        Pattern::Repeat { pat, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            out = grammar_member_calls(&pat.node);
+        },
+        Pattern::Counted { pat, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            out = grammar_member_calls(&pat.node);
+        },
+        Pattern::Group(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            out = grammar_member_calls(&inner.node);
+        },
+        _ => { },
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_member_turn(owner: &str, function: winnow_grammar::Symbol) -> Expr { comptime_turn_marked(owner, "", "__nikaia_field", &Expr::Variable(function, fresh_id())) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_member_names_type() -> Ty {
+    let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
+    Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new(text))], view: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn grammar_wire_names(value: &BuildValue, count: i64) -> Option<Vec<Option<String>>> {
+    let items = match value {
+        BuildValue::List(items) => items,
+        _ => return None,
+    };
+    if (items.len() as i64) != count { return None; }
+    let mut names: Vec<Option<String>> = vec![];
+    for item in items.iter() {
+        match item {
+            BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
+            BuildValue::Variant { variant, payload, .. } if variant == "Some" && payload.len() == 1 => {
+                match nikaia_std::index::get(&payload, 0) {
+                    BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
+                    _ => { return None; },
+                }
+            },
+            _ => { names.push(None); },
+        }
+    }
+    Some(names)
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -429,35 +500,33 @@ impl CheckState {
         let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => return };
         if fields.is_empty() { return; }
         let owner = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
-        let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
-        let found = Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new(text))], view: false };
-        let all = comptime_turn_marked(&owner, "", "__nikaia_field", &Expr::Variable(function, fresh_id()));
         let bound = format!("{}", world.words.resolve(function));
-        let compiled = self.compiled_build_time_value(world, host, &all, &found, &bound, &pattern.span);
-        let value: BuildValue = match compiled.value { Some(__nikaia_value) => __nikaia_value, None => return };
-        let items = match value {
-            BuildValue::List(items) => items,
-            _ => return,
-        };
-        if (items.len() as i64) != fields.len() as i64 { return; }
-        let mut names: Vec<Option<String>> = vec![];
-        for item in items.iter() {
-            match item {
-                BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
-                BuildValue::Variant { variant, payload, .. } if variant == "Some" && payload.len() == 1 => {
-                    match nikaia_std::index::get(&payload, 0) {
-                        BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
-                        _ => { return; },
-                    }
-                },
-                _ => { names.push(None); },
-            }
+        if self.member_batch.is_none() { self.member_batch = Some(self.grammar_member_batch(world, host, &pattern.span)); }
+        let mut batched: Option<Vec<Option<String>>> = None;
+        match &self.member_batch {
+            None => { },
+            Some(batch) => {
+                batched = match batch.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, bound)))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+            },
         }
+        let names: Vec<Option<String>> = match batched {
+            None => {
+                let all = grammar_member_turn(&owner, function);
+                let found = grammar_member_names_type();
+                let compiled = self.compiled_build_time_value(world, host, &all, &found, &bound, &pattern.span);
+                match grammar_wire_names(&match compiled.value { Some(__nikaia_value) => __nikaia_value, None => return }, fields.len() as i64) { Some(__nikaia_value) => __nikaia_value, None => return }
+            },
+            Some(one) => one,
+        };
+        if (names.len() as i64) != fields.len() as i64 { return; }
         let contracts: Vec<FieldContract> = nikaia_std::index::or(self.fields_of(world, &owner), || vec![].into());
         let mut seen: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         for i in 0..fields.len() as i64 {
             let field = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name).to_string());
-            match nikaia_std::index::get(&names, (i) as usize) {
+            match unsafe { nikaia_std::proven::read(&names, (i) as usize) } {
                 Some(wire) => {
                     let earlier: Option<String> = match seen.get(nikaia_std::index::as_text(&wire)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -476,6 +545,72 @@ impl CheckState {
             }
         }
         self.facts.member_names.insert(format!("{}:{}", pattern.span.start, owner), names);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_member_batch<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, span: &Span) -> collections::BTreeMap<String, Vec<Option<String>>> {
+        let mut out: collections::BTreeMap<String, Vec<Option<String>>> = collections::BTreeMap::new();
+        #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut counts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut turns: Vec<Expr> = vec![];
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+        for item in world.here.items.iter() {
+            match &item.node {
+                Item::Grammar(gram) => {
+                    for rule in gram.rules.iter() {
+                        for alt in rule.alts.iter() {
+                            for call in grammar_member_calls(&alt.pattern.node) {
+                                match call {
+                                    Pattern::Members { ref ty, on_name, ref fields, .. } => {
+                                        let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                        let owner = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+                                        let key = format!("{}::{}", owner, world.words.resolve(function));
+                                        if !seen.contains(nikaia_std::index::as_text(&key)) {
+                                            seen.insert(nikaia_std::block::Text::from(key.to_string()));
+                                            keys.push_in(key, nikaia_std::block::place::Block);
+                                            counts.push_in(fields.len() as i64, nikaia_std::block::place::Block);
+                                            turns.push(grammar_member_turn(&owner, function));
+                                        }
+                                    },
+                                    _ => { },
+                                }
+                            }
+                        }
+                    }
+                },
+                _ => { },
+            }
+        }
+        if turns.len() < 2 { return out; }
+        let said = self.findings.len() as i64;
+        let rings = self.said_rings.copy_owned();
+        let all = Expr::ListLit { items: turns, id: fresh_id() };
+        let found = Ty::Named { name: String::from("Vec"), args: vec![grammar_member_names_type()], view: false };
+        let compiled = self.compiled_build_time_value(world, host, &all, &found, "__nikaia_member_names", span);
+        let mut answered = false;
+        match compiled.value {
+            None => { },
+            Some(ref value) => {
+                match *value {
+                    BuildValue::List(ref items) if (items.len() as i64) == keys.len() as i64 => {
+                        answered = true;
+                        for at in 0..keys.len() as i64 {
+                            match grammar_wire_names(nikaia_std::index::get(&items, (at) as usize), *nikaia_std::index::get(&counts, (at) as usize)) {
+                                None => { answered = false; },
+                                Some(names) => { out.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (at) as usize) }).to_string()), names); },
+                            }
+                        }
+                    },
+                    _ => { },
+                }
+            },
+        }
+        if !answered {
+            self.findings.truncate(nikaia_std::count::of(said));
+            self.said_rings = rings;
+            return collections::BTreeMap::new();
+        }
+        out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -127,3 +127,122 @@ the table's rule `ctrl.len() == mask + 17`, written as a type invariant
 `ctrl`. The rest is even or in the reference's favour: the `memset` of the
 new control bytes is 1.05 M on both sides, the pair moves 2.8 M against
 hashbrown's 4.2 M.
+
+## The table's rules (2026-12-13, on 12ff9a2c, #3605 step 5)
+
+`Table` states its rules (ADR-369): `mask >= 0 && mask < (1 << 40)` and
+`items >= 0 && items <= mask + 1`. `table_of` refuses a bucket count
+outside 1 to 2^40 with the empty table, and the probe stride is masked,
+`stride = (stride + 16) & mask`, which visits the same buckets as
+hashbrown's, since a probe ends before it has seen every group. Three
+tests never leave and give the prover what the table's structure knows:
+`add` returns where `items > mask` (a free bucket was found, so there is
+room), `remove` where `items < 1` (the key was found), and `resize` frees
+the new region and returns where it is smaller than `items`
+(`buckets_for(cap)` holds `cap` items). `items` is raised before
+`set_ctrl`, and lowered before the erase, so the rule holds at each call.
+Every claim of the rules is proved (`nikaia check --asserts`: 144 proved,
+none checked), with ADR-369 D7 (the rule as a loop's invariant in
+`rehash_in_place` and `resize`) and a `let mut` of a call's result read
+through its fields (`grown` in `resize`).
+
+`nikaia check --bounds`: 23 operations outside the rules' own lines are
+proved, 8 before. Proved now: `mask + 1` in `control`, `resize`,
+`rehash_in_place` and `take_pairs`, `items + 1` and `items - 1`, and
+`buckets - 1`, `buckets + 16` in `table_of`. Still checked: the 15
+`mask + 17` that cut the control bytes, the 3 cuts and the 10 `simd::load`
+and `simd::store` over them, and the probe's `stride + 16` and
+`pos + stride`, for which no loop invariant is found.
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, no rules (c541a587) | 244,378,334 | +62.9 % | 348,346 | 45,794,078 | 4,691,772 | 346,964 |
+| knuc | reference, rules | 247,053,791 | +64.7 % | 348,419 | 40,128,260 | 4,692,521 | 346,989 |
+| churn | std (hashbrown) | 16,152,890 | | 176,368 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, no rules (c541a587) | 26,798,611 | +65.9 % | 179,118 | 4,141,631 | 122,092 | 9,223 |
+| churn | reference, rules | 27,106,469 | +67.8 % | 180,648 | 4,141,636 | 122,230 | 9,237 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, no rules (c541a587) | 256.82 M | -12.8 % | | | | |
+| brc | reference, rules | 258,199,394 | -12.4 % | 2,128,105 | 72,944,333 | 5,935,578 | 54,469 |
+
+The rules cost 1.1 % of knuc's and churn's Ir and 0.5 % of brc's: the
+masked stride and the three tests, while the checks they were to drop
+stay. knuc's data references fall by 12 %. The no-rules brc row is the
+figure the step before quoted (256.82 M Ir), without its other counts.
+
+## The checks the rules were to drop (2026-12-13, #3605 step 6)
+
+Three compiler defects kept them, none the table's own code:
+
+* a call of a method of the program's own generic type (`self.control(slots)`
+  in `impl Table[K, V]`) found no frame, so the walk took it as changing
+  every field of `self` and the rule given at the entry was lost past it:
+  all 15 `self.mask + 17` are proved now;
+* the length of a cut was no fact: `let ctrl = run[0..<mask + 17]` now
+  holds `ctrl.len() == mask + 17`, and `run[a..<b][i]` reads inside where
+  `0 <= i < b - a` (ADR-prover-walk-v1 D1), which proves the probe's
+  `pos + stride`, 8 of the 10 `simd::load` and `simd::store`, the writes of
+  `set_ctrl` and one of the 3 control-run cuts;
+* a proved `run[i] += x` and a proved `simd::store` into a `mut` cut were
+  emitted as `&mut run`, which rustc refuses for a binding that is the
+  `&mut` already (NK1343): both are lent on, `&mut *run`, as the plain
+  write was.
+
+`nikaia check --bounds`: 15 of 21 indexes proved (0 before) and 123 of 154
+operations (95). Still checked: the 3 `stride + 16`, whose
+`(stride + 16) & mask` no loop invariant is found for (ADR-prover-loops-v1 D5: a
+literal mask too), `simd::load(ctrl, index)` and `index - 16` in `remove`,
+of a value `?? return` takes out (#3284, no decision yet), and the cuts in
+`add` and `rehash_in_place` indexed by a method's result
+(`find_or_insert_index`, `insert_index`), whose range against `mask` no
+found relation gives.
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, rules (12ff9a2c) | 247,053,791 | +64.7 % | 348,419 | 40,128,260 | 4,692,521 | 346,989 |
+| knuc | reference, checks proved | 195,769,722 | +30.5 % | 348,091 | 24,380,814 | 4,691,711 | 346,970 |
+| churn | std (hashbrown) | 16,152,878 | | 176,366 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, rules (12ff9a2c) | 27,106,469 | +67.8 % | 180,648 | 4,141,636 | 122,230 | 9,237 |
+| churn | reference, checks proved | 20,994,814 | +30.0 % | 175,988 | 2,878,801 | 122,096 | 9,218 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, rules (12ff9a2c) | 258,199,394 | -12.4 % | 2,128,105 | 72,944,333 | 5,935,578 | 54,469 |
+| brc | reference, checks proved | 258,758,110 | -12.2 % | 2,121,562 | 73,553,642 | 5,934,743 | 54,433 |
+
+knuc loses 20.8 % of its Ir and 39 % of its data references, churn 22.5 %
+and 30 %; brc, whose table is inlined into the loop and whose cost is the
+byte-at-a-time hash and the key compare, stays within 0.2 %.
+
+## Masked values in loops and returns (2026-12-13, #3605 step 7)
+
+Two prover gains: a loop that sets a name to `e & m` (`e % m`) keeps
+`0 <= x <= m` (`0 <= x < m`) where `m` is known not below zero (#3682), and
+a call that returns `h & mask` after `mask < 0` returned is at most `mask`
+for its caller (#3683). Of the checks left after step 6, `stride + 16` in
+`insert_index` is proved now. Still checked: the `stride + 16` of
+`find_or_insert_index` and `find`, whose loop body holds a `for` with a
+`return` in it, so the loop's record is not built and no candidate is
+proposed; and the cuts in `add` and `rehash_in_place` indexed by
+`find_or_insert_index` and `insert_index`, which are refused as a list of
+lists, whose inner lengths the walk does not know (#385), not for a missing
+bound of the index (and `Table[K, V]` is generic, whose methods the found
+relations do not walk).
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, checks proved (step 6) | 195,769,722 | +30.5 % | 348,091 | 24,380,814 | 4,691,711 | 346,970 |
+| knuc | reference, masked values | 195,771,804 | +30.5 % | 348,186 | 24,381,535 | 4,691,698 | 346,972 |
+| churn | std (hashbrown) | 16,152,878 | | 176,366 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, checks proved (step 6) | 20,994,814 | +30.0 % | 175,988 | 2,878,801 | 122,096 | 9,218 |
+| churn | reference, masked values | 20,994,801 | +30.0 % | 176,008 | 2,878,797 | 122,089 | 9,210 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, checks proved (step 6) | 258,758,110 | -12.2 % | 2,121,562 | 73,553,642 | 5,934,743 | 54,433 |
+| brc | reference, masked values | 259,745,656 | -11.8 % | 2,120,968 | 73,596,360 | 5,934,828 | 54,433 |
+
+The proved `stride + 16` runs only on a rehash's probe, so knuc and churn
+stay within 0.01 %. brc's 0.4 % more Ir is not traced: `insert_index` runs
+only on a rehash there too, so the cause is suspected outside the table (a
+change of `std` since step 6), which a callgrind diff by function would
+settle.

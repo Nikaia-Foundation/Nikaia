@@ -1412,7 +1412,19 @@ impl EmitState {
 		}
 		if kept.put != null {
 			walk.kept_names.insert(bound.clone(), at)
-			if kept.placed {
+			// **A choice of both kinds is put arm by arm** (#3633): the keep
+			// takes the text made here and a view stays the view it is
+			// (`put_either`), so neither arm is copied
+			// (ADR-text-representation-v2 D7).
+			let either_keep = if self.facts.mixed_choices.contains(node_key(value))
+				&& !kept.placed {
+					(kept.put ?? "").strip_suffix(".put_viewed(")
+				} else {
+					null
+				}
+			if either_keep != null {
+				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
+			} else if kept.placed {
 				let place_mut = if kept.replaced { "mut " } else { "" }
 				out.push(f"let ({mut_word}{local}, {place_mut}__place_{at}) = {kept.put ?? ""}")
 			} else {
@@ -1422,7 +1434,18 @@ impl EmitState {
 			if self.reads_into_spare(walk, scope.function, at) {
 				walk.read_into = f"__spare_{at}"
 			}
+			// **A view a `let mut` grows is copied** (ADR-text-representation-v2
+			// D32, #3135) into a `String`, the buffer its later values are
+			// put as too (#3632).
+			let copied = self.facts.grown_views.contains(node_key(value))
+				|| self.facts.given_cuts.contains(node_key(value))
+			if copied {
+				out.push("String::from(::core::convert::AsRef::<str>::as_ref(&(")
+			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
+			if copied {
+				out.push(")))")
+			}
 			walk.read_into = null
 			out.push(");")
 			// **A buffer bound to a nullable name keeps its hull** (Part I
@@ -1436,7 +1459,7 @@ impl EmitState {
 			// A text or bytes buffer is viewed in it, as a view of its own
 			// type is: `Some(&**t)`.
 			if hulled {
-				let viewed = (kept.put ?? "").contains(".put_viewed")
+				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")
 			}
@@ -2486,10 +2509,14 @@ impl EmitState {
 					|| self.map_key(index, true) != null {
 						return false
 					}
-				let mut lent_on = false
+				// **A binding that is already a `&mut`** - a `mut` cut of a
+				// list or a `raw` run (ADR-views-v4 D11) - is lent on, as
+				// the plain write's is (#3605).
+				let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 				match base {
 					Expr::Variable(name, _) => {
-						lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+						lent_on = lent_on
+							|| self.changes_in_place(scope.function, emit_text(world, name))
 					},
 					else => {},
 				}
@@ -3799,11 +3826,14 @@ impl EmitState {
 		}
 		// `if x { … };` is legal and noisy; a block-shaped statement ends where
 		// its brace does. `async { … }` is not one: it is written as the call
-		// of `task::group` (ADR-async-v7 D9), which a `;` ends.
+		// of `task::group` (ADR-async-v7 D9), which a `;` ends. Nor is a
+		// block or an `unsafe` block in statement position: it is written with
+		// its last statement as its value, so `unsafe { fputs(s, f) }` hands
+		// back C's `i32`, which the `;` drops.
 		let block_shaped = match expr {
 			Expr::If { .. } => true,
-			Expr::Block(_, _) => true,
-			Expr::Unsafe(_, _) => true,
+			Expr::Block(_, _) => !is_statement,
+			Expr::Unsafe(_, _) => !is_statement,
 			else => false,
 		}
 		if !tail.is_value() && !block_shaped {

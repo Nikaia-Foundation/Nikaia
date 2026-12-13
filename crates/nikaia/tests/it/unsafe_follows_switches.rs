@@ -64,7 +64,9 @@ fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {
         "{name} did not lower:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    String::from(rust)
+    // The crate root's `#![allow(.., unused_unsafe)]` (ADR-pointers-v1 D2)
+    // names a lint, not an `unsafe` the code holds.
+    String::from(rust.replace("unused_unsafe", ""))
 }
 
 #[test]

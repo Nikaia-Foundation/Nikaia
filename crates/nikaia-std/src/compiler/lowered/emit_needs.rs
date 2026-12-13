@@ -66,11 +66,12 @@ impl EmitNeeds {
         traits.extend(other.foreign_traits.iter().cloned());
         EmitNeeds { uses_grammar: self.uses_grammar || other.uses_grammar, driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits }
     }
-    pub fn preamble(&self, root: bool) -> String {
+    pub fn preamble(&self, root: bool, kani: bool) -> String {
         let mut out: String = String::from("");
         if root {
             out.push_str(EMIT_PROGRAM_RECURSION_LIMIT);
             out.push_str(EMIT_PROGRAM_GLOB_SHADOWING);
+            if kani { out.push_str(EMIT_PROGRAM_KANI_FEATURES); }
         }
         if self.uses_grammar { out.push_str("use winnow_grammar::grammar;\n"); }
         if self.driver {

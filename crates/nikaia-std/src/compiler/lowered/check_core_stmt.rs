@@ -1215,7 +1215,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if state.lends_where_a_function_type_reads(world, Some(value), &found_kept, &want) { found_kept = want.clone(); }
         state.expect_kept_asked(world, &found_kept, &want, Some(value), "the `let` declares a `String`, which is text of its own", span, "let", &mut |was, wanted| { format!("This value is `{}`, but the `let` declares `{}`.", was, wanted) });
         check_core_stmt_a_number_read_through_a_lent_binding(state, world, &want, value, span);
-        bound = want;
+        bound = if found.is_seen() && !want.is_seen() { stamped_type(&want) } else { want };
     } else if mutable && state.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && check_core_stmt_literal(value).is_some() {
         state.facts.mixed_leaves.insert(node_key(check_peeled(value)), false);
         bound = found.clone();
@@ -5563,5 +5563,490 @@ pub(crate) fn check_core_stmt_received_on(state: &CheckState, world: &CheckWorld
         },
         _ => return None,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_place_params(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    let mut candidates: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(_) => { return; },
+            Item::Fn { name, is_public, is_extern, spread, .. } => {
+                let is_extern = *is_extern; let is_public = *is_public; let name = *name; let spread = *spread;
+                let sym = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let named = format!("{}", world.words.resolve(sym));
+                if !is_public && !is_extern && spread.is_none() && named != "main" { candidates.insert(named); }
+            },
+            _ => { },
+        }
+    }
+    if candidates.is_empty() { return; }
+    let mut names: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    let mut modes: collections::BTreeMap<String, Vec<(bool, bool)>> = collections::BTreeMap::new();
+    let mut outside: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    let mut bodies: Vec<&Block> = vec![];
+    #[allow(unused_mut)] let mut owners: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut leaves: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name, args, body, config, .. } => {
+                let name = *name;
+                let sym = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let owner = format!("{}", world.words.resolve(sym));
+                for option in config.iter() { check_core_returned_leaves(world, &option.default, &owner, &candidates, &mut leaves); }
+                bodies.push(body);
+                owners.push_in(nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::place::Block);
+                if !candidates.contains(nikaia_std::index::as_text(&owner)) { continue; }
+                let mut called: Vec<String> = vec![];
+                let mut mode: Vec<(bool, bool)> = vec![];
+                let mut marks: Vec<bool> = vec![];
+                for arg in args.iter() {
+                    called.push(format!("{}", world.words.resolve(arg.name)));
+                    mode.push((arg.mutable, arg.keep));
+                    marks.push(arg.mutable && !arg.keep && check_core_a_list_type(world, &arg.ty));
+                }
+                names.insert(nikaia_std::block::Text::from(owner.to_string()), called);
+                modes.insert(nikaia_std::block::Text::from(owner.to_string()), mode);
+                outside.insert(owner, marks);
+            },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, config, .. } => {
+                            for option in config.iter() { check_core_returned_leaves(world, &option.default, "", &candidates, &mut leaves); }
+                            bodies.push(body);
+                            owners.push_in(String::from(""), nikaia_std::block::place::Block);
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            Item::Test { body, .. } => {
+                bodies.push(body);
+                owners.push_in(String::from(""), nikaia_std::block::place::Block);
+            },
+            Item::Bench { body, .. } => {
+                bodies.push(body);
+                owners.push_in(String::from(""), nikaia_std::block::place::Block);
+            },
+            Item::Comptime { value, .. } => { check_core_returned_leaves(world, value, "", &candidates, &mut leaves); },
+            Item::Struct { fields, rules, .. } => {
+                for field in fields.iter() {
+                    match &field.default {
+                        None => { },
+                        Some(given) => { check_core_returned_leaves(world, &given.value, "", &candidates, &mut leaves); },
+                    }
+                }
+                for rule in rules.iter() { check_core_returned_leaves(world, &rule.node, "", &candidates, &mut leaves); }
+            },
+            _ => { },
+        }
+    }
+    let mut unwalked: collections::BTreeSet<String> = check_core_returned_beside(world, &candidates); #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
+    for (named, _) in leaves.iter() { unwalked.insert(nikaia_std::block::Text::from(named.to_string())); }
+    let mut uses: Vec<Vec<&Expr>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut at: i64 = 0;
+    while ((at) as usize) < bodies.len() {
+        let walked = check_core_param_uses(*unsafe { nikaia_std::proven::read(&bodies, (at) as usize) });
+        let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+        let mut opaque = false;
+        for expr in walked.iter() {
+            let expr = *expr;
+            match expr {
+                Expr::Variable(found, _) => {
+                    let found = *found;
+                    let named = format!("{}", world.words.resolve(found));
+                    if candidates.contains(nikaia_std::index::as_text(&named)) {
+                        seen.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::index::or(match seen.get(nikaia_std::index::as_text(&named)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || 0) + 1);
+                    }
+                },
+                Expr::Call { func, .. } => {
+                    let func = nikaia_std::boxed::open(func);
+                    match func {
+                        Expr::Variable(found, _) => {
+                            let found = *found;
+                            let named = format!("{}", world.words.resolve(found));
+                            if candidates.contains(nikaia_std::index::as_text(&named)) {
+                                seen.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::index::or(match seen.get(nikaia_std::index::as_text(&named)) {
+                                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                    None => None,
+                                }, || 0) - 1);
+                            }
+                        },
+                        _ => { },
+                    }
+                },
+                Expr::Path(segments, _) => {
+                    for one in segments.iter() {
+                        let one = *one;
+                        let named = format!("{}", world.words.resolve(one));
+                        if candidates.contains(nikaia_std::index::as_text(&named)) { unwalked.insert(named); }
+                    }
+                },
+                Expr::Dsl { .. } => { opaque = true; },
+                Expr::Asm { .. } => { opaque = true; },
+                Expr::Select(_, _, _, _, _, _) => { opaque = true; },
+                _ => { },
+            }
+        }
+        for (named, count) in seen.iter() {
+            let count = nikaia_std::num::value(count);
+            if count != 0 { unwalked.insert(nikaia_std::block::Text::from(named.to_string())); }
+        }
+        if opaque {
+            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+            names_in_block(*unsafe { nikaia_std::proven::read(&bodies, (at) as usize) }, world.words, &mut read);
+            for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { unwalked.insert(nikaia_std::block::Text::from(named.to_string())); } }
+            if candidates.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&owners, (at) as usize)))) { unwalked.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&owners, (at) as usize) }).to_string())); }
+        }
+        uses.push_in(walked, nikaia_std::block::place::Block);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    for named in unwalked.iter() {
+        match outside.get(nikaia_std::index::as_text(&named)) {
+            None => { },
+            Some(marks) => {
+                let mut none: Vec<bool> = vec![];
+                none.reserve(marks.iter().size_hint().0); for _ in marks.iter() { none.push(false); }
+                outside.insert(nikaia_std::block::Text::from(named.to_string()), none);
+            },
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        at = 0;
+        while ((at) as usize) < bodies.len() {
+            if check_core_params_turn(&state, world, *unsafe { nikaia_std::proven::read(&bodies, (at) as usize) }, unsafe { nikaia_std::proven::read(&uses, (at) as usize) }, nikaia_std::index::get(&owners, (at) as usize), &names, &modes, &mut outside) { changed = true; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
+    at = 0;
+    while ((at) as usize) < bodies.len() {
+        let owner = nikaia_std::block::Text::from((*nikaia_std::index::get(&owners, (at) as usize)).to_string());
+        let mut known: collections::BTreeSet<String> = collections::BTreeSet::new();
+        match outside.get(nikaia_std::index::as_text(&owner)) {
+            None => { },
+            Some(marks) => {
+                let called = nikaia_std::index::or(match names.get(nikaia_std::index::as_text(&owner)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let mut k: i64 = 0;
+                while ((k) as usize) < marks.len() && ((k) as usize) < called.len() {
+                    if *unsafe { nikaia_std::proven::read(&marks, (k) as usize) } { known.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&called, (k) as usize) }).to_string())); }
+                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                }
+            },
+        }
+        for expr in (*unsafe { nikaia_std::proven::read(&uses, (at) as usize) }).iter() {
+            let expr = *expr;
+            match expr {
+                Expr::Call { func, args, .. } => {
+                    let func = nikaia_std::boxed::open(func);
+                    let callee = match func {
+                        Expr::Variable(found, _) => { let found = *found; format!("{}", world.words.resolve(found)) },
+                        _ => continue,
+                    };
+                    let marks = match match outside.get(nikaia_std::index::as_text(&callee)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let mut k: i64 = 0;
+                    while ((k) as usize) < marks.len() && ((k) as usize) < args.len() {
+                        if *unsafe { nikaia_std::proven::read(&marks, (k) as usize) } {
+                            match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
+                                Expr::Variable(found, _) => {
+                                    let found = *found;
+                                    known.insert(format!("{}", world.words.resolve(found)));
+                                },
+                                _ => { },
+                            }
+                        }
+                        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                    }
+                },
+                _ => { },
+            }
+        }
+        for expr in (*unsafe { nikaia_std::proven::read(&uses, (at) as usize) }).iter() {
+            let expr = *expr;
+            match expr {
+                Expr::MethodCall { receiver, method, config, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                    match receiver {
+                        Expr::Variable(found, _) => {
+                            let found = *found;
+                            if config.is_empty() && known.contains(nikaia_std::index::as_text(&(world.words.resolve(found)))) && check_core_a_growing_method(&format!("{}", world.words.resolve(method)), false) { state.facts.grown_outside.insert(node_key(receiver)); }
+                        },
+                        _ => { },
+                    }
+                },
+                _ => { },
+            }
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_list_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { world.words.resolve(ty.name) == "Vec" && ty.generics.len() == 1 && !ty.is_view && !ty.is_nullable && !ty.is_tuple }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_param_uses(body: &Block) -> Vec<&Expr> {
+    let mut walked: Vec<&Expr> = visited_in_block(body);
+    let mut at: i64 = 0;
+    while ((at) as usize) < walked.len() {
+        match *unsafe { nikaia_std::proven::read(&walked, (at) as usize) } {
+            Expr::Match { arms, .. } => {
+                for arm in arms.iter() {
+                    match &arm.guard {
+                        None => { },
+                        Some(guard) => { for inner in visited_in_expr(guard) { walked.push(inner); } },
+                    }
+                }
+            },
+            _ => { },
+        }
+        at += 1;
+    }
+    walked
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_params_turn(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, uses: &[&Expr], owner: &str, names: &collections::BTreeMap<String, Vec<String>>, modes: &collections::BTreeMap<String, Vec<(bool, bool)>>, outside: &mut collections::BTreeMap<String, Vec<bool>>) -> bool {
+    let mut changed = false;
+    let own = nikaia_std::index::or(match names.get(nikaia_std::index::as_text(&owner)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    let mut marks = nikaia_std::index::or(match outside.get(nikaia_std::index::as_text(&owner)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    let mut k: i64 = 0;
+    while ((k) as usize) < marks.len() && ((k) as usize) < own.len() {
+        if *unsafe { nikaia_std::proven::read(&marks, (k) as usize) } && !check_core_param_own_kept(state, world, body, uses, unsafe { nikaia_std::proven::read(&own, (k) as usize) }, modes, &outside) {
+            { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut marks, (k) as usize, __nikaia_stored) }; }
+            outside.insert(nikaia_std::block::Text::from(owner.to_string()), marks.copy_owned());
+            changed = true;
+        }
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    for expr in uses.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = match func {
+                    Expr::Variable(found, _) => { let found = *found; format!("{}", world.words.resolve(found)) },
+                    _ => continue,
+                };
+                let mut wanted = match match outside.get(nikaia_std::index::as_text(&callee)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut took = false;
+                let mut i: i64 = 0;
+                while ((i) as usize) < wanted.len() {
+                    if *unsafe { nikaia_std::proven::read(&wanted, (i) as usize) } {
+                        let holds = ((i) as usize) < args.len() && (args.len() as i64) == wanted.len() as i64 && match unsafe { nikaia_std::proven::read(&args, (i) as usize) } {
+                            Expr::Variable(found, _) => { let found = *found; check_core_param_holds_outside(state, world, body, uses, owner, &format!("{}", world.words.resolve(found)), names, modes, &outside) },
+                            _ => false,
+                        };
+                        if !holds {
+                            { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut wanted, (i) as usize, __nikaia_stored) }; }
+                            took = true;
+                        }
+                    }
+                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+                }
+                if took {
+                    outside.insert(callee, wanted);
+                    changed = true;
+                }
+            },
+            _ => { },
+        }
+    }
+    changed
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn check_core_param_holds_outside(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, uses: &[&Expr], owner: &str, name: &str, names: &collections::BTreeMap<String, Vec<String>>, modes: &collections::BTreeMap<String, Vec<(bool, bool)>>, outside: &collections::BTreeMap<String, Vec<bool>>) -> bool {
+    let own = nikaia_std::index::or(match names.get(nikaia_std::index::as_text(&owner)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    let mut k: i64 = 0;
+    while ((k) as usize) < own.len() {
+        if *unsafe { nikaia_std::proven::read(&own, (k) as usize) } == name {
+            let marks = nikaia_std::index::or(match outside.get(nikaia_std::index::as_text(&owner)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            return ((k) as usize) < marks.len() && *unsafe { nikaia_std::proven::read(&marks, (k) as usize) };
+        }
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    if name == "error" { return false; }
+    let mut made: Vec<&Expr> = vec![];
+    if check_core_param_binds(world, body, uses, name, &mut made) || made.len() != 1 { return false; }
+    let unplaced = match *unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
+        Expr::ListLit { items, .. } => items.is_empty() && !state.facts.placed_in_block.contains(&node_key(*unsafe { nikaia_std::proven::read(&made, (0) as usize) })),
+        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); args.is_empty() && config.is_empty() && match func {
+            Expr::Variable(found, _) => { let found = *found; world.words.resolve(found) == "Vec" && !state.facts.placed_in_block.contains(&node_key(func)) },
+            _ => false,
+        } },
+        _ => false,
+    };
+    unplaced && check_core_param_kept(state, world, body, uses, name, modes, outside)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_param_kept(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, uses: &[&Expr], name: &str, modes: &collections::BTreeMap<String, Vec<(bool, bool)>>, outside: &collections::BTreeMap<String, Vec<bool>>) -> bool {
+    let mut named = 0;
+    let mut kept = 0;
+    for expr in uses.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::Variable(found, _) => {
+                let found = *found;
+                if world.words.resolve(found) == name { named += 1; }
+            },
+            Expr::MethodCall { receiver, method, config, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if config.is_empty() && check_core_is_the_name(world, receiver, name) {
+                    let described = state.facts.method_callees.get(&(id_of(receiver) as i64));
+                    if check_core_kept_method(&format!("{}", world.words.resolve(method))) && nikaia_std::index::or(match described {
+                        Some(__nikaia_it) => Some(__nikaia_it.starts_with("Vec::")),
+                        None => None,
+                    }, || true) { kept += 1; }
+                }
+            },
+            Expr::Index { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                if check_core_is_the_name(world, base, name) { kept += 1; }
+            },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { return false; } } },
+            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { return false; } } },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = match func {
+                    Expr::Variable(found, _) => { let found = *found; format!("{}", world.words.resolve(found)) },
+                    _ => continue,
+                };
+                let mode = match match modes.get(nikaia_std::index::as_text(&callee)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if (mode.len() as i64) != args.len() as i64 { continue; }
+                let marks = nikaia_std::index::or(match outside.get(nikaia_std::index::as_text(&callee)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let mut i: i64 = 0;
+                while ((i) as usize) < args.len() {
+                    if check_core_is_the_name(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) {
+                        let (mutable, keep) = *unsafe { nikaia_std::proven::read(&mode, (i) as usize) };
+                        if ((i) as usize) < marks.len() && *unsafe { nikaia_std::proven::read(&marks, (i) as usize) } || !mutable && !keep { kept += 1; }
+                    }
+                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+                }
+            },
+            _ => { },
+        }
+    }
+    named == kept
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_param_own_kept(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, uses: &[&Expr], name: &str, modes: &collections::BTreeMap<String, Vec<(bool, bool)>>, outside: &collections::BTreeMap<String, Vec<bool>>) -> bool {
+    let mut made: Vec<&Expr> = vec![];
+    !check_core_param_binds(world, body, uses, name, &mut made) && made.is_empty() && check_core_param_kept(state, world, body, uses, name, modes, outside)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_param_binds<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &'a Block, uses: &[&'a Expr], name: &str, made: &mut Vec<&'a Expr>) -> bool {
+    let mut other = check_core_param_binds_in(world, body, name, made);
+    for expr in uses.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::Block(inner, _) => { other = check_core_param_binds_in(world, inner, name, made) || other; },
+            Expr::Unsafe(inner, _) => { other = check_core_param_binds_in(world, inner, name, made) || other; },
+            Expr::AsyncGroup(inner, _, _, _, _) => { other = check_core_param_binds_in(world, inner, name, made) || other; },
+            Expr::If { then_branch, else_branch, .. } => {
+                other = check_core_param_binds_in(world, then_branch, name, made) || other;
+                match else_branch {
+                    None => { },
+                    Some(given) => { other = check_core_param_binds_in(world, given, name, made) || other; },
+                }
+            },
+            Expr::TryCatch { handler, .. } => { other = check_core_param_binds_in(world, handler, name, made) || other; },
+            Expr::Closure { params, body: inner, .. } => {
+                for one in params.iter() {
+                    let one = *one;
+                    if world.words.resolve(one) == name { other = true; }
+                }
+                other = check_core_param_binds_in(world, inner, name, made) || other;
+            },
+            Expr::Match { arms, .. } => { for arm in arms.iter() { if nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) { other = true; } } },
+            _ => { },
+        }
+    }
+    other
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_param_binds_in<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &'a Block, name: &str, made: &mut Vec<&'a Expr>) -> bool {
+    let mut other = false;
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, value, .. } => {
+                for one in names.iter() {
+                    let one = *one;
+                    if world.words.resolve(one) == name { if names.len() == 1 { made.push(value); } else { other = true; } }
+                }
+            },
+            Stmt::Comptime { name: bound, .. } => {
+                let bound = *bound;
+                if world.words.resolve(bound) == name { other = true; }
+            },
+            Stmt::For { bindings, body, handler, caught, .. } => {
+                let caught = *caught;
+                for one in bindings.iter() {
+                    let one = *one;
+                    if world.words.resolve(one) == name { other = true; }
+                }
+                match caught {
+                    None => { },
+                    Some(given) => { if world.words.resolve(given) == name { other = true; } },
+                }
+                other = check_core_param_binds_in(world, body, name, made) || other;
+                match handler {
+                    None => { },
+                    Some(given) => { other = check_core_param_binds_in(world, given, name, made) || other; },
+                }
+            },
+            Stmt::While { body, .. } => { other = check_core_param_binds_in(world, body, name, made) || other; },
+            _ => { },
+        }
+    }
+    other
 }
 

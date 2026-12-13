@@ -18,6 +18,28 @@ pub fn lookup[T](table: ref Vec[T], generated: int, line: fn(ref T) -> int sync)
 	return table.binary_search_by_key(generated, line)
 }
 
+/// **What a launcher hands the program as the name of its file** (#2449):
+/// the canonical path `canonical` the table names the file by, and the
+/// spelling `written` the run was given it as, `\u{1f}` between
+/// (`env.nika`'s `SHOWN_VAR`).
+pub fn shown_value(canonical: ref String, written: ref String) -> String sync {
+	return f"{canonical}\u{1f}{written}"
+}
+
+/// **The name a stop says its file as** (#2449, ADR-300 D10): the spelling
+/// the launcher was given, where `shown` (its `shown_value`) is for `file`,
+/// the table's canonical path; else nothing, and the hook names `file` as
+/// the table has it. A program is built under the canonical path, so one
+/// build serves every spelling of it, and the stop still reads as the run
+/// was asked.
+pub fn shown_file(file: ref String, shown: ref String) -> String? sync {
+	let (canonical, written) = shown.split_once("\u{1f}") ?? return null
+	if canonical != file || written.is_empty() {
+		return null
+	}
+	return written.clone()
+}
+
 /// **The key a proved check's place is sorted and found by**
 /// (ADR-prover-checks-v2 D14): its line, then its column.
 pub fn place_key(line: int, column: int) -> int sync {
@@ -80,6 +102,15 @@ test "a failed proof is named only for its own kind" {
 		"index inside the list",
 		"called `Option::unwrap()` on a `None` value",
 	) == null)
+}
+
+/// A stop names its file as the run was given it, and only that file: a
+/// program the launcher did not name keeps the table's name.
+test "a stop names the file as the run was given it" {
+	let shown = shown_value("/home/a/slot.nika", "scripts/../slot.nika")
+	assert((shown_file("/home/a/slot.nika", shown) ?? "") == "scripts/../slot.nika")
+	assert(shown_file("src/main.nika", shown) == null)
+	assert(shown_file("/home/a/slot.nika", "") == null)
 }
 
 /// Places sort by line before column.

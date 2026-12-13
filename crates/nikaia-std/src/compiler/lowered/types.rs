@@ -22,7 +22,7 @@ pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         here.extend(generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node));
         here.extend((*nikaia_std::index::get(&impl_parameters, (k) as usize)).iter().cloned());
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
-        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, views, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
+        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, views, own, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
     }
     found
@@ -173,7 +173,7 @@ pub(crate) fn a_symbols_text(names: &winnow_grammar::InternerContext, name: Opti
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, owner: &str, span: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, own: &Ledger, owner: &str, span: &Span, out: &mut Vec<Finding>) {
     match item {
         Item::Fn { name, args, config, ret_type, body, is_extern, .. } => {
             let is_extern = *is_extern; let name = *name;
@@ -185,6 +185,11 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                 widths_written(names, &arg.ty, is_extern, span, out);
                 if !is_extern {
                     types_word_by_ref(names, &arg.ty, plain, "parameter", span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
+                    let word = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
+                    if ref_may_change_the_keep(own, &key, &word) {
+                        at += 1;
+                        continue;
+                    }
                     types_text_by_ref(names, &arg.ty, "parameter", views, &format!("param {} {}", key, at), span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                 }
                 at += 1;
@@ -269,7 +274,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             for method in methods.iter() {
                 let mut here = known.copy_owned();
                 here.extend(generic_names(names, &method.node));
-                item_types(names, &method.node, &here, plain, views, &prefix, &method.span, out);
+                item_types(names, &method.node, &here, plain, views, own, &prefix, &method.span, out);
             }
         },
         Item::Grammar(def) => {
@@ -334,6 +339,11 @@ pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Ty
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn types_text_by_ref_maybe(names: &winnow_grammar::InternerContext, ty: Option<&Type>, position: &str, views: &collections::BTreeSet<String>, key: &str, span: &Span, at: &Span, word: &'static str, out: &mut Vec<Finding>) { types_text_by_ref(names, match ty { Some(__nikaia_value) => __nikaia_value, None => return }, position, views, key, span, at, word, out); }
+
+pub(crate) fn ref_may_change_the_keep(own: &Ledger, key: &str, parameter: &str) -> bool {
+    let contract = match own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&contract.keeps, &parameter) || points_into(contract, parameter)
+}
 
 pub(crate) fn types_plain_enums(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut plain: collections::BTreeSet<String> = collections::BTreeSet::new();

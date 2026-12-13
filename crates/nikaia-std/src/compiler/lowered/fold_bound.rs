@@ -775,7 +775,7 @@ impl FbWalk {
                     _ => { },
                 }
                 return;
-            }
+            };
         }
         self.poison(field);
     }

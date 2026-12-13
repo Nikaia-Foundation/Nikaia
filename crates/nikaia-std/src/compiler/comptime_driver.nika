@@ -237,7 +237,9 @@ fn cr_with_driver(
 	}
 	table.push_str("],\nproofs: \"\",\nproved: &[],\nbeside: &[],\n};\n")
 	let rest = rust.after(close.end).clone()
-	let empty = rest.find("const __NIKAIA_SITES") ?? return null
+	// **The table the emitter put last** (#3607): a program that is itself
+	// a compiler holds these words in a text literal above it.
+	let empty = rest.rfind("const __NIKAIA_SITES") ?? return null
 	let shut = rest.find("];\n"; from: empty.start) ?? return null
 	// **Nothing goes in front of the program**: the table maps its lines, and one
 	// line more above them would name the wrong one.

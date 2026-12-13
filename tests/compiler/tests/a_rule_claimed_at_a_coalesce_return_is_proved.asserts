@@ -1,0 +1,19 @@
+asserts in tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika: 17 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 17 (proved 17, preconditions proved at every call 0); type rules 1 (written 1, found 0, not found 0)
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:23  assert(self.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:29  assert(self.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:36  assert(self.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:42  assert(self.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:50  assert(t.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:52  assert(t.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:53  assert(e.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika  written  the rule of `T`: the mask is not negative: checked at 10 points
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:24  after a write to its fields  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:25  at a `return` of a method that changes it  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:31  after a write to its fields  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:33  at a `return` of a method that changes it  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:38  after a write to its fields  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:39  at a `return` of a method that changes it  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:43  after a write to its fields  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:44  at a `return` of a method that changes it  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:49  where a value of it is built  proved
+    tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:52  where a value of it is built  proved

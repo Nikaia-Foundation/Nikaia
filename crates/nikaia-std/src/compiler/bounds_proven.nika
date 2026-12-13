@@ -51,6 +51,8 @@ pub struct BoundsAllProven {
 	pub arithmetic: collections::BTreeSet[i64],
 	pub nonnegative: collections::BTreeSet[i64],
 	pub negations: collections::BTreeSet[i64],
+	/// The narrowing conversions proved to fit (ADR-285 D12), by operand.
+	pub conversions: collections::BTreeSet[i64],
 	/// Each append whose known room did not suffice (#3177), by receiver.
 	pub appends_open: collections::BTreeSet[i64],
 	pub calls: collections::BTreeMap[i64, String],
@@ -93,6 +95,7 @@ pub fn bounds_proven(
 		arithmetic: collections::BTreeSet(),
 		nonnegative: collections::BTreeSet(),
 		negations: collections::BTreeSet(),
+		conversions: collections::BTreeSet(),
 		appends_open: collections::BTreeSet(),
 		calls: collections::BTreeMap(),
 		derived: [],
@@ -127,6 +130,14 @@ pub fn bounds_proven(
 		nonnegative: nonnegative.clone(),
 		given: collections::BTreeMap(),
 		negations: facts.negations.clone(),
+		conversions: facts.narrowing_casts
+			.iter()
+			.filter(fn((_, kind)) {
+				match kind {
+					FactNarrowing::Integer => true,
+					FactNarrowing::FromFloat => false,
+				}
+			}).map(fn((at, _)) { at }).collect(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
@@ -673,6 +684,9 @@ fn bp_add(mut out: BoundsAllProven, walked: ref BoundsProven) {
 	}
 	for at in walked.negations {
 		out.negations.insert(at)
+	}
+	for at in walked.conversions {
+		out.conversions.insert(at)
 	}
 	for at in walked.appends_open {
 		out.appends_open.insert(at)

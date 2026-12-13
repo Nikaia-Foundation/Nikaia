@@ -21,10 +21,15 @@ pub comptime NOT_COMPUTED_YET: ref String = "a default not computed yet"
 /// **What the sub-program keeps of a file as it was written**: everything but
 /// the program's `main`, which is not this program's, and its constants, which
 /// are carried as what they came to (`comptime_unit_without_its_constants`).
+/// Nor its `test` and `bench` blocks: only `nikaia test` and `nikaia bench`
+/// compile them (ADR-269 D1), and a file of `std` checked by `lower-std`
+/// still holds them (#3607).
 pub fn comptime_keeps(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
 	return match item {
 		Item::Fn { name, .. } => a_symbols_text(words, name) != "main",
 		Item::Comptime { .. } => false,
+		Item::Test { .. } => false,
+		Item::Bench { .. } => false,
 		else => true,
 	}
 }
@@ -67,12 +72,32 @@ pub fn comptime_sub_program(
 	if turn != null {
 		let one = turn ?? return false
 		items.push(Spanned {
-			node: comptime_turn_function(one, returns, intern),
+			node: comptime_turn_function(one, returns, TURN_MARK, intern),
 			span: Span::nowhere(),
 			doc: null,
 			attributes: [],
 		})
-		handed = comptime_turn_call(one, intern)
+		handed = comptime_turn_call(one, TURN_MARK, intern)
+	}
+	// **A list of turns is one run for all of them** (#3607): each turn gets
+	// its own function, and the run hands back the list of what each gave, so
+	// the package is inferred, lowered and compiled once and not once a turn.
+	let turns = comptime_turns_of(value)
+	if turns.len() > 0 {
+		let element = comptime_written_type(comptime_element_of(ty) ?? return false, intern)
+			?? return false
+		let mut calls: Vec[Expr] = []
+		for at in 0..<turns.len() {
+			let name = f"{TURN_MARK}_{at}"
+			items.push(Spanned {
+				node: comptime_turn_function(turns[at], element, name, intern),
+				span: Span::nowhere(),
+				doc: null,
+				attributes: [],
+			})
+			calls.push(comptime_turn_call(turns[at], name, intern))
+		}
+		handed = Expr::ListLit { items: calls, id: fresh_id() }
 	}
 	stmts.push(Spanned {
 		node: Stmt::Return(handed),
@@ -153,12 +178,40 @@ fn comptime_turn_of(value: ref Expr) -> ComptimeTurn? sync {
 	}
 }
 
+// **The checker's batch** (#3607): the turns of a list each of whose items
+// `comptime_turn_marked` made, in order; empty for anything else, and for a
+// list with an item that is not one.
+fn comptime_turns_of(value: ref Expr) -> Vec[ComptimeTurn] sync {
+	let mut out: Vec[ComptimeTurn] = []
+	let items = match value {
+		Expr::ListLit { items, .. } => items,
+		else => return out,
+	}
+	for item in items {
+		match comptime_turn_of(item) {
+			null => return [],
+			one => out.push(one),
+		}
+	}
+	return out
+}
+
+// The element type of a `Vec[E]`, or nothing.
+fn comptime_element_of(ty: ref Ty) -> Ty? sync {
+	return match ty {
+		Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => args[0].clone(),
+		else => null,
+	}
+}
+
 // `fn __nikaia_comptime_turn[T: Struct]() -> Vec[R] sync`: each turn over
 // `T::fields` that stands at the field pushes the value. A list, not a
 // `return` in the turn, so the function needs no end that is never reached.
+// `named` is its name: `TURN_MARK`, or one of its own in a batch.
 fn comptime_turn_function(
 	turn: ref ComptimeTurn,
 	returns: ref Type,
+	named: ref String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
 	let every = turn.field == ""
@@ -241,7 +294,7 @@ fn comptime_turn_function(
 	]
 	let generics: Vec[GenericParam] = [GenericParam { name: t, bounds: [intern("Struct")] }]
 	return Item::Fn {
-		name: intern(TURN_MARK),
+		name: intern(named),
 		generics: generics,
 		receiver: null,
 		args: [],
@@ -262,6 +315,7 @@ fn comptime_turn_function(
 // every turn's list, for an empty field.
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
+	named: ref String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Expr sync {
 	let path: Vec[winnow_grammar::Symbol] = turn.on.split("::").map(fn(segment) {
@@ -272,7 +326,7 @@ fn comptime_turn_call(
 		false => Expr::Path(path, fresh_id()),
 	}
 	let instance = Expr::Index {
-		base: Expr::Variable(intern(TURN_MARK), fresh_id()),
+		base: Expr::Variable(intern(named), fresh_id()),
 		index: on,
 		id: fresh_id(),
 	}
@@ -1234,7 +1288,8 @@ fn comptime_rustc_refusal(
 		return null
 	}
 	// The last row of the site table at or above the line.
-	let table = program.find("const __NIKAIA_SITES") ?? return null
+	// The table is the program's last item, after any literal that names it (#3607).
+	let table = program.rfind("const __NIKAIA_SITES") ?? return null
 	let shut = program.find("];\n"; from: table.start) ?? return null
 	let mut best = -1
 	let mut at = -1

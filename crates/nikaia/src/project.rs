@@ -217,6 +217,7 @@ impl Settings {
         build.prove_through_loops = prove_through_loops(&words.optimization);
         build.called_from_c = words.artifact == "c-library";
         build.offered_to_rust = words.artifact == "rust-library";
+        build.kani = words.kani;
         Ok(Settings { build, words })
     }
 
@@ -244,6 +245,16 @@ impl Settings {
             project_settings::project_settings_unproved_checks(&self.words, unproved)
                 .map_err(refusal)?;
         Ok(())
+    }
+
+    /// **`--kani`** (#2721): the lowering writes the crate `cargo kani`
+    /// checks. The programs `nikaia test` builds are asked for it too.
+    pub fn kani(&mut self, kani: bool) {
+        if kani {
+            self.words.kani = true;
+            self.build.kani = true;
+            KANI_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// **The command line's `--environment` over the manifest's**
@@ -3047,11 +3058,22 @@ pub struct Explain {
     /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
     /// is [`RACES_ASKED`].
     pub races: bool,
+    /// #3666's report: each syntax construct a file uses, with its line.
+    pub constructs: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
 /// command line, which `Explain` cannot hold and stay `Copy`.
 pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+
+/// **`--kani` was asked** (#2721, `Settings::kani`): each test program
+/// `nikaia test` builds is asked for it too, and built alone.
+static KANI_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether `--kani` was asked of this process.
+fn kani_asked() -> bool {
+    KANI_ASKED.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 impl Explain {
     pub fn asked(&self) -> bool {
@@ -3069,6 +3091,7 @@ impl Explain {
             self.bounds,
             self.trust,
             self.order_free,
+            self.constructs,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3244,6 +3267,12 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
+            ),
+            // The constructs the parser read (#3666); the walk is Nikaia's.
+            "constructs" => nikaia_std::compiler::constructs_report(
+                &unit.parsed.program,
+                &unit.parsed.expr_spans,
+                &unit.source,
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
@@ -4390,6 +4419,10 @@ fn build_program_batches(
     setting: &str,
     place: &Path,
 ) -> Result<BTreeMap<String, project_tests::ProjectTestsBatched>> {
+    // The crate `cargo kani` checks is one program's (#2721).
+    if kani_asked() {
+        return Ok(BTreeMap::new());
+    }
     let host = ProgramHost {
         exe: std::env::current_exe().context("finding this compiler")?,
         failed: RefCell::new(None),
@@ -4646,6 +4679,9 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        if kani_asked() {
+            command.arg("--kani");
+        }
         let (seed, cache) = seed_var();
         command.env(seed, cache);
         if verb == "build" {
@@ -4882,9 +4918,11 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             settings = &dependency;
         }
         let outer = WARNED.with(|warned| warned.replace(project.warned));
+        // The canonical path, not the spelling (#2449): what the abort
+        // table bakes in; `launch_vars` hands the spelling to the program.
         let shown = match &project.written {
             Some(written) if canonical(&member.entry) == canonical(&project.entry()) => {
-                Some(written.display().to_text())
+                Some(canonical(written).display().to_text())
             }
             _ => None,
         };
@@ -5304,6 +5342,7 @@ impl DriveHost<'_> {
 /// for where no launcher named one: also a run that finds its program built
 /// (#2421).
 fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::ffi::OsString)> {
+    let given = main;
     let mut vars = std::vec::Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         vars.push((
@@ -5322,6 +5361,18 @@ fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::
         })
         .unwrap_or_default();
     vars.push((std::string::String::from(nikaia_std::env::MAIN_VAR), main));
+    // **The spelling the run was given** (#2449): the program was built under
+    // the file's canonical path, and its stops name the file as it was given.
+    if let Some(given) = given {
+        let shown = nikaia_std::runtime::shown_value(
+            &canonical(given).display().to_text(),
+            &given.display().to_text(),
+        );
+        vars.push((
+            std::string::String::from(nikaia_std::env::SHOWN_VAR),
+            std::ffi::OsString::from(shown.as_str()),
+        ));
+    }
     vars
 }
 

@@ -98,7 +98,7 @@ pub fn sysroot_native_cpu(said: &str) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn sysroot_length(read: &mut Vec<u8>, n: i64) { for i in 0..8 { read.push(u8::try_from(unsafe { nikaia_std::proven::shr::<i64>(n, (8 * i) as u32) } & 255).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); } }
+pub(crate) fn sysroot_length(read: &mut Vec<u8>, n: i64) { for i in 0..8 { read.push((unsafe { nikaia_std::proven::shr::<i64>(n, (8 * i) as u32) } & 255) as u8); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

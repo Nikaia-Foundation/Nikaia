@@ -699,12 +699,16 @@ impl EmitState {
         }
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
-            if kept.placed {
+            let either_keep = if self.facts.mixed_choices.contains(&node_key(value)) && !kept.placed { nikaia_std::index::or(kept.put.as_deref(), || "").strip_suffix(".put_viewed(") } else { None };
+            if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
             if self.reads_into_spare(&walk, &scope.function, at) { walk.read_into = Some(format!("__spare_{}", at)); }
+            let copied = self.facts.grown_views.contains(&node_key(value)) || self.facts.given_cuts.contains(&node_key(value));
+            if copied { out.push("String::from(::core::convert::AsRef::<str>::as_ref(&("); }
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
+            if copied { out.push(")))"); }
             walk.read_into = None;
             out.push(");");
             let hulled = match self.facts.nullable_sites.get(&at) {
@@ -713,7 +717,7 @@ impl EmitState {
                 _ => false,
             };
             if hulled {
-                let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed");
+                let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
             }
@@ -1212,11 +1216,11 @@ impl EmitState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.copied_slots.contains(&at) || !self.proven_indices.contains(&node_key(base)) || self.map_key(index, true).is_some() { return Ok(false); }
-                let mut lent_on = false;
+                let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
                 match base {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+                        lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
                     },
                     _ => { },
                 }
@@ -1819,7 +1823,12 @@ impl EmitState {
         if either { out.push(")"); }
         if is_return && !self.facts.wrapped.contains_key(&node_key(expr)) && !self.facts.some_tails.contains(&node_key(expr)) && self.either_into_owned(world, expr, &scope.function, at) { out.push(".into()"); }
         if !is_return && walk.owned_either_tails.contains(&node_key(expr)) { out.push(".into()"); }
-        let block_shaped = matches!(expr, Expr::If { .. } | Expr::Block(_, _) | Expr::Unsafe(_, _));
+        let block_shaped = match expr {
+            Expr::If { .. } => true,
+            Expr::Block(_, _) => !is_statement,
+            Expr::Unsafe(_, _) => !is_statement,
+            _ => false,
+        };
         if !tail.is_value() && !block_shaped { out.push(";"); }
         Ok(())
     }

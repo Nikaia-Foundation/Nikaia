@@ -441,6 +441,7 @@ fn check_walked_proved(
 				left: null,
 				right: null,
 				assumed: false,
+				before_call: false,
 			},
 		)
 	}
@@ -661,6 +662,9 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// **A returned tree is placed across calls** (ADR-327 D17), once every
 	// body has said which of its arguments it lends.
 	check_core_place_returned(state, world)
+	// **And a `mut` list parameter every call hands a list made outside**
+	// (ADR-327 D19, #3596).
+	check_core_place_params(state, world)
 	check_walked_unsigned_slots(state, fn(facts, nodes) { passes.nonnegative(facts, nodes) })
 	state.walls_a_refusal_explains()
 	state.facts.walks_fields = state.walks_fields.clone()

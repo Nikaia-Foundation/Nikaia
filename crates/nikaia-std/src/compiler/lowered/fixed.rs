@@ -27,7 +27,7 @@ pub fn build(keys: &[String]) -> Option<Table> {
     let mut buckets = (unsafe { nikaia_std::proven::add::<i64>(n, 4) }) / 5;
     if buckets < 1 { buckets = 1; }
     for seed in 0..200 {
-        let table = attempt(keys, u64::try_from(seed).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")), buckets, n);
+        let table = attempt(keys, seed as u64, buckets, n);
         if table.is_some() { return std::convert::identity(table); }
     }
     None
@@ -43,7 +43,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
         let g = (hash >> 32) as u32;
         let f1 = hash as u32;
         let f2 = (hash >> 16) as u32;
-        by_bucket[nikaia_std::index::at(g as i64 % buckets)].push((at, f1, f2));
+        (*unsafe { nikaia_std::proven::slot(&mut by_bucket, (g as i64 % buckets) as usize) }).push((at, f1, f2));
     }
     let mut order: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for b in 0..buckets {

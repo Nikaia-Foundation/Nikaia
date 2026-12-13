@@ -19,16 +19,13 @@ under [performance with safety](../performance/).
 
 ## Where the prover stands today
 
-The compiler's own code written in Nikaia (`tools/*.nika`) is the first test
-bed. The goal that it be free of run-time errors is
-[#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796), and the work towards it is [#1053](https://github.com/Nikaia-Foundation/Nikaia/issues/1053). A count taken
-for #1053 file by file found 965 of 1,821 indexes proved (53 %) and 560 of
-1,381 arithmetic steps (41 %). The issue notes that the count misses sites in
-files the single-file check could not type, so the figure is a lower bound
-with a known gap and not yet a final number.
-
-<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Indexes proved in the compiler's Nikaia code, 965 of 1821, 53 %"><span style="width: 53%"></span></div><p class="rq-note">Indexes proved in the compiler's Nikaia code, 965 of 1,821 (53 %), counted for #1053.</p></div>
-<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Arithmetic steps proved, 560 of 1381, 41 %"><span style="width: 41%"></span></div><p class="rq-note">Arithmetic steps proved, 560 of 1,381 (41 %), counted for #1053.</p></div>
+The compiler's own code written in Nikaia (`crates/nikaia-std/src/compiler/`)
+is the first test bed. The goal that it be free of run-time errors is
+[#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796), and the work towards it is [#1053](https://github.com/Nikaia-Foundation/Nikaia/issues/1053). How many of its
+index accesses and arithmetic steps are proved is counted every day, over the
+whole compiler package as `nikaia lower-std --bounds --asserts` checks it, and
+shown with the day and commit it was counted on as the bar
+[*Checks the compiler proves in its own code*](../../#proved) on the home page.
 
 The solver package `logic`, written in Nikaia, is the second test bed. A
 count with `nikaia check --bounds` on 2026-11-23 found 624 of its 1,353

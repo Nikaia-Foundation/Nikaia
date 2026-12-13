@@ -59,6 +59,15 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             let mut params: Vec<(String, Ty)> = vec![];
             params.reserve(signature.params.iter().size_hint().0); for (param, ty) in signature.params.iter() { params.push((nikaia_std::block::Text::from(param.to_string()), qualified_ty(ty, &prefix, qualified, &declared, &kept))); }
             signature.params = params;
+            if qualified {
+                let mut bounds: Vec<(String, Vec<String>)> = vec![];
+                bounds.reserve(signature.bounds.iter().size_hint().0); for (variable, traits) in signature.bounds.iter() {
+                    let mut named: Vec<String> = vec![];
+                    for name in traits.iter() { if declared.contains(nikaia_std::index::as_text(&name)) { named.push(format!("{}::{}", prefix, name)); } else { named.push(nikaia_std::block::Text::from(name.to_string())); } }
+                    bounds.push((nikaia_std::block::Text::from(variable.to_string()), named));
+                }
+                signature.bounds = bounds;
+            }
             let mut options: Vec<ConfigContract> = vec![];
             options.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() {
                 let mut changed = option.clone();

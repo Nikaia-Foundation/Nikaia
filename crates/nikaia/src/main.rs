@@ -129,6 +129,13 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "operator|untrusted")]
     pub environment: Option<String>,
 
+    /// Lower for Kani (#2721): the crate opens Kani's features, and each
+    /// function whose every index and operation is proved gets a harness
+    /// `cargo kani -Z function-contracts -Z loop-contracts` checks. Without
+    /// it nothing the lowering writes changes.
+    #[arg(long, global = true)]
+    pub kani: bool,
+
     /// Allow one raw sink for this build, as `[allow]` does
     /// (ADR-raw-sinks-1 D4, D5, D15): `untrusted-shell`, `untrusted-sql`,
     /// `untrusted-markup`, `untrusted-program`, `untrusted-option`, `untrusted-paths-read`,
@@ -228,6 +235,13 @@ pub struct Cli {
     /// Like `--asserts`, it explains a decision rather than changing one.
     #[arg(long, global = true)]
     pub bounds: bool,
+
+    /// Print each syntax construct the file uses, as the parser read it:
+    /// one line `Kind::Variant LINE` per use of a variant of `Item`, `Stmt`,
+    /// `Expr` and `MatchPattern`, sorted by line (#3666, for the
+    /// specification's coverage analysis, #3659).
+    #[arg(long, global = true)]
+    pub constructs: bool,
 
     /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
     /// of in any order: `nikaia test` compares the lines of each as a
@@ -652,6 +666,7 @@ fn explanations(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        constructs: args.constructs,
         races: races_asked(args),
     }
 }
@@ -947,6 +962,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         .settings
         .sinks(args.raw_sinks.as_deref(), &args.allow)?;
     project.settings.environment(args.environment.as_deref())?;
+    project.settings.kani(args.kani);
     drive(args, &project, subcommand, &program_args)
 }
 
@@ -962,6 +978,7 @@ fn command_line_settings(args: &Cli, settings: &mut Settings) -> Result<()> {
     )?;
     settings.checks(args.unproved_checks.as_deref())?;
     settings.sinks(args.raw_sinks.as_deref(), &args.allow)?;
+    settings.kani(args.kani);
     settings.environment(args.environment.as_deref())
 }
 
@@ -1004,6 +1021,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        constructs: args.constructs,
         races: races_asked(args),
     }
 }
@@ -1042,6 +1060,7 @@ fn test_command(
         .settings
         .sinks(args.raw_sinks.as_deref(), &args.allow)?;
     project.settings.environment(args.environment.as_deref())?;
+    project.settings.kani(args.kani);
     let filters = filters.to_vec();
     let wanted = |name: &String| project_tests::project_tests_wanted(name, &filters);
     // Under `--known` the known defects alone run (`project_tests_known`).
@@ -1144,6 +1163,7 @@ impl TestHost<'_> {
             .settings
             .sinks(args.raw_sinks.as_deref(), &args.allow)?;
         built.settings.environment(args.environment.as_deref())?;
+        built.settings.kani(args.kani);
         built.drive_to(
             "build",
             &[],
@@ -1230,6 +1250,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     settings.checks(args.unproved_checks.as_deref())?;
     settings.sinks(args.raw_sinks.as_deref(), &args.allow)?;
     settings.environment(args.environment.as_deref())?;
+    settings.kani(args.kani);
     if let Some(missing) = settings.build.target.unbuildable() {
         refuse!(
             "cannot build for `{}` yet: {missing}",

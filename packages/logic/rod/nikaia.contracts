@@ -3818,7 +3818,7 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed", "ids: borrowed"]
-signature = "[T: SvDist](mut book: logic::SvBook, cnf: ref logic::SvCnf, ids: ref Vec[u32], mut d: T) -> logic::SvFastRun"
+signature = "[T: logic::SvDist](mut book: logic::SvBook, cnf: ref logic::SvCnf, ids: ref Vec[u32], mut d: T) -> logic::SvFastRun"
 
 [fn."logic::sv_fast_edge"]
 sync = "inferred"
@@ -5195,19 +5195,19 @@ locks = "?"
 panics = true
 places = true
 views = ["got: borrowed"]
-signature = "[T: SvTh](mut s: logic::SvSmt[T], got: ref logic::SvChecked) -> logic::SvSmtEnd?"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], got: ref logic::SvChecked) -> logic::SvSmtEnd?"
 
 [fn."logic::sv_smt_assert"]
 sync = "inferred"
 locks = "?"
 panics = true
-signature = "[T: SvTh](mut s: logic::SvSmt[T]) -> logic::SvChecked"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> logic::SvChecked"
 
 [fn."logic::sv_smt_check"]
 sync = "inferred"
 locks = "?"
 panics = true
-signature = "[T: SvTh](mut s: logic::SvSmt[T], final: bool) -> logic::SvChecked"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], final: bool) -> logic::SvChecked"
 
 [fn."logic::sv_smt_congruence"]
 sync = "inferred"
@@ -5258,7 +5258,7 @@ locks = "?"
 panics = true
 places = true
 views = ["clause: borrowed"]
-signature = "[T: SvTh](mut s: logic::SvSmt[T], clause: ref logic::SvClause) -> bool"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], clause: ref logic::SvClause) -> bool"
 
 [fn."logic::sv_smt_pre_shown"]
 sync = "inferred"
@@ -5272,7 +5272,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
-signature = "[T: SvTh](mut s: logic::SvSmt[T]) -> bool"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> bool"
 
 [fn."logic::sv_smt_run"]
 sync = "inferred"
@@ -5281,14 +5281,14 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed", "budget: borrowed"]
-signature = "[T: SvTh](keep th: T, keep sat: logic::SvSat, keep theory_atom: Vec[bool], known: Vec[u32], cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget) -> logic::SvEngineRun"
+signature = "[T: logic::SvTh](keep th: T, keep sat: logic::SvSat, keep theory_atom: Vec[bool], known: Vec[u32], cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget) -> logic::SvEngineRun"
 
 [fn."logic::sv_smt_search"]
 sync = "inferred"
 locks = "?"
 panics = true
 places = true
-signature = "[T: SvTh](mut s: logic::SvSmt[T]) -> logic::SvSmtEnd"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> logic::SvSmtEnd"
 
 [fn."logic::sv_smt_search_cnf"]
 sync = "inferred"
@@ -5314,7 +5314,7 @@ signature = "(st: ref logic::SvSmtStats) -> String"
 [fn."logic::sv_smt_sync"]
 sync = "inferred"
 locks = "?"
-signature = "[T: SvTh](mut s: logic::SvSmt[T])"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T])"
 
 [fn."logic::sv_smt_test_family"]
 sync = "inferred"

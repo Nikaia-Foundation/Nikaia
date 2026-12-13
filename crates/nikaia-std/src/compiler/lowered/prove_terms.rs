@@ -82,7 +82,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            if *op == BinaryOp::BitAnd || *op == BinaryOp::Shr {
+            if *op == BinaryOp::BitAnd || *op == BinaryOp::Shr || *op == BinaryOp::Rem {
                 let named = bits_result_name(expr);
                 if var(&named) { return Some(built(logic::SolverTerm::Var(named), out)); }
             }
@@ -150,6 +150,41 @@ pub(crate) fn mask_facts(arena: &mut logic::TermArena, result: i64, mask: i64) -
     let zero = arena.int(0);
     let most = arena.int(mask);
     vec![arena.le(zero, result), arena.le(result, most)]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn and_facts(arena: &mut logic::TermArena, result: i64, a: i64, b: i64) -> Vec<i64> {
+    let zero = arena.int(0);
+    let mut out: Vec<i64> = vec![];
+    for side in [a, b] {
+        let negative = arena.lt(side, zero);
+        let low = arena.le(zero, result);
+        let high = arena.le(result, side);
+        let inside = arena.and(vec![low, high]);
+        out.push(arena.or(vec![negative, inside]));
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rem_facts(arena: &mut logic::TermArena, result: i64, a: i64, m: i64) -> Vec<i64> {
+    let zero = arena.int(0);
+    let negative = arena.lt(a, zero);
+    let no_divisor = arena.le(m, zero);
+    let low = arena.le(zero, result);
+    let high = arena.lt(result, m);
+    let within = arena.le(result, a);
+    let inside = arena.and(vec![low, high, within]);
+    let below = arena.neg(m);
+    let above_least = arena.lt(below, result);
+    let under_most = arena.lt(result, m);
+    let near = arena.and(vec![above_least, under_most]);
+    let positive = arena.gt(a, zero);
+    let not_above = arena.le(result, zero);
+    let not_below = arena.ge(result, zero);
+    vec![arena.or(vec![negative, no_divisor, inside]), arena.or(vec![no_divisor, near]), arena.or(vec![negative, not_below]), arena.or(vec![positive, not_above])]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

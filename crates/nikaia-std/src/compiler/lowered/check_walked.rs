@@ -244,7 +244,7 @@ pub(crate) fn check_walked_proved(state: &mut CheckState, entries: collections::
     state.facts.published = published;
     for (key, written) in std_claims.iter() {
         let key = *key;
-        state.facts.claims.insert(key.clone(), FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false });
+        state.facts.claims.insert(key.clone(), FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false, before_call: false });
     }
     for (key, how) in held.iter() {
         let key = *key;
@@ -350,6 +350,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     check_program_instantiations_beside(state, world, host);
     check_program_unroll(state, world, host);
     check_core_place_returned(state, world);
+    check_core_place_params(state, world);
     check_walked_unsigned_slots(state, &mut |facts, nodes| { passes.nonnegative(facts, nodes) });
     state.walls_a_refusal_explains();
     state.facts.walks_fields = state.walks_fields.copy_owned();

@@ -227,11 +227,12 @@ fn a_rule_is_an_assert_over_the_fields() {
     }
 }
 
-/// D3 holds only where every exit is checked: a method that changes `self`
-/// and fails through a call it does not catch leaves the value to a caller
-/// that may catch the failure, its rule broken, so the rule is no fact.
+/// A method that changes `self` and fails through a call it does not catch
+/// claims the rule before that call (ADR-369 D2, D3, #3425): the value a caller
+/// catches the failure with keeps its rule, so the rule is a fact at every
+/// entry, and the broken rule stops at the claim, not at a later read.
 #[test]
-fn a_failure_passed_on_leaves_the_rule_no_fact() {
+fn a_failure_passed_on_is_claimed_before_the_call() {
     let source = r#"
 comptime CAP: i64 = 4
 
@@ -279,10 +280,10 @@ fn main() throws {
 }
 "#;
     let rust = lowered(source);
-    assert!(!body(&rust, "at").contains("proven::read"), "{rust}");
+    assert!(body(&rust, "at").contains("proven::read"), "{rust}");
     let (ok, out, err) = run("fails", source);
-    assert!(!ok, "the slot read past the end:\n{out}");
-    assert!(err.contains("out of bounds"), "{err}");
+    assert!(!ok, "the rule broken before the call:\n{out}");
+    assert!(err.contains("a ring has CAP slots"), "{err}");
 }
 
 const RING_FILE: &str = r#"
@@ -396,18 +397,6 @@ fn a_field_changed_outside_leaves_the_rule_no_fact() {
     let (ok, _, err) = run("outside", &source);
     assert!(!ok, "the slot read past the end");
     assert!(err.contains("out of bounds"), "{err}");
-}
-
-/// A generic struct states no rule yet, so none is a fact: `NK1288`.
-#[test]
-fn a_generic_struct_states_no_rule() {
-    let source = "struct P[T] {\n    a: Vec[T],\n    assert(a.len() > 0)\n}\nfn main() throws {\n    let p = P { a: [1] }\n    print(f\"{p.a.len()}\")\n}\n";
-    let refused = match parse_to_ast(source) {
-        Ok(_) => panic!("a generic struct's rule is refused"),
-        Err(e) => format!("{e:#}"),
-    };
-    assert!(refused.contains("NK1288"), "{refused}");
-    assert!(refused.contains("`P` is generic"), "{refused}");
 }
 
 /// D2: a failure names the type, with the rule's message or without one.
