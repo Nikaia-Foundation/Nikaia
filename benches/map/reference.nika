@@ -258,12 +258,12 @@ impl Table[K: Key + Eq + Clone, V] {
 		}
 	}
 
-	/// `value` added to the one `key` holds, or a copy of `key` put in with
-	/// `value`: `*map.entry(key).or_insert(..) += value`.
+	/// `value` added by `plus` to the one `key` holds, in place, or a copy of
+	/// `key` put in with `value`: `*map.entry(key).or_insert(..) += value`.
 	///
 	/// Room is tested only where the key is put in, and only for an empty
 	/// bucket, as hashbrown's `insert` tests `growth_left`: a hit never asks.
-	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
+	fn add(mut self, key: ref K, value: V, plus: fn(mut V, V) sync) {
 		let hash = key.hash64()
 		let region = self.end
 		if region != null {
@@ -272,8 +272,7 @@ impl Table[K: Key + Eq + Clone, V] {
 			let (found, index) = self.find_or_insert_index(slots, control, key, hash)
 			if found {
 				unsafe {
-					let at = self.slot(slots, index)
-					at[0].value = plus(at[0].value, value)
+					plus(self.slot(slots, index)[0].value, value)
 				}
 				return
 			}
@@ -519,7 +518,7 @@ fn knuc() throws {
 	for _ in 0..<2_000_000 {
 		let r = next(state)
 		let key = ((r % 300_000) as i64) * 1_000_003
-		table.add(key, 1, fn(a, b) { a + b })
+		table.add(key, 1, fn(mut a, b) { a += b })
 	}
 	let keys = table.items
 	let mut sum: u64 = 0
@@ -547,7 +546,7 @@ fn churn() throws {
 				erased += 1
 			}
 		} else {
-			table.add(key, 1, fn(a, b) { a + b })
+			table.add(key, 1, fn(mut a, b) { a += b })
 		}
 	}
 	let keys = table.items
@@ -588,14 +587,16 @@ struct Stats {
 }
 
 impl Stats {
-	/// The readings of both.
-	fn merged(self, other: Stats) -> Stats {
-		return Stats {
-			min: if other.min < self.min { other.min } else { self.min },
-			max: if other.max > self.max { other.max } else { self.max },
-			sum: self.sum + other.sum,
-			count: self.count + other.count,
+	/// `other`'s readings added to these, in place.
+	fn merge(mut self, other: ref Stats) {
+		if other.min < self.min {
+			self.min = other.min
 		}
+		if other.max > self.max {
+			self.max = other.max
+		}
+		self.sum += other.sum
+		self.count += other.count
 	}
 }
 
@@ -612,7 +613,7 @@ fn brc() throws {
 		stations.add(
 			name,
 			Stats { min: temp, max: temp, sum: temp, count: 1 },
-			fn(a, b) { a.merged(b) },
+			fn(mut a, b) { a.merge(b) },
 		)
 	}
 	let count = stations.items
