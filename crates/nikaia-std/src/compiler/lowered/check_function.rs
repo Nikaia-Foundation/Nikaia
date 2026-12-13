@@ -1150,6 +1150,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
     state.flow.lone_texts = lone_texts_of(world.here.words, body);
+    let outer_walks = state.flow.last_walks.copy_owned();
+    state.flow.last_walks = check_last_walks(world.here.words, body);
     if expected.is_none() { check_core_stmt_tail_unused(state, body); }
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
@@ -1205,6 +1207,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.replaces_at_last_use_said();
     check_function_shrunk_leaves(state, world.here.words, body);
     state.flow.lone_texts = outer_lone;
+    state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
     state.flow.read_index.clear();

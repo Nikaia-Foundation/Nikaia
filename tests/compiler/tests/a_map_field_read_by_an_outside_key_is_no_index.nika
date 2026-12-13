@@ -8,7 +8,7 @@ struct Surface {
     functions: collections::BTreeMap[String, i64],
 }
 
-fn look(surface: ref Surface, k: String) throws {
+fn look(surface: Surface, k: String) throws {
     match surface.functions[k] {
         null => println("none"),
         v => println(f"{v}"),

@@ -5,7 +5,7 @@ struct Named {
     name: String,
 }
 
-fn closes(path: ref String, name: ref String) -> bool {
+fn closes(path: String, name: String) -> bool {
     return path.ends_with(f".{name}")
 }
 

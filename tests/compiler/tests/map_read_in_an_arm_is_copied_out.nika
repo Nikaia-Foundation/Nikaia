@@ -5,7 +5,7 @@ use std::collections
 
 enum Key { Named(String), Nested(Key), Nothing }
 
-fn look(key: ref Key, m: ref collections::BTreeMap[String, bool]) -> bool? {
+fn look(key: Key, m: collections::BTreeMap[String, bool]) -> bool? {
     return match key {
         Key::Named(name) => m.get(name),
         Key::Nested(inner) => look(inner, m),
@@ -13,7 +13,7 @@ fn look(key: ref Key, m: ref collections::BTreeMap[String, bool]) -> bool? {
     }
 }
 
-fn first(wanted: bool, m: ref collections::BTreeMap[String, bool]) -> bool? {
+fn first(wanted: bool, m: collections::BTreeMap[String, bool]) -> bool? {
     return if wanted { m.get("a") } else { null }
 }
 

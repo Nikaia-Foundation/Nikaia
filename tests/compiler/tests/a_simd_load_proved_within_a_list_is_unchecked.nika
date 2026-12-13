@@ -13,16 +13,16 @@ struct T {
 }
 
 impl T {
-	fn group(ref self, h: i64) -> simd::Fixed[u8, 16] {
+	fn group(self, h: i64) -> simd::Fixed[u8, 16] {
 		return simd::load(self.ctrl, h & self.mask)
 	}
 
-	fn tag(ref self, h: i64) -> u8 {
+	fn tag(self, h: i64) -> u8 {
 		return self.ctrl[h & self.mask]
 	}
 }
 
-fn unguarded(ctrl: ref Vec[u8], at: i64) -> u8 {
+fn unguarded(ctrl: Vec[u8], at: i64) -> u8 {
 	let v: simd::Fixed[u8, 16] = simd::load(ctrl, at)
 	return v.lane(0)
 }

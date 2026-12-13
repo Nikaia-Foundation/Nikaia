@@ -10,7 +10,7 @@ struct Meter {
 }
 
 impl Meter {
-	fn least(ref self, a: i64, b: i64) -> i64 sync {
+	fn least(self, a: i64, b: i64) -> i64 sync {
 		if a < b {
 			return a
 		}
@@ -29,7 +29,7 @@ impl Meter {
 		return true
 	}
 
-	fn room(ref self) -> i64 {
+	fn room(self) -> i64 {
 		if self.used == self.limit {
 			return 0
 		}
@@ -42,7 +42,7 @@ struct Gauge {
 }
 
 impl Gauge {
-	fn look(ref self, m: ref Meter) -> i64 {
+	fn look(self, m: Meter) -> i64 {
 		if m.used == m.limit {
 			return self.seen
 		}
@@ -50,7 +50,7 @@ impl Gauge {
 	}
 }
 
-fn room_outside(m: ref Meter) -> i64 {
+fn room_outside(m: Meter) -> i64 {
 	if m.used == m.limit {
 		return 0
 	}

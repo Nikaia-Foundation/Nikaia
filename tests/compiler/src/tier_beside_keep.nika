@@ -2,7 +2,7 @@
 /// (ADR-text-representation-v2 D29).
 struct TierBesideParams { theory: String }
 
-fn tier_beside_set(theory: String) -> String {
+fn tier_beside_set(keep theory: String) -> String {
 	let mut p = TierBesideParams { theory: "both" }
 	if theory != "both" {
 		p.theory = theory

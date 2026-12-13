@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-comptime PROGRAM: ref String = "fn main() throws {
+comptime PROGRAM: String = "fn main() throws {
     let local = Shared([1])
     let v = [local]
     let h = async(detached) fn { v.len() }

@@ -2,7 +2,7 @@
 /// to at most 28 in the body, so `k[t]` is proved, while `k[t + 3]` would
 /// read index 31 at the last turn and keeps its check (30 is no multiple
 /// of 4). `main` hands a list of 29, which the guard turns back.
-fn sum(k: ref Vec[u32]) -> u32 {
+fn sum(k: Vec[u32]) -> u32 {
 	if k.len() != 30 {
 		return 0
 	}

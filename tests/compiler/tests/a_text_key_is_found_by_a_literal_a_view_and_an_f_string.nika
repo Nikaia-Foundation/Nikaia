@@ -65,7 +65,7 @@ fn main() throws {
 		joined.push_str("\n")
 		m.insert(w, len)
 	}
-	let lines: Vec[ref String] = joined.lines().collect()
+	let lines: Vec[String] = joined.lines().collect()
 	let mut found = 0
 	for len in 0..<40 {
 		let w = word(len)

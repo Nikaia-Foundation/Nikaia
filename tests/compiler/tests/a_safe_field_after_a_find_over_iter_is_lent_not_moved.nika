@@ -6,11 +6,11 @@ struct Member {
     note: String?,
 }
 
-fn values_of(members: ref Vec[Member], key: String) -> Vec[i64]? {
+fn values_of(members: Vec[Member], key: String) -> Vec[i64]? {
     return members.iter().find(fn(member) { member.key == key })?.values?.clone()
 }
 
-fn note_of(members: ref Vec[Member], key: String) -> String? {
+fn note_of(members: Vec[Member], key: String) -> String? {
     return members.iter().find(fn(member) { member.key == key })?.note?.clone()
 }
 

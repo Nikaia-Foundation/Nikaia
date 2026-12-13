@@ -7,7 +7,7 @@ struct Table {
 }
 
 impl Table {
-	fn find(ref self, eq: fn(ref String) -> bool sync) -> i64? sync {
+	fn find(self, eq: fn(String) -> bool sync) -> i64? sync {
 		for pos in 0..<self.slots.len() {
 			match self.slots[pos] {
 				null => {}
@@ -21,7 +21,7 @@ impl Table {
 		return null
 	}
 
-	fn count(ref self, eq: fn(ref String) -> bool sync) -> i64 sync {
+	fn count(self, eq: fn(String) -> bool sync) -> i64 sync {
 		let mut n = 0
 		for pos in 0..<self.slots.len() {
 			let g = self.slots[pos] ?? continue

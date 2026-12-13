@@ -14,7 +14,7 @@ fn view(given: String) -> String {
     return s
 }
 
-fn calls(names: ref Vec[String], given: String) -> String {
+fn calls(names: Vec[String], given: String) -> String {
     let mut s: String = given.clone()
     let mut d = 0
     while d < names.len() {

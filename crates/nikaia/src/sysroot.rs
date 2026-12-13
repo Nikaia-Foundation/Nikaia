@@ -880,63 +880,109 @@ fn lower_package_in_book(
             _ => None,
         })
         .collect();
-    let (mut own, checked) = crate::contracts::infer_package_parallel(&units, &proved_as, &library);
-    let inferred = own.clone();
-    for (name, ledger) in ledgers {
-        own.absorb(Some(&name), ledger);
-    }
-    timer.lap("ledger");
-    // **The package's trust, asked once** (ADR-010 D9, #581): the join over all
-    // its files is one answer, and asking it per file reads the package again
-    // for each of them.
-    // The ledger's pass above is the one the join would run again.
-    let provenance =
-        crate::contracts::trust::analyse_package_checked(&units, &library, &checked).provenance;
-    drop(checked);
-    timer.lap("trust");
-    // **The package's call graphs, worked out once** (#1279): they are the
-    // same for every file, read over all of them against `own`.
+    // **A dependency's ledger, kept beside its files** (#3758): where the
+    // package writes no book, its inputs (`tools_inputs`) are unchanged and
+    // every one of its files comes from the cache, the ledger and the trust
+    // it was lowered with are taken from the cache too, and nothing of the
+    // package is proved again. Where a file misses, the package's ledger is
+    // inferred as before: a file lowered again needs the walk's proofs.
+    let ledger_key: Option<String> = match (writes, manifest.path.as_deref().and_then(Path::parent))
+    {
+        (false, Some(root)) => tools_inputs(root, paths)
+            .ok()
+            .and_then(|inputs| cache.key("package-ledger-v1", &inputs)),
+        _ => None,
+    };
+    let mut kept_ledger = ledger_key
+        .as_deref()
+        .and_then(|key| cache.get(Some(key)))
+        .and_then(|text| ledger_from_cache(&text));
     let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
-    let graphs = nikaia_std::compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
-    timer.lap("graphs");
+    let (own, inferred, provenance, graphs, names) = loop {
+        let from_cache = kept_ledger.is_some();
+        let (inferred, provenance) = match kept_ledger.take() {
+            Some(kept) => kept,
+            None => {
+                let (inferred, checked) =
+                    crate::contracts::infer_package_parallel(&units, &proved_as, &library);
+                timer.lap("ledger");
+                // **The package's trust, asked once** (ADR-010 D9, #581): the
+                // join over all its files is one answer, and asking it per
+                // file reads the package again for each of them. The
+                // ledger's pass above is the one the join would run again.
+                let provenance =
+                    crate::contracts::trust::analyse_package_checked(&units, &library, &checked)
+                        .provenance;
+                drop(checked);
+                timer.lap("trust");
+                if let Some(key) = ledger_key.as_deref()
+                    && let Some(text) = ledger_to_cache(&inferred, provenance)
+                {
+                    cache.put(Some(key), &text);
+                }
+                (inferred, provenance)
+            }
+        };
+        let mut own = inferred.clone();
+        for (name, ledger) in &ledgers {
+            own.absorb(Some(name), ledger.clone());
+        }
+        // **The package's call graphs, worked out once** (#1279): they are
+        // the same for every file, read over all of them against `own`.
+        let graphs =
+            nikaia_std::compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
+        timer.lap("graphs");
+        // **Each file's declarations and the package's tables, by name**
+        // (#1909): a file's key reads what its text names of them
+        // (`sysroot_named_key`), so a change another file does not name
+        // lowers it again no more.
+        let names: Option<sysroot_cache::SysrootNames> = cache.compiler.as_ref().map(|compiler| {
+            let files: Vec<String> = paths
+                .iter()
+                .map(|path| {
+                    let name = path.file_name().unwrap_or_default();
+                    name.to_string_lossy().to_text()
+                })
+                .collect();
+            let mut declared = Vec::new();
+            let mut wholes = Vec::new();
+            for (text, view) in texts.iter().zip(&views) {
+                let (theirs, whole) = sysroot_cache::sysroot_declared(text, view);
+                declared.push(theirs);
+                wholes.push(whole);
+            }
+            sysroot_cache::sysroot_names(
+                compiler,
+                &std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
+                &format!("{build:?}{provenance:?}{facts_reusable}{said}"),
+                &files,
+                &declared,
+                &wholes,
+                &own,
+                &graphs,
+                &beside.fields,
+                &beside.fills,
+                &beside.calls,
+            )
+        });
+        let all_kept = || {
+            let names = names.as_ref()?;
+            paths.iter().zip(&texts).try_for_each(|(path, text)| {
+                let name = path.file_name()?.to_string_lossy().to_text();
+                let key = sysroot_cache::sysroot_named_key(names, &name, text, "");
+                cache.get(Some(&key)).map(|_| ())
+            })
+        };
+        if from_cache && all_kept().is_none() {
+            continue;
+        }
+        break (own, inferred, provenance, graphs, names);
+    };
+    drop(views);
+    timer.lap("names");
     // **What every file check reads alike, made once** (#2685), by the first
     // file the cache does not answer.
     let facts: std::sync::OnceLock<Option<crate::check::PackageFacts>> = std::sync::OnceLock::new();
-
-    // **Each file's declarations and the package's tables, by name** (#1909):
-    // a file's key reads what its text names of them (`sysroot_named_key`),
-    // so a change another file does not name lowers it again no more.
-    let names: Option<sysroot_cache::SysrootNames> = cache.compiler.as_ref().map(|compiler| {
-        let files: Vec<String> = paths
-            .iter()
-            .map(|path| {
-                let name = path.file_name().unwrap_or_default();
-                name.to_string_lossy().to_text()
-            })
-            .collect();
-        let mut declared = Vec::new();
-        let mut wholes = Vec::new();
-        for (text, view) in texts.iter().zip(&views) {
-            let (theirs, whole) = sysroot_cache::sysroot_declared(text, view);
-            declared.push(theirs);
-            wholes.push(whole);
-        }
-        sysroot_cache::sysroot_names(
-            compiler,
-            &std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
-            &format!("{build:?}{provenance:?}{facts_reusable}{said}"),
-            &files,
-            &declared,
-            &wholes,
-            &own,
-            &graphs,
-            &beside.fields,
-            &beside.fills,
-            &beside.calls,
-        )
-    });
-    drop(views);
-    timer.lap("names");
 
     // A file's tests and what only they reach are compiled into the
     // compiler (#2082), so nothing of another file's tests is in its key.
@@ -1121,6 +1167,92 @@ fn lower_package_in_book(
     timer.report();
     let proofs = None;
     Ok((Package { files, proofs }, inferred))
+}
+
+/// **A package's ledger and trust as the cache keeps them** (#3758): the
+/// trust on the first line, then the contract and its record as
+/// `nikaia.contracts` and `nikaia.derived` write them, then what the files
+/// do not hold, one entry a line: the parameters a function takes by value
+/// (`v`, `FnContract.by_value`), a function's lock (`l`, `code_locks`) and
+/// what it throws (`t`, `code_throws`); the three split by a NUL. Kept only
+/// where reading it back gives the same ledger.
+fn ledger_to_cache(
+    ledger: &crate::contracts::Ledger,
+    provenance: crate::contracts::Provenance,
+) -> Option<String> {
+    let trust = match provenance {
+        crate::contracts::Provenance::Trusted => "trusted",
+        crate::contracts::Provenance::Untrusted => "untrusted",
+    };
+    let mut by_value = String::new();
+    for (name, contract) in &ledger.functions {
+        if !contract.by_value.is_empty() {
+            by_value.push_str(&format!("v\t{name}\t{}\n", contract.by_value.join(",")));
+        }
+    }
+    for (name, lock) in &ledger.code_locks {
+        let lock = match lock {
+            crate::contracts::Lock::No => "no",
+            crate::contracts::Lock::Holds => "holds",
+            crate::contracts::Lock::Undecided => "undecided",
+        };
+        by_value.push_str(&format!("l\t{name}\t{lock}\n"));
+    }
+    for (name, throws) in &ledger.code_throws {
+        by_value.push_str(&format!("t\t{name}\t{}\n", throws.join(",")));
+    }
+    let text = format!(
+        "{trust}\n{}\0{}\0{by_value}",
+        ledger.render(),
+        ledger.render_derived()
+    );
+    let (back, _) = ledger_from_cache(&text)?;
+    (back == *ledger).then_some(text)
+}
+
+/// [`ledger_to_cache`] read back; `None` for a text it did not write.
+fn ledger_from_cache(
+    text: &str,
+) -> Option<(crate::contracts::Ledger, crate::contracts::Provenance)> {
+    let (trust, rest) = text.split_once('\n')?;
+    let provenance = match trust {
+        "trusted" => crate::contracts::Provenance::Trusted,
+        "untrusted" => crate::contracts::Provenance::Untrusted,
+        _ => return None,
+    };
+    let mut parts = rest.split('\0');
+    let (written, derived, by_value) = (parts.next()?, parts.next()?, parts.next()?);
+    let mut ledger = nikaia_std::compiler::contracts_core::contracts_read_beside(
+        &written.to_text(),
+        Some(derived.to_text()),
+    )?;
+    for line in by_value.lines() {
+        let (kind, rest) = line.split_once('\t')?;
+        let (name, said) = rest.split_once('\t')?;
+        let list = || -> Vec<String> {
+            said.split(',')
+                .filter(|one| !one.is_empty())
+                .map(ToText::to_text)
+                .collect()
+        };
+        match kind {
+            "v" => ledger.functions.get_mut(name)?.by_value = list(),
+            "l" => {
+                let lock = match said {
+                    "no" => crate::contracts::Lock::No,
+                    "holds" => crate::contracts::Lock::Holds,
+                    "undecided" => crate::contracts::Lock::Undecided,
+                    _ => return None,
+                };
+                ledger.code_locks.insert(name.to_text(), lock);
+            }
+            "t" => {
+                ledger.code_throws.insert(name.to_text(), list());
+            }
+            _ => return None,
+        }
+    }
+    Some((ledger, provenance))
 }
 
 /// A file parsed with its `test` blocks as functions, their titles and the

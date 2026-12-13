@@ -6,5 +6,6 @@ fn main() throws {
     for mut p in v {
         kept.push(p)
     }
+    println(f"{v.len()}")
     println(f"{kept.len()}")
 }

@@ -8,18 +8,18 @@ struct Row {
 	constant: i64,
 }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
 	return 0
 }
 
-fn copied(r: ref Row) -> Row {
+fn copied(r: Row) -> Row {
 	return Row { cols: r.cols.clone(), ks: r.ks.clone(), constant: 0 }
 }
 
-fn moved(r: Row) -> Row {
+fn moved(keep r: Row) -> Row {
 	return Row { cols: r.cols, ks: r.ks, constant: 1 }
 }
 

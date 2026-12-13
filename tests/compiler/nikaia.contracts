@@ -38,8 +38,7 @@ pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["item: borrowed"]
-signature = "(ref self, item: ref NamedLikeItem) -> i64"
+signature = "(ref self, item: NamedLikeItem) -> i64"
 
 [fn."NamedLikeState::named_like_twice"]
 pub = true
@@ -121,7 +120,7 @@ returns = "a: ref(p), b: ref(p), value: ref(p)"
 panics = false
 touches = []
 views = ["p: borrowed", "<result>: borrowed"]
-signature = "(p: ref Places) -> Places"
+signature = "(p: Places) -> Places"
 
 [fn."cycle_alt"]
 pub = true
@@ -138,7 +137,6 @@ sync = true
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["known: borrowed"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."cycle_pong"]
@@ -147,31 +145,27 @@ sync = true
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["known: borrowed"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."derived_take"]
 sync = "inferred"
 panics = true
 touches = []
-views = ["xs: borrowed"]
-signature = "(xs: ref Vec[i64], at: i64) -> i64"
+signature = "(xs: Vec[i64], at: i64) -> i64"
 
 [fn."derived_take_all"]
 pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["xs: borrowed"]
-signature = "(xs: ref Vec[i64]) -> i64"
+signature = "(xs: Vec[i64]) -> i64"
 
 [fn."derived_take_first"]
 pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["xs: borrowed"]
-signature = "(xs: ref Vec[i64], n: i64) -> i64"
+signature = "(xs: Vec[i64], n: i64) -> i64"
 
 [fn."fmt_holds"]
 pub = true
@@ -186,8 +180,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-views = ["ty: borrowed"]
-signature = "(ty: ref KeepsBesideType, mutable: bool) -> KeepsBesideType"
+signature = "(ty: KeepsBesideType, mutable: bool) -> KeepsBesideType"
 
 [fn."keeps_beside_name"]
 pub = true
@@ -202,8 +195,7 @@ pub = true
 sync = "inferred"
 panics = false
 touches = []
-views = ["ty: borrowed"]
-signature = "(ty: ref KeepsBesideType) -> KeepsBesidePointer?"
+signature = "(ty: KeepsBesideType) -> KeepsBesidePointer?"
 
 [fn."limits_beside"]
 pub = true
@@ -308,8 +300,7 @@ pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["holder: borrowed"]
-signature = "(holder: ref NamedLikeHolder?, extra: i64) -> i64"
+signature = "(holder: NamedLikeHolder?, extra: i64) -> i64"
 
 [fn."named_like_frame_of_held"]
 pub = true
@@ -330,8 +321,7 @@ pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["xs: borrowed"]
-signature = "(xs: ref Vec[i64], i: i64) -> i64"
+signature = "(xs: Vec[i64], i: i64) -> i64"
 
 [fn."package_trait_holder"]
 pub = true
@@ -404,8 +394,7 @@ pub = true
 sync = "inferred"
 panics = true
 touches = []
-views = ["a: borrowed"]
-signature = "(a: ref Vec[i64]) -> i64"
+signature = "(a: Vec[i64]) -> i64"
 
 [fn."tier_beside_engine"]
 pub = true
@@ -519,31 +508,28 @@ signature = "(reason: ref String) -> bool"
 sync = "inferred"
 panics = false
 touches = []
-views = ["p: borrowed", "m: borrowed"]
-signature = "(p: ref ViewsBesidePat, mut m: ViewsBesideMachine)"
+signature = "(p: ViewsBesidePat, mut m: ViewsBesideMachine)"
 
 [fn."views_beside_expect"]
 sync = "inferred"
 keeps = ["what"]
 panics = false
 touches = []
-views = ["m: borrowed"]
 signature = "(mut m: ViewsBesideMachine, keep what: String)"
 
 [fn."views_beside_failed"]
 sync = "inferred"
 panics = true
 touches = []
-views = ["g: borrowed", "m: borrowed"]
-signature = "(g: ref ViewsBesideGrammar, mut m: ViewsBesideMachine, idx: i64)"
+signature = "(g: ViewsBesideGrammar, mut m: ViewsBesideMachine, idx: i64)"
 
 [fn."views_beside_run"]
 pub = true
 sync = "inferred"
+keeps = ["text"]
 panics = true
 touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[String]"
+signature = "(keep text: String) -> Vec[String]"
 
 [trait."PackageTraitNamed"]
 
@@ -705,11 +691,10 @@ equates = true
 hashes = true
 
 [type."ViewsBesideMachine"]
-fields = ["bs: ref Bytes", "pos: i64", "expected: Vec[String]"]
+fields = ["bs: Bytes", "pos: i64", "expected: Vec[String]"]
 compares = true
 equates = true
 hashes = true
-tethered = ["bs"]
 
 [type."ViewsBesidePat"]
 pub = true

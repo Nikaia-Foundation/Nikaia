@@ -1829,6 +1829,11 @@ impl EmitState {
 				// with the hasher the parameter holds.
 				let outer_unpinned = walk.unpinned
 				walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl
+				let outer_returned = walk.returned_names.clone()
+				walk.returned_names = collections::BTreeSet()
+				if walk.unpinned {
+					emit_seeds_returned_names(world.words, body, true, walk.returned_names)
+				}
 				let mut vis: String = ""
 				if (owner_bridged ?? false)
 					|| is_public
@@ -2052,6 +2057,7 @@ impl EmitState {
 					},
 				}
 				walk.unpinned = outer_unpinned
+				walk.returned_names = outer_returned
 				// The brace that closes a copy's checks around its body.
 				match pending {
 					closing => {

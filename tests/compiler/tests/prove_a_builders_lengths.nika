@@ -19,11 +19,11 @@ struct W {
 }
 
 impl W {
-	fn mark(ref mut self, c: i64) {
+	fn mark(mut self, c: i64) {
 		self.unsat.push(c)
 	}
 
-	fn get(ref self, m: i64) -> i64 {
+	fn get(self, m: i64) -> i64 {
 		if m < 0 || m >= self.col.len() {
 			return 0
 		}
@@ -37,7 +37,7 @@ impl W {
 	}
 }
 
-fn start(atoms_in: ref Vec[Atom], columns: i64) -> W? {
+fn start(atoms_in: Vec[Atom], columns: i64) -> W? {
 	let atoms = atoms_in.len()
 	let mut w = W { atoms: atoms_in.clone(), row: [], holds: [], lits: [], col: [], unsat: [] }
 	for _ in 0..<columns {
@@ -68,7 +68,7 @@ struct V {
 }
 
 impl V {
-	fn get(ref self, m: i64) -> i64 {
+	fn get(self, m: i64) -> i64 {
 		if m < 0 || m >= self.col.len() {
 			return 0
 		}
@@ -82,7 +82,7 @@ impl V {
 	}
 }
 
-fn start_v(atoms_in: ref Vec[Atom]) -> V? {
+fn start_v(atoms_in: Vec[Atom]) -> V? {
 	let atoms = atoms_in.len()
 	let mut v = V { atoms: atoms_in.clone(), row: [], holds: [], col: [[]] }
 	let mut a = 0

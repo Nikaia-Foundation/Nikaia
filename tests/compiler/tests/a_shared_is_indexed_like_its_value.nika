@@ -9,7 +9,7 @@ struct Holder {
 	items: Shared[Vec[i64]],
 }
 
-fn first(s: ref Shared[Vec[i64]]) -> i64 {
+fn first(s: Shared[Vec[i64]]) -> i64 {
 	return s[0]
 }
 

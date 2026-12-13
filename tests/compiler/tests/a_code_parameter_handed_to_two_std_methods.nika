@@ -7,11 +7,11 @@ struct Site {
     file: String,
 }
 
-fn at_of(s: ref Site) -> int sync {
+fn at_of(s: Site) -> int sync {
     return s.at
 }
 
-fn lookup[T](table: ref Vec[T], wanted: int, key: fn(ref T) -> int sync) -> int? sync {
+fn lookup[T](table: Vec[T], wanted: int, key: fn(T) -> int sync) -> int? sync {
     if !table.is_sorted_by_key(key) {
         return null
     }

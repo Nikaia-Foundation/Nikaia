@@ -26,7 +26,7 @@ fn consumer(body: String) -> String {
 	return f"use lib\nuse std::cli\n\nfn main() throws {{\n    let n = cli::args().len()\n    let table = [10, 11, 12, 13, 14]\n    let mut s = lib::Slot {{ at: 1, mark: 0 }}\n    let mut r = lib::Ring {{ slots: [1, 2, 3, 4] }}\n{body}\n    println(s.read(table) + r.last())\n}}\n"
 }
 
-fn shown(tmp: String, label: String, out: ref process::Output) throws {
+fn shown(tmp: String, label: String, out: process::Output) throws {
 	println(f"-- {label}: exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.contains("error[")

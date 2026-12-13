@@ -7,7 +7,7 @@ fn serve(db: Conn) -> String {
     return db.host
 }
 
-fn serve_old(db: ref Conn) -> String {
+fn serve_old(db: Conn) -> String {
     return db.host
 }
 

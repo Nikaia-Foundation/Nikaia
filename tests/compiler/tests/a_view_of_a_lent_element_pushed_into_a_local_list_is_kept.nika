@@ -1,0 +1,28 @@
+// **A lent element's text pushed into a local list is kept** (ADR-views-v5
+// D5, #2813): `push` keeps, so the element's text field stored in a struct
+// that goes into a list of the function's own holds its own value; neither
+// NK2106 nor NK1106 refuses it.
+struct N { raw: String }
+
+struct E { v: String }
+
+fn make(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn main() throws {
+	let ns = [N { raw: make("abc def") }, N { raw: make("ghi") }]
+	let mut es: Vec[E] = []
+	for n in ns {
+		es.push(E { v: n.raw })
+	}
+	let mut ts: Vec[String] = []
+	for n in ns {
+		ts.push(n.raw)
+	}
+	println(es[0].v)
+	println(es[1].v)
+	println(ts[1])
+}

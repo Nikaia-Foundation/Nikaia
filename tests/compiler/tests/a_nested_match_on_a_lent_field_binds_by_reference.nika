@@ -20,7 +20,7 @@ struct At {
     method: i64?,
 }
 
-fn option_of(function: ref Item) -> i64? {
+fn option_of(function: Item) -> i64? {
     let config = match function {
         Item::Fn { config, .. } => config,
         else => return null,
@@ -28,7 +28,7 @@ fn option_of(function: ref Item) -> i64? {
     return config.get(0)
 }
 
-fn computed(view: ref Unit, at: ref At) -> i64? {
+fn computed(view: Unit, at: At) -> i64? {
     let item = view.items.get(at.item) ?? return null
     return match at.method {
         null => option_of(item.node),

@@ -15,7 +15,7 @@ fn find(xs: Vec[i64], v: i64) -> i64 {
 	return -1
 }
 
-fn find_for(xs: ref Vec[i64], v: i64) -> i64 {
+fn find_for(xs: Vec[i64], v: i64) -> i64 {
 	for i in 0..<xs.len() {
 		if xs[i] == v {
 			return i
@@ -30,7 +30,7 @@ struct Grid {
 }
 
 impl Grid {
-	fn first_odd(ref self) -> i64 {
+	fn first_odd(self) -> i64 {
 		let mut i = 0
 		while i < self.cells.len() {
 			if self.cells[i] % 2 != 0 {
@@ -41,7 +41,7 @@ impl Grid {
 		return -1
 	}
 
-	fn first_big(ref self) -> i64 {
+	fn first_big(self) -> i64 {
 		let mut i = 0
 		while i < self.cells.len() {
 			if self.cells[i] > 10 {
@@ -52,7 +52,7 @@ impl Grid {
 		return -1
 	}
 
-	fn pick(ref self) -> i64 {
+	fn pick(self) -> i64 {
 		let v = if self.wide { self.first_big() } else { self.first_odd() }
 		if v < 0 {
 			return 0

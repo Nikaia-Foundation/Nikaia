@@ -3,7 +3,7 @@
 // whichever conjunct ends the loop, also where `n` is `cs.len() as i64`; a
 // function handing it back is found within its list, and `cs[k - 1]` after
 // `k > 0` is proved at the call.
-fn first_space(cs: ref Vec[i64], from: i64) -> i64 sync {
+fn first_space(cs: Vec[i64], from: i64) -> i64 sync {
 	if from < 0 || from > cs.len() {
 		return cs.len()
 	}
@@ -22,7 +22,7 @@ fn before_space(cs: Vec[i64], from: i64) -> i64 sync {
 	return -1
 }
 
-fn first_blank(cs: ref Vec[scalar], from: i64) -> i64 sync {
+fn first_blank(cs: Vec[scalar], from: i64) -> i64 sync {
 	if from < 0 || from > cs.len() as i64 {
 		return 0
 	}
@@ -44,7 +44,7 @@ fn before_blank(cs: Vec[scalar]) -> i64 sync {
 	return -1
 }
 
-fn last_of_run(cs: ref Vec[i64], go: bool) -> i64 sync {
+fn last_of_run(cs: Vec[i64], go: bool) -> i64 sync {
 	let mut i = 0
 	while go && i < cs.len() && cs[i] != 32 {
 		i += 1

@@ -2,7 +2,7 @@
 // frame's own: a view of it handed back lives in the caller's keep, as one of
 // `let next: String = xs[k].clone()` does (#2014; it was rustc NK1343,
 // "cannot return value referencing local variable `next`").
-fn pick(xs: ref Vec[String]) -> String {
+fn pick(xs: Vec[String]) -> String {
     let mut extra: String = ""
     let mut k = 0
     while k < xs.len() {
@@ -15,7 +15,7 @@ fn pick(xs: ref Vec[String]) -> String {
     return extra
 }
 
-fn trimmed(xs: ref Vec[String]) -> String {
+fn trimmed(xs: Vec[String]) -> String {
     let mut extra: String = ""
     for k in 0..<xs.len() {
         let next = xs[k].trim().clone()

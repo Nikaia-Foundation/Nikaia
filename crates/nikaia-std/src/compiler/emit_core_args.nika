@@ -2564,6 +2564,13 @@ impl EmitState {
 			if self.trusted_input {
 				fill = "nikaia_std::hash::Fast"
 			}
+			// **A call whose value is handed back or written into a typed
+			// `let` takes the hasher from there** (#3750, supervisor decision):
+			// the function's own parameter, which Rust infers.
+			if walk.fill_open {
+				fill = "_"
+			}
+			walk.fill_open = false
 			let mut fills: Vec[String] = []
 			for at in 0..<hidden.0 {
 				if at < hidden.1 {

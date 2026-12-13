@@ -8,7 +8,7 @@ struct Row {
 	constant: i64,
 }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
@@ -17,7 +17,7 @@ fn first_k(row: ref Row) -> i64 {
 
 enum Shape { Empty, Single(i64), Many(Vec[i64]) }
 
-fn shaped(s: Shape) -> Row {
+fn shaped(keep s: Shape) -> Row {
 	let mut ks: Vec[i64] = []
 	match s {
 		Shape::Empty => { ks = [] }
