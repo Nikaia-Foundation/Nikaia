@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1745] — 2026-12-13
+
+**Builders' changes (#3404, #3545)**
+- The YAML, prover and 1BRC pages show the newest daily benchmark table: `tools/bench-history.nika -- page` also writes `table-yaml.md` and `table-solver.md`, and `scripts/site-build.sh` fills each page's `<!-- bench-history SUITE -->` marker pair from the branch in one loop; unreachable, the page keeps its link.
+- Performance page: 1BRC shown as four comparisons (naive vs. naive, grammar vs. safe Rust, safe vs. safe, unsafe vs. unsafe), each against the fastest Rust program of its kind; every heading says what competes against what, and "vs." replaces "÷".
+
 ## [0.0.1744] — 2026-12-13
 
 ****
