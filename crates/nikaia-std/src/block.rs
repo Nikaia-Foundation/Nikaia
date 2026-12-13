@@ -89,7 +89,7 @@ pub fn decide_program() -> i64 {
     let tasks = i64::try_from(held() / BLOCK).unwrap_or(i64::MAX);
     let decision = crate::task::Admission::decide(
         &mut crate::task::Adaptive::new(),
-        crate::task::gate::load_of(tasks, 1),
+        crate::task::gate::load_of_the_program(tasks, 1),
     );
     PROGRAM.store(decision.budget, Ordering::Relaxed);
     DECIDED.store(true, Ordering::Relaxed);

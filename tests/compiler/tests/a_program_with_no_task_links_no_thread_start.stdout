@@ -1,0 +1,9 @@
+calm: 42
+calm imports pthread_create: 0
+calm imports eventfd: 0
+calm imports opendir: 0
+busy: 84
+busy imports pthread_create: 1
+busy imports eventfd: 1
+busy imports opendir: 1
+one nikaia-std for both: true

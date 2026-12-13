@@ -84,6 +84,14 @@ pub(crate) fn outstanding_if_started() -> usize {
     REGISTRY.get().map_or(0, Registry::outstanding)
 }
 
+/// [`Registry::drain`] where anything waited, and nothing left without
+/// opening a poller to ask (ADR-threads-v2 D9).
+pub(crate) fn drain_if_started(deadline: Duration) -> usize {
+    REGISTRY
+        .get()
+        .map_or(0, |registry| registry.drain(deadline))
+}
+
 /// The registry, starting its thread the first time anything waits.
 ///
 /// Lazily and not in [`super::Runtime::build`], because a readiness wait is not
