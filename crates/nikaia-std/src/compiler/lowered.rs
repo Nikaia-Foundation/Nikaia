@@ -3110,6 +3110,17 @@ mod views_lowered {
 pub use views_lowered::*;
 
 #[allow(unsafe_code)]
+mod wait_order_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/wait_order.rs");
+}
+#[allow(unused_imports)]
+pub use wait_order_lowered::*;
+
+#[allow(unsafe_code)]
 mod written_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3968,6 +3979,7 @@ pub mod views {
     #[allow(unused_imports)]
     pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
+pub mod wait_order {}
 pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
@@ -4046,4 +4058,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "393137e02ea52d3376215e0f46034ab1ca4659ac4b23b54ad2b27075360b2dd5";
+pub const LOWERED_DIGEST: &str = "fc2e43a7d1780d92757a1301fb55dd6442dcf169ac2a9984c5770d748ab8751e";

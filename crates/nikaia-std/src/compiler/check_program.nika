@@ -188,6 +188,8 @@ fn check_program_program[H: CheckHost](
 		}
 	}
 	state.code_parameters_that_change(check_program_trait_methods(world))
+	// **Tasks may not wait on each other in a circle** (ADR-wait-order-v1).
+	wait_order_check(state, world)
 }
 
 /// **Each trait method an `impl` of this file writes, by the trait method it

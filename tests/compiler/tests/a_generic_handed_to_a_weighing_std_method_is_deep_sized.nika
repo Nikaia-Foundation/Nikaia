@@ -5,27 +5,28 @@
 use std::channel
 
 fn forward[T](tx: channel::Sender[T], x: T) {
-    tx.send(x)
+	tx.send(x)
 }
 
 fn relay[T](tx: channel::Sender[T], x: T) {
-    forward(tx, x)
+	forward(tx, x)
 }
 
 fn store[T](cell: SharedMut[T], x: T) {
-    cell.set(x)
+	cell.set(x)
 }
 
 fn main() throws {
-    let (tx, rx) = channel::bounded[i64](4)
-    forward(tx, 7)
-    let a: i64? = rx.recv()
-    let (ty, ry) = channel::bounded[String](4)
-    let word: String = "eight"
-    relay(ty, word)
-    let b: String? = ry.recv()
-    println(f"{a ?? 0} {b ?? "none"}")
-    let cell = SharedMut(1)
-    store(cell, 9)
-    println(f"{cell.get()}")
+	// The sends run in tasks of their own: `main` holds the receivers (ADR-wait-order-v1 D2).
+	let (tx, rx) = channel::bounded[i64](4)
+	async(detached) fn { forward(tx, 7) }
+	let a: i64? = rx.recv()
+	let (ty, ry) = channel::bounded[String](4)
+	let word: String = "eight"
+	async(detached) fn { relay(ty, word) }
+	let b: String? = ry.recv()
+	println(f"{a ?? 0} {b ?? "none"}")
+	let cell = SharedMut(1)
+	store(cell, 9)
+	println(f"{cell.get()}")
 }

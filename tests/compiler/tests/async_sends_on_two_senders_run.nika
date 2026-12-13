@@ -14,12 +14,16 @@ fn take(rx: ref channel::Receiver[i64]) -> i64 {
 fn main() throws {
 	let (one, first) = channel::bounded[i64](4)
 	let (two, second) = channel::bounded[i64](4)
-	async {
-		async put(one, 1)
-		async put(two, 2)
+	// The receives run in tasks: `main` holds no receiver while it waits on
+	// a group whose tasks send (ADR-wait-order-v1 D2, D9).
+	let reader = async(detached) fn {
+		let a = first.recv() ?? 0
+		let b = first.recv() ?? 0
+		return f"{a} {b}"
 	}
-	let (_, got) = async {
-		(async put(one, 3), async take(second))
+	let (_, _, got) = async {
+		(async put(one, 1), async put(two, 2), async take(second))
 	}
-	println(f"{first.recv() ?? 0} {first.recv() ?? 0} {got}")
+	put(one, 3)
+	println(f"{reader.join()} {got}")
 }

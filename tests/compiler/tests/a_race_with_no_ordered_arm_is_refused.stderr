@@ -1,0 +1,13 @@
+error[NK2722]: No arm of this race can wait without closing a circle of waits: each arm waits on what a task owes only after it waits on this one.
+   --> tests/a_race_with_no_ordered_arm_is_refused.nika:16:14
+    |
+ 16 | 	let first = async(race) {
+    |              ^^^^^^^^^^^^^ no arm has an order
+ 17 | 		rx_a.recv()
+    |   ----------- waits on `rx_a`
+ 18 | 		rx_b.recv()
+    |   ----------- waits on `rx_b`
+    |
+    = note: A race waits on all its arms at once and hangs only if every arm does; it is accepted when one arm, the first in written order that can, keeps an order of the waits (ADR-wait-order-v1 D6).
+    = help: Let one arm wait on what is owed before this task's other waits: drop an end before the race, or send before you wait.
+1 other error

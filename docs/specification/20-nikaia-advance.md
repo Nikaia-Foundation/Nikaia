@@ -1192,6 +1192,8 @@ one lock, or a block that does not name one value per lock, is refused with
 
 **The property is coarse.** It says *a lock*, never *which* lock.
 
+**A lock wait is no wait point of the wait order** (12.5, ADR-wait-order-v1 D1). This section's rule already keeps locks out of a circle, so the check of tasks waiting on each other leaves them out.
+
 The property is not 12.2's ordering rule. That rule needs to know *which* lock, and takes it from what the operation touches.
 
 **A function handed outward is judged by its body, never by its type.** Where a rule asks whether a lambda touches a lock and the lambda is not run on the spot, because it is handed to foreign code or kept by the callee, the answer is computed from the body. A lambda is its captures, and no type writes those down.
@@ -1247,6 +1249,31 @@ let msg = rx.recv() // Waits (non-blocking yield) for the message
 **An end ends at its last use.** A `Sender` or a `Receiver` bound by a `let` is dropped right after the statement that uses it last, not at the end of its scope; so is a join handle, whose last use is the `join` that takes it. A receiver that walks a channel sees `null` once every sender is gone, so `tx.send(1)`, `tx.send(2)` and then `w.join()` of the task that sums what `rx` receives ends: `tx` is gone before the `join` waits. An end a task captures or a call keeps moves there, and is dropped where that one stops using it (ADR-wait-order-v1 D2).
 
 **No end travels through a channel.** A `Sender`, a `Receiver` or a join handle reaches a task at its start, as a capture, an argument or a field of what is handed to it. A channel whose value type holds one, itself or in a part, is refused at the `bounded` call (`NK2721`): the task that received it would owe a wait point it cannot know. The filling end `channel::Reply` is the exception and travels with a request (ADR-wait-order-v1 D7).
+
+#### Wait order
+
+**Tasks may not wait on each other in a circle** (ADR-wait-order-v1 D1). The wait points are `recv`, a `for` over a receiver, `send`, `join`, the end of a group, `answer.wait()` and the use of an `async e` value; `try_send`, `fill`, timers, I/O and lock waits are none. At each wait point the compiler looks at the ends the waiting task still holds, an end being held until its last use (above), and each held end owes something: a `Sender` of `c` owes data on `c`, a `Receiver` of `c` owes room in `c`, a filling end owes its reply, and a started task always owes its end; a join handle, an `Answer` or a future owes nothing. Each wait draws an edge from what the task owes to what it waits on, except a sender waiting for room on its own channel and a receiver waiting for data on its own, made at the same site (D2). A cycle among the edges of one function and the tasks it starts is refused with `NK2720` (D1); a call of a function of the same file that is handed an end is followed into its body (D10). The message names each wait and the end held across it, a label marks each wait, and the help names the ways out that apply: drop the end before the wait, merge the channels into one channel of an enum, hand the result back through `join`, send with `try_send` on one edge, or start the work as a task of its own (D8).
+
+```nika
+use std::channel
+
+fn main() throws {
+    let (tx_b, rx_b) = channel::bounded[i64](1)
+    let (tx_c, rx_c) = channel::bounded[i64](1)
+    let d = async(detached) fn {
+        let x = rx_b.recv() ?? return 0   // d waits on `rx_b` while it holds `rx_c`
+        let y = rx_c.recv() ?? return 0
+        let z = rx_c.recv() ?? return 0
+        return x + y + z
+    }
+    tx_c.send(1)
+    tx_c.send(2)                          // main waits on room in `tx_c` while it holds `tx_b`: NK2720
+    tx_b.send(3)
+    println(f"{d.join()}")
+}
+```
+
+**A race needs one arm that keeps the order** (D6). The arms of an `async(race)` are tried in written order, and the first whose waits keep the edges free of a cycle is taken as the race's; where no arm does, the race is refused with `NK2722`, a label at each arm's wait.
 
 ### 12.6. Data Parallelism (`par_iter`)
 `par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection whose values come back ([ADR-async-v7](adr/adr-async-v7.md) D24); a loop starts statement tasks only, which give no value (12.7, Part I 8.1.2).
