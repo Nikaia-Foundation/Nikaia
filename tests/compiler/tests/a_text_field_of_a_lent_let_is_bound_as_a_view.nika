@@ -12,14 +12,14 @@ fn takes(x: String) -> i64 {
     x.len()
 }
 
-fn by_index(defs: ref Vec[Nl], i: i64) -> i64 {
+fn by_index(defs: Vec[Nl], i: i64) -> i64 {
     let t = defs[i]
     let m = t.name
     let x = t.a
     takes(m) + takes(x)
 }
 
-fn by_loop(defs: ref Vec[Nl]) -> i64 {
+fn by_loop(defs: Vec[Nl]) -> i64 {
     let mut n = 0
     for t in defs {
         let m = t.name

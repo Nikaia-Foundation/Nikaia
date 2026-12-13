@@ -3,7 +3,7 @@
 /// `t` moves by 8 from 0 while below 64, so it is at most 56 in the body and
 /// every `k[t + r]` with `r < 8` is in, the whole turns rounding `8 * turns
 /// < 64` down.
-fn sum(k: ref Vec[u32]) -> u32 {
+fn sum(k: Vec[u32]) -> u32 {
 	if k.len() != 64 {
 		return 0
 	}

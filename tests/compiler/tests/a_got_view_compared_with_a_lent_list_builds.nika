@@ -4,12 +4,12 @@
 // *held`, a `&List` beside a slice, and rustc refused it.
 use std::collections
 
-fn same(a: ref collections::BTreeMap[String, Vec[i64]], key: ref String, held: ref Vec[i64]) -> bool {
+fn same(a: collections::BTreeMap[String, Vec[i64]], key: String, held: Vec[i64]) -> bool {
 	let was = a.get(key) ?? return false
 	return was == held
 }
 
-fn same_flipped(a: ref collections::BTreeMap[String, Vec[i64]], key: ref String, held: ref Vec[i64]) -> bool {
+fn same_flipped(a: collections::BTreeMap[String, Vec[i64]], key: String, held: Vec[i64]) -> bool {
 	let was = a.get(key) ?? return false
 	return held != was
 }

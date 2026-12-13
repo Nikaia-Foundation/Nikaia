@@ -1,7 +1,7 @@
 // The claim proved through four turns (ADR-prover-loops-v1 D12) stands before every
 // `return`, so it is `hex`'s postcondition and its caller knows it of the
 // result.
-fn hex(ds: ref Vec[i64]) -> i64 {
+fn hex(ds: Vec[i64]) -> i64 {
     let mut n = 0
     for k in 0..<4 {
         let d: i64 = ds[k]

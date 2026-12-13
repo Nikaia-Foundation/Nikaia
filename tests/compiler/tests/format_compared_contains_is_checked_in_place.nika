@@ -2,7 +2,7 @@
 // a match of the first part, then the rest; matches that overlap, a first
 // part that is a hole, scalars past one byte, and a miss.
 
-fn indexed(path: ref String, name: ref String) -> bool {
+fn indexed(path: String, name: String) -> bool {
     return path.contains(f"[{name}]")
 }
 

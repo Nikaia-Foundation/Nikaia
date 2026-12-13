@@ -6,7 +6,7 @@
 struct Bad { why: String }
 
 impl Error for Bad {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return self.why.clone()
     }
 }
@@ -14,7 +14,7 @@ impl Error for Bad {
 struct Worse { code: i64 }
 
 impl Error for Worse {
-    fn message(ref self) -> String {
+    fn message(self) -> String {
         return f"worse {self.code}"
     }
 }
@@ -46,22 +46,22 @@ fn look(x: i64) throws {
     }
 }
 
-fn twice(xs: ref Vec[i64]) -> i64 {
+fn twice(xs: Vec[i64]) -> i64 {
     let got: Vec[i64] = xs.iter().map(fn(x) { quick(x) }).map(fn(x) { quick(x) }).collect() catch { println(f"twice: {error.message()}") catch {}; [] }
     return got.len() as i64
 }
 
-fn mixed(xs: ref Vec[i64]) -> i64 {
+fn mixed(xs: Vec[i64]) -> i64 {
     let got: Vec[i64] = xs.iter().map(fn(x) { quick(x) }).map(fn(x) { slow(x) }).collect() catch { println(f"mixed: {error.message()}") catch {}; [] }
     return got.len() as i64
 }
 
-fn kept(xs: ref Vec[i64]) -> i64 {
+fn kept(xs: Vec[i64]) -> i64 {
     let got: Vec[i64] = xs.iter().map(fn(x) { quick(x) }).filter(fn(x) { even(x) }).collect() catch { println(f"kept: {error.message()}") catch {}; [] }
     return got.len() as i64
 }
 
-fn each(xs: ref Vec[i64]) -> bool {
+fn each(xs: Vec[i64]) -> bool {
     xs.iter().map(fn(x) { quick(x) }).for_each(fn(x) { look(x) }) catch { println(f"each: {error.message()}") catch {}; return false }
     return true
 }

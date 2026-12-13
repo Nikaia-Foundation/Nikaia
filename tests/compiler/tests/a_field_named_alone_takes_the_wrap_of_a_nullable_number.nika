@@ -9,7 +9,7 @@ struct Q {
 	x: i64,
 }
 
-fn hold(a: ref P, b: ref Q) -> i64 {
+fn hold(a: P, b: Q) -> i64 {
 	return (a.x ?? 0) + b.x
 }
 

@@ -23,7 +23,7 @@ fn handed_on(z: Zone?) -> String {
     return "-"
 }
 
-fn through(z: ref Zone?) -> String {
+fn through(z: Zone?) -> String {
     return label(z)
 }
 

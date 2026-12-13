@@ -8,7 +8,7 @@ struct Shape {
     code: Vec[bool],
 }
 
-fn shape_of(lines: ref Vec[ref String]) -> Shape {
+fn shape_of(lines: Vec[String]) -> Shape {
     let mut code: Vec[bool] = []
     for line in lines {
         code.push(line.len() > 0)
@@ -18,7 +18,7 @@ fn shape_of(lines: ref Vec[ref String]) -> Shape {
 
 fn main() throws {
     let input = io::read_to_string() + "a b\n\ncd"
-    let lines: Vec[ref String] = input.split("\n").collect()
+    let lines: Vec[String] = input.split("\n").collect()
     let shape = shape_of(lines)
     for i in 0..<shape.code.len() {
         if shape.code[i] {

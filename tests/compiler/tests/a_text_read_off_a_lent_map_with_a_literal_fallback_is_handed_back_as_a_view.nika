@@ -26,7 +26,7 @@ fn either(m: collections::HashMap[String, String], a: String, b: String) -> Stri
     return m[a] ?? m[b] ?? "neither"
 }
 
-fn lent(m: ref collections::HashMap[String, String], k: String) -> String {
+fn lent(m: collections::HashMap[String, String], k: String) -> String {
     return m[k] ?? "lent"
 }
 

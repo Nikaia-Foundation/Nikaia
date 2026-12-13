@@ -4,7 +4,7 @@ use std::collections
 
 struct P { x: i64, y: i64 }
 
-fn count(points: ref Vec[P]) -> i64 sync {
+fn count(points: Vec[P]) -> i64 sync {
     let mut m: collections::BTreeMap[i64, P] = collections::BTreeMap()
     let mut at = 0
     for p in points {

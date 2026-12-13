@@ -4,7 +4,7 @@
 // to a call in a condition, whose length the walk then forgets.
 // The refused cases: `an_index_or_divisor_shown_to_fail_is_refused`.
 
-fn pick(xs: ref Vec[i64], i: i64, d: i64) -> i64 {
+fn pick(xs: Vec[i64], i: i64, d: i64) -> i64 {
 	return xs[i] / d + 7 % d
 }
 
@@ -15,7 +15,7 @@ fn guarded(d: i64) -> i64 {
 	return 10 / d
 }
 
-fn sum(xs: ref Vec[i64]) -> i64 {
+fn sum(xs: Vec[i64]) -> i64 {
 	let mut t = 0
 	for i in 0..<xs.len() {
 		t += xs[i]

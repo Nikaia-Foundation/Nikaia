@@ -57,7 +57,7 @@ fn grow_for() -> i64 {
 	return cap - 1
 }
 
-fn affine(flags: ref Vec[bool]) -> i64 {
+fn affine(flags: Vec[bool]) -> i64 {
 	let mut v: i64 = 0
 	let mut turns: i64 = 0
 	while turns < 20 {

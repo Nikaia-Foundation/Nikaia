@@ -6,11 +6,11 @@ struct Named {
     name: String,
 }
 
-fn opens(path: ref String, name: ref String) -> bool {
+fn opens(path: String, name: String) -> bool {
     return path.starts_with(f"{name}[")
 }
 
-fn shout(word: ref String) -> String {
+fn shout(word: String) -> String {
     return word.to_uppercase()
 }
 

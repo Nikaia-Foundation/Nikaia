@@ -10,7 +10,7 @@ fn size[K](k: K) -> i64 sync {
 	}
 }
 
-fn lent_size[K](k: ref K) -> i64 sync {
+fn lent_size[K](k: K) -> i64 sync {
 	return match K::kind {
 		Bytes => k.len() + 10,
 		else => 0,

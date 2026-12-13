@@ -7,7 +7,7 @@ fn read(p: String) -> String {
 	return p + " b  c"
 }
 
-fn shown(words: Vec[ref String]) -> String {
+fn shown(words: Vec[String]) -> String {
 	return words.join(",")
 }
 

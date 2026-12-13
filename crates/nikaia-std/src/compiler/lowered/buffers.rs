@@ -1406,8 +1406,7 @@ pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
         let changed = match walk.mutated.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         found.push_in((at.clone(), changed.clone()), nikaia_std::block::place::Block);
     }
-    for (at, changed) in found.iter() {
-        let at = nikaia_std::num::value(at);
+    for (at, changed) in found {
         let mut reassigned = false;
         for (statement, bound) in walk.reassigned.iter() {
             let statement = nikaia_std::num::value(statement);let bound = nikaia_std::num::value(bound);

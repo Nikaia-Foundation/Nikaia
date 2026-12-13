@@ -5,7 +5,7 @@
 // at each head and `b += 1` lies below `cap`. `apart`: `b` grows by one
 // where `a` grows by two, so `b += 1` is proved, and `a += 2`, which can
 // pass `cap` by one, stays checked. `fields`: the same between two fields.
-fn hits(budget: i64, xs: ref Vec[i64]) -> i64 sync {
+fn hits(budget: i64, xs: Vec[i64]) -> i64 sync {
 	let mut steps: i64 = 0
 	let mut hits: i64 = 0
 	while steps < budget {
@@ -17,7 +17,7 @@ fn hits(budget: i64, xs: ref Vec[i64]) -> i64 sync {
 	return hits
 }
 
-fn together(cap: i64, xs: ref Vec[i64]) -> i64 sync {
+fn together(cap: i64, xs: Vec[i64]) -> i64 sync {
 	let mut a: i64 = 0
 	let mut b: i64 = 0
 	while a < cap {
@@ -29,7 +29,7 @@ fn together(cap: i64, xs: ref Vec[i64]) -> i64 sync {
 	return b
 }
 
-fn apart(cap: i64, xs: ref Vec[i64]) -> i64 sync {
+fn apart(cap: i64, xs: Vec[i64]) -> i64 sync {
 	let mut a: i64 = 0
 	let mut b: i64 = 0
 	while a < cap {
@@ -48,7 +48,7 @@ struct Tally {
 	seen: i64,
 }
 
-fn fields(cap: i64, xs: ref Vec[i64]) -> Tally sync {
+fn fields(cap: i64, xs: Vec[i64]) -> Tally sync {
 	let mut t = Tally { done: 0, seen: 0 }
 	while t.done < cap {
 		if xs.len() > 2 {

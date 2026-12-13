@@ -4,7 +4,7 @@
 // `pairs`' `n += 1` are proved at both settings; `from`'s `k += 1`, which
 // starts at a parameter no precondition bounds, stays checked: the inner
 // loop is not what keeps it.
-fn slugs(titles: ref Vec[ref String]) -> i64 sync {
+fn slugs(titles: Vec[String]) -> i64 sync {
 	let mut k = 0
 	for title in titles {
 		for b in title.bytes() {
@@ -17,7 +17,7 @@ fn slugs(titles: ref Vec[ref String]) -> i64 sync {
 	return k
 }
 
-fn pairs(xs: ref Vec[i64]) -> i64 sync {
+fn pairs(xs: Vec[i64]) -> i64 sync {
 	let mut i = 0
 	let mut n = 0
 	while i < xs.len() {
@@ -31,7 +31,7 @@ fn pairs(xs: ref Vec[i64]) -> i64 sync {
 	return n
 }
 
-fn from(titles: ref Vec[ref String], first: i64) -> i64 sync {
+fn from(titles: Vec[String], first: i64) -> i64 sync {
 	let mut k = first
 	for title in titles {
 		for b in title.bytes() {

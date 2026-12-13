@@ -406,7 +406,7 @@ sync = true
 keeps = ["name"]
 panics = false
 touches = []
-signature = "(ref mut self, keep name: ref String)"
+signature = "(ref mut self, keep name: String)"
 
 [fn."StoredViewsLookup::has"]
 sync = true
@@ -440,7 +440,7 @@ sync = true
 keeps = ["name"]
 panics = false
 touches = []
-signature = "(ref mut self, keep name: ref String, temp: i32)"
+signature = "(ref mut self, keep name: String, temp: i32)"
 
 [fn."SupervisionLater::decide"]
 sync = true
@@ -1021,14 +1021,14 @@ throws = ["ErrorSumsConfig", "io::IoError"]
 keeps = ["path"]
 panics = false
 provenance = "untrusted"
-signature = "(keep path: ref String) -> String"
+signature = "(keep path: String) -> String"
 
 [fn."error_sums_load"]
 throws = ["ErrorSumsConfig", "io::IoError"]
 keeps = ["path"]
 panics = false
 provenance = "untrusted"
-signature = "(keep path: ref String) -> String"
+signature = "(keep path: String) -> String"
 
 [fn."error_types_again"]
 sync = "inferred"
@@ -1050,7 +1050,7 @@ throws = ["ErrorTypesConfigError"]
 keeps = ["path"]
 panics = false
 touches = []
-signature = "(keep path: ref String) -> i64"
+signature = "(keep path: String) -> i64"
 
 [fn."error_types_load_bad"]
 sync = "inferred"
@@ -2626,7 +2626,7 @@ sync = "inferred"
 keeps = ["s"]
 panics = false
 touches = []
-signature = "(keep s: ref String) -> ref String"
+signature = "(keep s: String) -> String"
 
 [fn."text_literals_label"]
 sync = "inferred"
@@ -2640,7 +2640,7 @@ panics = false
 touches = []
 views = ["s: borrowed"]
 inferred = ["result == s.len()"]
-signature = "(s: ref String) -> i64"
+signature = "(s: String) -> i64"
 
 [fn."text_literals_name_or"]
 sync = "inferred"
@@ -2653,8 +2653,7 @@ signature = "(c: bool, keep name: String) -> String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["n: borrowed", "<result>: borrowed"]
-signature = "(n: ref String) -> Vec[ref(n) String]"
+signature = "(n: ref String) -> Vec[ref String]"
 
 [fn."text_literals_pick"]
 sync = "inferred"
@@ -2689,12 +2688,10 @@ signature = "(keep on_click: fn() sync) -> UpdateDoorsButton"
 
 [fn."views_across_first"]
 sync = "inferred"
-returns = "first: ref(text)"
 keeps = ["text"]
 panics = false
 touches = []
-views = ["text: borrowed", "<result>: borrowed"]
-signature = "(keep text: ref String) -> ViewsAcrossLine"
+signature = "(keep text: String) -> ViewsAcrossLine"
 
 [fn."views_handed_back_c"]
 sync = "inferred"
@@ -3133,13 +3130,13 @@ equates = true
 hashes = true
 
 [type."ErrorSumsConfig"]
-variants = ["Empty(ref String)", "Unnamed"]
+variants = ["Empty(String)", "Unnamed"]
 compares = true
 equates = true
 hashes = true
 
 [type."ErrorTypesConfigError"]
-variants = ["NotFound(ref String)", "BadSyntax { line: i64, expected: String }"]
+variants = ["NotFound(String)", "BadSyntax { line: i64, expected: String }"]
 compares = true
 equates = true
 hashes = true
@@ -3713,7 +3710,7 @@ compares = true
 equates = true
 
 [type."StoredViewsLabel"]
-fields = ["label: ref String"]
+fields = ["label: String"]
 compares = true
 equates = true
 hashes = true
@@ -3724,7 +3721,7 @@ compares = true
 equates = true
 
 [type."StoredViewsStations"]
-fields = ["stations: collections::HashMap[ref String, i32]"]
+fields = ["stations: collections::HashMap[String, i32]"]
 compares = true
 equates = true
 
@@ -3797,14 +3794,12 @@ fields = ["first: ViewsAcrossToken", "count: i64"]
 compares = true
 equates = true
 hashes = true
-tethered = ["first"]
 
 [type."ViewsAcrossToken"]
-variants = ["Word(ref String)", "Gap"]
+variants = ["Word(String)", "Gap"]
 compares = true
 equates = true
 hashes = true
-tethered = ["Word"]
 
 [type."ViewsHandedBackRow"]
 fields = ["name: ref String"]

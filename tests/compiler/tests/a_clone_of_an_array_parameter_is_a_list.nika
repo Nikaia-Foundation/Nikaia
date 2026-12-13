@@ -4,7 +4,7 @@ fn copied(xs: Array[i64]) -> Vec[i64] {
 	return xs.clone()
 }
 
-fn copied_ref(xs: ref Array[i64]) -> Vec[i64] {
+fn copied_ref(xs: Array[i64]) -> Vec[i64] {
 	return xs.clone()
 }
 

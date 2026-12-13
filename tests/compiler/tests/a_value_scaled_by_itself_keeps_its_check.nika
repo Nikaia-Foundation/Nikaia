@@ -4,7 +4,7 @@
 // branch contradicted itself, the guess `total <= 1` survived each turn and
 // the products were written without their check.
 
-fn scaled(vars: ref Vec[i64]) -> i64 {
+fn scaled(vars: Vec[i64]) -> i64 {
 	let mut total: i64 = 1
 	for _ in vars {
 		if total >= 1 {

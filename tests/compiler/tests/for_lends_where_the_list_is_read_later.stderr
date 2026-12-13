@@ -1,0 +1,26 @@
+error[NK1102]: `enrol` expects `p` to be a `Person` of its own, but you're passing a view of a `Person`.
+   --> tests/for_lends_where_the_list_is_read_later.nika:15:25
+    |
+ 14 |         for p in people {
+    |                  ------ the next round walks `people` again
+ 15 |             enrol(team, p)
+    |                         ^
+    |
+    = note: It's declared as `enrol(mut team: Vec[Person], keep p: Person)`.
+    = note: This is a view: it points into a `Person` that something else owns.
+    = note: `enrol` keeps its `p` after the call returns, so it needs one of its own.
+    = help: Write `.clone()` to hand `enrol` a copy of its own. `people` is walked again in the next round of the loop around (marked); without that read, the loop would hand its elements over.
+error[NK1102]: `enrol` expects `p` to be a `Person` of its own, but you're passing a view of a `Person`.
+   --> tests/for_lends_where_the_list_is_read_later.nika:25:21
+    |
+ 25 |         enrol(team, p)
+    |                     ^
+    ...
+ 27 |     println(people.len())
+    |             ------ `people` is read here
+    |
+    = note: It's declared as `enrol(mut team: Vec[Person], keep p: Person)`.
+    = note: This is a view: it points into a `Person` that something else owns.
+    = note: `enrol` keeps its `p` after the call returns, so it needs one of its own.
+    = help: Write `.clone()` to hand `enrol` a copy of its own. `people` is read again further on (marked); without that read, the loop would hand its elements over.
+2 type errors

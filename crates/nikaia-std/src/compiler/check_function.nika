@@ -1844,6 +1844,8 @@ fn check_function_fn[H: CheckHost](
 	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
 	let outer_lone = state.flow.lone_texts.clone()
 	state.flow.lone_texts = lone_texts_of(world.here.words, body)
+	let outer_walks = state.flow.last_walks.clone()
+	state.flow.last_walks = check_last_walks(world.here.words, body)
 	if expected == null {
 		check_core_stmt_tail_unused(state, body)
 	}
@@ -1937,6 +1939,7 @@ fn check_function_fn[H: CheckHost](
 	state.replaces_at_last_use_said()
 	check_function_shrunk_leaves(state, world.here.words, body)
 	state.flow.lone_texts = outer_lone
+	state.flow.last_walks = outer_walks
 	state.needless_clones_said()
 	state.reads_on_paths.clear()
 	state.flow.read_index.clear()

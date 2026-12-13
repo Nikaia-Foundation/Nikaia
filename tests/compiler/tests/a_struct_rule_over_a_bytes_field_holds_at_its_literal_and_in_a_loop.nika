@@ -30,7 +30,7 @@ fn total(all: Vec[Slot]) -> i64 {
     return sum
 }
 
-fn merged(other: ref Table) -> i64 {
+fn merged(other: Table) -> i64 {
     let mut sum = 0
     for s in other.slots {
         assert(s.len >= 0 && s.len <= s.name.len())

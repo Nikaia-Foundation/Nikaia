@@ -3,7 +3,7 @@
 // it is checked, and a wrong use of it is refused.
 enum Shape { Text { lines: Vec[String] }, Code { lines: Vec[String] }, Blank }
 
-fn count(shape: ref Shape) -> i64 {
+fn count(shape: Shape) -> i64 {
     return match shape {
         Shape::Text { lines } | Shape::Code { lines } => lines.len(),
         else => 0,

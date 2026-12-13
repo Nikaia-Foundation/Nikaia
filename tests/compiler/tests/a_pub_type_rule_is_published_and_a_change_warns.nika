@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
+fn build(nikaia: String, tmp: fs::Root, label: String) throws {
     let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
     println(f"-- {label}")
     let mut inside = false
@@ -35,7 +35,7 @@ fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
     }
 }
 
-fn piece(rule: ref String) -> String {
+fn piece(rule: String) -> String {
     return f"pub struct Piece {{\n    pub start: i64,\n    pub end: i64,\n    assert({rule}; message: \"a piece ends after it starts\")\n}}\n"
 }
 

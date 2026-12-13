@@ -7,7 +7,7 @@ struct Peer {
 	sent: i64,
 }
 
-fn twin(p: ref Peer) -> Peer {
+fn twin(p: Peer) -> Peer {
 	return p.clone()
 }
 
