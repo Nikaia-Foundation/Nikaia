@@ -170,3 +170,46 @@ The rules cost 1.1 % of knuc's and churn's Ir and 0.5 % of brc's: the
 masked stride and the three tests, while the checks they were to drop
 stay. knuc's data references fall by 12 %. The no-rules brc row is the
 figure the step before quoted (256.82 M Ir), without its other counts.
+
+## The checks the rules were to drop (2026-12-13, #3605 step 6)
+
+Three compiler defects kept them, none the table's own code:
+
+* a call of a method of the program's own generic type (`self.control(slots)`
+  in `impl Table[K, V]`) found no frame, so the walk took it as changing
+  every field of `self` and the rule given at the entry was lost past it:
+  all 15 `self.mask + 17` are proved now;
+* the length of a cut was no fact: `let ctrl = run[0..<mask + 17]` now
+  holds `ctrl.len() == mask + 17`, and `run[a..<b][i]` reads inside where
+  `0 <= i < b - a` (ADR-prover-walk-v1 D1), which proves the probe's
+  `pos + stride`, 8 of the 10 `simd::load` and `simd::store`, the writes of
+  `set_ctrl` and one of the 3 control-run cuts;
+* a proved `run[i] += x` and a proved `simd::store` into a `mut` cut were
+  emitted as `&mut run`, which rustc refuses for a binding that is the
+  `&mut` already (NK1343): both are lent on, `&mut *run`, as the plain
+  write was.
+
+`nikaia check --bounds`: 15 of 21 indexes proved (0 before) and 123 of 154
+operations (95). Still checked: the 3 `stride + 16`, whose
+`(stride + 16) & mask` no loop invariant is found for (ADR-361 D5: a
+literal mask too), `simd::load(ctrl, index)` and `index - 16` in `remove`,
+of a value `?? return` takes out (#3284, no decision yet), and the cuts in
+`add` and `rehash_in_place` indexed by a method's result
+(`find_or_insert_index`, `insert_index`), whose range against `mask` no
+found relation gives.
+
+| Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,982,377 | | 350,448 | 19,808,060 | 4,411,693 | 282,835 |
+| knuc | reference, rules (12ff9a2c) | 247,053,791 | +64.7 % | 348,419 | 40,128,260 | 4,692,521 | 346,989 |
+| knuc | reference, checks proved | 195,769,722 | +30.5 % | 348,091 | 24,380,814 | 4,691,711 | 346,970 |
+| churn | std (hashbrown) | 16,152,878 | | 176,366 | 1,999,117 | 120,079 | 9,144 |
+| churn | reference, rules (12ff9a2c) | 27,106,469 | +67.8 % | 180,648 | 4,141,636 | 122,230 | 9,237 |
+| churn | reference, checks proved | 20,994,814 | +30.0 % | 175,988 | 2,878,801 | 122,096 | 9,218 |
+| brc | std (hashbrown) | 294,617,447 | | 1,149,800 | 103,009,521 | 5,707,066 | 41,999 |
+| brc | reference, rules (12ff9a2c) | 258,199,394 | -12.4 % | 2,128,105 | 72,944,333 | 5,935,578 | 54,469 |
+| brc | reference, checks proved | 258,758,110 | -12.2 % | 2,121,562 | 73,553,642 | 5,934,743 | 54,433 |
+
+knuc loses 20.8 % of its Ir and 39 % of its data references, churn 22.5 %
+and 30 %; brc, whose table is inlined into the loop and whose cost is the
+byte-at-a-time hash and the key compare, stays within 0.2 %.
