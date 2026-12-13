@@ -831,7 +831,13 @@ fn points_into_at(contract: ref FnContract, at: i64) -> bool {
 	if at >= signature.params.len() {
 		return false
 	}
-	let parameter = signature.params[at].0
+	return points_into(contract, signature.params[at].0)
+}
+
+/// **Whether the result points into the parameter named `parameter`**: the
+/// contract's `borrows` names it, or a path of `returns` does (`ref(s)`,
+/// `ref(s | t)`), ADR-views-v4 D8.
+fn points_into(contract: ref FnContract, parameter: ref String) -> bool {
 	if contract.borrows.contains(parameter) {
 		return true
 	}
