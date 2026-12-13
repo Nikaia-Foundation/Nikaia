@@ -7,6 +7,7 @@ pub enum CheckKind {
     Let,
     Loop,
     Immutable,
+    Comptime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

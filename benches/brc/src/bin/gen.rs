@@ -1,5 +1,5 @@
-//! The 1BRC input: `gen <rows> <file>`. A fixed seed, so the same rows make the
-//! same file.
+//! The 1BRC input: `gen <rows> <file> [<stations>]`. A fixed seed, so the same
+//! rows and stations make the same file.
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -8,18 +8,29 @@ fn main() {
         .and_then(|n| n.parse().ok())
         .unwrap_or(1_000_000);
     let path = args.next().expect("a file to write is required");
-    generate(rows, &path);
+    let stations: usize = args
+        .next()
+        .map(|n| n.parse().expect("a station count"))
+        .unwrap_or(413);
+    assert!(
+        (1..=10_000).contains(&stations),
+        "the rules allow 1 to 10 000 stations"
+    );
+    generate(rows, &path, stations);
 }
 
 /// An input, because the benchmark's own 13 GB file is not something to keep
 /// in a repository and a measurement without one is not reproducible.
 ///
-/// 413 stations, which is the count the real file has and the number that
-/// matters: at fifteen the table lives in L1 and every hash looks free. Some
-/// names carry non-ASCII characters, as the real ones do, because an all-ASCII
-/// file lets a UTF-8 validator run eight bytes at a time and the compiler's
-/// side of the comparison would look better than it is (ADR-016 §3).
-fn generate(rows: usize, path: &str) {
+/// 413 stations by default, which is the count the real file has and the
+/// number that matters: at fifteen the table lives in L1 and every hash looks
+/// free. The rules allow up to 10 000, and 1BRC had a separate evaluation with
+/// 10 000 keys, so `stations` may be raised to that; a 413-station file is the
+/// same as before the count could be set. Some names carry non-ASCII
+/// characters, as the real ones do, because an all-ASCII file lets a UTF-8
+/// validator run eight bytes at a time and the compiler's side of the
+/// comparison would look better than it is (ADR-016 §3).
+fn generate(rows: usize, path: &str, stations: usize) {
     use std::io::Write;
 
     let syllables = [
@@ -53,7 +64,10 @@ fn generate(rows: usize, path: &str) {
     };
 
     let mut names: Vec<String> = Vec::new();
-    while names.len() < 413 {
+    // A set beside the list, so 10 000 names are not each compared with all
+    // the others; the list keeps the order the rows draw from.
+    let mut seen = std::collections::HashSet::new();
+    while names.len() < stations {
         let parts = 2 + (next() % 3) as usize;
         let mut name = String::new();
         for _ in 0..parts {
@@ -61,7 +75,7 @@ fn generate(rows: usize, path: &str) {
         }
         name[..1].make_ascii_uppercase();
         name.push_str(accents[(next() % accents.len() as u64) as usize]);
-        if !names.contains(&name) {
+        if seen.insert(name.clone()) {
             names.push(name);
         }
     }
@@ -69,7 +83,7 @@ fn generate(rows: usize, path: &str) {
     let file = std::fs::File::create(path).expect("create the measurements");
     let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
     for _ in 0..rows {
-        let name = &names[(next() % 413) as usize];
+        let name = &names[(next() % stations as u64) as usize];
         // -40.0 ..= 50.0, the range the benchmark generates.
         let tenths = (next() % 901) as i64 - 400;
         writeln!(out, "{name};{}.{}", tenths / 10, (tenths % 10).abs())
