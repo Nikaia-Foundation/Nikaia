@@ -1,4 +1,4 @@
-// Known defect: A boxed catch whose else arm does throw error into a function whose channel is one type (#3727)
+// A boxed catch passes its rest into a channel of one type (#3727)
 //
 // The box a catch holds is opened into the channel it is thrown into
 // (ADR-280 D11): main throws io::IoError, the rest of the box once
