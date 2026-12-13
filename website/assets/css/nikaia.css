@@ -41,6 +41,8 @@
   --nk-chart-b: #c2410c;
   --nk-chart-c: #00a888;
   --nk-chart-d: #a57ef1;
+  --nk-chart-e: #008a17;
+  --nk-chart-f: #e24d8b;
   --nk-chart-bad: #d62728;
 }
 
@@ -73,6 +75,8 @@
   --nk-chart-b: #e76624;
   --nk-chart-c: #00a888;
   --nk-chart-d: #8440bf;
+  --nk-chart-e: #0aac23;
+  --nk-chart-f: #e24d8b;
   --nk-chart-bad: #ff6b6b;
   }
 }
@@ -99,6 +103,8 @@
   --nk-chart-b: #e76624;
   --nk-chart-c: #00a888;
   --nk-chart-d: #8440bf;
+  --nk-chart-e: #0aac23;
+  --nk-chart-f: #e24d8b;
   --nk-chart-bad: #ff6b6b;
 }
 
@@ -125,6 +131,8 @@
   --nk-chart-b: #c2410c;
   --nk-chart-c: #00a888;
   --nk-chart-d: #a57ef1;
+  --nk-chart-e: #008a17;
+  --nk-chart-f: #e24d8b;
   --nk-chart-bad: #d62728;
 }
 
@@ -302,6 +310,10 @@ body {
 .bench-charts .bh-cf { fill: var(--nk-chart-c); }
 .bench-charts .bh-d { stroke: var(--nk-chart-d); }
 .bench-charts .bh-df { fill: var(--nk-chart-d); }
+.bench-charts .bh-e { stroke: var(--nk-chart-e); }
+.bench-charts .bh-ef { fill: var(--nk-chart-e); }
+.bench-charts .bh-f { stroke: var(--nk-chart-f); }
+.bench-charts .bh-ff { fill: var(--nk-chart-f); }
 .bench-charts .bh-bad { stroke: var(--nk-chart-bad); }
 
 /* Inline `code`. The block form is the Shiki `<pre>` further down. */
