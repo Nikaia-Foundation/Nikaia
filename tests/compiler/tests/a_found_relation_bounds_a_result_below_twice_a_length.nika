@@ -1,0 +1,75 @@
+// A callee's found relation of its result may end at a multiple of a
+// length (ADR-prover-found-facts-v1 D8 with D15's end, #3413): `pick` hands
+// back `v << 1` (`take`: `2 * v + 1`) of a `v` below `value.len()`, so its
+// result is below `2 * value.len()`, and `self.value[(l >> 1) as i64]` in
+// `assign` (`self.value[l / 2]` in `put`) is proved from D11's derived
+// `l < 2 * self.value.len()` at the call.
+struct S {
+	value: Vec[i64],
+	heap: Vec[u32],
+}
+
+impl S {
+	fn insert(ref mut self, v: u32) {
+		if (v as i64) < self.value.len() {
+			self.heap.push(v)
+		}
+	}
+
+	fn pick(ref mut self) -> u32? {
+		if self.heap.len() > 0 {
+			let v = self.heap[0]
+			return v << 1
+		}
+		return null
+	}
+
+	fn assign(ref mut self, l: u32) {
+		self.value[(l >> 1) as i64] = 1
+	}
+
+	fn step(ref mut self) {
+		let next = self.pick() ?? return
+		self.assign(next)
+	}
+}
+
+struct T {
+	value: Vec[i64],
+	heap: Vec[i64],
+}
+
+impl T {
+	fn add(ref mut self, v: i64) {
+		if v >= 0 && v < self.value.len() {
+			self.heap.push(v)
+		}
+	}
+
+	fn take(ref mut self) -> i64? {
+		if self.heap.len() > 0 {
+			let v = self.heap[0]
+			return 2 * v + 1
+		}
+		return null
+	}
+
+	fn put(ref mut self, l: i64) {
+		self.value[l / 2] = 2
+	}
+
+	fn walk(ref mut self) {
+		let next = self.take() ?? return
+		self.put(next)
+	}
+}
+
+fn main() throws {
+	let mut s = S { value: [0, 0], heap: [] }
+	s.insert(1)
+	s.step()
+	let mut t = T { value: [0, 0, 0], heap: [] }
+	t.add(2)
+	t.walk()
+	println(f"{s.value[1]} {t.value[2]}")
+}
