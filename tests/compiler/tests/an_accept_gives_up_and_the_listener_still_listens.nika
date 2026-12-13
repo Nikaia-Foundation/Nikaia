@@ -1,0 +1,24 @@
+// `listener.accept(within: d)` gives up after `d` where nobody connects
+// (ADR-external-waits-v1, #3725), and the listener goes on listening: the
+// next accept takes the connection that arrives later.
+use std::net
+use std::task
+use std::time
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let nobody = listener.accept(within: 100.millis()) catch {
+		match error {
+			task::TimedOut => {
+				println("timed out")
+				let caller = net::connect(at)
+				let late = listener.accept(within: 5000.millis())
+				println("accepted")
+				return
+			}
+			else => throw error
+		}
+	}
+	println(f"accepted from {nobody.peer()} without a caller")
+}

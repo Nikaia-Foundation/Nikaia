@@ -1,0 +1,31 @@
+// `net::connect(at; within: d)` gives up after `d` (ADR-external-waits-v1,
+// #3725). A listener that is never accepted from fills its backlog; the
+// kernel then drops the next connect's SYN, so that connect waits, and its
+// deadline ends it with `task::TimedOut`.
+use std::net
+use std::task
+use std::time
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let mut held: Vec[net::Connection] = Vec()
+	let mut tried = 0
+	while tried < 4096 {
+		let connection = net::connect(at; within: 200.millis()) catch {
+			match error {
+				task::TimedOut => {
+					println("timed out")
+					return
+				}
+				else => {
+					println("failed")
+					return
+				}
+			}
+		}
+		held.push(connection)
+		tried += 1
+	}
+	println("every connect was answered")
+}
