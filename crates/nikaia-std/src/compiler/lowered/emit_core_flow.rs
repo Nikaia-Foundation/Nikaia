@@ -1119,9 +1119,39 @@ impl EmitState {
             return Ok(());
         }
         if self.named_error(world, &scope.function) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
+        let thrown_name = self.emit_core_thrown_struct(world, host, inner);
+        let owned = scope.channel == "std::boxed::Box<dyn std::error::Error>" && !self.is_std && self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
+        if owned { out.push("("); }
         self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
+        if owned { out.push(").__owned()"); }
         out.push(&format!(", &{}))", rust_string(&scope.origin)));
         Ok(())
+    }
+    pub(crate) fn emit_core_thrown_struct<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, host: &H, inner: &Expr) -> String {
+        let written: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if written != "" { return written; }
+        let key: String = match inner {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+                _ => String::from(""),
+            } },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()) },
+            _ => String::from(""),
+        };
+        if key == "" { return String::from(""); }
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        match result {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => String::from(""),
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

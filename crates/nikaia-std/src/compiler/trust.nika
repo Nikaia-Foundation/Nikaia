@@ -678,6 +678,8 @@ struct MapClasses {
 	unread: bool,
 	/// The `let`s whose map leaves the function (returned, stored, handed on).
 	escaped: Vec[i64],
+	/// The `let`s whose map is the function's result.
+	returned: Vec[i64],
 }
 
 /// The answer: the `let`s and the parameters and results that keep the fast
@@ -688,6 +690,9 @@ pub struct MapPlan {
 	/// The `let`s whose map leaves its function: where the function's
 	/// positions are type parameters, such a map may stand at one (D9).
 	pub escaped: collections::BTreeSet[i64],
+	/// The `let`s whose map is its function's result (#3733): where the
+	/// result's hasher is a type parameter, so is the `let`'s.
+	pub returned: collections::BTreeSet[i64],
 }
 
 /// A `let` that makes a map: the statement, the name, the binding.
@@ -951,6 +956,7 @@ pub fn trusted_maps(
 		slots: [],
 		unread: false,
 		escaped: [],
+		returned: [],
 	}
 	// **A map field is a position** (ADR-010 D9, #1607): `f:Struct.field`
 	// is the one the emitter asks, one class with `f:field`, which every
@@ -1018,8 +1024,10 @@ pub fn trusted_maps(
 		lets: collections::BTreeSet(),
 		slots: collections::BTreeSet(),
 		escaped: collections::BTreeSet(),
+		returned: collections::BTreeSet(),
 	}
 	plan.escaped.extend(classes.escaped.clone())
+	plan.returned.extend(classes.returned.clone())
 	for at in classes.lets {
 		let node = f"l:{at}"
 		if !bad.contains(mc_find(classes, node)) {
@@ -1093,6 +1101,15 @@ fn tm_walk_function(
 	}
 	walk.scopes.push(first)
 	tm_walk_block(body, words, library, env, classes, walk)
+	// **A map the function returns leaves it** (#3733): its class is the
+	// result's.
+	let result = mc_find(classes, ret)
+	for made in walk.made {
+		if made.at >= 0 && mc_find(classes, walk.nodes[made.id]) == result {
+			classes.escaped.push(made.at)
+			classes.returned.push(made.at)
+		}
+	}
 	if walk.unread {
 		classes.unread = true
 		for made in walk.made {
@@ -1985,6 +2002,7 @@ fn es_walk_function(
 		slots: [],
 		unread: false,
 		escaped: [],
+		returned: [],
 	}
 	let mut first: collections::BTreeMap[winnow_grammar::Symbol, i64] = collections::BTreeMap()
 	let mut walk = MapWalk {

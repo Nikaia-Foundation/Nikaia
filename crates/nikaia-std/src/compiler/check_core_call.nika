@@ -812,6 +812,10 @@ fn check_core_call_variant_parts[H: CheckHost](
 				)
 			}
 		}
+		// **A view of a value that copies is copied out into the part**
+		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
+		// `ref Start`.
+		let copied_out = state.a_view_copied_out(world, found[i], parts[i], arg)
 		// **A part that holds code keeps it** (Part I 5.3), as a struct's
 		// field does: a lambda or a named function is the shared closure.
 		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)
