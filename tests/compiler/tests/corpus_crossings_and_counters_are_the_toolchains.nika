@@ -41,7 +41,7 @@ fn main() throws {
     let nikaia = toolchain()
     for name in ["crossing", "smuggled"] {
         println(f"examples/foreign-runtime/{name}:")
-        refused(nikaia.clone(), f"{repo}/examples/foreign-runtime/{name}")
+        refused(nikaia, f"{repo}/examples/foreign-runtime/{name}")
     }
     println("examples/hello-http, main:")
     let out = process::run(nikaia, ["check", "--sharing", "src/main.nika"]; dir: f"{repo}/examples/hello-http")
