@@ -113,13 +113,42 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_place_mut_entry<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: &Expr, lend: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        match receiver {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                out.push(&format!("nikaia_std::index::get_mut({}", lend));
+                self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+                out.push(", ");
+                let key = self.map_key(index, false);
+                if key.is_some() {
+                    let form = match key { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                    self.emit_core_key(world, walk, out, host, &form, index, depth, flow, scope)?;
+                } else {
+                    out.push("nikaia_std::index::at(");
+                    self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
+                    out.push(")");
+                }
+                out.push(")");
+            },
+            _ => { },
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_safe_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let flattens = self.facts.flattened_reaches.contains(&node_key(receiver));
         let mut lent: &'static str = "";
         if self.facts.lent_reaches.contains(&node_key(receiver)) && !emit_place_already_lent(world, receiver) { lent = ".as_ref()"; }
         out.push("match ");
         let name = nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(receiver)), || "").to_string());
-        if walk.held.contains_key(&node_key(receiver)) { out.push(&name); } else if lent == "" && emit_place_an_index(receiver) {
+        let mut_lend: Option<String> = match self.facts.mut_reaches.get(&node_key(receiver)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if walk.held.contains_key(&node_key(receiver)) { out.push(&name); } else if mut_lend.is_some() && !self.a_list_read(receiver) { self.emit_place_mut_entry(world, walk, out, host, receiver, nikaia_std::index::or(mut_lend.as_deref(), || ""), depth, flow, scope)?; } else if lent == "" && emit_place_an_index(receiver) {
             if self.a_list_read(receiver) { out.push("&"); }
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
         } else if lent == "" && emit_place_a_safe_call(receiver) { self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }

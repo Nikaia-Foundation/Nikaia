@@ -12,19 +12,19 @@ struct Pair {
     right: Big,
 }
 
-fn size(b: ref Big) -> i64 {
+fn size(b: Big) -> i64 {
     return b.name.len()
 }
 
-fn by_index(xs: ref Array[Big], first: bool) -> i64 {
+fn by_index(xs: Array[Big], first: bool) -> i64 {
     return size(if first { xs[0] } else { xs[1] })
 }
 
-fn by_field(p: ref Pair, left: bool) -> i64 {
+fn by_field(p: Pair, left: bool) -> i64 {
     return size(if left { p.left } else { p.right })
 }
 
-fn by_match(xs: ref Array[Big], at: i64) -> i64 {
+fn by_match(xs: Array[Big], at: i64) -> i64 {
     return size(match at {
         0 => xs[0],
         else => xs[1],

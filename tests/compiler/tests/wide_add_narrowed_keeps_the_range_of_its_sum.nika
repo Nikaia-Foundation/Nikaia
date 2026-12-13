@@ -2,7 +2,7 @@
 // return` (#2647, ADR-270 D11): the exact sum, difference and product by a
 // constant of the values they were made from, so `narrow()` of a bounded one
 // bounds the index.
-fn pick_sum(xs: ref Vec[i64], a: i64, b: i64) -> i64? {
+fn pick_sum(xs: Vec[i64], a: i64, b: i64) -> i64? {
 	if a < 0 || a >= 5 || b < 0 || b >= 5 || xs.len() < 10 {
 		return null
 	}
@@ -11,7 +11,7 @@ fn pick_sum(xs: ref Vec[i64], a: i64, b: i64) -> i64? {
 	return xs[n]
 }
 
-fn pick_difference(xs: ref Vec[i64], a: i64, b: i64) -> i64? {
+fn pick_difference(xs: Vec[i64], a: i64, b: i64) -> i64? {
 	if a < 5 || a >= 10 || b < 0 || b > 5 || xs.len() < 10 {
 		return null
 	}
@@ -20,7 +20,7 @@ fn pick_difference(xs: ref Vec[i64], a: i64, b: i64) -> i64? {
 	return xs[n]
 }
 
-fn pick_times(xs: ref Vec[i64], a: i64) -> i64? {
+fn pick_times(xs: Vec[i64], a: i64) -> i64? {
 	if a < 0 || a >= 5 || xs.len() < 10 {
 		return null
 	}

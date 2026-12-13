@@ -552,10 +552,9 @@ pub(crate) fn rules_ends(program: &Program, owner: &str, words: &winnow_grammar:
                             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
                             let mut terms: Vec<(String, i64, i64)> = vec![];
                             rules_ends_block(body, words, &mut named, &mut terms);
-                            for (b, c, d) in terms.iter() {
-                                let c = nikaia_std::num::value(c);let d = nikaia_std::num::value(d);
+                            for (b, c, d) in terms {
                                 for a in named.iter() {
-                                    if a == b { continue; }
+                                    if *a == b { continue; }
                                     let key = format!("{}|{}", a, b);
                                     let mut held = nikaia_std::index::or(match out.get(nikaia_std::index::as_text(&key)) {
                                         Some(__nikaia_it) => Some(__nikaia_it.clone()),

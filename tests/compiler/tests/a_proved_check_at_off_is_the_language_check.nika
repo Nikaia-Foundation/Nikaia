@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn lowered(tmp: ref fs::Root, words: Vec[String]) -> String throws {
+fn lowered(tmp: fs::Root, words: Vec[String]) -> String throws {
 	let mut args = words.clone()
 	args.push("lower")
 	args.push("p.nika")

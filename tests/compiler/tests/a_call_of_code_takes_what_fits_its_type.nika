@@ -21,7 +21,7 @@ fn own_list(a: Vec[i64]) -> i64 { return a.len() }
 
 fn twice(x: i64) -> i64 { return x * 2 }
 
-fn pt(p: ref P) -> i64 { return p.x }
+fn pt(p: P) -> i64 { return p.x }
 
 fn via(f: fn(String) -> i64, s: String) -> i64 { return f(s) }
 
@@ -49,7 +49,7 @@ fn main() throws {
     println(ff(1.5))
     let ol: fn(Vec[i64]) -> i64 = own_list
     println(ol([1, 2]))
-    let pp: fn(ref P) -> i64 = pt
+    let pp: fn(P) -> i64 = pt
     println(pp(P { x: 4 }))
     println(via(eat, make()))
     println(via_lit(eat))

@@ -3,7 +3,7 @@
 // (D32); a caller's `r >= 0` then makes `r` an index of `xs`. `find` is
 // guarded by an `if`, `Table::first_odd` by an early `return`. `find_or_len`
 // hands back `xs.len()` when nothing is found, so its read stays checked.
-fn find(xs: ref Vec[i64], v: i64) -> i64 {
+fn find(xs: Vec[i64], v: i64) -> i64 {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] == v {
@@ -14,7 +14,7 @@ fn find(xs: ref Vec[i64], v: i64) -> i64 {
 	return -1
 }
 
-fn find_or_len(xs: ref Vec[i64], v: i64) -> i64 {
+fn find_or_len(xs: Vec[i64], v: i64) -> i64 {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] == v {
@@ -30,7 +30,7 @@ struct Table {
 }
 
 impl Table {
-	fn first_odd(ref self) -> i64 {
+	fn first_odd(self) -> i64 {
 		let mut i = 0
 		while i < self.cells.len() {
 			if self.cells[i] % 2 != 0 {
@@ -41,7 +41,7 @@ impl Table {
 		return -1
 	}
 
-	fn odd_cell(ref self) -> i64 {
+	fn odd_cell(self) -> i64 {
 		let r = self.first_odd()
 		if r < 0 {
 			return 0

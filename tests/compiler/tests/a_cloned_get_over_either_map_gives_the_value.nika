@@ -4,11 +4,11 @@ use std::collections
 
 struct Ty { name: String }
 
-fn lookup(m: ref collections::BTreeMap[String, Ty], k: ref String) -> Ty sync {
+fn lookup(m: collections::BTreeMap[String, Ty], k: String) -> Ty sync {
     return m.get(k)?.clone() ?? Ty { name: "unknown" }
 }
 
-fn lookup_h(m: ref collections::HashMap[String, String], k: ref String) -> String sync {
+fn lookup_h(m: collections::HashMap[String, String], k: String) -> String sync {
     return m.get(k)?.clone() ?? "none"
 }
 

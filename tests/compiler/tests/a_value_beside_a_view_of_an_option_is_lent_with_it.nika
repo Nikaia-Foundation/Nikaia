@@ -12,7 +12,7 @@ enum Shape {
 }
 
 
-fn name(op: ref BinaryOp) -> String {
+fn name(op: BinaryOp) -> String {
     match op {
         BinaryOp::Add => "add"
         BinaryOp::Sub => "sub"
@@ -21,17 +21,17 @@ fn name(op: ref BinaryOp) -> String {
     }
 }
 
-fn pick(x: ref BinaryOp?) -> String {
+fn pick(x: BinaryOp?) -> String {
     let op = x ?? BinaryOp::Add
     return name(op)
 }
 
-fn pick_const(x: ref BinaryOp?) -> String {
+fn pick_const(x: BinaryOp?) -> String {
     let op = x ?? BinaryOp::Mul
     return name(op)
 }
 
-fn area(s: ref Shape?) -> i64 {
+fn area(s: Shape?) -> i64 {
     let shape = s ?? Shape::Rect { w: 2, h: 3 }
     match shape {
         Shape::Square(n) => n * n

@@ -33,7 +33,7 @@ struct Search {
 }
 
 impl Search {
-	fn run(mut self, work: ref Vec[i64]) sync {
+	fn run(mut self, work: Vec[i64]) sync {
 		for w in work {
 			if self.steps >= self.limit {
 				return

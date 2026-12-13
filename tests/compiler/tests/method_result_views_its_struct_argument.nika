@@ -5,10 +5,10 @@
 
 struct N { raw: String, tag: String, kids: Vec[E] }
 struct E { key: N }
-struct H { input: ref Bytes }
+struct H { input: Bytes }
 
 impl H {
-	fn walk(ref self, n: N) -> N sync {
+	fn walk(self, keep n: N) -> N sync {
 		let mut out: Vec[E] = []
 		for e in n.kids.drain() {
 			out.push(E { key: self.walk(e.key) })
@@ -17,7 +17,7 @@ impl H {
 	}
 }
 
-fn keep(n: N, input: ref Bytes) -> N sync {
+fn keep(keep n: N, input: Bytes) -> N sync {
 	let h = H { input: input }
 	return h.walk(n)
 }

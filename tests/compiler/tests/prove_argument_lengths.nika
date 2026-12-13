@@ -5,12 +5,12 @@
 // proves its precondition; the refused cases are
 // `prove_argument_lengths_refused`.
 
-fn g(xs: ref Vec[u8]) -> i64 {
+fn g(xs: Vec[u8]) -> i64 {
 	assert(xs.len() >= 40)
 	return xs.len()
 }
 
-fn h(b: ref Bytes) -> i64 {
+fn h(b: Bytes) -> i64 {
 	assert(b.len() >= 4)
 	return b.len()
 }

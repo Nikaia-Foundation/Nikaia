@@ -6,7 +6,7 @@
 use std::task
 use std::time
 
-fn pairs(xs: ref Vec[i64], ys: ref Vec[i64]) -> i64 {
+fn pairs(xs: Vec[i64], ys: Vec[i64]) -> i64 {
     return ys.iter().zip(xs.par_iter().map(fn(x) { x * 2 })).count()
 }
 

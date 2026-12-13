@@ -1,4 +1,4 @@
-fn tail(lines: ref Vec[String]) -> i64 {
+fn tail(lines: Vec[String]) -> i64 {
     let mut acc: String = ""
     let mut k = 0
     while k < lines.len() {

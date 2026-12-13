@@ -1,7 +1,7 @@
 struct Inner { x: i64, tag: String? }
 struct Box { name: String?, count: i64?, inner: Inner? }
 
-fn early(b: ref Box) -> i64 {
+fn early(b: Box) -> i64 {
     if b.count == null {
         return -1
     }

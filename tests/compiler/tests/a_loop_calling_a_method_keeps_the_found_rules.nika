@@ -26,7 +26,7 @@ impl Table {
 		}
 	}
 
-	fn fill_each(mut self, keys: ref Vec[i64]) sync {
+	fn fill_each(mut self, keys: Vec[i64]) sync {
 		for k in keys {
 			self.keys.push(k)
 			self.rows.push(k)
@@ -56,7 +56,7 @@ impl Loose {
 		return at
 	}
 
-	fn spill(mut self, keys: ref Vec[i64]) sync {
+	fn spill(mut self, keys: Vec[i64]) sync {
 		for k in keys {
 			let _at = self.add(k)
 			self.keys.push(k)

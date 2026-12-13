@@ -19,7 +19,7 @@ struct Table {
 }
 
 impl Table {
-	pub fn new_var(ref mut self, lo: i64, hi: i64) -> i64 {
+	pub fn new_var(mut self, lo: i64, hi: i64) -> i64 {
 		let v = self.bound_at.len()
 		self.bound_at.push(-1)
 		self.lower.push(lo)
@@ -34,12 +34,12 @@ impl Table {
 		v
 	}
 
-	pub fn add_row(ref mut self, x: i64) {
+	pub fn add_row(mut self, x: i64) {
 		self.rows.push(x)
 	}
 
 	/// Recursive, with several exits, reading every list.
-	pub fn check(ref mut self, depth: i64) -> bool {
+	pub fn check(mut self, depth: i64) -> bool {
 		if depth > 8 {
 			return false
 		}
@@ -68,7 +68,7 @@ impl Table {
 	}
 }
 
-pub fn pick(t: ref Table, i: i64) -> i64 {
+pub fn pick(t: Table, i: i64) -> i64 {
 	if i >= 0 && i < t.bound_at.len() {
 		let u = t.upper[i]
 		let l = t.lower[i]

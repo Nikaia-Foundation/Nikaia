@@ -15,11 +15,11 @@ fn made(k: i64) -> Outer {
 }
 
 impl Holder {
-	fn again(ref self) -> Outer { return made(9) }
-	fn lent(ref self) -> ref Held { return self.held }
+	fn again(self) -> Outer { return made(9) }
+	fn lent(self) -> Held { return self.held }
 }
 
-fn lent_of(h: ref Holder) -> ref Held { return h.held }
+fn lent_of(h: Holder) -> Held { return h.held }
 
 fn main() throws {
 	let i = literal().inner

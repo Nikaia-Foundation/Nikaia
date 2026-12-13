@@ -1,18 +1,18 @@
 // A tuple whose parts all copy, handed by a walk or a `for` over a place
 // and kept by `push` or a `keep` parameter, is the value (ADR-233 D4, #2754).
-fn walked(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+fn walked(pairs: Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
 	for pair in pairs.iter() {
 		into.push(pair)
 	}
 }
 
-fn looped(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+fn looped(pairs: Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
 	for pair in pairs {
 		into.push(pair)
 	}
 }
 
-fn indexed(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+fn indexed(pairs: Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
 	let pair = pairs[0]
 	into.push(pair)
 }
@@ -21,7 +21,7 @@ fn store(keep x: (u32, u64), mut into: Vec[(u32, u64)]) {
 	into.push(x)
 }
 
-fn handed(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+fn handed(pairs: Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
 	for pair in pairs {
 		store(pair, into)
 	}

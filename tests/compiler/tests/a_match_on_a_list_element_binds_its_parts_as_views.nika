@@ -16,7 +16,7 @@ fn size(t: String) -> i64 {
     return t.len()
 }
 
-fn picked_from(all: ref Vec[Shape]) -> Vec[Shape] {
+fn picked_from(all: Vec[Shape]) -> Vec[Shape] {
     let mut picked: Vec[Shape] = []
     for one in all {
         picked.push(one.clone())
@@ -24,7 +24,7 @@ fn picked_from(all: ref Vec[Shape]) -> Vec[Shape] {
     return picked
 }
 
-fn read_past_the_match(all: ref Vec[Shape]) -> i64 {
+fn read_past_the_match(all: Vec[Shape]) -> i64 {
     let picked = picked_from(all)
     let text = match picked[0] {
         Shape::Named { text, .. } => text,
@@ -33,7 +33,7 @@ fn read_past_the_match(all: ref Vec[Shape]) -> i64 {
     return size(text)
 }
 
-fn read_in_the_arm(all: ref Vec[Shape]) -> i64 {
+fn read_in_the_arm(all: Vec[Shape]) -> i64 {
     let picked = picked_from(all)
     return match picked[0] {
         Shape::Named { text, n } => size(text) + n,
@@ -41,7 +41,7 @@ fn read_in_the_arm(all: ref Vec[Shape]) -> i64 {
     }
 }
 
-fn kept(all: ref Vec[Shape]) -> Vec[String] {
+fn kept(all: Vec[Shape]) -> Vec[String] {
     let picked = picked_from(all)
     let mut out: Vec[String] = []
     for i in 0..<picked.len() {
@@ -53,7 +53,7 @@ fn kept(all: ref Vec[Shape]) -> Vec[String] {
     return out
 }
 
-fn kept_past_the_match(all: ref Vec[Shape]) -> String {
+fn kept_past_the_match(all: Vec[Shape]) -> String {
     let picked = picked_from(all)
     let text = match picked[0] {
         Shape::Named { text, .. } => text,
@@ -62,7 +62,7 @@ fn kept_past_the_match(all: ref Vec[Shape]) -> String {
     return text.clone()
 }
 
-fn field_of_an_element(all: ref Vec[Shape]) -> i64 {
+fn field_of_an_element(all: Vec[Shape]) -> i64 {
     let held = [Holder { shape: all[0].clone() }]
     return match held[0].shape {
         Shape::Named { text, n } => size(text) * n,

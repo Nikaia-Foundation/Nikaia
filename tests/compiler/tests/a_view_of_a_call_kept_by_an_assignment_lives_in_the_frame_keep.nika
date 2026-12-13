@@ -7,7 +7,7 @@ fn make() -> String {
 }
 
 fn main() throws {
-	let mut c: Vec[ref String] = []
+	let mut c: Vec[String] = []
 	c = make().split(" ").collect()
 	println(c.len())
 }

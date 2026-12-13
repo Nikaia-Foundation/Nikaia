@@ -82,4 +82,4 @@ fn main() throws {
 	println(f"build after the new record: {fourth.code}, Cargo started: {calls(log)}")
 }
 
-comptime SHIM: ref String = "#!/bin/bash\n# Cargo, with each start counted.\necho \"$1\" >> \"$SHIM_LOG\"\nexec \"$REAL_CARGO\" \"$@\"\n"
+comptime SHIM: String = "#!/bin/bash\n# Cargo, with each start counted.\necho \"$1\" >> \"$SHIM_LOG\"\nexec \"$REAL_CARGO\" \"$@\"\n"

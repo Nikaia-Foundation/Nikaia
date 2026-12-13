@@ -6,7 +6,7 @@ use std::collections
 
 struct W { m: collections::BTreeMap[String, i64]? }
 
-fn look(w: ref W, k: String) -> i64 {
+fn look(w: W, k: String) -> i64 {
 	let mut size: i64? = null
 	for _i in 0..<2 {
 		if w.m != null {

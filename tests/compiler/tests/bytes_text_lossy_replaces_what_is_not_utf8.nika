@@ -1,5 +1,5 @@
 // `Bytes.text_lossy()` (#1182): a run that is not UTF-8 becomes U+FFFD, valid text is kept.
-fn shown(b: ref Bytes) -> String {
+fn shown(b: Bytes) -> String {
     return b.text_lossy()
 }
 

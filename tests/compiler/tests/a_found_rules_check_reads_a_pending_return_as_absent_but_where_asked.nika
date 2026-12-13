@@ -3,7 +3,7 @@
 /// returns (ADR-prover-found-facts-v1 D4) reads as an absent one, except where the walk asks
 /// whether a call's whole-number result is found (`match` on it, #1758) or
 /// which lists a call's result lies below.
-pub fn find(xs: ref Vec[i64], v: i64) -> i64 {
+pub fn find(xs: Vec[i64], v: i64) -> i64 {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] == v {
@@ -14,7 +14,7 @@ pub fn find(xs: ref Vec[i64], v: i64) -> i64 {
 	return -1
 }
 
-pub fn pick(xs: ref Vec[i64], v: i64) -> i64? {
+pub fn pick(xs: Vec[i64], v: i64) -> i64? {
 	let mut i = 0
 	while i < xs.len() {
 		if xs[i] == v {
@@ -49,7 +49,7 @@ impl Cursor {
 		}
 	}
 
-	fn seen(ref self) -> i64 {
+	fn seen(self) -> i64 {
 		if self.at == 0 {
 			return 0
 		}

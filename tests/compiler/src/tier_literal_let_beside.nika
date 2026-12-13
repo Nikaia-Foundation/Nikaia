@@ -6,11 +6,11 @@ struct TierLiteralNote {
 	help: String?,
 }
 
-fn tier_literal_note(code: String, help: String?) -> TierLiteralNote {
+fn tier_literal_note(code: String, keep help: String?) -> TierLiteralNote {
 	return TierLiteralNote { code: code.clone(), help: help }
 }
 
-fn tier_literal_kept(mut into: Vec[String], word: String) {
+fn tier_literal_kept(mut into: Vec[String], keep word: String) {
 	into.push(word)
 }
 

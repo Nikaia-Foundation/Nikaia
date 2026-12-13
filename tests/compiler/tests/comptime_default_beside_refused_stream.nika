@@ -14,7 +14,7 @@ grammar G {
     rule N = "b" -> { 1 }
 }
 
-fn count(input: ref Bytes; lim: Lim = default_lim()) -> i64 { return lim.depth }
+fn count(input: Bytes; lim: Lim = default_lim()) -> i64 { return lim.depth }
 
 fn main() throws {
     let b = Bytes([97, 98])

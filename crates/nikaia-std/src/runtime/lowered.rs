@@ -43,7 +43,11 @@ use nikaia_std::mem;
 #[allow(unused_imports)]
 use nikaia_std::process;
 #[allow(unused_imports)]
+use nikaia_std::raw;
+#[allow(unused_imports)]
 use nikaia_std::rt;
+#[allow(unused_imports)]
+use nikaia_std::simd;
 #[allow(unused_imports)]
 use nikaia_std::supervisor;
 #[allow(unused_imports)]
@@ -252,6 +256,17 @@ mod stdout_lowered {
 pub use stdout_lowered::*;
 
 #[allow(unsafe_code)]
+mod table_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/table.rs");
+}
+#[allow(unused_imports)]
+pub use table_lowered::*;
+
+#[allow(unsafe_code)]
 mod target_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -367,6 +382,10 @@ pub mod stdout {
     #[allow(unused_imports)]
     pub use super::{Buffering, Stdout, stdout, line_buffered};
 }
+pub mod table {
+    #[allow(unused_imports)]
+    pub use super::{MapTable, map_table_new, map_table_with_capacity, MapCursor};
+}
 pub mod text_float {
     #[allow(unused_imports)]
     pub use super::{writes_float};
@@ -437,4 +456,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "fcde50618888f7f64ed291c0cc94bcb32fc7e5a82ab79fd7f8f4050c7540931f";
+pub const LOWERED_DIGEST: &str = "583d65f699c0ccf9b014f2727f7c977cb9ded0d5bd8e44e9bc5e62e7ee09cdae";

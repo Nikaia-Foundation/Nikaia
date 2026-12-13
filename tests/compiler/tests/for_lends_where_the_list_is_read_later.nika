@@ -1,0 +1,29 @@
+// A `for` over a whole name that is read after the loop lends (ADR-views-v5
+// D34, #3692): a kept element is `NK1102`, whose help names the later read.
+struct Person { name: String, age: int }
+
+fn enrol(mut team: Vec[Person], keep p: Person) {
+    team.push(p)
+}
+
+// A later round of the loop around walks it again.
+fn rounds(mut team: Vec[Person]) {
+    let people: Vec[Person] = [Person { name: "Cy", age: 50 }]
+    let mut round = 0
+    while round < 2 {
+        for p in people {
+            enrol(team, p)
+        }
+        round += 1
+    }
+}
+
+fn main() throws {
+    let people: Vec[Person] = [Person { name: "Ada", age: 36 }, Person { name: "Bob", age: 41 }]
+    let mut team: Vec[Person] = []
+    for p in people {
+        enrol(team, p)
+    }
+    println(people.len())
+    println(team.len())
+}

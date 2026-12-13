@@ -18,12 +18,12 @@ fn handed_on(t: String?) -> bool {
     return is_set(t)
 }
 
-fn count_of(m: ref collections::HashMap[String, i64], s: ref String?) -> i64 {
+fn count_of(m: collections::HashMap[String, i64], s: String?) -> i64 {
     let n = s ?? return 0
     return m[n] ?? 0
 }
 
-fn count_lent(m: ref collections::HashMap[String, i64], s: String?) -> i64 {
+fn count_lent(m: collections::HashMap[String, i64], s: String?) -> i64 {
     if s == null {
         return -1
     }

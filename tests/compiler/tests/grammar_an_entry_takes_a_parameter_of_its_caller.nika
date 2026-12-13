@@ -18,7 +18,7 @@ fn parse(input: String, lim: Limits) -> i64 {
 	}
 }
 
-fn parse_bytes(input: ref Bytes, lim: Limits) -> i64 {
+fn parse_bytes(input: Bytes, lim: Limits) -> i64 {
 	return G::doc(input, lim) catch {
 		return -1
 	}

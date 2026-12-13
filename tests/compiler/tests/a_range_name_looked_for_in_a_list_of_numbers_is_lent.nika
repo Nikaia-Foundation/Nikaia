@@ -1,7 +1,7 @@
 // A loop's name of no pinned type, looked for in a list of numbers with
 // `contains`, is lent with `&`, which pins it to the list's item: `AsKey`
 // left it to Rust's `i32` and the lowered code was refused.
-fn found(set: ref Vec[i64]) -> i64 {
+fn found(set: Vec[i64]) -> i64 {
 	let mut n = 0
 	for i in 0..<8 {
 		if set.contains(i) { n += 1 }

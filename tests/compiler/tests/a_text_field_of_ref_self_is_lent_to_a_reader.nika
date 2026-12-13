@@ -8,11 +8,11 @@ struct S {
 fn size(p: String) -> i64 { return p.len() as i64 }
 
 impl S {
-    fn has(ref self, n: ref String) -> bool {
+    fn has(self, n: String) -> bool {
         return n.starts_with(self.p) && n.contains(self.p)
     }
 
-    fn size(ref self) -> i64 { return size(self.p) }
+    fn size(self) -> i64 { return size(self.p) }
 }
 
 fn main() throws {

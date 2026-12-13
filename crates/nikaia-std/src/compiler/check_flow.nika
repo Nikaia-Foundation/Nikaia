@@ -616,6 +616,10 @@ pub struct CheckFlow {
 	/// **The names no view is ever taken of** in the body (`lone_texts_of`):
 	/// only such a text can be handed to a `replace` at its last use.
 	pub lone_texts: collections::BTreeSet[String],
+	/// **The `for`s over a name, and whether the name is read after the
+	/// head** (`check_last_walks`, ADR-views-v5 D34, #3692), by the `for`'s
+	/// start: one nothing reads its list again after takes the elements.
+	pub last_walks: collections::BTreeMap[i64, CheckLastWalk],
 	/// **The `let`s bound to a value made there**, by binding: a call's, a
 	/// literal's; only their clone can be the last use (`NK1350`).
 	pub clone_owners: collections::BTreeSet[i64],
@@ -856,6 +860,7 @@ impl CheckFlow {
 			clone_loans: [],
 			replaces: [],
 			lone_texts: collections::BTreeSet(),
+			last_walks: collections::BTreeMap(),
 			clone_owners: collections::BTreeSet(),
 			place_clones: [],
 			changes_seen: [],
