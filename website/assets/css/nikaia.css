@@ -275,7 +275,7 @@ body {
   gap: 0.375rem;
 }
 
-/* The legend's last line: that below 1× is fewer instructions, and better. */
+/* The legend's last line: that fewer CPU instructions is better. */
 .bench-legend .bench-note {
   display: block;
   flex-basis: 100%;
