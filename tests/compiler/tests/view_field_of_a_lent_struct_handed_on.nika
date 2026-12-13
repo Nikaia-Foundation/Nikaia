@@ -6,7 +6,7 @@ fn word_of(input: String) -> Word {
 	return Word { start: 0, text: input.trim() }
 }
 
-fn again(w: ref Word) -> Word {
+fn again(w: Word) -> Word {
 	return Word { start: w.start + 1, text: w.text }
 }
 

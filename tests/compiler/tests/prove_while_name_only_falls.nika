@@ -4,7 +4,7 @@
 // proved at both settings, and so is its rising twin `rise`'s; `both`'s
 // `k`, which the body lowers and raises, and `uneven`'s, lowered by an
 // amount not known to be positive, stay checked, with the index they read.
-fn shrink(pieces: ref Vec[i64]) -> i64 sync {
+fn shrink(pieces: Vec[i64]) -> i64 sync {
 	let mut k = pieces.len()
 	let mut last = 0
 	while k > 0 {
@@ -14,7 +14,7 @@ fn shrink(pieces: ref Vec[i64]) -> i64 sync {
 	return last
 }
 
-fn rise(pieces: ref Vec[i64], n: i64) -> i64 sync {
+fn rise(pieces: Vec[i64], n: i64) -> i64 sync {
 	let mut k = 0
 	let mut last = 0
 	while k < n && k < pieces.len() {
@@ -24,7 +24,7 @@ fn rise(pieces: ref Vec[i64], n: i64) -> i64 sync {
 	return last
 }
 
-fn both(pieces: ref Vec[i64]) -> i64 sync {
+fn both(pieces: Vec[i64]) -> i64 sync {
 	let mut k = pieces.len()
 	let mut last = 0
 	while k > 0 {
@@ -38,7 +38,7 @@ fn both(pieces: ref Vec[i64]) -> i64 sync {
 	return last
 }
 
-fn uneven(pieces: ref Vec[i64], d: i64) -> i64 sync {
+fn uneven(pieces: Vec[i64], d: i64) -> i64 sync {
 	let mut k = pieces.len()
 	let mut last = 0
 	while k > 0 {

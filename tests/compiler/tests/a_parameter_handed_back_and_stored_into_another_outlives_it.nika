@@ -10,7 +10,7 @@ enum Shape {
 	Two(Inner, Inner),
 }
 
-fn walk(value: ref Shape, mut seen: Vec[ref Inner]) -> ref Shape {
+fn walk(value: Shape, mut seen: Vec[Inner]) -> Shape {
 	match value {
 		Shape::Two(a, _) => {
 			seen.push(a)
@@ -22,7 +22,7 @@ fn walk(value: ref Shape, mut seen: Vec[ref Inner]) -> ref Shape {
 
 fn main() throws {
 	let s = Shape::Two(Inner { n: 1 }, Inner { n: 2 })
-	let mut seen: Vec[ref Inner] = []
+	let mut seen: Vec[Inner] = []
 	let back = walk(s, seen)
 	println(f"{seen.len()}")
 	match back {

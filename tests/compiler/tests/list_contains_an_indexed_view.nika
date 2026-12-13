@@ -10,7 +10,7 @@ fn make() -> String {
 fn main() throws {
     let a: Vec[String] = ["x"]
     let t = "x[y"
-    let parts: Vec[ref String] = t.split("[").collect()
+    let parts: Vec[String] = t.split("[").collect()
     println(a.contains(parts[0]))
     println(a.contains(parts[1]))
     let mut b: Vec[String] = []

@@ -4,7 +4,7 @@
 // `s += 2` are proved at both settings; `small`'s `s += 2` into a `u8`, over
 // a limit the walk does not bound, stays checked, and so does `uneven`'s
 // `n += 1`, where a path of a turn does not grow `i`.
-fn whiles(xs: ref Vec[i64]) -> i64 sync {
+fn whiles(xs: Vec[i64]) -> i64 sync {
 	let mut i = 0
 	let mut n = 0
 	while i < xs.len() {
@@ -16,7 +16,7 @@ fn whiles(xs: ref Vec[i64]) -> i64 sync {
 	return n
 }
 
-fn twice(xs: ref Vec[i64]) -> i64 sync {
+fn twice(xs: Vec[i64]) -> i64 sync {
 	let mut i = 0
 	let mut s = 0
 	while i < xs.len() {

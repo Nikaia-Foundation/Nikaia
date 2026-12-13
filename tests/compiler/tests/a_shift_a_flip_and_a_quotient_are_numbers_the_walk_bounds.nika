@@ -6,7 +6,7 @@ fn var_of(l: i64) -> i64 {
 	return l >> 1
 }
 
-fn pick(pairs: ref Vec[i64], half: ref Vec[i64], l: i64) -> String sync {
+fn pick(pairs: Vec[i64], half: Vec[i64], l: i64) -> String sync {
 	if l >= 0 && l < pairs.len() && pairs.len() == 2 * half.len() {
 		let shifted = half[l >> 1]
 		let flipped = pairs[l ^ 1]
@@ -19,7 +19,7 @@ fn pick(pairs: ref Vec[i64], half: ref Vec[i64], l: i64) -> String sync {
 
 /// What a quotient is holds of the value it was taken of, not of the one
 /// the name is given next: after `i = i / 2`, `xs[i + 3]` stays checked.
-fn halved(xs: ref Vec[i64], l: i64) -> i64 sync {
+fn halved(xs: Vec[i64], l: i64) -> i64 sync {
 	if l >= 0 && xs.len() > 3 {
 		let mut i = l
 		i = i / 2

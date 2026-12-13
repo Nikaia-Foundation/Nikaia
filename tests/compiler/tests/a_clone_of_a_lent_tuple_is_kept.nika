@@ -1,6 +1,6 @@
 // The neighbours of #2754 that run: a copy of a lent tuple is its own,
 // and a tuple whose parts all copy is read out of the view (ADR-233 D4).
-fn copied(pairs: ref Vec[(u32, String)], mut into: Vec[(u32, String)]) {
+fn copied(pairs: Vec[(u32, String)], mut into: Vec[(u32, String)]) {
 	for pair in pairs {
 		into.push(pair.clone())
 	}
@@ -8,7 +8,7 @@ fn copied(pairs: ref Vec[(u32, String)], mut into: Vec[(u32, String)]) {
 	into.push(first.clone())
 }
 
-fn numbers(pairs: ref Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
+fn numbers(pairs: Vec[(u32, u64)], mut into: Vec[(u32, u64)]) {
 	let pair = pairs[0]
 	into.push(pair)
 }

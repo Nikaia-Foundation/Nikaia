@@ -13,11 +13,11 @@ fn mapped_count(name: String) -> i64 throws {
     return n
 }
 
-fn keep_rome(b: ref Bytes, mut out: Vec[Bytes]) {
+fn keep_rome(b: Bytes, mut out: Vec[Bytes]) {
     out.push(b[7..<13])
 }
 
-fn keep_a_cut_of_a_cut(b: ref Bytes, mut out: Vec[Bytes]) {
+fn keep_a_cut_of_a_cut(b: Bytes, mut out: Vec[Bytes]) {
     out.push(b[7..<14][0..<4])
 }
 
@@ -26,7 +26,7 @@ fn keep_heads(xs: Vec[Bytes], mut out: Vec[Bytes]) {
     for b in xs { out.push(b[0..<2]) }
 }
 
-fn cuts(root: ref fs::Root) -> Vec[Bytes] throws {
+fn cuts(root: fs::Root) -> Vec[Bytes] throws {
     let whole: Bytes = fs::map("page", root)
     let mut out: Vec[Bytes] = []
     keep_rome(whole, out)
@@ -34,7 +34,7 @@ fn cuts(root: ref fs::Root) -> Vec[Bytes] throws {
     return out
 }
 
-fn show(root: ref fs::Root) throws {
+fn show(root: fs::Root) throws {
     let kept = cuts(root)
     println(f"{kept[0].text()} {kept[1].text()} mapped: {mapped_count("/page")}")
 }

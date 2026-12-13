@@ -8,7 +8,7 @@ pub struct Clause {
 	pub atoms: Vec[i64],
 }
 
-fn eval(clause: ref Clause, values: ref Vec[bool]) -> bool {
+fn eval(clause: Clause, values: Vec[bool]) -> bool {
 	let mut k = 0
 	while k < clause.atoms.len() {
 		let atom = clause.atoms[k]

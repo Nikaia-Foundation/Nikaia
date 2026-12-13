@@ -11,7 +11,7 @@ fn tier_word(tier: Tier) -> String {
         Tier::High => "high",
     }
 }
-fn same(b: ref collections::BTreeMap[String, Tier], word: ref String) -> String {
+fn same(b: collections::BTreeMap[String, Tier], word: String) -> String {
     let other = b[word] ?? return "none"
     return tier_word(other)
 }

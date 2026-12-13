@@ -10,7 +10,7 @@ struct Res {
 }
 
 impl Cleanup for Res {
-    fn cleanup(ref mut self) throws {
+    fn cleanup(mut self) throws {
         fs::write(f"nk2867-view-{self.name}", fs::scratch(), "x")
     }
 }
@@ -20,12 +20,12 @@ struct Table {
 }
 
 impl Table {
-    fn look(self, r: ref Res) throws {
+    fn look(self, r: Res) throws {
         println(f"method sees {r.name}")
     }
 }
 
-fn look(r: ref Res) throws {
+fn look(r: Res) throws {
     println(f"function sees {r.name}")
 }
 

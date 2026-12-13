@@ -9,11 +9,11 @@ struct N { raw: String, kids: Vec[E] }
 struct E { key: N }
 struct M { raw: String, kids: Vec[M] }
 
-fn leaf(n: N, _input: ref Bytes) -> N sync {
+fn leaf(n: N, _input: Bytes) -> N sync {
 	return n
 }
 
-fn walk_a(n: N, input: ref Bytes) -> N sync {
+fn walk_a(keep n: N, input: Bytes) -> N sync {
 	let mut out: Vec[E] = []
 	for e in n.kids.drain() {
 		out.push(E { key: leaf(e.key, input).clone() })
@@ -21,7 +21,7 @@ fn walk_a(n: N, input: ref Bytes) -> N sync {
 	return N { raw: n.raw, kids: out }
 }
 
-fn walk_b(n: N, input: ref Bytes) -> N sync {
+fn walk_b(keep n: N, input: Bytes) -> N sync {
 	let mut out: Vec[E] = []
 	for e in n.kids.drain() {
 		out.push(E { key: walk_b(e.key, input) })
@@ -29,7 +29,7 @@ fn walk_b(n: N, input: ref Bytes) -> N sync {
 	return N { raw: n.raw, kids: out }
 }
 
-fn walk_c(n: N, input: ref Bytes) -> N sync {
+fn walk_c(keep n: N, input: Bytes) -> N sync {
 	let mut out: Vec[E] = []
 	for e in n.kids.drain() {
 		let w = walk_c(e.key, input)
@@ -38,7 +38,7 @@ fn walk_c(n: N, input: ref Bytes) -> N sync {
 	return N { raw: n.raw, kids: out }
 }
 
-fn walk_d(n: M, input: ref Bytes) -> M sync {
+fn walk_d(keep n: M, input: Bytes) -> M sync {
 	let mut out: Vec[M] = []
 	for k in n.kids.drain() {
 		out.push(walk_d(k, input))

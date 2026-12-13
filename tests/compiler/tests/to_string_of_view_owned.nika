@@ -7,13 +7,13 @@
 use std::collections
 
 trait Host {
-    fn names(ref self, text: String) -> Vec[String] sync
+    fn names(self, text: String) -> Vec[String] sync
 }
 
 struct Lines {}
 
 impl Host for Lines {
-    fn names(ref self, text: String) -> Vec[String] sync {
+    fn names(self, text: String) -> Vec[String] sync {
         let mut out: Vec[String] = []
         for l in text.lines() {
             out.push(f"{l}")
@@ -65,7 +65,7 @@ fn named(n: i64) -> Vec[String] {
 }
 
 // What a host hands back, cut by a prefix made here (the describe move).
-fn written[H: Host](text: String, crate_word: String, host: ref H) -> collections::BTreeSet[String] {
+fn written[H: Host](text: String, crate_word: String, host: H) -> collections::BTreeSet[String] {
     let mut out: collections::BTreeSet[String] = collections::BTreeSet()
     let prefix = f"{crate_word}::"
     for full in host.names(text.clone()) {

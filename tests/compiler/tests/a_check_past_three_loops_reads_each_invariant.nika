@@ -5,7 +5,7 @@
 // `xs[r - 1]`, and each is inside only by its loop's invariant. The walk
 // past each loop is walked again with its invariant, and a question one
 // of those walks asked before is answered once.
-fn ends_of(xs: ref Vec[i64], t: i64) -> i64 sync {
+fn ends_of(xs: Vec[i64], t: i64) -> i64 sync {
 	let mut lo: i64 = 0
 	let mut hi = xs.len()
 	while lo < hi {

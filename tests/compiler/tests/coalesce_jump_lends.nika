@@ -16,7 +16,7 @@ struct Sp {
 	node: Node,
 }
 
-fn shown(seen: String, t: ref Ty) -> String {
+fn shown(seen: String, t: Ty) -> String {
 	return f"{seen}: {t.name}"
 }
 
@@ -26,7 +26,7 @@ fn made(s: String) -> String {
 	return g
 }
 
-fn typed(stmts: Vec[Sp]) -> Vec[Sp] throws {
+fn typed(keep stmts: Vec[Sp]) -> Vec[Sp] throws {
 	let mut out: Vec[Sp] = []
 	for stmt in stmts.drain() {
 		match stmt.node {

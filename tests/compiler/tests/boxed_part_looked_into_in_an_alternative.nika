@@ -9,7 +9,7 @@ enum Expr {
 	Mul(Expr, Expr),
 }
 
-fn show(e: ref Expr) -> String {
+fn show(e: Expr) -> String {
 	return match e {
 		Expr::Num(n) => f"{n}",
 		Expr::Add(a, b) => f"({show(a)} + {show(b)})",
@@ -17,7 +17,7 @@ fn show(e: ref Expr) -> String {
 	}
 }
 
-fn simplify(e: Expr) -> Expr {
+fn simplify(keep e: Expr) -> Expr {
 	return match e {
 		Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => x,
 		Expr::Mul(Expr::Num(1), x) | Expr::Mul(x, Expr::Num(1)) => x,
@@ -25,14 +25,14 @@ fn simplify(e: Expr) -> Expr {
 	}
 }
 
-fn guarded(e: Expr) -> Expr {
+fn guarded(keep e: Expr) -> Expr {
 	return match e {
 		Expr::Add(Expr::Num(a), x) | Expr::Add(x, Expr::Num(a)) if a == 0 => x,
 		else => e,
 	}
 }
 
-fn lent(e: ref Expr) -> String {
+fn lent(e: Expr) -> String {
 	return match e {
 		Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => show(x),
 		else => "kept",

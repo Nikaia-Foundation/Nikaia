@@ -3,7 +3,7 @@
 /// binding (ADR-prover-loops-v1 D13, #3261): below the counter at each head, so `xs[p]`
 /// is proved in the loop and past it, a `break` after the assignment too.
 /// Set after the counter grows, or reached at or above it, it is not.
-pub fn last_above(xs: ref Vec[i64]) -> i64 {
+pub fn last_above(xs: Vec[i64]) -> i64 {
 	let mut p = -1
 	let mut t = 0
 	while t < xs.len() {
@@ -14,7 +14,7 @@ pub fn last_above(xs: ref Vec[i64]) -> i64 {
 	return xs[p]
 }
 
-pub fn least(xs: ref Vec[i64]) -> i64 {
+pub fn least(xs: Vec[i64]) -> i64 {
 	let mut p = -1
 	let mut t = 0
 	while t < xs.len() {
@@ -25,7 +25,7 @@ pub fn least(xs: ref Vec[i64]) -> i64 {
 	return xs[p]
 }
 
-pub fn first_above(xs: ref Vec[i64]) -> i64 {
+pub fn first_above(xs: Vec[i64]) -> i64 {
 	let mut p = -1
 	let mut t = 0
 	while t < xs.len() {
@@ -39,7 +39,7 @@ pub fn first_above(xs: ref Vec[i64]) -> i64 {
 	return xs[p]
 }
 
-pub fn set_past_the_step(xs: ref Vec[i64]) -> i64 {
+pub fn set_past_the_step(xs: Vec[i64]) -> i64 {
 	let mut p = -1
 	let mut t = 0
 	while t < xs.len() {
@@ -50,7 +50,7 @@ pub fn set_past_the_step(xs: ref Vec[i64]) -> i64 {
 	return xs[p]
 }
 
-pub fn reached_above(xs: ref Vec[i64], from: i64) -> i64 {
+pub fn reached_above(xs: Vec[i64], from: i64) -> i64 {
 	let mut p = from
 	let mut t = 0
 	while t < xs.len() {

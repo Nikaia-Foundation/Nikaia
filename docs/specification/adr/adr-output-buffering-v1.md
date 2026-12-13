@@ -2,7 +2,10 @@
 
 **Status:** Accepted
 **Date:** December 1, 2026 (owner's decision); D5 replaced December 10, 2026
-(owner's decision, [#3494](https://github.com/Nikaia-Foundation/Nikaia/issues/3494))
+(owner's decision, [#3494](https://github.com/Nikaia-Foundation/Nikaia/issues/3494));
+D3.4, D3.5 and D5.5 changed December 13, 2026 (owner's decision,
+[#3759](https://github.com/Nikaia-Foundation/Nikaia/issues/3759)): the order a
+task's end gives, no registry of the threads' buffers
 **Answers:** when text written to standard output leaves the process, and how
 a program chooses otherwise
 **Supersedes / Related:**
@@ -11,6 +14,7 @@ a program chooses otherwise
 [ADR-platform-layer-v1](adr-platform-layer-v1.md): the terminal test and the write are platform primitives; when to empty is Nikaia.
 [ADR-races-v1](adr-races-v1.md) D1: what arrives whole is a call or a `whole` block, not a line (D5.2, D5.3); the order of units across tasks stays open.
 [ADR-326](adr-326.md) D4: a panic ends its task only, so it empties only its thread's buffer (D5.6).
+[ADR-async-v7](adr-async-v7.md) D2, D11: no task outlives its group, `main` waits for detached tasks, and a handle's window ends where it is joined; so a task's end orders its output before the code that waits for it (D3.6), and no thread empties another's buffer (D5.5).
 
 ## 1. Question
 
@@ -124,13 +128,29 @@ Besides a full buffer and the end of a call in `Line`, the buffer is emptied:
 3. **Before standard error is written**, so the two appear in the order the
    program wrote them where they share a terminal or a file.
 4. **Before a child process is started**, so its output follows what was
-   printed before it: the buffers of every thread (D5.5).
+   printed before it: the buffer of the thread that starts it. What other
+   tasks printed before is already written by their end (6); what tasks
+   still running print has no order to the child's output (D5.5).
 5. **At the end of the program**, on every end: `main` returning, a failure
    leaving `main`, `process::exit` ([ADR-343](adr-343.md) D1). This is a step
-   of the runtime's end path, written there, and it empties the buffers of
-   every thread (D5.5); it is not a `Drop`, so [ADR-348](adr-348.md) D2 holds.
+   of the runtime's end path, written there, and it empties the buffer of
+   `main`'s thread: every other task has ended before, and emptied at its end
+   (6), since none outlives its group and `main` waits for the detached ones
+   ([ADR-async-v7](adr-async-v7.md) D2). It is not a `Drop`, so
+   [ADR-348](adr-348.md) D2 holds.
+6. **When a task ends**, every kind of task: one with a handle, one in a
+   group, a `par_iter` piece, a detached one; whether it returns, throws or
+   is cancelled. Its thread's buffer is emptied before the task's result is
+   published, so what the task printed comes before what the code that waits
+   for it prints next ([ADR-async-v7](adr-async-v7.md) D11).
+7. **When a task is suspended at a wait** and may go on on another thread of
+   the runtime: its thread's buffer is emptied before the task is handed
+   back, so a task's own calls never sit in two buffers and come out in their
+   order.
 
-A buffer with nothing in it is not written; each point costs a test.
+A buffer with nothing in it is not written; each point costs a test. Where
+the compiler proves that a task cannot print, it leaves the points 6 and 7 of
+that task out.
 
 ### D4 — Standard error is not buffered.
 
@@ -183,13 +203,20 @@ optimisation and 36.1 M at its best.*
 5. **Into a pipe or a file**, a buffer is emptied when it is full and at the
    points of D3. The thread that empties takes the descriptor's lock for its
    one `write`; the lock is needed because a pipe write of more than 4096
-   bytes is not atomic. Starting a child process (D3.4) and the end of the
-   program (D3.5) empty the buffers of every thread, through a registry of the
-   threads' buffers; a thread that ends empties its own. D3.1 and D3.2 empty
-   the buffer of the thread that parks or reads; writing to standard error
-   (D3.3) empties the writing thread's own buffer, since the order of
-   different threads' output is open anyway. `flush` and `buffering` empty
-   the calling thread's buffer.
+   bytes is not atomic. **Every point empties the buffer of its own thread
+   only**; no thread reads or empties another's, so there is no registry of
+   the threads' buffers and no lock or atomic on the buffer itself. The order
+   across threads comes from the points where the program itself orders its
+   tasks: a task's end (D3.6) and a task's suspension (D3.7) write what it
+   printed before the code that waits for it goes on, so a `join`, the end of
+   a group, starting a child (D3.4) and the end of the program (D3.5) find
+   the text they follow already written. A thread that ends empties its own.
+   D3.1 and D3.2 empty the buffer of the thread that parks or reads; writing
+   to standard error (D3.3) empties the writing thread's own buffer. `flush`
+   and `buffering` empty the calling thread's buffer. The order of text
+   printed before a channel send or a `SharedMut` release, against what the
+   receiving task prints after, stays open
+   ([ADR-races-v1](adr-races-v1.md) D1): those are not points.
 6. **A panic empties the buffer of its own thread.** It ends only its task
    ([ADR-326](adr-326.md) D4); the other threads' buffers stay theirs. A panic
    that ends the program is an end of the program (D3.5). On a target that
@@ -213,6 +240,17 @@ Weighed and refused:
   on the thread that writes.
 * **Each thread writing straight to the descriptor**: one system call per
   call, the cost the buffer exists to avoid.
+* **A registry of the threads' buffers** that a child start and the end of
+  the program empty (the first text of D5.5, December 10, 2026): it needs a
+  lock or an atomic on every buffer for every call, so another thread can
+  reach it, which costs about the lock D5 removes; and it does not give the
+  order a `join` implies ([#3759](https://github.com/Nikaia-Foundation/Nikaia/issues/3759)).
+  A task's end and suspension give that order, and the program's structure
+  ([ADR-async-v7](adr-async-v7.md) D2) leaves nothing for a registry to do.
+* **Emptying at every channel send and `SharedMut` release** as well: a test
+  on every send and release of every program for an order
+  [ADR-races-v1](adr-races-v1.md) D1 leaves open; a program that needs it
+  calls `flush` before the send (D7).
 
 ### D6 — A write that fails while emptying throws where the emptying was asked.
 

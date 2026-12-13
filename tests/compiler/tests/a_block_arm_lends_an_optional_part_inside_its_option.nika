@@ -11,7 +11,7 @@ struct Counter {
 }
 
 impl Counter {
-    fn count(ref mut self, part: ref Shape?) {
+    fn count(mut self, part: Shape?) {
         match part {
             null => {},
             else => { self.hits += 1 },
@@ -19,7 +19,7 @@ impl Counter {
     }
 }
 
-fn present(part: ref Shape?) -> i64 {
+fn present(part: Shape?) -> i64 {
     return match part {
         null => 0,
         else => 1,

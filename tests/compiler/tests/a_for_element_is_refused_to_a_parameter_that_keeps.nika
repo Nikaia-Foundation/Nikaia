@@ -11,5 +11,6 @@ fn main() throws {
     for p in team {
         enrol(p, club)
     }
+    println(team.len())
     println(club.len())
 }

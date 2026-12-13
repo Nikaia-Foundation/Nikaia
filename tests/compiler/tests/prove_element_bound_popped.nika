@@ -2,7 +2,7 @@
 /// only while that list does not shrink (ADR-prover-found-facts-v1 D2, #1397): `eval` pops
 /// `values` before reading it, so `values[atom]` keeps its check though the
 /// call proves the precondition.
-fn eval(atoms: ref Vec[i64], mut values: Vec[bool]) -> bool {
+fn eval(atoms: Vec[i64], mut values: Vec[bool]) -> bool {
 	values.pop()
 	let mut k = 0
 	while k < atoms.len() {

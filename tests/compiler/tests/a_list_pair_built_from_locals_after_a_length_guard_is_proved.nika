@@ -8,14 +8,14 @@ struct Row {
 	constant: i64,
 }
 
-fn first_k(row: ref Row) -> i64 {
+fn first_k(row: Row) -> i64 {
 	if row.cols.len() == 1 && row.ks[0] == 1 {
 		return 1
 	}
 	return 0
 }
 
-fn parsed(cols: Vec[u32], ks: Vec[i64]) -> Row? {
+fn parsed(keep cols: Vec[u32], keep ks: Vec[i64]) -> Row? {
 	if cols.len() != ks.len() {
 		return null
 	}
