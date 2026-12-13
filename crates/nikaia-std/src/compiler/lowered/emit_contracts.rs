@@ -61,7 +61,10 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let shared = host.shared(&own_contracts, &propagation);
     let made_graphs = nikaia_std::index::or(graphs, || emit_contracts_package_graphs(units, &own_contracts).into());
     let plan = match build.trusted {
-        true => MapPlan { lets: collections::BTreeSet::new(), slots: collections::BTreeSet::new(), escaped: if host.has_seeds() { trusted_maps(program, words, library).escaped } else { collections::BTreeSet::new() } },
+        true => if host.has_seeds() {
+            let asked = trusted_maps(program, words, library);
+            MapPlan { lets: collections::BTreeSet::new(), slots: collections::BTreeSet::new(), escaped: asked.escaped, returned: asked.returned }
+        } else { MapPlan { lets: collections::BTreeSet::new(), slots: collections::BTreeSet::new(), escaped: collections::BTreeSet::new(), returned: collections::BTreeSet::new() } },
         false => trusted_maps(program, words, library),
     };
     let escapes = if build.trusted { no_escapes() } else { escaped_sinks(program, words, library) };
@@ -71,42 +74,42 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let loop_callees = emit_holes_loop_callees(parsed, words, items);
     let keep_plans: collections::BTreeMap<String, BufferPlan> = nikaia_std::index::or(checked_plans, || host.buffer_plans(&own_contracts).into()).into_iter().map(|plan| { (nikaia_std::block::Text::from(plan.key.to_string()), plan) }).collect();
     let proven_indices: collections::BTreeSet<i64> = propagation.list_indices.iter().copied().filter(|&node| { build.bounds_removed && proven.indices.contains(&node) }).collect();
-    let proven_arithmetic: collections::BTreeMap<i64, String> = propagation.arithmetic.iter().chain(propagation.shifts.iter()).filter(|&__nikaia_tuple9339| {
-        let (at, _) = __nikaia_tuple9339; let at = nikaia_std::num::value(at);
+    let proven_arithmetic: collections::BTreeMap<i64, String> = propagation.arithmetic.iter().chain(propagation.shifts.iter()).filter(|&__nikaia_tuple9536| {
+        let (at, _) = __nikaia_tuple9536; let at = nikaia_std::num::value(at);
         build.overflow_removed && proven.arithmetic.contains(&at)
-    }).map(|__nikaia_tuple9422| {
-        let (at, ty) = __nikaia_tuple9422; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple9619| {
+        let (at, ty) = __nikaia_tuple9619; let at = nikaia_std::num::value(at);
         (at, nikaia_std::block::Text::from(ty.to_string()))
     }).collect();
-    let proven_negations: collections::BTreeMap<i64, String> = propagation.negations.iter().filter(|&__nikaia_tuple9574| {
-        let (at, _) = __nikaia_tuple9574; let at = nikaia_std::num::value(at);
+    let proven_negations: collections::BTreeMap<i64, String> = propagation.negations.iter().filter(|&__nikaia_tuple9771| {
+        let (at, _) = __nikaia_tuple9771; let at = nikaia_std::num::value(at);
         build.overflow_removed && proven.negations.contains(&at)
-    }).map(|__nikaia_tuple9656| {
-        let (at, ty) = __nikaia_tuple9656; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple9853| {
+        let (at, ty) = __nikaia_tuple9853; let at = nikaia_std::num::value(at);
         (at, nikaia_std::block::Text::from(ty.to_string()))
     }).collect();
     let tested_indices: collections::BTreeSet<i64> = propagation.list_indices.iter().copied().filter(|&node| { !build.bounds_removed && proven.indices.contains(&node) }).collect();
-    let tested_arithmetic: collections::BTreeMap<i64, String> = propagation.arithmetic.iter().chain(propagation.shifts.iter()).filter(|&__nikaia_tuple10269| {
-        let (at, _) = __nikaia_tuple10269; let at = nikaia_std::num::value(at);
+    let tested_arithmetic: collections::BTreeMap<i64, String> = propagation.arithmetic.iter().chain(propagation.shifts.iter()).filter(|&__nikaia_tuple10466| {
+        let (at, _) = __nikaia_tuple10466; let at = nikaia_std::num::value(at);
         !build.overflow_removed && proven.arithmetic.contains(&at)
-    }).map(|__nikaia_tuple10353| {
-        let (at, ty) = __nikaia_tuple10353; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple10550| {
+        let (at, ty) = __nikaia_tuple10550; let at = nikaia_std::num::value(at);
         (at, nikaia_std::block::Text::from(ty.to_string()))
     }).collect();
-    let tested_negations: collections::BTreeMap<i64, String> = propagation.negations.iter().filter(|&__nikaia_tuple10505| {
-        let (at, _) = __nikaia_tuple10505; let at = nikaia_std::num::value(at);
+    let tested_negations: collections::BTreeMap<i64, String> = propagation.negations.iter().filter(|&__nikaia_tuple10702| {
+        let (at, _) = __nikaia_tuple10702; let at = nikaia_std::num::value(at);
         !build.overflow_removed && proven.negations.contains(&at)
-    }).map(|__nikaia_tuple10588| {
-        let (at, ty) = __nikaia_tuple10588; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple10785| {
+        let (at, ty) = __nikaia_tuple10785; let at = nikaia_std::num::value(at);
         (at, nikaia_std::block::Text::from(ty.to_string()))
     }).collect();
     let believed_arithmetic: collections::BTreeMap<i64, String> = if unchecked { propagation.arithmetic.copy_owned() } else { collections::BTreeMap::new() };
     let mut kani: Option<EmitContractsProven> = None;
     if build.kani { kani = Some(EmitContractsProven { indices: proven.indices.copy_owned(), arithmetic: proven.arithmetic.copy_owned(), negations: proven.negations.copy_owned(), conversions: proven.conversions.copy_owned(), calls: collections::BTreeMap::new() }); }
-    let mut state = EmitState { described: described.clone(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().filter(|__nikaia_tuple11717| {
-        let (name, _) = __nikaia_tuple11717;
+    let mut state = EmitState { described: described.clone(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().filter(|__nikaia_tuple11914| {
+        let (name, _) = __nikaia_tuple11914;
         name.contains("::")
-    }).chain(units.iter().flat_map(|unit| { emit_tables_view_slots(unit.words, unit.items, &package_wide) })).chain(emit_tables_read_view_slots(described).into_iter()).collect(), borrowing: emit_tables_borrowing_structs_beside(words, items, &package_wide).iter().map(|s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }).chain(package_wide.iter().cloned()).collect(), tethered: emit_tables_tethered(&own_contracts, beside), declared_errors: emit_tables_declared_errors(units), crossing_candidates: emit_tables_crossing_candidates(units), carries_input: host.carries_input(&own_contracts), fold_callees, loop_callees, by_name: tables.by_name, grammars: tables.grammars, methods: tables.methods, keep_plans, structs: tables.structs, structs_beside: emit_tables_structs_beside(beside), prelude_taken: emit_tables_prelude_taken(units), template_holes: collections::BTreeMap::new(), template_errors: collections::BTreeMap::new(), hole_wraps: host.hole_wraps(), kept_calls: collections::BTreeMap::new(), uses_std: tables.uses_std, is_std: false, package_grammar: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match unit.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }), crate_root: nikaia_std::block::Text::from(build.crate_root.to_string()), offered_to_rust: build.offered_to_rust, every_item_public: build.every_item_public, environment_untrusted: build.environment_untrusted, kani, raw_path_checks: collections::BTreeMap::new(), fails: tables.fails, trusted_input: build.trusted, unchecked_assumes: unchecked, believed_arithmetic, escaped_holes: escapes.holes, escaped_wholes: escapes.wholes, trusted_lets: plan.lets, escaped_lets: plan.escaped, fast_slots: plan.slots, seeded_calls: host.seeded_calls(), seeds: host.seeds(), proven_indices, proven_arithmetic, proven_negations, proven_conversions: if build.overflow_removed { proven.conversions.copy_owned() } else { collections::BTreeSet::new() }, tested_indices, tested_arithmetic, tested_negations, bounds_tested: !build.bounds_removed, overflow_tested: !build.overflow_removed, proven_calls: proven.calls, facts: propagation, cleaned_types: nikaia_std::index::or(match own_contracts.implementations.get("Cleanup") {
+    }).chain(units.iter().flat_map(|unit| { emit_tables_view_slots(unit.words, unit.items, &package_wide) })).chain(emit_tables_read_view_slots(described).into_iter()).collect(), borrowing: emit_tables_borrowing_structs_beside(words, items, &package_wide).iter().map(|s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }).chain(package_wide.iter().cloned()).collect(), tethered: emit_tables_tethered(&own_contracts, beside), declared_errors: emit_tables_declared_errors(units), crossing_candidates: emit_tables_crossing_candidates(units), carries_input: host.carries_input(&own_contracts), fold_callees, loop_callees, by_name: tables.by_name, grammars: tables.grammars, methods: tables.methods, keep_plans, structs: tables.structs, structs_beside: emit_tables_structs_beside(beside), prelude_taken: emit_tables_prelude_taken(units), template_holes: collections::BTreeMap::new(), template_errors: collections::BTreeMap::new(), hole_wraps: host.hole_wraps(), kept_calls: collections::BTreeMap::new(), uses_std: tables.uses_std, is_std: false, package_grammar: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match unit.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }), crate_root: nikaia_std::block::Text::from(build.crate_root.to_string()), offered_to_rust: build.offered_to_rust, every_item_public: build.every_item_public, environment_untrusted: build.environment_untrusted, kani, raw_path_checks: collections::BTreeMap::new(), fails: tables.fails, trusted_input: build.trusted, unchecked_assumes: unchecked, believed_arithmetic, escaped_holes: escapes.holes, escaped_wholes: escapes.wholes, trusted_lets: plan.lets, escaped_lets: plan.escaped, returned_lets: plan.returned, fast_slots: plan.slots, seeded_calls: host.seeded_calls(), seeds: host.seeds(), proven_indices, proven_arithmetic, proven_negations, proven_conversions: if build.overflow_removed { proven.conversions.copy_owned() } else { collections::BTreeSet::new() }, tested_indices, tested_arithmetic, tested_negations, bounds_tested: !build.bounds_removed, overflow_tested: !build.overflow_removed, proven_calls: proven.calls, facts: propagation, cleaned_types: nikaia_std::index::or(match own_contracts.implementations.get("Cleanup") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeSet::new().into()), shared: shared.counts.copy_owned(), instancing: shared.instancing.clone(), quiet: shared.quiet.copy_owned(), built_at_build_time: emit_holes_built_at_build_time(parsed, words, items), pausing_reach: made_graphs.pausing_reach, code_cycle_graph: made_graphs.code_cycle_graph, own_methods: method_index(&own_contracts), library_methods: method_index(library), own_contracts, dsl_drivers: drivers(words, items).into_iter().collect(), foreign_params: foreign_params(words, items), opaque_handles: opaque_handles(words, items), foreign_results: foreign_results(words, items), entry: true, sums: collections::BTreeMap::new(), sums_written: collections::BTreeSet::new() };

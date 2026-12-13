@@ -1085,6 +1085,30 @@ fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: ref String) -> bool {
 	return place.within_target != null && emit_seeds_last(path) == target
 }
 
+/// **A map type whose hasher Rust infers** (#3733): `HashSet<String, _>`
+/// for the written `TrustedSet<String>` or `HashSet<String>`; any other type
+/// as it is.
+pub fn emit_seeds_open(text: ref String) -> String {
+	let c: Vec[scalar] = text.scalars.collect()
+	let mut open = 0
+	while open < c.len() && c[open] != '<' {
+		open += 1
+	}
+	if open == c.len() {
+		return text.clone()
+	}
+	let head = emit_seeds_between(c, 0, open)
+	if !emit_seeds_is_map(head) {
+		return text.clone()
+	}
+	let close = emit_seeds_closing(c, open)
+	if close != c.len() || c[close - 1] != '>' {
+		return text.clone()
+	}
+	let args = emit_seeds_between(c, open + 1, close - 1)
+	return f"{emit_seeds_renamed(head)}<{args}, _>"
+}
+
 /// The index just after the `>` that closes the `<` at `open`.
 fn emit_seeds_closing(c: ref Vec[scalar], open: i64) -> i64 {
 	let mut depth = 0
@@ -1200,6 +1224,17 @@ fn emit_seeds_mention(
 	}
 	if !map && k == 0 {
 		emit_seeds_put(run, path)
+		// **Its arguments are a run of their own** (#3733): the `>` that
+		// closes them is not the one that closes the arguments around it.
+		if has_args {
+			run.out.push('<')
+			run.at += 1
+			emit_seeds_run(run, place, fast, tables, true)
+			if run.at < run.c.len() && run.c[run.at] == '>' {
+				run.out.push('>')
+				run.at += 1
+			}
+		}
 		return
 	}
 	// The text of the whole mention, to know a type written before.

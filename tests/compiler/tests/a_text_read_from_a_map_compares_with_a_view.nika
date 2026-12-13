@@ -1,0 +1,15 @@
+// A text read from a map compares with a view, whatever reference levels
+// the two have below (#3735).
+use std::collections
+
+fn main() throws {
+	let mut m: collections::HashMap[String, String] = collections::HashMap()
+	m.insert("r", "x")
+	let boundary = "y"
+	match m["r"] {
+		other => if other != boundary {
+			println(f"{other} differs")
+		}
+		null => {}
+	}
+}

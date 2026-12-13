@@ -2288,8 +2288,54 @@ impl EmitState {
 			} else {
 				out.push("return Err(nikaia_std::error::raise(")
 			}
+		// **A struct of views raised into the box owns its text** (#3731):
+		// the box outlives the frame its views point into.
+		let thrown_name = self.emit_core_thrown_struct(world, host, inner)
+		let owned = scope.channel == "std::boxed::Box<dyn std::error::Error>"
+			&& !self.is_std
+			&& self.borrowing.contains(thrown_name)
+		if owned {
+			out.push("(")
+		}
 		self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
+		if owned {
+			out.push(").__owned()")
+		}
 		out.push(f", &{rust_string(scope.origin)}))")
+	}
+
+	/// **The type a `throw` raises, where a call makes it** (#3731): the
+	/// written type, or the result of the function or method of this package
+	/// the call goes to.
+	fn emit_core_thrown_struct[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		inner: ref Expr,
+	) -> String {
+		let written: String = host.error_type(inner)?.clone() ?? ""
+		if written != "" {
+			return written
+		}
+		let key: String = match inner {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(name, _) => emit_text(world, name),
+				else => "",
+			},
+			Expr::MethodCall { receiver, .. } => self.facts.method_callees[node_key(receiver)]?.clone()
+				?? "",
+			else => "",
+		}
+		if key == "" {
+			return ""
+		}
+		let contract = self.own_contracts.functions.get(key) ?? return ""
+		let signature = contract.signature ?? return ""
+		let result = signature.result ?? return ""
+		return match result {
+			Ty::Named { name, .. } => name.clone(),
+			else => "",
+		}
 	}
 
 	/// **Part I 8.2 and ADR-055 D5: a task.** `async(detached) fn { .. }` is
