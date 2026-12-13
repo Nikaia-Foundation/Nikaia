@@ -45,24 +45,32 @@ python3 "$ROOT/scripts/site-issues.py" "$WORK"
 # The benchmark figures against Rust, counted daily by the workflow
 # `bench-history` onto the branch of that name (#3290): its chart of the last
 # 30 days and its newest table take the place of the marker line in the
-# performance page. Unreachable, the marker stays, an HTML comment, and the
-# page keeps its link to the table of `benches/game`.
+# performance page. The chart is `chart.html`, a block per panel that the
+# page's grid wraps on a narrow screen; until the branch holds one (it is
+# drawn by the tool on `main`), the single image `chart.svg` of older runs.
+# Unreachable, the marker stays, an HTML comment, and the page keeps its link
+# to the table of `benches/game`.
 PERF="$WORK/research/performance"
 HIST="https://raw.githubusercontent.com/Nikaia-Foundation/Nikaia/bench-history"
-if curl -fsSL "$HIST/chart.svg" -o "$PERF/chart.svg" &&
-  curl -fsSL "$HIST/table.md" -o "$WORK/bench-table.md"; then
-  awk -v table="$WORK/bench-table.md" '
+if curl -fsSL "$HIST/table.md" -o "$WORK/bench-table.md"; then
+  if curl -fsSL "$HIST/chart.html" -o "$WORK/bench-chart.html" && [ -s "$WORK/bench-chart.html" ]; then
+    :
+  elif curl -fsSL "$HIST/chart.svg" -o "$PERF/chart.svg"; then
+    echo "![Each Nikaia program's instructions divided by those of its Rust entry, day by day over the last 30 days](chart.svg)" >"$WORK/bench-chart.html"
+  else
+    : >"$WORK/bench-chart.html"
+  fi
+  awk -v chart="$WORK/bench-chart.html" -v table="$WORK/bench-table.md" '
     $0 == "<!-- bench-history -->" {
-      print "![Each Nikaia program'\''s instructions divided by those of its Rust entry, day by day over the last 30 days](chart.svg)"
+      while ((getline line < chart) > 0) print line
       print ""
       while ((getline line < table) > 0) print line
       next
     }
     { print }' "$PERF/index.md" >"$WORK/bench-index.md"
   mv "$WORK/bench-index.md" "$PERF/index.md"
-  rm -f "$WORK/bench-table.md"
+  rm -f "$WORK/bench-table.md" "$WORK/bench-chart.html"
 else
-  rm -f "$PERF/chart.svg"
   echo "site-build: no bench-history figures; the page keeps its link" >&2
 fi
 

@@ -1,7 +1,9 @@
 // tools/bench-history.nika page (#3290): on a history of three days, the
-// chart of the last 30 days, Nikaia's instructions divided by the Rust
-// entry's (#3476: the safe row, `speed` over `rust-safe`, dashed, the
-// unsafe row, `speed-unsafe` over `rust`, solid, a case without `speed-unsafe`
+// chart of the last 30 days as HTML, a figure per panel with its legend
+// below it (an image of its own, so the page can wrap them), Nikaia's
+// instructions divided by the Rust entry's (#3476: the safe row, `speed`
+// over `rust-safe`, dashed, the unsafe row, `speed-unsafe` over `rust`,
+// solid, a case without `speed-unsafe`
 // with its `speed` on both rows, an old `first` row not drawn), and the
 // table of the newest day, both rows of each problem with their tokens and
 // `unsafe` blocks; the yaml suites (#3291) in panels
@@ -120,8 +122,8 @@ fn main() throws {
 	if !r.ok { println(f"page failed: {r.stderr}") }
 	println("table.md:")
 	print(fs::read_to_string("out/table.md", tmp))
-	println("chart.svg:")
-	print(fs::read_to_string("out/chart.svg", tmp))
+	println("chart.html:")
+	print(fs::read_to_string("out/chart.html", tmp))
 	println("brc.html:")
 	print(fs::read_to_string("out/brc.html", tmp))
 }
