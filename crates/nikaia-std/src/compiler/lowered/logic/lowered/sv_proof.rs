@@ -22,6 +22,7 @@ pub struct SvQuery {
     pub reals: Vec<u32>,
 }
 
+#[inline(always)]
 pub(crate) fn sv_row_real(row: &SvRow, reals: &[u32]) -> bool {
     if reals.is_empty() { return false; }
     for c in row.cols.iter() {

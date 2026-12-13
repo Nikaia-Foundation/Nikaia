@@ -183,6 +183,7 @@ pub(crate) fn check_defaults_item_constants<H: CheckHost>(state: &mut CheckState
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, spec: &FoldSpec, span: &Span) {
     let item = check_defaults_item_of(host, gram, spec);
     let promised = CheckPromises { may_pause: true, may_fail: true };

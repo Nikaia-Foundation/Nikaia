@@ -132,6 +132,7 @@ pub(crate) fn plain_rust_spelling(ty: &Ty) -> String {
     }
 }
 
+#[inline(always)]
 pub(crate) fn plain_named(written: &str, args: &[Ty], view: bool) -> String {
     let mut name = nikaia_std::block::Text::from(written.to_string());
     if name == "List" { name = String::from("Vec"); }

@@ -67,6 +67,7 @@ pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node
     numbered
 }
 
+#[inline(always)]
 pub(crate) fn numbers_items(items: Vec<Spanned<Item>>, st: &mut NodeNumbersState) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
     for item in items.into_iter() {
@@ -221,6 +222,7 @@ pub(crate) fn numbers_spanned_patterns(patterns: Vec<Spanned<Pattern>>, st: &mut
     out
 }
 
+#[inline(always)]
 pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pattern {
     match pattern {
         Pattern::Seq(parts) => { return Pattern::Seq(numbers_spanned_patterns(parts, st)); },

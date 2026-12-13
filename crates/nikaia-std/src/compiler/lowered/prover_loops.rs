@@ -695,6 +695,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn loop_inner_facts(arena: &mut logic::TermArena, cond: &Expr, walk: bool, before: &LoopPath, head: &LoopPath, live: &[LoopPath], inner: &[LoopEnd], assigned: &collections::BTreeSet<String>, ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Vec<i64> {
     let mut facts: Vec<i64> = vec![];
     let mut turns: Vec<LoopPath> = live.copy_owned();
@@ -1440,6 +1441,7 @@ pub(crate) fn loop_scaled_offset(arena: &mut logic::TermArena, record: &LoopReco
     arena.mul(factor, offset)
 }
 
+#[inline(always)]
 pub(crate) fn loop_bound_of(arena: &logic::TermArena, c: i64, name: &str, state: &[String]) -> Option<LoopBound> {
     let (op, left, right) = match arena.at(c) {
         logic::SolverTerm::Lt(a, b) => ("<", a, b),

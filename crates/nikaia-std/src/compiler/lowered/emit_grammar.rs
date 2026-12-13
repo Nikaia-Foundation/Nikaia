@@ -29,6 +29,7 @@ pub(crate) fn emit_span_rule() -> String { String::from("__nikaia_span") }
 
 pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool { emit_text(world, ty.name) == "Bytes" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_slice }
 
+#[inline(always)]
 pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut out = String::new();
     let mut rest = written;
@@ -575,6 +576,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_stream_rule<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, rule_name: &str, taken: &str, label: &str, emitting: bool, emitters: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let item = match &rule.ret_type {
             Some(ty) => host.ty_named(walk, ty)?,
@@ -1246,6 +1248,7 @@ pub(crate) struct MembersHeld {
     pub(crate) view: bool,
 }
 
+#[inline(always)]
 pub(crate) fn members_held_params(held: &[MembersHeld]) -> String {
     if held.is_empty() { return String::from(""); }
     let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1253,6 +1256,7 @@ pub(crate) fn members_held_params(held: &[MembersHeld]) -> String {
     format!("({})", nikaia_std::block::Text::from(all.join(", ")))
 }
 
+#[inline(always)]
 pub(crate) fn members_held_passed(held: &[MembersHeld]) -> String {
     if held.is_empty() { return String::from(""); }
     let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

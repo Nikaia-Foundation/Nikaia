@@ -74,6 +74,7 @@ pub(crate) fn tail_is_text(block: &Block) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn all_arms_text(arms: &[MatchArm]) -> bool {
     if arms.is_empty() { return false; }
     for arm in arms.iter() { if !ends_in_text(&arm.body) { return false; } }
@@ -92,6 +93,7 @@ pub(crate) fn check_texts_arm_leaves(body: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_texts_ends_in_a_throw(block: &Block) -> bool {
     for tail in block_tail(block) { return matches!(tail, Expr::Throw(..)); }
     false
@@ -481,6 +483,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn ends_in_tuple(expr: &Expr) -> bool {
     let ends = tuple_ends(expr);
     if ends.is_empty() { return false; }
@@ -626,6 +629,7 @@ pub(crate) fn check_texts_all_chars(element: &Ty, items: &[Expr]) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_texts_all_text(element: &Ty, items: &[Expr]) -> bool {
     for item in items.iter() { if !check_texts_text_for(element, item) { return false; } }
     true
@@ -664,6 +668,7 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_texts_tuple_all_text(each: &[Ty], parts: &[Expr]) -> bool {
     let mut i: i64 = 0;
     while ((i) as usize) < parts.len() {

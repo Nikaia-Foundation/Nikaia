@@ -1020,6 +1020,7 @@ impl OutsideProof {
         proof
     }
     pub(crate) fn mark(&self) -> i64 { self.trail.len() as i64 }
+    #[inline(always)]
     pub(crate) fn restore(&mut self, mark: i64) {
         let mut unproved: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut at = mark;

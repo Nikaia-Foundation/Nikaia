@@ -68,6 +68,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn named_takes_space(&self, name: &str, args: &[Ty], view: bool, seen: &mut collections::BTreeSet<String>) -> bool {
         if view { return true; }
         let base = a_type_base(name);

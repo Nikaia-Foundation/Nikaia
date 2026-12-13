@@ -56,6 +56,7 @@ pub(crate) fn emit_item_public_type(world: &EmitWorld<'_, '_, '_, '_>, wanted: &
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_>, trait_name: &str, wanted: &str) -> Option<TraitMethod> {
     for item in world.items.iter() {
         match &item.node {

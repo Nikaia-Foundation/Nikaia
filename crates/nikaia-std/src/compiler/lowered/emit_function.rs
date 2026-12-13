@@ -1242,6 +1242,7 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_bound_or_assigned(body: &Block) -> Vec<u32> {
     let mut out: Vec<u32> = emit_bound_or_assigned_here(body);
     for each in visited_in_block(body) {

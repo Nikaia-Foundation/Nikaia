@@ -403,6 +403,7 @@ impl LgIndexed {
             LgFormula::Or(parts) => self.items_of_or(parts),
         }
     }
+    #[inline(always)]
     pub(crate) fn items_of_or(&mut self, parts: &[LgFormula]) -> Vec<LgItem> {
         let at = self.ors.len() as i64;
         let empty: Vec<Vec<LgItem>> = vec![];

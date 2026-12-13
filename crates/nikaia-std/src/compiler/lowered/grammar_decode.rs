@@ -108,6 +108,7 @@ pub(crate) fn gr_read(at: &mut GrCursor) -> Option<BuildValue> {
     Some(value)
 }
 
+#[inline(always)]
 pub(crate) fn gr_shaped(tag: &str, at: &mut GrCursor) -> Option<BuildValue> {
     if tag == "i" {
         let digits = at.word();

@@ -133,6 +133,7 @@ pub(crate) fn line_of(lines: &[&str], line: i64) -> String {
     nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (nikaia_std::proven::sub::<i64>(line, 1)) as usize) }).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn line_at(lines: &[&str], offset: i64) -> (i64, i64) {
     let mut line: i64 = 0;
     let mut start: i64 = 0;

@@ -395,6 +395,7 @@ pub(crate) fn grammar_types_put_expr(expr: &Expr, bound: &collections::BTreeMap<
     copy
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_put_exprs(exprs: &[Expr], bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Vec<Expr> {
     let mut out: Vec<Expr> = vec![];
     out.reserve(exprs.iter().size_hint().0); for expr in exprs.iter() { out.push(grammar_types_put_expr(expr, bound, words, &mut *intern)); }
@@ -402,6 +403,7 @@ pub(crate) fn grammar_types_put_exprs(exprs: &[Expr], bound: &collections::BTree
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol, span: &Span, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Vec<GrammarMember> {
     let mut out: Vec<GrammarMember> = vec![];
     let declared: Option<(Vec<GenericParam>, Vec<FieldDef>)> = match work.structs.get(nikaia_std::index::as_text(&(words.resolve(built.name)))) {

@@ -12,6 +12,7 @@ pub(crate) fn check_core_args_runs(callee: Option<&FnContract>, at: i64) -> bool
     true
 }
 
+#[inline(always)]
 pub(crate) fn check_core_args_keepers(state: &CheckState, callee: Option<&FnContract>, at: i64) -> String {
     let general: String = String::from("a function kept for later");
     let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return general };
@@ -39,6 +40,7 @@ pub(crate) fn check_core_args_changes(callee: Option<&FnContract>, at: i64) -> b
     false
 }
 
+#[inline(always)]
 pub(crate) fn check_core_args_reads(callee: Option<&FnContract>, at: i64) -> bool {
     let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -105,6 +107,7 @@ pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, span: &Span) {
     let mut at: i64 = 0;
     for p in params.iter() {
@@ -121,6 +124,7 @@ pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: i64, changed_from: i64, runs_from: i64) {
     let mut at = changed_from;
     while at < state.changed.len() as i64 {
@@ -646,6 +650,7 @@ pub(crate) fn door_view_handed_back(state: &mut CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn door_copies_out(content: &Ty) -> bool {
     match content {
         Ty::Tuple(parts) => {

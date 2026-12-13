@@ -702,6 +702,7 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn tm_trusted_bindings(given: &[Vec<KeyDeps>]) -> collections::BTreeSet<i64> {
     let mut trusted: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut id: i64 = 0;
@@ -864,6 +865,7 @@ pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Op
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn tm_call_args(callee: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     let arity = nikaia_std::index::or(env.privates.get(&callee), || -1);
     let written = words.resolve(callee);
@@ -1142,6 +1144,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
     }
 }
 
+#[inline(always)]
 pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
     let name = match func {
         Expr::Path(segments, _) => {
