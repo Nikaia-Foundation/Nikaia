@@ -697,6 +697,91 @@ fn grammar_positions_over_both(
 	)
 }
 
+/// **The `members[S](..; name: f)` calls a pattern holds** (#3607), each
+/// one whose copy knows its fields, in the order they are written.
+fn grammar_member_calls(pattern: ref Pattern) -> Vec[Pattern] sync {
+	let mut out: Vec[Pattern] = []
+	match pattern {
+		Pattern::Members { key, sep, on_name, fields, .. } => {
+			if on_name != null && fields.len() > 0 {
+				out.push(pattern.clone())
+			}
+			for one in grammar_member_calls(key.node) {
+				out.push(one)
+			}
+			for one in grammar_member_calls(sep.node) {
+				out.push(one)
+			}
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				for one in grammar_member_calls(part.node) {
+					out.push(one)
+				}
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				for one in grammar_member_calls(part.node) {
+					out.push(one)
+				}
+			}
+		},
+		Pattern::Ref { args, .. } => {
+			for part in args {
+				for one in grammar_member_calls(part.node) {
+					out.push(one)
+				}
+			}
+		},
+		Pattern::Bind { pat, .. } => out = grammar_member_calls(pat.node),
+		Pattern::Repeat { pat, .. } => out = grammar_member_calls(pat.node),
+		Pattern::Counted { pat, .. } => out = grammar_member_calls(pat.node),
+		Pattern::Group(inner) => out = grammar_member_calls(inner.node),
+		else => {},
+	}
+	return out
+}
+
+/// The build-time value whose wire names `members[owner](..; name: f)`
+/// reads: `f` over each field of `owner` (ADR-grammar-typed-read-v2 D4).
+fn grammar_member_turn(owner: ref String, function: winnow_grammar::Symbol) -> Expr sync {
+	return comptime_turn_marked(owner, "", "__nikaia_field", Expr::Variable(function, fresh_id()))
+}
+
+/// `Vec[String?]`, the type of one call's wire names.
+fn grammar_member_names_type() -> Ty sync {
+	let text = Ty::Named { name: "String", args: [], view: false }
+	return Ty::Named { name: "Vec", args: [Ty::Nullable(text)], view: false }
+}
+
+/// One call's wire names out of its build-time value, one per field of
+/// the `count`; nothing where the value is not that.
+fn grammar_wire_names(value: ref BuildValue, count: i64) -> Vec[String?]? sync {
+	let items = match value {
+		BuildValue::List(items) => items,
+		else => return null,
+	}
+	if items.len() != count {
+		return null
+	}
+	let mut names: Vec[String?] = []
+	for item in items {
+		match item {
+			BuildValue::Text(one) => names.push(one.clone()),
+			BuildValue::Variant { variant, payload, .. } if variant == "Some"
+				&& payload.len() == 1 => {
+					match payload[0] {
+						BuildValue::Text(one) => names.push(one.clone()),
+						else => return null,
+					}
+				},
+			else => names.push(null),
+		}
+	}
+	return names
+}
+
 impl CheckState {
 	/// **Whether the grammar being walked reads text** (ADR-text-positions-v3 D7): every
 	/// grammar does but one entered with a `Bytes` only, whose `here` and
@@ -770,37 +855,36 @@ impl CheckState {
 			return
 		}
 		let owner = world.words.resolve(ty.name).clone()
-		let text = Ty::Named { name: "String", args: [], view: false }
-		let found = Ty::Named { name: "Vec", args: [Ty::Nullable(text)], view: false }
-		let all = comptime_turn_marked(
-			owner,
-			"",
-			"__nikaia_field",
-			Expr::Variable(function, fresh_id()),
-		)
 		let bound = f"{world.words.resolve(function)}"
-		let compiled = self.compiled_build_time_value(world, host, all, found, bound, pattern.span)
-		let value: BuildValue = compiled.value ?? return
-		let items = match value {
-			BuildValue::List(items) => items,
-			else => return,
+		// **Every call of the file, asked once** (#3607): the first call runs
+		// all of them in one build-time program; a call the batch did not
+		// answer is asked alone, as before, and says its own refusal.
+		if self.member_batch == null {
+			self.member_batch = self.grammar_member_batch(world, host, pattern.span)
 		}
-		if items.len() != fields.len() {
+		let mut batched: Vec[String?]? = null
+		match self.member_batch {
+			null => {},
+			batch => batched = batch.get(f"{owner}::{bound}")?.clone(),
+		}
+		let names: Vec[String?] = match batched {
+			null => {
+				let all = grammar_member_turn(owner, function)
+				let found = grammar_member_names_type()
+				let compiled = self.compiled_build_time_value(
+					world,
+					host,
+					all,
+					found,
+					bound,
+					pattern.span,
+				)
+				grammar_wire_names(compiled.value ?? return, fields.len()) ?? return
+			},
+			one => one,
+		}
+		if names.len() != fields.len() {
 			return
-		}
-		let mut names: Vec[String?] = []
-		for item in items {
-			match item {
-				BuildValue::Text(one) => names.push(one.clone()),
-				BuildValue::Variant { variant, payload, .. } if variant == "Some"
-					&& payload.len() == 1 => {
-						match payload[0] {
-							BuildValue::Text(one) => names.push(one.clone()),
-							else => return,
-						}
-					},
-				else => names.push(null),
-			}
 		}
 		let contracts: Vec[FieldContract] = self.fields_of(world, owner) ?? []
 		let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -842,6 +926,91 @@ impl CheckState {
 			}
 		}
 		self.facts.member_names.insert(f"{pattern.span.start}:{owner}", names)
+	}
+
+	/// **One build-time run for every `name:` of the package** (#3607): the
+	/// wire names of each `members[S](..; name: f)` of the grammars here, by
+	/// `S::f`, computed as one list in one sub-program, so the package is
+	/// built and inferred once per check, not once per call. Empty for fewer
+	/// than two, and where the run does not answer: each call then asks
+	/// alone and says its own refusal, so what the batch said is taken back.
+	fn grammar_member_batch[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		span: ref Span,
+	) -> collections::BTreeMap[String, Vec[String?]] sync {
+		let mut out: collections::BTreeMap[String, Vec[String?]] = collections::BTreeMap()
+		let mut keys: Vec[String] = []
+		let mut counts: Vec[i64] = []
+		let mut turns: Vec[Expr] = []
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in world.here.items {
+			match item.node {
+				Item::Grammar(gram) => {
+					for rule in gram.rules {
+						for alt in rule.alts {
+							for call in grammar_member_calls(alt.pattern.node) {
+								match call {
+									Pattern::Members { ty, on_name, fields, .. } => {
+										let function = on_name ?? continue
+										let owner = world.words.resolve(ty.name).clone()
+										let key = f"{owner}::{world.words.resolve(function)}"
+										if !seen.contains(key) {
+											seen.insert(key.clone())
+											keys.push(key)
+											counts.push(fields.len())
+											turns.push(grammar_member_turn(owner, function))
+										}
+									},
+									else => {},
+								}
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		if turns.len() < 2 {
+			return out
+		}
+		let said = self.findings.len()
+		let rings = self.said_rings.clone()
+		let all = Expr::ListLit { items: turns, id: fresh_id() }
+		let found = Ty::Named { name: "Vec", args: [grammar_member_names_type()], view: false }
+		let compiled = self.compiled_build_time_value(
+			world,
+			host,
+			all,
+			found,
+			"__nikaia_member_names",
+			span,
+		)
+		let mut answered = false
+		match compiled.value {
+			null => {},
+			value => {
+				match value {
+					BuildValue::List(items) if items.len() == keys.len() => {
+						answered = true
+						for at in 0..<keys.len() {
+							match grammar_wire_names(items[at], counts[at]) {
+								null => answered = false,
+								names => out.insert(keys[at].clone(), names),
+							}
+						}
+					},
+					else => {},
+				}
+			},
+		}
+		if !answered {
+			self.findings.truncate(said)
+			self.said_rings = rings
+			return collections::BTreeMap()
+		}
+		return out
 	}
 
 	/// **What a pattern computes, checked where it stands** (ADR-grammar-syntax-v1

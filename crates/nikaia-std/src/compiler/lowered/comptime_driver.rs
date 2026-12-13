@@ -151,7 +151,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     }
     table.push_str("],\nproofs: \"\",\nproved: &[],\nbeside: &[],\n};\n");
     let rest = nikaia_std::block::Text::from({ let __nikaia_at = (close.end).byte(); unsafe { nikaia_std::proven::text_from(&rust, __nikaia_at) } }.to_string());
-    let empty = match nikaia_std::text::find_first(&rest, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let empty = match nikaia_std::text::rfind(&rest, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shut = match nikaia_std::text::find(&rest, &"];\n", empty.start) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let front = nikaia_std::block::Text::from({ let __nikaia_at = (opened.start).byte(); unsafe { nikaia_std::proven::text_cut(&rust, 0, __nikaia_at) } }.to_string());
     let middle = nikaia_std::block::Text::from({ let __nikaia_at = (empty.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } }.to_string());

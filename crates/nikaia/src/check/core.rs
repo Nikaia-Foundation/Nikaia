@@ -91,6 +91,7 @@ pub(super) fn hollow() -> Box<CheckState> {
         run_code: BTreeSet::new(),
         dsl_drivers: Default::default(),
         said_rings: BTreeSet::new(),
+        member_batch: None,
         computing_default: false,
         set_receiver: None,
         stamped_condition: None,
