@@ -72,14 +72,14 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
         let col = *unsafe { nikaia_std::proven::read(&h.row.cols, (0) as usize) };
         if *nikaia_std::index::get(&h.row.ks, 0) == 1 {
             let v = match sv_mul_add(-1, h.row.constant, 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return out };
-            let tighter = match upper.get(&col) {
+            let tighter = match upper.get(&col).copied() {
                 None => true,
                 Some(had) => v < had.value,
             };
             if tighter { upper.insert(col, SvPreSide { value: v, src: h.src.clone() }); }
         } else if *nikaia_std::index::get(&h.row.ks, 0) == -1 {
             let v = h.row.constant;
-            let tighter = match lower.get(&col) {
+            let tighter = match lower.get(&col).copied() {
                 None => true,
                 Some(had) => v > had.value,
             };

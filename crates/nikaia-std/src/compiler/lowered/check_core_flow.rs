@@ -884,8 +884,17 @@ pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'
     let parts = check_core_flow_arm_pattern_parts(&state, world, pattern, typed, body);
     if lendable || !typed.is_a_view() { return parts; }
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-    for (name, ty) in parts.iter() { if state.copied(world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
+    for (name, ty) in parts.iter() { if state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_copied_option(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); !inner.is_a_view() && state.copied(world, inner) },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -903,7 +912,8 @@ pub(crate) fn check_core_flow_copied_parts(state: &mut CheckState, world: &Check
     if the_payload { return; }
     for (name, ty) in parts.iter() {
         let a_slice = check_core_flow_a_slice(ty);
-        if (state.copied(world, ty) || ty.is_a_view()) && !a_slice { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); }
+        let copies = state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty);
+        if (copies || ty.is_a_view()) && !a_slice { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); }
     }
 }
 
@@ -1155,6 +1165,8 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
         }
     }
     if state.flow.std_gets.contains(&(id_of(value) as i64)) && !typed.is_a_view() && !lent_parts { for local in frame.iter() { if state.takes_away(world, &local.ty) && !check_owned_text(&local.ty) && !state.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string()))) { state.narrowing.got_refs.insert(local.id); } } }
+    let read_from_a_map = state.flow.std_gets.contains(&(id_of(value) as i64)) || state.flow.map_read_sites.contains(&(id_of(value) as i64));
+    if read_from_a_map { for local in frame.iter() { if check_owned_text(&local.ty) { state.flow.lent_text_params.insert(local.id); } } }
     let mut in_place: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for local in frame.iter() {
         if !state.copied(world, &local.ty) {
@@ -1327,7 +1339,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));
     let copied = match on {
-        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); copies_as_a_view(inner) || a_map_read && a_copy_by_value(inner) },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); copies_as_a_view(inner) || a_map_read && (a_copy_by_value(inner) || state.a_package_copy(world, inner)) },
         _ => false,
     };
     if copied { state.facts.copied_walks.insert(id_of(value) as i64); }
