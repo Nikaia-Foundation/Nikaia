@@ -132,7 +132,10 @@ jobs:
         run: |
           set -eu
           H=target/bench-history/branch
-          key="# $(sha256sum benches/game/Cargo.lock | cut -d' ' -f1) $(rustc --version)"
+          # The C and C++ entries' rows are kept too (#3744), keyed on their
+          # sources and the gcc and g++ versions.
+          entries="$(cat benches/game/Cargo.lock benches/game/*/c-*.c benches/game/*/cpp-*.cpp | sha256sum | cut -d' ' -f1)"
+          key="# $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
           from=""
           if [ -f "$H/rust.tsv" ] && [ "$(head -1 "$H/rust.tsv")" = "$key" ]; then
             cp "$H/rust.tsv" target/bench-history/rust-from.tsv
@@ -142,7 +145,7 @@ jobs:
           NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/game/game.nika -- --tsv $from \
             > target/bench-history/run.tsv
           cat target/bench-history/run.tsv
-          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\trust(-safe)?\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
+          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\t(rust(-safe)?|c|cpp)\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
 
       - name: Count the yaml package
         continue-on-error: true
