@@ -70,6 +70,7 @@ pub struct EmitState {
     pub seeded_calls: collections::BTreeMap<String, (i64, i64)>,
     pub seeds: EmitSeedsTables,
     pub escaped_lets: collections::BTreeSet<i64>,
+    pub returned_lets: collections::BTreeSet<i64>,
     pub grammars: collections::BTreeMap<String, GrammarDef>,
     pub keep_plans: collections::BTreeMap<String, BufferPlan>,
     pub methods: collections::BTreeMap<String, EmitMethod>,
