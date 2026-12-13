@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1732] — 2026-12-13
+
+**A task's own strategy under a gate is shown the time that passed (#3709)**
+- A strategy given by `admission:` to one task under a gate is shown `elapsed`: the time since its group opened or its last decision, so `task::Adaptive`'s beat passes there too (D51).
+
 ## [0.0.1731] — 2026-12-13
 
 **Builders' changes (#3532, #3537)**
