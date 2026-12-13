@@ -93,10 +93,12 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut defaults: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut scalars: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut held: collections::BTreeMap<String, Vec<(String, collections::BTreeSet<String>)>> = collections::BTreeMap::new();
+    let mut generic: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
+                if !generics.is_empty() && !is_extern { generic.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
                 if !generics.is_empty() || is_extern { continue; }
                 let owner = nikaia_std::block::Text::from(words.resolve(name).to_string());
                 #[allow(unused_mut)] let mut found: Vec<String> = vec![];
@@ -211,7 +213,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                     for p in changed.lengths.iter() { if path_root(p) != made.0 { kept.insert(nikaia_std::block::Text::from(p.to_string())); } }
                     changed.lengths = kept;
                 }
-                rules_outside(&changed, &rules_typed(args, body, "", &quiet, words), &every_field, &mut dropped);
+                rules_outside(&changed, &rules_typed(args, body, "", &generic, &quiet, words), &every_field, &mut dropped);
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
@@ -219,7 +221,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                     match &method.node {
                         Item::Fn { receiver, args, body, .. } => {
                             let changed = bounding_changed(body, &quiet, words);
-                            let types = rules_typed(args, body, &owner, &quiet, words);
+                            let types = rules_typed(args, body, &owner, &generic, &quiet, words);
                             if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && lists.contains_key(nikaia_std::index::as_text(&owner)) {
                                 let lengths = rules_inside(&owner, &changed, &types, &lists, &every_field, &mut dropped);
                                 let mut known = nikaia_std::index::or(match writers.get(nikaia_std::index::as_text(&owner)) {
@@ -846,15 +848,16 @@ pub(crate) fn rules_is_name(expr: Option<&Expr>, name: &str, words: &winnow_gram
     }
 }
 
-pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
-    let shape = shape_of(args, body, &pinned_in(body, words), &context.around, words);
+pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, generic: &collections::BTreeSet<String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+    let counts = shape_bound_counts(args, body, &context.around, words);
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     if !owner.is_empty() { out.insert(String::from("self"), nikaia_std::block::Text::from(owner.to_string())); }
     for arg in args.iter() {
         let name = words.resolve(arg.name);
-        if arg.ty.generics.is_empty() && !shape.twice.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string())); }
+        let of = words.resolve(arg.ty.name);
+        if (arg.ty.generics.is_empty() || generic.contains(nikaia_std::index::as_text(&of))) && nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) < 2 { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); }
     }
-    rules_typed_lets(body, &shape.twice, &mut out, words);
+    rules_typed_lets(body, &counts, generic, &mut out, words);
     if !owner.is_empty() {
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (name, of) in out.iter() { if of == "Self" { named.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
@@ -863,30 +866,58 @@ pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, context: &B
     out
 }
 
-pub(crate) fn rules_typed_lets(block: &Block, twice: &collections::BTreeSet<String>, out: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn rules_typed_lets(block: &Block, counts: &collections::BTreeMap<String, i64>, generic: &collections::BTreeSet<String>, out: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, ty, value, .. } => {
-                if names.len() != 1 || twice.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) { continue; }
+                if names.len() != 1 { continue; }
                 let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+                let literal = rules_checked_literal(value, words);
+                let inner: i64 = if literal.1 == name { 1 } else { 0 };
+                if nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&name)), || 0) > unsafe { nikaia_std::proven::add::<i64>(1, inner) } { continue; }
                 if ty.is_some() {
                     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if written.generics.is_empty() { out.insert(name, nikaia_std::block::Text::from(words.resolve(written.name).to_string())); }
+                    let of = words.resolve(written.name);
+                    if written.generics.is_empty() || generic.contains(nikaia_std::index::as_text(&of)) { out.insert(name, nikaia_std::block::Text::from(of.to_string())); }
                     continue;
                 }
-                match value {
-                    Expr::StructLit { name: of, .. } => {
-                        let of = *of;
-                        out.insert(name, nikaia_std::block::Text::from(words.resolve(of).to_string()));
-                    },
-                    _ => { },
-                }
+                if !literal.0.is_empty() { out.insert(name, literal.0); }
             },
-            Stmt::For { body, .. } => { rules_typed_lets(body, twice, out, words); },
-            Stmt::While { body, .. } => { rules_typed_lets(body, twice, out, words); },
+            Stmt::For { body, .. } => { rules_typed_lets(body, counts, generic, out, words); },
+            Stmt::While { body, .. } => { rules_typed_lets(body, counts, generic, out, words); },
             _ => { },
         }
     }
+}
+
+pub(crate) fn rules_checked_literal(value: &Expr, words: &winnow_grammar::InternerContext) -> (String, String) {
+    match value {
+        Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), String::from("")); },
+        Expr::Block(block, _) => {
+            if block.stmts.is_empty() { return (String::from(""), String::from("")); }
+            let first = unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) };
+            let last = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) };
+            match &last.node {
+                Stmt::Expr(tail) => { match tail {
+                    Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), String::from("")); },
+                    Expr::Variable(bound, _) => { let bound = *bound; match &first.node {
+                        Stmt::Let { names, value: made, .. } => {
+                            if names.len() != 1 || *unsafe { nikaia_std::proven::read(&names, (0) as usize) } != bound { return (String::from(""), String::from("")); }
+                            match made {
+                                Expr::StructLit { name, .. } => { let name = *name; return (nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::block::Text::from(words.resolve(bound).to_string())); },
+                                _ => { },
+                            }
+                        },
+                        _ => { },
+                    }; },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+    (String::from(""), String::from(""))
 }
 
 #[inline(always)]
@@ -1633,7 +1664,7 @@ pub(crate) fn rules_found_by(rule: &BoundsRule) -> String {
 
 pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    for (name, of) in rules_typed(args, body, self_of, context, words) { if of == owner && name != "self" { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
+    for (name, of) in rules_typed(args, body, self_of, &collections::BTreeSet::new(), context, words) { if of == owner && name != "self" { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
     out
 }
 

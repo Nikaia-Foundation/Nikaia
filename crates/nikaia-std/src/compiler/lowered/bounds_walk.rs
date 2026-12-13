@@ -5517,7 +5517,7 @@ pub(crate) fn bounding_while_proposals(walk: &mut BoundsWalk, start: i64, cond: 
     }
     for list in changed.lengths.iter() {
         let length = length_of(list);
-        if !list.contains('.') && !list.contains('#') && !list.contains('[') && !list.contains('(') && !walk.pinned.contains(nikaia_std::index::as_text(&list)) && !nikaia_std::list::contains(&state, &length) && prover_length_follows(&length, cond, body, &none, words) {
+        if !list.contains('.') && !list.contains('#') && !list.contains('[') && !list.contains('(') && !entry.ints.contains(nikaia_std::index::as_text(&list)) && !walk.pinned.contains(nikaia_std::index::as_text(&list)) && !nikaia_std::list::contains(&state, &length) && prover_length_follows(&length, cond, body, &none, words) {
             state.push(nikaia_std::block::Text::from(length.to_string()));
             ints.insert(length);
         }

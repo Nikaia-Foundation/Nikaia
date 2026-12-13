@@ -146,6 +146,38 @@ struct ShapeSeen {
 	returning: collections::BTreeSet[String],
 }
 
+/// **How often each name of `body` is bound**, its parameters `args`
+/// counted: the count `shape_of` reads `twice` from, without the rest of
+/// the shape (`rules_typed`, #3684).
+fn shape_bound_counts(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, i64] {
+	let mut seen = ShapeSeen {
+		bound: collections::BTreeMap(),
+		shape: BodyShape {
+			constants: collections::BTreeMap(),
+			unsigned: collections::BTreeSet(),
+			narrow: collections::BTreeMap(),
+			roots: collections::BTreeSet(),
+			aliases: collections::BTreeMap(),
+			bound: collections::BTreeSet(),
+			twice: collections::BTreeSet(),
+			fields: collections::BTreeSet(),
+			returning: collections::BTreeMap(),
+		},
+		lost: collections::BTreeSet(),
+		returning: collections::BTreeSet(),
+	}
+	for arg in args {
+		bind_name(words.resolve(arg.name), seen)
+	}
+	look_block(body, Look::Bound, false, around, words, seen)
+	return seen.bound
+}
+
 /// **The shape of `body`**, a function whose parameters are `args`, where
 /// `pinned` are the names a deferred body changes (`bounds_body.nika`).
 fn shape_of(

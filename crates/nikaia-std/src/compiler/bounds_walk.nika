@@ -9707,12 +9707,15 @@ fn bounding_while_proposals(
 				ints.insert(name.clone())
 			}
 	}
+	// A whole number has no length: `simd::splat(tag)` hands `tag` to a
+	// callee the walk does not know, which is no list grown (#3690).
 	for list in changed.lengths {
 		let length = length_of(list)
 		if !list.contains(".")
 			&& !list.contains("#")
 			&& !list.contains("[")
 			&& !list.contains("(")
+			&& !entry.ints.contains(list)
 			&& !walk.pinned.contains(list)
 			&& !state.contains(length)
 			&& prover_length_follows(length, cond, body, none, words) {
