@@ -18,7 +18,7 @@ use std::collections
 ///
 /// They are one rule reached from several sides - *what is changed says
 /// `mut`* - and two codes, because the way out is written in a different
-/// place: `NK1138` is a **parameter**'s (ADR-094 D3), `NK1139` is a **`let`**'s
+/// place: `NK1138` is a **parameter**'s (ADR-views-v5 D3), `NK1139` is a **`let`**'s
 /// (Part I 2.1) and a **`for`** binding's, whose head takes a `let`'s pattern
 /// and no `mut` (Part I 3.3).
 pub enum CheckKind {
@@ -35,7 +35,7 @@ pub struct CheckImmutable {
 	pub at: Span,
 	pub kind: CheckKind,
 	/// For a `for` binding over a list or an array, the list as written: the
-	/// help writes `for mut x in xs` (ADR-views-v4 D31). Empty otherwise.
+	/// help writes `for mut x in xs` (ADR-views-v5 D31). Empty otherwise.
 	pub over: String,
 }
 
@@ -55,9 +55,9 @@ pub struct CheckLocal {
 	pub ty: Ty,
 	pub constant: Integer?,
 	/// **The binding is a view the emitter lent**, which a `for` over a place
-	/// is (ADR-094 D4). One reader: a cast over it.
+	/// is (ADR-views-v5 D5). One reader: a cast over it.
 	pub lent: bool,
-	/// **The list a `for mut` binding is the element of**, as written (ADR-views-v4
+	/// **The list a `for mut` binding is the element of**, as written (ADR-views-v5
 	/// D25, D28); empty for any other binding. Handing the whole element to
 	/// something that keeps it is `NK1131`.
 	pub view_of: String,
@@ -66,7 +66,7 @@ pub struct CheckLocal {
 	/// one `scope` already keeps.
 	pub without_mut: CheckImmutable?,
 	/// **A parameter whose declaration wrote `mut`**, which is already a
-	/// `&mut T` in the lowering (ADR-094 D3): a second reference would be
+	/// `&mut T` in the lowering (ADR-views-v5 D3): a second reference would be
 	/// `&mut &mut T`.
 	pub changing: bool,
 	/// **What the build worked out this name is**, whole - a `comptime`'s
@@ -183,11 +183,11 @@ pub struct CheckRead {
 	pub binding: i64?,
 }
 
-/// **A part taken out of a `mut` parameter** (ADR-094 D7, `NK2108`): the arm of
+/// **A part taken out of a `mut` parameter** (ADR-views-v5 D33, `NK2108`): the arm of
 /// a `match` over the parameter bound it and handed it to something that keeps
 /// it, so the parameter is missing it until an assignment gives it back. **Or
 /// a field of a `mut` parameter or of a `let mut` view handed over**
-/// (ADR-views-v4 D18): the subject is the name, the part the field's path.
+/// (ADR-views-v5 D18): the subject is the name, the part the field's path.
 pub struct CheckPartOut {
 	/// The parameter, or the place in it, that was matched: `e`, `e.kind`.
 	pub subject: String,
@@ -197,7 +197,7 @@ pub struct CheckPartOut {
 	pub binding: i64,
 	/// The hand-over that took it.
 	pub handed: i64,
-	/// **What the subject is a view of**, for the message (ADR-views-v4 D19): the
+	/// **What the subject is a view of**, for the message (ADR-views-v5 D19): the
 	/// view of a place, or the element of a list; empty for a parameter.
 	pub view: String,
 	/// The frame the view is bound in, -1 for a parameter: a `break` or a
@@ -259,7 +259,7 @@ pub struct CheckWayOut {
 	pub choices: Vec[(i64, i64)],
 	pub span: Span,
 	/// For a `break` or a `continue`: the frame the loop it leaves begins at,
-	/// -1 for the others (ADR-views-v4 D19).
+	/// -1 for the others (ADR-views-v5 D19).
 	pub loop_frame: i64,
 	/// The loop it stands in directly, by where that loop opens; -1 outside
 	/// any (#1366).
@@ -777,7 +777,7 @@ impl CheckMethodCalls {
 	}
 }
 
-/// **An argument handed to a parameter of code** (ADR-views-v4 D17): the
+/// **An argument handed to a parameter of code** (ADR-views-v5 D17): the
 /// function it stands in, the callee and its parameter, the binding a lambda
 /// changes (empty where it changes none), the parameters of code it runs, and
 /// the parameter of code of `caller` it names (empty where it names none).
@@ -920,7 +920,7 @@ pub struct CheckState {
 	pub borrowing_self: bool,
 	/// Whether the method being walked takes **`mut self`**: a part of
 	/// `self` handed to something that keeps it is taken out, to be given
-	/// back, as from a `mut` parameter (ADR-views-v4 D3, ADR-views-v4 D18, #1208).
+	/// back, as from a `mut` parameter (ADR-views-v5 D3, ADR-views-v5 D18, #1208).
 	pub changing_self: bool,
 	/// The `[T]` of the `impl` whose methods are being walked, on its own.
 	///
@@ -1116,7 +1116,7 @@ pub struct CheckState {
 	pub branch: Vec[(i64, i64)],
 	/// Every read of a name or a part of one, in the order the walk met them.
 	pub reads_on_paths: Vec[CheckRead],
-	/// The `let`s whose name is a **view** of a place (ADR-094 D4), by name and
+	/// The `let`s whose name is a **view** of a place (ADR-views-v5 D5), by name and
 	/// the frame it was bound in: a part of one cannot be handed over.
 	pub lent_lets: collections::BTreeSet[(String, i64)],
 	/// The `let`s that bound a text's own bytes, `s.bytes`, by the binding:
@@ -1135,7 +1135,7 @@ pub struct CheckState {
 	/// they must not be missing at.
 	pub parts_out: Vec[CheckPartOut],
 	/// **The place a `let mut` binds a view of**, by name and frame, as text
-	/// for a message: `m[…]` for `let mut c = m[k] ?? continue` (ADR-views-v4 D18).
+	/// for a message: `m[…]` for `let mut c = m[k] ?? continue` (ADR-views-v5 D18).
 	pub view_places: collections::BTreeMap[(String, i64), String],
 	pub gives: Vec[CheckGive],
 	pub ways_out: Vec[CheckWayOut],
@@ -1151,14 +1151,14 @@ pub struct CheckState {
 	pub task_bindings: Vec[Vec[(String, Ty, i64)]],
 	/// The names a body changed, in order.
 	pub changed: Vec[String],
-	/// **The parameters of code a body ran, in order** (ADR-views-v4 D17): a
+	/// **The parameters of code a body ran, in order** (ADR-views-v5 D17): a
 	/// lambda that runs one that changes what it captures changes it too.
 	pub run_calls: Vec[String],
 	/// **Each argument handed to a parameter of code of this file's own
-	/// function** (ADR-views-v4 D17), read once the whole file is walked.
+	/// function** (ADR-views-v5 D17), read once the whole file is walked.
 	pub code_args: Vec[CheckCodeArg],
 	/// **The parameters of code a body runs from tasks that run at once**
-	/// (ADR-views-v4 D17), `function::parameter`: a `par_iter()` lambda or an
+	/// (ADR-views-v5 D17), `function::parameter`: a `par_iter()` lambda or an
 	/// `async` task names them.
 	pub code_at_once: collections::BTreeSet[String],
 	/// The changes among them that are a `drain` taking the whole binding

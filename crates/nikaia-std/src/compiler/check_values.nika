@@ -78,7 +78,7 @@ impl CheckState {
 	/// **Owned text is lent to a pattern** (D28, #579). `starts_with`,
 	/// `ends_with` and `contains` take a view of text or a character, which is
 	/// why the ledger writes their parameter `?`. Text of its own handed to one
-	/// is lent, as it is to any `ref String` parameter (ADR-094 D1): the
+	/// is lent, as it is to any `ref String` parameter (ADR-views-v5 D1): the
 	/// argument is recorded in `owned_patterns`, the call writes `&` in front of
 	/// it, and the value stays the caller's. A list is refused (D17).
 	/// **Which method takes a pattern is the ledger's**: a text method whose
@@ -471,7 +471,7 @@ impl CheckState {
 		// An optional part is copied as `p.b?.clone()`: `.clone()` on a `T?`
 		// is NK1125's (#2598).
 		let copy = a_copy_said(path, ty)
-		// **`mut self` is changed in place, not only borrowed** (ADR-views-v4
+		// **`mut self` is changed in place, not only borrowed** (ADR-views-v5
 		// D3, #1208): a part reaching here could not be taken out and given
 		// back (inside a lambda, or a type with no stand-in).
 		if root == "self" && self.changing_self {

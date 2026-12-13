@@ -4,5 +4,5 @@ warning[NK1350]: `lo` is a copy of a part of `self` that is only read: nothing c
  9 | 		let lo = self.lower[v].clone()
    |            ^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: A `let` over a field or an element is a view of it (ADR-094 D4), so it can read the place itself.
+   = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
    = help: Delete `.clone()`; the copy is only read.

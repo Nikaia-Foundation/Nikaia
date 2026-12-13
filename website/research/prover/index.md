@@ -113,12 +113,12 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Loops as Horn clauses</span><span class="rq-stage rq-stage-growing">partly built</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Loops as Horn clauses, about 40 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 53%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">40 %</span></div>
-<p class="rq-note">Invariants by closed forms and intervals, each checked, for whole numbers so far. More strategies and outside proposals are decided. (<a href="/docs/specification/adr/adr-prover-loops-v1.html">ADR-prover-loops-v1</a>)</p>
+<p class="rq-note">Invariants by closed forms and intervals, each checked, for whole numbers so far. More strategies and outside proposals are decided. (<a href="/docs/specification/adr/adr-361.html">ADR-prover-loops-v1</a>)</p>
 </div>
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Proposers, a language model among them</span><span class="rq-stage rq-stage-next">next</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Proposers, a language model among them, about 0 % built, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 0%"></span></span><span class="rq-unknown" style="width: 25%"></span></div><span class="rq-pct">0 %</span></div>
-<p class="rq-note">Any outside program, a language model or a tool that learns from test runs, may propose a loop invariant through <code>nikaia prove --propose</code>. The compiler checks every proposal before it is used, and a normal build never calls one. (<a href="/docs/specification/adr/adr-prover-loops-v1.html">ADR-prover-loops-v1</a> D6)</p>
+<p class="rq-note">Any outside program, a language model or a tool that learns from test runs, may propose a loop invariant through <code>nikaia prove --propose</code>. The compiler checks every proposal before it is used, and a normal build never calls one. (<a href="/docs/specification/adr/adr-361.html">ADR-prover-loops-v1</a> D6)</p>
 </div>
 <p class="rq-layer">The engine</p>
 <div class="rq-comp">
@@ -229,13 +229,13 @@ that it cannot fall back.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 30 % of the estimated whole, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 40%"></span></span><span class="rq-unknown" style="width: 25%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 5%"></span></div></div>
-<p class="rq-note">The rules that make arguments and views visible (ADR-views-v4) are being built now. The reach of a small solver is suggestive, but the share owed to the language is not yet measured.</p>
+<p class="rq-note">The rules that make arguments and views visible (ADR-views-v5) are being built now. The reach of a small solver is suggestive, but the share owed to the language is not yet measured.</p>
 </div>
 
 A prover can only use what the code makes visible. In Nikaia a function
 declares whether it keeps, changes or only looks at each argument, and the
 compiler refuses a change to a value while a view of it is still in use
-([ADR-views-v4](/docs/specification/adr/adr-views-v4.html)). Lengths, guards and types are facts the
+([ADR-views-v5](/docs/specification/adr/adr-views-v5.html)). Lengths, guards and types are facts the
 prover reads directly. The working assumption is that a language designed for
 this needs a smaller prover, and fewer annotations, for the same reach. The
 question is how much of the reach measured above comes from the language and
@@ -454,7 +454,7 @@ programs above it.
 | A type's rule about its fields is proved where values are built and known where they are read | [ADR-369](/docs/specification/adr/adr-369.html) |
 | A pure `bool` call is a property the prover knows by name | [ADR-381](/docs/specification/adr/adr-381.html) |
 | A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) |
-| A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v4](/docs/specification/adr/adr-views-v4.html) |
+| A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v5](/docs/specification/adr/adr-views-v5.html) |
 | The solver is written in Nikaia, untrusted, its proofs checked and committed | [ADR-270](/docs/specification/adr/adr-270.html) |
 | A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | A library promises properties its callers use as facts | [ADR-381](/docs/specification/adr/adr-381.html), [#798](https://github.com/Nikaia-Foundation/Nikaia/issues/798) |

@@ -645,7 +645,7 @@ fn a_handler_passed_on_inside_a_loop_is_lent() {
         "the declaration takes a view of it: {rust}"
     );
     // **And the call hands it on as it has it**: `f` is a `&mut impl
-    // AsyncFnMut` already (ADR-views-v4 D17), reborrowed. A second `&` compiled
+    // AsyncFnMut` already (ADR-views-v5 D17), reborrowed. A second `&` compiled
     // here and was a new type at every level of a recursion (ADR-294 D11,
     // found moving `fold`).
     assert!(
@@ -655,7 +655,7 @@ fn a_handler_passed_on_inside_a_loop_is_lent() {
 }
 
 /// **A parameter the declaration wrote `mut` is handed straight on**
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D3).
+/// (ADR-views-v5 D3).
 ///
 /// `&mut` at a call is written off the callee's word, and the argument here is a
 /// `mut` parameter of the function the call stands in — which is a `&mut T`

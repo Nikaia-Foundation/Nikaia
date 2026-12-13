@@ -1,5 +1,5 @@
 // A rule's value is lent as a function's is (ADR-grammar-actions-v1 D7,
-// ADR-views-v4 D2, #3197): the action reads the caller's, so a part of it
+// ADR-views-v5 D2, #3197): the action reads the caller's, so a part of it
 // handed to what keeps it is `NK2106`, as out of a `for` binding. The
 // check let it through, and Rust refused the closure the rule became:
 // only `FnOnce`, as it moved `v.items` out of the reference.

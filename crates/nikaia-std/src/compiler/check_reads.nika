@@ -3,7 +3,7 @@
 // **Views, reads and casts the emitter has to be told about** - moved from the
 // compiler's checker (ADR-294, #125, #558, C-5a): a view compared with a value
 // (ADR-081 D1), a lookup's key lent (0.0.235), a map's read kept (ADR-collections-v4 D26),
-// the parts of a `mut` parameter an arm took out (ADR-094 D7), a read of a
+// the parts of a `mut` parameter an arm took out (ADR-views-v5 D33), a read of a
 // name, a cast over a lent binding, and a cast's width (ADR-233 D4).
 
 use std::collections
@@ -629,7 +629,7 @@ impl CheckState {
 		}
 	}
 
-	/// **The parts of a `mut` parameter an arm took out** (`NK2108`, ADR-094 D7):
+	/// **The parts of a `mut` parameter an arm took out** (`NK2108`, ADR-views-v5 D33):
 	/// the arm of a `match` over the parameter, or a place in it, bound a part and
 	/// handed it to something that keeps it. **And the arm that does is told to
 	/// the emitter** (#576): it works on the value taken out of the place, and

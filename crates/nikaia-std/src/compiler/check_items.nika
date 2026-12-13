@@ -763,7 +763,7 @@ impl CheckState {
 		return f"{name} {{ {joined} }}"
 	}
 
-	/// **What stands in a part's place while it is taken out** (ADR-views-v4
+	/// **What stands in a part's place while it is taken out** (ADR-views-v5
 	/// D20): empty where the type has an empty value, which `std::mem::take`
 	/// leaves; the stand-in a `match` arm leaves otherwise; `null` where there
 	/// is neither.

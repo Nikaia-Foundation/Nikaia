@@ -1,4 +1,4 @@
-// **`NK1350` on a clone only lent** (ADR-094 D1, ADR-views-v4 D2): `count`
+// **`NK1350` on a clone only lent** (ADR-views-v5 D1, ADR-views-v5 D2): `count`
 // does not keep `text`, so `s.clone()` copies `s` only to lend the copy; and
 // `let n = p.name?.clone() ?? ""` copies a text only read, where `p.name ?? ""`
 // is a view of the field or of the literal. Not warned: a parameter kept

@@ -1,4 +1,4 @@
-// #1213, ADR-views-v4 D10: a `pub` function that keeps a parameter the
+// #1213, ADR-views-v5 D10: a `pub` function that keeps a parameter the
 // committed ledger lends, or whose result views a parameter the committed
 // ledger does not name, is a contract change (`NK1208`) until the ledger is
 // committed. A written `from` is recorded as written, a source the body does

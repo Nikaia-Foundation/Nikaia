@@ -40,7 +40,7 @@ pub fn derived_text(ledger: ref Ledger) -> String {
 	out.push_str("# the sources. A consumer believes the contract while the sources hash\n")
 	out.push_str("# as recorded here. Part III, 13.5.\n")
 	// The record's own version: it moves with what the record says, not
-	// with the contract beside it (ADR-views-v4 D10 raised that one to 4).
+	// with the contract beside it (ADR-views-v5 D10 raised that one to 4).
 	out.push_str("version = 3\n")
 	out.push_str(f"toolchain = \"{ledger.toolchain}\"\n")
 	out.push_str(f"inference = \"{ledger.inference}\"\n")
@@ -190,7 +190,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	}
 	// **In Nikaia's spelling** (ADR-251 D4): what the result points into is
 	// written `-> T from a | b` where the whole result is the view, else
-	// `ref(a | b)` in the signature's result (ADR-views-v4 D10), a kept
+	// `ref(a | b)` in the signature's result (ADR-views-v5 D10), a kept
 	// parameter `keep`, and the receiver as the source writes it. `returns` and `mutates` are written only where the
 	// signature has no place for them.
 	let spelled = spelled_of(name, contract)
@@ -209,11 +209,11 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		out.push_str(f"returns = \"ref({contract.borrows.join(" | ")})\"\n")
 	}
 	// Beside `returns`, the other thing a caller reads off a signature about
-	// where a value goes (ADR-094 D2).
+	// where a value goes (ADR-views-v5 D2).
 	if contract.keeps.len() > 0 {
 		out.push_str(f"keeps = [{quoted_all(contract.keeps)}]\n")
 	}
-	// **The parameters of code it runs from tasks at once** (ADR-views-v4
+	// **The parameters of code it runs from tasks at once** (ADR-views-v5
 	// D17): a caller in another package refuses a lambda that changes what
 	// it captures there, and lends every other one `&mut`.
 	if contract.at_once.len() > 0 {
@@ -236,7 +236,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		out.push_str(f"mixed = [{quoted_all(contract.mixed)}]\n")
 	}
 	// Beside `keeps`: the two together are what a caller has to know before
-	// it may hand a name over rather than lend it (ADR-094 D3).
+	// it may hand a name over rather than lend it (ADR-views-v5 D3).
 	if contract.mutates && !mutates_said {
 		out.push_str("mutates = true\n")
 	}

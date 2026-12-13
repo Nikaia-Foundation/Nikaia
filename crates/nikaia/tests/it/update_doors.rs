@@ -3,7 +3,7 @@
 //! of that record.
 //!
 //! `kasse.update fn(mut v) { v += 100 }` is the one form. `mut` is
-//! [ADR-094](../../../docs/specification/adr/adr-094.md) D3's word with its
+//! ADR-views-v5 D3's word with its
 //! meaning unchanged, one position over: the value is changed in place and the
 //! caller whose value changes is the **lock**.
 //!

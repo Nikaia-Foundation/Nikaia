@@ -4,7 +4,7 @@
 // to the name it cuts, the new length is the ends' span, and a position at
 // the old end stays checked. Proved, an element of a `mut` cut changed in
 // place and a vector stored into one are written through the cut's `&mut`
-// (ADR-views-v4 D11).
+// (ADR-views-v5 D11).
 use std::simd
 
 fn kept(v: Vec[i64], n: i64, i: i64) -> i64 {

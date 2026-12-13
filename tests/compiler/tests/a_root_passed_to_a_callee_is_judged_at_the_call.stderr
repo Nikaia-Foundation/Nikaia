@@ -34,7 +34,7 @@ warning[NK1350]: `at` is only lent to this call: `.clone()` copies it only to le
  27 |     println(fs::exists("notes.txt", at.clone()))
     |                                     ^^^^^^^^^^
     |
-    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
     = help: Delete `.clone()`.
 warning[NK1308]: `dir.clone()` reaches the root `root` of `fs::exists`, a directory a stranger may have chosen, through `exists_under`, and it comes from outside the program.
    --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:28:5
@@ -62,7 +62,7 @@ warning[NK1350]: `below` is only lent to this call: `.clone()` copies it only to
  37 |     println(fs::exists("notes.txt", below.clone()))
     |                                     ^^^^^^^^^^^^^
     |
-    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
     = help: Delete `.clone()`.
 warning[NK1350]: `below` is only lent to this call: `.clone()` copies it only to lend the copy.
    --> tests/a_root_passed_to_a_callee_is_judged_at_the_call.nika:38:26
@@ -70,5 +70,5 @@ warning[NK1350]: `below` is only lent to this call: `.clone()` copies it only to
  38 |     println(exists_under(below.clone()))
     |                          ^^^^^^^^^^^^^
     |
-    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
     = help: Delete `.clone()`.

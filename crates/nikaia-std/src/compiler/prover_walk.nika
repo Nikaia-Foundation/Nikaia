@@ -14087,7 +14087,7 @@ fn prover_property_changed(
 }
 
 /// **A name lent to a parameter that is not `mut` keeps what is known of
-/// it** (ADR-094 D1, D3, ADR-381 D1, #3159): `released(dir)`, where
+/// it** (ADR-views-v5 D1, D3, ADR-381 D1, #3159): `released(dir)`, where
 /// `released` takes `dir` without `mut`, changes nothing of `dir`, as
 /// `released(dir.clone())` does not. Asked only where `elements_change`
 /// says the statement may change `base`: each place inside it is asked

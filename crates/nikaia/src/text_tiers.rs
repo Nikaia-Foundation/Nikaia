@@ -162,7 +162,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
     parsed.given_pushes = decided.given_pushes.clone();
     parsed.grown_lets = decided.grown_lets.clone();
     parsed.refused_moves = decided.refused_moves.clone();
-    // A parameter handed back is a view of it, of any type (ADR-views-v4 D12, #1239).
+    // A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).
     // Its text views in an impl of a trait were written `String` (#1250).
     // A list whose elements the walk found views is not lent for its element
     // (#1343): the element handed back is a view of the buffers.
@@ -242,7 +242,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
 }
 
 /// **A `comptime` declared `String` is a view of text the build fixed**
-/// ([ADR-views-v4](../../../docs/specification/adr/adr-views-v4.md) D15, #1257),
+/// ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D15, #1257),
 /// as a `comptime` `Array[T]` is (D11): nothing allocates, so it means what
 /// `comptime X: ref String` means, and every later reader reads it so. Only a
 /// bare `String`; a `String?`, a `Vec[String]` or a struct with a `String`

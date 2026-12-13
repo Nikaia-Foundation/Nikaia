@@ -228,7 +228,7 @@ pub struct BufferAsk {
 	pub given_up: ref collections::BTreeMap[i64, String],
 	/// The names the text tiers took as a view of themselves where they
 	/// stand, by their nodes (`viewed_arms`): a buffer moved so into a
-	/// literal is a view of it (ADR-views-v4 D9).
+	/// literal is a view of it (ADR-views-v5 D9).
 	pub viewed: ref collections::BTreeSet[i64],
 	/// The cuts the text tiers took as text of their own (`given_pushes`):
 	/// each takes its local's buffer, so it views nothing (ADR-text-representation-v2
@@ -540,7 +540,7 @@ fn plan_of(
 		Item::Fn { ret_type, .. } => {
 			let anchored = untethered_returns(plan.key, ret_type, body, ask)
 			plan.refusals.extend(anchored.findings)
-			// **The local moves into the caller's keep** (ADR-views-v4 D9,
+			// **The local moves into the caller's keep** (ADR-views-v5 D9,
 			// ADR-tether-v1 D23, #1218): a buffer that is no text, which no view is
 			// found in by address, put there whole.
 			for (at, source) in anchored.anchored {
@@ -2884,7 +2884,7 @@ fn let_statement(
 		walk.stream_lets.insert(at)
 	}
 	// **A move into another local** while a view of the buffer is used
-	// afterwards (ADR-views-v4 D9, `view_changes`' answer in `ask.given_up`): the
+	// afterwards (ADR-views-v5 D9, `view_changes`' answer in `ask.given_up`): the
 	// buffer lives in the frame's keep from its `let`, and the new name holds
 	// the same data. No copy.
 	match value {
@@ -3349,7 +3349,7 @@ fn struct_made_by(
 }
 
 // **A struct literal of the program's own that holds text of its own**
-// (ADR-views-v4 D9, D32, #2815): `N { raw: make() }` of a struct that holds
+// (ADR-views-v5 D9, D32, #2815): `N { raw: make() }` of a struct that holds
 // no view owns its text as one a call hands back does (`struct_made_by`).
 fn struct_made_here(value: ref Expr, ask: ref BufferAsk) -> String? {
 	let name = match value {
@@ -3824,7 +3824,7 @@ fn flow_into(
 }
 
 // **A buffer given a new value inside a block nested below its `let`**, while
-// a view of it made outside that block is used afterwards (ADR-views-v4 D9; which
+// a view of it made outside that block is used afterwards (ADR-views-v5 D9; which
 // ones is `view_changes`' answer, `ask.given_up`): a binding of its own would
 // end with the inner block, so the buffer lives in the frame's keep from its
 // `let`, and the assignment puts the new value there too (#293). No copy.
@@ -4564,7 +4564,7 @@ fn lent_text_field(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 }
 
 // **A struct of its own handed whole** to a callee whose result, or whose
-// `mut` parameter, its contract says views it (ADR-views-v4 D9, D32, #2815):
+// `mut` parameter, its contract says views it (ADR-views-v5 D9, D32, #2815):
 // `first(n)`, `walk(n, out)` point into `n`, as `first(n.raw)` does. Only
 // where the contract names the parameter: a callee whose borrows are unknown
 // is no reason to put a struct in the keep.
@@ -5214,7 +5214,7 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 // **An argument made in the call whose view the callee keeps in another
 // argument's place** (ADR-tether-v1 D27): `words(f"a b {1}", v)` - a source that
 // flows into `v`, so it lives in the keep of the frame that keeps `v`. **An
-// argument the caller made before** flows its own origins into `v` (ADR-views-v4
+// argument the caller made before** flows its own origins into `v` (ADR-views-v5
 // D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
 fn stored_arguments(
@@ -5360,7 +5360,7 @@ fn a_library_struct_of_views(name: ref String, ask: ref BufferAsk) -> bool {
 }
 
 // **A call that hands back a view of its arguments makes no buffer**
-// (ADR-views-v4 D8): `longest(longest(x, y), z)` points into `x`, `y` and `z`,
+// (ADR-views-v5 D8): `longest(longest(x, y), z)` points into `x`, `y` and `z`,
 // which the inner call's origins already carry. So does one that hands back a
 // struct of views (#1378): `look(make(text))`, where `make` gives an `N`
 // viewing `text`, holds views, never a `'static` buffer a keep could hold.
@@ -6050,7 +6050,7 @@ fn element_refusal(
 // ---------------------------------------------------------------------------
 
 // **A view of a local that is no text or bytes, handed back**, bare or in a
-// field of the struct the function returns (ADR-tether-v1 D9, D23; ADR-views-v4 D9,
+// field of the struct the function returns (ADR-tether-v1 D9, D23; ADR-views-v5 D9,
 // D10; #1218): a view of an element of a list the body made, or of a part of
 // a struct it built. The function gives the local up while the result holds a
 // view of it, so the local moves whole into the caller's keep (`anchored`, by

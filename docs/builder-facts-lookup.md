@@ -234,7 +234,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * A `from` fix for text must also be probed with a struct type: the trait lowers only text `from` as a view, so a fix in `keeps.nika` breaks the struct case. (issue-1250)
 * A text `+` is a `Binary` node that the emitter recognises by `facts.concatenations.contains(span.start as i64)`, using the operator span, not `node_key`. (issue-1251)
 * A `let` bound by `x ?? null` used to lose `x`'s `ref` (it was typed as the `null`); if a `&` appears in front of a `match` in the lowered code, check the checker's result type of the `??` first (`check_core_ops.nika`). (issue-1340)
-* a view of a lent parameter handed to an owning `String` result is a refusal with a `.clone()` hint by ADR-text-representation-v2 D8 and ADR-views-v4 D12/D14, whatever an issue's expected output says. (issue-1263)
+* a view of a lent parameter handed to an owning `String` result is a refusal with a `.clone()` hint by ADR-text-representation-v2 D8 and ADR-views-v5 D12/D14, whatever an issue's expected output says. (issue-1263)
 * A text view in the checker's `Ty` is `Named { name: "str", view: true }` (printed as `ref String`), and `is_a_view_of_a_string` misses it; match `TEXT_VIEW` too. (issue-1264)
 * A refusal of a view handed back where `String` is wanted must exempt static text: ask `text_literal(world, a_string_type(), value, true)`, or `"x"` is refused too. (issue-1264)
 * A `let x: Array[T]` (no length) is made a view by `lv_let_views` in `text_tiers.nika`, like fields (`sf_slice_fields`) and results (`hb_fn`); extend those passes rather than the checker. (issue-1270)
@@ -761,7 +761,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
 
 * [design: ADR-382 D6] no `if let`: `x ?? default`, `match`, or `starts_with`
   then `strip_prefix(..) ?? ""`;
-* [design: ADR-094 D4, ADR-231] no `*x`; loop variables over a `ref Vec` are values;
+* [design: ADR-views-v5 D5, ADR-231] no `*x`; loop variables over a `ref Vec` are values;
 * [design: Part I 2.5, ADR-text-representation-v2] `.to_owned()` is `NK1189`: write `.clone()`;
 * [design: ADR-text-representation-v2 D2; transition #654] text is `String`; never `ref` on a
   number, `bool` or a data-less enum (`NK1257`). Until #654 step 0, `ref

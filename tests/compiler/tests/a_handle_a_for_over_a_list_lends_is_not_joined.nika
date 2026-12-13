@@ -1,4 +1,4 @@
-// A `for` over a list lends its elements (ADR-094 D4): `join()` takes the
+// A `for` over a list lends its elements (ADR-views-v5 D5): `join()` takes the
 // handle itself, and the list still holds it, so it is `NK2106` (#2913),
 // not rustc's move out of a borrow. The handles are taken out by `pop`.
 

@@ -1,6 +1,6 @@
 // A struct literal holding a `for` element's view, pushed into a local
 // list or nested in another literal before the push, stores the view
-// (ADR-views-v4 D5): no NK1106. Pins #2479's two shapes.
+// (ADR-views-v5 D5): no NK1106. Pins #2479's two shapes.
 struct E { v: String }
 struct F { v: String }
 struct H { item: F }
