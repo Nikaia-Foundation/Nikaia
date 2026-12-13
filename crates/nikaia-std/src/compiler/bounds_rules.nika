@@ -4483,8 +4483,11 @@ fn rules_element_write(
 	// inner list of `r.a` (ADR-prover-found-facts-v1 D7).
 	let list = path_of(base, words)
 	let inner = if list == null { rules_inner_of(base, words) } else { null }
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in rules.iter().enumerate() {
 			let a = f"{root}.{rule.a}"
 			if rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
@@ -4823,8 +4826,11 @@ fn rules_at_call(
 		},
 		else => null,
 	}
+	// The rules do not change while a walk goes on: copied once, not once
+	// for every root.
+	let held_rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in held_rules.iter().enumerate() {
 			if rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
 			}
@@ -5049,25 +5055,35 @@ fn rules_handed(paths: ref Vec[String]) -> BoundsChanged {
 /// Whether `changed` writes `path` or a part of it, or a whole it is part
 /// of.
 fn rules_writes(changed: ref BoundsChanged, path: ref String) -> bool {
-	let mut all: Vec[String] = []
+	// Each path asked where it stands, none copied: a call asks this of
+	// every rule it may break.
 	for p in changed.values {
-		all.push(p.clone())
+		if rules_writes_path(p, path) {
+			return true
+		}
 	}
 	for p in changed.lengths {
-		all.push(p.clone())
+		if rules_writes_path(p, path) {
+			return true
+		}
 	}
 	for p in changed.parts {
-		all.push(p.clone())
+		if rules_writes_path(p, path) {
+			return true
+		}
 	}
 	for place in changed.elements {
-		all.push(frame_list(place))
-	}
-	for p in all {
-		if path_within(p, path) || (path_within(path, p) && path != p) {
+		if rules_writes_path(frame_list(place), path) {
 			return true
 		}
 	}
 	return false
+}
+
+/// Whether a write of `p` writes `path` or a part of it, or a whole it is
+/// part of.
+fn rules_writes_path(p: ref String, path: ref String) -> bool {
+	return path_within(p, path) || (path_within(path, p) && path != p)
 }
 
 /// A method on a map (or list) of positions that puts no value in it (fail
@@ -5620,8 +5636,11 @@ fn rules_pair_instances(
 		return found
 	}
 	let list = path_of(base, words) ?? return found
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in rules.iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
 			}
@@ -5690,8 +5709,11 @@ fn rules_pair_write(
 		else => return,
 	}
 	let list = path_of(base, words) ?? return
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in rules.iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
 			}
@@ -5937,8 +5959,11 @@ fn rules_pair_call(
 		return
 	}
 	let on = receiver ?? return
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in rules.iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
 			}
@@ -6065,8 +6090,11 @@ fn rules_pair_entry(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for (at, rule) in walk.rules.clone().iter().enumerate() {
+		for (at, rule) in rules.iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
 			}
@@ -6178,8 +6206,11 @@ fn rules_pair_join(
 	if walk.rules.is_empty() {
 		return
 	}
+	// The rules do not change while a walk goes on: copied once, not
+	// once for every root.
+	let rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
-		for rule in walk.rules.clone() {
+		for rule in rules {
 			if rule.kind != "pair" || rule.owner != owner {
 				continue
 			}
