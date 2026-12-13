@@ -275,6 +275,13 @@ body {
   gap: 0.375rem;
 }
 
+/* The legend's last line: that below 1× is fewer instructions, and better. */
+.bench-legend .bench-note {
+  display: block;
+  flex-basis: 100%;
+  color: var(--nk-fg-muted);
+}
+
 .bench-charts .bh-fg { fill: var(--nk-fg); }
 .bench-charts .bh-mute { fill: var(--nk-fg-muted); }
 .bench-charts .bh-grid { stroke: var(--nk-border); }
