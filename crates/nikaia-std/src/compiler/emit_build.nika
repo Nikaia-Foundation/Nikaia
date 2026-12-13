@@ -45,7 +45,7 @@ impl ReentrancyCheck {
 
 /// **How the generated driver is asked to cut the input**: on every core
 /// where the target has threads, `user-pool` deciding how many at run time
-/// (ADR-threads-v2 D1, D2), and `Off` on a target without them, which runs
+/// (ADR-threads-v3 D1, D2), and `Off` on a target without them, which runs
 /// one worker (D7). `has_threads` is the target's answer
 /// (`Target::has_threads`).
 pub fn emit_build_parallelism(has_threads: bool) -> String sync {
@@ -137,7 +137,7 @@ impl Target {
 	}
 
 	/// Whether this machine has threads at all. A target without them runs
-	/// one worker, whatever `user-pool` says (ADR-threads-v2 D7).
+	/// one worker, whatever `user-pool` says (ADR-threads-v3 D7).
 	pub fn has_threads(self) -> bool sync {
 		return match self {
 			Target::X86_64Linux | Target::Aarch64Linux => true,

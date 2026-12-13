@@ -384,7 +384,7 @@ fn sync_refusals(
 /// says which file a name is in, and the name is one name underneath.
 ///
 /// **At the build every program has** ([ADR-363](../../../docs/specification/adr/adr-363.md)
-/// D1, ADR-threads-v2 D1): only the compiler runs this code, and the
+/// D1, ADR-threads-v3 D1): only the compiler runs this code, and the
 /// compiler may be concurrent (Part I 1.2); there is no setting of its own.
 pub fn lower_compiler(dir: &Path) -> Result<Package> {
     lower_compiler_at(dir, tools_build())

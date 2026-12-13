@@ -57,7 +57,7 @@ pub trait CliTestHost {
 
 /// **`nikaia test`** ([ADR-269](../../../../docs/specification/adr/adr-269.md)
 /// D1, D12, D8): the test build and the program, each built once
-/// (ADR-threads-v2 D1), then every test run against them at each `user-pool`
+/// (ADR-threads-v3 D1), then every test run against them at each `user-pool`
 /// setting asked for: `1` and the runtime's `default` under `both_settings`,
 /// else the `default`. `blocks`, `outputs` and `own` say
 /// whether the package has `test` blocks, `NAME.stdout` tests and test
@@ -106,7 +106,7 @@ pub fn cli_commands_test[H: CliTestHost](
 	}
 	// **Each binary is kept where the next build will not overwrite it**: the
 	// test build and the program land at the same path. One binary serves
-	// every setting: the pool's size is read when it runs (ADR-threads-v2 D2).
+	// every setting: the pool's size is read when it runs (ADR-threads-v3 D2).
 	let kept = root.join("target").join("nikaia").join("tests")
 	fs::create_dir(kept, fs::Root::Anywhere; recursive: true) catch {
 		throw CliCommandsRefusal::Failed(f"making a place for the test builds: {error}")

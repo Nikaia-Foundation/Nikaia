@@ -859,7 +859,7 @@ to use.
 
 ## Chapter 11: Running Your Code at Once
 
-Every program may use more than one core: there is one build, and `user-pool` in the runtime configuration (Part I 1.2, Part III 13.3b) sets at run time how many threads run the user's code, one included. Nothing in the source changes. *Note (2026-12-01): the build option `user_parallelism` that chose between one thread and several is removed by [ADR-threads-v2](adr/adr-threads-v2.md).*
+Every program may use more than one core: there is one build, and `user-pool` in the runtime configuration (Part I 1.2, Part III 13.3b) sets at run time how many threads run the user's code, one included. Nothing in the source changes. *Note (2026-12-01): the build option `user_parallelism` that chose between one thread and several is removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
 ### 11.1. Implicit Pausing and the Scheduler
 The syntax is identical at every number of workers. A function definition carries no `async` keyword.
@@ -1042,7 +1042,7 @@ checker has proved is enough, and a caller that can awaits it.
 ### 12.2. The Dual Nature of the Lock
 To share data that changes, a program uses **`SharedMut[T]`**: several owners, one value, and the lock inside the type (Part I 6.2). A program makes one by calling it: `let counter = SharedMut(0)`. `Shared[Locked[T]]` is refused, and the message names `SharedMut[T]`. `Locked[T]` is the same lock on its own, for individually locked fields inside a shared structure. Everything in this section is about the lock and holds for both.
 
-**The name says what the program gets, not what is underneath.** `SharedMut[T]` means *several own it and any of them may change it*. Which shapes carry that is the compiler's decision, made per value as the owner count is. Below, it is a count around a lock, and the pair is decided per value by what may cross a thread with it, never by how many threads run ([ADR-threads-v2](adr/adr-threads-v2.md) D3).
+**The name says what the program gets, not what is underneath.** `SharedMut[T]` means *several own it and any of them may change it*. Which shapes carry that is the compiler's decision, made per value as the owner count is. Below, it is a count around a lock, and the pair is decided per value by what may cross a thread with it, never by how many threads run ([ADR-threads-v3](adr/adr-threads-v3.md) D3).
 
 **The counter below may go into a task of the program's own, and not into foreign code.** The answer is about the **lock**, not the owner count (Part I 6.2), and it depends on where the value goes. Into a task of the program's own: yes. Into code nothing written down describes: no (Part III C.5).
 

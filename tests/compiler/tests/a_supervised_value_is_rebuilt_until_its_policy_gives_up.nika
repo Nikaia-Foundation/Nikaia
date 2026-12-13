@@ -3,7 +3,7 @@
 // poison at once and the second after a delay, a door during which stops its
 // task; a policy of the program's that gives up leaves the value poisoned for
 // every door after. Both values cross to a `spawn`, so in the
-// one build (ADR-threads-v2 D1) they are the crossing shape, at every
+// one build (ADR-threads-v3 D1) they are the crossing shape, at every
 // pool size.
 use std::time
 

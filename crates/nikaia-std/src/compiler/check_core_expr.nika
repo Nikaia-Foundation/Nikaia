@@ -1917,7 +1917,7 @@ fn check_core_task_shares_in(
 /// crosses threads as it is, or a view of text or of such a value, or a
 /// shared value of one: a pool task's use of it is a crossing, which makes
 /// its class's count atomic and its lock a crossing one (ADR-037 D7,
-/// ADR-threads-v2 D3, `pooled` in `sharing.nika`).
+/// ADR-threads-v3 D3, `pooled` in `sharing.nika`).
 fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, view } => if (name == "Shared" || name == "SharedMut" || name == "Locked")
