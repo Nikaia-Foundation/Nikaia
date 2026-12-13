@@ -403,7 +403,8 @@ impl CheckState {
 
 	/// **A positional variant's pattern names every part** (Part I 3.4):
 	/// `E::A(_)` against `A(i64, i64)` is refused with `NK1253`, which names
-	/// both counts; there is no rest pattern for the parts left out.
+	/// both counts, and so is a bare `E::A`, which names none; there is no
+	/// rest pattern for the parts left out.
 	fn a_variant_pattern_with_other_parts(
 		ref mut self,
 		world: ref CheckWorld,
@@ -411,12 +412,15 @@ impl CheckState {
 		written: i64,
 		span: ref Span,
 	) sync {
-		if path.len() != 2 {
+		if path.len() < 2 {
 			return
 		}
-		let ty = world.words.resolve(path[0]).clone()
-		let member = world.words.resolve(path[1]).clone()
-		let key = f"{ty}::{member}"
+		// A `std` variant is named with its module, `io::IoError::NotText`.
+		let mut segments: Vec[String] = []
+		for segment in path {
+			segments.push(world.words.resolve(segment).clone())
+		}
+		let key = segments.join("::")
 		if !self.variant_parts.contains_key(key) {
 			return
 		}
@@ -513,7 +517,12 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		match pattern {
-			MatchPattern::Path(path) => self.a_path_in_a_pattern(world, path, span),
+			MatchPattern::Path(path) => {
+				self.a_path_in_a_pattern(world, path, span)
+				// A bare `E::A` names no part of a variant that carries some
+				// (#3726: `io::IoError::NotText` drew NK1343).
+				self.a_variant_pattern_with_other_parts(world, path, 0, span)
+			},
 			MatchPattern::Named { path, .. } => self.a_path_in_a_pattern(world, path, span),
 			MatchPattern::Tuple { path, parts } => {
 				self.a_path_in_a_pattern(world, path, span)
