@@ -1,19 +1,25 @@
 exit 0
-CLEANUP freed 0 MB, 9000 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, no cache
+CLEANUP freed 0 MB, 9000 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, no cache
 target/debug: false
 target/nikaia-example-tests: false
 tmp/nikaia-test-999999999-0: false
 tmp/nikaia-test-1-0: true
+tmp/nikaia-scratch-999999999-0-7: false
+tmp/nikaia-scratch-1-0-7: true
 tmp/other: true
 CLEANUP freed 0 MB, 9000 MB free: target/debug kept (a cargo builds into it), target/nikaia-example-tests, 0 stale sandboxes, no cache
 target/debug with a cargo running: true
+CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental 1 MB, 1 stale sandboxes
+incremental: false, scratch of a dead process: false, of a live one: true
+CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental kept (a cargo or rustc builds into target/ledger-target/fast), 0 stale sandboxes
+incremental with a cargo building there: true
 == 5000 MB free (exit 0)
 DISK 5000 MB free, under 6 GB: cleanup
-would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
 DRY-RUN NEXT b1
 == 2000 MB free (exit 2)
 DISK 2000 MB free, under 6 GB: cleanup
-would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
 ESCALATE drive: less than 3 GB free after the cleanup (2000 MB) (drive.nika SHA)
 CLEANUP removed 1 briefs, 1 MB
 bins of HEAD~0: true
