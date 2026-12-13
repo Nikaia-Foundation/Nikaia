@@ -402,3 +402,38 @@ operations (the reference: 15 of 21, 123 of 154). The rules
 the `hasher` parameter in `resize` and `rehash_in_place`, which a generic
 table needs where the reference called its key's own `hash64`, drops every
 field of `self` for the prover, and no rule holds past it.
+
+## Linear probing against hashbrown (2026-12-13, f13f396a8, #3549 item 1)
+
+[`linear.nika`](linear.nika): a power-of-two table of (hash, key, value)
+slots, linear probing, the full hash compared before the key, growing at
+50 % load, against `std`'s map, 1,000,000 readings over 413 and over
+100,000 byte-run keys. Both sides hash and compare with
+`runtime/hash.nika`'s functions and search once per length class. Built as
+a project (`src/main.nika`, `[trust] args = true`, the manifest of
+`benches/brc/brc.nika`: `opt-level = 3`, `codegen-units = 1`, proven checks
+removed), run with `user-pool = 1` and `io-method = "blocking"`, counted
+with `valgrind --tool=callgrind --branch-sim=yes`. Per row is the total less
+the `none` run of the same key count (the names and the readings alone:
+38,944,176 Ir at 413 keys, 154,953,417 at 100,000). All outputs agree.
+
+| Keys | Table | Ir | Ir/row | mispredicts | mispredicts/row |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| 413 | `std`, `HashMap[ref Bytes, Stats]`, `entry` | 110,342,217 | 71.4 | 354,720 | 0.34 |
+| 413 | `std`, `HashMap[Bytes, Stats]` (the table's key type) | 113,816,061 | 74.9 | 357,003 | 0.35 |
+| 413 | linear, 1024 buckets (40 % load) | 105,475,597 | 66.5 | 886,872 | 0.88 |
+| 413 | linear, 2048 buckets (20 % load) | 102,535,574 | 63.6 | 570,762 | 0.56 |
+| 100,000 | `std`, `HashMap[ref Bytes, Stats]`, `entry` | 240,028,841 | 85.1 | 1,485,480 | 0.99 |
+| 100,000 | `std`, `HashMap[Bytes, Stats]` | 251,357,907 | 96.4 | 1,621,566 | 1.13 |
+| 100,000 | linear, growing from 1024 buckets | 280,635,231 | 125.7 | 2,346,443 | 1.86 |
+
+At 413 keys the probe saves 8 Ir a row against the same key type (hashbrown's
+group load, compare and bitmask, about 25 Ir, against about 12), but the
+compare of the full hash is a branch the table's collisions make
+unpredictable: 0.53 more mispredicts a row at 40 % load (`sh == h && ...`,
+about 0.55 a row of them), 0.21 at 20 %. At 100,000 keys the table loses 29 Ir
+and 0.73 mispredicts a row; pre-sized to 262,144 buckets it still counts
+264,415,476 Ir and 2,267,780 mispredicts, against 242,866,363 and 1,633,317
+for `std` pre-sized to 100,000. So the table wins on neither size, and the
+type (`HashMap[ref Bytes, Stats]` in both) cannot tell them apart: item 2 of
+#3549 is not built.
