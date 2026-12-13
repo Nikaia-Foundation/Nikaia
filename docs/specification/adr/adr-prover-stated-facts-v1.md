@@ -202,6 +202,18 @@ these facts for its bindings:
 The characters of a bound text are what ADR-prover-found-facts-v1 D1 calls the values of a
 list: `for d in x.chars()` binds `d` within `p`.
 
+*Widened (supervisor, cleanup lane, 2026-12-13, [#3500](https://github.com/Nikaia-Foundation/Nikaia/issues/3500)):*
+a rule whose every alternative's action is proved to return a whole number
+within `lo..=hi` (the walk of its action, from the facts above) has that bound
+as a fact of its result, and a binding of that rule starts with it, as a
+`dec` binding does. The bound is the hull of the alternatives' bounds; a rule
+with an alternative left open gives none. It is a found fact like any other
+(D4): checked by the solver, kept where its value goes, into a struct field
+and through a call by ADR-prover-found-facts-v1 D10 and D11. So 1BRC's
+`TENTHS`, `whole * 10 + text::digit_value(frac)` or its negation over
+`whole:dec[i32](digit{1,2})`, is `-999..=999`, and `stats.add(m.temp)` reaches
+ADR-367 D4's step with `k = 999`.
+
 ### D2 - A character's code is a number of the proof.
 
 `c as i32` (and any wider whole-number type) of a `char` is in
@@ -259,7 +271,6 @@ statements of the program; a wrong one would be the program's, and an
 * **Values in a list of lists** (~28), which need ADR-prover-found-facts-v1 D1 widened to nested
   writes that read each other. *Fields of `self`* (~12 sites) are decided by
   ADR-prover-walk-v1 D3.
-* **A rule's result as a bounded number** (D1's last bullet).
 * **How often a short loop turns**, walked turn by turn (SPARK unrolls up to
   20 turns). An action that folds digits reads them with `dec[T](…)` (D1),
   and §3's table has no other site it would prove. It is decided with the

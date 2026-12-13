@@ -261,6 +261,17 @@ ever inserted (ADR-tether-v1 D3).
 The receiver follows the same rule: `self` is lent, `mut self` is changed in
 place (D3), `keep self` consumes the object.
 
+*A function type's parameters (supervisor, cleanup lane, 2026-12-13, #2428).*
+A function type has no body to infer from, so its parameters say it as a
+signature does: `fn(i64, keep fn() -> i64) -> Box` keeps its second argument,
+`fn(i64, fn() -> i64) -> Box` lends it. This holds for a code parameter as for
+any other; ADR-277 D8's inference reads a body, and the type has none. A
+function or lambda fits the type only where it keeps no more than the type
+says: a lambda handed where `fn(i64, fn() -> i64) -> Box` is asked that
+stores its second argument in the `Box` is refused as a body that keeps an
+unmarked parameter is, with a help that adds `keep` to the type. A lent code
+parameter is lowered as a borrowed closure (`&dyn Fn`, #1121).
+
 ### D3 — A parameter the callee changes says `mut`.
 
 `fn fill(mut out: Vec[i64])` changes the caller's value in place; the call,
