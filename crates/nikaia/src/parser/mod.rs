@@ -19,8 +19,14 @@ pub use nikaia_std::compiler::tree_build::{
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
-/// the names and shape the pattern binds and where it stands (ADR-358).
-type LambdaParam = (bool, Symbol, Option<((Vec<Symbol>, Vec<i64>), ast::Span)>);
+/// the names and shape the pattern binds and where it stands (ADR-358) - and
+/// the type written after it (Part I 5.3, #2950).
+type LambdaParam = (
+    bool,
+    Symbol,
+    Option<((Vec<Symbol>, Vec<i64>), ast::Span)>,
+    Option<ast::Type>,
+);
 
 /// What the whitespace skip has seen: where it ended, whether it held a line
 /// break, and the run of `///` lines in it.
@@ -3310,7 +3316,7 @@ grammar! {
           // declares, which `NK1117` refuses - so the form needs no rule of its
           // own to be refused by.
           | KW_FN body:block -> {
-                Expr::Closure { params: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() }
+                Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() }
             }
 
         // **A lambda's parameter takes `mut`**
@@ -3339,17 +3345,22 @@ grammar! {
         // `__nikaia_tuple` and the byte it starts at - a name no `NAME` gives
         // anybody, the prefix the kept calls' arguments use - and `lambda`
         // takes it apart first in the body.
+        //
+        // **A lambda's parameter takes its type** (Part I 5.3, #2950):
+        // `fn(x: i64) { … }`, written as a function's parameter is.
         rule closure_param -> LambdaParam @=
-            mutable:kw_mut? name:NAME -> { (mutable.is_some(), name, None) }
-          | UNDERSCORE -> { (false, _state.intern("_"), None) }
-          | pattern:tuple_pattern -> {
+            mutable:kw_mut? name:NAME ty:closure_param_type? -> { (mutable.is_some(), name, None, ty) }
+          | UNDERSCORE ty:closure_param_type? -> { (false, _state.intern("_"), None, ty) }
+          | pattern:tuple_pattern ty:closure_param_type? -> {
                 let (names, shape, marks) = pattern;
                 if let Some(at) = marks.iter().flatten().next() {
                     _state.user().a_mut_name(*at);
                 }
                 let hidden = _state.intern(&format!("__nikaia_tuple{}", _span.start));
-                (false, hidden, Some((flat_shape((names, shape)), Span::from(_span))))
+                (false, hidden, Some((flat_shape((names, shape)), Span::from(_span))), ty)
             }
+
+        rule closure_param_type -> Type = ":" ty:type_ref -> { ty }
 
         rule closure_param_tail -> LambdaParam = "," p:closure_param -> { p }
 
@@ -3716,7 +3727,7 @@ grammar! {
                 lambda(&params.unwrap_or_default(), body)
             }
           | KW_FN body:block -> {
-                Expr::Closure { params: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() }
+                Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() }
             }
             // ADR-277: `fn: expr` was removed, and a form that was in the
             // specification deserves a sentence rather than a parse error at
@@ -3726,6 +3737,7 @@ grammar! {
                            `.method()` after the lambda silently became part of its body.") -> {
                 Expr::Closure {
                     params: Vec::new(),
+                    types: Vec::new(),
                     mutable: Vec::new(),
                     body: Block { stmts: Vec::new() }, id: NodeId::parsed()
                 }
@@ -4302,7 +4314,7 @@ grammar! {
             // would be. Without `on:` the options are a group's, read above.
           | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
                 let [within, admission, on] = async_one_options(vec![head], t);
-                let l = Expr::Closure { params: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
+                let l = Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
             }
           | KW_ASYNC "(" OPT_HANDLE ")" fail(

@@ -5323,7 +5323,14 @@ fn check_core_stmt_lambda_untyped[H: CheckHost](
 	}
 	let first: String = match stmt {
 		Stmt::Let { value, .. } => match value {
-			Expr::Closure { params, .. } => world.words.resolve(params[0]).clone(),
+			// **A lambda that writes its parameters' types needs no use**
+			// (Part I 5.3, #2950).
+			Expr::Closure { params, types, .. } => {
+				if check_core_stmt_types_written(params, types) {
+					return
+				}
+				world.words.resolve(params[0]).clone()
+			},
 			else => return,
 		},
 		else => return,
@@ -5444,6 +5451,17 @@ fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
 		Expr::Closure { .. } => true,
 		else => false,
 	}
+}
+
+/// Whether a lambda writes the type of each of its parameters (Part I 5.3,
+/// #2950).
+fn check_core_stmt_types_written(
+	params: ref Vec[winnow_grammar::Symbol],
+	types: ref Vec[Type?],
+) -> bool sync {
+	return params.len() > 0
+		&& types.len() == params.len()
+		&& types.iter().all fn(t) { t != null }
 }
 
 /// Whether `value` is a lambda that names parameters.
@@ -9890,7 +9908,13 @@ fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
 					match method.node {
 						Item::Fn { body, config, .. } => {
 							for option in config {
-								check_core_returned_leaves(world, option.default, "", candidates, leaves)
+								check_core_returned_leaves(
+									world,
+									option.default,
+									"",
+									candidates,
+									leaves,
+								)
 							}
 							bodies.push(body)
 							owners.push("")
@@ -9907,12 +9931,24 @@ fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
 				bodies.push(body)
 				owners.push("")
 			},
-			Item::Comptime { value, .. } => check_core_returned_leaves(world, value, "", candidates, leaves),
+			Item::Comptime { value, .. } => check_core_returned_leaves(
+				world,
+				value,
+				"",
+				candidates,
+				leaves,
+			),
 			Item::Struct { fields, rules, .. } => {
 				for field in fields {
 					match field.default {
 						null => {},
-						given => check_core_returned_leaves(world, given.value, "", candidates, leaves),
+						given => check_core_returned_leaves(
+							world,
+							given.value,
+							"",
+							candidates,
+							leaves,
+						),
 					}
 				}
 				for rule in rules {
@@ -10010,7 +10046,16 @@ fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
 		changed = false
 		at = 0
 		while at < bodies.len() {
-			if check_core_params_turn(state, world, bodies[at], uses[at], owners[at], names, modes, outside) {
+			if check_core_params_turn(
+				state,
+				world,
+				bodies[at],
+				uses[at],
+				owners[at],
+				names,
+				modes,
+				outside,
+			) {
 				changed = true
 			}
 			at += 1
@@ -10065,7 +10110,10 @@ fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
 						Expr::Variable(found, _) => {
 							if config.len() == 0
 								&& known.contains(world.words.resolve(found))
-								&& check_core_a_growing_method(f"{world.words.resolve(method)}", false) {
+								&& check_core_a_growing_method(
+									f"{world.words.resolve(method)}",
+									false,
+								) {
 									state.facts.grown_outside.insert(node_key(receiver))
 								}
 						},
@@ -10133,11 +10181,12 @@ fn check_core_params_turn(
 	let mut marks = outside.get(owner)?.clone() ?? []
 	let mut k = 0
 	while k < marks.len() && k < own.len() {
-		if marks[k] && !check_core_param_own_kept(state, world, body, uses, own[k], modes, outside) {
-			marks[k] = false
-			outside.insert(owner.clone(), marks.clone())
-			changed = true
-		}
+		if marks[k]
+			&& !check_core_param_own_kept(state, world, body, uses, own[k], modes, outside) {
+				marks[k] = false
+				outside.insert(owner.clone(), marks.clone())
+				changed = true
+			}
 		k += 1
 	}
 	// Each call of a function with a parameter in the set hands it a name
