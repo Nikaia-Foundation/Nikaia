@@ -573,6 +573,24 @@ fn project_tests_bounds_outcome(
 	}
 }
 
+/// **What a failed test or test program printed** (#3704): against the
+/// program's `.stdout` as a difference where it printed otherwise, so a red
+/// run says which line changed; else as it came, read as UTF-8 lossily
+/// (#1182).
+fn project_tests_explain_printed(want: ref Bytes?, outcome: ref ProjectTestsOutcome) throws {
+	match want {
+		null => {},
+		want => {
+			if want != outcome.stdout {
+				println("standard output (- expected, + printed):")
+				print(project_tests_difference(want, outcome.stdout))
+				return
+			}
+		},
+	}
+	print(outcome.stdout.text_lossy())
+}
+
 /// What a test program's `--bounds` reports got wrong, as differences
 /// (#1069).
 fn project_tests_explain_bounds(outcome: ref ProjectTestsOutcome) throws {
@@ -2348,6 +2366,9 @@ pub struct ProjectTestsFailed {
 	pub label: String,
 	pub outcomes: Vec[(String, ProjectTestsOutcome)],
 	pub output: OutputTest?,
+	/// A test program's `.stdout`, where it has one: the report shows what
+	/// it printed against it (#3704).
+	pub printed: Bytes?,
 }
 
 /// What `project_tests_run` asks of the compiler (`project.rs`'s
@@ -2391,12 +2412,22 @@ pub fn project_tests_program_done(
 	if bless {
 		let blessed = project_tests_bless_program(program, outcomes, stderr)
 		if !project_tests_blessed_line(label, blessed) {
-			return ProjectTestsFailed { label: label, outcomes: outcomes, output: null }
+			return ProjectTestsFailed {
+				label: label,
+				outcomes: outcomes,
+				output: null,
+				printed: program.stdout?.clone(),
+			}
 		}
 		return null
 	}
 	if !project_tests_verdict(label, outcomes) {
-		return ProjectTestsFailed { label: label, outcomes: outcomes, output: null }
+		return ProjectTestsFailed {
+			label: label,
+			outcomes: outcomes,
+			output: null,
+			printed: program.stdout?.clone(),
+		}
 	}
 	return null
 }
@@ -2423,7 +2454,7 @@ pub fn project_tests_report_failures(failed: ref Vec[ProjectTestsFailed]) throws
 			}
 			match one.output {
 				null => {
-					print(outcome.stdout.text_lossy())
+					project_tests_explain_printed(one.printed, outcome)
 					project_tests_explain_bounds(outcome)
 					print(outcome.unordered)
 				}
@@ -2555,7 +2586,12 @@ pub fn project_tests_run[H: ProjectTestsHost](
 		}
 		let label = f"test \"{title}\" ({shown_path(path, root)}:{line})"
 		if !project_tests_verdict(label, outcomes) {
-			failed.push(ProjectTestsFailed { label: label, outcomes: outcomes, output: null })
+			failed.push(ProjectTestsFailed {
+				label: label,
+				outcomes: outcomes,
+				output: null,
+				printed: null,
+			})
 		}
 	}
 	for output in outputs {
@@ -2571,6 +2607,7 @@ pub fn project_tests_run[H: ProjectTestsHost](
 					label: label,
 					outcomes: outcomes,
 					output: output.clone(),
+					printed: null,
 				})
 			}
 			continue
@@ -2580,6 +2617,7 @@ pub fn project_tests_run[H: ProjectTestsHost](
 				label: label,
 				outcomes: outcomes,
 				output: output.clone(),
+				printed: null,
 			})
 		}
 	}

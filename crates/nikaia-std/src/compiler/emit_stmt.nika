@@ -3273,6 +3273,25 @@ impl EmitState {
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
 		let timed = self.facts.timed_loops.contains(at)
+		// **A walk of values that copy, bound to one name, reads each through
+		// `*`** (ADR-chain-loop-v2 D6, #2733): `for x in xs.iter() { let x = *x; ..`,
+		// with no `.copied()`, the form Kani's loop contracts take
+		// (ADR-proof-kani-v1 D2).
+		let mut dereffed = ""
+		if bindings.len() == 1
+			&& !is_a_place(iter)
+			&& self.facts.copied_walks.contains(node_key(iter))
+			&& !timed
+			&& !self.facts.replayed_loops.contains(at)
+			&& !self.facts.fallible_loops.contains(at)
+			&& !self.facts.lent_stream_loops.contains(at) {
+				walk.dereffed_walks.insert(node_key(iter))
+				let one = emit_text(world, bindings[0])
+				if one != "_" {
+					let name = self.emit_stmt_local(one)
+					dereffed = f"let {name} = *{name};"
+				}
+			}
 		if timed {
 			out.push("nikaia_std::par::listed(")
 		}
@@ -3310,7 +3329,7 @@ impl EmitState {
 		} else if lent_item != "" {
 			unwrap = f"let {names} = &{names};"
 		}
-		let copied = self.emit_stmt_loop_copies(world, bindings, key)
+		let copied = f"{dereffed}{self.emit_stmt_loop_copies(world, bindings, key)}"
 		let mut opening: String? = null
 		if copied == "" {
 			opening = unwrap

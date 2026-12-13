@@ -1559,8 +1559,8 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
                 let half = (unsafe { nikaia_std::proven::add::<i64>(lost.len() as i64, 1) }) / 2;
                 let mut first: Vec<i64> = vec![];
                 let mut second: Vec<i64> = vec![];
-                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lost.iter().copied() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-                    let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, at) = __nikaia_item; 
+                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lost.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, at) = __nikaia_item; 
                     if k < half { first.push(at); } else { second.push(at); }
                 } } } }
                 batches.push_in(second, nikaia_std::block::place::Turn);
@@ -1905,7 +1905,7 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
         if rule.owner != owner { continue; }
-        if !only.is_empty() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match only.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { k == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !only.is_empty() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match only.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |k| { k == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         if !every && !rules_writes(written, &format!("{}.{}", root, rule.a)) && (rule.b.is_empty() || !rules_writes(written, &format!("{}.{}", root, rule.b))) { continue; }
         if rule.kind == "ascending" { continue; }
         let zero = walk.arena.int(0);
@@ -2024,7 +2024,7 @@ pub(crate) fn rules_standing(walk: &BoundsWalk, facts: &BoundsFacts, fact: i64) 
 pub(crate) fn rules_marker_stands(walk: &BoundsWalk, facts: &BoundsFacts, marker: &str, length: &str) -> bool {
     let m = nikaia_std::index::or(walk.arena.variable_id(marker), || -1);
     let l = nikaia_std::index::or(walk.arena.variable_id(length), || -1);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, m, marker) && walk.arena.mentions_numbered(f, l, length) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, m, marker) && walk.arena.mentions_numbered(f, l, length) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn rules_capped_grown(walk: &mut BoundsWalk, facts: &BoundsFacts, name: &str, changed: &BoundsChanged) -> Vec<i64> {
@@ -2036,11 +2036,11 @@ pub(crate) fn rules_capped_grown(walk: &mut BoundsWalk, facts: &BoundsFacts, nam
     for k in 0..walk.entries {
         let entry = format!("#{}:{}", k, length);
         let e = nikaia_std::index::or(walk.arena.variable_id(&entry), || -1);
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, e, &entry) && walk.arena.mentions_numbered(f, l, &length) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { names.push((entry, e)); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, e, &entry) && walk.arena.mentions_numbered(f, l, &length) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { names.push((entry, e)); }
     }
     for (marker, of, _, _) in walk.capped.copy_owned() {
         let numbered = nikaia_std::index::or(walk.arena.variable_id(&marker), || -1);
-        if of != length || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, numbered, &marker) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { walk.arena.mentions_numbered(f, n.1, &n.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if of != length || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, numbered, &marker) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { walk.arena.mentions_numbered(f, n.1, &n.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let m = walk.arena.var(&marker);
         let len = walk.arena.var(&length);
         out.push(walk.arena.le(m, len));
@@ -2205,7 +2205,7 @@ pub(crate) fn rules_element_inside(walk: &mut BoundsWalk, len: i64, index: &Expr
     };
     let list = match rules_list_named(base, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let element = bounding_element_of(&list);
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let each = walk.arena.var(&element);
     let zero = walk.arena.int(0);
     let low = walk.arena.ge(each, zero);
@@ -2318,7 +2318,7 @@ pub(crate) fn rules_element_read(walk: &mut BoundsWalk, value: &Expr, facts: &Bo
     let base = match rules_read_base(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let list = match rules_list_named(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let element = bounding_element_of(&list);
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &element) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.0 == element }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     Some(walk.arena.var(&element))
 }
 
@@ -2441,7 +2441,7 @@ pub(crate) fn rules_truncated(walk: &mut BoundsWalk, facts: &BoundsFacts, name: 
     let to = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return out };
     let length = length_of(name);
     for (marker, path, at, v) in walk.ordered.copy_owned() {
-        if path != name || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &marker) && walk.arena.mentions(f, &v) && walk.arena.mentions(f, &length) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if path != name || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions(f, &marker) && walk.arena.mentions(f, &v) && walk.arena.mentions(f, &length) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let goal = walk.arena.le(to, at);
         if !bounding_proves(walk, facts, goal, &mut *ask) { continue; }
         let each = walk.arena.var(&bounding_element_of(name));
