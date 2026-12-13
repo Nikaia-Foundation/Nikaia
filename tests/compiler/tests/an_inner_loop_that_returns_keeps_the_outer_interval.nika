@@ -1,0 +1,98 @@
+// #3690 (ADR-prover-loops-v1 D1, D5): a `return` in an inner `for` or `while`
+// leaves the function, an exit of the outer loop's turn, so the outer loop
+// keeps its record and `stride + 16` is proved by the mask's interval as
+// without the inner loop. An inner loop that sets `stride` to a value of
+// which nothing is known keeps the check.
+struct Ring {
+	mask: i64,
+}
+
+fn walked(xs: Vec[i64], n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		for x in xs {
+			if x == 7 {
+				return x
+			}
+		}
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+fn counted(xs: Vec[i64], n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		for i in 0..<xs.len() {
+			if xs[i] == 7 {
+				return xs[i]
+			}
+		}
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+fn inner_while(xs: Vec[i64], n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		let mut k = 0
+		while k < xs.len() {
+			if xs[k] == 7 {
+				return k
+			}
+			k += 1
+		}
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+// The inner loop sets `stride` to an item, of which nothing is known.
+fn unknown(xs: Vec[i64], n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		for x in xs {
+			if x == 7 {
+				return x
+			}
+			stride = x
+		}
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+impl Ring {
+	// The probe loop of `benches/map/reference.nika`'s `find`.
+	fn probe(ref self, xs: Vec[i64]) -> i64 sync {
+		if self.mask < 0 || self.mask > 1_000_000 {
+			return 0
+		}
+		let mut stride = 0
+		let mut pos = 0
+		while true {
+			for x in xs {
+				if x == pos {
+					return pos
+				}
+			}
+			stride = (stride + 16) & self.mask
+			pos = (pos + stride) & self.mask
+		}
+		return -1
+	}
+}
+
+fn main() throws {
+	let ring = Ring { mask: 63 }
+	println(f"{walked([1, 2], 70)} {counted([1, 7], 3)} {inner_while([1, 2], 3)} {unknown([1, 2], 3)} {ring.probe([48])}")
+}
