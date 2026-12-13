@@ -132,6 +132,7 @@ impl EmitState {
 		}
 		let returns: String = if never && !fails { " -> ()" } else { "" }
 		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
+		text = f"{text}{runtime_installs(self.own_contracts, concurrent)}"
 		text = f"{text}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{user_code});\n"
 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
 		// with its code after the drain.
@@ -437,6 +438,38 @@ impl EmitState {
 		text = f"{text}    #[allow(dead_code)]\n    fn __hold_at<const N: usize>(self, keeps: [std::sync::Arc<nikaia_std::tether::Keep>; N], at: [nikaia_std::tether::At; {k}]) -> nikaia_std::tether::Holding<__Views_{ty}, N> {{\n        nikaia_std::tether::Holding::new(keeps, move |keeps| self.__rebase_at(&keeps, at))\n    }}\n}}\n"
 		return text
 	}
+}
+
+/// **The runtime parts the program installs** (ADR-threads-v2 D9): the lines
+/// that install exactly the parts `main`'s `reaches` names, over the whole
+/// program. Any part brings the I/O threads and admission, since something
+/// else may then be in flight; `tasks` at a concurrent `user-pool` the pool.
+/// A `main` the ledger does not describe installs every part (fail closed).
+/// A program that reaches none links none of them: its file operations run
+/// on its own thread (ADR-263 D1).
+fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
+	let (any, tasks) = main_reaches(own)
+	let mut text: String = ""
+	if any {
+		text.push_str("    nikaia_std::rt::install_io();\n    nikaia_std::rt::install_admission();\n")
+	}
+	if concurrent && tasks {
+		text.push_str("    nikaia_std::rt::install_pool();\n")
+	}
+	return text
+}
+
+/// Whether `main` reaches any runtime part, and whether it reaches tasks
+/// (ADR-threads-v2 D9); both where the ledger does not describe `main`.
+fn main_reaches(own: ref Ledger) -> (bool, bool) {
+	let contract = own.functions.get("main") ?? return (true, true)
+	let mut tasks = false
+	for part in contract.reaches {
+		if part == "tasks" {
+			tasks = true
+		}
+	}
+	return (contract.reaches.len() > 0, tasks)
 }
 
 /// Whether `process::Exit` may leave `main` (ADR-345 D4): named in its set, or
