@@ -2523,6 +2523,24 @@ fn check_core_flow_widened_by_null(value: ref Ty, answers: ref Ty) -> bool sync 
 	}
 }
 
+/// Whether a handler of plain type `value` stands beside a guarded `T?`
+/// it fits as `T` (#3726): the handler's ends are made `Some`.
+fn check_core_flow_plain_beside_nullable(value: ref Ty, answers: ref Ty) -> bool sync {
+	let guarded = answers.unseen()
+	let given = value.unseen()
+	let inner = match guarded {
+		Ty::Nullable(inner) => inner.clone(),
+		else => return false,
+	}
+	if inner.is_open() || given.is_unknown() || given.is_never() {
+		return false
+	}
+	return match given {
+		Ty::Nullable(_) => false,
+		else => given.fits(inner),
+	}
+}
+
 /// **The value-form tasks of a guarded expression its `catch` does not
 /// enclose** (ADR-async-v7 D6, D22, #2829): a part of a tuple, an argument,
 /// an operand, outside its blocks and lambdas, is waited for before the
@@ -2907,6 +2925,19 @@ fn check_core_flow_try_catch[H: CheckHost](
 		state.facts.nullable_catches.insert(node_key(guarded_expr))
 		return Ty::Nullable(answers.clone())
 	}
+	// **A plain `T` from the block beside a guarded `T?` is `Some`** (Part I
+	// 7.1, #3726): the handler's value is the `catch`'s, so each end of it
+	// that is not `null` is wrapped, as a plain arm beside a `null` is.
+	if !state.block_leaves(world, handler)
+		&& check_core_flow_plain_beside_nullable(value, answers) {
+			match tail_value_of(handler) {
+				tail => {
+					state.some_at_the_tails(tail)
+					return answers.clone()
+				},
+				null => {},
+			}
+		}
 	// **A view of text beside text of its own is owned** (ADR-text-representation-v2 D4, Part
 	// I 7.1, #2353), as the two arms of an `if` are: `bad.text() catch {
 	// error.message() }` copies the view the guarded call hands back.
@@ -2920,7 +2951,9 @@ fn check_core_flow_try_catch[H: CheckHost](
 	if answers.is_never() && !state.block_leaves(world, handler) {
 		return value
 	}
-	if state.block_leaves(world, handler) || value.is_open() || value.fits(answers) {
+	// An integer written out is asked whether it fits, as any value is
+	// (Part I 2.2, #3726): `-1` beside a `String` is refused below.
+	if state.block_leaves(world, handler) || value.is_unknown() || value.fits(answers) {
 		// **A type not yet known beside text of its own** (ADR-text-representation-v2 D4): the
 		// body of a lambda ending in a text literal is a view, the
 		// handler's text is owned, so the guarded value is made owned.

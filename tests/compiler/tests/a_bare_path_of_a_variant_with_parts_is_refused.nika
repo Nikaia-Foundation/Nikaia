@@ -1,4 +1,4 @@
-// Known defect: A catch handler whose match arm yields T for a call returning T? is not... (#3726)
+// A catch handler whose match arm yields T for a call returning T? is not... (#3726)
 //
 // A pattern names every part of a positional variant (Part I 3.4, NK1253):
 // a bare `io::IoError::NotText`, of a variant that carries an `io::BadText`,

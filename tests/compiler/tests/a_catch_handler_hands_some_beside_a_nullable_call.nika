@@ -1,4 +1,4 @@
-// Known defect: A catch handler whose match arm yields T for a call returning T? is not... (#3726)
+// A catch handler whose match arm yields T for a call returning T? is not... (#3726)
 //
 // The handler's value is the `catch`'s value (Part I 7.1): beside a guarded
 // `T?`, a plain `T` it hands back is the value that is set, from a block, a

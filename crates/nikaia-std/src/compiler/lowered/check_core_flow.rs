@@ -1503,6 +1503,22 @@ pub(crate) fn check_core_flow_widened_by_null(value: &Ty, answers: &Ty) -> bool 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_plain_beside_nullable(value: &Ty, answers: &Ty) -> bool {
+    let guarded = answers.unseen();
+    let given = value.unseen();
+    let inner = match guarded {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => return false,
+    };
+    if inner.is_open() || given.is_unknown() || given.is_never() { return false; }
+    match given {
+        Ty::Nullable(_) => false,
+        _ => given.fits(&inner),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_tasks_beside(expr: &Expr, top: bool, out: &mut collections::BTreeSet<i64>) {
     match expr {
         Expr::Async(_, _, _, _, _) if !top => {
@@ -1759,12 +1775,21 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         state.facts.nullable_catches.insert(node_key(guarded_expr));
         return Ty::Nullable(nikaia_std::block::Boxed::new(answers.clone()));
     }
+    if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(&value, &answers) {
+        match tail_value_of(handler) {
+            Some(tail) => {
+                state.some_at_the_tails(tail);
+                return answers.clone();
+            },
+            None => { },
+        }
+    }
     if !state.block_leaves(world, handler) && a_plain_str_view(&answers) && a_plain_string(&value) {
         state.facts.owned_catches.insert(node_key(guarded_expr));
         return value;
     }
     if answers.is_never() && !state.block_leaves(world, handler) { return value; }
-    if state.block_leaves(world, handler) || value.is_open() || value.fits(&answers) {
+    if state.block_leaves(world, handler) || value.is_unknown() || value.fits(&answers) {
         if a_type_variable(&answers) && a_plain_string(&value) {
             state.facts.owned_catches.insert(node_key(guarded_expr));
             return value;
