@@ -23,8 +23,11 @@ bytes start, `end`, as hashbrown keeps `ctrl` (#3700); the control bytes are
 `end.cast[u8]()`, which a method cuts as a run, `[0..<mask + 17]` (D15),
 read by `simd::load` and written by an index, checked against the run's
 length, and bucket `i`'s slot is the `i + 1`-th before `end`, as
-hashbrown's `bucket(i)` counts it. The empty table has no region, as
-hashbrown's singleton holds none. The table is generic over its key,
+hashbrown's `bucket(i)` counts it. `end` is never null (#3708): the empty
+table has no region and points at one static group of `EMPTY` bytes,
+`raw::static_bytes(0xFF, 17).writing()` (ADR-pointers-v1 D17), as
+hashbrown's singleton points at `Group::static_empty`, with `mask` and
+`growth_left` 0. The table is generic over its key,
 `impl Table[K: Key + Eq + Clone, V]`
 (ADR-295 D20): a program outside `std` has no hash of a value, so `Key` is
 the program's own trait, `hash64`, answered for `i64` by `std`'s Fx round of
@@ -319,3 +322,42 @@ Against `std`, on the same build:
 brc's mispredicts move with each build's code layout, not with one step:
 2,120,521 after step 1, 2,429,693 after 2, 2,124,722 after 3, 2,432,110
 after 4 and 2,211,452 after 5; the cause is not traced.
+
+## The empty table points at a static group (2026-12-13, #3708)
+
+`end` was `raw::PointerMut[Slot[K, V]]?`, `null` for the empty table, and
+every method began with `self.end ?? return`. It is now never null: the
+empty table points at a static run of 17 `EMPTY` bytes (ADR-pointers-v1
+D17; 17, not 16, since a table of one bucket cuts its control bytes as
+`[0..<mask + 17]`). A lookup there finds nothing, and the first insert finds
+the bucket `EMPTY` with `growth_left` 0 and grows, so the group is never
+written; `resize` and `drain` test `is_empty_singleton()` (`mask == 0`,
+every region has at least 4 buckets) and never free it, and `insert_grown`
+leaves where no memory was had. `--asserts` proves all 180 points (182
+before, the same rules), `--bounds` proves 15 of 21 indexes and 150 of 174
+operations (150 of 175 before).
+
+Both tables built by the same compiler (develop 89d3c1ad plus #3708's
+`std::raw` change), as in *Method*; the outputs are the same as `std`'s,
+byte for byte. Mispredicts are conditional plus indirect.
+
+| Workload | Table | Ir | vs std | mispredicts |
+| :--- | :--- | ---: | ---: | ---: |
+| knuc | std (hashbrown) | 149,987,228 | | 350,626 |
+| knuc | reference, nullable `end` | 164,346,106 | +9.6 % | 347,529 |
+| knuc | reference, static group | 156,645,880 | +4.4 % | 347,796 |
+| churn | std (hashbrown) | 16,159,874 | | 176,540 |
+| churn | reference, nullable `end` | 16,920,135 | +4.7 % | 178,427 |
+| churn | reference, static group | 16,457,159 | +1.8 % | 178,472 |
+| brc | std (hashbrown) | 294,715,139 | | 1,142,394 |
+| brc | reference, nullable `end` | 245,944,533 | -16.5 % | 2,211,142 |
+| brc | reference, static group | 236,971,830 | -19.6 % | 2,221,990 |
+
+The static group saves 4.7 % of knuc's Ir, 2.7 % of churn's and 3.6 % of
+brc's: the null test of every `add` and lookup goes, and with it a branch
+per call. The nullable rows of churn and brc are within 0.05 % of step 5
+above; knuc's counts 164.3 M on this build against step 5's 156.2 M, which
+is not traced (a change of the compiler since f96eda6c is suspected; a
+callgrind diff by function on both builds would settle it). The issue's
+figure, 161.6 M against 195.8 M, came from a scratch variant on an older
+build and is not comparable.

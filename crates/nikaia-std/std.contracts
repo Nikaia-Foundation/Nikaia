@@ -10124,6 +10124,28 @@ sync = true
 touches = []
 signature = "[T](self: raw::PointerMut[T]) -> raw::Pointer[T]"
 
+# The same address, read and written through (D17): the mirror of
+# `reading()`. Writing through it into a run that cannot be written, such as
+# a `raw::static_bytes` run, is the program's promise not to, as every promise
+# inside `unsafe` is; outside `unsafe` it is `NK1143`.
+[fn."raw::Pointer::writing"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::Pointer[T]) -> raw::PointerMut[T]"
+
+# `n` bytes `b`, laid down once for the whole program, never freed, aligned to
+# 16 and read-only (D17). `b` and `n` are known while building and `n` is at
+# least 1 (`NK1305`); each call site has its own run. Outside `unsafe` it is
+# `NK1143`.
+[fn."raw::static_bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(b: u8, n: i64) -> raw::Pointer[u8]"
+
 # A pointer to `place`, read through (D2). Any place may be read through, so
 # `place` is lent, not moved; outside `unsafe` it is `NK1143`.
 [fn."raw::address"]

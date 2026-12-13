@@ -1,0 +1,9 @@
+// `raw::static_bytes(b, n)` and `p.writing()` stand inside `unsafe`
+// (ADR-pointers-v1 D17, D2): outside one each is `NK1143`.
+use std::raw
+
+fn main() throws {
+	let empty = raw::static_bytes(0xFF, 16)
+	let again = empty.writing()
+	println(unsafe { again.read() })
+}
