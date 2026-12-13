@@ -292,6 +292,18 @@ pub fn either<T: IntoEither>(value: T) -> T::Either {
     value.into_either()
 }
 
+/// **Either kind of text, put into a keep** (ADR-tether-v1 D14, #3633): text
+/// of its own moves into the keep and is viewed there, a view stays the view
+/// it is, so `let t = if c { f"…" } else { s }` whose view leaves copies
+/// neither arm (ADR-text-representation-v2 D7). The emitter writes it where a
+/// buffer the keep takes is a choice of both kinds.
+pub fn put_either<'k>(keep: &'k crate::tether::Keep, text: EitherText<'k>) -> &'k str {
+    match text.0 {
+        Cow::Borrowed(view) => view,
+        Cow::Owned(own) => keep.put_viewed(own).as_str(),
+    }
+}
+
 /// [`IntoEitherMaybe`] as a function: the arm of a choice that goes into a
 /// `String?` on its own, `Some` for text and as it is for an option.
 pub fn either_maybe<T: IntoEitherMaybe>(value: T) -> Option<T::Either> {
