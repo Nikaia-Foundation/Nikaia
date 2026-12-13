@@ -54,9 +54,12 @@ and cvc5, as each table says. The YAML and json tables say whether each
 library's own source uses `unsafe`, and the 1BRC table whether each program
 is safe or unsafe.
 
-The chart has a small panel for each problem, on a scale that doubles at each
-line and spans that panel's ratios, with the line at 1 marked "as fast as
-Rust" and the newest ratio written at the end of each line. For the
+The chart has a small panel for each problem. Each line is a Nikaia
+program's CPU instructions as a multiple of the Rust program's, so lower is
+better: below 1×, Nikaia gets by with fewer instructions than Rust. The scale
+doubles at each line and spans that panel's ratios, the line at 1× is marked
+"as many instructions as Rust", and the newest ratio is written at the end of
+each line. For the
 Benchmarks Game the dashed line is the safe row and the solid one the unsafe
 row; for YAML they are overflow checks on and off, for 1BRC one and 16
 codegen units.
