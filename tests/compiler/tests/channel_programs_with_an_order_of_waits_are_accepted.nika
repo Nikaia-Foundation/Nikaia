@@ -9,7 +9,7 @@ fn pipeline() -> i64 throws {
 	let (tx_1, rx_1) = channel::bounded[i64](1)
 	let (tx_2, rx_2) = channel::bounded[i64](1)
 	async(detached) fn {
-		for n in 1..4 {
+		for n in 1..<4 {
 			tx_1.send(n)
 		}
 	}
@@ -30,7 +30,7 @@ fn pipeline() -> i64 throws {
 fn pipeline_in_a_loop() -> i64 throws {
 	let (first, source) = channel::bounded[i64](1)
 	let mut previous = source
-	for _ in 0..3 {
+	for _ in 0..<3 {
 		let (tx, rx) = channel::bounded[i64](1)
 		let input = previous
 		async(detached) fn {
@@ -58,7 +58,7 @@ fn pool() -> i64 throws {
 	let (to_two, two_inbox) = channel::bounded[i64](2)
 	let (results, outbox) = channel::bounded[i64](2)
 	async(detached) fn {
-		for n in 1..4 {
+		for n in 1..<4 {
 			to_one.send(n)
 			to_two.send(n + 3)
 		}
@@ -98,7 +98,7 @@ fn request_reply() -> i64 throws {
 		}
 	}
 	let mut sum = 0
-	for key in 1..4 {
+	for key in 1..<4 {
 		let (slot, answer) = channel::reply[i64]()
 		requests.send(Ask { key: key, reply: slot })
 		sum += answer.wait() ?? 0
