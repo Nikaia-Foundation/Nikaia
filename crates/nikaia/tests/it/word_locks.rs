@@ -65,7 +65,7 @@ const PROGRAM: &str = "fn bump(c: SharedMut[i64], by: i64) {\n\
     \x20   println(f\"{hits.get()} {a.get()} {b.get()} {p.get()} {big.get()} {total.get()}\")\n\
     }\n";
 
-/// **D1: the rows.** A program is built once (ADR-threads-v1 D1): a word
+/// **D1: the rows.** A program is built once (ADR-threads-v2 D1): a word
 /// that crosses is a word, and a value passed to a function takes the
 /// function's parameter with it.
 #[test]

@@ -37,7 +37,7 @@ fn lower(source: &str) -> String {
 }
 
 /// Lower for a target, whose threads are what a `spawn` reads
-/// (ADR-threads-v1 D1, D7).
+/// (ADR-threads-v2 D1, D7).
 fn lower_at(source: &str, target: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     let build = emit::Build::parse(target, "yes").expect("a known target");
@@ -49,7 +49,7 @@ fn lower_at(source: &str, target: &str) -> String {
 /// Run the program in `dir` at `user-pool = 1`. A claim about the order in
 /// which `main` and a task print holds on one thread only: on the default pool
 /// a started task may run on another thread before `main` prints
-/// (ADR-threads-v1 D1, #3157).
+/// (ADR-threads-v2 D1, #3157).
 fn on_one_thread(dir: &std::path::Path) {
     std::fs::write(dir.join("nikaia-runtime.toml"), "user-pool = 1\n")
         .expect("the runtime configuration");
@@ -380,7 +380,7 @@ fn a_task_that_never_finishes_is_abandoned_at_the_deadline() {
 
 /// **Which executor a `spawn` goes to is the target's one reach into a task**
 /// ([ADR-055](../../../docs/specification/adr/adr-055.md) §6 step 1,
-/// ADR-threads-v1 D1, D7).
+/// ADR-threads-v2 D1, D7).
 ///
 /// One Nikaia line and two lowerings. On a target with threads a task runs
 /// on a worker that did not start it, so what builds its body has to be `Send`

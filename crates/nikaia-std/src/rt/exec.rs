@@ -187,7 +187,7 @@ pub fn start(future: impl Future<Output = ()> + 'static) {
 /// **With no pool the task runs on this thread**: at `user-pool = 1` the
 /// program's own thread is the executor, and the task goes on its queue in the
 /// order a run at `no` gives it
-/// ([ADR-threads-v1](../../../../docs/specification/adr/adr-threads-v1.md)
+/// ([ADR-threads-v2](../../../../docs/specification/adr/adr-threads-v2.md)
 /// D6); a runtime a test harness started as `Sequential` is the same. Where
 /// there is to be a pool, the first task to get here starts it (D2).
 pub fn start_on_pool(future: impl Future<Output = ()> + Send + 'static) {

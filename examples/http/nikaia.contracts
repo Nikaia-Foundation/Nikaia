@@ -120,6 +120,7 @@ signature = "(keep body: String) -> Response"
 keeps = ["handler", "idle_timeout"]
 locks = true
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(mut connection: net::Connection, keep handler: fn(Request) -> Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500)"
 
 [fn."body_start_millis"]
@@ -167,12 +168,14 @@ throws = ["io::IoError"]
 keeps = ["body_bytes_per_second", "body_cap", "connections", "handler", "head_cap", "head_timeout", "idle_timeout"]
 locks = true
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["at: borrowed"]
 signature = "(at: String, keep handler: fn(Request) -> Response; body_cap: i64 = 1048576, head_cap: i64 = 16384, head_timeout: time::Duration = time::Duration::new(10, 0), body_bytes_per_second: i64 = 500, idle_timeout: time::Duration = time::Duration::new(75, 0), connections: i64 = 0, tls: net::Tls? = None)"
 
 [fn."refuse"]
 locks = true
 panics = false
+reaches = ["readiness", "timers"]
 views = ["why: borrowed"]
 signature = "(mut connection: net::Connection, status: i32, why: String)"
 
@@ -194,6 +197,7 @@ signature = "(response: Response) -> String"
 keeps = ["handler", "idle_timeout"]
 locks = true
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 provenance = "untrusted"
 signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, keep handler: fn(Request) -> Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500) -> bool"
 
@@ -201,6 +205,7 @@ signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, keep h
 throws = ["io::IoError"]
 locks = true
 panics = false
+reaches = ["readiness"]
 signature = "(mut connection: net::Connection, response: Response, closing: bool)"
 
 [fn."status_line"]

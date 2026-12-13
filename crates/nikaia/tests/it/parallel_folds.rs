@@ -169,7 +169,7 @@ fn the_folds(out: &Output) -> Vec<String> {
 /// **D1, D2, D5-D7**: the same answers at every pool and both orders, and
 /// `task::cores()` is 1 at `user-pool = 1`, `user-pool` above it, and the
 /// threads the process may run on where `user-pool` is `0`. One build serves
-/// them all (ADR-threads-v1 D1).
+/// them all (ADR-threads-v2 D1).
 #[test]
 fn a_fold_is_the_sequential_fold_at_both_settings_and_both_orders() {
     let dir = common::scratch_dir("parallel-folds");
