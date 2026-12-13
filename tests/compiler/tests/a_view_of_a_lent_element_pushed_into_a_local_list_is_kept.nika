@@ -1,4 +1,4 @@
-// **A lent element's text pushed into a local list is kept** (ADR-views-v4
+// **A lent element's text pushed into a local list is kept** (ADR-views-v5
 // D5, #2813): `push` keeps, so the element's text field stored in a struct
 // that goes into a list of the function's own holds its own value; neither
 // NK2106 nor NK1106 refuses it.
