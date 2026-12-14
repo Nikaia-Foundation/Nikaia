@@ -1,0 +1,34 @@
+// A `ref` written at a `return` or at a last value is NK1137 (ADR-views-v5
+// D4, #1484): a result is what its declaration says. In a trait's impl with a
+// `from` result it reached Rust as a `&` of a local (NK1343).
+
+struct P { n: i64 }
+
+trait Pick {
+	fn pick(self, a: String, b: String) -> String from a
+	fn last(self, a: String, b: String) -> String from a
+}
+
+impl Pick for P {
+	fn pick(self, a: String, b: String) -> String from a {
+		let s: String = f"x{b}"
+		return ref s
+	}
+
+	fn last(self, a: String, b: String) -> String from a {
+		let s: String = f"x{b}"
+		ref s
+	}
+}
+
+fn own(b: String) -> String {
+	let s: String = f"y{b}"
+	return ref s
+}
+
+fn main() throws {
+	let p = P { n: 1 }
+	println(p.pick("a", "b"))
+	println(p.last("a", "b"))
+	println(own("c"))
+}

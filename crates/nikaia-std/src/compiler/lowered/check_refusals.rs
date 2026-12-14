@@ -101,6 +101,17 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_way_out_writes_no_reference(&mut self, value: &Expr, span: &Span) -> bool {
+        let written = match value {
+            Expr::Unary { op, .. } => matches!(op, UnaryOp::Ref),
+            _ => false,
+        };
+        if !written { return false; }
+        self.findings.push(check_refusal("NK1137", span, String::from("You don't need the `ref` here: a function hands back what its declaration says."), vec![String::from("A result written `from` a parameter is a view of it, and any other result is a value of its own; the value handed back writes no `ref` (ADR-views-v5 D4).")], Some(String::from("Remove the `ref`."))));
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_struct_called_without_a_constructor(&mut self, name: &str, span: &Span) {
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, name) {

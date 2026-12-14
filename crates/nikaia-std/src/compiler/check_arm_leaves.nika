@@ -278,7 +278,8 @@ impl CheckState {
 	}
 
 	/// **The arms of a function's last value that are a `String` read through
-	/// a borrowed parameter** (ADR-text-representation-v2 D13, D15, #738) are lent, as `return
+	/// a borrowed parameter** (ADR-text-representation-v2 D13, D15, #738), or
+	/// a place of any type where the result is a view (#1524), are lent, as `return
 	/// h.name` is: into a result both kinds flow into, wrapped one by one;
 	/// into a view, where every other arm is a view or `null`, and the whole
 	/// is one then. Asked while the scope stands; true where the whole is a
@@ -316,7 +317,10 @@ impl CheckState {
 			let made = view
 				&& ty == text
 				&& self.flow.made_element_reads.contains(node_key(check_peeled(leaf)))
-			if (ty == text && self.a_place_of_a_lent_parameter(world, leaf))
+			// **A place of any type read through a borrowed parameter is a view
+			// of it where the result is declared one** (#1524), as `self.p`
+			// alone is (`hands_back_a_view_of_the_subject`).
+			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
 				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
 				|| made {
 					lent.push(node_key(leaf))
