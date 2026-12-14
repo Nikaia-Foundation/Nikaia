@@ -13,7 +13,7 @@ the tuned Rust YAML libraries, at three levels:
 
 This table is the record of the run below; the [performance page](https://nikaia-lang.org/research/performance/) shows the daily count.
 
-Nikaia at `ee410d63` (winnow-grammar `9562bd0`), rustc 1.97.0,
+Nikaia at `90b55b9e` (winnow-grammar `9562bd0`), rustc 1.97.0,
 serde_yaml 0.9.34 over unsafe-libyaml 0.2.11, saphyr and saphyr-parser
 0.0.6; an Intel Xeon at 2.10 GHz; large input 10 MB. Millions of
 instructions and of mispredicted branches; the last column is the
@@ -22,37 +22,37 @@ Fewer instructions is better; below 1 Nikaia needs fewer.
 
 | input | program | instructions (M) | mispredicted (M) | instructions / fastest Rust |
 |---|---|---:|---:|---:|
-| small | yaml::events | 0.6 | 0.0 | 0.99 |
-| small | unsafe-libyaml | 0.7 | 0.0 | 1.09 |
+| small | yaml::events | 0.6 | 0.0 | 0.97 |
+| small | unsafe-libyaml | 0.7 | 0.0 | 1.10 |
 | small | saphyr-parser | 0.6 | 0.0 | 1.00 |
-| large | yaml::events | 2148.9 | 12.1 | 0.71 |
+| large | yaml::events | 2071.0 | 11.2 | 0.68 |
 | large | unsafe-libyaml | 3562.5 | 22.5 | 1.17 |
 | large | saphyr-parser | 3040.4 | 20.0 | 1.00 |
-| deep | yaml::events | 59.1 | 0.1 | 0.73 |
+| deep | yaml::events | 59.0 | 0.1 | 0.73 |
 | deep | unsafe-libyaml | 188.6 | 0.2 | 2.33 |
 | deep | saphyr-parser | 81.0 | 0.2 | 1.00 |
-| scalars | yaml::events | 92.2 | 0.3 | 0.59 |
+| scalars | yaml::events | 86.8 | 0.3 | 0.56 |
 | scalars | unsafe-libyaml | 378.4 | 0.3 | 2.43 |
 | scalars | saphyr-parser | 155.6 | 0.2 | 1.00 |
-| suite | yaml::events | 4.9 | 0.1 | 0.93 |
+| suite | yaml::events | 4.8 | 0.1 | 0.91 |
 | suite | unsafe-libyaml | 6.6 | 0.1 | 1.24 |
 | suite | saphyr-parser | 5.3 | 0.1 | 1.00 |
-| small | yaml::load | 0.7 | 0.0 | 1.03 |
+| small | yaml::load | 0.7 | 0.0 | 0.95 |
 | small | serde_yaml::Value | 0.9 | 0.0 | 1.20 |
 | small | saphyr::Yaml | 0.7 | 0.0 | 1.00 |
-| large | yaml::load | 3612.6 | 25.2 | 0.89 |
+| large | yaml::load | 3088.8 | 21.2 | 0.76 |
 | large | serde_yaml::Value | 5769.3 | 36.3 | 1.42 |
 | large | saphyr::Yaml | 4054.4 | 30.1 | 1.00 |
-| deep | yaml::load | 81.6 | 0.2 | 0.68 |
+| deep | yaml::load | 76.6 | 0.1 | 0.64 |
 | deep | serde_yaml::Value | 237.3 | 0.3 | 1.99 |
 | deep | saphyr::Yaml | 119.5 | 0.3 | 1.00 |
-| scalars | yaml::load | 93.6 | 0.3 | 0.64 |
+| scalars | yaml::load | 90.4 | 0.3 | 0.61 |
 | scalars | serde_yaml::Value | 371.0 | 0.4 | 2.52 |
 | scalars | saphyr::Yaml | 147.1 | 0.4 | 1.00 |
-| suite | yaml::load | 5.6 | 0.1 | 0.94 |
+| suite | yaml::load | 5.0 | 0.1 | 0.84 |
 | suite | serde_yaml::Value | 8.7 | 0.1 | 1.47 |
 | suite | saphyr::Yaml | 5.9 | 0.1 | 1.00 |
-| large | nikaia_yaml::from_str | 3384.9 | 25.0 | 0.82 |
+| large | nikaia_yaml::from_str | 3305.4 | 24.5 | 0.80 |
 | large | serde_yaml::from_str | 4107.7 | 27.7 | 1.00 |
 
 | program | tokens |
@@ -60,7 +60,7 @@ Fewer instructions is better; below 1 Nikaia needs fewer.
 | yaml::events | 569 |
 | unsafe-libyaml | 1012 |
 | saphyr-parser | 616 |
-| yaml::load | 386 |
+| yaml::load | 441 |
 | serde_yaml::Value | 544 |
 | saphyr::Yaml | 554 |
 | nikaia_yaml::from_str | 265 |
@@ -73,25 +73,26 @@ package's conformance is `packages/yaml/tests`, not this table).
 
 ## Where yaml is behind
 
-The events are ahead of saphyr-parser on every input: small (0.99),
-large (0.71), deep (0.73), scalars (0.59) and the suite (0.93). The trees
-are ahead of saphyr's on large, deep, scalars and the suite (0.64 to 0.94)
-and behind only on small (1.03), and ahead of serde_yaml on every input;
-typed records 0.82 times serde_yaml. Exact counts, checks off: events small
-618,208 against saphyr-parser's 626,242, suite 4,905,256 against 5,303,150;
-load small 731,419 against saphyr's 712,779, suite 5,555,847 against
-5,916,838 (#3340). Load small's 18.6 thousand are the dynamic loader, not
-the program: `main` counts 287.6 thousand against saphyr's 300.1 thousand,
-but `_dl_start` 341.4 against 312.3, since the Nikaia binary imports 91
-symbols (saphyr's 63: the runtime's `pthread_*`, `eventfd`, `opendir`,
-`clock_*`, `dlsym`, ...) and carries 775 relative relocations (372).
-Events scalars went from 86.9 million (`11936c0e`) to 93.2 (`ea323aa9`)
-between those two commits, cause not traced; 55 % of its count is the bench
-program's `lines`, with `escaped` inlined. The events program appends
-each event to its output, as the Rust programs do; until `6a21c8f5` it
-built a `String` per event, a fifth of large. #1548 asks for at most 1.5
-times saphyr-parser on the events; its causes, from `callgrind_annotate`
-of `events.off`, checks off:
+Both programs are ahead of saphyr's on every input, and of libyaml and
+serde_yaml: the events 0.56 to 0.97 times saphyr-parser, the trees 0.61
+to 0.95 times saphyr::Yaml, typed records 0.80 times serde_yaml (#3340).
+Exact counts, checks off, `90b55b9e`: events small 604,131 against
+saphyr-parser's 625,076, suite 4,849,785 against 5,309,258; load small
+679,994 against saphyr's 716,385, suite 4,989,564 against 5,916,161.
+Small is the closest, since the dynamic loader costs Nikaia more: its
+binary imports 76 symbols (saphyr's 63: `mmap`, `pthread_key_*`,
+`clock_gettime`, `dlsym`, `sched_yield`, `writev`, the backtrace's
+`_Unwind_*`, ...) and carries 696 relative relocations (372), so its
+`_dl_start` counts 328.8 thousand against 312.3. The program makes that
+up: load small's `main` counts 343.7 thousand against saphyr's 399.9
+thousand. The load program appends each node to its output, as the Rust
+programs do; at `90b55b9e` it still built an escaped `String` and an
+f-string per scalar, 39 thousand of small (715,430 to 676,298 alone,
+callgrind without branch simulation) and 455 million of large. The
+events program appends each event to its output, as the Rust programs
+do; until `6a21c8f5` it built a `String` per event, a fifth of large.
+#1548 asks for at most 1.5 times saphyr-parser on the events; its causes,
+from `callgrind_annotate` of `events.off`, checks off:
 
 * **Events copied once per level**: fixed (#1548). `walk` appends to one
   `Vec[Event]` instead of returning one per node; deep went from 5.4 to 2.5

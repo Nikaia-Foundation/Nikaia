@@ -7,7 +7,9 @@
 // line, the program's own path first, which starts with `/` and must not
 // stop the run. `paired` binds a part of each element of a list of
 // tuples (`scripts/solver.nika`'s `solver_tune_rows`): the whole list,
-// whose elements are not texts, is not what is checked either.
+// whose elements are not texts, is not what is checked either; each part
+// that reaches `process::run` is (D18.1, #3353), so it is handed the words
+// after the program's path.
 use std::cli
 use std::process
 
@@ -42,7 +44,7 @@ fn main() throws {
 		rest.push(a)
 	}
 	let mut pairs: Vec[(String, String)] = []
-	for a in rest {
+	for a in rest.iter().skip(1) {
 		pairs.push(("group", a.clone()))
 	}
 	paired(pairs)
