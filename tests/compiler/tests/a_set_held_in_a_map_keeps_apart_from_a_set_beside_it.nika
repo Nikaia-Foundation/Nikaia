@@ -1,0 +1,59 @@
+// A map held in a map is a position of its own: a set read out of it,
+// filled and put back, and a set beside it of the same type keep apart
+// (#3781).
+
+use std::collections
+
+pub struct Analysis {
+	pub nullable: collections::HashSet[String],
+	pub firsts: collections::HashMap[String, collections::HashSet[String]],
+}
+
+fn collect(name: String, firsts: ref collections::HashMap[String, collections::HashSet[String]], nullable: ref collections::HashSet[String], mut acc: collections::HashSet[String]) -> bool {
+	match firsts[name] {
+		fs => {
+			for t in fs {
+				acc.insert(t.clone())
+			}
+		}
+		null => {
+			acc.insert("<" + name + ">")
+		}
+	}
+	return nullable.contains(name)
+}
+
+fn compute(rules: ref Vec[String], nullable: ref collections::HashSet[String], mut firsts: collections::HashMap[String, collections::HashSet[String]]) {
+	for r in rules {
+		firsts.insert(r.clone(), collections::HashSet())
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for r in rules {
+			let mut current: collections::HashSet[String] = firsts[r]?.clone() ?? collections::HashSet()
+			let start = current.len()
+			for other in rules {
+				collect(other, firsts, nullable, current)
+			}
+			current.insert(r.clone())
+			if current.len() != start {
+				firsts.insert(r.clone(), current)
+				changed = true
+			}
+		}
+	}
+}
+
+pub fn analyse(rules: Vec[String]) -> Analysis {
+	let mut nullable: collections::HashSet[String] = collections::HashSet()
+	nullable.insert("x")
+	let mut firsts: collections::HashMap[String, collections::HashSet[String]] = collections::HashMap()
+	compute(rules, nullable, firsts)
+	return Analysis { nullable: nullable, firsts: firsts }
+}
+
+fn main() throws {
+	let a = analyse(["a", "b"])
+	println(a.firsts.len() + a.nullable.len())
+}

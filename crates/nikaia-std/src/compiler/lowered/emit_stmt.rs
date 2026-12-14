@@ -386,6 +386,15 @@ impl EmitState {
                     }
                 }
             },
+            Stmt::Assign { target, value, .. } => {
+                match target {
+                    Expr::Variable(n, _) => {
+                        let n = *n;
+                        if walk.unpinned && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, n)))) { self.emit_stmt_open_calls(world, value, &mut out); }
+                    },
+                    _ => { },
+                }
+            },
             Stmt::Return(value) => {
                 if walk.unpinned {
                     let v = match value { Some(__nikaia_value) => __nikaia_value, None => return out };
