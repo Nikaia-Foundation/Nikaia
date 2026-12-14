@@ -1,0 +1,21 @@
+/// A private function's derived precondition is what all its callers prove
+/// (ADR-prover-found-facts-v1 D11), and a `test` block is a caller too
+/// (ADR-prover-loops-v1 D18): `main` reads `at` only below the length, but
+/// the test calls it, so `at` derives nothing and its read keeps its check.
+/// A build leaves the test out and still proves with it.
+fn at(xs: ref Vec[i64], i: i64) -> i64 {
+	return xs[i]
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut total = 0
+	for i in 0..<xs.len() {
+		total = total + at(xs, i)
+	}
+	println(f"{total}")
+}
+
+test "reads at an index" {
+	assert(at([4, 5], 1) == 5)
+}

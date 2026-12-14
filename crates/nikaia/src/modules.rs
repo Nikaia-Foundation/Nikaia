@@ -729,12 +729,16 @@ impl Program {
         let over_std = !foreign.over_std.functions.is_empty() || !foreign.over_std.types.is_empty();
         // **A `test` block is compiled only by `nikaia test`** (ADR-269 D1),
         // which has turned every one it runs into a function by now: what is
-        // left is left out.
+        // left is left out, set aside for the walks, which read it as code that
+        // may break a fact (ADR-prover-loops-v1 D18), so the program is proved
+        // as `lower-std` and `nikaia test` prove it.
         for unit in &mut units {
-            unit.parsed
-                .program
-                .items
-                .retain(|item| !matches!(item.node, Item::Test { .. }));
+            let program = &mut unit.parsed.program;
+            let (tests, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut program.items)
+                .into_iter()
+                .partition(|item| matches!(item.node, Item::Test { .. }));
+            program.items = kept;
+            program.set_aside.extend(tests);
         }
         // **A type's rule is a fact only where no file of its package, and
         // no package using it, can break it** (ADR-369 D3).

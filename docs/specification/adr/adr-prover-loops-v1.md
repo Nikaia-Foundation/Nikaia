@@ -419,9 +419,11 @@ the lowering lowers it, each test a free function. That proof is not the one
 `nikaia.proofs` and searched the file a second time: logic's `ledger panics`
 in `lower-std` went from 43 s to 94 s with one test in `sv_simplex.nika`.
 
-So a file is proved with its `test` blocks left in, not compiled. The walks
-read a test as code that may change what the file's functions rely on, and give
-up each fact it could break:
+So a file is proved with its `test` blocks left in, not compiled, by every
+command. `nikaia build` and `nikaia check` still neither check nor emit a test
+(ADR-269 D1): they set it aside (`Program.set_aside`), where only the walks
+read it. The walks read a test as code that may change what the file's
+functions rely on, and give up each fact it could break:
 
 * a list field's bound, where a test writes or hands on the field (ADR-369
   D2, `fields_item`);
