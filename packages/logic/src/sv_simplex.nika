@@ -526,15 +526,15 @@ fn sv_sx_multipliers(parts: ref Vec[SvPart]) -> SvMult? {
 /// A tableau row past `i64` (#2707): `Σ aⱼ·xⱼ = 0`, its variables
 /// ascending, no zero coefficient, the gcd of the coefficients 1; the basic
 /// variable's coefficient is negative.
-pub struct SvBigRow {
-	pub cols: Vec[i64],
-	pub ks: Vec[bigint::BigInt],
+struct SvBigRow {
+	cols: Vec[i64],
+	ks: Vec[bigint::BigInt],
 }
 
 /// A combined row and the 64-bit digit products it took.
-pub struct SvBigMade {
-	pub row: SvBigRow,
-	pub work: i64,
+struct SvBigMade {
+	row: SvBigRow,
+	work: i64,
 }
 
 /// Where variable `v` stands in row `x`, `-1` where it does not.
