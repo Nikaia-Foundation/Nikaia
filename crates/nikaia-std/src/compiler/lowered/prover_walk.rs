@@ -92,7 +92,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
         let key = (nikaia_std::block::Text::from(call.function.to_string()), call.index, nikaia_std::block::Text::from(call.kind.to_string()));
         let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
         for k in call.findings.iter() {
-            let k = nikaia_std::num::value(k);
+            let k = *k;
             if !found.contains(&k) { found.push(k); }
         }
         reached.insert(key, found);
@@ -108,7 +108,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
             let key = (nikaia_std::block::Text::from(relay.to.to_string()), relay.to_index, nikaia_std::block::Text::from(relay.kind.to_string()));
             let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
             for k in from.iter() {
-                let k = nikaia_std::num::value(k);
+                let k = *k;
                 if !found.contains(&k) {
                     found.push(k);
                     grown = true;
@@ -122,14 +122,14 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
         let found = match *nikaia_std::index::get(&reached, &((nikaia_std::block::Text::from(site.function.to_string()), site.index, nikaia_std::block::Text::from(site.kind.to_string())))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !site.checked {
             for k in found.iter() {
-                let k = nikaia_std::num::value(k);
+                let k = *k;
                 unchecked.insert(k);
             }
             continue;
         }
         let mut kept = nikaia_std::index::or(walk.raw_paths.remove(&site.part), || RawPathCheck { root: site.check, helps: vec![] });
         for k in found.iter() {
-            let k = nikaia_std::num::value(k);
+            let k = *k;
             let help = match (&walk.findings[nikaia_std::index::at(k)]).help.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !nikaia_std::list::contains(&kept.helps, &help) { kept.helps.push(nikaia_std::block::Text::from(help.to_string())); }
         }
@@ -137,7 +137,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
     }
     let note = raw_sink_unchecked_note();
     for k in unchecked.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if !nikaia_std::list::contains(&(&walk.findings[nikaia_std::index::at(k)]).notes, &note) { (*unsafe { nikaia_std::proven::slot(&mut walk.findings, (k) as usize) }).notes.push(nikaia_std::block::Text::from(note.to_string())); }
     }
 }
@@ -933,7 +933,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         scope.ints.insert(nikaia_std::block::Text::from(bound.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(bound.to_string()));
         for fact in called_facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             scope.facts.push(fact);
         }
         if called_summed.is_some() { scope.summed.insert(bound, nikaia_std::index::or(called_summed, || vec![].into())); }
@@ -970,7 +970,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     if called && !called_whole { prover_property_facts(walk, scope, &name, &called_facts, &written_of(value)); }
     if called && called_whole {
         for fact in called_facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             scope.facts.push(fact);
         }
         if called_summed.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(called_summed, || vec![].into())); }
@@ -1168,7 +1168,7 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
             scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
             for fact in facts.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 scope.facts.push(fact);
             }
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
@@ -1213,7 +1213,7 @@ pub(crate) fn prover_bits(walk: &mut ProverWalk, expr: &Expr, op: &BinaryOp, lhs
         held = shift_facts(&mut walk.arena, result, x, k);
     } else { return; }
     for fact in held.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         scope.facts.push(fact);
     }
     scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -1438,7 +1438,7 @@ pub(crate) fn prover_conjuncts(arena: &logic::TermArena, id: i64, parts: &mut Ve
         logic::SolverTerm::Bool(b) => { if !b { parts.push(id); } },
         logic::SolverTerm::And(ref inner) => {
             for part in inner.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 prover_conjuncts(arena, part, parts);
             }
         },
@@ -1862,7 +1862,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     then_scope.facts.extend(then_facts.iter().cloned());
     if holds.is_some() {
         for fact in then_facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             then_scope.guards.insert(fact, (span.start as i64, written_of(cond)));
         }
     }
@@ -1883,7 +1883,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
         scope.facts.extend(else_facts.iter().cloned());
         if fails.is_some() {
             for fact in else_facts.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 scope.guards.insert(fact, (span.start as i64, written_of(cond)));
             }
             prover_properties_from(cond, &format!("the guard `if {}`", written_of(cond)), scope, &walk.state, program, words);
@@ -1894,7 +1894,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
         scope.facts.extend(then_facts.iter().cloned());
         if holds.is_some() {
             for fact in then_facts.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 scope.guards.insert(fact, (span.start as i64, written_of(cond)));
             }
             prover_properties_from(cond, &format!("the guard `if {}`", written_of(cond)), scope, &walk.state, program, words);
@@ -1919,7 +1919,7 @@ pub(crate) fn prover_fact_parts(arena: &mut logic::TermArena, id: i64, parts: &m
     match arena.at(id) {
         logic::SolverTerm::And(ref inner) => {
             for part in inner.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 prover_fact_parts(arena, part, parts);
             }
         },
@@ -1927,7 +1927,7 @@ pub(crate) fn prover_fact_parts(arena: &mut logic::TermArena, id: i64, parts: &m
             match arena.at(a) {
                 logic::SolverTerm::Or(ref inner) => {
                     for part in inner.iter() {
-                        let part = nikaia_std::num::value(part);
+                        let part = *part;
                         let negated = prover_negated(arena, part);
                         prover_fact_parts(arena, negated, parts);
                     }
@@ -1991,11 +1991,11 @@ pub(crate) fn prover_bind_condition(walk: &mut ProverWalk, n: &str, value: &Expr
     let failed = prover_condition_parts(walk, value, false, &scope, words);
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in held.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         walk.arena.variables(fact, &mut read);
     }
     for fact in failed.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         walk.arena.variables(fact, &mut read);
     }
     let length = length_of(n);
@@ -2363,11 +2363,11 @@ pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope,
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         for name in record.problem.state.iter() { read.insert(nikaia_std::block::Text::from(name.to_string())); }
         for fact in record.problem.fixed.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             arena.variables(fact, &mut read);
         }
         for fact in record.problem.entry.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             arena.variables(fact, &mut read);
         }
         arena.variables(record.problem.step, &mut read);
@@ -2987,7 +2987,7 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
         if (walk.findings.len() as i64) > before {
             let mut said = match walk.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
             let function = nikaia_std::index::or(carrying_function((at.function).as_deref()), || "this function".into());
-            { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); nikaia_std::index::set(&mut said.notes, 0usize, __nikaia_stored); }
+            { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); (said.notes)[0usize] = __nikaia_stored; }
             walk.findings.push(said);
         }
         return;
@@ -3498,7 +3498,7 @@ pub(crate) fn raw_sink_mut_starts(walk: &mut ProverWalk, key: &str, body: &Block
             walk.state.mut_params_built = true;
         }
         let plan = mut_plan_of(key, body, args, config, &walk.state.mut_params, words, &mut *written_of);
-        if at < walk.state.mut_plans.len() as i64 { { let __nikaia_stored = plan; nikaia_std::index::set(&mut walk.state.mut_plans, nikaia_std::index::at(at), __nikaia_stored); } } else { walk.state.mut_plans.push(plan); }
+        if at < walk.state.mut_plans.len() as i64 { { let __nikaia_stored = plan; (walk.state.mut_plans)[nikaia_std::index::at(at)] = __nikaia_stored; } } else { walk.state.mut_plans.push(plan); }
     }
     if !(&walk.state.mut_plans[nikaia_std::index::at(at)]).names.is_empty() { walk.state.mut_judge_at = at; }
 }
@@ -4098,7 +4098,7 @@ pub(crate) fn prover_overflow_goal(walk: &mut ProverWalk, expr: &Expr, op_at: i6
     let mut either: Vec<i64> = vec![];
     let bottom = walk.arena.int(least);
     either.reserve(calls.iter().size_hint().0); for result in calls.iter() {
-        let result = nikaia_std::num::value(result);
+        let result = *result;
         either.push(walk.arena.lt(result, bottom));
         if most.is_some() {
             let top = walk.arena.int(nikaia_std::index::or(most, || 0));
@@ -5355,7 +5355,7 @@ pub(crate) fn prover_properties_in(expr: &Expr, scope: &ProverScope, state: &Pro
 
 pub(crate) fn prover_property_facts(walk: &mut ProverWalk, scope: &mut ProverScope, bound: &str, facts: &[i64], call: &str) {
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         walk.arena.variables(fact, &mut read);
         let mut only = !read.is_empty();
@@ -5818,7 +5818,7 @@ pub(crate) fn prover_assign_term(walk: &mut ProverWalk, n: &str, term: i64, span
 
 pub(crate) fn prover_known_value(arena: &logic::TermArena, facts: &[i64], n: &str) -> Option<i64> {
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         match arena.at(fact) {
             logic::SolverTerm::Eq(a, b) => {
                 if arena.is_the_variable(a, n) {
@@ -6179,7 +6179,7 @@ pub(crate) fn prover_chained_history(arena: &mut logic::TermArena, scope: &Prove
     let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for n in changed.iter() { given.insert(nikaia_std::block::Text::from(n.to_string()), arena.var(&loop_before_name(n, start))); }
     for fact in scope.history.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let mut read = false;
         for n in changed.iter() { if arena.mentions(fact, n) { read = true; } }
         if read { carried.push(arena.substitute(fact, &given)); }
@@ -6568,7 +6568,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
         }
     }
     for (name, reads) in methods.iter() {
-        let reads = nikaia_std::num::value(reads);let name = *name;
+        let reads = *reads;let name = *name;
         if reads { all.insert(format!(".{}", name)); }
     }
     all
@@ -6685,7 +6685,7 @@ pub(crate) fn prover_loop_rules(walk: &mut ProverWalk, cond: Option<&Expr>, body
 
 pub(crate) fn prover_rules_given(walk: &mut ProverWalk, scope: &mut ProverScope, rules: &[i64]) {
     for term in rules.iter() {
-        let term = nikaia_std::num::value(term);
+        let term = *term;
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         walk.arena.variables(term, &mut read);
         for n in read.iter() {

@@ -80,7 +80,7 @@ pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>
     let lemma = match book.farkas(sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
     let mut hints: Vec<u32> = vec![];
     hints.reserve(units.iter().size_hint().0); for u in units.iter() {
-        let u = nikaia_std::num::value(u);
+        let u = *u;
         hints.push(*(&ids[nikaia_std::index::at(u as i64)]));
     }
     hints.push(lemma.id);
@@ -188,8 +188,8 @@ impl SvDist for SvDistWide {
     fn dist(&self, node: i64) -> i64 { *(&self.dists[nikaia_std::index::at(node)]) }
     fn pred(&self, node: i64) -> i64 { *(&self.preds[nikaia_std::index::at(node)]) }
     fn lower(&mut self, node: i64, d: i64, unit: i64) {
-        { let __nikaia_stored = d; nikaia_std::index::set(&mut self.dists, nikaia_std::index::at(node), __nikaia_stored); }
-        { let __nikaia_stored = unit; nikaia_std::index::set(&mut self.preds, nikaia_std::index::at(node), __nikaia_stored); }
+        { let __nikaia_stored = d; (self.dists)[nikaia_std::index::at(node)] = __nikaia_stored; }
+        { let __nikaia_stored = unit; (self.preds)[nikaia_std::index::at(node)] = __nikaia_stored; }
     }
 }
 

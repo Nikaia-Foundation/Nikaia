@@ -160,16 +160,16 @@ impl CheckState {
         }
         if (names + owned.len() as i64) == 0 || (unsafe { nikaia_std::proven::add::<i64>(made.len() as i64, owned.len() as i64) }) == 0 { return false; }
         viewed.reserve_in(owned.iter().size_hint().0, nikaia_std::block::place::Block); for node in owned.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             self.facts.lent_reads.insert(node);
             viewed.push_in(node, nikaia_std::block::place::Block);
         }
         for node in viewed.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             if text { self.facts.mixed_leaves.insert(node, false); } else { self.facts.lent_arm_leaves.insert(node, false); }
         }
         for node in made.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             if text { self.facts.mixed_leaves.insert(node, false); } else { self.facts.lent_arm_leaves.insert(node, true); }
         }
         self.facts.lent_arms.insert(node_key(given));
@@ -200,12 +200,12 @@ impl CheckState {
         if lent.is_empty() || !either && !others_view { return false; }
         if !either {
             for at in literals.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 let built = self.facts.owned_texts.remove(&at);
             }
         }
         for node in lent.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             if !world.here.viewed_arms.contains(&node) { self.facts.lent_reads.insert(node); }
             self.flow.lent_tail_leaves.insert(node);
         }
@@ -267,7 +267,7 @@ impl CheckState {
         self.facts.lent_reads.extend(lent);
         if owned == 0 {
             for at in literals.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 let built = self.facts.owned_texts.remove(&at);
             }
         } else { self.note_mixed(world, value, absent); }

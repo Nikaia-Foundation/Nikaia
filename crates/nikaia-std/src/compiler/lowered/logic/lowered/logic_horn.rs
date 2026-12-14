@@ -37,7 +37,7 @@ impl LgLoopVerdict {
     pub fn proved(&self) -> bool {
         if !self.holds_at_entry || !self.kept_by_a_turn { return false; }
         for g in self.gives_the_goals.iter() {
-            let g = nikaia_std::num::value(g);
+            let g = *g;
             if !g { return false; }
         }
         true
@@ -64,7 +64,7 @@ pub fn lg_loop_primed(arena: &mut TermArena, problem: &LgLoop, term: i64) -> i64
 pub fn lg_loop_entry_query(problem: &LgLoop, invariant: i64) -> LgQuery {
     let mut facts = problem.fixed.copy_owned();
     facts.reserve(problem.entry.iter().size_hint().0); for fact in problem.entry.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         facts.push(fact);
     }
     LgQuery { facts, goal: invariant }
@@ -85,7 +85,7 @@ pub fn lg_loop_turn_query(arena: &mut TermArena, problem: &LgLoop, invariant: i6
 pub(crate) fn lg_loop_exit_queries(arena: &mut TermArena, problem: &LgLoop, invariant: i64) -> Vec<LgQuery> {
     let mut queries: Vec<LgQuery> = vec![];
     for goal in problem.goals.iter() {
-        let goal = nikaia_std::num::value(goal);
+        let goal = *goal;
         let after = lg_loop_primed(arena, problem, goal);
         for exit in problem.exits.iter() {
             if exit.kind == "return" { continue; }
@@ -130,11 +130,11 @@ pub fn lg_proved(arena: &TermArena, facts: &[i64], goal: i64) -> bool {
 pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in problem.fixed.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         arena.variables(fact, &mut read);
     }
     for fact in problem.entry.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         arena.variables(fact, &mut read);
     }
     let condition = nikaia_std::index::or(problem.condition, || -1);
@@ -142,7 +142,7 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     arena.variables(problem.step, &mut read);
     for exit in problem.exits.iter() { arena.variables(exit.relation, &mut read); }
     for goal in problem.goals.iter() {
-        let goal = nikaia_std::num::value(goal);
+        let goal = *goal;
         arena.variables(goal, &mut read);
     }
     read.extend(problem.state.iter().cloned());
@@ -168,7 +168,7 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(declare-fun inv ({}) Bool)\n", nikaia_std::block::Text::from(sorts.join(" ")))); };
     let mut entry_parts = problem.fixed.copy_owned();
     entry_parts.reserve(problem.entry.iter().size_hint().0); for fact in problem.entry.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         entry_parts.push(fact);
     }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert (forall ({}) (=> {} {})))\n", nikaia_std::block::Text::from(bound.join(" ")), lg_horn_and(&arena, &entry_parts, ""), inv_head)); };
@@ -177,7 +177,7 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     turn_parts.push(problem.step);
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert (forall ({}) (=> {} {})))\n", nikaia_std::block::Text::from(with_primed.join(" ")), lg_horn_and(&arena, &turn_parts, &inv_head), inv_after)); };
     for goal in problem.goals.iter() {
-        let goal = nikaia_std::num::value(goal);
+        let goal = *goal;
         let reached = lg_loop_primed(arena, problem, goal);
         for exit in problem.exits.iter() {
             if exit.kind == "return" { continue; }
@@ -194,7 +194,7 @@ pub(crate) fn lg_horn_and(arena: &TermArena, parts: &[i64], first: &str) -> Stri
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !first.is_empty() { written.push_in(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::place::Block); }
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
-        let part = nikaia_std::num::value(part);
+        let part = *part;
         written.push_in(lg_term(arena, part), nikaia_std::block::place::Block);
     }
     if written.is_empty() { return String::from("true"); }

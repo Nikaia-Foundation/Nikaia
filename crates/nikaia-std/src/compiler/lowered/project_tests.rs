@@ -692,7 +692,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
     let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, issues) in moved.iter() {
         for issue in issues.iter() {
-            let issue = nikaia_std::num::value(issue);
+            let issue = *issue;
             if !done.contains(&issue) { done.push_in(issue, nikaia_std::block::place::Block); }
         }
     }
@@ -701,7 +701,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
         let left_issues: Vec<(String, Vec<i64>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(left.iter()); fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |program| { (nikaia_std::block::Text::from(program.name.to_string()), project_tests_issues_of(program).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
         nikaia_std::io::println(format_args!("\nissues:"))?;
         for issue in done.iter() {
-            let issue = nikaia_std::num::value(issue);
+            let issue = *issue;
             let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |entry| { entry.1.contains(&issue) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             match open.is_empty() {
                 true => { nikaia_std::io::println(format_args!("  #{}: no known defect left names it, the commit may say `Fixes #{}`", issue, issue))?; },
@@ -1042,7 +1042,7 @@ pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Pat
 pub async fn project_tests_remember(file: &std::path::Path, ran: &[(String, i64)]) {
     let mut times = project_tests_times_read(file).await;
     for (name, ms) in ran.iter() {
-        let ms = nikaia_std::num::value(ms);
+        let ms = *ms;
         times.insert(nikaia_std::block::Text::from(name.to_string()), ms);
     }
     let text: String = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match times.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { format!("{}\t{}\n", pair.0, pair.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(""));
@@ -1561,7 +1561,7 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
     project_tests_running(total)?;
     let mut failed: Vec<ProjectTestsFailed> = vec![];
     for (title, path, line, number) in blocks.iter() {
-        let line = nikaia_std::num::value(line);let number = nikaia_std::num::value(number);
+        let line = *line;let number = *number;
         #[allow(unused_mut)] let mut outcomes: Vec<(String, ProjectTestsOutcome)> = vec![];
         outcomes.reserve(test_builds.iter().size_hint().0); for (setting, binary) in test_builds.iter() { outcomes.push((nikaia_std::block::Text::from(setting.to_string()), host.block_outcome(setting, binary, number)?)); }
         let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;

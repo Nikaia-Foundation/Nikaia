@@ -154,7 +154,7 @@ pub(crate) fn sv_row_tightened(r: &SvRow) -> SvRow {
     if g <= 1 { return r.clone(); }
     let mut out = SvRow { cols: r.cols.copy_owned(), ks: Vec::with_capacity(nikaia_std::count::of(r.ks.len() as i64)), constant: nikaia_std::index::or(sv_ceil_div(r.constant, g), || r.constant.into()) };
     for k in r.ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         out.ks.push(k / g);
     }
     out
@@ -307,7 +307,7 @@ impl SvVars {
 pub(crate) fn sv_row_of_lin(lin: &LgLin, vars: &mut SvVars) -> Option<SvRow> {
     let mut terms: Vec<SvTerm> = vec![];
     terms.reserve(lin.terms.iter().size_hint().0); for (name, k) in lin.terms.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: match vars.column(name) { Some(__nikaia_value) => __nikaia_value, None => return None }, k });
     }
     sv_row_of(terms, lin.constant)

@@ -852,7 +852,7 @@ impl EmitState {
                     members.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block);
                     covered.push_in(false, nikaia_std::block::place::Block);
                 }
-                if arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named) { { let __nikaia_stored = true; nikaia_std::index::set(&mut covered, nikaia_std::index::at(at), __nikaia_stored); } }
+                if arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named) { { let __nikaia_stored = true; (covered)[nikaia_std::index::at(at)] = __nikaia_stored; } }
             }
             if at < 0 { catch_all += 1; }
             home.push_in(at, nikaia_std::block::place::Block);

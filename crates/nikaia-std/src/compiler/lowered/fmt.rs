@@ -780,7 +780,7 @@ pub(crate) fn fmt_cut(line: &FmtLine, cuts: &[i64]) -> Vec<FmtLine> {
     let mut pieces: Vec<FmtLine> = vec![];
     let mut from: i64 = 0;
     pieces.reserve(cuts.iter().size_hint().0); for at in cuts.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         pieces.push(FmtLine { toks: fmt_slice(&line.toks, from, at), blank: line.blank && from == 0 });
         from = at;
     }

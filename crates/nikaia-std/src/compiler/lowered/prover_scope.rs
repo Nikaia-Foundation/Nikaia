@@ -126,7 +126,7 @@ impl ProverScope {
         }
         let mut kept: Vec<i64> = vec![];
         for fact in self.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             if !arena.mentions(fact, name) && !arena.mentions(fact, &length) { kept.push(fact); }
         }
         if (kept.len() as i64) != self.facts.len() as i64 { self.exact = false; }
@@ -134,7 +134,7 @@ impl ProverScope {
         if !self.history.is_empty() {
             let mut earlier: Vec<i64> = vec![];
             for fact in self.history.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 if !arena.mentions(fact, name) && !arena.mentions(fact, &length) { earlier.push(fact); }
             }
             self.history = earlier;
@@ -146,12 +146,12 @@ impl ProverScope {
         given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier));
         let mut history: Vec<i64> = vec![];
         for fact in self.history.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             if arena.mentions(fact, name) { history.push(arena.substitute(fact, &given)); } else { history.push(fact); }
         }
         let mut kept: Vec<i64> = vec![];
         for fact in self.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             if arena.mentions(fact, name) { history.push(arena.substitute(fact, &given)); } else { kept.push(fact); }
         }
         if (kept.len() as i64) != self.facts.len() as i64 { self.exact = false; }
@@ -179,7 +179,7 @@ impl ProverScope {
         arena.variables(goal, &mut names);
         let mut found: Option<(i64, String)> = None;
         for fact in self.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             let guard = match self.guards.get(&fact) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
@@ -195,7 +195,7 @@ impl ProverScope {
         while grown {
             let before = names.len() as i64;
             for fact in self.facts.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                 arena.variables(fact, &mut read);
                 if ties(&read, &names) { names.extend(read.iter().cloned()); }
@@ -203,7 +203,7 @@ impl ProverScope {
             grown = (names.len() as i64) != before;
         }
         for fact in self.history.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
             if ties(&read, &names) { return true; }
@@ -309,7 +309,7 @@ impl ProverScope {
         while grown {
             let before = names.len() as i64;
             for fact in self.facts.iter() {
-                let fact = nikaia_std::num::value(fact);
+                let fact = *fact;
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                 arena.variables(fact, &mut read);
                 if ties(&read, &names) { names.extend(read.iter().cloned()); }
@@ -353,7 +353,7 @@ impl ProverScope {
 #[inline(always)]
 pub(crate) fn mentions_any(arena: &logic::TermArena, facts: &[i64], name: &str, length: &str) -> bool {
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         if arena.mentions(fact, name) || arena.mentions(fact, length) { return true; }
     }
     false

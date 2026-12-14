@@ -560,7 +560,7 @@ impl CxJava {
         }
         let mut cases: String = String::from("");
         for (name, code) in errors.iter() {
-            let code = nikaia_std::num::value(code);
+            let code = *code;
             { use ::core::fmt::Write as _; let _ = cases.write_fmt(format_args!("            case {} -> new {}(said);\n", code, name)); };
         }
         out.push_str(&nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_helpers().replace("@Class@", &class)), &"@prefix@", &prefix), &"@cases@", &cases));

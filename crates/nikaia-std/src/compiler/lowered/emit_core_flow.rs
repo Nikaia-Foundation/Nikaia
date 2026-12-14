@@ -955,7 +955,7 @@ impl EmitState {
                 let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut i = 0;
                 names.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for either in parts.iter() {
-                    let either = nikaia_std::num::value(either);
+                    let either = *either;
                     names.push_in(format!("__nikaia_part_{}", i), nikaia_std::block::place::Block);
                     if either { made.push_in(format!("__nikaia_part_{}.into()", i), nikaia_std::block::place::Block); } else { made.push_in(format!("__nikaia_part_{}", i), nikaia_std::block::place::Block); }
                     i += 1;

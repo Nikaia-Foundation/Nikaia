@@ -53,7 +53,7 @@ impl TermArena {
     pub(crate) fn parts_read(&self, parts: &[i64]) -> Vec<i64> {
         let mut out: Vec<i64> = vec![];
         for part in parts.iter() {
-            let part = nikaia_std::num::value(part);
+            let part = *part;
             out = merged_ids(&out, (&self.reads[nikaia_std::index::at(part)]));
         }
         out
@@ -172,7 +172,7 @@ impl TermArena {
     }
     pub(crate) fn any_mentions(&self, parts: &[i64], name: &str) -> bool {
         for part in parts.iter() {
-            let part = nikaia_std::num::value(part);
+            let part = *part;
             if self.mentions(part, name) { return true; }
         }
         false
@@ -197,13 +197,13 @@ impl TermArena {
             SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::And(parts) => {
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     self.variables(part, names);
                 }
             },
             SolverTerm::Or(parts) => {
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     self.variables(part, names);
                 }
             },
@@ -363,7 +363,7 @@ impl TermArena {
             SolverTerm::And(ref parts) => {
                 let mut changed: Vec<i64> = vec![];
                 changed.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     changed.push(self.substitute(part, given));
                 }
                 self.push(SolverTerm::And(changed))
@@ -371,7 +371,7 @@ impl TermArena {
             SolverTerm::Or(ref parts) => {
                 let mut changed: Vec<i64> = vec![];
                 changed.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     changed.push(self.substitute(part, given));
                 }
                 self.push(SolverTerm::Or(changed))
@@ -404,7 +404,7 @@ impl TermArena {
     pub(crate) fn parts_size(&self, parts: &[i64]) -> i64 {
         let mut total: i64 = 0;
         for part in parts.iter() {
-            let part = nikaia_std::num::value(part);
+            let part = *part;
             total += self.size(part);
         }
         total
@@ -509,7 +509,7 @@ impl TermArena {
             SolverTerm::And(ref parts) => {
                 let mut moved: Vec<i64> = vec![];
                 moved.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     moved.push(self.copied_into(part, out));
                 }
                 out.push(SolverTerm::And(moved));
@@ -522,7 +522,7 @@ impl TermArena {
             SolverTerm::Or(ref parts) => {
                 let mut moved: Vec<i64> = vec![];
                 moved.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     moved.push(self.copied_into(part, out));
                 }
                 out.push(SolverTerm::Or(moved));
@@ -575,7 +575,7 @@ pub(crate) fn merged_ids(a: &[i64], b: &[i64]) -> Vec<i64> {
 pub(crate) fn moved_by(parts: &[i64], base: i64) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     out.reserve(parts.iter().size_hint().0); for p in parts.iter() {
-        let p = nikaia_std::num::value(p);
+        let p = *p;
         out.push(p + base);
     }
     out

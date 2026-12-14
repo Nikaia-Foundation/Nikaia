@@ -582,7 +582,7 @@ impl CheckState {
             let mut first_byte: Option<Span> = None;
             let mut first_scalar: Option<Span> = None;
             for (read, at) in open.reads.iter() {
-                let read = nikaia_std::num::value(read);let at = *at;
+                let read = *read;let at = *at;
                 if open.bytes.contains(&read) { if first_byte.is_none() || nikaia_std::index::or(first_byte.as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) > at.start { first_byte = Some(at.clone()); } } else if first_scalar.is_none() || nikaia_std::index::or(first_scalar.as_ref().map(|__nikaia_it| __nikaia_it.start), || 0u32) > at.start { first_scalar = Some(at.clone()); }
             }
             if first_byte.is_some() && first_scalar.is_some() {
@@ -602,7 +602,7 @@ impl CheckState {
         }
         self.flow.open_chars.clear();
         for (literal, held) in self.flow.high_bytes.iter() {
-            let literal = nikaia_std::num::value(literal);
+            let literal = *literal;
             if !self.facts.byte_literals.contains(&literal) { self.findings.push(check_texts_a_byte_as_a_scalar(&held.0, None, &held.1)); }
         }
         self.flow.high_bytes.clear();

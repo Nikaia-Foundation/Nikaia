@@ -125,10 +125,10 @@ pub(crate) fn mp_under(p: &str, path: &str) -> bool { p == path || ::core::conve
 pub(crate) fn mp_inner_links(held: &[(String, i64)]) -> Vec<(i64, i64)> {
     let mut out: Vec<(i64, i64)> = vec![];
     for (p, id) in held.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         let outer: String = nikaia_std::block::Text::from(match p.strip_suffix("[]") { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
         for (q, other) in held.iter() {
-            let other = nikaia_std::num::value(other);
+            let other = *other;
             if *q == outer { out.push((other, id)); }
         }
     }
@@ -243,7 +243,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return MpRes::Not };
         for (p, id) in held.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             if *p == path { return MpRes::Map(id); }
         }
         let mut under = path.is_empty();
@@ -555,7 +555,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     pub(crate) fn targets_of(&self, under: &str) -> Vec<i64> {
         let mut targets: Vec<i64> = vec![];
         for (p, id) in self.result.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             if mp_under(p, under) { targets.push(id); }
         }
         targets
@@ -647,7 +647,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     #[inline(always)]
     pub(crate) fn link_inner(&mut self, links: &[(i64, i64)]) {
         for (outer, inner) in links.iter() {
-            let outer = nikaia_std::num::value(outer);let inner = nikaia_std::num::value(inner);
+            let outer = *outer;let inner = *inner;
             self.inner_of.insert(outer, inner);
         }
     }
@@ -1158,7 +1158,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     }
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     out.reserve(classes.iter().size_hint().0); for (class, found) in classes.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let class = nikaia_std::num::value(class);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let class = *class;
         let mut labels = found.copy_owned();
         labels.sort();
         #[allow(unused_mut)] let mut distinct: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);

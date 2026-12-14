@@ -241,12 +241,12 @@ pub(crate) fn hold_unreached(walk: &mut ProverWalk, program: &Program, words: &w
         }
     }
     for (at, node) in walk.claims.iter() {
-        let at = nikaia_std::num::value(at);let node = nikaia_std::num::value(node);
+        let at = *at;let node = *node;
         let key = (at, node);
         if walk.held.contains_key(&key) { continue; }
         let mut in_a_test = false;
         for (start, end) in tests.iter() {
-            let start = nikaia_std::num::value(start);let end = nikaia_std::num::value(end);
+            let start = *start;let end = *end;
             if at >= start && at < end { in_a_test = true; }
         }
         if in_a_test { walk.held.insert(key, ClaimHeld::ByTheTest); } else { walk.held.insert(key, ClaimHeld::AtRunTime(String::from("it stands somewhere the prover doesn't look yet"))); }

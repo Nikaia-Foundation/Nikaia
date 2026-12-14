@@ -247,7 +247,10 @@ impl Pool {
     }
 
     /// Start a task. It runs whether or not anybody joins it (ADR-055 D5).
+    /// The starting thread's text goes out first, so what the task prints
+    /// follows it (ADR-output-buffering-v1 D3.4, as for a child process).
     pub fn start_task(self: &Arc<Pool>, future: impl Future<Output = ()> + Send + 'static) {
+        crate::io::out_point();
         let id = self.next.fetch_add(1, Ordering::AcqRel);
         let cell = Arc::new(Cell {
             id,
@@ -274,6 +277,7 @@ impl Pool {
         self: &Arc<Pool>,
         make: impl FnOnce() -> F + Send + 'static,
     ) {
+        crate::io::out_point();
         let id = self.next.fetch_add(1, Ordering::AcqRel);
         let make: Make = Box::new(move || Box::pin(make()) as Local);
         let cell = Arc::new(Cell {
@@ -395,6 +399,9 @@ impl Pool {
                 continue;
             }
             if self.closing.load(Ordering::Acquire) {
+                // Its own buffer emptied at its end (ADR-output-buffering-v1
+                // D5.5).
+                crate::io::out_thread_ended();
                 return;
             }
             self.idle();
@@ -474,7 +481,11 @@ impl Pool {
         };
         let waker = waker_for(cell.clone());
         let mut context = Context::from_waker(&waker);
-        if future.as_mut().poll(&mut context).is_ready() {
+        let polled = future.as_mut().poll(&mut context);
+        // **It may resume on another worker**: what it printed goes first
+        // (ADR-output-buffering-v1 D3.7).
+        crate::io::out_point();
+        if polled.is_ready() {
             // A time asked for by a future that has now finished is no wake.
             let _ = crate::rt::timer::taken();
             self.live

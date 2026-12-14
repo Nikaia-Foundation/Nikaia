@@ -156,7 +156,7 @@ impl<T> MapTable<T> {
         ();
         unsafe {
             let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
-            { let __nikaia_stored = tag; nikaia_std::index::set(&mut *ctrl, nikaia_std::index::at(i), __nikaia_stored); }
+            { let __nikaia_stored = tag; (ctrl)[nikaia_std::index::at(i)] = __nikaia_stored; }
             { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(i - 16 & self.mask, 16)) as usize, __nikaia_stored) }; }
         };
         ();

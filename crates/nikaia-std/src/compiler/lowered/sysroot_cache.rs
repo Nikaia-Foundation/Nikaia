@@ -156,7 +156,7 @@ pub(crate) fn sysroot_declared_text(source: &str, start: i64, end: i64, cut: &[(
     let mut kept: String = String::from("");
     let mut at = start;
     for (a, b) in cut.iter() {
-        let a = nikaia_std::num::value(a);let b = nikaia_std::num::value(b);
+        let a = *a;let b = *b;
         if a < at || b > end { return nikaia_std::block::Text::from(sysroot_package_slice(source, start, end).to_string()); }
         kept.push_str(sysroot_package_slice(source, at, a));
         at = b;
@@ -307,11 +307,11 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
         if *(&followed[nikaia_std::index::at(word)]) { continue; }
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut followed, (word) as usize, __nikaia_stored) }; }
         for at in (*(&names.word_decls[nikaia_std::index::at(word)])).iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if !*(&reached[nikaia_std::index::at(at)]) {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut reached, (at) as usize, __nikaia_stored) }; }
                 for further in (*(&names.decl_words[nikaia_std::index::at(at)])).iter() {
-                    let further = nikaia_std::num::value(further);
+                    let further = *further;
                     if !*(&followed[nikaia_std::index::at(further)]) { work.push(further); }
                 }
             }

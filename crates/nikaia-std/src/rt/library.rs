@@ -51,13 +51,18 @@ fn start(first: Job) {
         .name("nikaia-library".to_string())
         .spawn(move || {
             first();
+            // About to wait for the next call (ADR-output-buffering-v1 D3.1).
+            crate::io::out_point();
             loop {
                 idle()
                     .lock()
                     .unwrap_or_else(|held| held.into_inner())
                     .push((number, handed.clone()));
                 match waits.recv_timeout(IDLE) {
-                    Ok(job) => job(),
+                    Ok(job) => {
+                        job();
+                        crate::io::out_point();
+                    }
                     Err(RecvTimeoutError::Timeout) => {
                         let mut list = idle().lock().unwrap_or_else(|held| held.into_inner());
                         match list.iter().position(|(listed, _)| *listed == number) {
@@ -71,6 +76,7 @@ fn start(first: Job) {
                                 drop(list);
                                 if let Ok(job) = waits.recv() {
                                     job();
+                                    crate::io::out_point();
                                 }
                             }
                         }

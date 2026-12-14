@@ -130,7 +130,7 @@ pub(crate) fn linear_form(term: i64, term_of: &mut dyn FnMut(i64) -> logic::Solv
 pub(crate) fn sum(left: &Form, right: &Form, sign: i64) -> Option<Form> {
     let mut vars = left.vars.copy_owned();
     for (name, c) in right.vars.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         let before = nikaia_std::index::or(vars.get(nikaia_std::index::as_text(&name)), || 0);
         let by = match c.checked_mul(sign) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let after = match before.checked_add(by) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -144,7 +144,7 @@ pub(crate) fn sum(left: &Form, right: &Form, sign: i64) -> Option<Form> {
 pub(crate) fn scaled(form: &Form, by: i64) -> Option<Form> {
     let mut vars: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, c) in form.vars.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         let times = match c.checked_mul(by) { Some(__nikaia_value) => __nikaia_value, None => return None };
         vars.insert(nikaia_std::block::Text::from(name.to_string()), times);
     }
@@ -161,7 +161,7 @@ pub(crate) fn atoms(fact: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm
     match term_of(fact) {
         logic::SolverTerm::And(ref parts) => {
             for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 atoms(part, &mut &mut *term_of, out);
             }
         },
@@ -204,7 +204,7 @@ pub(crate) fn difference(a: i64, b: i64, term_of: &mut impl FnMut(i64) -> logic:
 pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::SolverTerm) -> collections::BTreeMap<String, Range> {
     let mut all: Vec<Form> = vec![];
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         atoms(fact, &mut *term_of, &mut all);
     }
     let mut known: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
@@ -212,7 +212,7 @@ pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::S
         let mut changed = false;
         for atom in all.iter() {
             for (x, cx) in atom.vars.iter() {
-                let cx = nikaia_std::num::value(cx);
+                let cx = *cx;
                 if cx == 0 { continue; }
                 let rest = match least_of_the_rest(atom, x, &known) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let before = nikaia_std::index::or(known.get(nikaia_std::index::as_text(&x)), || Range::open());
@@ -245,7 +245,7 @@ pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::S
 pub(crate) fn least_of_the_rest(atom: &Form, x: &str, known: &collections::BTreeMap<String, Range>) -> Option<i64> {
     let mut rest = atom.k;
     for (y, cy) in atom.vars.iter() {
-        let cy = nikaia_std::num::value(cy);
+        let cy = *cy;
         if y == x { continue; }
         let bounds = match known.get(nikaia_std::index::as_text(&y)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let side = if cy > 0 { bounds.lo } else { bounds.hi };
@@ -267,7 +267,7 @@ pub(crate) fn evaluate(form: &Form, known: &collections::BTreeMap<String, Range>
     let mut lo: Option<i64> = Some(form.k);
     let mut hi: Option<i64> = Some(form.k);
     for (x, c) in form.vars.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         let bounds = nikaia_std::index::or(known.get(nikaia_std::index::as_text(&x)), || Range::open());
         let least_side = if c >= 0 { bounds.lo } else { bounds.hi };
         let most_side = if c >= 0 { bounds.hi } else { bounds.lo };

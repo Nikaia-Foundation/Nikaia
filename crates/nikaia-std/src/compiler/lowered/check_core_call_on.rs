@@ -646,7 +646,7 @@ pub(crate) fn check_core_call_on_failing_fn(ty: &Ty) -> Ty {
 pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[Expr], through: &[i64], seen: &CheckGuarded, key: &str, on: &Ty, node: i64, lazy: bool) -> bool {
     let mut failed = false;
     for at in through.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if at >= args.len() as i64 { continue; }
         let arg = (&args[nikaia_std::index::at(at)]);
         let a_lambda = matches!(arg, Expr::Closure { .. });
@@ -775,7 +775,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
     if built.is_empty() { return; }
     let mut any = false;
     for (part, node) in texts.iter() {
-        let part = nikaia_std::num::value(part);let node = nikaia_std::num::value(node);
+        let part = *part;let node = *node;
         if built.contains(&part) {
             state.facts.owned_texts.insert(node);
             any = true;
@@ -1380,7 +1380,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     }
     let through = check_core_call_on_throws_through(contract);
     for at in through.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if at < expected.len() as i64 { { let __nikaia_stored = check_core_call_on_failing_fn(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (at) as usize, __nikaia_stored) }; } }
     }
     let outer_guarded: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
@@ -1409,7 +1409,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let mut failed_through = false;
     if !through.is_empty() {
         for at in through.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if at < found.len() as i64 { { let __nikaia_stored = check_core_call_on_unfailing_fn(unsafe { nikaia_std::proven::read(&found, (at) as usize) }); unsafe { nikaia_std::proven::write(&mut found, (at) as usize, __nikaia_stored) }; } }
         }
         let mut seen: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
