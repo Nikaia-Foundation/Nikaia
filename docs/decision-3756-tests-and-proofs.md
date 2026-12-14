@@ -72,34 +72,65 @@ fields that `add` pushes together, `get(i)` reading `b[i]` after checking
 With the proof without tests taken as it is, that test would read past the
 end of `b` with no check. D17's reason stands.
 
-## 3. What a walk reads beyond its own body
+## 3. What a test can break: the complete list
 
-A body is proved under facts that come from the rest of the file. Each one
-can be broken by a test. The table says which, and whether the walk already
-records that it read the fact. The records exist because the cache of
-`rules_check` needs them (#2396, #3326). They were not built to be complete
-for this use.
+A body is proved under facts from the rest of the package. Only a fact that
+is drawn from **all** of the package's code (closed-world) can be broken by
+a test, because a test is more of that code. To find every such fact, every
+place the walks and the prover read the whole program was read
+(2026-12-14): the loops over `program.items` and over the files beside, 28
+in `bounds_*.nika` and 19 in `prover_walk.nika`, and the facts the checker
+hands in (`CheckFacts`). Three kinds are closed-world. Each was confirmed by
+a probe: `nikaia check --bounds` removes the check, and `nikaia test` stops
+the test at that line with `index out of bounds`.
 
-| Fact from the rest of the file | Broken by a test that … | Recorded per walk |
-|---|---|---|
-| A list field's bounds (ADR-prover-found-facts-v1 D2, `around.field_bounds`) | writes the field | yes: `assumed_read` |
-| A rule between a type's private list fields (ADR-369 D4) | writes one of the fields | yes: `used` (rules of each type the walk started from) |
-| A private function's derived precondition (ADR-prover-found-facts-v1 D11) | calls the function with less | partly: `held_reads` for the rules' settle; a body's own precondition is implicit |
-| What a function returns (D4) and its result summary (ADR-359 D14) | nothing directly, only through the three above | yes: `found_read`, `found_asked`, `self_read` |
-| What a callee may write (frames, D12), `comptime` values, grammar ranges | nothing: a test is never a callee | not needed |
+| Closed-world fact | Drawn from | Broken by a test that … | Probe |
+|---|---|---|---|
+| A list field's bounds (ADR-prover-found-facts-v1 D2, `fields_seen`) | every write of the field | writes the field (`d.ds = [12]` where every writer puts `x % 10`) | `table[self.ds[0]]` |
+| A found rule between a type's private list fields (ADR-369 D4, `rules_candidates`) | every construction and every writing function | builds or writes the fields (`p.a = [1, 2, 3]` against `length a b`) | `self.b[i]` |
+| A private function's derived precondition (D11, with the compared reads of ADR-prover-array-terms-v1 D7 and the append counts of ADR-prover-checks-v2 D13; `derived_of`) | every call of the function | calls it with less (`name_of` with a digit 12) | `table[k]` |
 
-Two things are missing for a reuse that re-proves only where needed:
+A write here is anything the scans count as one: an assignment, an element
+written, a method that grows or empties the list, a literal or a `with`,
+and a field handed `mut` to a call.
 
-* The derived preconditions and the walks over fields and returns
-  (`bp_pre_walks`) are computed so that they only **grow** across rounds
-  (`derived_settle`, `bp_rules_again`). Re-proving after a test broke a fact
-  makes them **shrink**, which nothing handles today.
-* Whether the records are complete is not proved. A read that is not
-  recorded makes a reuse unsound, not merely slower.
+Everything else a walk reads comes from the callee alone, so a test, which no
+one calls, cannot change it: what a function returns (D4), its result
+summary (ADR-359 D14), what it may write (frames, D12), expression
+functions, the lists a function keeps the length of (#782), `comptime`
+values, ledgers. A **written** rule (ADR-369 D1) is not on the list: D2
+establishes it after every write, a test's included, where it is proved or
+checked. The prover of ADR-269 reads only written rules and callee facts.
 
-Also open: a test in another file of the same package that calls a function
-of this file. The derived precondition requires that no other file names
-the function, but tests of other files are removed before that is asked.
+**Privacy is the package's** (Part I: "private to its package unless it
+says otherwise"), so a test in another file breaks the same facts. A probe
+confirms it: a test in `other.nika` writing a field of a type in
+`digits.nika`.
+
+**What already handles tests, and where.** `lower-std` proves each file with
+the other files' parses as they were read, `test` blocks included. For a
+file beside, `bounds_beside` already treats a test conservatively: a field a
+test writes is lost (`fields_item`), a function a test names derives nothing
+(`derived_item_names`), and a field a test changes takes the rules over it
+out (`changed`). So the other files' tests are covered today. A file's
+**own** `test` blocks are covered for the first and the third row as well,
+where the file is proved with them left in. Only the found rules do not read
+a file's own tests: `rules_candidates` scans functions and methods, not
+`Item::Test`.
+
+**How sure this is.** The list comes from reading every whole-program scan,
+and the probes show each row is real. A scan that does not go through
+`program.items` or the files beside would be missed. None was found, but
+that is not a proof. Before any option ships, a test per row and per place
+(the same file, another file) should show the check kept.
+
+**Records for re-proving only where needed** (option 3's full form). The
+walks already record what they read of the first two rows and of the
+returns (`assumed_read`, `used`, `found_read`, #2396). The derived
+preconditions are recorded only for the rules' settle (`held_reads`,
+#3326). They and the walks over fields and returns only **grow** across
+rounds (`derived_settle`, `bp_rules_again`); re-proving after a test broke
+one needs them to **shrink**, which nothing handles today.
 
 ## 4. Options
 
@@ -135,8 +166,12 @@ derives nothing. The `Item::Test` branches of §2 already do the first and
 the third; the rules (ADR-369 D4) would need the same. Then one proof is
 valid with and without the tests, and D17's second proof is gone.
 
-* For: simple; one proof for the build, `lower-std` and `nikaia test`; a
-  test can no longer change the library's code.
+* For: simple, and mostly built: `bounds_beside` already does this for the
+  other files' tests, and `fields_item` and `derived_item_names` for a
+  file's own (§3); what is missing is the found rules reading a file's own
+  tests, and proving a file with its `test` blocks left in rather than
+  removed or turned into functions. One proof for the build, `lower-std`
+  and `nikaia test`; a test can no longer change the library's code.
 * Against: the program without tests loses proofs wherever its tests touch
   private state, even when they keep every rule. How many, in logic and
   the compiler, is **not measured**.
@@ -202,12 +237,18 @@ range the program never uses, and hide a real fault there (owner,
 Option 3, in two steps. First its first step: walk the tests under the
 facts of the proof without tests, take that proof whole where none is
 broken, and prove the file with its tests as today where one is. That is
-sound as long as the list in §3 of what a test can break is complete. It
+sound as long as the list in §3 of what a test can break is complete,
+and §3 found three kinds, each confirmed by a probe. It
 needs no records and keeps D17 as the fallback. Then measure how often the
 fallback runs, and build the full form (records completed, shrinking
 preconditions) only if it runs often.
 
 The risk, named: a fact a test can break that §3 misses makes step one
-unsound. §3 comes from reading the walks, and the probe confirms only the
-rules and the derived preconditions. Before step one ships, a test per row
-of §3 should show the fallback taken.
+unsound. §3 comes from reading every whole-program scan, and a probe
+confirms each of its three rows. Before step one ships, a test per row and
+per place (the same file, another file) should show the fallback taken.
+
+Option 2 is the honest alternative, and §3 makes it cheaper than it first
+looked: most of it exists. Measuring what it costs logic and the compiler
+(§6, 2) decides between them. If the cost is small, option 2 is simpler,
+and option 3 can still refine it later.
