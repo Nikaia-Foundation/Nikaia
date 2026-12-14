@@ -1,0 +1,10 @@
+1. **Most cost:** almost none. It took about 8 tool calls: reading the brief, the study's section 4 C, and the three visitor sites. Once I saw that the allocations happen in callees, the run stopped.
+2. **Looked up:** the source of `check_visit_children`, `check_visit_preorder` and `visited_in_expr`, plus their lowered Rust. I also read ADR-400 D1 (`mem::allocations()`, the request count item 2's test relies on) and the stream-buffer reuse commits of #2859 (`buffers.nika`, `emit_keeps.nika`). The issue could have named those two commits and the three sites' files and line numbers.
+3. **Checks:** `where.nika` on the three sites, `sed` of their source and of `lowered/check_visit.rs`, the binary's age against HEAD, and the disk step at the end. Nothing was wasted, and I ran no build.
+4. **Change that would save the most:** in builder.md, say "before building a lowering justified by named hot sites, confirm each site matches the pattern the analysis detects". The suspected-cause rule covers this only indirectly.
+5. **What the issue lacked:**
+   - `wrong I7`: it says the reuse inside one function or turn reaches the visitor sites. All three allocate their next list in a callee, so the analysis pairs none of them.
+   - `broke I5`: the Done-when ties gate's count to a mechanism nobody checked against those sites.
+   - `rules-gap`: no rule asks an issue that comes out of a study to check its estimate's mechanism against one site before filing it as `ready`.
+6. Fact: Core | A recursive visitor that builds a list per node (`out.extend(callee(x))`) allocates its next list in the callee, so no reuse inside one function can save those blocks; only handing the buffer to the callee or one scratch list can.
+7. Fact: Measuring | The allocation sites on gate (DHAT, e9d6d76e0, from #3297): `check_visit_children` 87,811 blocks, `check_visit_preorder` 69,258, `visited_in_expr` 55,412. All three live in `check_visit.nika` and `emit_walk.nika` (lowered: `lowered/check_visit.rs:89-93`, checked at 5f184981b on 2026-12-05).

@@ -1,0 +1,25 @@
+Result: done
+Files: benches/game/Cargo.toml benches/game/README.md benches/game/game.nika benches/game/fannkuch-redux/speed.nika benches/game/fasta/speed.nika benches/game/k-nucleotide/speed.nika benches/game/reverse-complement/speed.nika benches/game/spectral-norm/speed.nika benches/game/fannkuch-redux/rust-safe-4.rs benches/game/fannkuch-redux/speed-unsafe.nika benches/game/fasta/rust-safe-9.rs benches/game/fasta/speed-unsafe.nika benches/game/n-body/rust-safe-3.rs benches/game/reverse-complement/rust-safe-2.rs benches/game/spectral-norm/rust-safe-5.rs tests/compiler/tests/bench_game_tsv.nika tests/compiler/tests/bench_game_tsv.stdout tests/compiler/tests/bench_history_marks.nika tests/compiler/tests/bench_history_marks.stdout tests/compiler/tests/bench_history_page.nika tests/compiler/tests/bench_history_page.stdout tools/bench-history.nika website/research/performance/index.md .github/workflows/bench-history.yml benches/game/fannkuch-redux/main.nika benches/game/fasta/main.nika benches/game/k-nucleotide/main.nika benches/game/reverse-complement/main.nika benches/game/spectral-norm/main.nika
+Commit: benches/game: safe and unsafe Nikaia against the fastest safe and the fastest Rust entry
+Body: Each problem gets two rows: speed.nika over the new rust-safe-N.rs (fastest published entry with no unsafe, copied unchanged with header, link, licence) and speed-unsafe.nika (fannkuch-redux, fasta: one commented assume each) or speed.nika over rust-N.rs; every program shows tokens and unsafe blocks. The "as first written" rows and the five unused main.nika leave game.nika, the daily tsv, the chart and the tables (binary-trees/main.nika stays as its program and the perf baseline). bench-history.nika draws safe (dashed) and unsafe (solid), writes the two-row table from size: rows, adds an unsafe column to YAML and a safe/unsafe column to 1BRC. Old first rows stay in history.tsv, not drawn. The workflow caches rust and rust-safe rows. README and performance page say what safe and unsafe mean; README table re-counted 2026-12-08.
+Fixes: #3476
+Tests: bench_game_tsv, bench_history_page, bench_history_marks, bench_history_append, bench_history_* pass --both-settings; bench_history_page (now with speed, speed-unsafe, rust, rust-safe and size rows) failed against the old tools/bench-history.nika; a real nikaia run benches/game/game.nika printed both rows for all 10 problems (table in README); pre-push green
+Gate: green
+Deviation: The solver table gets a sentence (ours uses no unsafe; z3 and cvc5 are C++, which has no safe subset), not a column. The k-nucleotide nikaia.derived keeps the old hash of speed.nika, whose header comment changed; it is not in the ledgers sweep.
+Found: none
+Needs: none
+Changelog: Benchmarks Game: safe against safe, unsafe against unsafe | Each problem now has two rows: safe Nikaia over the fastest Rust entry with no unsafe, and unsafe Nikaia over the fastest entry, with each program's tokens and unsafe blocks; the "as first written" programs leave the tables and the chart, and the YAML, json and 1BRC tables say which programs use unsafe.
+Issue: met I1-I13; the To build and Done when were exact
+Owner: none
+Comment: #3471 Restated on 2026-12-08 (Nikaia 0.0.1685, x86-64-v3): n-body 0.91x the safe Rust #3, 1.27x Rust #9; spectral-norm 0.49x / 0.80x; reverse-complement 1.06x the safe Rust #2, 4.20x Rust #1; k-nucleotide 0.92x and binary-trees 3.34x on both rows (their entries are safe).
+Comment: #3472 Restated on 2026-12-08 (Nikaia 0.0.1685, x86-64-v3): fannkuch-redux 0.48x the safe Rust #4 (speed.nika 104.4 a permutation), 1.13x Rust #6 for speed-unsafe.nika (92.2, one assume), 1.28x for speed.nika; fasta 0.45x the safe Rust #9, 0.62x Rust #7 for speed-unsafe.nika.
+Comment: #3404 #3476 rewrote benches/game/game.nika (Game struct: speed, speed_unsafe, rust and rust_safe entries; the first/nikaia fields and one-thread rows are gone); rebase onto it.
+Comment: #3290 CI session: .github/workflows/bench-history.yml line 129 now greps rust(-safe)? into rust.tsv, so a cached rust.tsv from before this commit has no rust-safe rows and the first run after it counts the safe entries once.
+Friction: game.nika failed at run time with "an argument of process::run that the program may read as an option" after table_row took Program values: the prover taints a struct returned from build_nikaia(nikaia, repo, ...) by every argument, so program.source carried nikaia's taint into tokens' argument list and an absolute path fails is_operand; passing game.speed etc. as strings fixed it (about 10 turns); the dry-run tests cannot catch it since nikaia is empty there.
+Disk freed: none; target/nikaia-project-tests 2.7G, / 8.7G free of 252G (78 %); no new cache entry over 100 MB
+Reviewed: 64fb0c9262bb8c0ac30fbb77e18756d441b7dc9d5371835dc48dd3cd86ab4304
+Pushed: local b78aa57ed7aab1aee94161400c6377d43d17b1d6
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Supervisor: 2026-12-08: auto-accepted (Result/Deviation as written)
