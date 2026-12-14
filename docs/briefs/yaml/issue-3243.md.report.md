@@ -1,0 +1,22 @@
+Result: done
+Files: packages/yaml/src/main.nika packages/yaml/nikaia.derived packages/yaml/nikaia.lock packages/yaml/tests/bounds.stdout benches/lowering/src/main.nika benches/lowering/nikaia.derived benches/lowering/nikaia.lock benches/yaml/README.md
+Commit: yaml: a plain scalar ends a word with one look at the next byte, and reads a line's indentation once
+Body: Measured first (callgrind, checks off, events.off large, base 91380593c): Plain 499.2 M inclusive; PlainMore's arms are inlined into it, so the cost was read per instruction (callgrind --dump-instr=yes against objdump): the run arm, which has no first byte (`x:any if(..)`), ran after every word, and the multi-line arm read the next line's spaces twice (Empty* then count(" "): 512,764 counted runs for 256,382 line ends, 36.7 M). Now every PlainMore arm carries the run after its separator (PlainRun), so the byte ending a word picks the arm or none; a line break counts the next line's spaces once (PlainIndent) and only a tab or line break after them looks for blank lines (PlainBlanks?, whose failure is dropped as Empty*'s was, so error messages stay). Plain on large 499.2 -> 418.6 M against saphyr-parser's fetch_plain_scalar 425.7 M self. Millions, base -> new, outputs identical: events small 0.601->0.599, large 2,144.1->2,063.5, deep 59.06->58.63, scalars 90.37->89.10, suite (402 in.yaml) 36.74->35.70; load small 0.716->0.710, large 3,620.0->3,551.9, deep 81.60->81.29, scalars 93.96->92.97, suite 45.78->44.58. A first try that put the blank-line test in a plain alternative added "\n" to an `expected one of` (facade test), dropped.
+Fixes: #3243
+Pushed: local bf796b19f
+Changelog: yaml: a plain scalar's word end is decided by the byte after it and a line's indentation is read once; events large 2,144 -> 2,064 M instructions, deep 59.06 -> 58.63, Plain on large 499 -> 419 M (saphyr-parser's fetch_plain_scalar 426)
+Reviewed: 763c38e1a63e18834774dbca4173b828f30bc8cb3c5909701a9592f7bb3bcba3
+Tests: packages/yaml `nikaia test` 38 passed 0 failed (yaml_test_suite pass list, facade error messages; bounds.stdout re-recorded, only line numbers moved, 107 operations 83 proved as before); events and load outputs byte-identical to the base on small, large, deep, scalars and each of the 402 suite in.yaml plus 13 edge files (multi-line plain with blank lines, tabs, indented `---`/`...`); a message-printing load program gave the same 96 error messages on base and new; work log of `check --bounds` on yaml 1216 walks 2217 asks against 1210/2217; pre-push green; no fails-before run, since the change is a cost change with identical output
+Gate: green
+Deviation: the comparison is against HEAD 91380593c, not the commit before e088672cc: the grammar has changed since (`@text`, the resolve moved to the tag walk), so that commit's figures no longer apply; deep is 0.43 M below HEAD, more than the 0.11 M e088672cc added. The per-alternative inclusive costs could not come from `callgrind_annotate --inclusive`, since the engine inlines the arms into parse_Plain_inner; they were read per instruction from --dump-instr against objdump. The scan's setup in emit_pattern.nika was left as it is: the restructure won deep back on its own
+Found: none
+Needs: none
+Issue: wrong I7: the cause was partly right: the multi-line arm read the next line's spaces twice (512,764 counted runs for 256,382 line ends), but the larger cost was the run arm `x:any if(..)`, which has no first byte and so was tried after every word; broke I5: the Done-when figure 426 M is saphyr-parser's fetch_plain_scalar self cost (896 M inclusive) set against Plain's inclusive cost, and the issue does not say so
+Owner: none
+Comment: #3193 The rest of its Done when is built under #3243: Plain on large is 418.6 M against saphyr-parser's fetch_plain_scalar at 425.7 M (self), and deep is 0.43 M below HEAD, more than the 0.11 M the scan added.
+Friction: a bench program built by `nikaia build` with `-g` in RUSTFLAGS still had no .debug sections (cause not looked into), so there was no line-level profile of the generated grammar, and the per-instruction read had to go through objdump
+Disk freed: scratch builds about 2 GB; target/nikaia-project-tests 5.9G (7.2G free on /), entry over 100 MB newer than the brief: yaml-facade/debug 3472 MB, from the package's tests
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+Supervisor: 2026-12-14: auto-accepted (Result/Deviation as written)

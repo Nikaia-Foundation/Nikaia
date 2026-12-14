@@ -1,0 +1,13 @@
+1. **Most time:** waiting for the two full `bench.nika` runs (table, then `--tsv`), each 15+ minutes of callgrind. The gap was 309 Ir, so the table's one-decimal figures could not show it, and I needed exact by-hand counts first.
+2. **Looked up:** where the bench binaries, inputs and suite argument lists live (`target/yaml-bench/{bin,rust/release,inputs}`); that `bench.nika` takes `$NIKAIA`; and that only `--tsv` prints exact counts.
+3. **Checks:** the bench before and after, `--tsv`, by-hand callgrind of small (with an output `cmp`), `readelf` symbol and relocation diffs, `objdump` callers, and pre-push. Partly wasted: the `objdump` tracing of the extra loader imports, since the fix lay in the program, not the runtime.
+4. **One change:** the brief could say "run `bench.nika -- 10 --tsv` first: it gives exact counts for every row and settles *Done when* in one run".
+5. **What the issue lacked:**
+   - `broke I4`: the body's Needs lines were stale; the live ones (#3705, #3706) stood only in comments.
+   - `knowledge: Measuring | load.nika built a String per scalar while load_saphyr.rs appends, the same mismatch 6a21c8f5 fixed for events.nika`.
+   - Note: the README already told the next builder that load small's gap was the loader (91 imports then, 76 now). That was true but not the whole story: the program shape was the cheaper lever.
+6. Fact: Measuring | `bench.nika`'s table rounds to 0.1 M, so a gap of a few hundred Ir needs `bench.nika -- 10 --tsv` or a by-hand `valgrind --tool=callgrind` of `target/yaml-bench/bin/NAME inputs/small.yaml`.
+   Fact: Measuring | A bench program that builds an f-string or a temporary String per item where the Rust program appends pulls in `core::fmt::write` (about 22k Ir of yaml load small); compare the program shapes before blaming the runtime.
+7. Fact: yaml bench | Run `NIKAIA=/home/user/Nikaia/target/fast/nikaia target/fast/nikaia run benches/yaml/bench.nika` (about 15 min) for the table; programs are `benches/yaml/{events,load}/*.nika` against `benches/yaml/src/bin/*.rs`, with binaries under `target/yaml-bench/`.
+   Fact: yaml bench | 2026-12-14, 90b55b9e plus 9af09461, `--tsv`: events small 604,131 against saphyr-parser's 625,076, suite 4,849,785 against 5,309,258; load small 679,994 against saphyr's 716,385, suite 4,989,564 against 5,916,161.
+   Fact: yaml bench | 2026-12-14, 90b55b9e: yaml load imports 76 dynamic symbols against saphyr's 63 (`mmap`, `pthread_key_*`, `dlsym`, `clock_gettime`, `sched_yield`, `writev`, `_Unwind_*`, ...) and has 696 relative relocations against 372, so `_dl_start` costs 328.8k Ir against 312.3k.
