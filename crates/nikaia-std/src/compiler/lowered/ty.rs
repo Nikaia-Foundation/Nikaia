@@ -307,7 +307,7 @@ pub(crate) fn shown_code(params: &[Ty], result: Option<&Ty>, is_sync: bool, can_
         if !listed.is_empty() { listed.push_str(", "); }
         let (mark, written) = shown_param(part);
         listed.push_str(&mark);
-        if named { listed.push_str(&format!("{}: ", *nikaia_std::index::get(&spelled.params, (at) as usize))); }
+        if named { listed.push_str(&format!("{}: ", *(&spelled.params[(at) as usize]))); }
         listed.push_str(&written);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -609,7 +609,7 @@ pub(crate) fn each(parts: &[String]) -> Vec<Ty> {
 
 pub(crate) fn between(c: &[scalar], from: i64, to: i64) -> String {
     let mut out: String = String::from("");
-    for k in from..to { out.push(*nikaia_std::index::get(&c, nikaia_std::index::at(k))); }
+    for k in from..to { out.push(*(&c[nikaia_std::index::at(k)])); }
     out
 }
 
@@ -621,7 +621,7 @@ pub(crate) fn cut(written: &str, front: i64, back: i64) -> String {
 pub(crate) fn closing(c: &[scalar], from: i64, closer: scalar) -> i64 {
     let mut depth = 0;
     for at in from..c.len() as i64 {
-        let ch = *nikaia_std::index::get(&c, nikaia_std::index::at(at));
+        let ch = *(&c[nikaia_std::index::at(at)]);
         if ch == '(' || ch == '[' { depth += 1; } else if ch == closer {
             if depth == 0 { return at; }
             depth -= 1;
@@ -639,7 +639,7 @@ pub(crate) fn word_off(tail: &str, word: &str) -> Option<String> {
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     let shorter = between(&c, 0, unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, w.len() as i64) });
     if shorter.is_empty() { return Some(shorter); }
-    if (*nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(c.len() as i64, w.len() as i64), 1) }))).is_whitespace() { return Some(nikaia_std::block::Text::from(shorter.trim_end().to_string())); }
+    if (*(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(c.len() as i64, w.len() as i64), 1) })])).is_whitespace() { return Some(nikaia_std::block::Text::from(shorter.trim_end().to_string())); }
     None
 }
 
@@ -1415,7 +1415,7 @@ pub(crate) fn an_array_of_any_length(ty: &Ty) -> bool {
 
 pub(crate) fn array_fits(given: &[Ty], expected: &Ty) -> bool {
     match expected {
-        Ty::Named { args, .. } => (*unsafe { nikaia_std::proven::read(&given, (0) as usize) }).fits(nikaia_std::index::get(&args, 0)),
+        Ty::Named { args, .. } => (*unsafe { nikaia_std::proven::read(&given, (0) as usize) }).fits((&args[0])),
         _ => false,
     }
 }

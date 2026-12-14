@@ -148,8 +148,8 @@ pub(crate) async fn project_git_hash(checkout: &std::path::Path, rev: &str, subd
         project_git_field(&mut stream, &mode);
         let mut spaces = 0;
         let mut size: i64 = 0;
-        while at < all.len() as i64 && *nikaia_std::index::get(&all, nikaia_std::index::at(at)) != 10 {
-            let b = *nikaia_std::index::get(&all, nikaia_std::index::at(at));
+        while at < all.len() as i64 && *(&all[nikaia_std::index::at(at)]) != 10 {
+            let b = *(&all[nikaia_std::index::at(at)]);
             if b == 32 { spaces += 1; } else if spaces == 2 {
                 if b < 48 || b > 57 { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading `{}` in {}: `git cat-file` named no size", path, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
                 size = size * 10 + (unsafe { nikaia_std::proven::sub::<u8>(b, 48) }) as i64;

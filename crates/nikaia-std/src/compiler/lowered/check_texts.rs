@@ -26,8 +26,8 @@ pub(crate) fn check_byte_literal(written: &str) -> String {
     let digits = "0123456789abcdef";
     let high = byte / 16;
     let low = byte % 16;
-    let h = *nikaia_std::index::get(&digits.as_bytes(), nikaia_std::index::at(high)) as scalar;
-    let l = *nikaia_std::index::get(&digits.as_bytes(), nikaia_std::index::at(low)) as scalar;
+    let h = *(&digits.as_bytes()[nikaia_std::index::at(high)]) as scalar;
+    let l = *(&digits.as_bytes()[nikaia_std::index::at(low)]) as scalar;
     format!("b'\\x{}{}'", h, l)
 }
 
@@ -672,7 +672,7 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
 pub(crate) fn check_texts_tuple_all_text(each: &[Ty], parts: &[Expr]) -> bool {
     let mut i: i64 = 0;
     while ((i) as usize) < parts.len() {
-        if !check_texts_text_for(nikaia_std::index::get(&each, (i) as usize), unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) { return false; }
+        if !check_texts_text_for((&each[(i) as usize]), unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) { return false; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     true

@@ -486,7 +486,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
             let mut at = changed_from;
             while at < state.changed.len() as i64 {
-                let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.changed, nikaia_std::index::at(at))).to_string());
+                let name = nikaia_std::block::Text::from((*(&state.changed[nikaia_std::index::at(at)])).to_string());
                 if state.binding(&name).is_some() {
                     state.a_task_changes_an_outer_name(&name, span);
                     break;
@@ -596,7 +596,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if child {
                 state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
                 match ty {
-                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, nikaia_std::index::get(&args, 0), reads_from, floor); },
+                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, (&args[0]), reads_from, floor); },
                     _ => { },
                 }
             }
@@ -1057,7 +1057,7 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
     let mut moved: Vec<i64> = vec![];
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*nikaia_std::index::get(&state.reads_on_paths, nikaia_std::index::at(at))).clone();
+        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
@@ -1074,7 +1074,7 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_core_task_lends_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> bool {
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*nikaia_std::index::get(&state.reads_on_paths, nikaia_std::index::at(at))).clone();
+        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
         if bound > floor { continue; }
@@ -1102,7 +1102,7 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
     let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*nikaia_std::index::get(&state.reads_on_paths, nikaia_std::index::at(at))).clone();
+        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }

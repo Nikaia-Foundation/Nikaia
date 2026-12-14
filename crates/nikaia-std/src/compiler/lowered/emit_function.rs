@@ -148,7 +148,7 @@ impl EmitState {
             walk.async_pausing = outer_pausing;
             walk.async_pending = vec![];
             walk.async_handles.clear();
-            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses."), at: Some(i64::from(nikaia_std::index::get(&body.stmts, 0).span.start)) }, &"emit_function_grouped")); }
+            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses."), at: Some(i64::from((&body.stmts[0]).span.start)) }, &"emit_function_grouped")); }
             let name = emit_async_group_name(group);
             let grouped = group_throws && self.emit_async_tasks_channel(&group_channel) == group_channel;
             let raised = group_throws && !grouped;
@@ -328,7 +328,7 @@ impl EmitState {
                                 if carrying.len() == 1 {
                                     let one = *unsafe { nikaia_std::proven::read(&carrying, (0) as usize) };
                                     let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
-                                    let changed = self.emit_fn_changes(&key, &emit_text(world, nikaia_std::index::get(&args, nikaia_std::index::at(one)).name));
+                                    let changed = self.emit_fn_changes(&key, &emit_text(world, (&args[nikaia_std::index::at(one)]).name));
                                     let mut own_text = false;
                                     if lent && !changed && emit_text(world, ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable {
                                         let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -342,7 +342,7 @@ impl EmitState {
                                     for one in carrying.iter() {
                                         let one = nikaia_std::num::value(one);
                                         let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
-                                        if !nikaia_std::index::get(&args, nikaia_std::index::at(one)).ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && lent {
+                                        if !(&args[nikaia_std::index::at(one)]).ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && lent {
                                             all.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name);
                                             names.push(emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name));
                                         }
@@ -439,8 +439,8 @@ impl EmitState {
                     let mut found: Option<i64> = None;
                     for k in 0..args.len() as i64 { if found.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } { found = Some(k); } }
                     let at = nikaia_std::index::or(found, || -1);
-                    if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, nikaia_std::index::get(&args, nikaia_std::index::at(at))) {
-                        let loan = nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.is_view || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(at, recv) });
+                    if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) {
+                        let loan = (&args[nikaia_std::index::at(at)]).ty.is_view || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(at, recv) });
                         let mut inside = false;
                         for g in unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.iter() { if self.carries_a_view(world, g) || g.is_view && g.lasting { inside = true; } }
                         let owned = !loan && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty);
@@ -458,16 +458,16 @@ impl EmitState {
                         for k in 0..args.len() as i64 { if position.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }.name) == *each { position = Some(k); } }
                         let at = nikaia_std::index::or(position, || -1);
                         let mut owned_views = false;
-                        if at >= 0 { owned_views = !nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.is_view && !self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(at, recv) }) && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
-                        if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, nikaia_std::index::get(&args, nikaia_std::index::at(at))) && (!self.borrows(world, nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.name) || owned_views) {
+                        if at >= 0 { owned_views = !(&args[nikaia_std::index::at(at)]).ty.is_view && !self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(at, recv) }) && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
+                        if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views) {
                             let mut inside = false;
-                            for g in nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.generics.iter() { if self.carries_a_view(world, g) { inside = true; } }
+                            for g in (&args[nikaia_std::index::at(at)]).ty.generics.iter() { if self.carries_a_view(world, g) { inside = true; } }
                             if !inside { found.push(at); }
                         }
                     }
                     if (found.len() as i64) == wanted.len() as i64 { several_at = found; }
                 }
-                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *nikaia_std::index::get(&params, 0) == "&self" { { let __nikaia_stored = String::from("&'r self"); nikaia_std::index::set(&mut params, 0usize, __nikaia_stored); } }
+                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); nikaia_std::index::set(&mut params, 0usize, __nikaia_stored); } }
                 let mut source_option: Option<i64> = None;
                 if has_borrows && plain_signature && named.len() == 1 && source_at.is_none() { for k in 0..config.len() as i64 { if source_option.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&config, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } && (self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&config, (k) as usize) }.ty) || self.emit_fn_lent_option(&key, k)) { source_option = Some(k); } } }
                 let mut source_nested = false;
@@ -475,7 +475,7 @@ impl EmitState {
                 if source_at.is_some() {
                     let at = nikaia_std::index::or(source_at, || 0);
                     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    source_mixed = emit_holds_mixed_text(world, &nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty, &mut seen);
+                    source_mixed = emit_holds_mixed_text(world, &(&args[nikaia_std::index::at(at)]).ty, &mut seen);
                     match ret_type {
                         Some(each) => {
                             let mut seen_ret: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -515,14 +515,14 @@ impl EmitState {
                     }
                 }
                 let mut source_name: Option<winnow_grammar::Symbol> = None;
-                if source_at.is_some() { source_name = Some(nikaia_std::index::get(&args, nikaia_std::index::at(nikaia_std::index::or(source_at, || 0))).name); } else if !several_at.is_empty() { source_name = Some(nikaia_std::index::get(&args, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&several_at, (0) as usize) })).name); } else if source_option.is_some() { source_name = Some(nikaia_std::index::get(&config, nikaia_std::index::at(nikaia_std::index::or(source_option, || 0))).name); }
+                if source_at.is_some() { source_name = Some((&args[nikaia_std::index::at(nikaia_std::index::or(source_at, || 0))]).name); } else if !several_at.is_empty() { source_name = Some((&args[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&several_at, (0) as usize) })]).name); } else if source_option.is_some() { source_name = Some((&config[nikaia_std::index::at(nikaia_std::index::or(source_option, || 0))]).name); }
                 let source_kept = source_name.is_some() && has_kept && self.tethered_position(&key, "<result>");
                 let shared = source_name.is_some() && !source_kept;
                 let mut lifted_whole = false;
                 if shared && !source_nested && emit_is_elided(&lifetimes) && inner_views.is_empty() && stores.is_empty() {
                     match source_at {
                         Some(at) => {
-                            let ty = nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.clone();
+                            let ty = (&args[nikaia_std::index::at(at)]).ty.clone();
                             if self.carries_a_view(world, &ty) && self.borrows(world, ty.name) && ty.generics.is_empty() && !ty.is_nullable {
                                 match ret_type {
                                     Some(each) => { lifted_whole = emit_text(world, each.name) == emit_text(world, ty.name) && each.generics.is_empty() && !each.is_nullable && (each.is_view || !source_mixed); },
@@ -753,7 +753,7 @@ impl EmitState {
                     let mut sources: Vec<String> = vec![];
                     sources.reserve(several_at.iter().size_hint().0); for each in several_at.iter() {
                         let each = nikaia_std::num::value(each);
-                        sources.push(emit_text(world, nikaia_std::index::get(&args, nikaia_std::index::at(each)).name));
+                        sources.push(emit_text(world, (&args[nikaia_std::index::at(each)]).name));
                     }
                     let mut split: Option<EmitSplit> = None;
                     match ret_type {
@@ -770,7 +770,7 @@ impl EmitState {
                                     if !done && existing.starts_with(&*head) { done = true; }
                                     if !done { p = unsafe { nikaia_std::proven::add::<i64>(p, 1) }; }
                                 }
-                                if done { { let __nikaia_stored = emit_renamed_lifetime(nikaia_std::index::get(&params, (p) as usize), "'r", &each.second); unsafe { nikaia_std::proven::write(&mut params, (p) as usize, __nikaia_stored) }; } }
+                                if done { { let __nikaia_stored = emit_renamed_lifetime((&params[(p) as usize]), "'r", &each.second); unsafe { nikaia_std::proven::write(&mut params, (p) as usize, __nikaia_stored) }; } }
                             }
                             match ret_type {
                                 Some(t) => {
@@ -990,7 +990,7 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for (_, params) in of_field.iter() {
-        let first_at = emit_split_index(sources, nikaia_std::index::get(&params, 0));
+        let first_at = emit_split_index(sources, (&params[0]));
         let mut next: i64 = 1;
         while ((next) as usize) < params.len() {
             let first = emit_split_root(&group, first_at);
@@ -1016,7 +1016,7 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
     let mut fields: Vec<String> = vec![];
     fields.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
         let params = match of_field.get(nikaia_std::index::as_text(&slot)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let root = emit_split_root(&group, emit_split_index(sources, nikaia_std::index::get(&params, 0)));
+        let root = emit_split_root(&group, emit_split_index(sources, (&params[0])));
         fields.push(nikaia_std::block::Text::from(match named.get(&root) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()));
     }
     Some(EmitSplit { own, fields })
@@ -1033,7 +1033,7 @@ pub(crate) fn emit_split_index(sources: &[String], name: &str) -> i64 {
 
 pub(crate) fn emit_split_root(group: &[i64], at: i64) -> i64 {
     let mut here = at;
-    while *nikaia_std::index::get(&group, nikaia_std::index::at(here)) != here { here = *unsafe { nikaia_std::proven::read(&group, (here) as usize) }; }
+    while *(&group[nikaia_std::index::at(here)]) != here { here = *unsafe { nikaia_std::proven::read(&group, (here) as usize) }; }
     here
 }
 
@@ -1537,7 +1537,7 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_>, name: &str, p
                 handed.push_in(format!("{}a{}", made.1, at), nikaia_std::block::place::Block);
             },
             None => {
-                let ty = main_written_type(&nikaia_std::index::get(&args, (at) as usize).ty, world.words);
+                let ty = main_written_type(&(&args[(at) as usize]).ty, world.words);
                 return format!("// not harnessed: {}: argument {} has no Arbitrary\n", name, ty);
             },
         }

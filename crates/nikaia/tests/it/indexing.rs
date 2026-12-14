@@ -172,10 +172,7 @@ fn a_read_at_a_number_is_still_the_element() {
          \x20   println(f\"{first}\")\n\
          }\n",
     );
-    assert!(
-        rust.contains("*nikaia_std::index::get(&xs"),
-        "a number keeps the `*`: {rust}"
-    );
+    assert!(rust.contains("*(&xs[0])"), "a number keeps the `*`: {rust}");
 }
 
 /// **A range that counts from the end reaches run time**

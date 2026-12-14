@@ -384,7 +384,7 @@ pub(crate) fn cx_records_in_order(records: &[CxRecord]) -> Vec<i64> {
 pub(crate) fn cx_ordered(at: i64, records: &[CxRecord], seen: &mut Vec<i64>, walking: &mut Vec<i64>) {
     if seen.contains(&at) || walking.contains(&at) { return; }
     walking.push(at);
-    for part in (*nikaia_std::index::get(&records, nikaia_std::index::at(at))).parts() {
+    for part in (*(&records[nikaia_std::index::at(at)])).parts() {
         match part {
             CxPart::Record(inner) => { cx_ordered(inner, records, seen, walking); },
             _ => { },

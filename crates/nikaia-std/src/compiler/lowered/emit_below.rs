@@ -25,7 +25,7 @@ pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_>, item: &Item, own
             let name = *name;
             let called = match name { Some(__nikaia_value) => __nikaia_value, None => return -1 };
             if world.words.resolve(called) != own { return -1; }
-            if at < args.len() as i64 && nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.either { return 1; }
+            if at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either { return 1; }
             return 0;
         },
         _ => { },

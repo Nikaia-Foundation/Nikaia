@@ -667,7 +667,7 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     let result = mc_find(&classes, &ret); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
     for made in walk.made.iter() {
         let made = *made;
-        if made.at >= 0 && mc_find(&classes, nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(made.id))) == result {
+        if made.at >= 0 && mc_find(&classes, (&walk.nodes[nikaia_std::index::at(made.id)])) == result {
             classes.escaped.push(made.at);
             classes.returned.push(made.at);
         }
@@ -689,7 +689,7 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
             let dep = nikaia_std::num::value(dep);
             if !trusted.contains(&dep) { keys_trusted = false; }
         }
-        if !keys_trusted { mc_poison(classes, nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(kept.id))); }
+        if !keys_trusted { mc_poison(classes, (&walk.nodes[nikaia_std::index::at(kept.id)])); }
     }
     for (field, deps) in walk.field_kept.iter() {
         let mut keys_trusted = deps.known;
@@ -701,11 +701,11 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     }
     for id in walk.escapes.iter() {
         let id = nikaia_std::num::value(id);
-        mc_poison(classes, nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(id)));
+        mc_poison(classes, (&walk.nodes[nikaia_std::index::at(id)]));
     }
     for made in walk.made.iter() {
         let made = *made;
-        if nikaia_std::index::or(walk.bound.get(&made.name), || 0) != 1 { mc_poison(classes, nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(made.id))); }
+        if nikaia_std::index::or(walk.bound.get(&made.name), || 0) != 1 { mc_poison(classes, (&walk.nodes[nikaia_std::index::at(made.id)])); }
         if made.at >= 0 {
             classes.lets.push(made.at);
             if walk.escapes.contains(&made.id) { classes.escaped.push(made.at); }
@@ -731,7 +731,7 @@ pub(crate) fn tm_trusted_bindings(given: &[Vec<KeyDeps>]) -> collections::BTreeS
         for id in now.iter() {
             let id = nikaia_std::num::value(id);
             let mut holds = true;
-            for one in (*nikaia_std::index::get(&given, nikaia_std::index::at(id))).iter() {
+            for one in (*(&given[nikaia_std::index::at(id)])).iter() {
                 if !one.known { holds = false; }
                 for dep in one.ids.iter() {
                     let dep = nikaia_std::num::value(dep);
@@ -900,7 +900,7 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::Interner
             let name = *name;
             let id = tm_resolve(name.copy_owned(), &walk);
             if id >= 0 {
-                let node = nikaia_std::block::Text::from((*nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(id))).to_string());
+                let node = nikaia_std::block::Text::from((*(&walk.nodes[nikaia_std::index::at(id)])).to_string());
                 mc_union(classes, sink, &node);
             } else {
                 mc_poison(classes, sink);
@@ -1072,7 +1072,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
                     let node = tm_field_node(field.name, words);
                     if field.value.is_some() { tm_into(&node, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, words, library, env, classes, walk); } else {
                         let id = tm_resolve(field.name.copy_owned(), &walk);
-                        if id >= 0 { mc_union(classes, &node, &nikaia_std::block::Text::from((*nikaia_std::index::get(&walk.nodes, nikaia_std::index::at(id))).to_string())); } else { mc_poison(classes, &node); }
+                        if id >= 0 { mc_union(classes, &node, &nikaia_std::block::Text::from((*(&walk.nodes[nikaia_std::index::at(id)])).to_string())); } else { mc_poison(classes, &node); }
                     }
                 } else {
                     if tm_a_map_field(field.name, words, env) { mc_poison(classes, &tm_field_node(field.name, words)); }
@@ -1190,7 +1190,7 @@ pub(crate) fn is_a_map_made(value: &Expr, words: &winnow_grammar::InternerContex
             if !args.is_empty() { false } else {
                 match func {
                     Expr::Path(segments, _) => {
-                        let last = words.resolve(*nikaia_std::index::get(&segments, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) })));
+                        let last = words.resolve(*(&segments[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) })]));
                         last == "HashMap" || last == "HashSet"
                     },
                     Expr::Variable(one, _) => {
@@ -1283,7 +1283,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_gram
 pub(crate) fn es_why(id: i64, given: &[Vec<KeyDeps>], trusted: &collections::BTreeSet<i64>, seen: &mut collections::BTreeSet<i64>) -> String {
     if seen.contains(&id) { return String::from(""); }
     seen.insert(id);
-    for one in (*nikaia_std::index::get(&given, nikaia_std::index::at(id))).iter() {
+    for one in (*(&given[nikaia_std::index::at(id)])).iter() {
         if !one.why.is_empty() { return nikaia_std::block::Text::from(one.why.to_string()); }
         for dep in one.ids.iter() {
             let dep = nikaia_std::num::value(dep);

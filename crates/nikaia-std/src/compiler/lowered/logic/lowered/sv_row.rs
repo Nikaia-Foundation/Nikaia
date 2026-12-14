@@ -46,7 +46,7 @@ pub(crate) fn sv_row_coef(r: &SvRow, col: u32) -> i64 {
     let mut hi = r.cols.len() as i64;
     while lo < hi {
         let mid = (unsafe { nikaia_std::proven::add::<i64>(lo, hi) }) / 2;
-        if *unsafe { nikaia_std::proven::read(&r.cols, (mid) as usize) } == col { return *nikaia_std::index::get(&r.ks, nikaia_std::index::at(mid)); }
+        if *unsafe { nikaia_std::proven::read(&r.cols, (mid) as usize) } == col { return *(&r.ks[nikaia_std::index::at(mid)]); }
         if *unsafe { nikaia_std::proven::read(&r.cols, (mid) as usize) } < col { lo = unsafe { nikaia_std::proven::add::<i64>(mid, 1) }; } else { hi = mid; }
     }
     0
@@ -62,15 +62,15 @@ pub(crate) fn sv_row_sum(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Option<SvRow> 
         let mut k: i64 = 0;
         if ((j) as usize) >= s.cols.len() || ((i) as usize) < r.cols.len() && *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } {
             col = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            k = match a.checked_mul(*nikaia_std::index::get(&r.ks, (i) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            k = match a.checked_mul(*(&r.ks[(i) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return None };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         } else if ((i) as usize) >= r.cols.len() || *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } {
             col = *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) };
-            k = match b.checked_mul(*nikaia_std::index::get(&s.ks, (j) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            k = match b.checked_mul(*(&s.ks[(j) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return None };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         } else {
             col = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            k = match sv_mul_add(a, *nikaia_std::index::get(&r.ks, (i) as usize), b, *nikaia_std::index::get(&s.ks, (j) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            k = match sv_mul_add(a, *(&r.ks[(i) as usize]), b, *(&s.ks[(j) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return None };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
@@ -106,16 +106,16 @@ pub(crate) fn sv_row_combine_wide(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Optio
         let mut y: i64 = 0;
         if ((j) as usize) >= s.cols.len() || ((i) as usize) < r.cols.len() && *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } {
             col = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            x = *nikaia_std::index::get(&r.ks, (i) as usize);
+            x = *(&r.ks[(i) as usize]);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         } else if ((i) as usize) >= r.cols.len() || *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } {
             col = *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) };
-            y = *nikaia_std::index::get(&s.ks, (j) as usize);
+            y = *(&s.ks[(j) as usize]);
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         } else {
             col = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            x = *nikaia_std::index::get(&r.ks, (i) as usize);
-            y = *nikaia_std::index::get(&s.ks, (j) as usize);
+            x = *(&r.ks[(i) as usize]);
+            y = *(&s.ks[(j) as usize]);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
@@ -162,7 +162,7 @@ pub(crate) fn sv_row_tightened(r: &SvRow) -> SvRow {
 
 pub(crate) fn sv_row_eliminate(r: &SvRow, s: &SvRow, col: u32) -> Option<SvRow> {
     let ab = match sv_cancelling(sv_row_coef(r, col), sv_row_coef(s, col)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    sv_row_combine(*nikaia_std::index::get(&ab, 0), r, *nikaia_std::index::get(&ab, 1), s)
+    sv_row_combine(*(&ab[0]), r, *(&ab[1]), s)
 }
 
 pub(crate) fn sv_row_eliminate_into(room: SvRow, r: &SvRow, s: &SvRow, col: u32, exact: bool, came: &mut Vec<u32>, left: &mut Vec<u32>) -> Option<SvRow> {
@@ -170,8 +170,8 @@ pub(crate) fn sv_row_eliminate_into(room: SvRow, r: &SvRow, s: &SvRow, col: u32,
     let left_at = left.len() as i64;
     let ab = match sv_cancelling(sv_row_coef(r, col), sv_row_coef(s, col)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut spare = room;
-    let a = *nikaia_std::index::get(&ab, 0);
-    let b = *nikaia_std::index::get(&ab, 1);
+    let a = *(&ab[0]);
+    let b = *(&ab[1]);
     spare.cols.clear();
     spare.ks.clear();
     spare.constant = match sv_mul_add(a, r.constant, b, s.constant) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
@@ -182,16 +182,16 @@ pub(crate) fn sv_row_eliminate_into(room: SvRow, r: &SvRow, s: &SvRow, col: u32,
         let mut k: i64 = 0;
         if ((j) as usize) >= s.cols.len() || ((i) as usize) < r.cols.len() && *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } {
             c = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            k = match a.checked_mul(*nikaia_std::index::get(&r.ks, (i) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
+            k = match a.checked_mul(*(&r.ks[(i) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         } else if ((i) as usize) >= r.cols.len() || *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } {
             c = *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) };
-            k = match b.checked_mul(*nikaia_std::index::get(&s.ks, (j) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
+            k = match b.checked_mul(*(&s.ks[(j) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             came.push(c);
         } else {
             c = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
-            k = match sv_mul_add(a, *nikaia_std::index::get(&r.ks, (i) as usize), b, *nikaia_std::index::get(&s.ks, (j) as usize)) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
+            k = match sv_mul_add(a, *(&r.ks[(i) as usize]), b, *(&s.ks[(j) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return sv_row_wide_moved(exact, a, r, b, s, came_at, came, left_at, left) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
@@ -228,7 +228,7 @@ pub(crate) fn sv_row_wide_moved(exact: bool, a: i64, r: &SvRow, b: i64, s: &SvRo
 
 pub(crate) fn sv_row_eliminate_exact(r: &SvRow, s: &SvRow, col: u32) -> Option<SvRow> {
     let ab = match sv_cancelling(sv_row_coef(r, col), sv_row_coef(s, col)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    sv_row_combine_exact(*nikaia_std::index::get(&ab, 0), r, *nikaia_std::index::get(&ab, 1), s)
+    sv_row_combine_exact(*(&ab[0]), r, *(&ab[1]), s)
 }
 
 pub(crate) fn sv_row_pick(r: &SvRow, s: &SvRow, opposite: bool) -> Option<u32> {
@@ -238,8 +238,8 @@ pub(crate) fn sv_row_pick(r: &SvRow, s: &SvRow, opposite: bool) -> Option<u32> {
     let mut j: i64 = 0;
     while ((i) as usize) < r.cols.len() && ((j) as usize) < s.cols.len() {
         if *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; } else if *unsafe { nikaia_std::proven::read(&s.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } { j = unsafe { nikaia_std::proven::add::<i64>(j, 1) }; } else {
-            let x_up = *nikaia_std::index::get(&r.ks, (i) as usize) > 0;
-            let y_up = *nikaia_std::index::get(&s.ks, (j) as usize) > 0;
+            let x_up = *(&r.ks[(i) as usize]) > 0;
+            let y_up = *(&s.ks[(j) as usize]) > 0;
             if !opposite || x_up != y_up {
                 let cost = sv_column_cost(*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }, *unsafe { nikaia_std::proven::read(&s.ks, (j) as usize) });
                 if cost.is_some() && (best.is_none() || nikaia_std::index::or(cost, || 0) < best_cost) {
@@ -260,7 +260,7 @@ pub(crate) fn sv_row_eval(r: &SvRow, values: &[SvRat]) -> Option<SvRat> {
     while ((i) as usize) < r.cols.len() {
         let at = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64;
         if at >= values.len() as i64 { return None; }
-        let term = match sv_rat_mul(&sv_int(*nikaia_std::index::get(&r.ks, (i) as usize)), unsafe { nikaia_std::proven::read(&values, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let term = match sv_rat_mul(&sv_int(*(&r.ks[(i) as usize])), unsafe { nikaia_std::proven::read(&values, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sum = match sv_rat_add(&sum, &term) { Some(__nikaia_value) => __nikaia_value, None => return None };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -273,7 +273,7 @@ pub(crate) fn sv_row_text(r: &SvRow) -> String {
     let mut out: String = String::from("");
     let mut i: i64 = 0;
     while ((i) as usize) < r.cols.len() {
-        let k = *nikaia_std::index::get(&r.ks, (i) as usize);
+        let k = *(&r.ks[(i) as usize]);
         let size = nikaia_std::index::or(k.checked_abs(), || 0);
         let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else if i == 0 { "" } else { " + " };
         let factor = if size == 1 { String::from("") } else { format!("{}·", size) };

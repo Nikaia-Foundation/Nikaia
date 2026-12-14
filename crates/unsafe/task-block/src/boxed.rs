@@ -65,8 +65,9 @@ impl<T> Boxed<T> {
         Boxed::at(value, crate::place::Turn)
     }
 
-    /// A box built at `place`.
-    #[inline]
+    /// A box built at `place`. Always inlined (#3560): its fast path is a
+    /// bump and a store, cheaper than the call.
+    #[inline(always)]
     #[track_caller]
     pub fn at(value: T, place: impl Place) -> Boxed<T> {
         let layout = Layout::new::<T>();
@@ -78,6 +79,39 @@ impl<T> Boxed<T> {
                 owns: PhantomData,
             };
         }
+        // The cut without a call first (#3560): the value then lives across
+        // no call, and the fast path keeps no frame. Outside, `quick` is
+        // `None` while building, and the allocator serves at once.
+        if let Some(memory) = place.at().quick(layout) {
+            let ptr = memory.cast::<T>();
+            // SAFETY: fresh memory with `T`'s layout, written once.
+            unsafe { ptr.as_ptr().write(value) };
+            return Boxed {
+                ptr,
+                owns: PhantomData,
+            };
+        }
+        if place.at() == Where::Outside {
+            return Boxed::allocated(value, place);
+        }
+        Boxed::allocated_slowly(value, place)
+    }
+
+    /// [`Boxed::at`] through the place's allocator, out of line: the block's
+    /// page or turn space is full, or no task runs.
+    #[cold]
+    #[inline(never)]
+    #[track_caller]
+    fn allocated_slowly(value: T, place: impl Place) -> Boxed<T> {
+        Boxed::allocated(value, place)
+    }
+
+    /// A box of `value` from `place`'s allocator; a full block ends the task
+    /// (D6).
+    #[inline(always)]
+    #[track_caller]
+    fn allocated(value: T, place: impl Place) -> Boxed<T> {
+        let layout = Layout::new::<T>();
         let ptr = match place.allocate(layout) {
             Ok(memory) => memory.cast::<T>(),
             Err(_) if place.at() != Where::Outside => full(),

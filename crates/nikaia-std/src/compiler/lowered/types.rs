@@ -20,7 +20,7 @@ pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     for k in 0..items.len() as i64 {
         let mut here = known.copy_owned();
         here.extend(generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node));
-        here.extend((*nikaia_std::index::get(&impl_parameters, (k) as usize)).iter().cloned());
+        here.extend((*(&impl_parameters[(k) as usize])).iter().cloned());
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, views, own, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);

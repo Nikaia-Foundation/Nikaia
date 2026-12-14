@@ -77,7 +77,7 @@ impl CxPython {
         while position < entry.arg_names.len() as i64 {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_python_name(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
-            let ty = (*nikaia_std::index::get(&entry.arg_types, nikaia_std::index::at(position))).clone();
+            let ty = (*(&entry.arg_types[nikaia_std::index::at(position)])).clone();
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             def_params.push(nikaia_std::block::Text::from(name.to_string()));
             let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
@@ -106,14 +106,14 @@ impl CxPython {
                 },
                 CxIn::Choice(at) => {
                     argtypes.push(String::from("ctypes.c_int"));
-                    args.push(format!("int({}({}))", nikaia_std::index::get(&ctx.plains, (at) as usize).name, name));
+                    args.push(format!("int({}({}))", (&ctx.plains[(at) as usize]).name, name));
                 },
                 CxIn::Record(at) => {
-                    argtypes.push(nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, (at) as usize).name.to_string()));
+                    argtypes.push(nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string()));
                     args.push(nikaia_std::block::Text::from(name.to_string()));
                 },
                 CxIn::Records { record, .. } => {
-                    let record_name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(record)).name.to_string());
+                    let record_name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
                     argtypes.push(format!("ctypes.POINTER({})", record_name));
                     argtypes.push(String::from("ctypes.c_size_t"));
                     before.push(format!("{}_at, {}_len = _run({}, {})", name, name, record_name, name));
@@ -151,7 +151,7 @@ impl CxPython {
                                 let which = *which;
                                 c_args.push_in(String::from("ctypes.c_int"), nikaia_std::block::place::Turn);
                                 params.push_in(format!("a{}", at), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("{}(a{})", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at), nikaia_std::block::place::Turn);
+                                handed.push_in(format!("{}(a{})", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
                             },
                             CxLent::Text => {
                                 c_args.push_in(String::from("ctypes.POINTER(ctypes.c_uint8)"), nikaia_std::block::place::Turn);
@@ -206,7 +206,7 @@ impl CxPython {
                     },
                     CxOut::Records(_) => {
                         buffered = true;
-                        let record = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(cx_out_index(out))).name.to_string());
+                        let record = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name.to_string());
                         argtypes.push(format!("ctypes.POINTER({})", record));
                         argtypes.push(String::from("ctypes.c_size_t"));
                         argtypes.push(String::from("ctypes.POINTER(ctypes.c_size_t)"));
@@ -271,7 +271,7 @@ impl CxPython {
         let mut streams: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         position = 0;
         while position < entry.arg_names.len() as i64 {
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, nikaia_std::index::get(&entry.arg_types, nikaia_std::index::at(position)));
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, (&entry.arg_types[nikaia_std::index::at(position)]));
             if taken.is_some() {
                 let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
                 match kind_taken {
@@ -397,7 +397,7 @@ impl CxPython {
         }
         for place in cx_records_in_order(&ctx.records) {
             let _nikaia_turn = nikaia_std::block::Turn::start();
-            let record = nikaia_std::index::get(&ctx.records, nikaia_std::index::at(place));
+            let record = (&ctx.records[nikaia_std::index::at(place)]);
             if record.is_enum() {
                 let ty = nikaia_std::block::Text::from(record.name.to_string());
                 #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -426,7 +426,7 @@ impl CxPython {
         }
         let mut at: i64 = 0;
         while ((at) as usize) < ctx.handles.len() {
-            if *nikaia_std::index::get(&held, (at) as usize) {
+            if *(&held[(at) as usize]) {
                 let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name.to_string());
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("_lib.{}_{}_free.argtypes = [ctypes.c_void_p]\n_lib.{}_{}_free.restype = ctypes.c_int\n\n\nclass {}:\n    \"\"\"A handle (ADR-284 D5): `close()` frees it, as leaving a `with` does.\"\"\"\n\n    _ptr = None\n\n    @classmethod\n    def _from(cls, ptr):\n        made = cls.__new__(cls)\n        made._ptr = ptr\n        return made\n\n    def _live(self):\n        if not self._ptr:\n            raise ArgumentError(\"the handle is closed\")\n        return self._ptr\n\n    def close(self):\n        if self._ptr:\n            ptr, self._ptr = self._ptr, None\n            _check(_lib.{}_{}_free(ptr))\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *_):\n        self.close()\n\n    def __del__(self):\n        try:\n            self.close()\n        except Exception:\n            pass\n\n", prefix, ty, prefix, ty, ty, prefix, ty)); };
                 let own = *nikaia_std::index::get(&self.classes, &ty);
@@ -458,7 +458,7 @@ pub(crate) fn cx_python_field_type(part: &CxPart, ctx: &CxCtx) -> String {
     match part {
         CxPart::Value(shape) => cx_python_scalar(shape),
         CxPart::Choice(_) => String::from("ctypes.c_int"),
-        CxPart::Record(at) => { let at = *at; nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string()) },
+        CxPart::Record(at) => { let at = *at; nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()) },
         CxPart::Array(element, count) => { let element = nikaia_std::boxed::open(element); let count = *count; format!("{} * {}", cx_python_field_type(element, ctx), count) },
     }
 }
@@ -474,11 +474,11 @@ pub(crate) fn cx_python_back(out: &CxOut, ctx: &CxCtx) -> (String, String) {
     match out {
         CxOut::Value(shape) => (cx_python_scalar(shape), cx_python_value(shape)),
         CxOut::AbsentValue(shape) => (cx_python_scalar(shape), format!("{} if present.value else None", cx_python_value(shape))),
-        CxOut::AbsentRecord(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string()), nikaia_std::block::Text::from("out if present.value else None")) },
-        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_int"), format!("{}(out.value)", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name)) },
-        CxOut::Record(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string()), nikaia_std::block::Text::from("out")) },
-        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("{}._from(out.value)", nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name)) },
-        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("None if not out.value else {}._from(out.value)", nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name)) },
+        CxOut::AbsentRecord(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("out if present.value else None")) },
+        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_int"), format!("{}(out.value)", (&ctx.plains[nikaia_std::index::at(at)]).name)) },
+        CxOut::Record(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("out")) },
+        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("{}._from(out.value)", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
+        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("None if not out.value else {}._from(out.value)", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
         _ => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),
     }
 }
