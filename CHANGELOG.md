@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1758] — 2026-12-14
+
+**Builders' changes (#3748)**
+- Task view: a program built with `[build] task-view = "yes"` writes each task, as a tree, and where it waits (file, line, kind) to nikaia-tasks-PID.txt on SIGQUIT (Ctrl+Break on Windows) and keeps running; `nikaia tasks PID` asks for it and prints it.
+- task-view: a program built with `[build] task-view = "yes"` writes each task and where it waits (file, line, kind) on SIGQUIT and goes on; `nikaia tasks PID` asks for it.
+
 ## [0.0.1757] — 2026-12-14
 
 **Builders' changes (#3800)**
