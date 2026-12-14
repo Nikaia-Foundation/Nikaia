@@ -26,7 +26,7 @@ fn views_beside_called(p: ViewsBesidePat, mut m: ViewsBesideMachine) {
 
 /// Reads `text` with a grammar and a pattern made here, both dropped before
 /// the machine is.
-pub fn views_beside_run(keep text: String) -> Vec[String] {
+pub fn views_beside_run(text: String) -> Vec[String] {
 	let mut m = ViewsBesideMachine { bs: text.bytes, pos: 0, expected: [] }
 	if true {
 		let g = ViewsBesideGrammar { rules: [ViewsBesideRule { name: "a", label: "operand" }] }

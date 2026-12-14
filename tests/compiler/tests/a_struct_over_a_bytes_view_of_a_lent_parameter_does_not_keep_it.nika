@@ -1,4 +1,6 @@
-// Known defect: A struct holding a `Bytes` view of a lent parameter makes the function keep it; a `String` field does not (#3822)
+// A struct holding a `Bytes` view of a lent parameter, built and dropped
+// inside the function and changed by a `mut self` method on the way, lends
+// the parameter (Part I 6.6, #3822): the caller uses its value again.
 struct L {
 	bs: Bytes,
 	pos: i64,
