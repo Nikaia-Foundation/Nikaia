@@ -2990,6 +2990,23 @@ impl EmitState {
 			if host.block_mentions(block, named) {
 				name = self.emit_stmt_local(named)
 			}
+			// **A walk with a deadline fails in two of `std`'s ways**
+			// (ADR-external-waits-v1 D2): its step's `net::ReadFailed` is
+			// opened as the function's own sum where that holds both, else
+			// as the box, by the type each arm names, as a `catch` over a
+			// timed read is (#3725).
+			let mut opening: String? = null
+			let mut inside = scope.clone()
+			if name != "_" && self.emit_catch_is_a_timed_read(iter) {
+				let own = self.sum_of(scope.function) ?? ""
+				if own != "" && self.emit_sum_holds_a_read_failed(own) {
+					opening = f"let {name}: {self.sum_root()}{own} = {name}.into();"
+					inside = scope.clone() with { caught_sum: own }
+				} else {
+					opening = f"let {name}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
+					inside = scope.clone() with { caught_sum: "", caught_boxed: [named.clone()] }
+				}
+			}
 			self.emit_stmt_block_opening_with(
 				world,
 				walk,
@@ -2998,9 +3015,9 @@ impl EmitState {
 				block,
 				depth + 2,
 				flow.inside_a_loop(),
-				scope,
+				inside,
 				EmitTail::Statement,
-				null,
+				opening,
 			)
 			// **A handler over a step whose every error resumes reads on**
 			// (ADR-loop-failure-v2 D8); any other leaves the loop.

@@ -1105,6 +1105,42 @@ step_throws = ["io::IoError"]
 touches = ["stdin write"]
 signature = "() -> Seq[Bytes] throws"
 
+# **The walks of standard input with a deadline per step**
+# (ADR-external-waits-v1 D1, D2; Part III 17.1): `io::lines(within: d)`,
+# `io::byte_lines(within: d)` and `io::bytes(within: d)` are these entries,
+# found by their form, so a walk without `within:` is unchanged (D3). A step
+# that waits longer than `d` for its line or chunk throws `task::TimedOut`,
+# which resumes: what it read stays in the buffer, and a loop catch arm on it
+# falls through to the next step, which waits `d` again.
+[fn."io::lines(within)"]
+pub = true
+panics = false
+provenance = "untrusted"
+iterates = "stream"
+step_throws = ["io::IoError", "task::TimedOut"]
+resumes = ["io::IoError::NotText", "task::TimedOut"]
+touches = ["stdin write"]
+signature = "(within: time::Duration; numbered: bool = true) -> Seq[ref String] pauses throws"
+
+[fn."io::byte_lines(within)"]
+pub = true
+panics = false
+provenance = "untrusted"
+step_throws = ["io::IoError", "task::TimedOut"]
+resumes = ["task::TimedOut"]
+touches = ["stdin write"]
+signature = "(within: time::Duration) -> Seq[Bytes] pauses throws"
+
+[fn."io::bytes(within)"]
+pub = true
+panics = false
+sync = true
+provenance = "untrusted"
+step_throws = ["io::IoError", "task::TimedOut"]
+resumes = ["task::TimedOut"]
+touches = ["stdin write"]
+signature = "(within: time::Duration) -> Seq[Bytes] throws"
+
 # The whole of standard input, as text.
 #
 # It pauses rather than holding the thread it is called on. It fails where the
