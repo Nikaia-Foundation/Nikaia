@@ -102,11 +102,11 @@ impl SvWalk {
         if l % 2u32 == 0u32 { h } else { !h }
     }
     pub(crate) fn falsify(&mut self, c: i64) {
-        { let __nikaia_stored = self.unsat.len() as i64; (self.unsat_at)[(c) as usize] = __nikaia_stored; }
+        { let __nikaia_stored = self.unsat.len() as i64; (self.unsat_at)[nikaia_std::index::at(c)] = __nikaia_stored; }
         self.unsat.push(c);
     }
     pub(crate) fn satisfy(&mut self, c: i64) {
-        let at = *(&self.unsat_at[(c) as usize]);
+        let at = *(&self.unsat_at[nikaia_std::index::at(c)]);
         let last = *(&self.unsat[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(self.unsat.len() as i64, 1) })]);
         { let __nikaia_stored = last; (self.unsat)[nikaia_std::index::at(at)] = __nikaia_stored; }
         { let __nikaia_stored = at; (self.unsat_at)[nikaia_std::index::at(last)] = __nikaia_stored; }

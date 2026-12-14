@@ -361,6 +361,17 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
 }
 
+pub fn bounds_tests_changed(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words) };
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { fields_block(body, words, &mut scan); },
+            _ => { },
+        }
+    }
+    scan.changed
+}
+
 pub(crate) fn fields_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
     if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple { return String::from(""); }
     rules_last_name(words.resolve(ty.name))
