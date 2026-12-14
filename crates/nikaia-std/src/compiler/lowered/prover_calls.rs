@@ -1052,7 +1052,7 @@ impl OutsideProof {
         }
     }
     pub(crate) fn undo_to(&mut self, mark: i64) {
-        while (self.trail.len() as i64) > mark {
+        while self.trail.len() > ((mark) as usize) {
             let change = match self.trail.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
             match change {
                 OutsideUndo::Added(set, ref name) => { self.set_out(&set, name); },

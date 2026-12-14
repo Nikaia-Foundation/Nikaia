@@ -31,6 +31,30 @@ pub fn nonnegative_locals(body: &Block) -> Vec<winnow_grammar::Symbol> {
     out
 }
 
+pub fn nonnegative_rebound(body: &Block) -> collections::BTreeSet<winnow_grammar::Symbol> {
+    let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
+    let visited = visited_in_block(body);
+    nn_every(body, &visited, &mut state);
+    let mut out: collections::BTreeSet<winnow_grammar::Symbol> = state.spoiled.copy_owned();
+    for (name, _) in state.declared.iter() {
+        let name = *name;
+        out.insert(name);
+    }
+    for expr in visited.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::Closure { params, .. } => {
+                for p in params.iter() {
+                    let p = *p;
+                    out.insert(p);
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
 pub(crate) fn nn_every_declaration(state: &NnState, name: winnow_grammar::Symbol) -> bool {
     let declared = nikaia_std::index::or(state.declared.get(&name), || 0);
     declared > 0 && nikaia_std::index::or(state.candidates.get(&name), || 0) == declared

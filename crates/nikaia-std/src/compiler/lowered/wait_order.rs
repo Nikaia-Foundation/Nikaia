@@ -589,7 +589,7 @@ pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, id: i64, method: &str) {
-    let site = nikaia_std::block::Text::from((&walk.ends[nikaia_std::index::at(id)]).site.to_string());
+    let site = nikaia_std::block::Text::from((&walk.ends[(id) as usize]).site.to_string());
     let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name.to_string());
     match unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.kind {
         WaitOrderKind::Receiver => { if method == "recv" { wait_order_wait(walk, world, expr, id, &format!("data:{}", site), &format!("`{}`", name)); } },
@@ -929,7 +929,7 @@ pub(crate) fn wait_order_report_race(state: &mut CheckState, walk: &WaitOrderWal
             labels.push(CheckLabel { span: (&walk.events[nikaia_std::index::at(edge.wait)]).span.clone(), word: String::from(""), text: format!("waits on {}", unsafe { nikaia_std::proven::read(&walk.events, (edge.wait) as usize) }.label), main: false });
         }
     }
-    let at = (*(&walk.races[nikaia_std::index::at(race)])).clone();
+    let at = (*(&walk.races[(race) as usize])).clone();
     labels.push(CheckLabel { span: at.clone(), word: String::from(""), text: String::from("no arm has an order"), main: true });
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK2722"), message: String::from("No arm of this race can wait without closing a circle of waits: each arm waits on what a task owes only after it waits on this one."), notes: vec![String::from("A race waits on all its arms at once and hangs only if every arm does; it is accepted when one arm, the first in written order that can, keeps an order of the waits (ADR-wait-order-v1 D6).")], help: Some(String::from("Let one arm wait on what is owed before this task's other waits: drop an end before the race, or send before you wait.")), labels, edit: None });
 }

@@ -1,0 +1,12 @@
+bounds in tests/a_found_relation_bounds_a_result_below_twice_a_length.nika: 6 indexes, 6 proved; 2 operations, 2 proved
+    21  self.heap[0]       proved
+    28  self.value[…]      proved
+    51  self.heap[0]       proved
+    52  2 * v + 1          proved
+    52  2 * v              proved
+    58  self.value[l / 2]  proved
+    74  s.value[1]         proved
+    74  t.value[2]         proved
+  derived  add: 0 <= v, proved at the calls on lines 72
+  derived  assign: l < 2 * self.value.len(), proved at the calls on lines 33
+  derived  put: 0 <= l, l < 2 * self.value.len(), proved at the calls on lines 63

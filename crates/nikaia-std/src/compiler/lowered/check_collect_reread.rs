@@ -509,13 +509,13 @@ pub(crate) fn reread_walk_item(words: &winnow_grammar::InternerContext, stmt: &S
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, walk: i64, text: Option<&str>) -> Option<CheckEdit> {
     let chain = match text { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let iter = match &(&block.stmts[nikaia_std::index::at(walk)]).node {
+    let iter = match &(&block.stmts[(walk) as usize]).node {
         Stmt::For { iter, .. } => iter,
         _ => return None,
     };
     let over = match world.here.spans.get(&id_of(iter)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let start = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start;
-    let end = (&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).span.start;
+    let end = (&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).span.start;
     if end <= start { return None; }
     Some(CheckEdit { span: Span { start: over.start, end: over.end }, text: nikaia_std::block::Text::from(chain.to_string()), also: vec![CheckEditPart { span: Span { start, end }, text: String::from(""), line: -1 }] })
 }

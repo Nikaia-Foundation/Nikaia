@@ -116,7 +116,7 @@ pub(crate) fn print_throws_paren(tokens: &[MigrateToken], k: i64) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn print_throws_fails_at(tokens: &[MigrateToken], k: i64, free: &collections::BTreeSet<String>, methods: &collections::BTreeSet<String>) -> bool {
     let paren = print_throws_paren(tokens, k);
-    if (&tokens[nikaia_std::index::at(k)]).kind != MigrateKind::Word || paren < 0 { return false; }
+    if (&tokens[(k) as usize]).kind != MigrateKind::Word || paren < 0 { return false; }
     let word = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
     let before = migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 1) });
     let called = if before == "." { methods.contains(nikaia_std::index::as_text(&word)) } else if before == "::" { methods.contains(nikaia_std::index::as_text(&word)) || free.contains(nikaia_std::index::as_text(&word)) } else if before == "fn" { false } else { print_throws_is_print(&word) || free.contains(nikaia_std::index::as_text(&word)) };

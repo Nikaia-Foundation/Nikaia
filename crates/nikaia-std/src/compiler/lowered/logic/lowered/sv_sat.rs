@@ -649,8 +649,8 @@ impl SvSat {
     }
     pub(crate) fn bump_var(&mut self, v: i64) {
         self.activity[nikaia_std::index::at(v)] += self.bump;
-        if *(&self.activity[nikaia_std::index::at(v)]) > 1152921504606846976i64 { self.rescale(); }
-        if *(&self.place[nikaia_std::index::at(v)]) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
+        if *(&self.activity[(v) as usize]) > 1152921504606846976i64 { self.rescale(); }
+        if *(&self.place[(v) as usize]) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
     }
     #[inline(always)]
     pub(crate) fn rescale(&mut self) {

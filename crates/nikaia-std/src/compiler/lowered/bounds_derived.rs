@@ -229,7 +229,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(passed.iter().size_hint().0, nikaia_std::block::place::Block); for claim in passed.iter() { written.push_in(derived_written(claim), nikaia_std::block::place::Block); }
     let now = nikaia_std::block::Text::from(written.join(", "));
-    if now == *(&was[nikaia_std::index::at(position)]) { return false; }
+    if now == *(&was[(position) as usize]) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
     let text = match item {
         Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },
@@ -452,10 +452,12 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     let mut compared: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut indexed: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut first: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
+    let mut divided: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     for e in visited_in_block(body) {
         match e {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                if (*op == BinaryOp::Div || *op == BinaryOp::Rem) && derived_positive_literal(rhs) { names_in(lhs, words, &mut divided); }
                 if *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge {
                     names_in(lhs, words, &mut compared);
                     names_in(rhs, words, &mut compared);
@@ -588,7 +590,34 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         }
         claims.push(claim);
     }
+    for p in ints.iter() {
+        if unsigned.contains(nikaia_std::index::as_text(&p)) || !divided.contains(nikaia_std::index::as_text(&p)) { continue; }
+        let floor = DerivedClaim { left: String::from(""), strict: false, right: nikaia_std::block::Text::from(p.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false };
+        let written = derived_written(&floor);
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(floor); }
+    }
     claims
+}
+
+pub(crate) fn derived_positive_literal(expr: &Expr) -> bool {
+    match expr {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; !negative && value > 0u64 },
+        _ => false,
+    }
+}
+
+pub fn derived_floored_params(args: &[FnArg], body: &Block, held: &[DerivedClaim], words: &winnow_grammar::InternerContext) -> Vec<winnow_grammar::Symbol> {
+    let mut floored: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for claim in held.iter() { if claim.left == "" && !claim.strict && !claim.length && !claim.each && claim.fixed.is_none() && !claim.apart && !claim.room && claim.at == "" && !claim.flipped { floored.insert(nikaia_std::block::Text::from(claim.right.to_string())); } }
+    let mut out: Vec<winnow_grammar::Symbol> = vec![];
+    if floored.is_empty() { return out; }
+    let bound = nonnegative_rebound(body);
+    out.reserve(args.iter().size_hint().0); for arg in args.iter() {
+        let name = words.resolve(arg.name);
+        if arg.mutable || !floored.contains(nikaia_std::index::as_text(&name)) || bound.contains(&arg.name) || pattern_binds(body, name, words) { continue; }
+        out.push(arg.name);
+    }
+    out
 }
 
 pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String], counted: &[DerivedCounted], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {

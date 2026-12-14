@@ -191,7 +191,7 @@ impl EmitState {
     pub(crate) fn emit_fn_written_as_view(&self, key: &str, at: i64) -> bool {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if at < 0 || at >= signature.params.len() as i64 { return false; }
+        if at < 0 || ((at) as usize) >= signature.params.len() { return false; }
         unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.is_a_view()
     }
     pub(crate) fn emit_fn_keeps(&self, key: &str, name: &str) -> bool {
@@ -201,7 +201,7 @@ impl EmitState {
     pub(crate) fn emit_fn_lent_option(&self, key: &str, at: i64) -> bool {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if at < 0 || at >= signature.config.len() as i64 { return false; }
+        if at < 0 || ((at) as usize) >= signature.config.len() { return false; }
         lends_option(c, unsafe { nikaia_std::proven::read(&signature.config, (at) as usize) })
     }
     pub(crate) fn emit_fn_keeps_bytes(&self, key: &str, at: i64) -> bool {
@@ -1377,7 +1377,7 @@ pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, call
                     None => false,
                 };
                 if named {
-                    if receiver.is_some() || !generics.is_empty() || at >= args.len() as i64 { return true; }
+                    if receiver.is_some() || !generics.is_empty() || ((at) as usize) >= args.len() { return true; }
                     let arg = (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone();
                     if arg.keep || world.words.resolve(arg.name) == "" { return true; }
                     let mut reaches = match ret_type {
