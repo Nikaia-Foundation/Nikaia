@@ -1,0 +1,12 @@
+1. **Most time:** two build cycles of about 10 minutes each. I missed the guard path (`__nikaia_covered`) before the first cycle, because I didn't check whether yaml's guards read the bound name. After that came three separate yaml `events` builds for measuring, one of which failed because I passed the binary as a relative path.
+2. **Looked up:** where `text(p)` binding lives. It is spread over five functions in three files: `grammar_a_text_call`, `emit_is_a_binding_text`, `emit_text_bindings`, the prelude in `emit_grammar_body` and `emit_texts_a_guard_reads`. I also had to find how to measure `deep` by hand (`target/yaml-bench`, build flags, input path) and which `Bytes` method finds a byte (`find`, not `contains`).
+3. **Checks run:** the probe; the new test, on the old and the new binary; the `tests/compiler` grammar programs; the yaml package tests; `it -- grammar`; clippy, fmt and pre-push. Wasted: one measurement run (relative path) and one yaml `bounds` run that failed only because my comment shifted line numbers.
+4. **One change:** an issue that changes a grammar built-in should list every place the built-in is handled, including the guard rule and the action prelude. A probe matrix that requires a guard-reads-the-name case would have saved a whole cycle.
+5. **What the issue lacked:**
+   - `wrong I7`: the suspected cause, the `__nikaia_covered` path in `emit_pattern.nika`, was only one part. The checker's `grammar_a_text_call` and the emitter's `emit_is_a_binding_text` also rejected `bytes`.
+   - `rules-gap`: no measuring command for yaml's `deep`. The issue said "measure `events.off deep`" without the build or the input.
+   - `knowledge: Probes | Bytes has no contains; t.find(10) == null tests for a byte.`
+6. **Facts for the next builder:**
+   - Fact: Checker and views | A bound `text(..)` or `bytes(..)` whose pattern binds names is handled in `grammar_a_text_call` (check_grammar), `emit_is_a_binding_text`, `emit_text_bindings`, the action prelude in `emit_grammar_body` and the guard rule (`emit_texts_a_guard_reads`); change all five together.
+   - Fact: Measuring | yaml's `deep` is counted by building `benches/yaml/events/events.nika` with `RUSTFLAGS='-C overflow-checks=off'` against `target/yaml-bench/inputs/deep.yaml`; put the binary at an absolute path.
+   - Fact: Core | A comment that adds a line to `packages/yaml/src/main.nika` shifts every line number in `tests/bounds.stdout`; keep line counts equal or re-record it.
