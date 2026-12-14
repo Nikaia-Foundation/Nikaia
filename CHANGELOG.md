@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1760] — 2026-12-14
+
+**A deadline on waits on the outside world: within: on stdin reads, connect, accept, write, Stream::read and Child::wait**
+- within: on stdin reads, connect, accept, write and Child::wait | io::read_line, read, read_to_string, read_exact and io::Stream::read, net::connect, Listener::accept, Connection::write, net::Stream::read and process::Child::wait take within: d and throw task::TimedOut when d runs out (ADR-external-waits-v1); a write that runs out closes its connection, a wait that runs out leaves the child to kill.
+
 ## [0.0.1759] — 2026-12-14
 
 **A `for` at a list's last use takes the elements where its body hands on a field of one (ADR-views-v5 D34) (#3811)**
