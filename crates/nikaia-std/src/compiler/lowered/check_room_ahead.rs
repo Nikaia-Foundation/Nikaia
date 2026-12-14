@@ -182,7 +182,7 @@ pub(crate) fn room_length_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
         Expr::Variable(..) => {
             let bound_at = room_let_at(world, block, upto, &room_named(world, expr));
             if bound_at < 0 { return None; }
-            return room_length_of(world, block, bound_at, match stmt_value(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(bound_at)).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            return room_length_of(world, block, bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         _ => { },
     }
@@ -204,7 +204,7 @@ pub(crate) fn room_view_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, b
         Expr::Variable(..) => {
             let bound_at = room_let_at(world, block, upto, &room_named(world, expr));
             if bound_at < 0 { return None; }
-            return room_view_of(world, block, bound_at, match stmt_value(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(bound_at)).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            return room_view_of(world, block, bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         _ => { },
     }

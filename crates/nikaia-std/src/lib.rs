@@ -149,7 +149,8 @@ pub use winnow_grammar;
     clippy::blocks_in_conditions,
     clippy::precedence,
     clippy::assign_op_pattern,
-    clippy::manual_swap
+    clippy::manual_swap,
+    clippy::deref_addrof
 )]
 pub mod bigint {
     /// The names a lowered program's header brings in, which the lowered file
@@ -519,6 +520,7 @@ pub mod runtime {
     clippy::manual_split_once,
     clippy::cmp_owned,
     clippy::should_implement_trait,
+    clippy::deref_addrof,
     unreachable_patterns
 )]
 /// **The compiler's Nikaia** (ADR-294), behind the `compiler` feature (#723):

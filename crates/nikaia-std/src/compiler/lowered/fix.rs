@@ -87,7 +87,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
             let mut broke = false;
             if part.line >= 0 && start <= size {
                 let from = fix_blanks_before(source, start);
-                if from > 0 && *nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })) != 10 {
+                if from > 0 && *(&source.as_bytes()[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })]) != 10 {
                     text = format!("\n{}{}", fix_indent(source, edit.span.start as i64, part.line), part.text);
                     start = from;
                     broke = true;
@@ -148,7 +148,7 @@ pub(crate) fn fix_diff(path: &str, old: &str, new: &str) -> String {
     let mut i: i64 = 0;
     let mut j: i64 = 0;
     while i < was.len() as i64 && j < now.len() as i64 {
-        if *unsafe { nikaia_std::proven::read(&was, (i) as usize) } == *nikaia_std::index::get(&now, nikaia_std::index::at(j)) {
+        if *unsafe { nikaia_std::proven::read(&was, (i) as usize) } == *(&now[nikaia_std::index::at(j)]) {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             continue;
@@ -187,7 +187,7 @@ pub(crate) fn fix_same_from(was: &[&str], a: i64, now: &[&str], b: i64) -> bool 
 #[inline(always)]
 pub(crate) fn fix_blanks_before(source: &str, at: i64) -> i64 {
     let mut from = at;
-    while from > 0 && (*nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })) == 32 || *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::sub::<i64>(from, 1)) as usize) } == 9) { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
+    while from > 0 && (*(&source.as_bytes()[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })]) == 32 || *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::sub::<i64>(from, 1)) as usize) } == 9) { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
     from
 }
 
@@ -196,9 +196,9 @@ pub(crate) fn fix_blanks_before(source: &str, at: i64) -> i64 {
 #[inline(always)]
 pub(crate) fn fix_indent(source: &str, at: i64, deeper: i64) -> String {
     let mut begin = at;
-    while begin > 0 && *nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(begin, 1) })) != 10 { begin = unsafe { nikaia_std::proven::sub::<i64>(begin, 1) }; }
+    while begin > 0 && *(&source.as_bytes()[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(begin, 1) })]) != 10 { begin = unsafe { nikaia_std::proven::sub::<i64>(begin, 1) }; }
     let mut end = begin;
-    while end < at && (*nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(end)) == 32 || *unsafe { nikaia_std::proven::read(&source.as_bytes(), (end) as usize) } == 9) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while end < at && (*(&source.as_bytes()[nikaia_std::index::at(end)]) == 32 || *unsafe { nikaia_std::proven::read(&source.as_bytes(), (end) as usize) } == 9) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     let lead = nikaia_std::index::or(fix_cut(source, begin, end), || "".into());
     let level = if lead.starts_with(' ') { "    " } else { "\t" };
     format!("{}{}", lead, nikaia_std::block::Text::from(level.repeat(nikaia_std::count::of(deeper))))

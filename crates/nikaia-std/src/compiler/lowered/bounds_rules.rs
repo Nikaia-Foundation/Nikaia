@@ -1532,14 +1532,14 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
             for at in batch.iter() {
                 let at = nikaia_std::num::value(at);
-                rules.push((*nikaia_std::index::get(&held, nikaia_std::index::at(at))).clone());
-                rule_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+                rules.push((*(&held[nikaia_std::index::at(at)])).clone());
+                rule_ids.push(*(&ids[nikaia_std::index::at(at)]));
                 own.insert(rules_key(unsafe { nikaia_std::proven::read(&held, (at) as usize) }));
             }
             for at in 0..held.len() as i64 {
                 if (unsafe { nikaia_std::proven::read(&held, (at) as usize) }.kind == "index" || unsafe { nikaia_std::proven::read(&held, (at) as usize) }.kind == "inner") && !batch.contains(&at) {
                     rules.push((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone());
-                    rule_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+                    rule_ids.push(*(&ids[nikaia_std::index::at(at)]));
                 }
             }
             let mut noted = rules_why_none();
@@ -1585,7 +1585,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
             if !failed.contains(&at) {
                 kept.push(rule.clone());
-                kept_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+                kept_ids.push(*(&ids[nikaia_std::index::at(at)]));
             }
         } } } }
         held = kept;
@@ -1847,7 +1847,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
         let at = nikaia_std::num::value(at);
         failed.insert(at);
         let row = match walk.rule_lost_rows.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if at < held.len() as i64 { lost.push(((*nikaia_std::index::get(&held, nikaia_std::index::at(at))).clone(), nikaia_std::block::Text::from(row.to_string()))); }
+        if at < held.len() as i64 { lost.push(((*(&held[nikaia_std::index::at(at)])).clone(), nikaia_std::block::Text::from(row.to_string()))); }
     }
     if walk.rule_evicted { failed.insert(rules_evicted_mark()); }
     (walk.assumed_read.copy_owned(), walk.self_read.copy_owned(), walk.found_asked.copy_owned(), walk.found_read.copy_owned(), walk.shape.returning.copy_owned())
@@ -2565,7 +2565,7 @@ pub(crate) fn rules_turn_end<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     let kept = (*unsafe { nikaia_std::proven::read(&walk.rule_loops, (nikaia_std::proven::sub::<i64>(walk.rule_loops.len() as i64, 1)) as usize) }).copy_owned();
     for (root, at) in kept.iter() {
         let at = nikaia_std::num::value(at);
-        let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         if rule.kind == "pair" {
             if !walk.rule_failed.contains(&at) && !rules_pair_turn(walk, facts, root, &rule, &mut *ask) { rules_lost(walk, at); }
             continue;
@@ -3186,7 +3186,7 @@ pub(crate) fn rules_pair_flush<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
     if walk.pair_pending.is_empty() && walk.pair_extra.is_empty() { return; }
     for fact in walk.pair_extra.copy_owned() { bounding_push(&walk, facts, fact); }
     for (root, at, h, w) in walk.pair_pending.copy_owned() {
-        let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         rules_pair_set(walk, facts, &root, &rule, h, w);
     }
     walk.pair_pending.clear();
@@ -3316,7 +3316,7 @@ pub(crate) fn rules_pair_moving<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 pub(crate) fn rules_pair_give<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, kept: &[(String, i64)]) {
     for (encoded, at) in kept.iter() {
         let at = nikaia_std::num::value(at);
-        let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         if rule.kind != "pair" { continue; }
         let parts: Vec<&str> = encoded.split('|').collect::<Vec<_>>();
         if parts.len() != 3 { continue; }

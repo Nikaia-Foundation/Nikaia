@@ -110,7 +110,7 @@ impl Target {
             Target::X86_64Linux => "x86_64-unknown-linux-gnu",
             Target::Aarch64Linux => "aarch64-unknown-linux-gnu",
             Target::Wasm32Unknown => "wasm32-unknown-unknown",
-            Target::Rust(known) => { let known = *known; *nikaia_std::index::get(&emit_build_rust_targets(), nikaia_std::index::at(known)) },
+            Target::Rust(known) => { let known = *known; *(&emit_build_rust_targets()[nikaia_std::index::at(known)]) },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

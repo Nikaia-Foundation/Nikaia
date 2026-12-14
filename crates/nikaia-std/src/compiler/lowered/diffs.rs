@@ -44,7 +44,7 @@ pub fn differing_lines(expected: &str, produced: &str) -> String {
     while i >= 0 {
         let mut j = unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, 1) };
         while j >= 0 {
-            if *unsafe { nikaia_std::proven::read(&a, (i) as usize) } == *unsafe { nikaia_std::proven::read(&b, (j) as usize) } { { let __nikaia_stored = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })) + 1; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } } else if *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }, nikaia_std::index::at(j)) >= *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (i) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })) { { let __nikaia_stored = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }, nikaia_std::index::at(j)); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } } else { { let __nikaia_stored = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (i) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } }
+            if *unsafe { nikaia_std::proven::read(&a, (i) as usize) } == *unsafe { nikaia_std::proven::read(&b, (j) as usize) } { { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })]) + 1; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } } else if *(&unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }[nikaia_std::index::at(j)]) >= *(&unsafe { nikaia_std::proven::read(&common, (i) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })]) { { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }[nikaia_std::index::at(j)]); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } } else { { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&common, (i) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, 1) })]); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut common, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); } }
             j = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
         }
         i = unsafe { nikaia_std::proven::sub::<i64>(i, 1) };
@@ -59,13 +59,13 @@ pub fn differing_lines(expected: &str, produced: &str) -> String {
             lines.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&a, (x) as usize) }).to_string()), nikaia_std::block::place::Block);
             x = unsafe { nikaia_std::proven::add::<i64>(x, 1) };
             y = unsafe { nikaia_std::proven::add::<i64>(y, 1) };
-        } else if ((y) as usize) < b.len() && (((x) as usize) == a.len() || *nikaia_std::index::get(nikaia_std::index::get(&common, (x) as usize), (unsafe { nikaia_std::proven::add::<i64>(y, 1) }) as usize) >= *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(x, 1)) as usize) }, (y) as usize)) {
+        } else if ((y) as usize) < b.len() && (((x) as usize) == a.len() || *(&(&common[(x) as usize])[(unsafe { nikaia_std::proven::add::<i64>(y, 1) }) as usize]) >= *(&unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(x, 1)) as usize) }[(y) as usize])) {
             marks.push_in('+', nikaia_std::block::place::Block);
             lines.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&b, (y) as usize) }).to_string()), nikaia_std::block::place::Block);
             y = unsafe { nikaia_std::proven::add::<i64>(y, 1) };
         } else {
             marks.push_in('-', nikaia_std::block::place::Block);
-            lines.push_in(nikaia_std::block::Text::from((*nikaia_std::index::get(&a, (x) as usize)).to_string()), nikaia_std::block::place::Block);
+            lines.push_in(nikaia_std::block::Text::from((*(&a[(x) as usize])).to_string()), nikaia_std::block::place::Block);
             x = unsafe { nikaia_std::proven::add::<i64>(x, 1) };
         }
     }

@@ -363,8 +363,12 @@ pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"
 /// it: the lint is the item's, so the crate root allows it. **Nor does
 /// rustc judge which `unsafe` block is needed** (ADR-pointers-v1 D2): Nikaia
 /// asks for one around every pointer operation, `raw::address` and
-/// `p.cast[U]()` too, which are safe Rust, so `unused_unsafe` is off.
-pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports, unused_unsafe)]\n"
+/// `p.cast[U]()` too, which are safe Rust, so `unused_unsafe` is off. **Nor
+/// are the brackets rustc would call unneeded the program's** (#3558): the
+/// brackets a program writes are not handed on, so `unused_parens` could
+/// only cite the emitter's, such as the `(&xs[i])` of a list's read, which a
+/// field or a method after it needs and an argument does not.
+pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports, unused_unsafe, unused_parens)]\n"
 
 /// **What `cargo kani` asks of a crate root** (#2721): the features its
 /// contract and harness attributes expand to, on only where Kani builds;

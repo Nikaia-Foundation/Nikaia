@@ -93,7 +93,7 @@ pub(crate) fn sent_across(names: &[String], types: &[String], bounds: &str) -> V
     let sent = sends(bounds);
     let mut out: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let sent = sent;
     for at in 0..names.len() as i64 {
-        let ty = (*nikaia_std::index::get(&types, (at) as usize)).trim();
+        let ty = (*(&types[(at) as usize])).trim();
         let named = unreferenced(ty);
         let mut reached = bounds_send(ty);
         for one in sent.iter() { if *one == named { reached = true; } }
@@ -147,7 +147,7 @@ pub fn contract(written: &WrittenFn, crate_word: &str, types: &collections::BTre
     #[allow(unused_mut)] let mut os_text: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
     let mut params: Vec<(String, Ty)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut os_text = os_text;
     for at in 0..written.names.len() as i64 {
-        if takes_os_text(nikaia_std::index::get(&written.types, (at) as usize)) {
+        if takes_os_text((&written.types[(at) as usize])) {
             os_text.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written.names, (at) as usize) }).to_string()));
             params.push((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written.names, (at) as usize) }).to_string()), Ty::Named { name: String::from("String"), args: vec![], view: true }));
             continue;

@@ -298,12 +298,12 @@ impl EmitState {
         let function = emit_fold_options(book, rule);
         out.push(&format!("\n#[allow(non_snake_case, dead_code)]\npub fn {}() -> nikaia_std::par::FoldOptions {{\n    nikaia_std::par::FoldOptions::new(", function));
         let order = emit_named_option(world, &spec, "order");
-        if order >= 0 { self.emit_expr(world, walk, out, host, &nikaia_std::index::get(&spec.config, nikaia_std::index::at(order)).value, 0, EmitFlow::plain(), &EmitScope::plain())?; } else { out.push("nikaia_std::par::Order::Kept"); }
+        if order >= 0 { self.emit_expr(world, walk, out, host, &(&spec.config[nikaia_std::index::at(order)]).value, 0, EmitFlow::plain(), &EmitScope::plain())?; } else { out.push("nikaia_std::par::Order::Kept"); }
         for option in ["limit", "piece"] {
             let at = emit_named_option(world, &spec, option);
             if at >= 0 {
                 out.push(", Some(");
-                self.emit_expr(world, walk, out, host, &nikaia_std::index::get(&spec.config, nikaia_std::index::at(at)).value, 0, EmitFlow::plain(), &EmitScope::plain())?;
+                self.emit_expr(world, walk, out, host, &(&spec.config[nikaia_std::index::at(at)]).value, 0, EmitFlow::plain(), &EmitScope::plain())?;
                 out.push(")");
             } else { out.push(", None"); }
         }
@@ -452,14 +452,14 @@ impl EmitState {
         }
         for i in 0..walk.grammar_scan_conds.len() as i64 {
             out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
-            let params = nikaia_std::block::Text::from((*nikaia_std::index::get(&walk.grammar_scan_params, nikaia_std::index::at(i))).to_string());
+            let params = nikaia_std::block::Text::from((*(&walk.grammar_scan_params[nikaia_std::index::at(i)])).to_string());
             let taken = if !params.is_empty() { format!("({})", params) } else { String::from("") };
             out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
         }
         out.push("    }\n");
         if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
         if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found } } }))); }
-        for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, nikaia_std::index::get(&walk.grammar_scan_params, nikaia_std::index::at(i)), nikaia_std::index::get(&walk.grammar_scan_names, nikaia_std::index::at(i)), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
+        for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, (&walk.grammar_scan_params[nikaia_std::index::at(i)]), (&walk.grammar_scan_names[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
         walk.grammar_scan_params = vec![];
         walk.grammar_scan_names = vec![];
         walk.grammar_scan_conds = vec![];
@@ -980,7 +980,7 @@ impl EmitState {
             inner.is_nullable = false;
             return Ok(format!("{}.map(|x| -> {} {{ {} }})", value, host.ty_named(walk, &inner)?, self.member_into(world, walk, host, &inner, "x", from_either)?));
         }
-        let item = nikaia_std::index::get(&ty.generics, 0);
+        let item = (&ty.generics[0]);
         Ok(format!("{}.into_iter().map(|x| -> {} {{ {} }}).collect::<{}>()", value, host.ty_named(walk, item)?, self.member_into(world, walk, host, item, "x", from_either)?, host.ty_named(walk, ty)?))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1038,7 +1038,7 @@ impl EmitState {
                 out.push("            -> { ");
                 for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
                 out.push("for piece in pieces { ");
-                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *nikaia_std::index::get(&names, (i) as usize), i)); }
+                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *(&names[(i) as usize]), i)); }
                 out.push("} ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
@@ -1046,7 +1046,7 @@ impl EmitState {
                     let field = emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name);
                     let mut default: Option<String> = None;
                     for (named, written, held) in defaults.iter() { if *named == field { default = Some(held_literal(written, held)); } }
-                    let missing = format!("{}::nikaia_std::grammar::member_error({}, \"is missing\"))))", fail, *nikaia_std::index::get(&names, (i) as usize));
+                    let missing = format!("{}::nikaia_std::grammar::member_error({}, \"is missing\"))))", fail, *(&names[(i) as usize]));
                     let refused = format!("{}::nikaia_std::grammar::member_error({}, \"takes no null\"))))", fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) });
                     let mut given = match default {
                         Some(ref d) => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, Some(None) => None, None => {} }}", i, d) } else { format!("match f{} {{ Some(Some(v)) => v, _ => {} }}", i, d) },

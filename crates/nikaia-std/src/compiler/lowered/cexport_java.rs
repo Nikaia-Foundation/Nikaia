@@ -103,8 +103,8 @@ pub(crate) fn cx_java_part(part: &CxPart, ctx: &CxCtx) -> (String, i64, i64) {
         CxPart::Choice(_) => (nikaia_std::block::Text::from("JAVA_INT"), 4, 4),
         CxPart::Record(at) => {
             let at = *at;
-            let (_, size, align) = cx_java_record_laid(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)), ctx);
-            (format!("{}.LAYOUT", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name), size, align)
+            let (_, size, align) = cx_java_record_laid((&ctx.records[nikaia_std::index::at(at)]), ctx);
+            (format!("{}.LAYOUT", (&ctx.records[nikaia_std::index::at(at)]).name), size, align)
         },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
@@ -174,8 +174,8 @@ pub(crate) fn cx_java_union_start(record: &CxRecord, ctx: &CxCtx) -> i64 {
 pub(crate) fn cx_java_field_type(part: &CxPart, ctx: &CxCtx) -> String {
     match part {
         CxPart::Value(shape) => cx_java_scalar(shape),
-        CxPart::Choice(at) => { let at = *at; nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name.to_string()) },
-        CxPart::Record(at) => { let at = *at; nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string()) },
+        CxPart::Choice(at) => { let at = *at; nikaia_std::block::Text::from((&ctx.plains[nikaia_std::index::at(at)]).name.to_string()) },
+        CxPart::Record(at) => { let at = *at; nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()) },
         CxPart::Array(element, _) => {
             let element = nikaia_std::boxed::open(element);
             match element {
@@ -189,15 +189,15 @@ pub(crate) fn cx_java_field_type(part: &CxPart, ctx: &CxCtx) -> String {
 pub(crate) fn cx_java_get(part: &CxPart, offset: i64, ctx: &CxCtx) -> String {
     match part {
         CxPart::Value(shape) => format!("s.get({}, {})", cx_java_layout(shape), offset),
-        CxPart::Choice(at) => { let at = *at; format!("{}.values()[s.get(JAVA_INT, {})]", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name, offset) },
-        CxPart::Record(at) => { let at = *at; format!("{}.read(s.asSlice({}, {}.LAYOUT.byteSize()))", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name, offset, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name) },
+        CxPart::Choice(at) => { let at = *at; format!("{}.values()[s.get(JAVA_INT, {})]", (&ctx.plains[nikaia_std::index::at(at)]).name, offset) },
+        CxPart::Record(at) => { let at = *at; format!("{}.read(s.asSlice({}, {}.LAYOUT.byteSize()))", (&ctx.records[nikaia_std::index::at(at)]).name, offset, (&ctx.records[nikaia_std::index::at(at)]).name) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (_, size, _) = cx_java_part(element, ctx);
             match element {
                 CxPart::Value(shape) => { if shape.rust == "bool" { format!("nkBools(s.asSlice({}, {}), {})", offset, size * count, count) } else { format!("s.asSlice({}, {}).toArray({})", offset, size * count, cx_java_layout(shape)) } },
-                CxPart::Choice(at) => { let at = *at; format!("nkReadAll(s.asSlice({}, {}), {}, {}, m -> {}.values()[m.get(JAVA_INT, 0)], {}[]::new)", offset, size * count, count, size, nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name, nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name) },
-                CxPart::Record(at) => { let at = *at; format!("nkReadAll(s.asSlice({}, {}), {}, {}, {}::read, {}[]::new)", offset, size * count, count, size, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name) },
+                CxPart::Choice(at) => { let at = *at; format!("nkReadAll(s.asSlice({}, {}), {}, {}, m -> {}.values()[m.get(JAVA_INT, 0)], {}[]::new)", offset, size * count, count, size, (&ctx.plains[nikaia_std::index::at(at)]).name, (&ctx.plains[nikaia_std::index::at(at)]).name) },
+                CxPart::Record(at) => { let at = *at; format!("nkReadAll(s.asSlice({}, {}), {}, {}, {}::read, {}[]::new)", offset, size * count, count, size, (&ctx.records[nikaia_std::index::at(at)]).name, (&ctx.records[nikaia_std::index::at(at)]).name) },
                 _ => format!("nkCopy(s.asSlice({}, {}))", offset, size * count),
             }
         },
@@ -208,14 +208,14 @@ pub(crate) fn cx_java_set(part: &CxPart, offset: i64, value: &str, ctx: &CxCtx) 
     match part {
         CxPart::Value(shape) => format!("s.set({}, {}, {});", cx_java_layout(shape), offset, value),
         CxPart::Choice(_) => format!("s.set(JAVA_INT, {}, {}.ordinal());", offset, value),
-        CxPart::Record(at) => { let at = *at; format!("{}.write(s.asSlice({}, {}.LAYOUT.byteSize()));", value, offset, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name) },
+        CxPart::Record(at) => { let at = *at; format!("{}.write(s.asSlice({}, {}.LAYOUT.byteSize()));", value, offset, (&ctx.records[nikaia_std::index::at(at)]).name) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (_, size, _) = cx_java_part(element, ctx);
             match element {
                 CxPart::Value(shape) => { if shape.rust == "bool" { format!("nkSetBools(s.asSlice({}, {}), {}, {});", offset, size * count, value, count) } else { format!("MemorySegment.copy({}, 0, s, {}, {}, {});", value, cx_java_layout(shape), offset, count) } },
                 CxPart::Choice(_) => format!("nkWriteAll(s.asSlice({}, {}), {}, {}, {}, (v, m) -> m.set(JAVA_INT, 0, v.ordinal()));", offset, size * count, value, count, size),
-                CxPart::Record(at) => { let at = *at; format!("nkWriteAll(s.asSlice({}, {}), {}, {}, {}, {}::write);", offset, size * count, value, count, size, nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name) },
+                CxPart::Record(at) => { let at = *at; format!("nkWriteAll(s.asSlice({}, {}), {}, {}, {}, {}::write);", offset, size * count, value, count, size, (&ctx.records[nikaia_std::index::at(at)]).name) },
                 _ => format!("MemorySegment.copy({}, 0, s, {}, {});", value, offset, size * count),
             }
         },
@@ -275,7 +275,7 @@ impl CxJava {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_java_camel(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
             let param = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) }).to_string());
-            let ty = (*nikaia_std::index::get(&entry.arg_types, (position) as usize)).clone();
+            let ty = (*(&entry.arg_types[(position) as usize])).clone();
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
             if taken.is_none() { continue; }
@@ -315,19 +315,19 @@ impl CxJava {
                     args.push(format!("(long) {}.length", name));
                 },
                 CxIn::Choice(at) => {
-                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.plains, (at) as usize).name, name), nikaia_std::block::place::Block);
+                    params.push_in(format!("{} {}", (&ctx.plains[(at) as usize]).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("JAVA_INT"));
                     args.push(format!("{}.ordinal()", name));
                 },
                 CxIn::Record(at) => {
                     arena = true;
-                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.records, (at) as usize).name, name), nikaia_std::block::place::Block);
-                    layouts.push(format!("{}.LAYOUT", nikaia_std::index::get(&ctx.records, (at) as usize).name));
+                    params.push_in(format!("{} {}", (&ctx.records[(at) as usize]).name, name), nikaia_std::block::place::Block);
+                    layouts.push(format!("{}.LAYOUT", (&ctx.records[(at) as usize]).name));
                     args.push(format!("{}.segment(arena)", name));
                 },
                 CxIn::Records { record, .. } => {
                     arena = true;
-                    let record_name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(record)).name.to_string());
+                    let record_name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
                     params.push_in(format!("List<{}> {}", record_name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
@@ -336,12 +336,12 @@ impl CxJava {
                     args.push(format!("(long) {}.size()", name));
                 },
                 CxIn::Handle(at) => {
-                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name), nikaia_std::block::place::Block);
+                    params.push_in(format!("{} {}", (&ctx.handles[(at) as usize]).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     args.push(format!("{}.live()", name));
                 },
                 CxIn::AbsentHandle(at) => {
-                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name), nikaia_std::block::place::Block);
+                    params.push_in(format!("{} {}", (&ctx.handles[(at) as usize]).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     before.push(format!("MemorySegment {}_at = {} == null ? MemorySegment.NULL : {}.live();", name, name, name));
                     args.push(format!("{}_at", name));
@@ -375,10 +375,10 @@ impl CxJava {
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
-                                java_params.push_in(format!("{} a{}", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at), nikaia_std::block::place::Turn);
+                                java_params.push_in(format!("{} a{}", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
                                 c_params.push_in(format!("int a{}", at), nikaia_std::block::place::Turn);
                                 c_layouts.push_in(String::from("JAVA_INT"), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("{}.values()[a{}]", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at), nikaia_std::block::place::Turn);
+                                handed.push_in(format!("{}.values()[a{}]", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
                             },
                             CxLent::Text => {
                                 java_params.push_in(format!("String a{}", at), nikaia_std::block::place::Turn);
@@ -442,7 +442,7 @@ impl CxJava {
                     },
                     CxOut::Records(at) => {
                         arena = true;
-                        let record = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, (at) as usize).name.to_string());
+                        let record = nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string());
                         layouts.push(String::from("ADDRESS"));
                         layouts.push(String::from("JAVA_LONG"));
                         layouts.push(String::from("ADDRESS"));
@@ -566,12 +566,12 @@ impl CxJava {
         out.push_str(&nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_helpers().replace("@Class@", &class)), &"@prefix@", &prefix), &"@cases@", &cases));
         for plain in ctx.plains.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    /** `{}`, numbered as the header numbers it. */\n    public enum {} {{\n        {}\n    }}\n\n", plain.name, plain.name, nikaia_std::block::Text::from(plain.variants.join(", ")))); }; }
         for place in cx_records_in_order(&ctx.records) {
-            let record = nikaia_std::index::get(&ctx.records, nikaia_std::index::at(place));
+            let record = (&ctx.records[nikaia_std::index::at(place)]);
             out.push_str(&self.record(record, ctx));
         }
         let mut at: i64 = 0;
         while ((at) as usize) < ctx.handles.len() {
-            if *nikaia_std::index::get(&held, (at) as usize) {
+            if *(&held[(at) as usize]) {
                 let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name.to_string());
                 out.push_str(&nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_handle().replace("@T@", &ty)), &"@prefix@", &prefix));
                 let own = *nikaia_std::index::get(&self.classes, &ty);
@@ -624,8 +624,8 @@ impl CxJava {
             for (field, part) in record.fields.iter() {
                 let java = cx_java_name(field);
                 components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Block);
-                reads.push_in(cx_java_get(part, *nikaia_std::index::get(&offsets, (at) as usize), ctx), nikaia_std::block::place::Block);
-                { use ::core::fmt::Write as _; let _ = writes.write_fmt(format_args!("            {}\n", cx_java_set(part, *nikaia_std::index::get(&offsets, (at) as usize), &java, ctx))); };
+                reads.push_in(cx_java_get(part, *(&offsets[(at) as usize]), ctx), nikaia_std::block::place::Block);
+                { use ::core::fmt::Write as _; let _ = writes.write_fmt(format_args!("            {}\n", cx_java_set(part, *(&offsets[(at) as usize]), &java, ctx))); };
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return format!("    /** The `extern` struct `{}`, as C lays it out (ADR-284 D14). */\n    public record {}({}) {{\n        public static final MemoryLayout LAYOUT = {};\n\n        public static {} read(MemorySegment s) {{\n            return new {}({});\n        }}\n\n        public void write(MemorySegment s) {{\n{}        }}\n\n        public MemorySegment segment(Arena arena) {{\n            MemorySegment s = arena.allocate(LAYOUT);\n            write(s);\n            return s;\n        }}\n\n        static MemorySegment run(Arena arena, List<{}> values) {{\n            return nkRunOf(arena, LAYOUT, values, {}::write);\n        }}\n{}    }}\n\n", name, name, nikaia_std::block::Text::from(components.join(", ")), layout, name, name, nikaia_std::block::Text::from(reads.join(", ")), writes, name, name, members);
@@ -645,8 +645,8 @@ impl CxJava {
             for (field, part) in variant.fields.iter() {
                 let java = cx_java_name(field);
                 components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Turn);
-                got.push_in(cx_java_get(part, start + *nikaia_std::index::get(&offsets, (at) as usize), ctx), nikaia_std::block::place::Turn);
-                { use ::core::fmt::Write as _; let _ = put.write_fmt(format_args!(" {}", cx_java_set(part, start + *nikaia_std::index::get(&offsets, (at) as usize), &format!("v.{}()", java), ctx))); };
+                got.push_in(cx_java_get(part, start + *(&offsets[(at) as usize]), ctx), nikaia_std::block::place::Turn);
+                { use ::core::fmt::Write as _; let _ = put.write_fmt(format_args!(" {}", cx_java_set(part, start + *(&offsets[(at) as usize]), &format!("v.{}()", java), ctx))); };
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             { use ::core::fmt::Write as _; let _ = variants.write_fmt(format_args!("        /** `{}::{}`. */\n        record {}({}) implements {} {{}}\n\n", name, variant.name, variant.name, nikaia_std::block::Text::from(components.join(", ")), name)); };
@@ -678,11 +678,11 @@ pub(crate) fn cx_java_back(out: &CxOut, ctx: &CxCtx) -> (String, String, String)
             let layout = cx_java_layout(shape);
             if java == "long" { (nikaia_std::block::Text::from("OptionalLong"), nikaia_std::block::Text::from(layout.to_string()), format!("present.get(JAVA_BOOLEAN, 0) ? OptionalLong.of(out.get({}, 0)) : OptionalLong.empty()", layout)) } else if java == "double" { (nikaia_std::block::Text::from("OptionalDouble"), nikaia_std::block::Text::from(layout.to_string()), format!("present.get(JAVA_BOOLEAN, 0) ? OptionalDouble.of(out.get({}, 0)) : OptionalDouble.empty()", layout)) } else if java == "int" { (nikaia_std::block::Text::from("OptionalInt"), nikaia_std::block::Text::from(layout.to_string()), format!("present.get(JAVA_BOOLEAN, 0) ? OptionalInt.of(out.get({}, 0)) : OptionalInt.empty()", layout)) } else { (format!("Optional<{}>", cx_java_boxed(shape)), nikaia_std::block::Text::from(layout.to_string()), format!("present.get(JAVA_BOOLEAN, 0) ? Optional.of(out.get({}, 0)) : Optional.empty()", layout)) }
         },
-        CxOut::AbsentRecord(at) => { let at = *at; (format!("Optional<{}>", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name), format!("{}.LAYOUT", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name), format!("present.get(JAVA_BOOLEAN, 0) ? Optional.of({}.read(out)) : Optional.empty()", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name)) },
-        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name.to_string()), nikaia_std::block::Text::from("JAVA_INT"), format!("{}.values()[out.get(JAVA_INT, 0)]", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(at)).name)) },
-        CxOut::Record(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name.to_string()), format!("{}.LAYOUT", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name), format!("{}.read(out)", nikaia_std::index::get(&ctx.records, nikaia_std::index::at(at)).name)) },
-        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name.to_string()), nikaia_std::block::Text::from("ADDRESS"), format!("{}.adopt(out.get(ADDRESS, 0))", nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name)) },
-        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name.to_string()), nikaia_std::block::Text::from("ADDRESS"), format!("{}.adoptOrNull(out.get(ADDRESS, 0))", nikaia_std::index::get(&ctx.handles, nikaia_std::index::at(at)).name)) },
+        CxOut::AbsentRecord(at) => { let at = *at; (format!("Optional<{}>", (&ctx.records[nikaia_std::index::at(at)]).name), format!("{}.LAYOUT", (&ctx.records[nikaia_std::index::at(at)]).name), format!("present.get(JAVA_BOOLEAN, 0) ? Optional.of({}.read(out)) : Optional.empty()", (&ctx.records[nikaia_std::index::at(at)]).name)) },
+        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.plains[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("JAVA_INT"), format!("{}.values()[out.get(JAVA_INT, 0)]", (&ctx.plains[nikaia_std::index::at(at)]).name)) },
+        CxOut::Record(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()), format!("{}.LAYOUT", (&ctx.records[nikaia_std::index::at(at)]).name), format!("{}.read(out)", (&ctx.records[nikaia_std::index::at(at)]).name)) },
+        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("ADDRESS"), format!("{}.adopt(out.get(ADDRESS, 0))", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
+        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("ADDRESS"), format!("{}.adoptOrNull(out.get(ADDRESS, 0))", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
         _ => (nikaia_std::block::Text::from("void"), nikaia_std::block::Text::from("JAVA_INT"), nikaia_std::block::Text::from("")),
     }
 }

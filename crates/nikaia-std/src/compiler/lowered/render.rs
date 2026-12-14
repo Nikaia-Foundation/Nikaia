@@ -150,7 +150,7 @@ pub(crate) fn line_column(lines: &[&str], offset: u32) -> (i64, i64) {
     let at = line_at(lines, wanted);
     let mut bytes = at.1;
     let mut column = 1;
-    for c in (*nikaia_std::index::get(&lines, nikaia_std::index::at(at.0))).chars() {
+    for c in (*(&lines[nikaia_std::index::at(at.0)])).chars() {
         if bytes >= wanted { break; }
         bytes += utf8_width(c);
         column += 1;
@@ -165,7 +165,7 @@ pub(crate) fn spanned_width(lines: &[&str], span: &Span) -> i64 {
     let at = line_at(lines, start);
     let mut bytes = at.1;
     let mut covered: String = String::from("");
-    for c in (*nikaia_std::index::get(&lines, nikaia_std::index::at(at.0))).chars() {
+    for c in (*(&lines[nikaia_std::index::at(at.0)])).chars() {
         if bytes >= end { break; }
         if bytes >= start { covered.push(c); }
         bytes += utf8_width(c);

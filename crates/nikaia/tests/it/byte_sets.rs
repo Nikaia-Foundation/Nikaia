@@ -310,7 +310,7 @@ fn a_position_find_all_yields_indexes_its_bytes_without_a_check() {
     assert!(on.contains(".filter("), "{on}");
     let filtered = &on[on.find("fn filtered").expect("filtered")..];
     let filtered = &filtered[..filtered.find("\n}").expect("its end")];
-    assert!(filtered.contains("nikaia_std::index::get(&b"), "{filtered}");
+    assert!(filtered.contains("(&b["), "{filtered}");
     let off = lowered_with(
         "byte-sets-positions-off",
         POSITIONS,
@@ -390,7 +390,7 @@ fn a_ref_argument_keeps_its_length_and_a_mut_one_does_not() {
     assert!(handed.contains("nikaia_std::proven::read(&b"), "{handed}");
     let changed = &on[on.find("fn changed").expect("changed")..];
     let changed = &changed[..changed.find("\n}").expect("its end")];
-    assert!(changed.contains("nikaia_std::index::get(&v"), "{changed}");
+    assert!(changed.contains("(&v["), "{changed}");
     assert_eq!(run("byte-sets-handed-on-run", HANDED_ON), "132 6\n");
 }
 

@@ -695,7 +695,7 @@ pub(crate) fn emit_seeds_declare_fn(place: &mut EmitSeedsPlace, base: i64, group
     }
     for at in 0..within.len() as i64 {
         let j = *unsafe { nikaia_std::proven::read(&within, (at) as usize) };
-        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); nikaia_std::index::set(&mut names, nikaia_std::index::at(*nikaia_std::index::get(&groups, (at) as usize)), __nikaia_stored); } }
+        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); nikaia_std::index::set(&mut names, nikaia_std::index::at(*(&groups[(at) as usize])), __nikaia_stored); } }
     }
     place.has_shape = true;
     place.groups = groups.copy_owned();
@@ -801,7 +801,7 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
             let into = match *nikaia_std::index::get(&flows, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
             for i in into.iter() {
                 let i = nikaia_std::num::value(i);
-                if i < args.len() as i64 { emit_seeds_handed(tables, flows, words, nikaia_std::index::get(&args, nikaia_std::index::at(i)), out); }
+                if i < args.len() as i64 { emit_seeds_handed(tables, flows, words, (&args[nikaia_std::index::at(i)]), out); }
             }
         },
         _ => { },
@@ -995,8 +995,8 @@ pub(crate) fn emit_seeds_position(place: &mut EmitSeedsPlace) -> String {
     let me = place.at;
     place.at += 1;
     if me >= place.groups.len() as i64 { return String::from(""); }
-    let group = *nikaia_std::index::get(&place.groups, nikaia_std::index::at(me));
-    if *nikaia_std::index::get(&place.names, nikaia_std::index::at(group)) == "" {
+    let group = *(&place.groups[nikaia_std::index::at(me)]);
+    if *(&place.names[nikaia_std::index::at(group)]) == "" {
         { let __nikaia_stored = format!("__S{}", place.next); unsafe { nikaia_std::proven::write(&mut place.names, (group) as usize, __nikaia_stored) }; }
         place.next += 1;
     }
@@ -1026,7 +1026,7 @@ pub(crate) fn emit_seeds_last_start(c: &[scalar]) -> i64 {
 
 pub(crate) fn emit_seeds_between(c: &[scalar], from: i64, to: i64) -> String {
     let mut out: String = String::from("");
-    for k in from..to { out.push(*nikaia_std::index::get(&c, nikaia_std::index::at(k))); }
+    for k in from..to { out.push(*(&c[nikaia_std::index::at(k)])); }
     out
 }
 
@@ -1079,7 +1079,7 @@ pub(crate) fn emit_seeds_closing(c: &[scalar], open: i64) -> i64 {
     let mut depth = 0;
     let mut at = open;
     while at < c.len() as i64 {
-        if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) == '<' { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '-' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '>' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '>' {
+        if *(&c[nikaia_std::index::at(at)]) == '<' { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '-' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '>' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '>' {
             depth -= 1;
             if depth == 0 { return unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
         }
@@ -1103,7 +1103,7 @@ pub fn emit_seeds_write(text: &str, place: &mut EmitSeedsPlace, fast: bool, tabl
 
 pub(crate) fn emit_seeds_run(run: &mut EmitSeedsRun, place: &mut EmitSeedsPlace, fast: bool, tables: &EmitSeedsTables, inside: bool) {
     while run.at < run.c.len() as i64 {
-        let ch = *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at));
+        let ch = *(&run.c[nikaia_std::index::at(run.at)]);
         if inside && ch == '>' { return; }
         if ch == '-' && unsafe { nikaia_std::proven::add::<i64>(run.at, 1) } < run.c.len() as i64 && *unsafe { nikaia_std::proven::read(&run.c, (nikaia_std::proven::add::<i64>(run.at, 1)) as usize) } == '>' {
             run.out.push('-');
@@ -1138,7 +1138,7 @@ pub(crate) fn emit_seeds_run(run: &mut EmitSeedsRun, place: &mut EmitSeedsPlace,
 
 #[inline(always)]
 pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut EmitSeedsPlace, fast: bool, tables: &EmitSeedsTables) {
-    let has_args = run.at < run.c.len() as i64 && *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at)) == '<';
+    let has_args = run.at < run.c.len() as i64 && *(&run.c[nikaia_std::index::at(run.at)]) == '<';
     let is_m = emit_seeds_is_map(path);
     let map = is_m && has_args;
     let mut k: i64 = 0;
@@ -1149,7 +1149,7 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
             run.out.push('<');
             run.at += 1;
             emit_seeds_run(run, place, fast, tables, true);
-            if run.at < run.c.len() as i64 && *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at)) == '>' {
+            if run.at < run.c.len() as i64 && *(&run.c[nikaia_std::index::at(run.at)]) == '>' {
                 run.out.push('>');
                 run.at = unsafe { nikaia_std::proven::add::<i64>(run.at, 1) };
             }
@@ -1197,7 +1197,7 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
             emit_seeds_put(run, ", ");
             emit_seeds_put(run, a);
         }
-        if run.at < run.c.len() as i64 && *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at)) == '>' {
+        if run.at < run.c.len() as i64 && *(&run.c[nikaia_std::index::at(run.at)]) == '>' {
             run.out.push('>');
             run.at = unsafe { nikaia_std::proven::add::<i64>(run.at, 1) };
         }
@@ -1213,7 +1213,7 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
     }
     if place.declaring && place.share && !hit {
         let mut written: String = String::from("");
-        for at in before..run.out.len() as i64 { written.push(*nikaia_std::index::get(&run.out, nikaia_std::index::at(at))); }
+        for at in before..run.out.len() as i64 { written.push(*(&run.out[nikaia_std::index::at(at)])); }
         place.seen.push(EmitSeedsSeen { key, written });
     }
 }
