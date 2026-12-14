@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_takes.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_core_flow.rs crates/nikaia-std/src/compiler/lowered/check_numbers5.rs crates/nikaia-std/src/compiler/lowered/check_parts.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/check_walks.rs crates/nikaia-std/src/compiler/lowered/emit_function.rs crates/nikaia-std/src/compiler/lowered/fix.rs crates/nikaia-std/src/compiler/lowered/grammar_types.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_lia.rs crates/nikaia-std/src/compiler/lowered/prover_state.rs crates/nikaia-std/src/compiler/lowered/prover_walk.rs crates/nikaia-std/src/compiler/lowered/render.rs crates/nikaia-std/src/compiler/lowered/sharing.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs packages/yaml/src/main.nika packages/yaml/nikaia.contracts packages/yaml/nikaia.derived packages/yaml/nikaia.lock packages/yaml/nikaia.proofs tests/compiler/tests/known/for_takes_a_field_of_the_element.nika tests/compiler/tests/known/for_takes_a_field_of_the_element.stdout tests/compiler/tests/for_takes_a_field_of_the_element.nika tests/compiler/tests/for_takes_a_field_of_the_element.stdout
+Commit: A `for` at a list's last use takes the elements where its body hands on a field of one (ADR-views-v5 D34)
+Body: Cause traced: `a_name_handed_on` (check_takes.nika) counted only a loop name handed on whole, so `roots.push(d.root)`, `Held { node: d.root }`, `enrol(team, d.root)` and `return d.root` left the walk lending (NK1131/NK2106); whether the list came from a call or held views of an argument played no part (an owned-only, one-file probe failed the same). `walked_one_of` now also takes a field path rooted at a loop name, for walks only (`kept_params_of`'s parameter inference unchanged). After the fix a read of the given-away field is NK2105, the element's other fields stay readable, and a list read after the loop still lends. Drops `.drain()` at yaml main.nika `parse` and `load` (#3800's two Found sites). lower-std moved 16 lowered files: loops in the compiler's own code that hand on a field now take (`for key in keys` instead of `.iter()` plus a copy); second lower-std was a fixpoint. threads.nika:439 and yaml tests/merge.nika:46 keep `.drain()`: their bodies hand the element to a by-value parameter, another shape.
+Fixes: #3811
+Tests: for_takes_a_field_of_the_element (as known defect it gave NK1131/NK2106 on the unfixed compiler, now passes, moved by `nikaia test --known`); --filter for_takes (5), a_for_element (4), a_for_mut (17) green; packages/yaml nikaia test 38 passed; pre-push green incl. expectations (860 tests); clippy --all-targets clean.
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: A `for` over a list at its last use takes the elements also where its body hands on a field of one (`roots.push(d.root)`), so that field needs no `.clone()` or `.drain()`.
+Issue: wrong I7: the list coming from a call whose result views `input` is not the difference; the one-file literal-list shape fails too, the cause is `a_name_handed_on` counting only whole names, not `a_taking_text_walk`/`CheckLastWalk.made`
+Friction: `nikaia fmt` of check_takes.nika (with HEAD's binary too) rewrites 80 continuation lines HEAD left unformatted; I kept only my hunks
+Reviewed: 650fc3a5f35b33bd00840d0c5c6fc287d649d76f16ac373999f2f380255fabf6
+Pushed: local 508e716fb19fed8289b4618c9968267f6a6488a7
+Disk freed: none; target/nikaia-project-tests 2.6G, / 42G free; new cache entry over 100 MB: yaml-facade/debug 1647 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDx9Wc6qsxoFp3VVcFG
