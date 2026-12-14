@@ -800,10 +800,11 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let fields2 = numbers_field_inits(fields, st)
 			return Expr::With { base: base2, fields: fields2, at: at, id: id2 }
 		},
-		Expr::Closure { params, mutable, body, id } => {
+		Expr::Closure { params, types, mutable, body, id } => {
 			let id2 = numbers_id(id, st)
 			return Expr::Closure {
 				params: params,
+				types: types,
 				mutable: mutable,
 				body: numbers_block(body, st),
 				id: id2,

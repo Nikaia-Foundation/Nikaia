@@ -1834,29 +1834,125 @@ fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
 	}
 }
 
+/// **The types a lambda's parameters are written with** (Part I 5.3,
+/// #2950): one per parameter, `null` where none is written. A lambda the
+/// compiler makes writes none.
+fn check_core_ops_written(
+	world: ref CheckWorld,
+	types: ref Vec[Type?],
+	count: i64,
+) -> Vec[Ty?] sync {
+	let mut out: Vec[Ty?] = []
+	for t in types {
+		if out.len() as i64 >= count {
+			break
+		}
+		if t == null {
+			out.push(null)
+		} else {
+			let one: ref Type = t ?? continue
+			out.push(written_ty(world.words, world.here.aliases, one))
+		}
+	}
+	while (out.len() as i64) < count {
+		out.push(null)
+	}
+	return out
+}
+
+/// **A lambda whose every parameter is written with its type** (Part I
+/// 5.3, #2950): those types, else none. A lambda of no parameters is none:
+/// it needs no type to be known.
+fn check_core_ops_all_written(written: ref Vec[Ty?]) -> Vec[Ty]? sync {
+	if written.len() == 0 {
+		return null
+	}
+	let mut out: Vec[Ty] = []
+	for one in written {
+		let ty: ref Ty = one ?? return null
+		out.push(ty.clone())
+	}
+	return out
+}
+
+/// **A written type the place disagrees with** is refused as an argument of
+/// the wrong type is (`NK1102`, Part I 5.3, #2950): the place hands the
+/// lambda `given`, and the lambda says it takes `written`.
+fn check_core_ops_written_fits(
+	mut state: CheckState,
+	name: ref String,
+	written: ref Ty,
+	given: ref Ty,
+	span: ref Span,
+) sync {
+	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
+		return
+	}
+	let was = written.text()
+	let wanted = given.text()
+	state.findings.push(check_refusal(
+		"NK1102",
+		span,
+		f"This lambda's `{name}` is written `{was}`, but the place it is handed to gives it `{wanted}`.",
+		["A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3)."],
+		f"Write `{name}: {wanted}`, or leave the type out and let the place say it.",
+	))
+}
+
+/// **A lambda's written parameter types against the ones its place gives**
+/// (Part I 5.3, #2950): each that disagrees is refused as an argument of
+/// the wrong type is.
+fn check_core_ops_written_against(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	params: ref Vec[winnow_grammar::Symbol],
+	types: ref Vec[Type?],
+	given: ref Vec[Ty],
+	span: ref Span,
+) sync {
+	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
+	let mut at = 0
+	for p in params {
+		let own: Ty? = written[at]?.clone()
+		if own != null && at < given.len() as i64 {
+			let name: String = world.words.resolve(p).clone()
+			check_core_ops_written_fits(state, name, own ?? Ty::Unknown, given[at], span)
+		}
+		at += 1
+	}
+}
+
 /// **A lambda** (ADR-277): its arguments are the ones it names, of the types
-/// the place it stands in says (#497).
+/// the place it stands in says (#497), or of the ones written for them
+/// (Part I 5.3, #2950).
 fn check_core_ops_closure[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	params: ref Vec[winnow_grammar::Symbol],
+	types: ref Vec[Type?],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
+	id: i64,
 	span: ref Span,
 ) -> Ty sync {
 	let declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
 	let given: Vec[Ty] = check_core_ops_given(declared, params.len() as i64)
+	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
 	check_core_ops_a_pair_split(state, world, declared, params, span)
 	check_core_ops_none_named(state, declared, params, span)
+	check_core_ops_written_against(state, world, params, types, given, span)
 	let mut frame: Vec[CheckLocal] = []
 	let mut names: Vec[String] = []
 	let mut at = 0
 	for p in params {
 		let mut ty: Ty = Ty::Unknown
+		let own: Ty? = written[at]?.clone()
 		if at < given.len() as i64 {
 			ty = given[at].clone()
+		} else if own != null {
+			ty = own ?? Ty::Unknown
 		}
 		let local = state.lambda_parameter(world, p, mutable, ty, span)
 		if local.ty.is_unknown() {
@@ -1879,6 +1975,17 @@ fn check_core_ops_closure[H: CheckHost](
 	// lambda's edge and is weighed against the type, not the function around.
 	let outer_handed: CheckHanded? = state.handed_over?.clone()
 	let promised: CheckPromises? = check_core_ops_promised(declared)
+	// **A lambda whose words alone type it** (Part I 5.3, #2950) is watched
+	// too: whether it pauses or fails is what its type says.
+	let by_words = declared == null && check_core_ops_all_written(written) != null
+	if promised == null && by_words {
+		state.handed_over = CheckHanded {
+			pauses: false,
+			fails: false,
+			caught: false,
+			promised: CheckPromises { may_pause: true, may_fail: true },
+		}
+	}
 	if promised != null {
 		let held: CheckPromises = promised?.clone()
 			?? CheckPromises { may_pause: true, may_fail: true }
@@ -1923,6 +2030,13 @@ fn check_core_ops_closure[H: CheckHost](
 			state.a_failing_lambda_where_the_type_does_not_fail(place, span)
 		}
 	}
+	let mut words_pause = false
+	let mut words_fail = false
+	if promised == null && by_words {
+		words_pause = state.handed_over?.pauses ?? false
+		words_fail = state.handed_over?.fails ?? false
+		state.handed_over = outer_handed
+	}
 	check_core_ops_lambda_tail_wrapped(state, world, host, declared, tail, body)
 	// A place whose code owns its text takes none the lambda does not own
 	// (#1264).
@@ -1937,7 +2051,29 @@ fn check_core_ops_closure[H: CheckHost](
 	if check_core_ops_a_fn(declared) && (given.len() > 0 || params.len() == 0) {
 		return declared ?? Ty::Unknown
 	}
-	return Ty::Unknown
+	// **Or of the one its words say** (Part I 5.3, #2950): every parameter
+	// written with its type, and the body's value its result.
+	let own: Vec[Ty] = check_core_ops_all_written(written) ?? return Ty::Unknown
+	let nothing = match tail {
+		Ty::Tuple(parts) => parts.len() == 0,
+		else => false,
+	}
+	let result: Ty? = if nothing { null } else { tail.clone() }
+	// Its parameters are written out with their types, and one that pauses
+	// is the language below's `async` closure, as one a use types (#997).
+	if !state.facts.lambda_params_by_use.contains_key(id) {
+		state.facts.lambda_params_by_use.insert(id, own.clone())
+	}
+	if words_pause {
+		state.facts.run_lambdas.insert(id)
+	}
+	return Ty::Fn {
+		params: own,
+		result: result,
+		is_sync: !words_pause,
+		can_throw: words_fail,
+		spelled: CodeNames::none(),
+	}
 }
 
 /// **A lambda whose place declares a nullable result widens a plain tail**
@@ -1992,6 +2128,7 @@ fn check_core_ops_task[H: CheckHost](
 	if !child {
 		let closure = Expr::Closure {
 			params: params.clone(),
+			types: [],
 			mutable: [],
 			body: body.clone(),
 			id: fresh_id(),
