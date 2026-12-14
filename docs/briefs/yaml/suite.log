@@ -1,0 +1,208 @@
+CI run https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49257851337: failure (cancelled at the first failed job)
+
+What failed in the job lint, from anywhere in its log:
+
+
+Last 200 lines of the job lint (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49257851337/job/151544499487):
+2026-12-14T09:48:05.7493777Z [1m[92m    Checking[0m memchr v2.8.0
+2026-12-14T09:48:05.8519936Z [1m[92m   Compiling[0m quote v1.0.44
+2026-12-14T09:48:06.1355098Z [1m[92m   Compiling[0m crossbeam-utils v0.8.23
+2026-12-14T09:48:06.1998812Z [1m[92m   Compiling[0m proc-macro2 v1.0.106
+2026-12-14T09:48:06.2598089Z [1m[92m   Compiling[0m unicode-ident v1.0.24
+2026-12-14T09:48:06.3577206Z [1m[92m    Checking[0m bitflags v2.11.0
+2026-12-14T09:48:06.4557183Z [1m[92m   Compiling[0m crossbeam-epoch v0.9.21
+2026-12-14T09:48:06.5604185Z [1m[92m    Checking[0m either v1.15.0
+2026-12-14T09:48:06.6126702Z [1m[92m   Compiling[0m crossbeam-deque v0.8.8
+2026-12-14T09:48:06.7487448Z [1m[92m   Compiling[0m rayon-core v1.13.0
+2026-12-14T09:48:06.8486714Z [1m[92m   Compiling[0m zerocopy v0.8.56
+2026-12-14T09:48:07.0671326Z [1m[92m   Compiling[0m getrandom v0.3.4
+2026-12-14T09:48:07.2366785Z [1m[92m   Compiling[0m syn v2.0.116
+2026-12-14T09:48:07.2546614Z [1m[92m    Checking[0m memmap2 v0.9.11
+2026-12-14T09:48:07.3116533Z [1m[92m   Compiling[0m ahash v0.8.12
+2026-12-14T09:48:07.3717235Z [1m[92m    Checking[0m once_cell v1.21.4
+2026-12-14T09:48:07.4167371Z [1m[92m   Compiling[0m find-msvc-tools v0.1.15
+2026-12-14T09:48:07.4976857Z [1m[92m    Checking[0m allocator-api2 v0.2.21
+2026-12-14T09:48:07.5777313Z [1m[92m   Compiling[0m shlex v2.0.1
+2026-12-14T09:48:07.5878447Z [1m[92m    Checking[0m rayon v1.12.0
+2026-12-14T09:48:07.6926866Z [1m[92m   Compiling[0m cc v1.11.2
+2026-12-14T09:48:09.4926798Z [1m[92m    Checking[0m winnow v1.0.4
+2026-12-14T09:48:09.5698716Z [1m[92m   Compiling[0m rustix v1.1.6
+2026-12-14T09:48:09.7806709Z [1m[92m   Compiling[0m parking_lot_core v0.9.12
+2026-12-14T09:48:10.0246778Z [1m[92m   Compiling[0m ring v0.17.14
+2026-12-14T09:48:10.5526683Z [1m[92m    Checking[0m scopeguard v1.2.0
+2026-12-14T09:48:10.5716213Z [1m[92m    Checking[0m linux-raw-sys v0.12.1
+2026-12-14T09:48:10.5996732Z [1m[92m   Compiling[0m io-uring v0.7.15
+2026-12-14T09:48:10.6747219Z [1m[92m    Checking[0m smallvec v1.16.0
+2026-12-14T09:48:10.9687228Z [1m[92m    Checking[0m lock_api v0.4.14
+2026-12-14T09:48:11.6497281Z [1m[92m    Checking[0m hashbrown v0.14.5
+2026-12-14T09:48:12.1422771Z [1m[92m   Compiling[0m paste v1.0.15
+2026-12-14T09:48:12.2796641Z [1m[92m    Checking[0m zeroize v1.9.1
+2026-12-14T09:48:12.4794695Z [1m[92m    Checking[0m rustls-pki-types v1.16.0
+2026-12-14T09:48:12.7376688Z [1m[92m    Checking[0m dashmap v6.2.1
+2026-12-14T09:48:12.9793372Z [1m[92m   Compiling[0m winnow-grammar-model v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+2026-12-14T09:48:13.3456839Z [1m[92m    Checking[0m getrandom v0.2.17
+2026-12-14T09:48:13.4386832Z [1m[92m    Checking[0m untrusted v0.9.0
+2026-12-14T09:48:13.4835718Z [1m[92m    Checking[0m lasso v0.7.3
+2026-12-14T09:48:13.8006941Z [1m[92m    Checking[0m hashbrown v0.17.1
+2026-12-14T09:48:13.9138369Z [1m[92m    Checking[0m text-key v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/text-key)
+2026-12-14T09:48:13.9686892Z [1m[92m   Compiling[0m rustls v0.23.46
+2026-12-14T09:48:14.0556820Z [1m[92m    Checking[0m polling v3.11.0
+2026-12-14T09:48:14.1596884Z [1m[92m    Checking[0m aho-corasick v1.1.5
+2026-12-14T09:48:14.3027184Z [1m[92m    Checking[0m tether v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/tether)
+2026-12-14T09:48:14.4956929Z [1m[92m    Checking[0m regex-syntax v0.8.11
+2026-12-14T09:48:14.9451833Z [1m[92m    Checking[0m openssl-probe v0.2.2
+2026-12-14T09:48:14.9828145Z [1m[92m   Compiling[0m winnow-grammar-macros v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+2026-12-14T09:48:14.9874436Z [1m[92m    Checking[0m simdutf8 v0.1.5
+2026-12-14T09:48:15.0744578Z [1m[92m    Checking[0m proven-index v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/proven-index)
+2026-12-14T09:48:15.1304370Z [1m[92m    Checking[0m subtle v2.6.1
+2026-12-14T09:48:15.1945123Z [1m[92m    Checking[0m tinyvec v1.13.3
+2026-12-14T09:48:15.3976162Z [1m[92m    Checking[0m unicode-normalization v0.1.25
+2026-12-14T09:48:15.6667624Z [1m[92m    Checking[0m checked-text v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/checked-text)
+2026-12-14T09:48:15.7397445Z [1m[92m    Checking[0m rustls-native-certs v0.8.5
+2026-12-14T09:48:15.8043142Z [1m[92m    Checking[0m polled v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/polled)
+2026-12-14T09:48:15.8538089Z [1m[92m    Checking[0m file-ring v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/file-ring)
+2026-12-14T09:48:15.9557007Z [1m[92m    Checking[0m child-usage v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/child-usage)
+2026-12-14T09:48:16.0446851Z [1m[92m    Checking[0m regex-automata v0.4.18
+2026-12-14T09:48:16.0657242Z [1m[92m    Checking[0m ref-or-box v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/ref-or-box)
+2026-12-14T09:48:16.1107281Z [1m[92m    Checking[0m sha256-ni v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/sha256-ni)
+2026-12-14T09:48:16.1397658Z [1m[92m    Checking[0m shared-bytes v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/shared-bytes)
+2026-12-14T09:48:16.1971058Z [1m[92m    Checking[0m unicode-segmentation v1.13.3
+2026-12-14T09:48:16.5356971Z [1m[92m    Checking[0m crc32c v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/crc32c)
+2026-12-14T09:48:16.5667256Z [1m[92m    Checking[0m base85n v0.5.1
+2026-12-14T09:48:16.9157454Z [1m[92m    Checking[0m byte-blocks v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/byte-blocks)
+2026-12-14T09:48:16.9957252Z [1m[92m    Checking[0m c-boundary v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/c-boundary)
+2026-12-14T09:48:17.0697163Z [1m[92m    Checking[0m low-bits v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/low-bits)
+2026-12-14T09:48:17.0996962Z [1m[92m    Checking[0m c-text v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/c-text)
+2026-12-14T09:48:17.1416988Z [1m[92m    Checking[0m joined-borrow v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/joined-borrow)
+2026-12-14T09:48:17.1747788Z [1m[92m    Checking[0m privileged-start v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/privileged-start)
+2026-12-14T09:48:17.1839029Z [1m[92m    Checking[0m rustls-webpki v0.103.17
+2026-12-14T09:48:17.2111753Z [1m[92m    Checking[0m moved-task v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/moved-task)
+2026-12-14T09:48:17.2956610Z [1m[92m   Compiling[0m generic-array v0.14.7
+2026-12-14T09:48:17.3880088Z [1m[92m   Compiling[0m serde_core v1.0.228
+2026-12-14T09:48:18.4390858Z [1m[92m    Checking[0m typenum v1.20.1
+2026-12-14T09:48:19.1737158Z [1m[92m    Checking[0m winnow-grammar v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+2026-12-14T09:48:20.1305184Z [1m[92m    Checking[0m task-block v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/task-block)
+2026-12-14T09:48:20.1766373Z [1m[92m    Checking[0m utf8parse v0.2.2
+2026-12-14T09:48:20.2236769Z [1m[92m    Checking[0m anstyle-parse v0.2.7
+2026-12-14T09:48:20.5297038Z [1m[92m    Checking[0m is_terminal_polyfill v1.70.2
+2026-12-14T09:48:20.5656614Z [1m[92m    Checking[0m anstyle v1.0.13
+2026-12-14T09:48:20.5907186Z [1m[92m    Checking[0m nikaia-std v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/nikaia-std)
+2026-12-14T09:48:20.5978043Z [1m[92m   Compiling[0m zmij v1.0.21
+2026-12-14T09:48:20.6757056Z [1m[92m    Checking[0m anstyle-query v1.1.5
+2026-12-14T09:48:20.7065845Z [1m[92m    Checking[0m colorchoice v1.0.4
+2026-12-14T09:48:20.7346933Z [1m[92m   Compiling[0m rustix v0.38.44
+2026-12-14T09:48:20.7527153Z [1m[92m    Checking[0m anstream v0.6.21
+2026-12-14T09:48:20.9339636Z [1m[92m   Compiling[0m block-buffer v0.10.4
+2026-12-14T09:48:20.9646836Z [1m[92m   Compiling[0m crypto-common v0.1.7
+2026-12-14T09:48:21.0686840Z [1m[92m   Compiling[0m anyhow v1.0.104
+2026-12-14T09:48:21.0827026Z [1m[92m    Checking[0m clap_lex v1.0.0
+2026-12-14T09:48:21.1716763Z [1m[92m    Checking[0m strsim v0.11.1
+2026-12-14T09:48:21.2284629Z [1m[92m   Compiling[0m serde v1.0.228
+2026-12-14T09:48:21.2756813Z [1m[92m   Compiling[0m serde_json v1.0.149
+2026-12-14T09:48:21.3726665Z [1m[92m   Compiling[0m heck v0.5.0
+2026-12-14T09:48:21.4157224Z [1m[92m    Checking[0m linux-raw-sys v0.4.15
+2026-12-14T09:48:21.8646914Z [1m[92m   Compiling[0m toml_parser v1.1.3+spec-1.1.0
+2026-12-14T09:48:22.4627154Z [1m[92m   Compiling[0m clap_derive v4.5.55
+2026-12-14T09:48:22.6521320Z [1m[92m   Compiling[0m serde_spanned v1.1.1
+2026-12-14T09:48:22.7306822Z [1m[92m   Compiling[0m toml_datetime v0.7.5+spec-1.1.0
+2026-12-14T09:48:22.9926826Z [1m[92m    Checking[0m clap_builder v4.5.59
+2026-12-14T09:48:23.2547150Z [1m[92m    Checking[0m digest v0.10.7
+2026-12-14T09:48:23.9056736Z [1m[92m   Compiling[0m serde_derive v1.0.228
+2026-12-14T09:48:24.5057096Z [1m[92m   Compiling[0m toml_writer v1.1.2+spec-1.1.0
+2026-12-14T09:48:24.6566870Z [1m[92m   Compiling[0m cpufeatures v0.2.17
+2026-12-14T09:48:24.6707209Z [1m[92m    Checking[0m itoa v1.0.17
+2026-12-14T09:48:24.6966712Z [1m[92m    Checking[0m winnow v0.7.15
+2026-12-14T09:48:24.8056900Z [1m[92m    Checking[0m home v0.5.12
+2026-12-14T09:48:26.0666789Z [1m[92m    Checking[0m sha2 v0.10.9
+2026-12-14T09:48:26.2995172Z [1m[92m    Checking[0m toml v0.9.12+spec-1.1.0
+2026-12-14T09:48:26.9736974Z [1m[92m    Checking[0m which v6.0.3
+2026-12-14T09:48:27.4656812Z [1m[92m    Checking[0m clap v4.5.59
+2026-12-14T09:48:27.7377455Z [1m[92m   Compiling[0m nikaia v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/nikaia)
+2026-12-14T09:48:28.0807139Z [1m[92m    Checking[0m orchestrator v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/orchestrator)
+2026-12-14T09:48:28.6277028Z [1m[92m    Checking[0m sendfile-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/sendfile)
+2026-12-14T09:48:28.7744348Z [1m[92m    Checking[0m par-map-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/par-map)
+2026-12-14T09:48:28.9257335Z [1m[92m    Checking[0m brc-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/brc)
+2026-12-14T09:48:29.1857995Z [1m[92m    Checking[0m taskblock-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/taskblock)
+2026-12-14T09:48:29.4842959Z [1m[92m    Checking[0m lockfloor-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/lockfloor)
+2026-12-14T09:48:29.5466975Z [1m[92m    Checking[0m wide-ops-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/wide-ops)
+2026-12-14T09:48:29.6867154Z [1m[92m    Checking[0m refcount-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/refcount)
+2026-12-14T09:49:08.6699681Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T09:49:08.6701269Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:191:16
+2026-12-14T09:49:08.6702215Z     [1m[94m|[0m
+2026-12-14T09:49:08.6703504Z [1m[94m191[0m [1m[94m|[0m             if *(&ctrl[nikaia_std::index::at(index)]) < 128 {
+2026-12-14T09:49:08.6704891Z     [1m[94m|[0m                [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `ctrl[nikaia_std::index::at(index)]`[0m
+2026-12-14T09:49:08.6705954Z     [1m[94m|[0m
+2026-12-14T09:49:08.6707007Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T09:49:08.6708428Z     [1m[94m= [0m[1mnote[0m: `-D clippy::deref-addrof` implied by `-D warnings`
+2026-12-14T09:49:08.6709511Z     [1m[94m= [0m[1mhelp[0m: to override `-D warnings` add `#[allow(clippy::deref_addrof)]`
+2026-12-14T09:49:08.6710080Z 
+2026-12-14T09:49:08.6710818Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T09:49:08.6711654Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:322:28
+2026-12-14T09:49:08.6712293Z     [1m[94m|[0m
+2026-12-14T09:49:08.6714428Z [1m[94m322[0m [1m[94m|[0m [1m[94m...[0m { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
+2026-12-14T09:49:08.6719254Z     [1m[94m|[0m       [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]`[0m
+2026-12-14T09:49:08.6721721Z     [1m[94m|[0m
+2026-12-14T09:49:08.6722808Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T09:49:08.6723661Z 
+2026-12-14T09:49:08.6724065Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T09:49:08.6724929Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:565:45
+2026-12-14T09:49:08.6725779Z     [1m[94m|[0m
+2026-12-14T09:49:08.6727878Z [1m[94m565[0m [1m[94m|[0m [1m[94m...[0m { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
+2026-12-14T09:49:08.6732792Z     [1m[94m|[0m       [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]`[0m
+2026-12-14T09:49:08.6735304Z     [1m[94m|[0m
+2026-12-14T09:49:08.6736631Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T09:49:08.6737512Z 
+2026-12-14T09:49:12.4353433Z [1m[91merror[0m: could not compile `nikaia-std` (lib) due to 3 previous errors
+2026-12-14T09:49:12.4354582Z [1m[33mwarning[0m: build failed, waiting for other jobs to finish...
+2026-12-14T09:49:15.1690942Z [1m[91merror[0m: could not compile `nikaia-std` (lib test) due to 3 previous errors
+2026-12-14T09:49:15.1692275Z [1m[33mwarning[0m[1m: unused dependency `crc32c`[0m
+2026-12-14T09:49:15.1692985Z   [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:99:1
+2026-12-14T09:49:15.1693584Z    [1m[94m|[0m
+2026-12-14T09:49:15.1694189Z [1m[94m99[0m [1m[94m|[0m crc32c = { path = "../unsafe/crc32c" }
+2026-12-14T09:49:15.1694768Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T09:49:15.1695182Z    [1m[94m|[0m
+2026-12-14T09:49:15.1696049Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+2026-12-14T09:49:15.1696678Z [1m[96mhelp[0m: consider removing the dependency on `crc32c`
+2026-12-14T09:49:15.1697275Z [1m[33mwarning[0m[1m: unused dependency `low-bits`[0m
+2026-12-14T09:49:15.1697798Z   [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:96:1
+2026-12-14T09:49:15.1698207Z    [1m[94m|[0m
+2026-12-14T09:49:15.1699014Z [1m[94m96[0m [1m[94m|[0m low-bits = { path = "../unsafe/low-bits" }
+2026-12-14T09:49:15.1699602Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T09:49:15.1700040Z    [1m[94m|[0m
+2026-12-14T09:49:15.1700462Z [1m[96mhelp[0m: consider removing the dependency on `low-bits`
+2026-12-14T09:49:15.1701046Z [1m[33mwarning[0m[1m: unused dependency `sha256-ni`[0m
+2026-12-14T09:49:15.1701581Z    [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:101:1
+2026-12-14T09:49:15.1702000Z     [1m[94m|[0m
+2026-12-14T09:49:15.1702446Z [1m[94m101[0m [1m[94m|[0m sha256-ni = { path = "../unsafe/sha256-ni" }
+2026-12-14T09:49:15.1703044Z     [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T09:49:15.1703484Z     [1m[94m|[0m
+2026-12-14T09:49:15.1703912Z [1m[96mhelp[0m: consider removing the dependency on `sha256-ni`
+2026-12-14T09:49:15.1704519Z [1m[33mwarning[0m: `nikaia-std` (manifest) generated 3 warnings
+2026-12-14T09:49:15.1705078Z [1m[33mwarning[0m[1m: unused dependency `which`[0m
+2026-12-14T09:49:15.1705778Z   [1m[94m--> [0mcrates/orchestrator/Cargo.toml:16:1
+2026-12-14T09:49:15.1706182Z    [1m[94m|[0m
+2026-12-14T09:49:15.1706510Z [1m[94m16[0m [1m[94m|[0m which = "6.0"
+2026-12-14T09:49:15.1706925Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^[0m
+2026-12-14T09:49:15.1707292Z    [1m[94m|[0m
+2026-12-14T09:49:15.1707787Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+2026-12-14T09:49:15.1708322Z [1m[96mhelp[0m: consider removing the dependency on `which`
+2026-12-14T09:49:15.1708790Z [1m[33mwarning[0m: `orchestrator` (manifest) generated 1 warning
+2026-12-14T09:49:15.2112031Z ##[error]Process completed with exit code 101.
+2026-12-14T09:49:15.2251822Z Post job cleanup.
+2026-12-14T09:49:15.3127415Z [command]/usr/bin/git version
+2026-12-14T09:49:15.3178501Z git version 2.56.1
+2026-12-14T09:49:15.3223666Z Temporarily overriding HOME='/home/runner/work/_temp/b60e6686-ac48-4540-b5c9-1b5de0bdc572' before making global git config changes
+2026-12-14T09:49:15.3225063Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T09:49:15.3230114Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-14T09:49:15.3289298Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T09:49:15.3335513Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T09:49:15.3707116Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T09:49:15.3752244Z http.https://github.com/.extraheader
+2026-12-14T09:49:15.3776108Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T09:49:15.3840738Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T09:49:15.4225815Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T09:49:15.4274510Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T09:49:15.4766674Z Cleaning up orphan processes
+2026-12-14T09:49:15.5131899Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+Gate: red lint
