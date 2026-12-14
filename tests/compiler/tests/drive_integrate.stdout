@@ -1,0 +1,19 @@
+== the lane queues
+QUEUED <the bugs lane work> on queue/bugs, 1 reports
+queued
+<the bugs lane work>
+refs/heads/develop
+refs/heads/queue-reports/bugs
+refs/heads/queue/bugs
+issue-7.report.md
+== the integrator lists the queue
+bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean
+== the integrator merges it
+QUEUE-MERGED bugs <the bugs lane work>: HEAD <Merge branch 'queue/bugs' of TMP/origin into develop>, 1 reports
+Merge branch 'queue/bugs' of TMP/origin into develop
+queue-bugs-issue-7.report.md
+Changelog: The work.
+== merged again
+QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): HEAD <Merge branch 'queue/bugs' of TMP/origin into develop>, 1 reports
+== once it is on develop
+bugs landed

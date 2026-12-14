@@ -21,7 +21,8 @@ The rules every session and agent needs. What only the main session does
   Small commits, often.
 * **Agents commit, the supervisor pushes.** A builder or QA agent
   commits locally; the driver or the main session tests and pushes
-  (`docs/supervisor.md`).
+  (`docs/supervisor.md`). A lane pushes only its queue ref `queue/<lane>`;
+  the red lane alone integrates the queue onto `develop` (#3826).
 * **Version raises and new error codes are the supervisor's.** An agent
   commits without touching the version lines, `CHANGELOG.md` or the badges,
   names in its report what the change decided, and takes a new `NK` code only

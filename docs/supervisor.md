@@ -202,8 +202,33 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   #482`). An issue left open on purpose gets a comment saying exactly what is
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
-* **Builders commit, the driver checks and pushes straight to `develop`**
-  (owner, 2026-10-31; straight to `develop` since 2026-12-01). A
+* **The lanes queue, the red lane integrates** (owner, 2026-12-14, #3826).
+  A lane's driver does not push `develop`: its landing (below) pushes HEAD
+  to the lane's own ref `queue/<lane>` (the last name of its `DIR`, `main`
+  for `docs/briefs`) and its builder reports due for it to
+  `queue-reports/<lane>`, releases nothing and goes on with the next issue.
+  Only the red lane's driver, run with `--integrate`, pushes `develop` and
+  releases. The red session is the integrator: a model that decides, not an
+  automatism. It decides what goes into a batch, in which order, what to do
+  with a ref that conflicts or turns the checks red (find the guilty change
+  its own way, land the rest, hand a ref back to its lane with a reason, or
+  fix forward), and when to land; no strategy is prescribed. Its tools:
+  `nikaia run scripts/drive.nika -- --queue-list` (each queue ref ahead of
+  `develop`: commits, files, reports, and whether it merges clean, conflicts
+  only in generated files, or conflicts in sources), `-- --queue-merge DIR
+  LANE...` (the lane's ref merged into HEAD with the generated files
+  regenerated, as a pull is; its due reports written into `DIR` as
+  `queue-<lane>-<name>`, so the release takes their `Changelog:` lines; a
+  source conflict aborts that merge and escalates, the checkout as before)
+  and `-- --land DIR` (HEAD landed as the integrating driver lands it: short
+  checks, push, one release for the batch, `Fixes` issues closed, the CI run
+  followed). It is responsible for the outcome: `develop` green, and every
+  queued ref landed or handed back to its lane with a reason (a comment on
+  the lane's issue or a `red` issue naming the ref). Without a red session
+  nothing lands; the queue waits.
+* **Builders commit, the driver checks and lands** (owner, 2026-10-31;
+  straight to `develop` from 2026-12-01 to 2026-12-14, since then through
+  the queue above). A
   builder or QA agent started by `scripts/drive.nika` commits locally after
   cheap checks (build, touched tests, fmt, clippy, `scripts/pre-push.nika`) and
   never pushes. The badges are the driver's (owner, 2026-11-15): before each
@@ -675,7 +700,8 @@ from a `Found:` (`## Cause not marked`, `## Check missing`).
 ## Driver, suite and QA (owner, 2026-10-31)
 
 Builders commit locally and push nothing. After each block the driver runs
-its short checks and pushes to `develop` when `develop` is green (one landing
+its short checks and pushes to its queue ref (`--integrate`, the red lane's
+driver: to `develop`, #3826) when `develop` is green (one landing
 at a time per checkout, lock `target/suite.lock`); the CI run of that push is
 the suite. Red short checks write `qa-input.txt` and start QA
 (`docs/qa-task.md`), at most two rounds, then `ESCALATE`. A red run of its
@@ -785,8 +811,12 @@ own driver run:
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red`, so a red `develop` does not stop
-  its own fix-forward.
+  its driver runs with `--ignore-ci-red --integrate`, so a red `develop` does
+  not stop its own fix-forward, and it alone pushes `develop` and releases.
+  Since 2026-12-14 (#3826) it is also the integrator: it lands the other
+  lanes' queue refs (*Trunk, CI and issues*, *The lanes queue*), checking
+  `--queue-list` each round of its own work, and asks the guilty lane's
+  session for hints when a ref turns `develop` red.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
