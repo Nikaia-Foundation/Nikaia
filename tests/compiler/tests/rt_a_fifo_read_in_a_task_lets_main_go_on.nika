@@ -7,7 +7,10 @@
 // The child runs on both I/O paths: the blocking one, pinned by a runtime
 // config named by `NIKAIA_RUNTIME_CONFIG` (ADR-303 D5), and the default.
 // Before the fix the child waited in `open` on its main thread and never
-// printed "main ends"; `timeout` turns that hang into exit 124.
+// printed "main ends"; `timeout` turns that hang into exit 124. The child
+// flushes before it writes the FIFO: a write is no point of
+// ADR-output-buffering-v1 D3, so without it the task's line could come first
+// (D5.5, D7; #3833).
 use std::env
 use std::fs
 use std::process
@@ -27,7 +30,7 @@ fn main() throws {
 	fs::write(
 		"child.nika",
 		tmp,
-		"use std::fs\n\nfn main() throws {\n\tasync fn {\n\t\tlet bytes = fs::read(\"fifo\", fs::Root::Anywhere) catch { return }\n\t\tprintln(f\"read {bytes.len()}\")\n\t}\n\tprintln(\"main ends\")\n\tfs::write(\"fifo\", fs::Root::Anywhere, \"hello\")\n}\n",
+		"use std::fs\nuse std::io\n\nfn main() throws {\n\tasync fn {\n\t\tlet bytes = fs::read(\"fifo\", fs::Root::Anywhere) catch { return }\n\t\tprintln(f\"read {bytes.len()}\")\n\t}\n\tprintln(\"main ends\")\n\tio::stdout().flush()\n\tfs::write(\"fifo\", fs::Root::Anywhere, \"hello\")\n}\n",
 	)
 	for method in ["blocking", "auto"] {
 		let out = process::run(
