@@ -351,6 +351,8 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             let free = !has_owner && !was_a_test;
             let at = ProverWhere { function: claim_text_of((key).as_deref()), params, no_precondition, top: true, free, posts: !was_a_test && !of_a_trait, lambda: false, throws_out: can_throw, public: is_public && !was_a_test && nikaia_std::index::or(key.as_deref(), || "") != "main" };
             walk.state.in_test = was_a_test;
+            walk.state.resumable = None;
+            if of_a_trait && receiver.is_some() && key.is_some() && nikaia_std::index::or(key.as_deref(), || "").ends_with("::next") { walk.state.resumable = prover_resumable(walk, &mut scope, nikaia_std::index::or(owner, || ""), program, words); }
             walk.state.summing = vec![];
             walk.state.unsummed = was_a_test || of_a_trait || key.is_none() || !prover_summable(body);
             walk.state.option_lists.clear();
@@ -359,6 +361,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             raw_sink_mut_starts(walk, nikaia_std::index::or(key.as_deref(), || ""), body, args, config, program, words, &mut *written_of);
             let leaves = prover_block(walk, body, &mut scope, &at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
             walk.state.in_test = false;
+            walk.state.resumable = None;
             let summed_key = nikaia_std::index::or(match key.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -647,6 +650,140 @@ pub(crate) fn prover_private_fields(program: &Program, words: &winnow_grammar::I
         }
     }
     hidden
+}
+
+#[inline(always)]
+pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, target: &str, program: &Program, words: &winnow_grammar::InternerContext) -> Option<ProverResumable> {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name, target: of, methods, words: said, .. } => {
+                let trait_name = *trait_name;
+                let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if words.resolve(symbol) != "Iterator" || words.resolve(of.name) != target { continue; }
+                let names = iterator_resumed(said);
+                if names.is_empty() { return None; }
+                let mut len: Option<Expr> = None;
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, body, .. } => {
+                            let name = *name;
+                            if nikaia_std::index::or(prover_symbol_text((name).as_ref(), words), || "".into()) == "len" { len = prover_len_value(body); }
+                        },
+                        _ => { },
+                    }
+                }
+                let mut fields: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
+                for path in scope.ints.copy_owned() {
+                    if !path.starts_with("self.") || path.contains('#') { continue; }
+                    let now = walk.arena.var(&path);
+                    let at_entry = walk.arena.var(&format!("entry@{}", path));
+                    scope.facts.push(walk.arena.equal(at_entry, now));
+                    fields.push(nikaia_std::block::Text::from(path.to_string()));
+                }
+                return Some(ProverResumable { target: nikaia_std::block::Text::from(target.to_string()), names, sized: nikaia_std::list::contains(&said, &"sized"), len, fields });
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_len_value(body: &Block) -> Option<Expr> {
+    if body.stmts.len() != 1 { return None; }
+    match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
+        Stmt::Return(value) => match value {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        },
+        Stmt::Expr(expr) => match expr {
+            Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); match value {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            } },
+            _ => Some(expr.clone()),
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_resumed_error(written: &str, names: &[String]) -> bool {
+    let mut head = nikaia_std::block::Text::from(written.to_string());
+    for stop in ["(", " ", "{"] {
+        let at = match nikaia_std::text::find_first(&head, &stop) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        head = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&head, 0, __nikaia_at) } }.to_string());
+    }
+    if head.is_empty() || !head.contains("::") && head.to_lowercase() == head { return true; }
+    for name in names.iter() {
+        if head == *name || ::core::convert::identity(match (AsRef::<str>::as_ref(&(head)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { return true; }
+        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(head)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(head)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+    if walk.state.collecting || at.lambda { return; }
+    let resumable = match match walk.state.resumable.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let written = written_of(value);
+    if !prover_resumed_error(&written, &resumable.names) { return; }
+    let mut goal: Option<i64> = None;
+    let mut unproved = "no field of `self` is shown to hold a value other than the one `next` found in it";
+    if resumable.sized {
+        unproved = "`len()` is not shown one less than `next` found it";
+        let len = match match resumable.len.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => {
+            prover_resumed_refused(walk, &resumable, &written, unproved, span);
+            return;
+        } };
+        let now = lin_term(&len, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { None }, &mut walk.arena.nodes);
+        if now.is_some() {
+            let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+            for path in resumable.fields.iter() { given.insert(nikaia_std::block::Text::from(path.to_string()), walk.arena.var(&format!("entry@{}", path))); }
+            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+            walk.arena.variables(nikaia_std::index::or(now, || 0), &mut read);
+            let mut known = true;
+            for name in read.iter() { if !given.contains_key(nikaia_std::index::as_text(&name)) { known = false; } }
+            if known {
+                let then = walk.arena.substitute(nikaia_std::index::or(now, || 0), &given);
+                let one = walk.arena.int(1);
+                let less = walk.arena.sub(then, one);
+                goal = Some(walk.arena.equal(nikaia_std::index::or(now, || 0), less));
+            }
+        }
+    } else {
+        let mut changed: Vec<i64> = vec![];
+        changed.reserve(resumable.fields.iter().size_hint().0); for path in resumable.fields.iter() {
+            if !scope.ints.contains(nikaia_std::index::as_text(&path)) { continue; }
+            let now = walk.arena.var(path);
+            let then = walk.arena.var(&format!("entry@{}", path));
+            let same = walk.arena.equal(now, then);
+            changed.push(walk.arena.not(same));
+        }
+        if !changed.is_empty() { goal = Some(walk.arena.or(changed)); }
+    }
+    let asked = match goal { Some(__nikaia_value) => __nikaia_value, None => {
+        prover_resumed_refused(walk, &resumable, &written, unproved, span);
+        return;
+    } };
+    match ask(&walk.arena, &scope.with_history(), asked) {
+        SolverAnswer::Proved => { },
+        _ => { prover_resumed_refused(walk, &resumable, &written, unproved, span); },
+    }
+}
+
+pub(crate) fn prover_resumed_refused(walk: &mut ProverWalk, resumable: &ProverResumable, written: &str, unproved: &str, span: Span) {
+    let clause = nikaia_std::block::Text::from(resumable.names.join(", "));
+    walk.findings.push(Finding { code: String::from("NK1300"), span, message: format!("`resumes({})` of `impl Iterator for {}` is not proved at `throw {}`: {}.", clause, resumable.target, written, unproved), notes: vec![String::from("`resumes` promises that after the error the sequence is past the element that failed, so asking again never gives the same failure for ever; it is proved, never believed or checked at run time (ADR-iterator-v2 D9)."), String::from("Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.")], help: Some(String::from("Move `self` past the element that failed before the throw, or leave the error out of `resumes(…)`.")), warning: false, labels: vec![] });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1817,6 +1954,7 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
         },
         Expr::Throw(value, _) => {
             let value = nikaia_std::boxed::open(value);
+            prover_resumed_throw(walk, value, span, &scope, at, words, &mut &mut *ask, &mut &mut *written_of);
             prover_expr(walk, value, span, &scope, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             return true;
         },
@@ -2478,7 +2616,11 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_calls_in(walk, expr, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); prover_calls_in(walk, inner, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); prover_calls_in(walk, inner, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); prover_calls_in(walk, inner, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
+        Expr::Throw(inner, _) => {
+            let inner = nikaia_std::boxed::open(inner);
+            prover_resumed_throw(walk, inner, span, scope, at, words, &mut &mut *ask, &mut &mut *written_of);
+            prover_calls_in(walk, inner, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+        },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); prover_calls_in(walk, expr, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); prover_calls_in(walk, base, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); prover_calls_in(walk, base, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },

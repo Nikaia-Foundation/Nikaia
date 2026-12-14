@@ -3878,7 +3878,7 @@ pub mod prover_solver {
 }
 pub mod prover_state {
     #[allow(unused_imports)]
-    pub use super::{ProverState, ProverWhere, GoalAtCall, CallOutcome, AssertOutcome, MutScan, MutLent, MutPlan};
+    pub use super::{ProverState, ProverResumable, ProverWhere, GoalAtCall, CallOutcome, AssertOutcome, MutScan, MutLent, MutPlan};
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ecd9a473c5b8cfd2ea3dbcd61e979f5cc4370bde8a4a42632166581f146c15a8";
+pub const LOWERED_DIGEST: &str = "3f9d53fe18c94386102fbe064bfc69cf248bce0adccbf1e184a80e1aabb030c2";
