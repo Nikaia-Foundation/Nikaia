@@ -1,0 +1,256 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d602de9b..1948e086 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -322,7 +322,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+ dependencies = [
+  "libc",
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -785,7 +785,7 @@ dependencies = [
+  "errno",
+  "libc",
+  "linux-raw-sys 0.12.1",
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -1009,7 +1009,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+ dependencies = [
+  "rustix 1.1.4",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -1263,7 +1263,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "ahash",
+  "lasso",
+@@ -1279,7 +1279,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar-macros"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -1290,7 +1290,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar-model"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+diff --git a/Cargo.toml b/Cargo.toml
+index ab9d1e9d..e64ebd6d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -30,7 +30,7 @@ nikaia-std = { path = "crates/nikaia-std" }
+ # whatever is in the deps directory, and it has to be the same one. Pinned to a
+ # commit rather than following `main`, so that a build is the build that was
+ # measured and a parser change arrives as a reviewed bump.
+-winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "e417f40", version = "0.2.0", features = ["rayon"] }
++winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "a310181", version = "0.2.0", features = ["rayon"] }
+ winnow = "1.0"
+ serde = { version = "1.0", features = ["derive"] }
+ serde_json = "1.0"
+diff --git a/crates/nikaia-std/src/compiler/emit_grammar.nika b/crates/nikaia-std/src/compiler/emit_grammar.nika
+index cbdeebaa..7fd5918b 100644
+--- a/crates/nikaia-std/src/compiler/emit_grammar.nika
++++ b/crates/nikaia-std/src/compiler/emit_grammar.nika
+@@ -99,9 +99,30 @@ fn emit_default_ws() -> String {
+ /// current position came right after a skipped run that held a line break,
+ /// and covers nothing. One per grammar copy, so the text copy and the one over
+ /// bytes, written in the same module, do not collide.
+-fn emit_same_line_function(name: ref String) -> String {
++///
++/// In a grammar with a `@stream` entry the engine's rules are generic over
++/// the context, `C: Ctx` (winnow-grammar d5eb090: a stream lends its context
++/// to a step), and so is this function: it reaches the state through
++/// `cx_mut()`, and fails with `from_stream`, since the engine's `from_input`,
++/// which leaves the error empty in the fast pass, takes the held context only.
++fn emit_same_line_function(name: ref String, stream: bool) -> String {
+     let mut out: Vec[String] = []
+     out.push("#[allow(non_snake_case, dead_code)]\n")
++    if stream {
++        out.push(f"fn {emit_same_line_rule()}_{name}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
++        out.push("where\n")
++        out.push("    B: ::winnow_grammar::rt::Slice,\n")
++        out.push("    C: ::winnow_grammar::Ctx,\n")
++        out.push("    C::State: ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,\n")
++        out.push("{\n")
++        out.push("    let at = ::winnow::stream::Location::current_token_start(&*i) as i64;\n")
++        out.push("    if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut ::winnow_grammar::Ctx::cx_mut(&mut i.state).user_state).began_a_line(at) {\n")
++        out.push("        return Err(::winnow_grammar::ParseError::from_stream(&*i));\n")
++        out.push("    }\n")
++        out.push("    Ok(())\n")
++        out.push("}\n")
++        return out.join("")
++    }
+     out.push(f"fn {emit_same_line_rule()}_{name}<B, S>(i: &mut ::winnow_grammar::rt::Input<B, S>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
+     out.push("where\n")
+     out.push("    B: ::winnow_grammar::rt::Slice,\n")
+@@ -641,7 +662,7 @@ impl EmitState {
+             out.push("}\n")
+         }
+         if lines {
+-            out.push(emit_same_line_function(name))
++            out.push(emit_same_line_function(name, def.rules.iter().any(fn(rule) { rule.stream && rule.is_entry })))
+         }
+     }
+ 
+diff --git a/crates/nikaia-std/src/grammar.rs b/crates/nikaia-std/src/grammar.rs
+index 7660c152..bf752618 100644
+--- a/crates/nikaia-std/src/grammar.rs
++++ b/crates/nikaia-std/src/grammar.rs
+@@ -308,14 +308,14 @@ impl Span {
+ /// a `@stream` step from its window's (#1443): the window's `origin` is taken
+ /// off first (0 outside a stream).
+ #[doc(hidden)]
+-pub fn covered<'a, S: Clone + std::fmt::Debug>(
+-    input: &winnow_grammar::ParseInput<'a, S>,
++pub fn covered<'a, C: winnow_grammar::Ctx>(
++    input: &winnow_grammar::ParseInputOf<'a, C>,
+     at: std::ops::Range<usize>,
+ ) -> &'a str {
+     let mut whole = input.input;
+     whole.reset_to_start();
+     let all: &'a str = *whole;
+-    let origin = input.state.origin;
++    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
+     &all[at.start - origin..at.end - origin]
+ }
+ 
+@@ -324,11 +324,11 @@ pub fn covered<'a, S: Clone + std::fmt::Debug>(
+ /// start, less the window's `origin`, as in [`covered`].
+ #[doc(hidden)]
+ #[inline]
+-pub fn position<S: Clone + std::fmt::Debug>(
+-    input: &winnow_grammar::ParseInput<'_, S>,
++pub fn position<C: winnow_grammar::Ctx>(
++    input: &winnow_grammar::ParseInputOf<'_, C>,
+     at: usize,
+ ) -> crate::text::Pos {
+-    crate::text::Pos::at(at - input.state.origin)
++    crate::text::Pos::at(at - winnow_grammar::Ctx::cx(&input.state).origin)
+ }
+ 
+ /// **`span(p)` over text, a `text::Match` of the input** (ADR-374 D7): the
+@@ -336,33 +336,33 @@ pub fn position<S: Clone + std::fmt::Debug>(
+ /// covered text.
+ #[doc(hidden)]
+ #[inline]
+-pub fn matched<'a, S: Clone + std::fmt::Debug>(
+-    input: &winnow_grammar::ParseInput<'a, S>,
++pub fn matched<'a, C: winnow_grammar::Ctx>(
++    input: &winnow_grammar::ParseInputOf<'a, C>,
+     at: std::ops::Range<usize>,
+ ) -> crate::text::Match<'a> {
+     let mut whole = input.input;
+     whole.reset_to_start();
+     let all: &'a str = *whole;
+-    let origin = input.state.origin;
++    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
+     crate::text::Match::of(all, at.start - origin..at.end - origin)
+ }
+ 
+ /// [`covered`] over a `Bytes`: the covered bytes checked as UTF-8 where they
+ /// become text, failing as the backend's `text(p)` does (ADR-grammar-input-v1 D2).
+ #[doc(hidden)]
+-pub fn covered_bytes<'a, S, E>(
+-    input: &mut winnow_grammar::ParseBytes<'a, S>,
++pub fn covered_bytes<'a, C, E>(
++    input: &mut winnow_grammar::ParseBytesOf<'a, C>,
+     at: std::ops::Range<usize>,
+ ) -> Result<&'a str, winnow_grammar::winnow::error::ErrMode<E>>
+ where
+-    S: Clone + std::fmt::Debug,
++    C: winnow_grammar::Ctx,
+     E: winnow_grammar::error::Diagnostics,
+ {
+     use winnow_grammar::winnow::stream::Stream;
+     let mut whole = input.input;
+     whole.reset_to_start();
+     let all: &'a [u8] = *whole;
+-    let origin = input.state.origin;
++    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
+     let at = at.start - origin..at.end - origin;
+     match std::str::from_utf8(&all[at.clone()]) {
+         Ok(text) => Ok(text),
+@@ -382,14 +382,14 @@ where
+ /// [`covered`] of a bound `bytes(p)` over a `Bytes`, where `p` binds names
+ /// (#2409): the covered bytes as they are, unchecked (ADR-grammar-input-v1 D4).
+ #[doc(hidden)]
+-pub fn covered_raw<'a, S: Clone + std::fmt::Debug>(
+-    input: &winnow_grammar::ParseBytes<'a, S>,
++pub fn covered_raw<'a, C: winnow_grammar::Ctx>(
++    input: &winnow_grammar::ParseBytesOf<'a, C>,
+     at: std::ops::Range<usize>,
+ ) -> &'a [u8] {
+     let mut whole = input.input;
+     whole.reset_to_start();
+     let all: &'a [u8] = *whole;
+-    let origin = input.state.origin;
++    let origin = winnow_grammar::Ctx::cx(&input.state).origin;
+     &all[at.start - origin..at.end - origin]
+ }
+ 
+diff --git a/crates/unsafe/task-block/Cargo.lock b/crates/unsafe/task-block/Cargo.lock
+index 99e2b32c..a1a7e6ee 100644
+--- a/crates/unsafe/task-block/Cargo.lock
++++ b/crates/unsafe/task-block/Cargo.lock
+@@ -266,7 +266,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "lasso",
+  "memchr",
+@@ -280,7 +280,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar-macros"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -291,7 +291,7 @@ dependencies = [
+ [[package]]
+ name = "winnow-grammar-model"
+ version = "0.2.0"
+-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e417f40#e417f4062bdc1637a66e51137ca5fb2647d964d9"
++source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=a310181#a310181ac36f78d2b23ec77f072653453ee16122"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+diff --git a/crates/unsafe/task-block/Cargo.toml b/crates/unsafe/task-block/Cargo.toml
+index cebca13b..f608e6e5 100644
+--- a/crates/unsafe/task-block/Cargo.toml
++++ b/crates/unsafe/task-block/Cargo.toml
+@@ -15,7 +15,7 @@ allocator-api2 = { version = "0.2", default-features = false, features = ["alloc
+ # winnow-grammar 0.2). Optional, so the checks of this crate need none of it;
+ # the same pin as Nikaia's workspace, no default features (the seed source
+ # stays the choice of whoever builds `nikaia-std`).
+-winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "e417f40", version = "0.2.0", default-features = false, optional = true }
++winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "a310181", version = "0.2.0", default-features = false, optional = true }
+ 
+ # `tether`: a block's text is a buffer views are cut from (`tether::Viewed`),
+ # so a keep holds it as it holds a `String` (#490). Optional, as `collect`.

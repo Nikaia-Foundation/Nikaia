@@ -1,0 +1,28 @@
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:1687:2
+      |
+ 1687 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:1694:2
+      |
+ 1694 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+SKIPPED #1548 waits for #2409, #2410, #2411, #2417, #2418, #2419, #2282
+QUEUED #2409 yaml
+QUEUED #2410 yaml
+QUEUED #2411 yaml
+QUEUED #2417 yaml
+QUEUED #2418 yaml
+builder done c0d73400 report /home/user/Nikaia/docs/briefs/yaml/issue-2282-rerun.md.report.md cost 1.8603465999999997 turns 45
+FOUND issue-2282-rerun: Found: winnow-grammar ce68d22 winnow-grammar-macros/src/codegen/stream.rs (traced): a `#[stream(each)]` rule has only the reader drive...
+FILED #2420 issue-2282-rerun
+IMPROVE-BROKE #2282 issue-2282-rerun
+IMPROVE-DUP #2413 issue-2282-rerun
+PROVED 0.0.1499 c0d73400: indexes 3016/3872 77.89 %, operations 1504/2350 64.00 %, left 1936 (first measurement in /home/user/Nikaia/docs/briefs/yaml/proved.log)
+CLEANUP freed 0 MB, 4723 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1022 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE CUT issue-2282-rerun.md: Result: partial: deep.yaml still costs 1.9x the in-memory parse (stream 337.3M, in memory 177.4M); scalars.yaml is at 1.08x (236.6M a...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika cc37a19f)
+WAKE CUT read=docs/briefs/yaml/issue-2282-rerun.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-2282-rerun.md: Result: partial: deep.yaml still costs 1.9x the in-memory parse (stream 337.3M, in memory 177.4M); scalars.yaml is at 1.08x (236.6M a...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika cc37a19f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
