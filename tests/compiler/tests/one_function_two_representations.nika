@@ -1,4 +1,4 @@
-// **One instance per representation** (ADR-threads-v2 D4, #3035): `total` is
+// **One instance per representation** (ADR-threads-v3 D4, #3035): `total` is
 // called with a `Shared` a task crosses with and with one that stays on its
 // thread, so it is written twice - plain under its own name, atomic as
 // `total__atomic` - and each call goes to the one its argument needs; the

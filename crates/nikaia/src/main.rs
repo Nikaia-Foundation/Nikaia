@@ -504,7 +504,7 @@ pub enum Command {
         #[arg(long)]
         project: Option<PathBuf>,
         /// Run every test at `user-pool = 1` and at the default `user-pool`
-        /// (ADR-threads-v2 D2), and fail a test whose outcome differs between
+        /// (ADR-threads-v3 D2), and fail a test whose outcome differs between
         /// them: a program means the same at both (Part I 1.2), so a
         /// difference is a compiler fault (D7).
         #[arg(long)]

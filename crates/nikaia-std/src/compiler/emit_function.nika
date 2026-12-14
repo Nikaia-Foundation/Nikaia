@@ -1830,9 +1830,26 @@ impl EmitState {
 				let outer_unpinned = walk.unpinned
 				walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl
 				let outer_returned = walk.returned_names.clone()
+				let outer_pinned = walk.pinned_values.clone()
 				walk.returned_names = collections::BTreeSet()
+				walk.pinned_values = collections::BTreeSet()
 				if walk.unpinned {
-					emit_seeds_returned_names(world.words, body, true, walk.returned_names)
+					// Only a result that holds a map takes any (#3779).
+					let ret_holds = match ret_type {
+						r => self.seeds.count(world.words, r) > 0,
+						null => false,
+					}
+					if ret_holds {
+						emit_seeds_returned_names(
+							self.seeds,
+							world.words,
+							body,
+							true,
+							walk.returned_names,
+						)
+						emit_seeds_flowing(self.seeds, world.words, body, walk.returned_names)
+					}
+					emit_seeds_pinned(world.words, body, walk.returned_names, walk.pinned_values)
 				}
 				let mut vis: String = ""
 				if (owner_bridged ?? false)
@@ -1868,7 +1885,7 @@ impl EmitState {
 					null => {},
 				}
 				// **The atomic instance of a function both kinds reach**
-				// (ADR-threads-v2 D4).
+				// (ADR-threads-v3 D4).
 				if walk.instance {
 					emitted = f"{emitted}__atomic"
 				}
@@ -2058,6 +2075,7 @@ impl EmitState {
 				}
 				walk.unpinned = outer_unpinned
 				walk.returned_names = outer_returned
+				walk.pinned_values = outer_pinned
 				// The brace that closes a copy's checks around its body.
 				match pending {
 					closing => {

@@ -355,33 +355,64 @@ impl EmitState {
         let outer = walk.trusting;
         walk.trusting = trusted;
         let pinned = match node {
-            Stmt::Let { value, .. } => emit_stmt_makes_a_map(world, value) && !self.escaped_lets.contains(&(span.start as i64)),
+            Stmt::Let { names, value, .. } => emit_stmt_makes_a_map(world, value) && if walk.unpinned { !(names.len() == 1 && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }))))) } else { !self.escaped_lets.contains(&(span.start as i64)) },
             _ => false,
         };
         let loose = walk.unpinned;
         if pinned { walk.unpinned = false; }
-        walk.fill_open = self.emit_stmt_fills_open(world, &walk, node);
+        let outer_fills = walk.open_fills.copy_owned();
+        walk.open_fills = self.emit_stmt_fills_open(world, &walk, node);
         self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
-        walk.fill_open = false;
+        walk.open_fills = outer_fills;
         walk.trusting = outer;
         walk.unpinned = loose;
         Ok(())
     }
-    pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> bool {
-        let (value, open) = match node {
-            Stmt::Let { names, ty, value, .. } => (value, ty.is_some() && !walk.unpinned || walk.unpinned && names.len() == 1 && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }))))),
-            Stmt::Return(value) => (match value { Some(__nikaia_value) => __nikaia_value, None => return false }, walk.unpinned),
-            _ => return false,
-        };
-        if !open { return false; }
-        let func = match value {
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
-            _ => return false,
-        };
-        let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
-        if parts.is_empty() { return false; }
-        self.seeded_calls.contains_key(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) })))
+    pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
+        let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        match node {
+            Stmt::Let { names, ty, value, .. } => {
+                let one = names.len() == 1;
+                let name: String = if one { emit_text(world, *nikaia_std::index::get(&names, 0)) } else { String::from("") };
+                if ty.is_some() && !walk.unpinned || walk.unpinned && one && walk.returned_names.contains(nikaia_std::index::as_text(&name)) { self.emit_stmt_open_calls(world, value, &mut out); } else if walk.unpinned && one {
+                    match value {
+                        Expr::StructLit { fields, .. } => {
+                            for f in fields.iter() {
+                                let v = match f.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                if walk.returned_names.contains(nikaia_std::index::as_text(&(format!("{}.{}", name, emit_text(world, f.name))))) { self.emit_stmt_open_calls(world, v, &mut out); }
+                            }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            Stmt::Return(value) => {
+                if walk.unpinned {
+                    let v = match value { Some(__nikaia_value) => __nikaia_value, None => return out };
+                    self.emit_stmt_open_calls(world, v, &mut out);
+                }
+            },
+            _ => { },
+        }
+        out
+    }
+    pub(crate) fn emit_stmt_open_calls(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, out: &mut collections::BTreeSet<i64>) {
+        match value {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
+                let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
+                if !parts.is_empty() && self.seeded_calls.contains_key(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }))) { out.insert(node_key(func)); }
+                for a in args.iter() { self.emit_stmt_open_calls(world, a, out); }
+            },
+            Expr::StructLit { fields, .. } => {
+                for f in fields.iter() {
+                    let v = match f.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    self.emit_stmt_open_calls(world, v, out);
+                }
+            },
+            _ => { },
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

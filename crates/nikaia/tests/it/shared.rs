@@ -572,7 +572,7 @@ fn main() throws {
 
     // The lowering is what says the tasks can be on threads at all: the
     // pool's starter, which is where the `Send` bound is. How many threads
-    // the pool has is `user-pool`'s, where the program runs (ADR-threads-v2 D2).
+    // the pool has is `user-pool`'s, where the program runs (ADR-threads-v3 D2).
     let rust = lowered("lock-in-tasks", SHARED_COUNTER, &[]);
     assert!(
         rust.contains("start_on_pool"),

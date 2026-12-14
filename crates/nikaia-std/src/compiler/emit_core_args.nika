@@ -2095,7 +2095,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
 }
 
 /// `std`'s entries that run a kept function in a task of their own and have a
-/// twin for a target with threads (ADR-threads-v2 D7), named `<name>_on_pool`: a function, or a
+/// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
 fn emit_call_on_the_pool(key: ref String) -> bool {
 	return key == "net::serve"
@@ -2576,7 +2576,7 @@ impl EmitState {
 			deadline = emit_call_option_named(world, config, "within")
 		}
 		// **A call goes to the instance its argument's class needs**
-		// (ADR-threads-v2 D4): the atomic one, or the one of the function
+		// (ADR-threads-v3 D4): the atomic one, or the one of the function
 		// it is written in.
 		let routed = self.instancing.routes[node_key(func)]
 		if routed != null {
@@ -2602,10 +2602,9 @@ impl EmitState {
 			// **A call whose value is handed back or written into a typed
 			// `let` takes the hasher from there** (#3750, supervisor decision):
 			// the function's own parameter, which Rust infers.
-			if walk.fill_open {
+			if walk.open_fills.contains(node_key(func)) {
 				fill = "_"
 			}
-			walk.fill_open = false
 			let mut fills: Vec[String] = []
 			for at in 0..<hidden.0 {
 				if at < hidden.1 {

@@ -282,7 +282,7 @@ fn the_emitted_main_starts_the_runtime_before_the_program() {
 }
 
 /// Whether a pool for user code can start is the target's answer
-/// (ADR-threads-v2 D1, D7): one with threads gets the pool, whose size
+/// (ADR-threads-v3 D1, D7): one with threads gets the pool, whose size
 /// `user-pool` sets where the program runs (D2); one without runs one worker.
 #[test]
 fn the_target_decides_whether_a_pool_can_start() {

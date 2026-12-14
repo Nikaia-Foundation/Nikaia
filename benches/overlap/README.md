@@ -69,7 +69,7 @@ NIKAIA=target/fast/nikaia nikaia run benches/overlap/lowered.nika  # with a comp
 There is one build of each program; the runtime configuration the script writes
 sets `io-method` and `io-workers = 2` and leaves `user-pool` at its default. The
 figures in `docs/history/runtime-cost.md` were taken under the build switch
-`user-parallelism = "no"`, which ADR-threads-v2 has since removed; they keep their
+`user-parallelism = "no"`, which ADR-threads-v3 has since removed; they keep their
 numbers.
 
 It builds in `target/overlap-bench`, greps the emitted Rust and stops unless `pair` holds `task::overlap2` and
