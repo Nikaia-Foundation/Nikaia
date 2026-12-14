@@ -1,0 +1,12 @@
+1. **Most time:** the waits, not the turns. These were the build cycle (two `lower-std` runs and a build), the `--both-settings` runs of the `keep` and `view` filters, and re-running `keep` after 12 "settings disagree" failures that came from machine load. The port itself took a few turns: `patch` applied the reference diffs to a scratch copy, and only the `TierLocal` constructor hunks failed.
+2. **Looked up:** almost nothing. The issue named the reference commits, the file and the three tests. I still had to find out that `check_boundary`'s `a_lent_list_parameter` survived the merge, and that develop's `TierLocal.walked: bool` clashes with the patch's `walked: Type?`.
+3. **Checks run:** the three tests on the old binary (fails-before) and after the fix; the cycle and a fixpoint `lower-std`; `--filter view`, `keep`, `walked`; `packages/yaml`; clippy on `nikaia-std`; fmt; pre-push, run three times. Wasted: two of the pre-push runs, only to find the summary lines under the NK1308 warning text, and the first `keep` run (load flake) together with its old-binary cross-check.
+4. **One change:** pre-push should print its per-check summary first, or have a `--summary` flag. Builder.md could also say: "a 'settings disagree' failure under load: rerun that test alone before suspecting your change".
+5. **Issue:** complete. It had the probe (the three tests), the reference diffs, the files and the Done-when.
+   - `knowledge: Shared checkout | a lost local commit is re-applied fastest by running \`patch\` with its diff on a scratch copy of the file; only the hunks that clash with develop need a hand edit.`
+6. **Traps the next builder will meet:**
+   - `Fact: Core | pre-push.nika prints pages of NK1308 warnings before its result lines; grep '^[a-z-]+ (green|red|skipped)|stale' to read them.`
+   - `Fact: Core | \`nikaia test --both-settings\` on a large filter (\`keep\`, 144 tests) can give transient "the settings disagree" failures under machine load; rerun alone before judging.`
+   - `Fact: Core | pre-push's adr-refs is red on develop at 9be0d45b (emit_grammar.nika:816,1231 and two grammar_* tests cite archived ADRs), 2026-11-28.`
+7. **Work area (text tiers / views):**
+   - `Fact: Views and text tiers | develop's #2478 inference is TierLocal.walked (bool, a for over a place) plus walked_part; the parameter forms are the hb_* hand-back pass (hb_stored_fields, hb_walked_lists) and TierLocal.lent_walk (a for over a lent list), text_tiers.nika, commit aa2fa6d6, 2026-11-28.`
