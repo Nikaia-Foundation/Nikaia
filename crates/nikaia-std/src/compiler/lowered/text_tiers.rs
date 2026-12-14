@@ -593,6 +593,8 @@ pub(crate) struct TierWalk {
     pub(crate) closure_owns: bool,
     pub(crate) lambda_lists: collections::BTreeMap<String, Declaring>,
     pub(crate) local_walks: bool,
+    pub(crate) last_walks: collections::BTreeMap<i64, CheckLastWalk>,
+    pub(crate) written_keeps: collections::BTreeMap<String, Vec<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) grown_texts: collections::BTreeSet<String>,
 }
@@ -1460,6 +1462,16 @@ pub(crate) fn views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
     }
 }
 
+pub(crate) fn a_taking_text_walk_here(at: i64, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let list: String = match iter {
+        Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(ask.names.resolve(word).to_string()) },
+        _ => return false,
+    };
+    if !kinds.owned && !kinds.view && !kinds.lasting && !kinds.still && !kinds.either { return false; }
+    let last = match walk.last_walks.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    a_taking_text_walk(ask.names, &walk.written_keeps, nikaia_std::index::or(walk.result.as_deref(), || ""), &list, bindings, body, last)
+}
+
 pub(crate) fn a_walked_place(iter: &Expr) -> bool {
     match iter {
         Expr::Variable(_, _) => true,
@@ -2306,6 +2318,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
             let mut kinds = tier_expr(iter, ask, walk);
             let streamed = a_stream_walk(iter, ask);
             if streamed { kinds = view_kinds(); }
+            let takes = !streamed && a_taking_text_walk_here(at, bindings, iter, body, &kinds, ask, walk);
             let from = element_word(iter, ask, walk);
             let mut walked: Option<String> = None;
             if bindings.len() == 1 { walked = walked_struct(iter, ask, walk); }
@@ -2327,8 +2340,8 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                     };
                     local.inner = walked_list(iter, ask, walk);
                     local.unkept = !streamed && (only_own_text(&kinds) && !rooted_in_a_parameter(iter, ask, walk) || views_a_temporary(iter, ask, walk));
-                    local.walked = a_walked_place(iter) && (walk.local_walks || rooted_in_a_parameter(iter, ask, walk));
-                    local.lent_walk = lent_walked_list(iter, ask, walk);
+                    local.walked = !takes && a_walked_place(iter) && (walk.local_walks || rooted_in_a_parameter(iter, ask, walk));
+                    local.lent_walk = if takes { None } else { lent_walked_list(iter, ask, walk) };
                     local.walked_list = list_of_elements(iter, ask, walk);
                 }
                 if map.is_some() {
@@ -6139,6 +6152,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     walk.local_walks = ret_type.is_none() && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false);
     for arg in args.iter() { if arg.mutable { walk.local_walks = false; } }
     walk.function = own_name((name).as_ref(), ask.names);
+    walk.last_walks = check_last_walks(ask.names, body);
     walk.grown = grown_text_of(ask.names, body);
     walk.grown_texts = grown_only_text_of(ask.names, body);
     walk.locals.clear();
@@ -6725,7 +6739,7 @@ pub(crate) fn tier_word(tier: &Tier) -> &'static str {
 pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> TextTiers {
     let declared = declared_of(program, ask.names, ask.beside_calls);
     let text = string_type(&declared, ask.names);
-    let mut walk = TierWalk { declared, tiers: collections::BTreeMap::new(), flows: no_flows(), locals: collections::BTreeMap::new(), frames: vec![], result: None, in_hole: false, hole_text: -1, lent_self: false, adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), handed_back: -1, unlent: collections::BTreeSet::new(), read_here: false, tail_back: false, ties: collections::BTreeMap::new(), late: collections::BTreeSet::new(), late_args: collections::BTreeSet::new(), late_params: collections::BTreeSet::new(), late_lent: collections::BTreeSet::new(), late_cuts: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), kept_into: collections::BTreeSet::new(), param_arms: collections::BTreeSet::new(), reads: no_reads(), function: String::from(""), stmt: Span { start: 0, end: 0 }, tuple_items: collections::BTreeMap::new(), closure_owns: false, lambda_lists: collections::BTreeMap::new(), local_walks: false, grown: collections::BTreeSet::new(), grown_texts: collections::BTreeSet::new() };
+    let mut walk = TierWalk { declared, tiers: collections::BTreeMap::new(), flows: no_flows(), locals: collections::BTreeMap::new(), frames: vec![], result: None, in_hole: false, hole_text: -1, lent_self: false, adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), handed_back: -1, unlent: collections::BTreeSet::new(), read_here: false, tail_back: false, ties: collections::BTreeMap::new(), late: collections::BTreeSet::new(), late_args: collections::BTreeSet::new(), late_params: collections::BTreeSet::new(), late_lent: collections::BTreeSet::new(), late_cuts: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), kept_into: collections::BTreeSet::new(), param_arms: collections::BTreeSet::new(), reads: no_reads(), function: String::from(""), stmt: Span { start: 0, end: 0 }, tuple_items: collections::BTreeMap::new(), closure_owns: false, lambda_lists: collections::BTreeMap::new(), local_walks: false, last_walks: collections::BTreeMap::new(), written_keeps: written_keeps_of(ask.names, &program.items), grown: collections::BTreeSet::new(), grown_texts: collections::BTreeSet::new() };
     let found = late_arms(program, &walk.declared, ask);
     for cut in found.cuts.iter() {
         let cut = nikaia_std::num::value(cut);

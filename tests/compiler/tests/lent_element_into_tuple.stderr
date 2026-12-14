@@ -1,7 +1,7 @@
 error[NK1102]: `Vec::push` expects `value` to be `(String, i64)` here, but part 0 of the tuple is a view of a `String`.
-  --> tests/lent_element_into_tuple.nika:8:9
+  --> tests/lent_element_into_tuple.nika:9:9
    |
- 8 |         files.push((name, 1))
+ 9 |         files.push((name, 1))
    |         ^^^^^^^^^^^^^^^^^^^^^
    |
    = note: This is a view: it points into a `String` that something else owns.
