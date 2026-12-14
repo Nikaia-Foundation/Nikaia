@@ -13979,6 +13979,8 @@ fn bounding_expr(
 			let mut changed = nothing_changed()
 			let mut ends: Vec[BoundsFacts] = []
 			let mut bound: Vec[Vec[String]] = []
+			let mut seen_true = false
+			let mut seen_false = false
 			for arm in arms {
 				// What is known outside holds in an arm, but of the names
 				// its pattern binds: such a name hides an outer one, so
@@ -13989,6 +13991,35 @@ fn bounding_expr(
 				for name in hidden {
 					bounding_forget(walk, inner, name)
 					inner.ints.remove(name)
+				}
+				// **A `true` or `false` arm of a bool `match` is its
+				// condition** (#3743), as an `if`'s branches are: `match c
+				// { true => a, false => b }` assumes `c` in `a` and its
+				// negation in `b`, and an `else` after one of them assumes
+				// the other side.
+				match arm.pattern {
+					MatchPattern::Literal(Expr::LitBool(taken, _)) => {
+						if taken {
+							bounding_assume(walk, inner, value, context, program, words)
+						} else {
+							bounding_assume_not(walk, inner, value, context, program, words)
+						}
+						if arm.guard == null {
+							if taken {
+								seen_true = true
+							} else {
+								seen_false = true
+							}
+						}
+					},
+					MatchPattern::Otherwise => {
+						if seen_true && !seen_false {
+							bounding_assume_not(walk, inner, value, context, program, words)
+						} else if seen_false && !seen_true {
+							bounding_assume(walk, inner, value, context, program, words)
+						}
+					},
+					else => {},
 				}
 				// **An arm's bare name is the value matched** (#1758): of a
 				// call's nullable result, the value it holds, of which what

@@ -2447,6 +2447,29 @@ pub(crate) fn prover_catch_all(pattern: &MatchPattern) -> bool {
     }
 }
 
+pub(crate) fn prover_match_truth(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<i64> { claim_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn prover_bool_arm_fact(arena: &mut logic::TermArena, arm: &MatchArm, arms: &[MatchArm], truth: Option<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let t = match truth { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if prover_bool_literal(&arm.pattern).is_some() { return prover_pattern_fact(arena, &arm.pattern, truth, None, words); }
+    if !prover_catch_all(&arm.pattern) { return None; }
+    let mut seen_true = false;
+    let mut seen_false = false;
+    for other in arms.iter() {
+        if prover_catch_all(&other.pattern) { break; }
+        if other.guard.is_none() {
+            let taken = match prover_bool_literal(&other.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if taken { seen_true = true; } else { seen_false = true; }
+        }
+    }
+    if seen_true && !seen_false { return Some(arena.not(t)); }
+    if seen_false && !seen_true { return Some(t); }
+    None
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn prover_pattern_names(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
@@ -2650,9 +2673,17 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             prover_calls_in(walk, value, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+            let truth = prover_match_truth(walk, value, scope, words);
             for arm in arms.iter() {
                 prover_calls_in_maybe(walk, (arm.guard).as_ref(), span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
-                prover_calls_in(walk, &arm.body, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+                let fact = prover_bool_arm_fact(&mut walk.arena, arm, arms, truth, words);
+                if fact.is_some() {
+                    let mut arm_scope = scope.clone();
+                    arm_scope.facts.push(nikaia_std::index::or(fact, || 0));
+                    arm_scope.exact = arm_scope.exact && arm.guard.is_none();
+                    arm_scope.on_the_path(&mut walk.arena, std::convert::identity(fact));
+                    prover_calls_in(walk, &arm.body, span, &arm_scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+                } else { prover_calls_in(walk, &arm.body, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
             }
         },
         Expr::StructLit { name, fields, .. } => {
@@ -4483,7 +4514,20 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
             prover_blocks_in(walk, expr, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             prover_nested(walk, handler, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
         },
-        Expr::Match { arms, .. } => { for arm in arms.iter() { prover_blocks_in(walk, &arm.body, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            let truth = prover_match_truth(walk, value, scope, words);
+            for arm in arms.iter() {
+                let fact = prover_bool_arm_fact(&mut walk.arena, arm, arms, truth, words);
+                if fact.is_some() {
+                    let mut arm_scope = scope.clone();
+                    arm_scope.facts.push(nikaia_std::index::or(fact, || 0));
+                    arm_scope.exact = arm_scope.exact && arm.guard.is_none();
+                    arm_scope.on_the_path(&mut walk.arena, std::convert::identity(fact));
+                    prover_blocks_in(walk, &arm.body, &arm_scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+                } else { prover_blocks_in(walk, &arm.body, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
+            }
+        },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { prover_nested(walk, &arm.body, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::ListLit { .. } | Expr::Tuple(..) | Expr::StructLit { .. } | Expr::With { .. } => { for part in prover_literal_parts(expr) { prover_blocks_in(walk, part, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::Coalesce { .. } | Expr::Index { .. } | Expr::Range { .. } | Expr::Binary { .. } | Expr::Unary { .. } | Expr::Cast { .. } | Expr::Field { .. } | Expr::Try(..) => { for part in prover_operand_parts(expr) { prover_blocks_in(walk, part, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
