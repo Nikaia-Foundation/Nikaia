@@ -216,6 +216,11 @@ pub struct CheckFacts {
 	/// D8, #3828), by the loop's start: the step hands them as its sum, which
 	/// a `catch` at the loop's end opens as the box.
 	pub boxed_step_loops: collections::BTreeSet[i64],
+	/// **The `for`s whose step throws exactly one error**, by the loop's
+	/// start, with that error's name (ADR-loop-failure-v2 D8, #3832): a
+	/// program's error crosses in its envelope, which a `catch` at the loop's
+	/// end opens as a call's `catch` does.
+	pub single_step_errors: collections::BTreeMap[i64, String],
 	pub pausing_walks: collections::BTreeSet[i64],
 	pub pausing_loops: collections::BTreeSet[i64],
 	/// **The bodies of the loop catch arms after which the walk goes on**
@@ -1454,6 +1459,7 @@ impl CheckFacts {
 			docs: collections::BTreeMap(),
 			fallible_loops: collections::BTreeSet(),
 			boxed_step_loops: collections::BTreeSet(),
+			single_step_errors: collections::BTreeMap(),
 			pausing_walks: collections::BTreeSet(),
 			pausing_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),

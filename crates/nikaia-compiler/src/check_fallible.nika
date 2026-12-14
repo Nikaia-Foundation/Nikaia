@@ -241,6 +241,14 @@ impl CheckState {
 		if summed {
 			self.facts.boxed_step_loops.insert(span.start as i64)
 		}
+		// **A step that throws one error hands it as it is** (#3832): in its
+		// envelope where it is a program's, which the `catch` opens.
+		match over {
+			Ty::Seq { fails, .. } => if fails.len() == 1 {
+				self.facts.single_step_errors.insert(span.start as i64, fails[0].clone())
+			},
+			else => {},
+		}
 		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v2
 		// D8): what its block lets out is reported where it is.
 		if self.flow.throwing || handled {

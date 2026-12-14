@@ -102,12 +102,13 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
 pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledger, target: &str, methods: &[Spanned<Item>], words: &[String], span: &Span) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve_in(words.iter().size_hint().0, nikaia_std::block::place::Block); for word in words.iter() {
+    said.reserve_in(words.iter().size_hint().0, nikaia_std::block::place::Block); for written in words.iter() {
+        let word: String = if written.starts_with("resumes(") { String::from("resumes") } else { nikaia_std::block::Text::from(written.to_string()) };
         if nikaia_std::list::contains(&said, &nikaia_std::block::Text::from(word.to_string())) {
-            let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v2 D3).")];
+            let notes: Vec<String> = vec![String::from("Each of `replays`, `ends`, `sized` and `resumes` is one claim about the whole sequence, said once (ADR-iterator-v2 D3, D9).")];
             found.push(refusal("NK1130", span.clone(), format!("`{}` stands twice after `impl Iterator for {}`.", word, target), notes, format!("Write `{}` once.", word)));
         }
-        said.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block);
+        said.push_in(word, nikaia_std::block::place::Block);
     }
     let ends = nikaia_std::list::contains(&said, &"ends");
     let sized = nikaia_std::list::contains(&said, &"sized");
@@ -168,7 +169,58 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
     if ends && !nikaia_std::list::contains(&given, &"next_back") { missing.push(String::from("next_back")); }
     if sized && !nikaia_std::list::contains(&given, &"len") { missing.push(String::from("len")); }
     if !missing.is_empty() { found.push(incomplete("Iterator", target, &missing, span.clone())); }
+    if nikaia_std::list::contains(&given, &"next") { for one in resumed_unthrown(own, target, words, &span) { found.push(one); } }
     found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn iterator_resumed(words: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for word in words.iter() {
+        let inside = match word.strip_prefix("resumes(") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let listed = match inside.strip_suffix(')') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for name in listed.split(", ") { names.push(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    names
+}
+
+#[inline(always)]
+pub(crate) fn resumed_unthrown(own: &Ledger, target: &str, words: &[String], span: &Span) -> Vec<Finding> {
+    let mut found: Vec<Finding> = vec![];
+    let names = iterator_resumed(words);
+    if names.is_empty() { return found; }
+    let key = format!("{}::next", target);
+    let thrown: Vec<String> = nikaia_std::index::or(match (*nikaia_std::index::get(&own.functions, &key)).as_ref().map(|__nikaia_it| &__nikaia_it.fails_with) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || vec![].into());
+    if thrown.is_empty() {
+        let notes: Vec<String> = vec![String::from("`resumes` names errors after which the sequence can be asked again, and this `next` throws none (ADR-iterator-v2 D9).")];
+        found.push(refusal("NK1130", span.clone(), format!("`impl Iterator for {}` says `resumes`, but `{}` cannot throw.", target, key), notes, String::from("Leave `resumes(…)` out.")));
+        return found;
+    }
+    for name in names.iter() {
+        if !resumed_is_thrown(own, &thrown, name) {
+            let listed = nikaia_std::block::Text::from(thrown.join("`, `"));
+            let notes: Vec<String> = vec![format!("`{}` can throw `{}`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9).", key, listed)];
+            found.push(refusal("NK1130", span.clone(), format!("`resumes({})` after `impl Iterator for {}` names an error `{}` cannot throw.", name, target, key), notes, format!("Leave `{}` out of `resumes(…)`, or name an error `next` throws.", name)));
+        }
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn resumed_is_thrown(own: &Ledger, thrown: &[String], name: &str) -> bool {
+    if nikaia_std::list::contains(&thrown, &nikaia_std::block::Text::from(name.to_string())) { return true; }
+    for one in thrown.iter() {
+        let variant = match name.strip_prefix(&*format!("{}::", one)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let declared = match *nikaia_std::index::get(&own.types, one) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        for each in declared.variants.iter() { if each.name == variant { return true; } }
+        return false;
+    }
+    false
 }
 
 pub(crate) fn words_outside_iterator(trait_name: &str, target: &str, words: &[String], span: Span) -> Finding {
