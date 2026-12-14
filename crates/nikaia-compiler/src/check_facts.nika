@@ -789,6 +789,9 @@ pub struct CheckFacts {
 	/// (ADR-text-positions-v3 D7, D11), by the call: counted from the start of
 	/// the input, which in a `@stream` step lies before the step's window.
 	pub pos_input_bytes: collections::BTreeSet[i64],
+	/// **`intern(s)` in a grammar's action** (ADR-grammar-syntax-v1 D22), by
+	/// the called name: interned into the table of the action's context.
+	pub action_interns: collections::BTreeSet[i64],
 	/// **A position is a view of its text while it is used** (ADR-text-positions-v3
 	/// D9, #2523): by the first byte of the `let` that binds one, the name
 	/// and the text it belongs to; by the first byte of a function, each
@@ -1624,6 +1627,7 @@ impl CheckFacts {
 			pos_cursor_moves: collections::BTreeSet(),
 			pos_input_scalars: collections::BTreeSet(),
 			pos_input_bytes: collections::BTreeSet(),
+			action_interns: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),

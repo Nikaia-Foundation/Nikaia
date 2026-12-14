@@ -2182,6 +2182,35 @@ fn check_core_call[H: CheckHost](
 		state.an_assume_outside_unsafe(span)
 		return check_core_an_assert(state, world, host, args, config, span, true)
 	}
+	// **`intern(s)` in a grammar's action interns text the action built**
+	// (ADR-grammar-syntax-v1 D22, Part II 10.8): `s` a `String`, into the
+	// table `intern(p)` interns into, a `winnow_grammar::Symbol`. Outside an
+	// action it is no function (`NK1117`), and one of the program's own wins.
+	if state.inside_an_action != null
+		&& args.len() == 1
+		&& config.len() == 0
+		&& check_core_call_the_prelude_claim(state, world, func, "intern") {
+			// The text is read, not kept: a view of it is taken as it is.
+			let given = check_core_expr(state, world, host, args[0], span)
+			let a_text_view = match given {
+				Ty::Named { name, args: parts, view } => view
+					&& parts.len() == 0
+					&& (type_last_segment(name) == "String" || name == "str"),
+				else => false,
+			}
+			if !a_text_view {
+				state.expect_type(
+					world,
+					given,
+					string_ty(),
+					span,
+					"argument",
+					fn(was, wanted) { f"`intern(s)` interns a `{wanted}`, but you're giving it `{was}`." },
+				)
+			}
+			state.facts.action_interns.insert(id_of(func) as i64)
+			return Ty::Named { name: "winnow_grammar::Symbol", args: [], view: false }
+		}
 	let ty = check_core_free_call(state, world, host, func, args, config, span)
 	// **A position handed to a function is of the text handed it** (#743).
 	check_pos_handed(state, world, func, args, span)

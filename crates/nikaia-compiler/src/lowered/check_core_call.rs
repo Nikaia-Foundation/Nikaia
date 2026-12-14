@@ -1255,6 +1255,16 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
         state.an_assume_outside_unsafe(span);
         return check_core_an_assert(state, world, host, args, config, span, true);
     }
+    if state.inside_an_action.is_some() && args.len() == 1 && config.is_empty() && check_core_call_the_prelude_claim(&state, world, func, "intern") {
+        let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
+        let a_text_view = match given {
+            Ty::Named { ref name, args: ref parts, view } => view && parts.is_empty() && (type_last_segment(name) == "String" || name == "str"),
+            _ => false,
+        };
+        if !a_text_view { state.expect_type(world, &given, &string_ty(), span, "argument", &mut |was, wanted| { format!("`intern(s)` interns a `{}`, but you're giving it `{}`.", wanted, was) }); }
+        state.facts.action_interns.insert(id_of(func) as i64);
+        return Ty::Named { name: String::from("winnow_grammar::Symbol"), args: vec![], view: false };
+    }
     let ty = check_core_free_call(state, world, host, func, args, config, span);
     check_pos_handed(state, world, func, args, span);
     ty
