@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1755 (Draft)
+**Version:** 0.0.1756 (Draft)
 **Date:** 2026-12-14
 
 ---
@@ -3209,7 +3209,13 @@ receive views of another lent parameter**, `out.push(Event { value: n })`, as a
 result may be one ([ADR-views-v5](adr/adr-views-v5.md) D32): the source is
 inferred from the body, the parameter it views stays lent, not `keep`, and
 the caller may give its argument up but neither change it nor hand it over
-while what it passed for `out` lives.
+while what it passed for `out` lives. Where there is no body to infer it
+from, a trait's method, a function type or a foreign function, the source is
+written after the parameter, `fn walk(self, n: Node, mut out: Vec[Event] from
+n)`, and an implementation's body is held to it; without that `from`, such a
+`mut` parameter receives nothing that views another parameter, and an
+implementation that stores a part of `n` into `out` is refused with `NK2302`
+(D32). A `from` that names no other parameter is `NK1335`.
 
 **A part taken out of a `mut` parameter is given back before the function is
 left**, and one taken out of a `let mut` view of a place before the view's block
@@ -3368,8 +3374,9 @@ the program:
 
 * **the caller's frame**, wherever a frame outlives the views — handed back,
   kept in a `mut` parameter (a view of another parameter put into it is
-  tethered to that argument while the `mut` one lives, [ADR-views-v5](adr/adr-views-v5.md)
-  D32), or kept by a list outside a loop. This costs
+  tethered to that argument while the `mut` one lives, the source inferred
+  from the body or, where there is none, written `mut out: T from n`,
+  [ADR-views-v5](adr/adr-views-v5.md) D32), or kept by a list outside a loop. This costs
   nothing, works across any number of calls, and the body may pause;
 * **a handle that travels with the value**, where no frame outlives it — a task;
 * **a handle per view**, where a container keeps views across a loop and drops

@@ -156,6 +156,35 @@ fn result_from_names(
 	return false
 }
 
+/// **A `mut` parameter's `from` names another parameter** (ADR-views-v5 D32):
+/// `mut out: Vec[E] from n`; a name that is none, or the parameter itself, is
+/// `NK1335` at that parameter.
+fn mut_from_names(
+	view: ref ParsedView,
+	function: ref String,
+	args: ref Vec[FnArg],
+	parameters: ref Vec[String],
+	mut out: Vec[CheckFinding],
+) {
+	for arg in args {
+		if !arg.mutable {
+			continue
+		}
+		let source = arg.from_param ?? continue
+		let named = view.text(source)
+		let own = view.text(arg.name)
+		if !parameters.contains(named) || named == own {
+			out.push(check_refusal(
+				"NK1335",
+				arg.span,
+				f"`{own}` writes `from {named}`, but `{named}` is no other parameter of `{function}`.",
+				["A `mut` parameter's `from` names the parameters whose views it receives (ADR-views-v5 D32)."],
+				f"Name another of `{function}`'s parameters after `from`.",
+			))
+		}
+	}
+}
+
 /// `NK1335`'s words for a `from` that names no parameter.
 fn result_from_unknown(function: ref String, named: ref String) -> String {
 	return f"`{function}` writes `from {named}`, but `{named}` is no parameter of `{function}`."
@@ -238,12 +267,13 @@ fn result_from_of_body(
 ) {
 	match item.node {
 		Item::Fn { name, receiver, args, ret_from, .. } => {
-			if ret_from.is_empty() {
-				return
-			}
 			let function = function_name(view.words, name)
 			let key = rsrc_key(owner, function)
 			let parameters = result_from_parameters(view, receiver, args)
+			mut_from_names(view, key, args, parameters, out)
+			if ret_from.is_empty() {
+				return
+			}
 			if result_from_names(view, key, item.span, ret_from, parameters, out) {
 				return
 			}
@@ -277,6 +307,7 @@ fn result_from_of_signature(
 ) {
 	let function = view.text(method.node.name)
 	let parameters = result_from_parameters(view, method.node.receiver, method.node.args)
+	mut_from_names(view, function, method.node.args, parameters, out)
 	if !method.node.ret_from.is_empty() {
 		result_from_names(view, function, method.span, method.node.ret_from, parameters, out)
 		return

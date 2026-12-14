@@ -1317,7 +1317,7 @@ pub(crate) fn check_pos_undecided(state: &mut CheckState, world: &CheckWorld<'_,
 pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[(String, Ty)], texts: &[String], args: &[FnArg]) {
     let mut i: i64 = 0;
     for arg in args.iter() {
-        if arg.from_param.is_none() {
+        if arg.from_param.is_none() || arg.mutable {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             continue;
         }
