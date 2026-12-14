@@ -1780,21 +1780,35 @@ pub grammar Yaml {
 			}
 		}
 	rule PlainFirst(flow: bool) =
-		x:any if(plain_first(x)) -> { }
-		| ("-" | "?" | ":") peek(PlainSafe(flow)) -> { }
+		x:any if(plain_first(x)) PlainRun(flow) -> { }
+		| ("-" | "?" | ":") peek(PlainSafe(flow)) PlainRun(flow) -> { }
 	rule PlainSafe(flow: bool) = x:any if(plain_safe(x, flow)) -> { }
 	rule PlainChar(flow: bool; after_space: bool = false) =
 		":" peek(PlainSafe(flow)) -> { }
 		| x:any if(plain_char(x, flow, after_space)) -> { }
-	// What may follow inside the scalar: a run of characters, matched as one
-	// repetition rather than a rule call per character; a `:` a safe
-	// character follows; spaces and a character; or a line break and a
-	// further line (`s-ns-plain-next-line`).
+	// A run of characters, matched as one repetition rather than a rule call
+	// per character.
+	rule PlainRun(flow: bool) = (x:any if(plain_char(x, flow, false)))* -> { }
+	// What may follow a run inside the scalar, each with the run after it, so
+	// that the byte which ended the run picks the arm: a `:` a safe character
+	// follows; spaces and a character; or a line break, spaces before it or
+	// none, and a further line (`s-ns-plain-next-line`).
 	rule PlainMore(n: i64, flow: bool, multi: bool) =
-		(x:any if(plain_char(x, flow, false)))+ -> { }
-		| ":" peek(PlainSafe(flow)) -> { }
-		| (" " | "\t")+ PlainChar(flow; after_space: true) -> { }
-		| if(multi) (" " | "\t")* "\n" Empty* not(Marker) m:count(" ") if(m > n) (" " | "\t")* PlainChar(flow; after_space: true) -> { }
+		":" peek(PlainSafe(flow)) PlainRun(flow) -> { }
+		| (" " | "\t")+ PlainChar(flow; after_space: true) PlainRun(flow) -> { }
+		| if(multi) "\n" PlainLine(n, flow) -> { }
+		| if(multi) (" " | "\t")+ "\n" PlainLine(n, flow) -> { }
+	rule PlainLine(n: i64, flow: bool) =
+		m:PlainIndent if(m > n) (" " | "\t")* PlainChar(flow; after_space: true) PlainRun(flow) -> { }
+	// The indentation of the line after a break in a plain scalar, read once:
+	// where that line is blank, the indentation of the first line after the
+	// blank ones. A line at the first column is no document marker. The byte
+	// after the spaces tells a blank line, so a line with text tries no more.
+	rule PlainIndent -> i64 = m:count(" ") not(if(m == 0) Marker) b:PlainBlanks? -> { b ?? m }
+	rule PlainBlanks -> i64 =
+		"\n" m:PlainAfterBlanks -> { m }
+		| "\t" (" " | "\t")* "\n" m:PlainAfterBlanks -> { m }
+	rule PlainAfterBlanks -> i64 = Empty* not(Marker) m:count(" ") -> { m }
 	rule Empty = (" " | "\t")* "\n" -> { }
 }
 
