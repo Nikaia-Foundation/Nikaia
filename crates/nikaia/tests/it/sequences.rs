@@ -21,7 +21,7 @@ use nikaia::contracts::ty::{self, Ty};
 use nikaia::contracts::{Ledger, LedgerOps, STD};
 use nikaia::parser::parse_to_ast;
 
-const TOOLS_DESCRIBED: &str = include_str!("../../../nikaia-std/src/compiler/described.contracts");
+const TOOLS_DESCRIBED: &str = include_str!("../../../nikaia-compiler/src/described.contracts");
 
 fn library() -> Ledger {
     Ledger::parse(STD).expect("std's shipped ledger parses")
@@ -333,7 +333,12 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         }
     }
     logic.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut pending = vec![root.join("examples"), root.join("crates/nikaia-std/src")];
+    let compiler = root.join("crates/nikaia-compiler/src");
+    let mut pending = vec![
+        root.join("examples"),
+        root.join("crates/nikaia-std/src"),
+        compiler.clone(),
+    ];
     while let Some(dir) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -360,10 +365,9 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             // **The solver is part of the tools' package**: its `sv_*` files
             // call each other and the `lg_*` of `tools/logic_*.nika`, so read
             // alone every one of those calls is unanswered.
-            let in_tools = path
-                .parent()
-                .and_then(|dir| dir.file_name())
-                .is_some_and(|dir| dir == "compiler" || dir == "solver");
+            let in_tools = path.parent().is_some_and(|dir| {
+                dir == compiler || dir.file_name().is_some_and(|name| name == "solver")
+            });
             match in_tools {
                 true => tools.push((path, parsed)),
                 false => loose.push(parsed),
@@ -391,7 +395,7 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             .sum::<usize>();
     }
     // **A tool is read as `lower-std` reads it: in its package** (ADR-294),
-    // every other file of `src/compiler` beside it, and with the Rust the tools
+    // every other file of `nikaia-compiler/src` beside it, and with the Rust the tools
     // read described (ADR-294 D9.3): without it every `names.resolve(..)` in
     // `traits.nika` is unanswered, and so is what it hands back (0.0.320).
     // **The package's ledger is inferred once**, as `lower-std` infers it - per

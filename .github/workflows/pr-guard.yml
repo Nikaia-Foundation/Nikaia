@@ -62,7 +62,7 @@ jobs:
             }
             const inside = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(pr.author_association);
 
-            const compiler = 'crates/nikaia-std/src/compiler/';
+            const compiler = 'crates/nikaia-compiler/src/';
             const areas = [
               { why: 'safety check (prover, bounds, raw sinks, borrows, trust)',
                 test: f => f.startsWith(compiler) && /^(prover_|prove_|proofs_|bounds_|trust|escapes|lends|sharing|keeps?\.|crossing|foreign|check_(refusals|doors|boundary|claims|facts|places|references|takes|send|handed|copies|reads|access|overflow|arith))/.test(f.slice(compiler.length)) },

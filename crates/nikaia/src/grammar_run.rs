@@ -33,7 +33,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use nikaia_std::compiler::grammar_run::{GrammarRunHost, grammar_run_compile_and_run};
+use nikaia_compiler::grammar_run::{GrammarRunHost, grammar_run_compile_and_run};
 use nikaia_std::rt::exec::block_on;
 
 use crate::ast::Item;
@@ -43,7 +43,7 @@ use crate::parser::Parsed;
 /// Why a grammar could not be run, where the reason is this compiler's rather
 /// than the input's: declared in Nikaia (`tools/check_reports.nika`, ADR-294,
 /// #125), the checker's report reads it as it is.
-pub use nikaia_std::compiler::check_reports::CheckWall as Wall;
+pub use nikaia_compiler::check_reports::CheckWall as Wall;
 
 /// One run: which grammar, which rule, and the bytes.
 pub struct Ask<'a> {
@@ -236,7 +236,7 @@ impl GrammarRunHost for Host<'_> {
 /// the program links.
 fn manifest(key: &str, program: &str) -> String {
     let dependencies = crate::project::runtime_dependencies_for(program);
-    nikaia_std::compiler::grammar_decode::gr_manifest(key, &dependencies)
+    nikaia_compiler::grammar_decode::gr_manifest(key, &dependencies)
 }
 
 /// The whole sub-program, written by `tools/grammar_run.nika`'s
@@ -295,7 +295,7 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
         others,
         ledger: std::cell::OnceCell::new(),
     };
-    nikaia_std::compiler::grammar_run::grammar_run_driver(
+    nikaia_compiler::grammar_run::grammar_run_driver(
         &host,
         &parsed.interner,
         &parsed.aliases,
@@ -329,7 +329,7 @@ struct Driver<'a> {
     ledger: std::cell::OnceCell<crate::contracts::Ledger>,
 }
 
-impl nikaia_std::compiler::grammar_run::GrammarDriverHost for Driver<'_> {
+impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
     fn lowered_own(&self) -> Result<String, Box<dyn std::error::Error>> {
         // The bundle it links has the allocator already.
         let build = crate::emit::Build {
@@ -404,10 +404,10 @@ impl nikaia_std::compiler::grammar_run::GrammarDriverHost for Driver<'_> {
 /// variant from the *same* position, so the variant came back empty and the
 /// payload loop met an `O`. A separator between two words has to be skipped by
 /// whoever reads the second one.
-pub fn decode(text: &str) -> Result<nikaia_std::compiler::build_values::BuildValue, Wall> {
-    match nikaia_std::compiler::grammar_decode::gr_decode(text) {
-        nikaia_std::compiler::grammar_decode::GrDecoded::Value(value) => Ok(value),
-        nikaia_std::compiler::grammar_decode::GrDecoded::Unreadable(detail) => {
+pub fn decode(text: &str) -> Result<nikaia_compiler::build_values::BuildValue, Wall> {
+    match nikaia_compiler::grammar_decode::gr_decode(text) {
+        nikaia_compiler::grammar_decode::GrDecoded::Value(value) => Ok(value),
+        nikaia_compiler::grammar_decode::GrDecoded::Unreadable(detail) => {
             Err(Wall::Unreadable { detail })
         }
     }

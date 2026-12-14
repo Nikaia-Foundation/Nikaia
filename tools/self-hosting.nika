@@ -2,7 +2,7 @@
 // rule of `scripts/self_hosting.py`, ported. The toolchain's Rust is every
 // `.rs` under `crates/nikaia/src`; its Nikaia is the `.nika` files the
 // table `COMPILER_NIKA` of `scripts/self_hosting.py` names, each under
-// `crates/nikaia-std/src/compiler/` or, where it is not there, under
+// `crates/nikaia-compiler/src/` or, where it is not there, under
 // `packages/logic/src/` (the package the compiler depends on, ADR-270 D1).
 // The table stays in the Python, where `scripts/bump.py` keeps its rows, and
 // is read from there, so both count the same files.
@@ -90,7 +90,7 @@ fn compiler_nika() -> Vec[String] throws {
 // Where one of the toolchain's `.nika` files lives: the compiler, or the
 // package `logic`.
 fn source(name: String) -> String throws {
-	let compiler = f"crates/nikaia-std/src/compiler/{name}"
+	let compiler = f"crates/nikaia-compiler/src/{name}"
 	if fs::exists(compiler, here()) { return compiler }
 	return f"packages/logic/src/{name}"
 }

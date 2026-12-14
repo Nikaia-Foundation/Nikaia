@@ -143,6 +143,26 @@ of `events.off`, checks off:
   rest is the steps per scalar, `PlainMore`'s four alternatives tried
   after each word and the multi-line one reading the next line's
   indentation before its `if(m > n)` refuses it.
+* **A plain scalar's word ended by four alternatives**: fixed (#3243).
+  `PlainMore` tried the run of characters (`any`, so no first byte to
+  skip it by) after every word, and its multi-line alternative read the
+  next line's spaces twice, as `Empty*` and as `count(" ")`: on large
+  512,764 counted runs of spaces for 256,382 line ends. Now each
+  alternative of `PlainMore` carries the run after its separator
+  (`PlainRun`), so the byte that ended a word picks the arm (`:`, a space
+  or tab, a line break) or none; a line break counts the next line's
+  spaces once (`PlainIndent`), and only a tab or a line break after them
+  looks for blank lines. Checks off, callgrind, millions, outputs and
+  error messages identical, base `91380593`: events small 0.601 to
+  0.599, large 2,144.1 to 2,063.5, deep 59.06 to 58.63, scalars 90.37
+  to 89.10, the suite (all 402 `in.yaml`) 36.74 to 35.70; load small
+  0.716 to 0.710, large 3,620.0 to 3,551.9, deep 81.60 to 81.29,
+  scalars 93.96 to 92.97, suite 45.78 to 44.58 (2026-12-14). `Plain` on
+  large, inclusive, went from 499.2 to 418.6 (the run 153.1, of it the
+  scan 66.1; the counted spaces 36.7 to 12.8), against saphyr-parser's
+  `fetch_plain_scalar` at 425.7 of its own (896.0 inclusive). Deep is
+  below its count before the scan (#3193 added 0.11 there, this takes
+  0.43 off).
 * **Edge tracking of the `@stream` entry**: fixed (#2281, winnow-grammar
   `0612989`). Large went from 7,874 to 5,887 million, deep from 340 to 186.
 * **A line's spaces scanned three times between nodes**: fixed (#1548).

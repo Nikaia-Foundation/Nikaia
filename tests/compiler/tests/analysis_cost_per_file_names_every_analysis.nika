@@ -24,19 +24,19 @@ fn toolchain(repo: String) -> String throws {
 // A dump whose end `trigger` caused, with `outside` instructions in the
 // outside-data analysis and a walk of `walk`.
 fn dump(trigger: String, outside: i64, walk: i64) -> String {
-    let w = "nikaia_std::compiler::check_walked_lowered::check_walked_walk::<nikaia::check::host::Host, nikaia::check::host::Host>"
-    return f"version: 1\ndesc: Trigger: --dump-after={trigger}\nevents: Ir\nfn={w}\n1 50\ncfn=nikaia_std::compiler::check_walked_lowered::check_walked_outside::<nikaia::check::host::Host>\ncalls=1 0\n2 {outside}\ntotals: {walk}\n"
+    let w = "nikaia_compiler::check_walked_lowered::check_walked_walk::<nikaia::check::host::Host, nikaia::check::host::Host>"
+    return f"version: 1\ndesc: Trigger: --dump-after={trigger}\nevents: Ir\nfn={w}\n1 50\ncfn=nikaia_compiler::check_walked_lowered::check_walked_outside::<nikaia::check::host::Host>\ncalls=1 0\n2 {outside}\ntotals: {walk}\n"
 }
 
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain(repo.clone())
-    fs::create_dir("p/crates/nikaia-std/src/compiler", tmp; recursive: true)
+    fs::create_dir("p/crates/nikaia-compiler/src", tmp; recursive: true)
     // `big` holds more bytes in fewer lines: the order is by bytes.
-    fs::write("p/crates/nikaia-std/src/compiler/big.nika", tmp, "fn a_function_with_a_long_name() {}\n")
-    fs::write("p/crates/nikaia-std/src/compiler/small.nika", tmp, "fn a() {}\n\n\n")
-    let ledger = "<nikaia_std::compiler::ty_lowered::Ledger as nikaia::contracts::LedgerOps>::infer_package_checked"
+    fs::write("p/crates/nikaia-compiler/src/big.nika", tmp, "fn a_function_with_a_long_name() {}\n")
+    fs::write("p/crates/nikaia-compiler/src/small.nika", tmp, "fn a() {}\n\n\n")
+    let ledger = "<nikaia_compiler::ty_lowered::Ledger as nikaia::contracts::LedgerOps>::infer_package_checked"
     fs::write("walk.callgrind.1", tmp, dump(ledger, 7, 900))
     fs::write("walk.callgrind.2", tmp, dump("nikaia::sysroot::check_tools_file", 200, 1000))
     fs::write("walk.callgrind.3", tmp, dump("nikaia::sysroot::check_tools_file", 30, 300))

@@ -32,9 +32,9 @@ use crate::ast;
 use crate::parser::Parsed;
 
 /// `Ty` and `Shape` are declared in Nikaia ([ADR-294](../../../docs/specification/adr/adr-294.md)
-/// D1): `nikaia-std/src/compiler/ty.nika`, with the words below, the text a type
+/// D1): `nikaia-compiler/src/ty.nika`, with the words below, the text a type
 /// is written as, and what the checker asks of one.
-pub use nikaia_std::compiler::ty::{
+pub use nikaia_compiler::ty::{
     ARRAY, ENDS, PAR, PAUSES, REPLAYS, SEEN, SEQ, SIZED, Shape, TEXT, TEXT_VIEW, Ty, bind, qualify,
     renamed, split_args, substitute,
 };
@@ -57,26 +57,26 @@ pub trait TyOps {
 
 impl TyOps for Ty {
     fn named(name: impl Into<String>) -> Ty {
-        nikaia_std::compiler::ty::a_named_ty(name.into())
+        nikaia_compiler::ty::a_named_ty(name.into())
     }
 
     fn view(name: impl Into<String>) -> Ty {
-        nikaia_std::compiler::ty::a_view_ty(name.into())
+        nikaia_compiler::ty::a_view_ty(name.into())
     }
 
     /// `Seen[T]`, what a lock handed out (ADR-281 D22): `ty.nika`'s `a_seen_ty`.
     fn seen(inner: Ty) -> Ty {
-        nikaia_std::compiler::ty::a_seen_ty(inner)
+        nikaia_compiler::ty::a_seen_ty(inner)
     }
 
     /// Read one back: `ty.nika`'s `parse` (ADR-294 step (c)), which reads
     /// what [`Ty::text`] writes and the older spellings a ledger may still hold.
     fn parse(text: &str) -> Ty {
-        nikaia_std::compiler::ty::parse(text)
+        nikaia_compiler::ty::parse(text)
     }
 
     /// The type a `.nika` declaration names: `declared.nika`'s `written_ty`.
     fn from_ast(parsed: &Parsed, ty: &ast::Type) -> Ty {
-        nikaia_std::compiler::declared::written_ty(&parsed.interner, &parsed.aliases, ty)
+        nikaia_compiler::declared::written_ty(&parsed.interner, &parsed.aliases, ty)
     }
 }

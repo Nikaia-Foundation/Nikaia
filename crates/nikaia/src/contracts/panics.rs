@@ -18,8 +18,8 @@ use super::Ledger;
 use crate::ast::Expr;
 use crate::check::{Checked, MethodCalls};
 use crate::parser::Parsed;
-use nikaia_std::compiler::panics::{self as nika, PanicFacts, PanicsGraph};
-use nikaia_std::compiler::throws::MethodsCalled;
+use nikaia_compiler::panics::{self as nika, PanicFacts, PanicsGraph};
+use nikaia_compiler::throws::MethodsCalled;
 
 /// **What a task's walk is handed** (D35): the unit's checks, each a site,
 /// nothing proved; the checker asks the same (`check_core_async_crash`).
@@ -123,7 +123,7 @@ pub fn infer(
         // the file's own read again, so its nodes have the same ids and the
         // walk below reads the proof as the unit's.
         if let Some(tested) = proved_as.get(at).copied().flatten() {
-            let tests = nikaia_std::compiler::modules::modules_test_count(&units[at].program.items);
+            let tests = nikaia_compiler::modules::modules_test_count(&units[at].program.items);
             let (with_tests, _) =
                 crate::sysroot::with_test_contracts(tested, typed, library, tests as usize);
             return crate::proofs::in_unit(at, || {
@@ -135,10 +135,8 @@ pub fn infer(
                     &crate::assets::Reads::none(),
                 )
                 .facts;
-                let published = nikaia_std::compiler::prove_run::prove_with_published(
-                    &with_tests,
-                    &facts.published,
-                );
+                let published =
+                    nikaia_compiler::prove_run::prove_with_published(&with_tests, &facts.published);
                 let summed = with_summaries(tested, &facts, &with_tests, library);
                 crate::bounds::proven_for_lowering(tested, &beside, &summed, &[&published, library])
             });
@@ -148,8 +146,7 @@ pub fn infer(
         // **Through loops, with the unit's published contracts, as its
         // lowering asks** (ADR-prover-loops-v1 D16): the lowering takes this proof
         // rather than proving the unit a second time.
-        let published =
-            nikaia_std::compiler::prove_run::prove_with_published(own, &facts.published);
+        let published = nikaia_compiler::prove_run::prove_with_published(own, &facts.published);
         crate::proofs::in_unit(at, || {
             let summed = with_summaries(units[at], facts, own, library);
             crate::bounds::proven_for_lowering(units[at], &beside, &summed, &[&published, library])

@@ -1,5 +1,5 @@
 // The lowered set names itself (#1610): `lower-std` writes `LOWERED_DIGEST`
-// into the index it writes, `crates/nikaia-std/src/compiler/lowered.rs`, and
+// into the index it writes, `crates/nikaia-compiler/src/lowered.rs`, and
 // the compiler's cache identity takes it from there, compiled into the same
 // crate as the code, rather than from `build.rs` reading `lowered/` a second
 // time. This test computes the digest of the committed set again, as
@@ -15,7 +15,7 @@ fn root() -> String throws {
 }
 
 fn main() throws {
-    let dir = f"{root()}/crates/nikaia-std/src/compiler"
+    let dir = f"{root()}/crates/nikaia-compiler/src"
     let index = fs::read_to_string("lowered.rs", fs::Root::Dir(dir.clone())) catch { "" }
     let marker = "\n/// **The digest of this lowered set**"
     let at = index.find(marker)?.start ?? index.end()

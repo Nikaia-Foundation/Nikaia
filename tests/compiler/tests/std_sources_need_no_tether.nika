@@ -30,9 +30,6 @@ fn main() throws {
     let mut files: Vec[String] = []
     let mut runtime = false
     for line in listed.stdout.lines() {
-        if line.starts_with("crates/nikaia-std/src/compiler/") {
-            continue
-        }
         if line.starts_with("crates/nikaia-std/src/runtime/") {
             if runtime { continue }
             runtime = true

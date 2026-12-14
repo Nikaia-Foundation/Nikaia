@@ -40,7 +40,7 @@ pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
             _ => Vec::new(),
         })
         .collect();
-    nikaia_std::compiler::types::types_checked(
+    nikaia_compiler::types::types_checked(
         &parsed.interner,
         &parsed.program.items,
         own,

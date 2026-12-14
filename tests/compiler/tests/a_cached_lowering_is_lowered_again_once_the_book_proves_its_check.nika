@@ -5,7 +5,7 @@
 // entry's absence too: once the book proves the question (as
 // `--search-unproved` writes it), the file is lowered again and writes the
 // operation proved, as a cold cache does. The file is `lsp_uri_path` of
-// `crates/nikaia-std/src/compiler/lsp.nika`, whose `high * 16 + low` the
+// `crates/nikaia-compiler/src/lsp.nika`, whose `high * 16 + low` the
 // committed `lowered/lsp.rs` wrote checked while `--bounds` said proved.
 use std::env
 use std::fs
@@ -22,8 +22,8 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let dir = tmp.join("crates/nikaia-std/src/compiler")
-	process::run("mkdir", ["-p", dir.path().to_text()])
+	let dir = tmp.join("crates/nikaia-compiler/src")
+	process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
 	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
 	fs::write(
 		"lsp.nika",
@@ -38,7 +38,7 @@ fn main() throws {
 	fs::write(
 		"warm.sh",
 		tmp,
-		"N=$1; T=$2; K=$3; D=$T/crates/nikaia-std/src/compiler\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh cold)\"\ncp $D/nikaia.proofs $T/whole.proofs\nif ! grep -qF \"$K proved \" $T/whole.proofs; then\n\techo \"no proved entry $K: the question of the addition has another key now\"\n\texit 0\nfi\ngrep -vF \"$K \" $T/whole.proofs > $D/nikaia.proofs\nif [ \"$(low dropped warm)\" != checked ] || grep -qF \"$K \" $D/nikaia.proofs; then\n\techo 'a book without the entry: the trace does not adopt the walk'\n\texit 0\nfi\necho 'a book without one entry, a trace that adopts the walk: checked'\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, the warm cache: $(low dropped warm)\"\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, a cold cache: $(low again colder)\"\n",
+		"N=$1; T=$2; K=$3; D=$T/crates/nikaia-compiler/src\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh cold)\"\ncp $D/nikaia.proofs $T/whole.proofs\nif ! grep -qF \"$K proved \" $T/whole.proofs; then\n\techo \"no proved entry $K: the question of the addition has another key now\"\n\texit 0\nfi\ngrep -vF \"$K \" $T/whole.proofs > $D/nikaia.proofs\nif [ \"$(low dropped warm)\" != checked ] || grep -qF \"$K \" $D/nikaia.proofs; then\n\techo 'a book without the entry: the trace does not adopt the walk'\n\texit 0\nfi\necho 'a book without one entry, a trace that adopts the walk: checked'\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, the warm cache: $(low dropped warm)\"\ncp $T/whole.proofs $D/nikaia.proofs\necho \"the whole book again, a cold cache: $(low again colder)\"\n",
 	)
 	let root = tmp.path().to_text()
 	let entry = "fSk(=dgN2tr2Ndi.LxTbqmlq7_9RUC)c8%^o7HIp"

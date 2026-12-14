@@ -91,7 +91,7 @@ over an enum is complete when every variant is named*, the static side of
 Of the three parts of a semantics, the syntax exists already in a formal
 notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
 (about 430 rules), which the compiler parses with, moving to
-`crates/nikaia-std/src/compiler/parser_grammar.nika`
+`crates/nikaia-compiler/src/parser_grammar.nika`
 ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
 lacks to be the normative syntax: the specification does not cite it, six of
 its rules are Rust outside it, and its ordered choice makes the order of its

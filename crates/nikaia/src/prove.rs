@@ -14,12 +14,12 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nikaia_std::compiler::logic::prover_arena::TermArena;
-use nikaia_std::compiler::logic::solver_terms::SolverTerm;
-use nikaia_std::compiler::prove_run;
-use nikaia_std::compiler::prove_terms;
-use nikaia_std::compiler::prover_solver::SolverAnswer;
-use nikaia_std::compiler::prover_state::ProverState;
+use nikaia_compiler::logic::prover_arena::TermArena;
+use nikaia_compiler::logic::solver_terms::SolverTerm;
+use nikaia_compiler::prove_run;
+use nikaia_compiler::prove_terms;
+use nikaia_compiler::prover_solver::SolverAnswer;
+use nikaia_compiler::prover_state::ProverState;
 
 use crate::ast::{Expr, Item, Stmt};
 use crate::check::Finding;
@@ -28,16 +28,16 @@ use crate::parser::Parsed;
 
 // **What the prover hands the rest of the compiler** is
 // `tools/prover_results.nika` (ADR-294, #436).
-pub use nikaia_std::compiler::prover_results::{
+pub use nikaia_compiler::prover_results::{
     CallReach as Reach, ClaimHeld as Held, PreconditionCheck as Check, Published, joined_reach,
 };
 
 /// What running a call for a claim came to, and the integer `comptime`s
 /// (ADR-359 D7, D11, D12): `tools/prove_run.nika`.
-pub use nikaia_std::compiler::prove_run::{ProveClaimRun as ClaimRun, ProveComptimes as Comptimes};
+pub use nikaia_compiler::prove_run::{ProveClaimRun as ClaimRun, ProveComptimes as Comptimes};
 
 /// What carries outside data in a package (#1573): `tools/prover_calls.nika`.
-pub use nikaia_std::compiler::prover_calls::ProverOutside;
+pub use nikaia_compiler::prover_calls::ProverOutside;
 
 /// How each call the prover saw reaches its callee, by callee and arguments
 /// as written. A call it did not see is not here, and reaches the checked
@@ -62,13 +62,13 @@ pub struct Proved {
     pub std_claims: BTreeMap<(i64, i64), String>,
     /// **Each index data from outside reaches, and what became of it**
     /// (ADR-prover-refusals-v1 D10), for `--bounds`.
-    pub outside: BTreeMap<(i64, String), nikaia_std::compiler::prover_claims::OutsideIndex>,
+    pub outside: BTreeMap<(i64, String), nikaia_compiler::prover_claims::OutsideIndex>,
     /// **Each function's result summary, as the bounds walk asks it**
     /// (ADR-359 D14, #1904), by the ledger's key.
-    pub summaries: BTreeMap<String, nikaia_std::compiler::bounds_walk::Ensured>,
+    pub summaries: BTreeMap<String, nikaia_compiler::bounds_walk::Ensured>,
     /// **Each call that hands a path from outside to `fs::Root::Anywhere`
     /// unproved** (ADR-raw-sinks-1 D7), by the id of the root it writes.
-    pub raw_paths: BTreeMap<i64, nikaia_std::compiler::prover_claims::RawPathCheck>,
+    pub raw_paths: BTreeMap<i64, nikaia_compiler::prover_claims::RawPathCheck>,
     /// **The ledger's keys whose contract a call read** (#3272): a unit
     /// proved again once one of them changes.
     pub asked: BTreeSet<String>,
@@ -314,7 +314,7 @@ pub fn changed_contracts(
     keepers: &BTreeMap<String, BTreeMap<String, Vec<String>>>,
     mine: impl Fn(&str) -> bool,
 ) -> String {
-    nikaia_std::compiler::contract_changes::changed_contracts(
+    nikaia_compiler::contract_changes::changed_contracts(
         now,
         committed,
         keepers,
