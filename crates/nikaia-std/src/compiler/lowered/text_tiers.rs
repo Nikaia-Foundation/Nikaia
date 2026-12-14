@@ -1353,7 +1353,8 @@ pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], ask: &T
     let mut at: i64 = 0;
     while at < args.len() as i64 && at < given.len() as i64 && at < parts.len() as i64 {
         let owner = TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at);
-        flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, vec![], true), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&given, (at) as usize) }, ask, walk);
+        let kinds = part_read_in_place(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, false, ask, walk);
+        flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, vec![], true), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), &kinds, ask, walk);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
@@ -5023,29 +5024,33 @@ pub(crate) fn tier_struct_field(owner: &str, field: &FieldInit, back: bool, ask:
             kinds = no_kinds();
         }
     }
-    if back && plain_string(ask.names, &found.ty) && !found.ty.is_nullable && same_kinds(&kinds, &owned_kinds()) {
-        let made = match &field.value {
-            None => made_element(&shorthand, ask, walk),
-            Some(value) => made_element(value, ask, walk),
-        };
-        if made { kinds = view_kinds(); }
-    }
-    if plain_string(ask.names, &found.ty) && !found.ty.is_nullable && same_kinds(&kinds, &owned_kinds()) {
-        let part = match &field.value {
-            None => walked_part(&shorthand, ask, walk),
-            Some(value) => walked_part(value, ask, walk),
-        };
-        if part { kinds = view_kinds(); }
-    }
-    if back && plain_string(ask.names, &found.ty) && !found.ty.is_nullable && same_kinds(&kinds, &owned_kinds()) {
-        let through = match &field.value {
-            None => false,
-            Some(value) => lent_field(value, ask, walk),
-        };
-        if through { kinds = view_kinds(); }
-    }
+    kinds = part_read_in_place((field.value).as_ref(), &shorthand, &found.ty, &kinds, back, ask, walk);
     flow_value(&going_into(&into, &found.ty, vec![], false), (field.value).as_ref(), &kinds, ask, walk);
     if field.value.is_none() { kept_literal(&shorthand, &into, &no_path(), &found.ty, ask, walk); }
+}
+
+pub(crate) fn part_read_in_place(value: Option<&Expr>, shorthand: &Expr, ty: &Type, kinds: &Kinds, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+    if !plain_string(ask.names, ty) || ty.is_nullable || !same_kinds(kinds, &owned_kinds()) { return kinds.clone(); }
+    if back {
+        let made = match value {
+            None => made_element(shorthand, ask, walk),
+            Some(given) => made_element(given, ask, walk),
+        };
+        if made { return view_kinds(); }
+    }
+    let part = match value {
+        None => walked_part(shorthand, ask, walk),
+        Some(given) => walked_part(given, ask, walk),
+    };
+    if part { return view_kinds(); }
+    if back {
+        let through = match value {
+            None => false,
+            Some(given) => lent_field(given, ask, walk),
+        };
+        if through { return view_kinds(); }
+    }
+    kinds.clone()
 }
 
 pub(crate) fn field_value_kinds(field: &FieldInit, shorthand: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
