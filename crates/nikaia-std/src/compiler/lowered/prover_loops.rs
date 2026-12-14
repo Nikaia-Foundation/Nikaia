@@ -337,7 +337,7 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
         Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let a = match loop_read(arena, receiver, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let b = match loop_read(arena, nikaia_std::index::get(&args, 0), &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let b = match loop_read(arena, (&args[0]), &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let picked = words.resolve(method);
             let result = arena.var(&format!("{}~{}", picked, arena.nodes.len() as i64));
             for fact in min_max_facts(arena, picked, result, a, b) { path.constraints.push(fact); }
@@ -552,7 +552,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                         term = Some(fresh);
                     }
                     if term.is_some() {
-                        let n = nikaia_std::block::Text::from(words.resolve(*nikaia_std::index::get(&names, 0)).to_string());
+                        let n = nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string());
                         p.unread.remove(nikaia_std::index::as_text(&n));
                         p.values.insert(n, nikaia_std::index::or(term, || 0));
                     }
@@ -622,7 +622,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                 for name in moved.iter() { loop_forget(arena, &mut next[nikaia_std::index::at(k)], name); }
                 if grown != "" {
                     let length = format!("{}.len()", grown);
-                    let old = match *nikaia_std::index::get(&nikaia_std::index::get(&next, nikaia_std::index::at(k)).values, &length) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+                    let old = match *nikaia_std::index::get(&(&next[nikaia_std::index::at(k)]).values, &length) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
                     let more = arena.int(by);
                     (*unsafe { nikaia_std::proven::slot(&mut next, (k) as usize) }).values.insert(length, arena.add(old, more));
                 }
@@ -854,7 +854,7 @@ pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &S
             let func = nikaia_std::boxed::open(func);
             if prover_an_assert_call(func, args, &span, claims) {
                 let mut p = path.clone();
-                let c = loop_read(arena, nikaia_std::index::get(&args, 0), &p, ints, &mut &mut *pinned, words, true);
+                let c = loop_read(arena, (&args[0]), &p, ints, &mut &mut *pinned, words, true);
                 if c.is_some() {
                     p.constraints.push(nikaia_std::index::or(c, || 0));
                     p.asserted.push(nikaia_std::index::or(c, || 0));

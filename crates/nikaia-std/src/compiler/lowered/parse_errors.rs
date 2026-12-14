@@ -42,14 +42,14 @@ pub(crate) fn upto(c: &[scalar], to: i64) -> String { slice(c, 0, to) }
 
 pub(crate) fn last_line_to(c: &[scalar], to: i64) -> String {
     let mut from = to;
-    while from > 0 && *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })) != '\n' { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
+    while from > 0 && *(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })]) != '\n' { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
     slice(c, from, to)
 }
 
 pub(crate) fn last_line_of(c: &[scalar], to: i64) -> Option<String> {
     if to == 0 { return None; }
     let mut end = to;
-    if *nikaia_std::index::get(&c, nikaia_std::index::at(end - 1)) == '\n' {
+    if *(&c[nikaia_std::index::at(end - 1)]) == '\n' {
         end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) };
         if end > 0 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(end, 1)) as usize) } == '\r' { end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) }; }
     }
@@ -60,7 +60,7 @@ pub(crate) fn last_line_of(c: &[scalar], to: i64) -> Option<String> {
 
 pub(crate) fn trimmed_len(c: &[scalar], to: i64) -> i64 {
     let mut end = to;
-    while end > 0 && (*nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(end, 1) }))).is_whitespace() { end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) }; }
+    while end > 0 && (*(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(end, 1) })])).is_whitespace() { end = unsafe { nikaia_std::proven::sub::<i64>(end, 1) }; }
     end
 }
 
@@ -95,7 +95,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     if (!has_found || wrong_closer) && (lists(&error.expected, "`}`") || lists(&error.expected, "`)`") || lists(&error.expected, "`]`")) {
         let open = unclosed_bracket(&before);
         if open < 0 { return None; }
-        let bracket = *nikaia_std::index::get(&c, nikaia_std::index::at(open));
+        let bracket = *(&c[nikaia_std::index::at(open)]);
         let mut close = ']';
         if bracket == '{' { close = '}'; } else if bracket == '(' { close = ')'; }
         let mut why: String = String::from("the file ended while it was still open");
@@ -106,7 +106,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if word == "struct" || word == "enum" || word == "trait" || word == "impl" || word == "grammar" {
             let open = unclosed_bracket(&before);
-            if open >= 0 && *nikaia_std::index::get(&c, nikaia_std::index::at(open)) == '{' {
+            if open >= 0 && *(&c[nikaia_std::index::at(open)]) == '{' {
                 let opened = trimmed_len(c, open);
                 let whole = last_line_to(c, opened);
                 let line = whole.trim_start();
@@ -114,7 +114,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
             }
         }
     }
-    if has_found && found_word == "/" && last_line_to(c, at).trim().is_empty() && !(unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })) == '/') { return Some(reading_at(at, "/", "A single `/` is division, and nothing stands before it to divide.", "A comment starts with `//`.")); }
+    if has_found && found_word == "/" && last_line_to(c, at).trim().is_empty() && !(unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]) == '/') { return Some(reading_at(at, "/", "A single `/` is division, and nothing stands before it to divide.", "A comment starts with `//`.")); }
     if has_found {
         let quote = nikaia_std::block::Text::from(found_word.to_string());
         if quote == "“" || quote == "”" || quote == "‘" || quote == "’" || quote == "„" { return Some(reading_at(at, &quote, &format!("`{}` isn't a quote the language reads.", quote), "Text is written between straight quotes: `\"hi\"`.")); }
@@ -134,7 +134,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
-            let first = *nikaia_std::index::get(&letters, 0);
+            let first = *(&letters[0]);
             if is_digit(first) || first == '"' || first == '\'' { return Some(reading_at(at, &word, &format!("`let` names what it binds, but `{}` is a value.", word), "Write a name: `let x = …`, then use `x`.")); }
         }
     }
@@ -152,7 +152,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
-            let first = *nikaia_std::index::get(&letters, 0);
+            let first = *(&letters[0]);
             if first.is_alphabetic() || first == '_' {
                 let separated = format!("{},{}", upto(c, prev_end), slice(c, prev_end, c.len() as i64));
                 if parses_further(&separated, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &mut *stops_at) { return Some(reading_at(prev_end, "", &format!("A `,` is missing before `{}`.", word), &format!("Separate `{}` and `{}` with a comma.", prev, word))); }
@@ -189,9 +189,9 @@ pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at:
 
 pub(crate) fn word_after(c: &[scalar], from: i64) -> String {
     let mut at = from;
-    while at < c.len() as i64 && (*nikaia_std::index::get(&c, nikaia_std::index::at(at)) == ' ' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\t' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\n' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\r') { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    while at < c.len() as i64 && (*(&c[nikaia_std::index::at(at)]) == ' ' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\t' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\n' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\r') { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     let start = at;
-    while at < c.len() as i64 && ((*nikaia_std::index::get(&c, nikaia_std::index::at(at))).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_') { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    while at < c.len() as i64 && ((*(&c[nikaia_std::index::at(at)])).is_alphanumeric() || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '_') { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     slice(c, start, at)
 }
 
@@ -263,7 +263,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl F
     let mut message = what_was_expected(error);
     if error.has_message {
         let parts = first_sentence(&error.message);
-        message = nikaia_std::block::Text::from((*nikaia_std::index::get(&parts, 0)).to_string());
+        message = nikaia_std::block::Text::from((*(&parts[0])).to_string());
         if parts.len() > 1 { help = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string())); }
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];

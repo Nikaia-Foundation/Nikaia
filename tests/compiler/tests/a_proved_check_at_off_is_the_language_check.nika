@@ -1,6 +1,6 @@
 // ADR-prover-checks-v2 D14 as changed (#3557): at `proven-bounds-checks:keep`
 // and `proven-overflow-checks:keep` a check the walk proved is written as an
-// unproved one is, with the language's check (`index::get`, `+`), and the
+// unproved one is, with the language's check (`&xs[i]`, `+`), and the
 // lowered program holds no `proven::` and no `unsafe`; at `on` it is the
 // `unsafe` form, as before. `total`'s index and `double`'s `+` are proved;
 // `sum`'s `+` is not, and keeps the language's check at both levels. Both
@@ -30,7 +30,7 @@ fn lowered(tmp: fs::Root, words: Vec[String]) -> String throws {
 }
 
 fn counted(said: String, rust: String) throws {
-	println(f"{said}: {rust.matches("unsafe").count() - rust.matches("unused_unsafe").count()} unsafe, {rust.matches("proven::").count()} proven::, {rust.matches("unsafe { nikaia_std::proven::read(").count()} proven::read, {rust.matches("unsafe { nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::index::get(&xs").count()} index::get, {rust.matches("x + x").count()} x + x")
+	println(f"{said}: {rust.matches("unsafe").count() - rust.matches("unused_unsafe").count()} unsafe, {rust.matches("proven::").count()} proven::, {rust.matches("unsafe { nikaia_std::proven::read(").count()} proven::read, {rust.matches("unsafe { nikaia_std::proven::add::<").count()} proven::add, {rust.matches("(&xs[").count()} xs[i], {rust.matches("x + x").count()} x + x")
 }
 
 fn main() throws {

@@ -192,7 +192,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
         let mut at: i64 = 0;
         while at < before {
-            already.insert((nikaia_std::block::Text::from(nikaia_std::index::get(&state.findings, (at) as usize).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
+            already.insert((nikaia_std::block::Text::from((&state.findings[(at) as usize]).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let isenum = state.enums.contains_key(nikaia_std::index::as_text(&on));
@@ -210,7 +210,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next = before;
         while next < state.findings.len() as i64 {
-            let mut found = (*nikaia_std::index::get(&state.findings, nikaia_std::index::at(next))).clone();
+            let mut found = (*(&state.findings[nikaia_std::index::at(next)])).clone();
             if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
                 found.notes.push(nikaia_std::block::Text::from(said.to_string()));
                 fresh.push_in(found, nikaia_std::block::place::Turn);

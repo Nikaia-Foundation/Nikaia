@@ -182,7 +182,7 @@ pub(crate) fn check_crossings_reaches_timed_out(world: &CheckWorld<'_, '_, '_, '
         MatchPattern::Path(parts) => {
             let count = parts.len() as i64;
             if count == 1 { return true; }
-            return ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*nikaia_std::index::get(&parts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) }))))), AsRef::<str>::as_ref(&("TimedOut")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
+            return ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })])))), AsRef::<str>::as_ref(&("TimedOut")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });
         },
         MatchPattern::Or(choices) => {
             for choice in choices.iter() { if check_crossings_reaches_timed_out(world, choice) { return true; } }

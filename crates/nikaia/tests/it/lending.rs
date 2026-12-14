@@ -188,14 +188,11 @@ fn a_let_over_a_place_is_a_view() {
          }\n\
          fn main() { }\n",
     );
-    // The read is `index::get`, which hands back a **view** of the element —
+    // The read is `&xs[i]` (#3558), which hands back a **view** of the element —
     // which is what this test is about, one spelling on
     // ([ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D20). Since 0.0.250
     // without the `&*` around it, which cancelled out.
-    assert!(
-        rust.contains("let row = nikaia_std::index::get(&store.rows,"),
-        "{rust}"
-    );
+    assert!(rust.contains("let row = (&store.rows[0]);"), "{rust}");
 }
 
 /// **And over a value that copies, it is not.**

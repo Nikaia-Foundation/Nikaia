@@ -26,8 +26,8 @@ pub(crate) fn check_byte_literal(written: &str) -> String {
     let digits = "0123456789abcdef";
     let high = byte / 16;
     let low = byte % 16;
-    let h = *nikaia_std::index::get(&digits.as_bytes(), nikaia_std::index::at(high)) as scalar;
-    let l = *nikaia_std::index::get(&digits.as_bytes(), nikaia_std::index::at(low)) as scalar;
+    let h = *(&digits.as_bytes()[nikaia_std::index::at(high)]) as scalar;
+    let l = *(&digits.as_bytes()[nikaia_std::index::at(low)]) as scalar;
     format!("b'\\x{}{}'", h, l)
 }
 

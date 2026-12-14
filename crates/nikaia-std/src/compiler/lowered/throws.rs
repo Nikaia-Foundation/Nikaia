@@ -501,7 +501,7 @@ pub(crate) fn thrown_by_at(body: &Block, names: &winnow_grammar::InternerContext
 #[inline(always)]
 pub(crate) fn raw_sink_thrown(func: &Expr, args: &[Expr], names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     let (error, given) = match raw_sink_error(func, args.len() as i64, names) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for k in 0..given { if raw_sink_has_a_part(nikaia_std::index::get(&args, (k) as usize), &mut *holes_of) { return Some(error); } }
+    for k in 0..given { if raw_sink_has_a_part((&args[(k) as usize]), &mut *holes_of) { return Some(error); } }
     None
 }
 
@@ -536,7 +536,7 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
     for shared in waited_for.iter() {
         let shared = nikaia_std::num::value(shared);
         let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, task_caught: false };
-        match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(shared)).node {
+        match &(&block.stmts[nikaia_std::index::at(shared)]).node {
             Stmt::Let { value, .. } => { thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, false, &mut waited); },
             _ => { },
         }
