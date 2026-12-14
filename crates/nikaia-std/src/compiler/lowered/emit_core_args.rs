@@ -407,7 +407,7 @@ impl EmitState {
         if contract.os_text.is_empty() { return false; }
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let params = call_arguments(signature);
-        if i >= params.len() as i64 { return false; }
+        if ((i) as usize) >= params.len() { return false; }
         nikaia_std::list::contains(&contract.os_text, &unsafe { nikaia_std::proven::read(&params, (i) as usize) }.0)
     }
     #[inline(always)]
@@ -434,7 +434,7 @@ impl EmitState {
         }
         let entry = match world.library.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for each in entry.variants.iter() {
-            if each.name == variant && each.positional && i < each.holds.len() as i64 {
+            if each.name == variant && each.positional && ((i) as usize) < each.holds.len() {
                 return match &unsafe { nikaia_std::proven::read(&each.holds, (i) as usize) }.ty {
                     Ty::Named { name, args, view } => { let view = *view; name == "String" && args.is_empty() && !view },
                     _ => false,
@@ -1869,7 +1869,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_async_share(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block, id: i64, from: i64, to: i64, started: &[(String, i64, i64)]) {
-        if self.facts.async_shared.contains(&id) || (nikaia_std::index::get(&block.stmts, nikaia_std::index::at(to)).span.start as i64) != self.emit_async_waits_before(id) { return; }
+        if self.facts.async_shared.contains(&id) || (nikaia_std::index::get(&block.stmts, (to) as usize).span.start as i64) != self.emit_async_waits_before(id) { return; }
         #[allow(unused_mut)] let mut owned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         match self.facts.async_pool_shared.get(&id) {
             None => { },

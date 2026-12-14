@@ -1,0 +1,90 @@
+// #2973, ADR-270 D19 (as amended on #2977), D22: a `--locked` build
+// searches nothing and fails on any difference. A book that lost its
+// entries (its traces kept) is refused, and no question is put to the
+// solver, neither a check's nor the loop's (the walk that searches is
+// never run). `NIKAIA_DUMP_QUERIES` writes one file per question the
+// prover answers, read from an entry or searched; with no entries to
+// read, each file is a search. Pinned after 5cf382667 ("nikaia.proofs
+// keeps only what the final bounds walk rests on"), which gave the book
+// its locked mode.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// How many questions were dumped into `dir`.
+fn dumped(tmp: ref fs::Root, dir: ref String) -> String throws {
+	return process::run(
+		"sh",
+		["-c", f"ls {dir} 2>/dev/null | wc -l"]; dir: tmp.path().to_text(),
+	).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache").path().to_text()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	let at = p.path().to_text()
+	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(step(4) + total(v))\n}\n",
+	)
+	let first = process::run(
+		nikaia,
+		["build"]; dir: at,
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.clone())],
+	)
+	println(f"built: {first.code}")
+	process::run("cp", ["nikaia.proofs", "whole.proofs"]; dir: at)
+	// Every entry dropped, the comments and the traces kept.
+	process::run(
+		"sh",
+		[
+			"-c",
+			"grep -E '^#|^trace ' whole.proofs > nikaia.proofs; rm -rf target/nikaia/cache",
+		]; dir: at,
+	)
+	let locked = process::run(
+		nikaia,
+		["build", "--locked"]; dir: at,
+		env: [
+			("RUST_BACKTRACE", "0"),
+			("NIKAIA_CACHE_DIR", f"{cache}-locked"),
+			("NIKAIA_DUMP_QUERIES", "../locked"),
+		],
+	)
+	println(f"--locked without entries: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}, searched: {dumped(p, "../locked")}")
+	let unchanged = process::run("cmp", ["-s", "nikaia.proofs", "whole.proofs"]; dir: at)
+	println(f"--locked wrote no entry back: {unchanged.code != 0}")
+	// The same book, built plainly, is searched and written whole again.
+	process::run("sh", ["-c", "rm -rf target/nikaia/cache"]; dir: at)
+	let plain = process::run(
+		nikaia,
+		["build"]; dir: at,
+		env: [
+			("RUST_BACKTRACE", "0"),
+			("NIKAIA_CACHE_DIR", f"{cache}-plain"),
+			("NIKAIA_DUMP_QUERIES", "../plain"),
+		],
+	)
+	let searched = dumped(p, "../plain")
+	println(f"build without entries: {plain.code}, searched some: {searched != "0"}")
+	let settled = process::run(
+		nikaia,
+		["build", "--locked"]; dir: at,
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{cache}-plain")],
+	)
+	println(f"--locked after it: {settled.code}")
+}

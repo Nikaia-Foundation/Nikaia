@@ -388,6 +388,15 @@ end is still an obligation at each call site, asked against the final facts,
 and one that does not hold is removed as above. The rounds are bounded by the
 number of functions in the package's call graph.
 
+*Widened (#3634, part of #1840):* a signed whole-number parameter the body
+divides by a positive literal (`/` or `%`, the parameter anywhere in the
+dividend) is proposed `0 <= p`. Where every call site proves it, the
+parameter is **never negative in the body** for the lowering too, as a
+counter is, when it is not taken `mut` and the body binds its name nowhere
+again (a `let`, a `for`, a pattern, a lambda's parameter): a division of a
+sum or product of such values by a positive literal is then written as the
+unsigned twin's, which gives the same quotient and remainder.
+
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*).
 
