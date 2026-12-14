@@ -180,6 +180,7 @@ impl EmitHost for Emitter<'_> {
                 .map(|w| w.map_or(-1, |j| j as i64))
                 .collect(),
             start: shape.start as i64,
+            into_result: shape.into_result.iter().map(|i| *i as i64).collect(),
         })
     }
 

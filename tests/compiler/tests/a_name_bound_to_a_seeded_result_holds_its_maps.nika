@@ -1,0 +1,33 @@
+// A name bound to a seeded call's result holds the maps of that result,
+// and goes into the function's result with them (#3781).
+
+use std::collections
+
+pub struct Frames {
+	pub ends: collections::HashMap[String, i64],
+}
+
+pub struct Gen {
+	pub frames: Frames,
+	pub literal: collections::HashSet[String],
+}
+
+pub fn literal_rules(names: ref Vec[String]) -> collections::HashSet[String] {
+	let mut out: collections::HashSet[String] = collections::HashSet()
+	for n in names {
+		out.insert(n.clone())
+	}
+	return out
+}
+
+pub fn gen_new(names: Vec[String], frames: Frames) -> Gen {
+	let literal = literal_rules(names)
+	return Gen { frames: frames, literal: literal }
+}
+
+fn main() throws {
+	let mut ends: collections::HashMap[String, i64] = collections::HashMap()
+	ends.insert("a", 1)
+	let g = gen_new(["x", "y"], Frames { ends: ends })
+	println(g.literal.len() + g.frames.ends.len())
+}
