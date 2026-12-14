@@ -355,7 +355,7 @@ pub(crate) fn sha256_be32(data: &[u8], p: i64) -> u32 {
 }
 
 pub(crate) fn sha256_compress(h: &mut Vec<u32>, data: &[u8], off: i64, hardware: bool) {
-    if h.len() != 8 || off < 0 || unsafe { nikaia_std::proven::add::<i64>(off, 64) } > data.len() as i64 { return; }
+    if h.len() != 8 || off < 0 || ((unsafe { nikaia_std::proven::add::<i64>(off, 64) }) as usize) > data.len() { return; }
     if hardware {
         hash::sha256_block_hardware(h, data, off);
         return;
