@@ -1,0 +1,14 @@
+1. **Most cost:** four build cycles. Cycle 2 shipped a rule too broad, which broke list pushes. Cycle 3 was lost to NK2105 on my own `by_literal ?? …` fallback, and the build silently kept the old code. Separately, my pre-push run for the format-only commit lit 860 expectations red for nothing (the working binary against a staged tree without the library change); the touched test runs took about 6 minutes each.
+2. **Looked up:** what `mixed` means in a ledger (the text tiers' `EitherText`, ADR-text-representation-v2 D14). That `ref mut self` sets `mutates` (`ledger.nika` part rule). That a receiver's owner comes only from parameter types (`keeps_owner_of`).
+3. **Checks run:** the probe matrix (shapes a to n), ledger reads via `nikaia lower`, touched filters twice, the old binary on the new test, pre-push twice, `--known`. Wasted: the standalone `nikaia check keeps.nika` (killed at its time limit) and the first pre-push with only the format file staged. The old-binary run of the two red tests inside `tests/compiler` was also wasted: my library edit made the old binary refuse the package.
+4. **One change:** builder.md should say that a fails-before or "red on develop" check of a `tests/compiler` program runs as a standalone scratch copy whenever the change also edits `tests/compiler/src`, and that a format-only commit is staged together with the fix for pre-push.
+5. **What the issue lacked:**
+   - wrong I7: the String-field contrast is false; its ledger keeps `t` too with one call, and only the tiers' `mixed` rescues it.
+   - wrong I7: the suspected cause was one of three; the method call `l.first()` also kept `t`, through std's `first` and through `ref mut self` counted as taking.
+   - broke I5: the "returned still keeps" rule assumed the field holds a view, but `Bytes::from(t.as_bytes())` copies.
+   - knowledge: Lowering | `nikaia lower F.nika` writes `nikaia.contracts` beside F, the quickest way to read a function's `keeps`/`mixed`.
+6. Fact: Core | A `T?` value given to `??` as the fallback is moved, so taking `x != null` after `a ?? x` is NK2105 in compiler `.nika` and only shows in `lower-std`'s first lines.
+   Fact: Tests and the gate | A fails-before run of a `tests/compiler` test after editing `tests/compiler/src` must be a standalone scratch copy, or the old binary refuses the library (NK2302).
+   Fact: Core | Formatting a compiler `.nika` alone and running pre-push on it with a binary built from a later change turns every expectation red; stage both commits' files for one pre-push run.
+7. Fact: Views and keeps | Keep inference is `crates/nikaia-std/src/compiler/keeps.nika` (`classify` for literals, `keep_receiver` for method calls); a local's method resolves by bare name unless `walk.literals` knows its struct (#3822, bb7372f6).
+   Fact: Views and keeps | `ref mut self` in a ledger sets `mutates`, which `takes_its_receiver` counts as taking, so it keeps what the receiver views (#3822, 2026-12-14).
