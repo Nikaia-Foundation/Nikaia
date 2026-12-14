@@ -97,8 +97,8 @@ impl Emitter<'_> {
 impl EmitHost for Emitter<'_> {
     fn known_nonnegative(&self, body: &Block) -> Option<Vec<String>> {
         self.nonnegative_bodies
-            .get(&(std::ptr::from_ref(body) as usize))
-            .map(|known| known.iter().map(|s| self.text(*s).to_text()).collect())
+            .get(&crate::bounds::body_key(body)?)
+            .map(|known| known.iter().cloned().collect())
     }
 
     fn ty_named(
