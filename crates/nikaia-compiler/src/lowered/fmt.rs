@@ -439,10 +439,10 @@ pub(crate) fn fmt_operator_starts(text: &str) -> bool { matches!(text, "." | "?.
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fmt_looseness(toks: &[FmtToken], k: i64) -> i64 {
-    let t = (*(&toks[nikaia_std::index::at(k)])).clone();
+    let t = (*(&toks[(k) as usize])).clone();
     if t.kind != FmtKind::Punct || k == 0 { return 0; }
     if t.text == "." || t.text == "?." {
-        let call = k + 2 < toks.len() as i64 && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind == FmtKind::Word && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 2)) as usize) }.text == "(";
+        let call = ((k + 2) as usize) < toks.len() && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind == FmtKind::Word && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(k, 2)) as usize) }.text == "(";
         if call { return 7; }
         return 0;
     }
@@ -739,7 +739,7 @@ pub(crate) fn fmt_sealed(toks: &[FmtToken], open: i64, close: i64) -> bool {
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "[" && open > 0 && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.kind == FmtKind::Word { return true; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "(" && open > 0 && (unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.text == "->" || unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.text == ":") { return true; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "(" && fmt_in_closure_params(toks, open) { return true; }
-    if unsafe { nikaia_std::proven::add::<i64>(close, 1) } >= toks.len() as i64 { return false; }
+    if ((unsafe { nikaia_std::proven::add::<i64>(close, 1) }) as usize) >= toks.len() { return false; }
     let after = &unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(close, 1)) as usize) }.text;
     after == "=>" || after == "|" || after == "=" || after == "in"
 }
@@ -794,8 +794,8 @@ pub(crate) fn fmt_cut(line: &FmtLine, cuts: &[i64]) -> Vec<FmtLine> {
 pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> {
     let toks = line.toks.copy_owned();
     let shape = fmt_shape(&toks);
-    let inside = *(&shape.depth[nikaia_std::index::at(open)]) + 1;
-    let block = (&toks[nikaia_std::index::at(open)]).text == "{";
+    let inside = *(&shape.depth[(open) as usize]) + 1;
+    let block = (&toks[(open) as usize]).text == "{";
     let mut pieces: Vec<FmtLine> = vec![FmtLine { toks: fmt_slice(&toks, 0, open + 1), blank: line.blank }];
     let mut items: Vec<Vec<FmtToken>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut item: Vec<FmtToken> = vec![];

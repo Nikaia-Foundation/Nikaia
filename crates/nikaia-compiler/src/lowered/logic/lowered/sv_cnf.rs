@@ -430,7 +430,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
 }
 
 pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i64], at: i64) -> bool {
-    if at == free.len() as i64 {
+    if ((at) as usize) == free.len() {
         let mut defs = 0;
         for d in cnf.definition.iter() {
             let d = *d;
