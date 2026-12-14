@@ -2,7 +2,7 @@
 
 How often the checker speaks on a large correct program, and how often it is
 wrong when it does. The program is the self-hosted compiler, the tools
-package `crates/nikaia-std/src/compiler/*.nika`. Each file is checked with
+package `crates/nikaia-compiler/src/*.nika`. Each file is checked with
 the rest of the package beside it, as `lower-std` checks it.
 
 ## Commands

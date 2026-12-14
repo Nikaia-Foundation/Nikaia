@@ -1,4 +1,4 @@
-// `compiler` is the toolchain's own module (`nikaia_std::compiler`), not one
+// `compiler` is the toolchain's own module (the crate `nikaia-compiler`), not one
 // of `std`'s: `use std::compiler` is `NK1186` with a note saying why (#1659).
 use std::compiler
 

@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::{Expr, Span};
 use crate::check::{Finding, Severity};
 use crate::parser::Parsed;
-pub(crate) use nikaia_std::compiler::foreign::Seen;
+pub(crate) use nikaia_compiler::foreign::Seen;
 
 /// The crate word in front of a qualified name: `hyper_shim` of
 /// `hyper_shim::serve_once`, and the whole of a name with no `::` in it.
@@ -104,9 +104,9 @@ pub fn check(
 /// walk's names handed to `foreign_own_refused` in Nikaia.
 pub fn own_rust(
     parsed: &Parsed,
-    own: &nikaia_std::compiler::project_members::ProjectMembersOwnRust,
+    own: &nikaia_compiler::project_members::ProjectMembersOwnRust,
 ) -> Vec<Finding> {
-    nikaia_std::compiler::foreign::foreign_own_refused(
+    nikaia_compiler::foreign::foreign_own_refused(
         &written(parsed),
         &parsed.program,
         &parsed.interner,
@@ -198,7 +198,7 @@ fn written(parsed: &Parsed) -> Vec<(String, Span)> {
 /// What the walk meets, paths and calls: `root_at` says where a callee's
 /// `root` parameter stands, for `--trust`, and `-1` where nobody asks.
 pub(crate) fn seen(parsed: &Parsed, root_at: &impl Fn(&str) -> i64) -> Vec<Seen> {
-    nikaia_std::compiler::foreign::written_in(
+    nikaia_compiler::foreign::written_in(
         &parsed.program,
         &parsed.interner,
         &mut |name: &str| parsed.unaliased(name),

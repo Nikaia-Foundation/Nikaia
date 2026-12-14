@@ -104,7 +104,7 @@ fn cost_of(line: String) -> i64 {
 
 // The lines of the package's `.nika` files under `root`.
 fn package_lines(root: String) -> i64 throws {
-    let dir = f"{root}/crates/nikaia-std/src/compiler"
+    let dir = f"{root}/crates/nikaia-compiler/src"
     let mut total = 0
     let at = fs::Root::Dir(dir)
     for name in fs::read_dir(".", at) {
@@ -173,7 +173,7 @@ fn tally(path: String, all: Vec[(String, Vec[String])]) -> (collections::BTreeMa
 // one thread: by name, then the largest (in bytes) first, a tie keeping the
 // name order (`bounds_tools` in `sysroot.rs`). Each as (name, lines).
 fn checked_order(root: String) -> Vec[(String, i64)] throws {
-    let dir = f"{root}/crates/nikaia-std/src/compiler"
+    let dir = f"{root}/crates/nikaia-compiler/src"
     let mut keyed: Vec[(i64, i64, String, i64)] = Vec()
     let mut at = 0
     let from = fs::Root::Dir(dir)

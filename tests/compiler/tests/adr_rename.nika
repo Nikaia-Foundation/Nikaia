@@ -97,7 +97,7 @@ fn main() throws {
 	put(tree, "packages/p/src/main.nika", "// ADR~901 D4 in a package\n")
 	put(tree, "packages/p/nikaia.toml", "[package]\nname = \"p\"\n")
 	put(tree, "packages/p/nikaia.derived", "[sources]\n")
-	put(tree, "crates/nikaia-std/src/compiler/x.nika", "// ADR~901 D4 in the compiler\n")
+	put(tree, "crates/nikaia-compiler/src/x.nika", "// ADR~901 D4 in the compiler\n")
 	put(tree, "docs/history/adr/README.md", "ADR~901 D3 is archived.\n")
 	put(tree, "src/main.nika", "// ADR~901 D3 outside the searched files\n")
 	run(base, nikaia, ["table.txt", "--root", "tree", "--dry-run"])

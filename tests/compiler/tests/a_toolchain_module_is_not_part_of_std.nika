@@ -1,4 +1,4 @@
-// **A `.nika` under `src/compiler` is not `std`**, and `std.contracts` must
+// **A `.nika` of `crates/nikaia-compiler` is not `std`**, and `std.contracts` must
 // not name it (ADR-rust-boundary-1 D16): the toolchain's modules are ordinary
 // Rust modules of the compiler, offered to no Nikaia program. The failure is
 // quiet, so it is checked: a `pub fn` of the toolchain's arriving in the
@@ -67,7 +67,7 @@ fn findings(ledger: String, modules: Vec[(String, String)]) -> Vec[String] {
 fn show(found: Vec[String]) throws {
 	if found.is_empty() { println("std.contracts names no toolchain declaration"); return }
 	for key in found {
-		println(f"std.contracts names `{key}`, which is the toolchain's and not std's: a module under `src/compiler` is not offered to a Nikaia program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the entry out")
+		println(f"std.contracts names `{key}`, which is the toolchain's and not std's: a module of `crates/nikaia-compiler` is not offered to a Nikaia program (ADR-rust-boundary-1 D16); move it beside `lib.rs` or take the entry out")
 	}
 }
 
@@ -82,7 +82,7 @@ fn main() throws {
 	println("--- the real ones")
 	let here = root()
 	let ledger = fs::read_to_string("crates/nikaia-std/std.contracts", fs::Root::Dir(here.clone()))
-	let tools = fs::Root::Dir(here).join("crates/nikaia-std/src/compiler")
+	let tools = fs::Root::Dir(here).join("crates/nikaia-compiler/src")
 	let mut modules: Vec[(String, String)] = Vec()
 	for entry in fs::read_dir(".", tools) {
 		let file = entry.to_text()

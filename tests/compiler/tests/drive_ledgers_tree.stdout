@@ -2,8 +2,8 @@
 
 exit ok: true
 base
- M crates/nikaia-std/src/compiler/bounds_a.nika
-crates/nikaia-std/src/compiler/bounds_a.nika
+ M crates/nikaia-compiler/src/bounds_a.nika
+crates/nikaia-compiler/src/bounds_a.nika
 examples/a/nikaia.proofs
 scripts/ledgers.nika
 walk-1

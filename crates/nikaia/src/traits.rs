@@ -29,7 +29,7 @@ use crate::parser::Parsed;
 /// compiler's own (`check::from_nikaia`), in the order of the source.
 pub fn check(parsed: &Parsed, own: &Ledger) -> Vec<Finding> {
     let mut found: Vec<Finding> =
-        nikaia_std::compiler::traits::check_impls(&parsed.interner, &parsed.program.items, own)
+        nikaia_compiler::traits::check_impls(&parsed.interner, &parsed.program.items, own)
             .into_iter()
             .map(from_nikaia)
             .collect();
@@ -40,7 +40,7 @@ pub fn check(parsed: &Parsed, own: &Ledger) -> Vec<Finding> {
 /// **A finding a check written in Nikaia handed back**, as the compiler's own
 /// (`tools/findings.nika`, ADR-294). The one conversion there is: what the
 /// check said is what is reported.
-pub fn from_nikaia(found: nikaia_std::compiler::findings::Finding) -> Finding {
+pub fn from_nikaia(found: nikaia_compiler::findings::Finding) -> Finding {
     Finding {
         severity: match found.warning {
             true => crate::check::Severity::Warning,

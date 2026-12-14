@@ -7,7 +7,7 @@
 //     let answer = logic::lg_check(arena, script.assertions, goal, logic::lg_budget())
 //
 // A program takes it in by path: `logic = { path = "../packages/logic" }`.
-// The compiler's prover asks it (`crates/nikaia-std/src/compiler/nikaia.toml`),
+// The compiler's prover asks it (`crates/nikaia-compiler/src/nikaia.toml`),
 // and the measuring rod `rod/` (ADR-270 D17) is a program over it, built by
 // `scripts/solver.nika`.
 //

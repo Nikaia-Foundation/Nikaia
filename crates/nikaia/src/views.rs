@@ -23,11 +23,11 @@ use crate::check::Finding;
 use crate::contracts::Ledger;
 use crate::parser::Parsed;
 
-pub use nikaia_std::compiler::views::{Destination, Stored};
+pub use nikaia_compiler::views::{Destination, Stored};
 
 /// Every naked view parameter in this unit whose view is stored.
 pub fn analyse(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Stored> {
-    nikaia_std::compiler::views::views_stored(
+    nikaia_compiler::views::views_stored(
         &asked(parsed, own, library),
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
@@ -36,7 +36,7 @@ pub fn analyse(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Stored> {
 
 /// The refusals: every stored naked view whose destination names no buffer.
 pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger, lets: &LetTypes) -> Vec<Finding> {
-    nikaia_std::compiler::views::views_checked(
+    nikaia_compiler::views::views_checked(
         &asked(parsed, own, library),
         lets,
         &parsed.program.items,
@@ -52,10 +52,10 @@ pub fn check_in(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-    package: &nikaia_std::compiler::views::ResultPackage,
+    package: &nikaia_compiler::views::ResultPackage,
     lets: &LetTypes,
 ) -> Vec<Finding> {
-    nikaia_std::compiler::views::views_checked_in(
+    nikaia_compiler::views::views_checked_in(
         &asked(parsed, own, library),
         package,
         lets,
@@ -73,8 +73,8 @@ pub fn result_sources(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-) -> Vec<nikaia_std::compiler::views::ResultSource> {
-    nikaia_std::compiler::views::result_sources(
+) -> Vec<nikaia_compiler::views::ResultSource> {
+    nikaia_compiler::views::result_sources(
         &asked(parsed, own, library),
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
@@ -88,8 +88,8 @@ pub fn result_sources_inferred(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-) -> Vec<nikaia_std::compiler::views::ResultSource> {
-    nikaia_std::compiler::views::result_sources_inferred(
+) -> Vec<nikaia_compiler::views::ResultSource> {
+    nikaia_compiler::views::result_sources_inferred(
         &asked(parsed, own, library),
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
@@ -102,10 +102,10 @@ pub fn result_sources_inferred_in(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-    package: &nikaia_std::compiler::views::ResultPackage,
+    package: &nikaia_compiler::views::ResultPackage,
     lets: &LetTypes,
-) -> Vec<nikaia_std::compiler::views::ResultSource> {
-    nikaia_std::compiler::views::result_sources_inferred_in(
+) -> Vec<nikaia_compiler::views::ResultSource> {
+    nikaia_compiler::views::result_sources_inferred_in(
         &asked(parsed, own, library),
         package,
         lets,
@@ -120,8 +120,8 @@ pub fn result_package(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-) -> nikaia_std::compiler::views::ResultPackage {
-    nikaia_std::compiler::views::result_package(&asked(parsed, own, library))
+) -> nikaia_compiler::views::ResultPackage {
+    nikaia_compiler::views::result_package(&asked(parsed, own, library))
 }
 
 /// `result_sources` with the package's part made once by the caller.
@@ -129,10 +129,10 @@ pub fn result_sources_in(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-    package: &nikaia_std::compiler::views::ResultPackage,
+    package: &nikaia_compiler::views::ResultPackage,
     lets: &LetTypes,
-) -> Vec<nikaia_std::compiler::views::ResultSource> {
-    nikaia_std::compiler::views::result_sources_in(
+) -> Vec<nikaia_compiler::views::ResultSource> {
+    nikaia_compiler::views::result_sources_in(
         &asked(parsed, own, library),
         package,
         lets,
@@ -146,10 +146,10 @@ pub fn places_stored_in(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-    package: &nikaia_std::compiler::views::ResultPackage,
+    package: &nikaia_compiler::views::ResultPackage,
     lets: &LetTypes,
-) -> Vec<nikaia_std::compiler::views::PlacesStored> {
-    nikaia_std::compiler::views::places_stored_in(
+) -> Vec<nikaia_compiler::views::PlacesStored> {
+    nikaia_compiler::views::places_stored_in(
         &asked(parsed, own, library),
         package,
         lets,
@@ -164,8 +164,8 @@ pub fn places_stored(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-) -> Vec<nikaia_std::compiler::views::PlacesStored> {
-    nikaia_std::compiler::views::places_stored(
+) -> Vec<nikaia_compiler::views::PlacesStored> {
+    nikaia_compiler::views::places_stored(
         &asked(parsed, own, library),
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
@@ -178,7 +178,7 @@ pub fn carried(parsed: &Parsed, own: &Ledger, library: &Ledger) -> HashMap<usize
     let mut out: HashMap<usize, HashSet<Ident>> = HashMap::new();
     // `tools/views.nika` says which names each method carries: the parameter,
     // and the struct parameter that carries it, written over the same buffer.
-    for (method, symbol) in nikaia_std::compiler::views::carrying(&analyse(parsed, own, library)) {
+    for (method, symbol) in nikaia_compiler::views::carrying(&analyse(parsed, own, library)) {
         out.entry(method as usize).or_default().insert(symbol);
     }
     out
@@ -186,14 +186,14 @@ pub fn carried(parsed: &Parsed, own: &Ledger, library: &Ledger) -> HashMap<usize
 
 /// **What the check found each untyped `let` binds**, by the let's value
 /// (`CheckFacts::let_types`): handed through to `views.nika` unchanged.
-pub type LetTypes = std::collections::BTreeMap<i64, nikaia_std::compiler::ty::Ty>;
+pub type LetTypes = std::collections::BTreeMap<i64, nikaia_compiler::ty::Ty>;
 
 fn asked<'a>(
     parsed: &'a Parsed,
     own: &'a Ledger,
     library: &'a Ledger,
-) -> nikaia_std::compiler::views::Asked<'a, 'a, 'a> {
-    nikaia_std::compiler::views::Asked {
+) -> nikaia_compiler::views::Asked<'a, 'a, 'a> {
+    nikaia_compiler::views::Asked {
         names: &parsed.interner,
         own,
         library,

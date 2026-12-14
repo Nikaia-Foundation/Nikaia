@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use nikaia_std::compiler::sysroot_cache;
+use nikaia_compiler::sysroot_cache;
 use nikaia_std::rt::exec::block_on;
 use orchestrator::cache::{self, Key, Layout};
 
@@ -44,7 +44,7 @@ use orchestrator::cache::{self, Key, Layout};
 pub const SYSROOT_VAR: &str = "NIKAIA_SYSROOT";
 
 /// **The toolchain's Nikaia is one package** (ADR-294): every `.nika` in
-/// `src/compiler` shares one namespace, as the files of a package do (Part I 9.1,
+/// `crates/nikaia-compiler/src` shares one namespace, as the files of a package do (Part I 9.1,
 /// ADR-286 D1), and is lowered into this one file beside them. A name declared
 /// in any of them is written as it is in any other, and a helper exists once.
 const TOOLS_PACKAGE: &str = "lowered.rs";
@@ -249,7 +249,7 @@ impl Codegen {
     /// One line per key, in key order, so the same table renders the same way
     /// however it was read.
     pub(crate) fn render(&self) -> String {
-        nikaia_std::compiler::sysroot_package::sysroot_package_render(&self.table)
+        nikaia_compiler::sysroot_package::sysroot_package_render(&self.table)
     }
 }
 
@@ -342,7 +342,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
 /// can be a rebuild.
 fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding]) -> String {
     struct Render;
-    impl nikaia_std::compiler::sysroot_package::SysrootPackageHost for Render {
+    impl nikaia_compiler::sysroot_package::SysrootPackageHost for Render {
         fn render_finding(
             &self,
             finding: &crate::check::Finding,
@@ -352,7 +352,7 @@ fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding])
             crate::diagnostics::render_finding(finding, path, source)
         }
     }
-    nikaia_std::compiler::sysroot_package::sysroot_package_every_refusal(
+    nikaia_compiler::sysroot_package::sysroot_package_every_refusal(
         &path.display().to_text(),
         source,
         refusals,
@@ -751,7 +751,7 @@ pub fn bounds_tools(
                 &library,
                 through_loops,
             );
-            out.push_str(&nikaia_std::compiler::check_facts::check_claims_report(
+            out.push_str(&nikaia_compiler::check_facts::check_claims_report(
                 &checked.facts.claims,
                 &texts[at],
                 &path,
@@ -763,7 +763,7 @@ pub fn bounds_tools(
             ));
         }
         if findings_report {
-            out.push_str(&nikaia_std::compiler::findings::findings_report(
+            out.push_str(&nikaia_compiler::findings::findings_report(
                 &checked.findings,
                 &texts[at],
                 &path,
@@ -868,8 +868,7 @@ fn lower_package_in_book(
         .iter()
         .zip(&parsed)
         .map(|(path, unit)| {
-            let has_tests =
-                nikaia_std::compiler::modules::modules_test_count(&unit.program.items) > 0;
+            let has_tests = nikaia_compiler::modules::modules_test_count(&unit.program.items) > 0;
             has_tests.then(|| with_tests_as_functions(path, &parsed))
         })
         .collect();
@@ -929,8 +928,7 @@ fn lower_package_in_book(
         }
         // **The package's call graphs, worked out once** (#1279): they are
         // the same for every file, read over all of them against `own`.
-        let graphs =
-            nikaia_std::compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
+        let graphs = nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
         timer.lap("graphs");
         // **Each file's declarations and the package's tables, by name**
         // (#1909): a file's key reads what its text names of them
@@ -1085,7 +1083,7 @@ fn lower_package_in_book(
                 let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
                 with_tests = ledger;
                 let wrappers =
-                    nikaia_std::compiler::modules::modules_test_wrappers(titles, stem, &pausing);
+                    nikaia_compiler::modules::modules_test_wrappers(titles, stem, &pausing);
                 (again, &with_tests, wrappers)
             }
             _ => (unit, &own, String::new()),
@@ -1158,10 +1156,9 @@ fn lower_package_in_book(
         .iter()
         .map(|unit| crate::check::parsed_view_of(unit))
         .collect();
+    let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
     let files =
-        nikaia_std::compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
-    let files =
-        nikaia_std::compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs)
+        nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs)
             .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
     timer.lap("assemble");
     timer.report();
@@ -1222,7 +1219,7 @@ fn ledger_from_cache(
     };
     let mut parts = rest.split('\0');
     let (written, derived, by_value) = (parts.next()?, parts.next()?, parts.next()?);
-    let mut ledger = nikaia_std::compiler::contracts_core::contracts_read_beside(
+    let mut ledger = nikaia_compiler::contracts_core::contracts_read_beside(
         &written.to_text(),
         Some(derived.to_text()),
     )?;
@@ -1269,7 +1266,7 @@ fn with_tests_as_functions(path: &Path, all: &[crate::parser::Parsed]) -> Result
     let beside = crate::text_tiers::beside_fields(&read);
     crate::text_tiers::refine_with(&mut again, &beside);
     let interner = &again.interner;
-    let found = nikaia_std::compiler::modules::modules_tests_as_functions(
+    let found = nikaia_compiler::modules::modules_tests_as_functions(
         &mut again.program.items,
         &source,
         0,
@@ -1295,9 +1292,9 @@ pub(crate) fn with_test_contracts(
     count: usize,
 ) -> (crate::contracts::Ledger, Vec<bool>) {
     let names: Vec<String> = (0..count as i64)
-        .map(nikaia_std::compiler::modules::test_function)
+        .map(nikaia_compiler::modules::test_function)
         .collect();
-    let pausing = nikaia_std::compiler::sync::unit_pausing(
+    let pausing = nikaia_compiler::sync::unit_pausing(
         &again.program,
         &again.interner,
         &mut |name: &str| again.unaliased(name),

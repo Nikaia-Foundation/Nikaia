@@ -1,0 +1,814 @@
+// crates/nikaia-compiler/src/bounds_proven.nika
+//
+// **Which index checks a proof shows are not needed** (ADR-prover-checks-v2), moved from
+// the compiler's `bounds::proven` (ADR-294, #125, #1431).
+//
+// An index into a list stops the program where it is outside (Part III A.2).
+// `--checks=proven-bounds-checks:remove` drops that check where it is
+// **proved** that the position is inside, every time the index is reached -
+// never on a guess (D2). Two walks find what is proved:
+//
+// * **`basic`** (D3, `tools/bounds_basic.nika`) reads one shape and asks no
+//   solver: `xs[k]` where `k` is the binding of an enclosing
+//   `for k in lo..<xs.len()`.
+// * **`aggressive`** (D4, `tools/bounds_walk.nika`) walks each body forward,
+//   keeping the linear facts that hold at each point, and asks the solver
+//   whether `0 <= i < xs.len()` follows.
+//
+// What either finds is a set of index nodes, by the node of the indexed
+// expression, which the emitter reads where it writes an index of a list.
+// The same walk answers whether a `+`, `-` or `*` stays inside its type (D6).
+//
+// What only the compiler can do comes in as code: `read` reads a ledger's
+// condition back over names, `ask` asks the solver (`ask_in` within a named
+// function, for `nikaia.proofs`, with the book alone or searching), `keep`
+// keeps in `nikaia.proofs` the questions a walk's proof rests on and its
+// trace (ADR-270 D19 as amended on #2977 and on 2026-11-30,
+// `bp_walk_adopted`), `counted` hands each body's counters that are never
+// negative to the emitter, and `folded` proves a fold's counters (ADR-367
+// D3).
+//
+// **The walks' work, counted** (#2897): where `WORK_LOG` names a file and
+// the host names the file proved (`file`, handed through under
+// ADR-platform-layer-v1 D5), each call appends one line to it, `WORK <file>
+// walks <n> asks <n> worst <function> <walks>`, which `scripts/workgate.nika`
+// reads against `benches/work.baseline`.
+
+use std::collections
+use std::env
+use std::fs
+use std::text
+use logic
+
+/// **What the walks proved** over one file: index nodes, arithmetic
+/// operators (by the byte their operator starts at), the values asked
+/// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
+/// their type (ADR-prover-stated-facts-v1 D5), the method calls whose callee's precondition holds
+/// (ADR-269 D20) with the callee's ledger key, and the derived preconditions
+/// for `--bounds` (ADR-prover-found-facts-v1 D14).
+pub struct BoundsAllProven {
+	pub indices: collections::BTreeSet[i64],
+	pub arithmetic: collections::BTreeSet[i64],
+	pub nonnegative: collections::BTreeSet[i64],
+	pub negations: collections::BTreeSet[i64],
+	/// The narrowing conversions proved to fit (ADR-285 D12), by operand.
+	pub conversions: collections::BTreeSet[i64],
+	/// Each append whose known room did not suffice (#3177), by receiver.
+	pub appends_open: collections::BTreeSet[i64],
+	pub calls: collections::BTreeMap[i64, String],
+	pub derived: Vec[String],
+	/// **What keeps each function from its callers' bounds** (#1863), for
+	/// `--bounds`: `derived_gates`, `""` where they bound it (ADR-prover-found-facts-v1 D11).
+	pub gates: collections::BTreeMap[String, String],
+	/// What `--bounds-trace` shows (#1495), each goal's rows once.
+	pub trace: Vec[String],
+	/// **The rules the walk looked for**, found or not, with why (ADR-369
+	/// D5, `rules_report`), where `--asserts` asked for them; empty else.
+	pub rules: Vec[String],
+}
+
+/// **Every index and every operation the walks prove**, whatever a build
+/// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
+/// and proved. `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
+/// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
+/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).
+pub fn bounds_proven(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	through_loops: bool,
+	trace: ref Vec[i64],
+	rules_asked: bool,
+	file: ref String,
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
+	folded: fn() -> collections::BTreeSet[i64] sync,
+) -> BoundsAllProven {
+	let mut out = BoundsAllProven {
+		indices: collections::BTreeSet(),
+		arithmetic: collections::BTreeSet(),
+		nonnegative: collections::BTreeSet(),
+		negations: collections::BTreeSet(),
+		conversions: collections::BTreeSet(),
+		appends_open: collections::BTreeSet(),
+		calls: collections::BTreeMap(),
+		derived: [],
+		gates: collections::BTreeMap(),
+		trace: [],
+		rules: [],
+	}
+	// What each call may change, each function's frame among it (ADR-prover-walk-v1
+	// D3, ADR-prover-found-facts-v1 D12): `tools/bounds_frame.nika`.
+	let around = bounds_around(
+		program,
+		beside,
+		ledgers,
+		facts.std_receivers,
+		facts.simd_loads,
+		words,
+	)
+	let mut context = BoundsContext {
+		lengths: facts.std_lengths.clone(),
+		sized: facts.sized_lengths.clone(),
+		char_codes: facts.char_codes.clone(),
+		ensured: bm_ensured(ledgers, read),
+		required: bm_required(ledgers, read),
+		each: bm_each(ledgers, read),
+		collected: bm_collected(ledgers, read),
+		std_receivers: facts.std_receivers.clone(),
+		wide_calls: facts.wide_calls.clone(),
+		simd_loads: facts.simd_loads.clone(),
+		shifts: facts.shifts.clone(),
+		divisions: facts.divisions.clone(),
+		arithmetic: facts.arithmetic.clone(),
+		nonnegative: nonnegative.clone(),
+		given: collections::BTreeMap(),
+		negations: facts.negations.clone(),
+		conversions: facts.narrowing_casts
+			.iter()
+			.filter(fn((_, kind)) {
+				match kind {
+					FactNarrowing::Integer => true,
+					FactNarrowing::FromFloat => false,
+				}
+			}).map(fn((at, _)) { at }).collect(),
+		classes: collections::BTreeMap(),
+		text_lengths: collections::BTreeMap(),
+		text_classes: collections::BTreeMap(),
+		around: around,
+		whole_fields: facts.whole_fields.clone(),
+		whole_types: facts.whole_types.clone(),
+		whole_loops: facts.whole_loops.clone(),
+		whole_parts: facts.whole_parts.clone(),
+		array_lengths: facts.array_lengths.clone(),
+		through_loops: through_loops,
+		trace: trace.clone(),
+		decided: bp_decided(program, words, facts.comptime_values),
+		computed: bp_computed(program, words, facts.comptime_values),
+		list_indices: facts.list_indices.clone(),
+		text_bytes: facts.text_bytes.clone(),
+		text_scalars: facts.text_scalars.clone(),
+		returns: collections::BTreeMap(),
+		owner: "",
+		questions: [],
+	}
+	// **What each function's result summary says** (ADR-359 D14, #1904),
+	// the prover's, assumed of a call as a ledger's `ensures` is.
+	bp_summed(context, facts.summaries)
+	// **The list fields' bounds and what each function returns, found
+	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
+	// kept in the book as a body's walk is.
+	bp_pre_walks(context, program, words, ask_in, keep)
+	let mut bodies: Vec[ref Spanned[Item]] = []
+	// The type whose `impl` holds each body, `""` for a free function.
+	let mut owners: Vec[String] = []
+	for item in program.items {
+		match item.node {
+			Item::Fn { .. } => {
+				bodies.push(item)
+				owners.push("")
+			},
+			Item::Impl { methods, target, .. } => {
+				for method in methods {
+					bodies.push(method)
+					owners.push(words.resolve(target.name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	// Callers before callees (ADR-prover-found-facts-v1 D11): `tools/bounds_derived.nika`.
+	let mut starts: Vec[i64] = []
+	for body in bodies {
+		starts.push(body.span.start as i64)
+	}
+	let order = derived_order(context.around, starts)
+	let mut work = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+	// The rules of each type each body's walk started from, by its place.
+	let mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]] = collections::BTreeMap()
+	for k in order {
+		let item = bodies[k]
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				for at in basic_indices(body, words) {
+					out.indices.insert(at)
+				}
+				// **The aggressive walk**, with the solver asked about the
+				// arena it grows, within the function it walks.
+				let function = bp_name(name, words)
+				let at = item.span.start as i64
+				let counters = nonnegative_locals(body)
+				counted(body, counters)
+				context.owner = owners[k].clone()
+				let walked = bp_walk_adopted(
+					args,
+					body,
+					bp_names(counters, words),
+					context,
+					program,
+					words,
+					function,
+					at,
+					ask_in,
+					keep,
+				)
+				let owned = if owners[k].is_empty() { function.clone() } else {
+					f"{owners[k]}.{function}"
+				}
+				bp_work_add(work, owned, walked)
+				if !walked.used.is_empty() {
+					used.insert(k, walked.used.clone())
+				}
+				// **The rules that hold, found once** (#1581): what a body
+				// found serves the bodies after it, until a derived
+				// precondition its settle's walks read is added (#3326);
+				// what each method walked to check them failed, by all that
+				// walk read (#2396), serves them for good.
+				rules_held_keep(context, walked.held, walked.held_reads)
+				rules_checked_keep(context, walked.checked)
+				let changed = derived_note(context.around, walked)
+				if changed != null {
+					rules_held_drop(context, changed ?? 0)
+				}
+				bp_add(out, walked)
+			},
+			else => {},
+		}
+	}
+	// **In rounds, until no derived precondition grows**
+	// (ADR-prover-found-facts-v1 D11, widened on #3386, #3454): a body walked
+	// before its type's rules or its own entry settled is walked again, its
+	// answers at its calls added, and the entries settled once more; at most
+	// once per function in the call graph.
+	let mut grown: collections::BTreeSet[i64] = collections::BTreeSet()
+	for _round in 0..<context.around.derived.functions.len() + 1 {
+		bp_rules_again(
+			context,
+			program,
+			words,
+			bodies,
+			owners,
+			order,
+			grown,
+			used,
+			work,
+			out,
+			ask_in,
+			keep,
+			counted,
+		)
+		grown = collections::BTreeSet()
+		for (key, position) in derived_settle(context.around) {
+			rules_held_drop(context, key)
+			grown.insert(position)
+		}
+		if grown.is_empty() {
+			break
+		}
+	}
+	// **The parameters every caller keeps at or above zero**, settled
+	// (ADR-prover-found-facts-v1 D11, #3634): never negative in the body,
+	// beside its counters.
+	for item in bodies {
+		match item.node {
+			Item::Fn { args, body, .. } => {
+				let key = derived_key(args, body) ?? continue
+				let held = context.around.derived.entry.get(key) ?? continue
+				let floored = derived_floored_params(args, body, held, words)
+				if !floored.is_empty() {
+					let mut counters = nonnegative_locals(body)
+					counters.extend(floored)
+					counted(body, counters)
+				}
+			},
+			else => {},
+		}
+	}
+	context.owner = ""
+	out.derived = derived_rows(context.around)
+	out.gates = derived_gates(context.around.derived)
+	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
+	// `--asserts` asks, since it walks each type's methods once more.
+	if rules_asked {
+		out.rules = rules_report(context, program, words, ask)
+	}
+	// **A grammar's actions, walked like a function's body** (ADR-prover-stated-facts-v1 D1),
+	// from what each binding matched.
+	let none: Vec[FnArg] = []
+	// What a grammar binding matched changes every walk: each finds the
+	// rules that hold itself.
+	rules_held_clear(context)
+	context.around.checked.clear()
+	for item in program.items {
+		match item.node {
+			Item::Grammar(def) => {
+				let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+				for rule in def.rules {
+					rules.insert(words.resolve(rule.name).clone())
+				}
+				let ranges = bp_rule_ranges(def, rules, context, program, words, ask)
+				for rule in def.rules {
+					let function = words.resolve(rule.name).clone()
+					let at = rule.span.start as i64
+					for alt in rule.alts {
+						let action = alt.action ?? continue
+						let mut found = bm_empty()
+						bm_matched(words, rules, alt.pattern.node, found)
+						let mut inner = context.clone()
+						inner.given = bp_given(found, ranges)
+						inner.classes = found.classes
+						inner.text_lengths = found.text_lengths
+						inner.text_classes = found.text_classes
+						let walked = bp_walk_adopted(
+							none,
+							action,
+							bp_names(nonnegative_locals(action), words),
+							inner,
+							program,
+							words,
+							function,
+							at,
+							ask_in,
+							keep,
+						)
+						bp_work_add(work, function, walked)
+						bp_add(out, walked)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	// **A fold's counters, proved from the input's length** (ADR-367 D3).
+	for at in folded() {
+		out.arithmetic.insert(at)
+	}
+	bp_work_log(file, work)
+	return out
+}
+
+/// **The bodies walked again with the rules found last** (#2777): a body
+/// walked before a method of a type it holds got its derived precondition
+/// (ADR-prover-found-facts-v1 D11, callers before callees) started from
+/// the rules that held without it, fewer where that precondition is what
+/// a method needs to keep one (`heap_insert`'s `v < place.len()` keeps
+/// every element of `heap` a position of `place`). Each derived
+/// precondition added drops the held sets whose settle read it (#3326),
+/// so what `context.around.held` holds now was found as with all of them:
+/// a body that used fewer rules of a type is walked again, as is one whose
+/// type's rules it does not hold (that walk finds them, for the bodies
+/// after). So is each body at a place in `grown`, whose derived
+/// precondition grew in the round before (#3454). Bodies go callers first
+/// (`order`); each walk's answers at its calls are added to the earlier
+/// ones (`derived_renote`). What either walk proves is proved:
+/// each starts from rules and entries that hold.
+fn bp_rules_again(
+	mut context: BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	bodies: ref Vec[ref Spanned[Item]],
+	owners: ref Vec[String],
+	order: ref Vec[i64],
+	grown: ref collections::BTreeSet[i64],
+	mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	mut work: BpWork,
+	mut out: BoundsAllProven,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
+) {
+	for k in order {
+		let mut again = grown.contains(k)
+		let started = used.get(k)?.clone() ?? collections::BTreeMap()
+		for (of, keys) in started {
+			let held = context.around.held.get(of) ?? {
+				again = true
+				break
+			}
+			for rule in held {
+				if !keys.contains(rules_key(rule)) {
+					again = true
+				}
+			}
+		}
+		if !again {
+			continue
+		}
+		let item = bodies[k]
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let function = bp_name(name, words)
+				let at = item.span.start as i64
+				let counters = nonnegative_locals(body)
+				counted(body, counters)
+				context.owner = owners[k].clone()
+				let walked = bp_walk_adopted(
+					args,
+					body,
+					bp_names(counters, words),
+					context,
+					program,
+					words,
+					function,
+					at,
+					ask_in,
+					keep,
+				)
+				let owned = if owners[k].is_empty() { function.clone() } else {
+					f"{owners[k]}.{function}"
+				}
+				bp_work_add(work, owned, walked)
+				if !walked.used.is_empty() {
+					used.insert(k, walked.used.clone())
+				}
+				rules_held_keep(context, walked.held, walked.held_reads)
+				rules_checked_keep(context, walked.checked)
+				derived_renote(context.around, walked)
+				bp_add(out, walked)
+			},
+			else => {},
+		}
+	}
+}
+
+/// How `ask_in` asks (ADR-270 D19 as amended on #2977): with what the
+/// book holds alone, nothing searched, or searching what it does not.
+comptime BP_BOOK_ALONE: i64 = 0
+comptime BP_SEARCH: i64 = 1
+/// **A walk's trace** (ADR-270 D19 as amended on 2026-11-30), the digest of
+/// the keys of the questions it keeps, in order (its accepted path, no
+/// rejected guess): started afresh before a walk, asked whether it adopts
+/// the walk with the book alone, or written for the walk just done; the
+/// last two keep each of the walk's questions that has an entry.
+comptime BP_TRACE_START: i64 = 5
+comptime BP_TRACE_ADOPT: i64 = 6
+comptime BP_TRACE_WRITE: i64 = 7
+/// Asked of `keep`: whether no walk with the book alone can be adopted, so
+/// the first walk is skipped.
+comptime BP_NOTHING_HELD: i64 = 8
+
+/// **The walks over fields and returns, as `nikaia.proofs` keeps them**
+/// (ADR-270 D19 as amended on #2977, on the gap of #2971 and on
+/// 2026-11-30): as [`bp_walk_adopted`] walks a body, first with the book
+/// alone, nothing searched, adopted where the book holds its trace; else
+/// from the same start again, searching, whose questions, entries read and
+/// trace are written.
+fn bp_pre_walks(
+	mut context: BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+) {
+	let whole = ""
+	// What the walks below change besides what they find afresh.
+	let around = context.around.clone()
+	let returns = context.returns.clone()
+	context.questions = []
+	if !keep(whole, 0, [], BP_NOTHING_HELD) {
+		keep(whole, 0, [], BP_TRACE_START)
+		bounds_fields(
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		bounds_returns(
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		if keep(whole, 0, context.questions, BP_TRACE_ADOPT) {
+			context.questions = []
+			return
+		}
+	}
+	context.around = around
+	context.returns = returns
+	context.questions = []
+	keep(whole, 0, [], BP_TRACE_START)
+	bounds_fields(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+	)
+	bounds_returns(
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+	)
+	keep(whole, 0, context.questions, BP_TRACE_WRITE)
+	context.questions = []
+}
+
+/// **A body walked as `nikaia.proofs` keeps it** (ADR-270 D19 as amended
+/// on #2977 and on 2026-11-30, ADR-prover-loops-v1 D4): first with the book alone,
+/// nothing searched. That walk is adopted where the book holds its trace
+/// (the digest of the keys of the questions it keeps, in order): then it
+/// kept the path the searching walk kept, and each kept question without
+/// an entry was searched and not proved. Else the body is walked
+/// searching. Either walk keeps the questions its proof rests on (a
+/// check's whatever it answers) and its trace, nothing of a guess it
+/// rejected: the next build's walk with the book alone rejects that guess
+/// again at its first question without an entry, keeps the same path and
+/// is adopted without a replay. Under `--locked`
+/// the first walk is the only one, and one the book does not hold the
+/// trace of fails the build (D22).
+fn bp_walk_adopted(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	nonnegative: collections::BTreeSet[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	function: ref String,
+	at: i64,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+) -> BoundsProven {
+	// A book that holds no trace adopts no walk: the first walk is skipped.
+	let mut walks = 0
+	let mut asks = 0
+	if !keep(function, at, [], BP_NOTHING_HELD) {
+		keep(function, at, [], BP_TRACE_START)
+		let first = bounds_aggressive(
+			args,
+			body,
+			nonnegative.clone(),
+			context,
+			program,
+			words,
+			fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
+		)
+		if keep(function, at, first.questions, BP_TRACE_ADOPT) {
+			return first
+		}
+		walks = first.walks
+		asks = first.asks
+	}
+	keep(function, at, [], BP_TRACE_START)
+	let mut searched = bounds_aggressive(
+		args,
+		body,
+		nonnegative.clone(),
+		context,
+		program,
+		words,
+		fn(arena, known, goal) { ask_in(function, at, BP_SEARCH, arena, known, goal) },
+	)
+	searched.walks = walks + searched.walks
+	searched.asks = asks + searched.asks
+	keep(function, at, searched.questions, BP_TRACE_WRITE)
+	return searched
+}
+
+/// The variable that names the file the walks' work is appended to (#2897).
+pub comptime WORK_LOG: ref String = "NIKAIA_WORK_LOG"
+
+/// **The work of the walks over one file** (#2897): every body's
+/// `bounding_stmts` calls and solver questions summed, and the body that
+/// walked most, by its name (`Type.method` for a method), with its walks.
+struct BpWork {
+	walks: i64,
+	asks: i64,
+	worst: String,
+	most: i64,
+}
+
+/// One body's walk, `name`, added to `work`.
+fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
+	work.walks += walked.walks
+	work.asks += walked.asks
+	if walked.walks > work.most {
+		work.most = walked.walks
+		work.worst = name.clone()
+	}
+}
+
+/// **The `WORK` line of one file**, appended where `WORK_LOG` names a log
+/// and the host named the file. A log that cannot be written is said once
+/// and skipped: the count is a gate's input, never the build's.
+/// A failed write to standard error is not written again (ADR-392 D2).
+fn bp_work_log(file: ref String, work: ref BpWork) sync {
+	let log = env::var(WORK_LOG) ?? return
+	if log.is_empty() || file.is_empty() {
+		return
+	}
+	let line = f"WORK {file} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
+	let mut out = fs::open(log, fs::Root::Anywhere; write: true, append: true, create: true) catch {
+		eprintln(f"{WORK_LOG}: {log}: {error}") catch {}
+		return
+	}
+	out.write(line) catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
+	out.close() catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
+}
+
+/// **The interval each rule of a grammar hands back** (ADR-prover-walk-v1 D8): the
+/// join of what each of its alternatives' actions hands back, walked with
+/// what its bindings matched, a binding of a rule found before among them.
+/// A rule with an alternative without an action, or one whose value has no
+/// interval, has none. Each round finds the rules whose bindings' rules are
+/// found; a recursive rule's own binding is never assumed.
+fn bp_rule_ranges(
+	def: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> collections::BTreeMap[String, Range] {
+	let mut out: collections::BTreeMap[String, Range] = collections::BTreeMap()
+	for _round in 0..<def.rules.len() {
+		let mut added = false
+		for rule in def.rules {
+			let name = words.resolve(rule.name).clone()
+			let ty = rule.ret_type ?? continue
+			if out.contains_key(name)
+				|| !rule.generics.is_empty()
+				|| ty.is_nullable
+				|| !ty.generics.is_empty()
+				|| !is_whole_number(words.resolve(ty.name)) {
+					continue
+				}
+			let mut joined: Range? = null
+			let mut every = !rule.alts.is_empty()
+			for alt in rule.alts {
+				if alt.action == null {
+					every = false
+					break
+				}
+				let action = alt.action ?? break
+				let mut found = bm_empty()
+				bm_matched(words, rules, alt.pattern.node, found)
+				let mut inner = context.clone()
+				inner.given = bp_given(found, out)
+				inner.classes = found.classes
+				inner.text_lengths = found.text_lengths
+				inner.text_classes = found.text_classes
+				let range = bounds_action_range(action, inner, program, words, ask) ?? {
+					every = false
+					break
+				}
+				joined = match joined {
+					null => range,
+					before => before.join(range),
+				}
+			}
+			if every && joined != null {
+				out.insert(name, joined ?? Range::open())
+				added = true
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	return out
+}
+
+/// What an alternative's bindings matched, a binding of a rule with a found
+/// interval (`bp_rule_ranges`) taking that interval.
+fn bp_given(
+	found: ref BmMatched,
+	ranges: ref collections::BTreeMap[String, Range],
+) -> collections::BTreeMap[String, Range] {
+	let mut out = found.given.clone()
+	for (bound, rule) in found.rule_binds {
+		let range = ranges.get(rule) ?? continue
+		out.insert(bound.clone(), range.clone())
+	}
+	return out
+}
+
+/// What one walk proved, added to `out`.
+fn bp_add(mut out: BoundsAllProven, walked: ref BoundsProven) {
+	for at in walked.indices {
+		out.indices.insert(at)
+	}
+	for at in walked.arithmetic {
+		out.arithmetic.insert(at)
+	}
+	for at in walked.nonnegative {
+		out.nonnegative.insert(at)
+	}
+	for at in walked.negations {
+		out.negations.insert(at)
+	}
+	for at in walked.conversions {
+		out.conversions.insert(at)
+	}
+	for at in walked.appends_open {
+		out.appends_open.insert(at)
+	}
+	for (at, key) in walked.calls {
+		out.calls.insert(at, key.clone())
+	}
+	for row in walked.trace {
+		if !out.trace.contains(row) {
+			out.trace.push(row.clone())
+		}
+	}
+}
+
+/// A function's name, empty for the anonymous constructor (Kap 4.2).
+fn bp_name(name: winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext) -> String {
+	let symbol = name ?? return ""
+	return words.resolve(symbol).clone()
+}
+
+/// The names of `symbols`, as the walk reads them.
+fn bp_names(
+	symbols: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for symbol in symbols {
+		out.insert(words.resolve(symbol).clone())
+	}
+	return out
+}
+
+/// **The module's `comptime`s of type `bool`**, by name, with what the build
+/// computed for each (`values`, the checker's `comptime_values`): an `if` on
+/// one is decided.
+fn bp_decided(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	values: ref collections::BTreeMap[i64, (String, String)],
+) -> collections::BTreeMap[String, bool] {
+	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Comptime { name, .. } => {
+				let value = values.get(item.span.start as i64) ?? continue
+				if value.0 != "bool" {
+					continue
+				}
+				let written = value.1.trim()
+				if written == "true" {
+					out.insert(words.resolve(name).clone(), true)
+				} else if written == "false" {
+					out.insert(words.resolve(name).clone(), false)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **The module's `comptime`s of a whole-number type**, by name, with what
+/// the build computed for each (`values`, the checker's `comptime_values`)
+/// where an `i64` holds it: each is that number to the walk (ADR-359 D7,
+/// #2161).
+fn bp_computed(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	values: ref collections::BTreeMap[i64, (String, String)],
+) -> collections::BTreeMap[String, i64] {
+	let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Comptime { name, .. } => {
+				let value = values.get(item.span.start as i64) ?? continue
+				if !is_whole_number(value.0) {
+					continue
+				}
+				let n = text::parse_i64(value.1.trim()) ?? continue
+				out.insert(words.resolve(name).clone(), n)
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **The result summaries, added to what the callees ensure** (ADR-359
+/// D14, #1904): each a callee's conditions, beside what its ledger entry
+/// says where both have it.
+fn bp_summed(mut context: BoundsContext, summaries: ref collections::BTreeMap[String, Ensured]) {
+	for (key, summed) in summaries {
+		let mut joined = summed.clone()
+		let known = context.ensured.get(key)
+		if known != null {
+			let ledger = known ?? continue
+			if ledger.params != summed.params || !ledger.options.is_empty() {
+				continue
+			}
+			joined.chars = ledger.chars.clone()
+			for condition in ledger.conditions {
+				joined.conditions.push(condition.clone())
+			}
+		}
+		context.ensured.insert(key.clone(), joined)
+	}
+}

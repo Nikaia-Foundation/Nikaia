@@ -271,8 +271,9 @@ pub fn start(user_code: UserCode) -> Started {
 pub fn handle() -> &'static Runtime {
     // **The compiler and `std`'s own tests have no generated `main`** to
     // install the parts, and keep them all (ADR-threads-v3 D9). A program's
-    // `std` is built without `compiler`, so this links nothing into it.
-    #[cfg(any(test, feature = "compiler"))]
+    // `std` is built without `parts-on-first-use`, so this links nothing
+    // into it.
+    #[cfg(any(test, feature = "parts-on-first-use"))]
     if RUNTIME.get().is_none() {
         install_io();
         install_admission();

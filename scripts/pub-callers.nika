@@ -1,4 +1,4 @@
-// Lists the `pub fn` of the compiler package (`crates/nikaia-std/src/compiler/
+// Lists the `pub fn` of the compiler package (`crates/nikaia-compiler/src/
 // *.nika`) that nothing outside it names, so `pub` by habit does not come
 // back (#1831). Files of one package share one namespace: a sibling file's
 // private `fn` is called by its bare name, and `pub` is only for what another
@@ -26,7 +26,7 @@ use std::path
 use std::process
 use std::regex
 
-fn compiler_dir() -> String { return "crates/nikaia-std/src/compiler" }
+fn compiler_dir() -> String { return "crates/nikaia-compiler/src" }
 
 // Whether FILE (relative to the root) is read as outside the compiler.
 fn pubs_outside(file: String) -> bool {

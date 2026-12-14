@@ -11,7 +11,7 @@ autotests = false
 default = []
 # Turn on winnow's parser trace (`cargo run --features trace`). The grammar!
 # expansion checks this feature, so it must exist here too.
-trace = ["winnow-grammar/trace"]
+trace = ["winnow-grammar/trace", "nikaia-compiler/trace"]
 
 [[bin]]
 name = "nikaia"
@@ -31,16 +31,15 @@ toml = "0.9"
 
 [dependencies]
 orchestrator = { workspace = true }
-# **`nikaia describe`'s parser is written in Nikaia** (ADR-rust-boundary-1 D13), lowered
-# ahead of time and reached from here as an ordinary Rust module
-# (ADR-rust-boundary-1 D16, D18): `nikaia_std::compiler::rust`. There is no cycle — `nikaia-std`
-# may not depend on the compiler (ADR-002 D4), and its own manifest says so.
-# Measured before the edge was drawn: four packages the compiler did not
-# already resolve (`nikaia-std`, `memmap2`, `polling`, `io-uring`; `rayon` and
-# `libc` were already in the tree), and it was a dev-dependency here already.
-# **`compiler` turns `nikaia_std::compiler` on**, and only this crate does (#723):
-# a program's `std` is built without the compiler's Nikaia.
-nikaia-std = { workspace = true, features = ["compiler"] }
+# **The compiler's Nikaia is a crate of its own** (ADR-294, #3660):
+# `nikaia-compiler`, lowered ahead of time and reached from here as an
+# ordinary Rust crate (ADR-rust-boundary-1 D16, D18), e.g.
+# `nikaia_compiler::rust`, `nikaia describe`'s parser. There is no cycle: it
+# depends on `nikaia-std`, which may not depend on the compiler (ADR-002 D4),
+# and only this crate depends on it, so a program's `std` neither holds nor
+# compiles it.
+nikaia-compiler = { path = "../nikaia-compiler" }
+nikaia-std = { workspace = true }
 # Ends a test program that ran past its time limit with every process it
 # started (`nikaia test`, #1672): the `kill` of a process group, which is
 # `unsafe` and lives there.

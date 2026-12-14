@@ -1,5 +1,5 @@
 crates/a/src/lib.rs: 3
-crates/nikaia-std/src/compiler/x.nika: 1
+crates/nikaia-compiler/src/x.nika: 1
 docs/notes.md: 7
 docs/specification/adr/adr~903.md: 3
 packages/p/src/main.nika: 1
@@ -23,7 +23,7 @@ Unknown: ADR~901 D9.
 History: [ADR~901](../docs/history/adr/adr~901.md) D3.
 Astray: [ADR~901](adr~901.md) D3.
 crates/a/src/lib.rs: 3
-crates/nikaia-std/src/compiler/x.nika: 1
+crates/nikaia-compiler/src/x.nika: 1
 docs/notes.md: 7
 docs/specification/adr/adr~903.md: 3
 packages/p/src/main.nika: 1

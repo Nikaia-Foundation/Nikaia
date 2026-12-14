@@ -14,9 +14,9 @@
 //! crossing). The one state of a walk is made on the heap (`hollow`).
 
 use super::*;
+use nikaia_compiler::check_narrow::CheckNarrowing;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use nikaia_std::compiler::check_narrow::CheckNarrowing;
 use std::ops::{Deref, DerefMut};
 
 /// The checker's state, which is out of the checker while Nikaia code runs.
