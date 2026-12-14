@@ -72,6 +72,8 @@ pub struct Shape {
     /// Two positions of the `impl`'s own type are joined: the type declares
     /// one parameter for each, so no signature can say it.
     pub conflict: bool,
+    /// The parameters whose maps go into the result, by ordinal (#3783).
+    pub into_result: Vec<usize>,
 }
 
 impl Shape {
@@ -109,6 +111,7 @@ impl From<MpFnMaps> for FnMaps {
                 of_params: to_usize(shape.of_params),
                 exact: shape.exact,
                 conflict: shape.conflict,
+                into_result: shape.into_result.into_iter().map(to_usize).collect(),
             },
         }
     }
