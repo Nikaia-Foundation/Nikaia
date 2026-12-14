@@ -1741,6 +1741,17 @@ impl EmitState {
 		if settled {
 			out.push(")")
 		}
+		// **A dependency's sum becomes this crate's** (#3007): its `catch`
+		// and its `?` read the sum written here.
+		let written = call_written_name(world.words, func)
+		if written != null {
+			let name = unaliased_in(world.aliases, written ?? "")
+			let mut opened = self.dependency_sum_opened(name)
+			if opened == "" {
+				opened = self.dependency_sum_opened(f"{name}::new")
+			}
+			out.push(opened)
+		}
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
 		// is spelled `?`. Three conditions: the enclosing function must be
