@@ -134,6 +134,11 @@ impl CheckState {
             return;
         }
         let added = self.facts.fallible_loops.insert(span.start as i64);
+        let summed = match over {
+            Ty::Seq { fails, .. } => fails.len() > 1,
+            _ => false,
+        };
+        if summed { self.facts.boxed_step_loops.insert(span.start as i64); }
         if self.flow.throwing || handled { return; }
         self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }

@@ -1071,6 +1071,11 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// bare `throws` in the package (`error.offset`), they need that error's
 	// type, which only `throws` gives. So `throws` runs first on a copy, and
 	// every unit is checked again against it where it named an error set.
+	// **The defaults the item loop could not write, computed first**
+	// (#3092): the proof walks each signature's options with its default,
+	// and the lowering asks it with the computed one, so a default left
+	// empty here makes the lowering walk the unit again.
+	ledger_evaluate_defaults(ledger, units, defaults, host)
 	// **Only where a unit catches** (#3817): a unit with no `catch` reads no
 	// caught error, and checking every unit again costs what the first
 	// check did.
@@ -1124,7 +1129,6 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// **What a result points into, written** (ADR-tether-v1 D25, #580), again, so
 	// a callee of another unit is read as written once its unit has been.
 	ledger_result_sources(ledger, units.len(), host)
-	ledger_evaluate_defaults(ledger, units, defaults, host)
 	attribute_values(
 		ledger,
 		units,
