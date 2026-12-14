@@ -680,7 +680,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     };
     if !(manifest.notes.len() == 1) { nikaia_std::abort::assertion_failed("assert(manifest.notes.len() == 1)", None, &[("manifest.notes.len()", (&&nikaia_std::abort::Operand(&(manifest.notes.len() as i64))).shown()), ]) };
-    let note = unsafe { nikaia_std::proven::read(&manifest.notes, (0) as usize) };
+    let note = (&manifest.notes[0]);
     if !(note.contains("cleanup-deadline")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"cleanup-deadline\"))", None, &[]) };
     if !(note.contains("nikaia-runtime.toml")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"nikaia-runtime.toml\"))", None, &[]) };
     if !(note.contains("no longer reads this key")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"no longer reads this key\"))", None, &[]) };
