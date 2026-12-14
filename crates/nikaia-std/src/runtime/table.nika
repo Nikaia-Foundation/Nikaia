@@ -83,15 +83,16 @@ fn hash_with[T](hasher: fn(ref T) -> u64 sync, element: ref T) -> u64 sync {
 /// Each method reads `end` into a local once, `slots`, and its control bytes
 /// as `control`, and hands those to the helpers, as the reference does: a
 /// write through a pointer read from a field is a change of `self` to the
-/// prover. The reference's rules (`0 <= mask < 2^40`, `0 <= items <=
-/// mask + 1`, which prove its indexes) are not written yet: a call of the
-/// `hasher` in `resize` and `rehash_in_place` drops every field of `self` for
-/// the prover, so no rule holds past it (#3754's report).
+/// prover. The reference's rules (ADR-369), which prove its indexes, are
+/// this table's too: a call of the `hasher`, which takes its element by
+/// `ref`, keeps them (#3764).
 pub struct MapTable[T] {
 	end: raw::PointerMut[T],
 	mask: i64,
 	items: i64,
 	growth_left: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "the mask is a power of two minus one"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
 }
 
 /// hashbrown's empty singleton, `Group::static_empty`: no region, the control
@@ -542,14 +543,9 @@ impl MapTable[T] {
 		if buckets < 1 || buckets >= self.mask + 1 {
 			return
 		}
-		if self.items == 0 {
-			let fresh: MapTable[T] = map_table_with_capacity(least)
-			self.free_no_drop()
-			self.end = fresh.end
-			self.mask = fresh.mask
-			self.growth_left = fresh.growth_left
-			return
-		}
+		// With no items this is hashbrown's `*self = with_capacity(min_size)`:
+		// `resize` moves none, gives the old region back and leaves the same
+		// fresh table.
 		self.resize(least, hasher)
 	}
 
@@ -644,7 +640,7 @@ impl MapTable[T: Clone] {
 		if self.is_empty_singleton() {
 			return map_table_new()
 		}
-		let mut copy: MapTable[T] = table_of(self.mask + 1)
+		let copy: MapTable[T] = table_of(self.mask + 1)
 		if copy.mask != self.mask || copy.mask + 1 < self.items {
 			panic("the map's table cannot be copied: no memory for it")
 		}
@@ -670,9 +666,15 @@ impl MapTable[T: Clone] {
 				at += 16
 			}
 		}
-		copy.items = self.items
-		copy.growth_left = self.growth_left
-		return copy
+		// Built whole, not written field by field: a write to a field of a
+		// table other than `self` takes the rules out of every method's entry
+		// facts (ADR-369 D3, `tr_changed_outside`).
+		return MapTable {
+			end: into,
+			mask: self.mask,
+			items: self.items,
+			growth_left: self.growth_left,
+		}
 	}
 }
 
