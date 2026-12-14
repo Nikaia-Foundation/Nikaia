@@ -207,13 +207,17 @@ fn check_core_args_what_a_lambda_changes(
 	runs_from: i64,
 ) sync {
 	let mut at = changed_from
+	let mut changes: Vec[String] = []
 	while at < state.changed.len() {
 		let name = state.changed[at].clone()
-		if state.binding(name) != null {
-			state.facts.changing_lambdas.insert(id, name)
-			break
+		if state.binding(name) != null && !changes.contains(name) {
+			changes.push(name)
 		}
 		at += 1
+	}
+	if !changes.is_empty() {
+		state.facts.changing_lambdas.insert(id, changes[0].clone())
+		state.facts.changed_captures.insert(id, changes)
 	}
 	let mut ran: Vec[String] = []
 	at = runs_from
@@ -251,9 +255,10 @@ fn check_core_args_lambda[H: CheckHost](
 		else => want.clone(),
 	}
 	match arg {
-		Expr::Closure { params, mutable, body, .. } => {
+		Expr::Closure { params, types, mutable, body, .. } => {
 			match code {
 				Ty::Fn { params: given, result, is_sync, can_throw, .. } => {
+					check_core_ops_written_against(state, world, params, types, given, span)
 					let pauses: bool = !is_sync
 					let fails: bool = can_throw
 					// `fn(T)` hands back nothing, in `std`'s signatures as in

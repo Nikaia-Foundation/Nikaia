@@ -720,6 +720,11 @@ pub enum Expr {
 	// is a lambda of no arguments and nothing is read off the body.
 	Closure {
 		params: Vec[winnow_grammar::Symbol],
+		/// **The type written for each parameter** (Part I 5.3, #2950):
+		/// `fn(x: i64) { … }`, one entry per parameter, `null` where none is
+		/// written. Empty for a lambda made by the compiler, which names no
+		/// type: read it with `check_core_ops_written`.
+		types: Vec[Type?],
 		/// The parameters written **`mut`**, in declaration order
 		/// ([ADR-281](../../../docs/specification/adr/adr-281.md) D12).
 		///
