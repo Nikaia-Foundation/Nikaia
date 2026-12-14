@@ -7,7 +7,9 @@ D3.4, D3.5 and D5.5 changed December 13, 2026 (owner's decision,
 [#3759](https://github.com/Nikaia-Foundation/Nikaia/issues/3759)): the order a
 task's end gives, no registry of the threads' buffers; D5.1's buffer 64 KiB,
 December 14, 2026
-([#3496](https://github.com/Nikaia-Foundation/Nikaia/issues/3496))
+([#3496](https://github.com/Nikaia-Foundation/Nikaia/issues/3496)); a writer of the
+program's refused, December 14, 2026
+([#3838](https://github.com/Nikaia-Foundation/Nikaia/issues/3838))
 **Answers:** when text written to standard output leaves the process, and how
 a program chooses otherwise
 **Supersedes / Related:**
@@ -264,6 +266,16 @@ Weighed and refused:
   0.066 s and 0.223 s with the 8 KiB buffer before; more than 64 KiB saves
   no system call a pipe would take whole. A larger buffer is `std`'s to
   choose when a measurement shows it, not a control.
+* **A writer of the program's beside `print`** (a handle like Rust's
+  `BufWriter` that skips the per-thread unit bookkeeping; December 14, 2026,
+  [#3838](https://github.com/Nikaia-Foundation/Nikaia/issues/3838)): a
+  `print` of a 64-byte `Bytes` costs 33.0 M instructions per million calls
+  against 18.7 M for a 64 KiB `BufWriter`, but the per-thread buffer has no
+  lock either, so the gap is the call's bookkeeping, which the automatic
+  path can shed. The automatic is made to reach the reference first; where
+  a program needs a run of calls with no per-call bookkeeping, the control
+  is the `whole` block (3), whose calls take the fast path. A second way to
+  write standard output is not added.
 * **Emptying at every channel send and `SharedMut` release** as well: a test
   on every send and release of every program for an order
   [ADR-races-v1](adr-races-v1.md) D1 leaves open; a program that needs it
