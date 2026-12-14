@@ -5,8 +5,10 @@
 //! they are read as text, and a [`CheckedRun`] holds bytes of which a stretch
 //! was validated (a stream's buffer, say). Each hands them out as `&str` from
 //! then on without checking them again - which is the point: a 13 GB mapping
-//! is validated once, not per view. A large input is checked in chunks across
-//! the `rayon` pool (feature `rayon`), cut only where a character begins.
+//! is validated once, not per view. A large input is checked in chunks on
+//! threads of its own (feature `threads`), cut only where a character begins;
+//! the thread functions are looked up when such an input first comes, so a
+//! program that checks only small texts never binds them.
 //!
 //! Every `unsafe` in this crate, and the argument for it, is listed in
 //! `README.md`.
@@ -252,15 +254,15 @@ impl<B: AsRef<[u8]>> CheckedRun<B> {
     }
 }
 
-/// Below this, the pool costs more than the check does.
+/// Below this, starting threads costs more than the check does.
 pub const CHUNKED_ABOVE: usize = 1 << 20;
 
 fn threads() -> usize {
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     {
-        rayon::current_num_threads()
+        lazy_threads::count()
     }
-    #[cfg(not(feature = "rayon"))]
+    #[cfg(not(feature = "threads"))]
     {
         1
     }
@@ -300,21 +302,192 @@ fn piece(bytes: &[u8]) -> Result<(), usize> {
     }
 }
 
-#[cfg(feature = "rayon")]
+#[cfg(feature = "threads")]
 fn chunks(bytes: &[u8], cuts: &[usize]) -> Result<(), usize> {
-    use rayon::prelude::*;
-    cuts.par_windows(2)
-        .filter_map(|w| piece(&bytes[w[0]..w[1]]).err().map(|at| w[0] + at))
-        .min()
-        .map_or(Ok(()), Err)
+    lazy_threads::each(bytes, cuts)
 }
 
-#[cfg(not(feature = "rayon"))]
+#[cfg(not(feature = "threads"))]
 fn chunks(bytes: &[u8], cuts: &[usize]) -> Result<(), usize> {
     cuts.windows(2)
         .filter_map(|w| piece(&bytes[w[0]..w[1]]).err().map(|at| w[0] + at))
         .min()
         .map_or(Ok(()), Err)
+}
+
+/// Threads whose functions are looked up the first time a large input is
+/// checked, never bound when the program starts (feature `threads`).
+///
+/// A function a program imports is bound by the loader before `main` runs
+/// (full RELRO binds every import at start), so a program that only ever
+/// checks small texts would pay for `pthread_create` and the core count it
+/// never calls. Here they are found with `dlsym` on first use: the start
+/// pays nothing, and the check that runs in parallel pays its own lookup.
+/// One platform call each, no decision in them (ADR-platform-layer-v1): a
+/// lookup or a thread start that fails leaves its chunk to the calling
+/// thread, which gives the same answer.
+#[cfg(feature = "threads")]
+mod lazy_threads {
+    use std::ffi::{c_char, c_int, c_void};
+    use std::sync::OnceLock;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    unsafe extern "C" {
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    /// Every loaded object, in load order: `RTLD_DEFAULT`.
+    #[cfg(target_os = "linux")]
+    const DEFAULT: *mut c_void = std::ptr::null_mut();
+    #[cfg(target_os = "macos")]
+    const DEFAULT: *mut c_void = -2isize as *mut c_void;
+
+    type Work = extern "C" fn(*mut c_void) -> *mut c_void;
+    type Create = unsafe extern "C" fn(*mut usize, *const c_void, Work, *mut c_void) -> c_int;
+    type Join = unsafe extern "C" fn(usize, *mut *mut c_void) -> c_int;
+
+    #[derive(Clone, Copy)]
+    struct Calls {
+        create: Create,
+        join: Join,
+    }
+
+    /// The address of `name` (a NUL-terminated name), if a loaded object has it.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn find(name: &[u8]) -> Option<*mut c_void> {
+        debug_assert_eq!(name.last(), Some(&0));
+        // SAFETY: `name` ends in NUL, and `DEFAULT` is the platform's
+        // `RTLD_DEFAULT`, a handle `dlsym` accepts at any time.
+        let at = unsafe { dlsym(DEFAULT, name.as_ptr().cast()) };
+        (!at.is_null()).then_some(at)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn calls() -> Option<Calls> {
+        static CALLS: OnceLock<Option<Calls>> = OnceLock::new();
+        *CALLS.get_or_init(|| {
+            let create = find(b"pthread_create\0")?;
+            let join = find(b"pthread_join\0")?;
+            // SAFETY: both names are the POSIX functions, whose C signatures
+            // `Create` and `Join` spell: `pthread_t` is an unsigned long on
+            // Linux and a pointer on macOS, either way `usize` wide.
+            Some(unsafe {
+                Calls {
+                    create: std::mem::transmute::<*mut c_void, Create>(create),
+                    join: std::mem::transmute::<*mut c_void, Join>(join),
+                }
+            })
+        })
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn calls() -> Option<Calls> {
+        None
+    }
+
+    /// The cores this process may run on, looked up once; 1 where the lookup
+    /// fails, which checks in one piece.
+    pub(super) fn count() -> usize {
+        static COUNT: OnceLock<usize> = OnceLock::new();
+        *COUNT.get_or_init(|| if calls().is_none() { 1 } else { cores() })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn cores() -> usize {
+        type Affinity = unsafe extern "C" fn(c_int, usize, *mut u64) -> c_int;
+        let Some(at) = find(b"sched_getaffinity\0") else {
+            return 1;
+        };
+        // SAFETY: `sched_getaffinity(pid_t, size_t, cpu_set_t *)`, whose
+        // signature `Affinity` spells.
+        let affinity = unsafe { std::mem::transmute::<*mut c_void, Affinity>(at) };
+        let mut set = [0u64; 16];
+        // SAFETY: `set` is `size_of_val(&set)` bytes, all of them writable.
+        let got = unsafe { affinity(0, std::mem::size_of_val(&set), set.as_mut_ptr()) };
+        if got != 0 {
+            return 1;
+        }
+        set.iter()
+            .map(|w| w.count_ones() as usize)
+            .sum::<usize>()
+            .max(1)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn cores() -> usize {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    }
+
+    /// One chunk and the first bad byte found in it, offset from the input.
+    struct Job {
+        from: *const u8,
+        len: usize,
+        start: usize,
+        found: Option<usize>,
+    }
+
+    extern "C" fn work(arg: *mut c_void) -> *mut c_void {
+        // SAFETY: `arg` is a `Job` of `each`'s list, which outlives the
+        // thread (joined before the list is read) and no one else touches
+        // until then; its bytes are a stretch of the borrowed input.
+        unsafe {
+            let job = &mut *arg.cast::<Job>();
+            let bytes = std::slice::from_raw_parts(job.from, job.len);
+            job.found = super::piece(bytes).err().map(|at| job.start + at);
+        }
+        std::ptr::null_mut()
+    }
+
+    /// Each chunk between two cuts checked, the first on this thread and the
+    /// rest on threads of their own; the earliest bad byte of all, as a serial
+    /// check would report it.
+    pub(super) fn each(bytes: &[u8], cuts: &[usize]) -> Result<(), usize> {
+        let mut jobs: Vec<Job> = cuts
+            .windows(2)
+            .map(|w| Job {
+                from: bytes[w[0]..w[1]].as_ptr(),
+                len: w[1] - w[0],
+                start: w[0],
+                found: None,
+            })
+            .collect();
+        let base = jobs.as_mut_ptr();
+        let calls = calls();
+        let mut started = Vec::with_capacity(jobs.len());
+        for i in 1..jobs.len() {
+            // SAFETY: `i` is inside `jobs`, which is not reached by reference
+            // until every thread below was joined.
+            let job = unsafe { base.add(i) }.cast::<c_void>();
+            let handle = calls.and_then(|c| {
+                let mut thread = 0usize;
+                // SAFETY: `pthread_create` with default attributes; `work`
+                // reads only `job`, see there.
+                let got = unsafe { (c.create)(&mut thread, std::ptr::null(), work, job) };
+                (got == 0).then_some(thread)
+            });
+            if handle.is_none() {
+                work(job);
+            }
+            started.push(handle);
+        }
+        if !jobs.is_empty() {
+            work(base.cast());
+        }
+        for thread in started.into_iter().flatten() {
+            let join = calls
+                .expect("a thread was started, so the calls were found")
+                .join;
+            // SAFETY: `thread` was started above and is joined once.
+            if unsafe { join(thread, std::ptr::null_mut()) } != 0 {
+                // A thread that may still write its job must not outlive it.
+                std::process::abort();
+            }
+        }
+        jobs.iter()
+            .filter_map(|j| j.found)
+            .min()
+            .map_or(Ok(()), Err)
+    }
 }
 
 /// `n` cuts through `bytes`, none of them inside a character.
@@ -344,7 +517,7 @@ fn char_boundaries(bytes: &[u8], n: usize) -> Vec<usize> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     use super::CHUNKED_ABOVE;
     use super::{CheckedText, piece, validate};
 
@@ -397,14 +570,14 @@ mod tests {
 
     /// Big enough to be chunked, and multi-byte throughout so that cuts land
     /// inside characters rather than only between them.
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     fn big() -> Vec<u8> {
         let unit = "aä€𝄞b";
         unit.repeat(CHUNKED_ABOVE / unit.len() + 4096).into_bytes()
     }
 
     #[test]
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     #[cfg_attr(miri, ignore = "megabytes of input; Miri runs the small ones")]
     fn a_chunked_check_accepts_what_a_serial_one_accepts() {
         let bytes = big();
@@ -414,7 +587,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     #[cfg_attr(miri, ignore = "megabytes of input; Miri runs the small ones")]
     fn a_break_anywhere_is_found_where_a_serial_check_finds_it() {
         // Around each cut and at a stride that is coprime with the character
@@ -442,7 +615,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "rayon")]
+    #[cfg(feature = "threads")]
     #[cfg_attr(miri, ignore = "megabytes of input; Miri runs the small ones")]
     fn the_earliest_break_is_the_one_reported() {
         // One break per chunk: whichever core finishes first, the offset is

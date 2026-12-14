@@ -1,4 +1,4 @@
-// ADR-threads-v2 D9 (#3711): the ledger's `reaches` says which runtime parts a
+// ADR-threads-v3 D9 (#3711): the ledger's `reaches` says which runtime parts a
 // function can reach, over the whole program, packages included. A task behind
 // a library call reaches every part (its body is not walked), a sleep the
 // timers; a function that calls neither reaches none and says nothing.

@@ -2570,7 +2570,7 @@ impl EmitState {
 			}
 		}
 		// **And which of the two starters**, which is the one place
-		// the target's threads reach a `spawn` (ADR-threads-v2 D7).
+		// the target's threads reach a `spawn` (ADR-threads-v3 D7).
 		// **A task whose body can fail hands its error to `join`** (ADR-346
 		// D5): the body runs in the starter's channel. Whether it can fail is
 		// read off the body written that way: a `?` or a `return` in it.

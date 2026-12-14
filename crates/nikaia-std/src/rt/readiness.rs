@@ -85,7 +85,7 @@ pub(crate) fn outstanding_if_started() -> usize {
 }
 
 /// [`Registry::drain`] where anything waited, and nothing left without
-/// opening a poller to ask (ADR-threads-v2 D9).
+/// opening a poller to ask (ADR-threads-v3 D9).
 pub(crate) fn drain_if_started(deadline: Duration) -> usize {
     REGISTRY
         .get()

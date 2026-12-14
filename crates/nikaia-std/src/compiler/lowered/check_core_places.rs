@@ -1196,7 +1196,7 @@ pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContex
 pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
     let single = check_pos_text_param(&signature.params);
     if single >= 0 { return single; }
-    let named: &str = &nikaia_std::index::get(&signature.params, nikaia_std::index::at(at)).0;
+    let named: &str = &nikaia_std::index::get(&signature.params, (at) as usize).0;
     for (position, source) in signature.pos_from.iter() { if position == named { return check_pos_param_named(&signature.params, source); } }
     -1
 }

@@ -2,14 +2,14 @@
 
 When this bench was written, Part II [12.2](../../docs/specification/20-nikaia-advance.md)
 expanded `Locked[T]` from the build switch `user_parallelism`, which
-[ADR-threads-v2](../../docs/specification/adr/adr-threads-v2.md) has since removed:
+[ADR-threads-v3](../../docs/specification/adr/adr-threads-v3.md) has since removed:
 at `no` it was "similar to a `RefCell` with a reentrancy check", at `yes` "a real
 OS-level **Mutex**". Whether the floor could be a `Mutex` at *both* settings was
 open, and it was only worth asking if the `Mutex` is worth avoiding. This measures
 that, and it is the evidence [`docs/mutex-floor.md`](../../docs/mutex-floor.md)
 rests on. Today there is one build, and a lock is `Local` (the `RefCell` half) or
 `Crossing` (the `Mutex` half) per value, by the crossing analysis (ADR-281,
-ADR-threads-v2 D3); the pairs below still compare those two representations. The
+ADR-threads-v3 D3); the pairs below still compare those two representations. The
 bench is plain Rust and reads no Nikaia setting.
 
 One binary, five shapes, each run as a **pair** whose two halves differ in one

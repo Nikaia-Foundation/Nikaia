@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1750] — 2026-12-14
+
+**Builders' changes (#3764)**
+- A parameter written through a raw pointer (`p.write(v)`) is kept, and the pointer handed on is copied, not kept.
+- The prover keeps a type's rule past a call of a code parameter that does not take its argument mut (#3764)
+
+## [0.0.1749] — 2026-12-14
+
+**Builders' changes (#3413, #3634, #3659)**
+- Bounds: a callee's found relation of its result may end at a multiple of a length (ADR-prover-found-facts-v1 D8, #3413): `return v << 1` (or `2 * v + 1`) of a `v < self.value.len()` now proves `self.value[l >> 1]` in the callee the result is handed to; `x << k` is a term of the walk.
+- Faster division in private functions: a signed parameter that every caller in the package keeps at or above zero counts as never negative in the function's body, so its division by a positive literal is done as unsigned (spectral-norm's den), and the results are the same.
+- `nikaia run tools/spec-coverage.nika` lists, for each section of the specification and each rule in it, which tests show it holds (a citing test, a test expecting its NK code, a test using its construct, its examples, a Rust test), with a summary per Part and the largest gaps.
+
+## [0.0.1748] — 2026-12-14
+
+**Builders' changes (#3753)**
+- A program links only the runtime parts its `main` reaches - the I/O threads, the io_uring ring, the task pool and admission are installed by the generated `main` from the ledger's `reaches`; a program that reaches none runs its file and stdin operations on its own thread and imports no thread start (ADR-threads-v3 D9).
+- The parallel UTF-8 check binds no thread function at program start: a program that checks only small texts imports no pthread_create, and the first text over 1 MiB looks it up (ADR-threads-v3 D10).
+- ADR-threads-v3: a library's own parallel path pays its start where it runs - D10 records that std's parallel UTF-8 check looks its thread functions up on first use, so no program binds pthread_create at start for it; threads-v2 archived, D1-D9 unchanged.
+
 ## [0.0.1747] — 2026-12-14
 
 **Builders' changes (#1484, #1524)**

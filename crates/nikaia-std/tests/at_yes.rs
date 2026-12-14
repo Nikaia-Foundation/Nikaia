@@ -41,7 +41,7 @@ fn four_tasks_joined_from_main_run_at_the_same_time() {
     let _runtime = nikaia_std::rt::start(nikaia_std::rt::UserCode::Concurrent);
     assert!(
         nikaia_std::rt::handle().pool_for_tasks().is_some(),
-        "the pool, started at the first spawn (ADR-threads-v2 D2), is what this measures: {}",
+        "the pool, started at the first spawn (ADR-threads-v3 D2), is what this measures: {}",
         nikaia_std::rt::handle().describe()
     );
 
