@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1747] — 2026-12-14
+
+**Builders' changes (#1484, #1524)**
+- A `ref` written at a `return` or a function's last value is refused (NK1137) everywhere, where a trait impl with a `from` result reached an internal error; text of its own handed back under `-> String from a` gets a help that offers a view of `a` or dropping `from a`.
+- Fields of a borrowed `self` or parameter picked by `if` or `match` are handed back as a view of it for every type, not only text (#1524).
+
 ## [0.0.1746] — 2026-12-13
 
 **Builders' changes (#3729, #3732)**

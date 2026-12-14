@@ -275,6 +275,35 @@ impl CheckState {
 		))
 	}
 
+	/// **`NK1137` at a way out: a result is what its declaration says**
+	/// (ADR-views-v5 D4, #1484). `ref` left the language outside an
+	/// `extern "C"` declaration, so `return ref s` or a last value `ref s`
+	/// says nothing the signature does not: a view where the result is
+	/// written `from`, a value of its own otherwise. Passed on, it reached
+	/// Rust as a `&` of a local (`NK1343`). True when it refused.
+	fn a_way_out_writes_no_reference(ref mut self, value: ref Expr, span: ref Span) -> bool sync {
+		let written = match value {
+			Expr::Unary { op, .. } => match op {
+				UnaryOp::Ref => true,
+				else => false,
+			},
+			else => false,
+		}
+		if !written {
+			return false
+		}
+		self.findings.push(check_refusal(
+			"NK1137",
+			span,
+			"You don't need the `ref` here: a function hands back what its declaration says.",
+			[
+				"A result written `from` a parameter is a view of it, and any other result is a value of its own; the value handed back writes no `ref` (ADR-views-v5 D4).",
+			],
+			"Remove the `ref`.",
+		))
+		return true
+	}
+
 	/// **`NK1190`: a `std` type called as its constructor, where nothing
 	/// describes one** (0.0.232).
 	///
