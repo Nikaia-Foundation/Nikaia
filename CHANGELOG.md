@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1771] — 2026-12-14
+
+**Builders' changes (#3838)**
+- Standard output writes 64 KiB at a time, and a print of text or bytes is cheaper. The block buffer is 64 KiB instead of 8 KiB, and a `print` of a text or `Bytes` value copies straight into the thread's buffer. 1M prints of 64 bytes into a pipe now cost 33.0M instructions and 977 writes instead of 91.1M and 7813; 640 MB of lines cost 0.036 s user and 0.135 s system instead of 0.066 s and 0.223 s.
+- Standard output: a print of text or Bytes costs what a tuned 64 KiB BufWriter does (18.6M instructions for 1M 64-byte prints, was 33.0M), a 64 KiB piece goes out uncopied (0.49M, was 3.88M), formatted println no dearer (380.0M, was 380.1M)
+
 ## [0.0.1770] — 2026-12-14
 
 **Builders' changes (#3715, #3743)**
