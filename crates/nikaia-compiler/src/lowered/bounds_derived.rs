@@ -101,6 +101,7 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
             _ => { derived_item_names(&item.node, words, &mut everywhere.values); },
         }
     }
+    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut everywhere.values); }
     let own_values = everywhere.values.copy_owned();
     for other in beside.iter() {
         let other = *other;
