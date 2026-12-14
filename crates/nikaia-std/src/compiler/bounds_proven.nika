@@ -272,6 +272,24 @@ pub fn bounds_proven(
 			break
 		}
 	}
+	// **The parameters every caller keeps at or above zero**, settled
+	// (ADR-prover-found-facts-v1 D11, #3634): never negative in the body,
+	// beside its counters.
+	for item in bodies {
+		match item.node {
+			Item::Fn { args, body, .. } => {
+				let key = derived_key(args, body) ?? continue
+				let held = context.around.derived.entry.get(key) ?? continue
+				let floored = derived_floored_params(args, body, held, words)
+				if !floored.is_empty() {
+					let mut counters = nonnegative_locals(body)
+					counters.extend(floored)
+					counted(body, counters)
+				}
+			},
+			else => {},
+		}
+	}
 	context.owner = ""
 	out.derived = derived_rows(context.around)
 	out.gates = derived_gates(context.around.derived)

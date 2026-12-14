@@ -34,7 +34,26 @@ pub fn prover_mut_params(program: &Program, words: &winnow_grammar::InternerCont
 
 pub fn prover_mut_param_in(params: &collections::BTreeMap<String, Vec<bool>>, callee: &str, index: i64) -> bool {
     let flags = match params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if index < flags.len() as i64 { return *nikaia_std::index::get(&flags, nikaia_std::index::at(index)); }
+    if index < flags.len() as i64 { return *(&flags[nikaia_std::index::at(index)]); }
+    true
+}
+
+pub fn prover_code_params(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut code: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for arg in args.iter() {
+        if (*arg.ty.code).is_none() || arg.ty.is_nullable { continue; }
+        let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if rebinds(body, &named, words) { continue; }
+        let mut flags: Vec<bool> = vec![];
+        flags.reserve(arg.ty.generics.iter().size_hint().0); for part in arg.ty.generics.iter() { flags.push(part.is_mut); }
+        code.insert(named, flags);
+    }
+    code
+}
+
+pub fn prover_arg_may_change(params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, callee: &str, index: i64) -> bool {
+    let flags = match code.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return prover_mut_param_in(params, callee, index) };
+    if index < flags.len() as i64 { return *(&flags[nikaia_std::index::at(index)]); }
     true
 }
 
@@ -190,7 +209,7 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
                 }, || collections::BTreeSet::new().into());
                 for at in led.iter() {
                     let at = nikaia_std::num::value(at);
-                    if at < args.len() as i64 && from_outside(nikaia_std::index::get(&args, nikaia_std::index::at(at)), tainted, words, library, state, &mut &mut *holes_of) { return true; }
+                    if at < args.len() as i64 && from_outside((&args[nikaia_std::index::at(at)]), tainted, words, library, state, &mut &mut *holes_of) { return true; }
                 }
                 return false;
             }
@@ -463,7 +482,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
             check_visit_stmt_blocks_onto(stmt, blocks);
             let end = blocks.len() as i64;
             for at in start..end {
-                let inner = *nikaia_std::index::get(&blocks, nikaia_std::index::at(at));
+                let inner = *(&blocks[nikaia_std::index::at(at)]);
                 outside_fills_block(inner, tainted, sources, &locals, fills, words, library, state, &mut &mut *holes_of, blocks);
             }
             blocks.truncate(nikaia_std::count::of(start));
@@ -563,7 +582,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
     check_visit_stmt_blocks_onto(stmt, blocks);
     let end = blocks.len() as i64;
     for at in start..end {
-        let inner = *nikaia_std::index::get(&blocks, nikaia_std::index::at(at));
+        let inner = *(&blocks[nikaia_std::index::at(at)]);
         outside_fills_block(inner, tainted, sources, &locals, fills, words, library, state, &mut &mut *holes_of, blocks);
     }
     blocks.truncate(nikaia_std::count::of(start));
@@ -699,9 +718,9 @@ pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Blo
                 let list = names.len() == 1 && proof.list_proved(value, &state.outside, words);
                 let empty = names.len() == 1 && !mutable && proof.starts_nothing(value, words);
                 proof.bind(names, mutable, value, words, &mut &mut *holes_of);
-                if starts_proved { proof.add(OutsideSet::Operands, words.resolve(*nikaia_std::index::get(&names, 0))); }
-                if list { proof.add(OutsideSet::Lists, words.resolve(*nikaia_std::index::get(&names, 0))); }
-                if empty { proof.add(OutsideSet::Empty, words.resolve(*nikaia_std::index::get(&names, 0))); }
+                if starts_proved { proof.add(OutsideSet::Operands, words.resolve(*(&names[0]))); }
+                if list { proof.add(OutsideSet::Lists, words.resolve(*(&names[0]))); }
+                if empty { proof.add(OutsideSet::Empty, words.resolve(*(&names[0]))); }
                 let outside = from_outside(value, &tainted, words, library, state, &mut &mut *holes_of);
                 if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, &state.outside.returning, words, &mut &mut *holes_of) { proof.add(OutsideSet::Clean, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
                 if outside {
@@ -784,7 +803,7 @@ pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Blo
         check_visit_stmt_blocks_of(&stmt.node, &nodes, blocks);
         let end = blocks.len() as i64;
         for index in start..end {
-            let inner = *nikaia_std::index::get(&blocks, nikaia_std::index::at(index));
+            let inner = *(&blocks[nikaia_std::index::at(index)]);
             let guarded = then;
             let saved = proof.mark();
             if then {
@@ -1039,7 +1058,7 @@ impl OutsideProof {
     pub(crate) fn unguard(&mut self, from: i64, to: i64) {
         let mut at = from;
         while at < to {
-            match nikaia_std::index::get(&self.trail, nikaia_std::index::at(at)) {
+            match (&self.trail[nikaia_std::index::at(at)]) {
                 OutsideUndo::Added(set, name) => {
                     if *set == OutsideSet::Operands {
                         let gone = nikaia_std::block::Text::from(name.to_string());
@@ -1052,7 +1071,7 @@ impl OutsideProof {
         }
     }
     pub(crate) fn undo_to(&mut self, mark: i64) {
-        while (self.trail.len() as i64) > mark {
+        while self.trail.len() > ((mark) as usize) {
             let change = match self.trail.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
             match change {
                 OutsideUndo::Added(set, ref name) => { self.set_out(&set, name); },

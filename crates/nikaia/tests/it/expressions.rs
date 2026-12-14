@@ -113,10 +113,7 @@ fn a_postfix_leaves_a_plain_receiver_alone() {
     // only read and is `cannot infer type` the moment a **field** is read on
     // it (`tests/indexing.rs`). The write branch already had this exception
     // and the read branch had never had it.
-    assert!(
-        emitted.contains("(*nikaia_std::index::get(&xs, 0)).abs()"),
-        "{emitted}"
-    );
+    assert!(emitted.contains("(*(&xs[0])).abs()"), "{emitted}");
 }
 
 /// A float may carry an exponent, which is how a program about physical

@@ -36,6 +36,12 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        if walk.unpinned && walk.pinned_values.contains(&at) {
+            walk.unpinned = false;
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            walk.unpinned = true;
+            return Ok(());
+        }
         if walk.held.contains_key(&at) {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
@@ -331,15 +337,15 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if self.facts.reflected_names.contains(&at) {
-                    out.push(&self.type_named(world, &walk, &emit_text(world, *nikaia_std::index::get(&segments, 0))).quoted());
+                    out.push(&self.type_named(world, &walk, &emit_text(world, *(&segments[0]))).quoted());
                     return Ok(());
                 }
                 if self.facts.reflected_docs.contains(&at) {
-                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *nikaia_std::index::get(&segments, 0)))));
+                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *(&segments[0])))));
                     return Ok(());
                 }
                 if self.facts.reflected_accesses.contains(&at) {
-                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *nikaia_std::index::get(&segments, 0))));
+                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *(&segments[0]))));
                     out.push(&format!("nikaia_std::meta::Access::{}", access));
                     return Ok(());
                 }

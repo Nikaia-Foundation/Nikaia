@@ -190,7 +190,7 @@ impl Workers {
     /// Queue one operation. `false` if the workers have already stopped, which
     /// is what a caller after shutdown sees.
     pub(super) fn send(&self, op: Op) -> bool {
-        // **No I/O thread was installed** (ADR-threads-v2 D9): nothing else
+        // **No I/O thread was installed** (ADR-threads-v3 D9): nothing else
         // is ever in flight, so the operation runs here, as ADR-263 D1 runs a
         // file operation on an idle runtime; after the drain it is refused,
         // as a queued one is.
@@ -227,6 +227,7 @@ impl Workers {
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Option<Receiver<T>> {
+        let _ = WAITING.set(Workers::drain_threads);
         let (reply, answer) = channel();
         self.pending.fetch_add(1, Ordering::SeqCst);
         let pending = Arc::clone(&self.pending);
@@ -257,6 +258,21 @@ impl Workers {
     /// caller's own clock and does not depend on any operation making
     /// progress.
     pub(super) fn drain(&self, deadline: std::time::Duration) -> usize {
+        // **Nothing ever left this thread** (ADR-threads-v3 D9): with no I/O
+        // thread installed and no child waited on [`Workers::beside`], every
+        // operation ran on the calling thread and is answered, so there is
+        // nothing to wait for and no thread to join. The queue is closed all
+        // the same: a send after the drain is refused, as a queued one is.
+        let Some(waiting) = WAITING.get() else {
+            self.started.store(true, Ordering::Release);
+            return self.pending();
+        };
+        waiting(self, deadline)
+    }
+
+    /// [`Workers::drain`] where something may have left this thread: wait for
+    /// it within `deadline`, then stop the threads.
+    fn drain_threads(&self, deadline: std::time::Duration) -> usize {
         let until = std::time::Instant::now() + deadline;
         while self.pending() > 0 && std::time::Instant::now() < until {
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -289,15 +305,22 @@ impl Workers {
 }
 
 /// **How the I/O threads start, where the program installed them**
-/// (ADR-threads-v2 D9): set by [`install`], which the generated `main` calls
+/// (ADR-threads-v3 D9): set by [`install`], which the generated `main` calls
 /// only where the program can have something else in flight. Reached through
 /// this pointer alone, so a program that never installs it links no thread
 /// start.
 static THREADS: std::sync::OnceLock<fn(&Workers)> = std::sync::OnceLock::new();
 
-/// Install the I/O threads (ADR-threads-v2 D9).
+/// **How the drain waits, where something can leave this thread**: set by
+/// [`install`] and by the first [`Workers::beside`], so a program that does
+/// neither links no wait, no sleep and no thread join (ADR-threads-v3 D9).
+static WAITING: std::sync::OnceLock<fn(&Workers, std::time::Duration) -> usize> =
+    std::sync::OnceLock::new();
+
+/// Install the I/O threads (ADR-threads-v3 D9).
 pub(super) fn install() {
     let _ = THREADS.set(Workers::start_threads);
+    let _ = WAITING.set(Workers::drain_threads);
 }
 
 /// One worker's whole life.

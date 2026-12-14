@@ -844,6 +844,23 @@ impl<'a> Or<&'a str> for &'a Option<String> {
     }
 }
 
+/// **A list's optional text of either kind, read, with a literal after
+/// `??`** (ADR-text-representation-v2 D14, #3187): a `String?` both kinds
+/// flow into is an `Option<EitherText>`, which reads as text, so what it and
+/// the literal can both be is a view of text, as a `String`'s is.
+impl<'a> Or<&'a str> for &'a Option<crate::either_text::EitherText<'_>> {
+    fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
+        self.as_deref().unwrap_or_else(fallback)
+    }
+}
+
+/// The same for a map's value of either kind, handed out by reference.
+impl<'a> Or<&'a str> for Option<&'a crate::either_text::EitherText<'_>> {
+    fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
+        self.map(|text| &**text).unwrap_or_else(fallback)
+    }
+}
+
 /// **A block's text, read, with a literal after `??`**, as a `String`'s
 /// (#490): a view of text, nothing copied.
 impl<'a> Or<&'a str> for Option<&'a crate::block::Text> {

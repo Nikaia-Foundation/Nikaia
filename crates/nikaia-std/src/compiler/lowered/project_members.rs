@@ -233,7 +233,7 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
     Ok(out)
 }
 
-pub(crate) async fn project_members_renames_in<H: ProjectMembersHost>(dependency: &ProjectMembersManifest, dependency_root: &std::path::Path, here: &collections::HashMap<fs::Path, String>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
+pub(crate) async fn project_members_renames_in<H: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(dependency: &ProjectMembersManifest, dependency_root: &std::path::Path, here: &collections::HashMap<fs::Path, String, __S0>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (key, path) in project_members_located(dependency, dependency_root, fetched, host).await?.iter() {
         let at = project_members_canonical(&nikaia_std::fs::path::join(&(dependency_root), &path));
@@ -259,13 +259,13 @@ pub struct ProjectMembersMember {
 }
 
 pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember]) -> Vec<i64> {
-    let at_of: collections::HashMap<fs::Path, i64> = (nikaia_std::range::span(0, members.len() as i64)).map(|at| { (nikaia_std::fs::path::clone(&(nikaia_std::index::get(&members, nikaia_std::index::at(at)).root)), at) }).collect();
+    let at_of: collections::HashMap<fs::Path, i64> = (nikaia_std::range::span(0, members.len() as i64)).map(|at| { (nikaia_std::fs::path::clone(&((&members[nikaia_std::index::at(at)]).root)), at) }).collect();
     let needs: Vec<collections::BTreeSet<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |m| {
         let wanted: collections::BTreeSet<i64> = m.dependencies.iter().filter_map(|d| { at_of.get(&project_members_canonical(&d.root)).copied() }).collect();
         wanted
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut left: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match needs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |n| { n.len() as i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *(&left[nikaia_std::index::at(at)]) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<i64> = vec![];
     while !ready.is_empty() {
         let at = ready.remove(0);
@@ -273,7 +273,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         for other in 0..needs.len() as i64 {
             if (*unsafe { nikaia_std::proven::read(&needs, (other) as usize) }).contains(&at) {
                 left[nikaia_std::index::at(other)] -= 1;
-                if *nikaia_std::index::get(&left, nikaia_std::index::at(other)) == 0 { ready.push(other); }
+                if *(&left[nikaia_std::index::at(other)]) == 0 { ready.push(other); }
             }
         }
     }
@@ -503,7 +503,7 @@ pub(crate) fn project_members_no_own_rust() -> ProjectMembersOwnRust { ProjectMe
 
 pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), own: project_members_no_own_rust() } }
 
-pub(crate) fn project_members_crates_beneath<M: ProjectMembersHost>(root: &std::path::Path, seen: &mut collections::HashSet<fs::Path>, out: &mut collections::BTreeSet<String>, manifests: &M) {
+pub(crate) fn project_members_crates_beneath<M: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(root: &std::path::Path, seen: &mut collections::HashSet<fs::Path, __S0>, out: &mut collections::BTreeSet<String>, manifests: &M) {
     let manifest = match manifests.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return };
     for (_, path) in manifest.paths.iter() {
         let at = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));

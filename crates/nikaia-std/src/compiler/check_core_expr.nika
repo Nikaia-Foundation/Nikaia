@@ -645,12 +645,22 @@ fn check_core_value_of[H: CheckHost](
 			fields,
 			span,
 		),
-		Expr::Closure { params, mutable, body, .. } => {
+		Expr::Closure { params, types, mutable, body, .. } => {
 			// **What the lambda changes from outside it** (#2047), asked when
 			// a use keeps it.
 			let changed_from = state.flow.changes_bound.len()
 			let floor = state.next_binding
-			let ty = check_core_ops_closure(state, world, host, params, mutable, body, span)
+			let ty = check_core_ops_closure(
+				state,
+				world,
+				host,
+				params,
+				types,
+				mutable,
+				body,
+				id_of(expr) as i64,
+				span,
+			)
 			let outer: String? = state.an_outer_binding_changed(changed_from, floor)
 			if outer != null {
 				state.flow.lambda_outer_changes.insert(id_of(expr) as i64, outer ?? "")
@@ -1107,7 +1117,11 @@ fn check_core_expr_another_part(
 /// to, where the ledger describes one.
 /// Whether the method called on `receiver` is declared `-> never`
 /// (ADR-never-v1 D4): the program's own, or one a ledger describes.
-fn check_core_expr_a_never_method(state: ref CheckState, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+fn check_core_expr_a_never_method(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
 	let key: String = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? return false
 	let contract = world.own.functions.get(key) ?? world.library.functions.get(key) ?? return false
 	let signature = contract.signature ?? return false
@@ -1917,7 +1931,7 @@ fn check_core_task_shares_in(
 /// crosses threads as it is, or a view of text or of such a value, or a
 /// shared value of one: a pool task's use of it is a crossing, which makes
 /// its class's count atomic and its lock a crossing one (ADR-037 D7,
-/// ADR-threads-v2 D3, `pooled` in `sharing.nika`).
+/// ADR-threads-v3 D3, `pooled` in `sharing.nika`).
 fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, view } => if (name == "Shared" || name == "SharedMut" || name == "Locked")

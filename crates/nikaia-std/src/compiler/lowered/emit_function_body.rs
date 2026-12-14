@@ -22,7 +22,7 @@ pub(crate) fn emit_a_never_statement(facts: &CheckFacts, stmt: &Stmt) -> bool {
 pub(crate) fn emit_ends_in_a_jump(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Return(..) => true,
-        Stmt::Expr(expr) => jumps(expr) || emit_never_returns(world, facts, expr),
+        Stmt::Expr(expr) => jumps(expr) || never_a_value(expr) || emit_never_returns(world, facts, expr),
         Stmt::While { cond, body } => emit_is_literal_true(cond) && !breaks(body, world.words),
         _ => false,
     }
@@ -130,7 +130,7 @@ impl EmitState {
         let mut base = rests;
         let mut i: i64 = 0;
         for index in emit_async_moved_order(&walk, body, written) {
-            let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
+            let stmt = (&body.stmts[nikaia_std::index::at(index)]);
             out.push(&inner_pad);
             let here = tail.at(i, last);
             let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node) && !emit_a_never_statement(&self.facts, &stmt.node);

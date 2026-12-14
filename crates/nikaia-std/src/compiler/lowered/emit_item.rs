@@ -214,7 +214,7 @@ impl EmitState {
             Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 let text = emit_text(world, name);
-                let seeded = is_public && !is_extern && self.seeds.arity(&text) > 0;
+                let seeded = !is_extern && self.seeds.arity(&text) > 0;
                 if seeded { emit_seeds_declare_type(&mut walk.place, 0); }
                 let mut derives = self.derives(world, name);
                 let by_hand = seeded && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&text)) && derives.contains("PartialEq");
@@ -549,6 +549,12 @@ impl EmitState {
                 let source = *source;
                 from_names.push_in(nikaia_std::block::Text::from(emit_text(world, source).to_string()), nikaia_std::block::place::Block);
             }
+            for arg in method.args.iter() {
+                if arg.mutable {
+                    let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    from_names.push_in(nikaia_std::block::Text::from(emit_text(world, source).to_string()), nikaia_std::block::place::Block);
+                }
+            }
         }
         let mut shares_a_lifetime = false;
         #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut from_names = from_names;
@@ -570,6 +576,9 @@ impl EmitState {
                 let source = nikaia_std::index::or(lent_source, || arg.ty.clone().into());
                 written = a_list_read_as_a_slice(self.emit_item_ty(world, walk, host, &source, &EmitLifetimes::Shared));
                 shares_a_lifetime = true;
+            } else if arg.mutable && arg.from_param.is_some() && !foreign {
+                written = self.emit_item_ty(world, walk, host, &arg.ty, &EmitLifetimes::Shared);
+                shares_a_lifetime = shares_a_lifetime || written.contains("'r");
             } else if foreign { written = self.emit_foreign_ty(world, walk, host, &arg.ty); } else if (*arg.ty.code).is_some() && !arg.mutable && !arg.ty.is_view {
                 let held = walk.code_parameter_runs;
                 let inside = walk.in_parameter;

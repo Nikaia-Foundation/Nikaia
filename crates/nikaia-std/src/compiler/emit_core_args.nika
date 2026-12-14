@@ -1095,6 +1095,15 @@ impl EmitState {
 			out.push((walk.held.get(node_key(arg)) ?? "").clone())
 			return
 		}
+		// **`null` into a published `String?` both kinds flow into** is typed
+		// (ADR-text-representation-v2 D23): the parameter is an `impl
+		// IntoEitherMaybe`, which a bare `None` gives no type.
+		if emit_arg_is_null(arg)
+			&& method_callee == null
+			&& self.takes_either_by_impl(world, callee, i) {
+				out.push("None::<&str>")
+				return
+			}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
 		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
@@ -1559,11 +1568,17 @@ impl EmitState {
 				// threads, the closure owns a clone of what it captures**
 				// (#2669): one that borrows it makes rustc's `Send` of the kept
 				// lambda's future "not general enough", as a borrowed kept
-				// value does (#2017). One that changes a capture borrows it.
-				let owns = runs
-					&& host.overlaps_user_code()
-					&& walk.in_a_pausing_kept_lambda > 0
-					&& !self.facts.changing_lambdas.contains_key(node_key(arg))
+				// value does (#2017). **One it changes it reaches through an
+				// `AtomicPtr`** (#2937), which names no lifetime: the call is
+				// over before the capture's frame is (Part I 5.4 A), and the
+				// kept lambda's `Send` future holds the capture, so its type
+				// is `Send` already.
+				let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0
+				let changes: Vec[String] = self.facts.changed_captures
+					.get(node_key(arg))
+					?.clone()
+					?? []
+				let mut reached: Vec[String] = []
 				if owns {
 					out.push("{ ")
 					let captured: Vec[String] = self.facts.run_lambda_captures
@@ -1572,7 +1587,20 @@ impl EmitState {
 						?? []
 					for name in captured {
 						let local = emit_local_name(self.facts.comptime_names, name)
-						out.push(f"let {local} = {local}.clone(); ")
+						if changes.contains(name) {
+							let mut place = local.clone()
+							for held in scope.changed {
+								if emit_text(world, held.clone()) == name {
+									place = f"*{local}"
+								}
+							}
+							out.push(
+								f"let {local} = std::sync::atomic::AtomicPtr::new(&raw mut {place}); ",
+							)
+							reached.push(local)
+						} else {
+							out.push(f"let {local} = {local}.clone(); ")
+						}
 					}
 					out.push(f"async move |{joined}| ")
 				} else if runs {
@@ -1582,6 +1610,11 @@ impl EmitState {
 				}
 				let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 				changed.extend(mutable.clone())
+				for name in changes {
+					if owns {
+						changed.push(world.words.intern_string(name))
+					}
+				}
 				// **A parameter of code that may pause is awaited in the
 				// lambda too** (#1553): `g(v)` in `fn(v) { g(v) }` is
 				// `g(v).await`, unless a parameter of the lambda hides it.
@@ -1602,6 +1635,14 @@ impl EmitState {
 				// (#1369): it would be unreachable, and `Ok` of no value is no
 				// `Result` of the type's.
 				let leaves = emit_a_body_that_leaves(world, self.facts, body)
+				if !reached.is_empty() {
+					out.push("{ ")
+					for local in reached {
+						out.push(
+							f"let {local} = unsafe {{ &mut *{local}.load(std::sync::atomic::Ordering::Relaxed) }}; ",
+						)
+					}
+				}
 				if self.facts.failing_lambdas.contains(node_key(arg)) {
 					let plain = EmitFlow::plain().at(inside.statement)
 					let failing = plain with { can_throw: true }
@@ -1630,6 +1671,9 @@ impl EmitState {
 						inner,
 						if valueless { EmitTail::Statement } else { EmitTail::Return },
 					)
+				}
+				if !reached.is_empty() {
+					out.push(" }")
 				}
 				if !runs {
 					out.push(")")
@@ -2060,7 +2104,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
 }
 
 /// `std`'s entries that run a kept function in a task of their own and have a
-/// twin for a target with threads (ADR-threads-v2 D7), named `<name>_on_pool`: a function, or a
+/// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
 fn emit_call_on_the_pool(key: ref String) -> bool {
 	return key == "net::serve"
@@ -2214,11 +2258,28 @@ fn emit_async_erased(
 /// as where it waits for one of them. Inside a task's body no gate is in the
 /// walk: the task's own groups have theirs.
 fn emit_async_pause(walk: ref EmitWalk) -> String {
+	return emit_async_pause_in(walk, "")
+}
+
+/// **A pause in the call `call`** (D37), and where the program keeps a view
+/// of its tasks, its place before it (ADR-tasks-view-v1 D3): the call, the
+/// generated file and line, which the abort table maps to the `.nika` ones.
+fn emit_async_pause_in(walk: ref EmitWalk, call: String) -> String {
 	let line = emit_async_line(walk.async_gates)
+	let placed = emit_async_wait_place(walk, call)
 	if line == "" {
-		return ".await"
+		return f"{placed}.await"
 	}
-	return f".on_line(&{line}).await"
+	return f"{placed}.on_line(&{line}).await"
+}
+
+/// **The place a task waits at** (ADR-tasks-view-v1 D3): `""` without the
+/// view, so a build without it is the same as before.
+fn emit_async_wait_place(walk: ref EmitWalk, call: String) -> String {
+	if !walk.task_view {
+		return ""
+	}
+	return f".waits_at(&nikaia_std::task_view::Place {{ call: \"{call}\", file: file!(), line: line!() }})"
 }
 
 /// **A failure of a paused call on a gated group's main line waits for the
@@ -2241,10 +2302,11 @@ fn emit_async_settle(walk: ref EmitWalk) -> String {
 /// child queued behind its parent's own place never starts.
 fn emit_async_child_wait(walk: ref EmitWalk) -> String {
 	let line = emit_async_line(walk.async_gates)
+	let placed = emit_async_wait_place(walk, "task::ChildHandle::join")
 	if line == "" {
-		return ".await"
+		return f"{placed}.await"
 	}
-	return f".waited_on(&{line}).await"
+	return f"{placed}.waited_on(&{line}).await"
 }
 
 /// **A wait of the main line under a gate** (D37): the group's tasks run
@@ -2541,7 +2603,7 @@ impl EmitState {
 			deadline = emit_call_option_named(world, config, "within")
 		}
 		// **A call goes to the instance its argument's class needs**
-		// (ADR-threads-v2 D4): the atomic one, or the one of the function
+		// (ADR-threads-v3 D4): the atomic one, or the one of the function
 		// it is written in.
 		let routed = self.instancing.routes[node_key(func)]
 		if routed != null {
@@ -2563,6 +2625,12 @@ impl EmitState {
 			let mut fill: String = "nikaia_std::hash::Keyed"
 			if self.trusted_input {
 				fill = "nikaia_std::hash::Fast"
+			}
+			// **A call whose value is handed back or written into a typed
+			// `let` takes the hasher from there** (#3750, supervisor decision):
+			// the function's own parameter, which Rust infers.
+			if walk.open_fills.contains(node_key(func)) {
+				fill = "_"
 			}
 			let mut fills: Vec[String] = []
 			for at in 0..<hidden.0 {
@@ -3077,6 +3145,21 @@ impl EmitState {
 		}
 		walk.async_gates = gates.clone()
 		walk.async_hold = ""
+		// **A task names its function and where it starts**
+		// (ADR-tasks-view-v1 D2), first in its body: its record shows them.
+		if walk.task_view {
+			let named = match task {
+				Expr::Call { func, .. } => emit_written_callee(world, func) ?? "async",
+				else => "async",
+			}
+			let mut around = EmitOut::empty()
+			around.push_around(
+				f"{{ nikaia_std::task_view::named(&nikaia_std::task_view::Place {{ call: \"{named}\", file: file!(), line: line!() }}); {mark} }}",
+				mark,
+				body,
+			)
+			body = around
+		}
 		if !body.buf.contains(f"let __hold = {hold};") {
 			hold = ""
 		}

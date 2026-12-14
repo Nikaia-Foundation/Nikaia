@@ -107,7 +107,7 @@ pub(crate) fn lg_inserted(rest: &[LgPart], at: i64, part: LgPart) -> Vec<LgPart>
 
 #[inline(always)]
 pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgClause, at: i64) -> Option<Vec<LgClause>> {
-    let id = nikaia_std::index::get(&clause.parts, nikaia_std::index::at(at)).id;
+    let id = (&clause.parts[(at) as usize]).id;
     let positive = unsafe { nikaia_std::proven::read(&clause.parts, (at) as usize) }.positive;
     let mut rest: Vec<LgPart> = vec![];
     let mut index: i64 = 0;
@@ -347,16 +347,16 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
     Some(match step.clone() {
         LgStep::Hypothesis(i) => {
             if i < 0 || i >= bounds.len() as i64 { return None; }
-            let bound = (*nikaia_std::index::get(&bounds, nikaia_std::index::at(i))).clone();
-            let negation = nikaia_std::block::Text::from((*nikaia_std::index::get(&source_text, nikaia_std::index::at(i))).to_string());
-            let weight = *nikaia_std::index::get(&source_weight, nikaia_std::index::at(i));
+            let bound = (*(&bounds[nikaia_std::index::at(i)])).clone();
+            let negation = nikaia_std::block::Text::from((*(&source_text[nikaia_std::index::at(i)])).to_string());
+            let weight = *(&source_weight[nikaia_std::index::at(i)]);
             if !lg_has(&used, &negation) { used.push(nikaia_std::block::Text::from(negation.to_string())); }
             LgMade { bound: bound.clone(), lemma: format!("(cl {} {}) :rule la_generic :args ({} 1)", negation, lg_atom(&bound), weight) }
         },
         LgStep::Tighten(from) => {
             if from < 0 || from >= made_lin.len() as i64 { return None; }
-            let before = (*nikaia_std::index::get(&made_lin, nikaia_std::index::at(from))).clone();
-            let before_atom = nikaia_std::block::Text::from((*nikaia_std::index::get(&made_atom, nikaia_std::index::at(from))).to_string());
+            let before = (*(&made_lin[nikaia_std::index::at(from)])).clone();
+            let before_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string());
             let mut factor: i64 = 0;
             for (_, k) in before.terms.iter() {
                 let k = nikaia_std::num::value(k);
@@ -367,10 +367,10 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
         },
         LgStep::Combine { left, by_left, right, by_right } => {
             if left < 0 || left >= made_lin.len() as i64 || right < 0 || right >= made_lin.len() as i64 { return None; }
-            let l = (*nikaia_std::index::get(&made_lin, nikaia_std::index::at(left))).clone();
-            let l_atom = nikaia_std::block::Text::from((*nikaia_std::index::get(&made_atom, nikaia_std::index::at(left))).to_string());
-            let r = (*nikaia_std::index::get(&made_lin, nikaia_std::index::at(right))).clone();
-            let r_atom = nikaia_std::block::Text::from((*nikaia_std::index::get(&made_atom, nikaia_std::index::at(right))).to_string());
+            let l = (*(&made_lin[nikaia_std::index::at(left)])).clone();
+            let l_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(left)])).to_string());
+            let r = (*(&made_lin[nikaia_std::index::at(right)])).clone();
+            let r_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(right)])).to_string());
             let scaled_left = match lg_scale(&l, by_left) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let scaled_right = match lg_scale(&r, by_right) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let bound = match lg_add(scaled_left, &scaled_right) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -396,7 +396,7 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
     let mut bounds: Vec<LgLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in indexed.top.iter() {
         let item = *item;
-        if item.atom { bounds.push_in((*nikaia_std::index::get(&indexed.atoms, nikaia_std::index::at(item.n))).clone(), nikaia_std::block::place::Block); }
+        if item.atom { bounds.push_in((*(&indexed.atoms[nikaia_std::index::at(item.n)])).clone(), nikaia_std::block::place::Block); }
     }
     for bound in bounds.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -439,7 +439,7 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
     if search.work > LG_CHOICES { return None; }
     let refuted = lg_choice(&mut search.arena, &mut search.proof, &chosen);
     if refuted.is_some() { return std::convert::identity(refuted); }
-    if depth >= search.clauses.len() as i64 { return None; }
+    if ((depth) as usize) >= search.clauses.len() { return None; }
     let clause = LgClause { step: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.step.to_string()), parts: unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.parts.copy_owned() };
     #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut all_lits: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;

@@ -4,7 +4,7 @@
 pub(crate) fn previous_token(source: &str, end: i64) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(source.chars());
     if end <= 0 { return String::from(""); }
-    let last = *nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(end, 1) }));
+    let last = *(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(end, 1) })]);
     let mut start = unsafe { nikaia_std::proven::sub::<i64>(end, 1) };
     if a_word_char(last) { while start > 0 && a_word_char(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) }) { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; } } else if an_operator_char(last) { while start > 0 && an_operator_char(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) }) { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; } }
     slice(&c, start, end)

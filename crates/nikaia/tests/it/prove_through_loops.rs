@@ -98,7 +98,7 @@ fn a_slot_carried_through_a_loop_is_proved_inside_its_table() {
 fn a_loop_that_leaves_its_table_keeps_its_check_and_stops_there() {
     let on = lowered("through-loops-runaway", ALL_ON);
     let runaway = body(&on, "runaway");
-    assert!(runaway.contains("nikaia_std::index::get(&xs"), "{runaway}");
+    assert!(runaway.contains("(&xs["), "{runaway}");
     // The read before it bounds `at` (ADR-prover-found-facts-v1 D4), so the `+ 1` is proved; the read
     // of the next turn is what leaves the table, and its check stays.
     assert!(

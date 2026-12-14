@@ -182,7 +182,7 @@ impl CheckState {
         let elements = match *nikaia_std::index::get(&self.flow.list_constants, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at = match self.constant_of(world, index) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if at.value.negative || at.value.magnitude >= elements.len() as i64 as u64 { return None; }
-        let found = (*nikaia_std::index::get(&elements, nikaia_std::index::at(i64::try_from(at.value.magnitude).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))))).clone();
+        let found = (*(&elements[nikaia_std::index::at(i64::try_from(at.value.magnitude).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))])).clone();
         Some(CheckConstant { value: found.value.clone(), beyond: false, pinned: None })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -217,7 +217,7 @@ impl CheckState {
                     for at in nikaia_std::index::or(match calls {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, || vec![].into()) { out.extend(self.open_numbers_in(world, nikaia_std::index::get(&args, nikaia_std::index::at(at)))); }
+                    }, || vec![].into()) { out.extend(self.open_numbers_in(world, (&args[nikaia_std::index::at(at)]))); }
                 }
             },
             Expr::MethodCall { receiver, .. } => {
@@ -363,7 +363,7 @@ impl CheckState {
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for at in calls.iter() {
             let at = nikaia_std::num::value(at);
-            if !self.number_shaped(world, nikaia_std::index::get(&args, nikaia_std::index::at(at))) { return false; }
+            if !self.number_shaped(world, (&args[nikaia_std::index::at(at)])) { return false; }
         }
         true
     }
@@ -634,7 +634,7 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn open_walk_variable(signature: &Signature) -> Option<String> {
     if !signature.takes_a_receiver() { return None; }
-    let item: Ty = match open_walk_held(&nikaia_std::index::get(&signature.params, 0).1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let item: Ty = match open_walk_held(&(&signature.params[0]).1) { Some(__nikaia_value) => __nikaia_value, None => return None };
     open_walk_named(&item)
 }
 

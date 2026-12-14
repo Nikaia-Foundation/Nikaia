@@ -479,7 +479,7 @@ pub(crate) fn built(node: logic::SolverTerm, out: &mut Vec<logic::SolverTerm>) -
 }
 
 pub(crate) fn constant_at(at: i64, out: &[logic::SolverTerm]) -> Option<i64> {
-    match nikaia_std::index::get(&out, nikaia_std::index::at(at)) {
+    match (&out[nikaia_std::index::at(at)]) {
         logic::SolverTerm::Int(n) => { let n = *n; Some(n) },
         logic::SolverTerm::Neg(a) => {
             let a = *a;

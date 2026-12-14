@@ -1461,6 +1461,14 @@ fn check_function_tail_checks[H: CheckHost](
 	}
 	match last.node {
 		Stmt::Expr(value) => {
+			// **A written `ref` at the last value** is `NK1137`, as at a
+			// `return` (ADR-views-v5 D4, #1484), and its type is not asked.
+			if state.a_way_out_writes_no_reference(
+				value,
+				Span { start: last.span.start, end: last.span.end },
+			) {
+				return
+			}
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {

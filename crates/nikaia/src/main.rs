@@ -415,6 +415,14 @@ pub enum Command {
         #[arg(long, value_name = "CODE")]
         only: Vec<std::string::String>,
     },
+    /// Print the tasks of a running program built with `[build] task-view =
+    /// "yes"`: each task under its starter, running or where it waits
+    /// (ADR-tasks-view-v1 D5). The program is sent `SIGQUIT` and keeps running.
+    Tasks {
+        /// The process number of the program.
+        #[arg(value_name = "PID")]
+        pid: i64,
+    },
     /// Run one `.nika` file in the interpreter; nothing is written and
     /// nothing is compiled.
     ///
@@ -504,7 +512,7 @@ pub enum Command {
         #[arg(long)]
         project: Option<PathBuf>,
         /// Run every test at `user-pool = 1` and at the default `user-pool`
-        /// (ADR-threads-v2 D2), and fail a test whose outcome differs between
+        /// (ADR-threads-v3 D2), and fail a test whose outcome differs between
         /// them: a program means the same at both (Part I 1.2), so a
         /// difference is a compiler fault (D7).
         #[arg(long)]
@@ -937,6 +945,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         | Command::Lsp
         | Command::Migrate { .. }
         | Command::Fix { .. }
+        | Command::Tasks { .. }
         | Command::Interpret { .. }
         | Command::Explain { .. } => {
             unreachable!("the single-file verbs are dispatched by `run`")
@@ -1354,7 +1363,8 @@ fn prover_counts() {
         let (loop_claims, loop_queries) = nikaia::prove::loop_totals();
         let (searched, read, unfound, outside) = nikaia::prove::invariant_totals();
         eprintln!(
-            "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build"
+            "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build, {} units walked through loops",
+            nikaia::bounds::walked_through_loops()
         );
     }
 }
@@ -1448,6 +1458,16 @@ fn run() -> Result<()> {
             ))
             .map_err(|error| anyhow::anyhow!("{error}"))?;
             std::process::exit(code as i32);
+        }
+        Command::Tasks { pid } => {
+            // The signal, the wait and the read are `tasks_view_show`
+            // (`compiler/tasks_view.nika`).
+            let dump = nikaia_std::rt::exec::block_on(
+                nikaia_std::compiler::tasks_view::tasks_view_show(*pid),
+            )
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+            print!("{dump}");
+            Ok(())
         }
         Command::Interpret { file } => single_file(&args, file, Verb::Interpret),
         Command::Explain { file } => single_file(&args, file, Verb::Explain),

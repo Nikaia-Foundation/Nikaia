@@ -170,6 +170,16 @@ fn symbol_prefix(word: &str) -> Result<String> {
 }
 
 impl Settings {
+    /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
+    /// and `+task-view` where the program keeps a view of its tasks
+    /// (ADR-tasks-view-v1 D1), which builds `std` with its records.
+    pub fn std_features(&self) -> std::string::String {
+        match self.build.task_view.is_on() {
+            true => std::format!("{}+task-view", self.words.reentrancy_check),
+            false => std::format!("{}", self.words.reentrancy_check),
+        }
+    }
+
     /// Whether this build makes a library C calls (ADR-284 D4).
     pub fn library(&self) -> bool {
         self.words.artifact == "c-library"
@@ -211,6 +221,8 @@ impl Settings {
         crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
+        build.task_view = crate::emit::TaskView::parse(&words.task_view)
+            .map_err(|thrown| refused!("{thrown}"))?;
         optimizations(&words.optimization)?;
         (build.bounds, build.overflow) = proven_checks(&words.proven_checks)?;
         build.skip_free_at_exit = skip_free_at_exit(&words.optimization);
@@ -2694,7 +2706,7 @@ pub fn base_library(foreign: &Foreign) -> Ledger {
 
 /// No build switch reaches this: the verdict of every rule is a property of
 /// the program (ADR-005 §1 Group B), and a program is built once for every
-/// `user-pool` (ADR-threads-v2 D1).
+/// `user-pool` (ADR-threads-v3 D1).
 /// **What a build knows that one unit does not**, handed to the check together.
 ///
 /// Two facts, and both are about the *build* rather than about the file being
@@ -3536,7 +3548,7 @@ impl Project {
     /// package under it in a library beside it
     /// ([ADR-286](../../docs/specification/adr/adr-286.md) D19).
     fn cargo_member(&self, member: &Member, rust: &str, kind: CrateKind) -> Result<CargoProject> {
-        let mut dependencies = runtime_dependencies(rust, self.settings.build.reentrancy_check)?;
+        let mut dependencies = runtime_dependencies(rust, &self.settings.build)?;
         for (dependency, value) in member.manifest.dependencies() {
             match value {
                 // The whole point of D1: whatever the author wrote reaches
@@ -3650,6 +3662,8 @@ impl Project {
             && Some(self.settings.build.target) == crate::emit::host_target()
             && self.settings.panic_strategy() == "unwind"
             && self.settings.build.reentrancy_check.is_on()
+            // The bundle's `std` keeps no task records (ADR-tasks-view-v1).
+            && !self.settings.build.task_view.is_on()
             // **The bundle holds the counting allocator** (#1844): a program
             // that skips its frees at exit declares its own, which Cargo builds.
             && !self.settings.build.skip_free_at_exit
@@ -4023,7 +4037,7 @@ fn seed_var() -> (&'static str, std::ffi::OsString) {
     (name.as_str(), seed.into_os_string())
 }
 
-/// **The `user-pool` a test runs at** (ADR-threads-v2 D2): at `1`, a
+/// **The `user-pool` a test runs at** (ADR-threads-v3 D2): at `1`, a
 /// runtime configuration that asks for one thread, written once per process;
 /// at `default`, none, so the runtime's own default holds.
 fn one_thread_config(setting: &str) -> Option<&'static Path> {
@@ -4083,7 +4097,7 @@ fn outcome_of(
 
 /// What `nikaia test` runs: the package's `test` blocks, against the test
 /// build, and its output tests, against the program - each built once
-/// (ADR-threads-v2 D1) and run at each setting asked for.
+/// (ADR-threads-v3 D1) and run at each setting asked for.
 pub struct Suite<'a> {
     pub tests: &'a [modules::TestCase],
     /// The test build, beside each setting, where there are blocks.
@@ -4094,7 +4108,7 @@ pub struct Suite<'a> {
     pub root: &'a Path,
     /// The test programs, `tests/NAME.nika` (ADR-269 D22).
     pub programs_of_their_own: &'a [ProgramTest],
-    /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v2 D2).
+    /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v3 D2).
     pub settings: &'a [String],
     /// `--bless` ([ADR-247](../../docs/specification/adr/adr-247.md) D3).
     pub bless: bool,
@@ -5210,7 +5224,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         Ok(Sysroot::resolve().rlib_cache(
             &project.settings.words.target,
             &project.codegen(),
-            &project.settings.words.reentrancy_check,
+            &project.settings.std_features(),
             &cpu,
         ))
     }
@@ -5448,7 +5462,7 @@ pub fn build_time_tree() -> (PathBuf, String) {
                 let program = Sysroot::resolve().rlib_cache(
                     &settings.words.target,
                     &codegen,
-                    &settings.words.reentrancy_check,
+                    &settings.std_features(),
                     "",
                 );
                 let tree = match (inside, program.file_name()) {
@@ -5479,7 +5493,7 @@ pub fn build_time_tree() -> (PathBuf, String) {
 /// `Stream`, and the point of compiling the generated parser at all is that it
 /// *is* the program's parser.
 pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
-    runtime_dependencies(rust, crate::emit::ReentrancyCheck::Yes)
+    runtime_dependencies(rust, &crate::emit::Build::default())
         .map(|table| {
             table
                 .into_iter()
@@ -5511,7 +5525,7 @@ fn runtime_features(
 
 fn runtime_dependencies(
     rust: &str,
-    reentrancy_check: crate::emit::ReentrancyCheck,
+    build: &crate::emit::Build,
 ) -> Result<BTreeMap<std::string::String, toml::Value>> {
     let mut out = BTreeMap::new();
 
@@ -5529,12 +5543,18 @@ fn runtime_dependencies(
         // project on this machine would link the first one's answer.
         // The rest of the default stays on: a program's `std` is whole, sockets
         // and the file ring with it (`async-io`, #2152).
-        if !reentrancy_check.is_on() {
+        let mut features = std::vec::Vec::new();
+        if !build.reentrancy_check.is_on() {
             table.insert("default-features".to_string(), toml::Value::Boolean(false));
-            table.insert(
-                "features".to_string(),
-                toml::Value::Array(std::vec![toml::Value::String("async-io".to_string())]),
-            );
+            features.push(toml::Value::String("async-io".to_string()));
+        }
+        // **The task records live in `std`** (ADR-tasks-view-v1 D2): a
+        // feature of its own, off unless `[build] task-view = "yes"`.
+        if build.task_view.is_on() {
+            features.push(toml::Value::String("task-view".to_string()));
+        }
+        if !features.is_empty() {
+            table.insert("features".to_string(), toml::Value::Array(features));
         }
         out.insert("nikaia-std".to_string(), toml::Value::Table(table));
     }
@@ -5923,7 +5943,7 @@ mod tests {
     fn the_runtime_travels_with_the_compiler() {
         let runtime = runtime_dependencies(
             "use winnow_grammar::grammar; use nikaia_std::prelude;",
-            crate::emit::ReentrancyCheck::Yes,
+            &crate::emit::Build::default(),
         )
         .expect("the declarations this compiler was built with parse");
         assert!(runtime["nikaia-std"].get("path").is_some());
@@ -5941,18 +5961,16 @@ mod tests {
     fn a_program_with_a_grammar_declares_trace() {
         let with = runtime_dependencies(
             "use winnow_grammar::grammar;",
-            crate::emit::ReentrancyCheck::Yes,
+            &crate::emit::Build::default(),
         )
         .expect("resolves");
         assert_eq!(
             runtime_features(&with)["trace"],
             ["winnow-grammar/trace".to_text()]
         );
-        let without = runtime_dependencies(
-            "use nikaia_std::prelude;",
-            crate::emit::ReentrancyCheck::Yes,
-        )
-        .expect("resolves");
+        let without =
+            runtime_dependencies("use nikaia_std::prelude;", &crate::emit::Build::default())
+                .expect("resolves");
         assert!(runtime_features(&without).is_empty());
     }
 
@@ -5962,7 +5980,7 @@ mod tests {
     fn a_program_that_names_no_runtime_depends_on_nothing() {
         let runtime = runtime_dependencies(
             "fn main() { println!(\"hi\"); }",
-            crate::emit::ReentrancyCheck::Yes,
+            &crate::emit::Build::default(),
         )
         .expect("resolves");
         assert!(runtime.is_empty(), "{runtime:?}");

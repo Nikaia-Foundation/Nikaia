@@ -16,28 +16,28 @@ pub(crate) struct GrCursor {
 }
 
 impl GrCursor {
-    pub(crate) fn peek_is(&self, c: scalar) -> bool { self.at < self.chars.len() as i64 && *nikaia_std::index::get(&self.chars, nikaia_std::index::at(self.at)) == c }
+    pub(crate) fn peek_is(&self, c: scalar) -> bool { self.at < self.chars.len() as i64 && *(&self.chars[nikaia_std::index::at(self.at)]) == c }
     pub(crate) fn fail(&mut self, detail: String) {
         if !self.failed {
             self.failed = true;
             self.detail = detail;
         }
     }
-    pub(crate) fn skip_blanks(&mut self) { while self.at < self.chars.len() as i64 && (*nikaia_std::index::get(&self.chars, nikaia_std::index::at(self.at))).is_whitespace() { self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) }; } }
+    pub(crate) fn skip_blanks(&mut self) { while self.at < self.chars.len() as i64 && (*(&self.chars[nikaia_std::index::at(self.at)])).is_whitespace() { self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) }; } }
     pub(crate) fn expect(&mut self, want: scalar) {
         if self.failed { return; }
         if self.at >= self.chars.len() as i64 {
             self.fail(format!("expected `{}` and the dump ended", want));
             return;
         }
-        let found = *nikaia_std::index::get(&self.chars, nikaia_std::index::at(self.at));
+        let found = *(&self.chars[nikaia_std::index::at(self.at)]);
         self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
         if found != want { self.fail(format!("expected `{}` and found `{}`", want, found)); }
     }
     pub(crate) fn word(&mut self) -> String {
         let mut out: String = String::from("");
         while self.at < self.chars.len() as i64 {
-            let c = *nikaia_std::index::get(&self.chars, nikaia_std::index::at(self.at));
+            let c = *(&self.chars[nikaia_std::index::at(self.at)]);
             if c.is_whitespace() || c == '(' || c == ')' { break; }
             out.push(c);
             self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
@@ -53,7 +53,7 @@ impl GrCursor {
                 self.fail(String::from("the dump ended inside a string"));
                 return written;
             }
-            let c = *nikaia_std::index::get(&self.chars, nikaia_std::index::at(self.at));
+            let c = *(&self.chars[nikaia_std::index::at(self.at)]);
             self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
             if c == '"' { break; }
             written.push(c);

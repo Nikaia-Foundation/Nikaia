@@ -167,7 +167,7 @@ pub(crate) fn foreign_from(contract: &FnContract, shape: ForeignShape, requires:
         let term = *unsafe { nikaia_std::proven::read(&requires, (at) as usize) };
         if term < 0 { continue; }
         let written = assert_of(contract, at);
-        let text = nikaia_std::index::get(&contract.requires, nikaia_std::index::at(at));
+        let text = (&contract.requires[nikaia_std::index::at(at)]);
         let mut computed: Option<String> = None;
         if written != *text { computed = Some(nikaia_std::block::Text::from(text.to_string())); }
         foreign.requires.push(PreClaim { term, written, computed, message: None, origin: None, site: None });
@@ -182,7 +182,7 @@ pub(crate) fn foreign_from(contract: &FnContract, shape: ForeignShape, requires:
 
 #[inline(always)]
 pub(crate) fn assert_of(contract: &FnContract, at: i64) -> String {
-    if at >= contract.from.len() as i64 { return String::from(""); }
+    if ((at) as usize) >= contract.from.len() { return String::from(""); }
     let from = unsafe { nikaia_std::proven::read(&contract.from, (at) as usize) };
     if !from.starts_with("assert(") || !from.ends_with(')') { return String::from(""); }
     let c: Vec<scalar> = nikaia_std::list::scalars(from.chars());

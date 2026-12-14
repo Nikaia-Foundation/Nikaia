@@ -8,6 +8,96 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1758] — 2026-12-14
+
+**Builders' changes (#3748)**
+- Task view: a program built with `[build] task-view = "yes"` writes each task, as a tree, and where it waits (file, line, kind) to nikaia-tasks-PID.txt on SIGQUIT (Ctrl+Break on Windows) and keeps running; `nikaia tasks PID` asks for it and prints it.
+- task-view: a program built with `[build] task-view = "yes"` writes each task and where it waits (file, line, kind) on SIGQUIT and goes on; `nikaia tasks PID` asks for it.
+
+## [0.0.1757] — 2026-12-14
+
+**Builders' changes (#3800)**
+- Our own compiler, logic and yaml code no longer writes the `.drain()` that a `for` at a list's last use makes redundant.
+- A `for` over a list at its last use takes the elements also where an earlier statement pushed the same values into that list and into another list read after the loop.
+
+## [0.0.1756] — 2026-12-14
+
+**Builders' changes (#2570, #3187)**
+- A trait's method may write what its `mut` parameter receives views of, `fn walk(self, n: Node, mut out: Vec[Event] from n)`: `n` is lent and lowered with one lifetime shared with `out`'s elements, its implementations store views of `n` into `out` without a copy, and an implementation that does so under a trait without that `from` is refused with NK2302 (ADR-views-v5 D32).
+- A published parameter both kinds of text flow into takes either kind from a package that uses it: a view is lent, text of its own moved, nothing copied, with no NK1102 asking for `.clone()`.
+
+## [0.0.1755] — 2026-12-14
+
+**Builders' changes (#3560)**
+- Standard output gets one buffer per runtime thread; println into a pipe costs about 17 % fewer instructions, and each call still arrives whole
+- Faster list reads at opt-level 0: a list's read is Rust's own &xs[i] (89 -> 59 instructions); docs/generated-code.md lists every helper the emitter writes, its count and cost
+- Faster list reads at opt-level 0: a list's read is Rust's own &xs[i] (89 -> 59 instructions per read); generated programs allow unused_parens.
+- Faster boxes in a task's block | A box of a recursive type built in the task's block or a loop turn's region is now a bump and a store inlined where it is built, with no call: binary-trees does 27 % less work a node (76.4 -> 55.9 instructions, 1.29x Rust #5 instead of 1.77x).
+
+## [0.0.1754] — 2026-12-14
+
+**Builders' changes (#3793)**
+- A `for` over a list of text the function made or holds in a `keep` parameter, at the list's last use, takes its elements where it hands one to a `keep` parameter, a `push`, a literal, an assignment or a `return`, without `.clone()`; it lends where a list filled from it is read after the loop. `m.get(k)?.contains(name)` and `?.binary_search(name)` on a list of text compare text, as the call on a name does.
+- A `for` over a list of text at the list's last use takes its elements also when it hands one to a function that keeps the parameter without a written `keep` (`fn put(w: String, mut into: Vec[String]) { into.push(w) }`), directly or through another function, with no `.clone()`.
+
+## [0.0.1753] — 2026-12-14
+
+**A proved copy into a mut cut is lent on, not borrowed again**
+- A copy into a `mut` cut of a list or a `raw` run whose range is proved no longer fails to compile (rustc E0596 on `&mut to`)
+
+## [0.0.1752] — 2026-12-14
+
+**tiers: a variant's String part built from an element a `for` walks of a lent list is a view of it, as a field is (ADR-views-v5 D5, #1564)**
+- A variant's `String` part built from an element a `for` walks of a lent list, or a field of one, is a view of it, as a struct field is: `out.push(Tok::Word(w))` over `words: Vec[String]` is accepted instead of NK1106, and `Tok::Word(n.raw)` instead of NK2106.
+
+## [0.0.1751] — 2026-12-14
+
+**A program that reads only regular files starts no runtime, links no drain join and reads no launcher variable at start (#3705)**
+- A program that reads only regular files starts no runtime - the read is decided without building it, the drain links its wait and thread join only where an I/O thread or a child wait exists, and the panic hook reads the launcher's file name only on a panic; yaml load on small counts 714,707 Ir to saphyr's 715,159 (ADR-threads-v3 D9).
+
+## [0.0.1750] — 2026-12-14
+
+**Builders' changes (#3764)**
+- A parameter written through a raw pointer (`p.write(v)`) is kept, and the pointer handed on is copied, not kept.
+- The prover keeps a type's rule past a call of a code parameter that does not take its argument mut (#3764)
+
+## [0.0.1749] — 2026-12-14
+
+**Builders' changes (#3413, #3634, #3659)**
+- Bounds: a callee's found relation of its result may end at a multiple of a length (ADR-prover-found-facts-v1 D8, #3413): `return v << 1` (or `2 * v + 1`) of a `v < self.value.len()` now proves `self.value[l >> 1]` in the callee the result is handed to; `x << k` is a term of the walk.
+- Faster division in private functions: a signed parameter that every caller in the package keeps at or above zero counts as never negative in the function's body, so its division by a positive literal is done as unsigned (spectral-norm's den), and the results are the same.
+- `nikaia run tools/spec-coverage.nika` lists, for each section of the specification and each rule in it, which tests show it holds (a citing test, a test expecting its NK code, a test using its construct, its examples, a Rust test), with a summary per Part and the largest gaps.
+
+## [0.0.1748] — 2026-12-14
+
+**Builders' changes (#3753)**
+- A program links only the runtime parts its `main` reaches - the I/O threads, the io_uring ring, the task pool and admission are installed by the generated `main` from the ledger's `reaches`; a program that reaches none runs its file and stdin operations on its own thread and imports no thread start (ADR-threads-v3 D9).
+- The parallel UTF-8 check binds no thread function at program start: a program that checks only small texts imports no pthread_create, and the first text over 1 MiB looks it up (ADR-threads-v3 D10).
+- ADR-threads-v3: a library's own parallel path pays its start where it runs - D10 records that std's parallel UTF-8 check looks its thread functions up on first use, so no program binds pthread_create at start for it; threads-v2 archived, D1-D9 unchanged.
+
+## [0.0.1747] — 2026-12-14
+
+**Builders' changes (#1484, #1524)**
+- A `ref` written at a `return` or a function's last value is refused (NK1137) everywhere, where a trait impl with a `from` result reached an internal error; text of its own handed back under `-> String from a` gets a help that offers a view of `a` or dropping `from a`.
+- Fields of a borrowed `self` or parameter picked by `if` or `match` are handed back as a view of it for every type, not only text (#1524).
+
+## [0.0.1746] — 2026-12-13
+
+**Builders' changes (#3729, #3732)**
+- reverse-complement speed.nika counts 0.90x the fastest Rust entry: the line offsets are worked out once a sequence and the last 16 letters of a run go as one overlapping vector
+- A read-only `Array[T, N]` parameter of more than 16 bytes is passed as a reference, not copied at every call; a proven index read of a lent fixed array no longer fails in rustc.
+
+## [0.0.1745] — 2026-12-13
+
+**Builders' changes (#3404, #3545)**
+- The YAML, prover and 1BRC pages show the newest daily benchmark table: `tools/bench-history.nika -- page` also writes `table-yaml.md` and `table-solver.md`, and `scripts/site-build.sh` fills each page's `<!-- bench-history SUITE -->` marker pair from the branch in one loop; unreachable, the page keeps its link.
+- Performance page: 1BRC shown as four comparisons (naive vs. naive, grammar vs. safe Rust, safe vs. safe, unsafe vs. unsafe), each against the fastest Rust program of its kind; every heading says what competes against what, and "vs." replaces "÷".
+
+## [0.0.1744] — 2026-12-13
+
+****
+- A `for` over a list the function owns as a whole variable (a `let`, a `let mut`, a `keep` parameter), at that variable's last use, takes the elements it hands to something that keeps them, without `.drain()` or `.clone()`; read later, it lends, and the `NK1102`/`NK1131` help marks the later read.
+
 ## [0.0.1743] — 2026-12-13
 
 **Builders' changes (#3625)**

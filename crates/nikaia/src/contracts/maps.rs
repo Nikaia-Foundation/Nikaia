@@ -72,6 +72,8 @@ pub struct Shape {
     /// Two positions of the `impl`'s own type are joined: the type declares
     /// one parameter for each, so no signature can say it.
     pub conflict: bool,
+    /// The parameters whose maps go into the result, by ordinal (#3783).
+    pub into_result: Vec<usize>,
 }
 
 impl Shape {
@@ -109,6 +111,7 @@ impl From<MpFnMaps> for FnMaps {
                 of_params: to_usize(shape.of_params),
                 exact: shape.exact,
                 conflict: shape.conflict,
+                into_result: shape.into_result.into_iter().map(to_usize).collect(),
             },
         }
     }
@@ -117,11 +120,25 @@ impl From<MpFnMaps> for FnMaps {
 /// Every `pub` function of the units that has a map position, with the key
 /// the ledger files it under, its lines and its shape.
 pub fn analyse(units: &[&Parsed]) -> Vec<FnMaps> {
-    analyse_with(units, &Seeds::read(units))
+    analyse_in(
+        units,
+        &Seeds::read(units),
+        &std::collections::BTreeSet::new(),
+    )
 }
 
-/// The same, against the counts `seeds` has already read.
+/// The same, against the counts `seeds` has already read, and with the
+/// private functions a `pub` one reaches (#3777): their shape is the seeds',
+/// not the ledger's.
 pub fn analyse_with(units: &[&Parsed], seeds: &Seeds) -> Vec<FnMaps> {
+    analyse_in(units, seeds, seeds.reached())
+}
+
+fn analyse_in(
+    units: &[&Parsed],
+    seeds: &Seeds,
+    reached: &std::collections::BTreeSet<String>,
+) -> Vec<FnMaps> {
     let programs: Vec<&crate::ast::Program> = units.iter().map(|p| &p.program).collect();
     let words: Vec<&winnow_grammar::InternerContext> = units.iter().map(|p| &p.interner).collect();
     let held = MpHeld {
@@ -130,7 +147,7 @@ pub fn analyse_with(units: &[&Parsed], seeds: &Seeds) -> Vec<FnMaps> {
     };
     let key = |unit: i64, ty: &crate::ast::Type| seeds.key(units[to_usize(unit)], ty, true);
     let arity = |name: &str| seeds.arity(name) as i64;
-    mp_analyse(&held, &mut &key, &mut &arity)
+    mp_analyse(&held, reached, &mut &key, &mut &arity)
         .into_iter()
         .map(FnMaps::from)
         .collect()

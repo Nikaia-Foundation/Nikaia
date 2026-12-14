@@ -52,8 +52,8 @@ pub(crate) fn mp_structs(held: &MpHeld<'_, '_>) -> collections::BTreeMap<String,
                 Item::Struct { name, fields, .. } => {
                     let name = *name;
                     let mut own: Vec<MpField> = vec![];
-                    own.reserve(fields.iter().size_hint().0); for f in fields.iter() { own.push(MpField { name: nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (u) as usize)).resolve(f.name).to_string()), ty: f.ty.clone() }); }
-                    by_name.insert(nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (u) as usize)).resolve(name).to_string()), MpStruct { unit: u, fields: own });
+                    own.reserve(fields.iter().size_hint().0); for f in fields.iter() { own.push(MpField { name: nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(f.name).to_string()), ty: f.ty.clone() }); }
+                    by_name.insert(nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(name).to_string()), MpStruct { unit: u, fields: own });
                 },
                 _ => { },
             }
@@ -80,7 +80,7 @@ pub(crate) struct MpAt {
 
 pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
     if at.within < 0 { return None; }
-    let n = *nikaia_std::index::get(&g.counters, nikaia_std::index::at(at.within));
+    let n = *(&g.counters[nikaia_std::index::at(at.within)]);
     { let __nikaia_stored = n + 1; unsafe { nikaia_std::proven::write(&mut g.counters, (at.within) as usize, __nikaia_stored) }; }
     Some(n)
 }
@@ -88,13 +88,14 @@ pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut dyn FnMut(i64, &Type) -> String, arity: &mut dyn FnMut(&str) -> i64, unit: i64, ty: &Type, at: &MpAt, out: &mut Vec<MpPosition>, depth: i64) {
     if (*ty.code).is_some() || depth > 6 { return; }
-    let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(unit))).resolve(ty.name).to_string());
+    let name = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(unit)])).resolve(ty.name).to_string());
     if !ty.is_tuple && mp_is_map(&name) {
         let seed = key(unit, ty);
         let within = mp_ordinal(g, at);
-        out.push(MpPosition { label: nikaia_std::block::Text::from(at.label.to_string()), owner: nikaia_std::block::Text::from(at.owner.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), group: format!("{}|{}|{}", at.scope, seed, at.path), within });
+        out.push(MpPosition { label: nikaia_std::block::Text::from(at.label.to_string()), owner: nikaia_std::block::Text::from(at.owner.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), group: format!("{}|{}|{}", at.scope, seed, nikaia_std::block::Text::from(at.path.replace("[]", ""))), within });
         let before = out.len() as i64;
-        for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, at, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
+        let inner = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: format!("{}[]", at.label), scope: nikaia_std::block::Text::from(at.scope.to_string()), path: format!("{}[]", at.path), within: at.within };
+        for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, &inner, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
         if (out.len() as i64) > before { g.nested = true; }
         return;
     }
@@ -117,6 +118,21 @@ pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_, '_>, structs: &collectio
         }
     }
     for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, at, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
+}
+
+pub(crate) fn mp_under(p: &str, path: &str) -> bool { p == path || ::core::convert::identity(match (AsRef::<str>::as_ref(&(p)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(p)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[]")).is_some() }) }
+
+pub(crate) fn mp_inner_links(held: &[(String, i64)]) -> Vec<(i64, i64)> {
+    let mut out: Vec<(i64, i64)> = vec![];
+    for (p, id) in held.iter() {
+        let id = nikaia_std::num::value(id);
+        let outer: String = nikaia_std::block::Text::from(match p.strip_suffix("[]") { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
+        for (q, other) in held.iter() {
+            let other = nikaia_std::num::value(other);
+            if *q == outer { out.push((other, id)); }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -150,7 +166,7 @@ pub(crate) enum MpRes {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct MpBody<'a> {
+pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
     pub(crate) words: &'a winnow_grammar::InternerContext,
     pub(crate) params: collections::BTreeSet<String>,
     pub(crate) roots: collections::BTreeMap<String, Vec<(String, i64)>>,
@@ -160,12 +176,16 @@ pub(crate) struct MpBody<'a> {
     pub(crate) all_keyed: bool,
     pub(crate) locals: collections::BTreeMap<String, MpDep>,
     pub(crate) result: Vec<(String, i64)>,
+    pub(crate) callees: &'a1 collections::BTreeMap<String, MpFnMaps>,
+    pub(crate) pending: &'a2 collections::BTreeSet<String>,
+    pub(crate) literals: collections::BTreeMap<String, &'a3 Expr>,
+    pub(crate) inner_of: collections::BTreeMap<i64, i64>,
 }
 
-impl<'a> MpBody<'a> {
+impl<'a> MpBody<'a, 'a, 'a, 'a> {
     pub(crate) fn find(&mut self, start: i64) -> i64 {
         let mut at = start;
-        while *nikaia_std::index::get(&self.parent, nikaia_std::index::at(at)) != at {
+        while *(&self.parent[nikaia_std::index::at(at)]) != at {
             let up = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
             { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.parent, (up) as usize) }; unsafe { nikaia_std::proven::write(&mut self.parent, (at) as usize, __nikaia_stored) }; }
             at = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
@@ -186,10 +206,10 @@ impl<'a> MpBody<'a> {
     }
     pub(crate) fn doubt(&mut self) { self.all_keyed = true; }
     pub(crate) fn add(&mut self, root: i64, dep: &MpDep) {
-        let joined = mp_join(nikaia_std::index::get(&self.adds, nikaia_std::index::at(root)), dep);
+        let joined = mp_join((&self.adds[nikaia_std::index::at(root)]), dep);
         { let __nikaia_stored = joined; unsafe { nikaia_std::proven::write(&mut self.adds, (root) as usize, __nikaia_stored) }; }
     }
-    pub(crate) fn locate(&mut self, e: &Expr) -> Option<(String, String)> {
+    pub(crate) fn locate(&mut self, e: &'a Expr) -> Option<(String, String)> {
         match e {
             Expr::Variable(n, _) => {
                 let n = *n;
@@ -205,12 +225,18 @@ impl<'a> MpBody<'a> {
                 let found = self.locate(base);
                 if found.is_none() { return None; }
                 self.expr(index);
-                return std::convert::identity(found);
+                let (var, path) = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let below = format!("{}[]", path);
+                for (p, _) in nikaia_std::index::or(match *nikaia_std::index::get(&self.roots, &var) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into()) { if p.starts_with(&*below) { return Some((var, below)); } }
+                return Some((var, path));
             },
             _ => return None,
         }
     }
-    pub(crate) fn classify(&mut self, e: &Expr) -> MpRes {
+    pub(crate) fn classify(&mut self, e: &'a Expr) -> MpRes {
         let (var, path) = match self.locate(e) { Some(__nikaia_value) => __nikaia_value, None => return MpRes::Not };
         let held = match match *nikaia_std::index::get(&self.roots, &var) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -220,13 +246,12 @@ impl<'a> MpBody<'a> {
             let id = nikaia_std::num::value(id);
             if *p == path { return MpRes::Map(id); }
         }
-        let below = format!("{}.", path);
         let mut under = path.is_empty();
-        for (p, _) in held.iter() { if p.starts_with(&*below) { under = true; } }
+        for (p, _) in held.iter() { if *p != path && mp_under(p, &path) { under = true; } }
         if under { return MpRes::Part; }
         MpRes::Not
     }
-    pub(crate) fn place(&mut self, e: &Expr) -> Option<i64> {
+    pub(crate) fn place(&mut self, e: &'a Expr) -> Option<i64> {
         match e {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -234,28 +259,27 @@ impl<'a> MpBody<'a> {
                 let dep = self.deps(index);
                 self.add(root, &dep);
                 self.expr(index);
-                return Some(root);
+                return Some(nikaia_std::index::or(*nikaia_std::index::get(&self.inner_of, &root), || root));
             },
             Expr::Variable(..) => return self.place_named(e),
             Expr::Field { .. } => return self.place_named(e),
             _ => return None,
         }
     }
-    pub(crate) fn place_named(&mut self, e: &Expr) -> Option<i64> {
+    pub(crate) fn place_named(&mut self, e: &'a Expr) -> Option<i64> {
         match self.classify(e) {
             MpRes::Map(id) => Some(id),
             _ => None,
         }
     }
-    pub(crate) fn roots_of(&mut self, e: &Expr) -> Option<Vec<i64>> {
+    pub(crate) fn roots_of(&mut self, e: &'a Expr) -> Option<Vec<i64>> {
         let (var, path) = match self.locate(e) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let held = match match *nikaia_std::index::get(&self.roots, &var) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let below = format!("{}.", path);
         let mut found: Vec<i64> = vec![];
-        for (p, id) in held { if p == path || p.starts_with(&*below) { found.push(id); } }
+        for (p, id) in held { if mp_under(&p, &path) { found.push(id); } }
         if found.is_empty() { return None; }
         Some(found)
     }
@@ -337,7 +361,7 @@ impl<'a> MpBody<'a> {
         }, || mp_nothing().into());
         self.locals.insert(name, mp_join(&before, dep));
     }
-    pub(crate) fn block(&mut self, block: &Block, tail_is_the_result: bool) {
+    pub(crate) fn block(&mut self, block: &'a Block, tail_is_the_result: bool) {
         let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
         let mut at: i64 = 0;
         for stmt in block.stmts.iter() {
@@ -346,7 +370,7 @@ impl<'a> MpBody<'a> {
         }
     }
     #[inline(always)]
-    pub(crate) fn stmt(&mut self, stmt: &Stmt, is_the_result: bool) {
+    pub(crate) fn stmt(&mut self, stmt: &'a Stmt, is_the_result: bool) {
         match stmt {
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 && self.map_made(value) {
@@ -356,6 +380,42 @@ impl<'a> MpBody<'a> {
                         self.roots.insert(name, vec![(String::from(""), root)]);
                     }
                     return;
+                }
+                if names.len() == 1 {
+                    match value {
+                        Expr::Call { func, args, .. } => {
+                            let func = nikaia_std::boxed::open(func);
+                            let name = mp_text(self.words, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
+                            let found = self.result_paths(func);
+                            if found.is_some() && !self.params.contains(nikaia_std::index::as_text(&name)) && !self.roots.contains_key(nikaia_std::index::as_text(&name)) {
+                                let paths = nikaia_std::index::or(found, || vec![].into());
+                                let mut held: Vec<(String, i64)> = vec![];
+                                let mut ids: Vec<i64> = vec![];
+                                for p in paths.iter() {
+                                    let id = self.new_root(String::from(""));
+                                    held.push((nikaia_std::block::Text::from(p.to_string()), id));
+                                    ids.push(id);
+                                }
+                                if !self.call_follows(func, args, Some(&ids)) { self.doubt(); }
+                                self.link_inner(&mp_inner_links(&held));
+                                self.roots.insert(name, held);
+                                return;
+                            }
+                        },
+                        Expr::Index { .. } => { if self.let_a_held_map(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, value) { return; } },
+                        Expr::Try(..) => { if self.let_a_held_map(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, value) { return; } },
+                        Expr::Coalesce { .. } => { if self.let_a_held_map(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, value) { return; } },
+                        Expr::MethodCall { .. } => { if self.let_a_held_map(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, value) { return; } },
+                        Expr::SafeMethod { .. } => { if self.let_a_held_map(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, value) { return; } },
+                        Expr::StructLit { .. } => {
+                            let name = mp_text(self.words, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
+                            if !self.params.contains(nikaia_std::index::as_text(&name)) && !self.roots.contains_key(nikaia_std::index::as_text(&name)) && !self.literals.contains_key(nikaia_std::index::as_text(&name)) {
+                                self.literals.insert(name, value);
+                                return;
+                            }
+                        },
+                        _ => { },
+                    }
                 }
                 let dep = self.deps(value);
                 self.expr(value);
@@ -401,26 +461,82 @@ impl<'a> MpBody<'a> {
             Stmt::Comptime { .. } => { self.doubt(); },
         }
     }
-    pub(crate) fn assign_whole(&mut self, target: &Expr, value: &Expr) {
+    pub(crate) fn let_a_held_map(&mut self, word: winnow_grammar::Symbol, value: &'a Expr) -> bool {
+        let name = mp_text(self.words, word);
+        if self.params.contains(nikaia_std::index::as_text(&name)) || self.roots.contains_key(nikaia_std::index::as_text(&name)) { return false; }
+        let found = match self.value_roots(value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if found.len() != 1 {
+            self.doubt();
+            return true;
+        }
+        self.roots.insert(name, vec![(String::from(""), *unsafe { nikaia_std::proven::read(&found, (0) as usize) })]);
+        true
+    }
+    pub(crate) fn assign_whole(&mut self, target: &'a Expr, value: &'a Expr) {
         let kind = self.classify(target);
         let is_not = matches!(kind, MpRes::Not);
-        if !is_not && !self.map_made(value) { self.doubt(); }
+        if !is_not && !self.map_made(value) {
+            match value {
+                Expr::Call { func, args, .. } => {
+                    let func = nikaia_std::boxed::open(func);
+                    let targets = self.roots_of(target);
+                    if targets.is_some() && self.call_follows(func, args, Option::as_ref(&targets)) { return; }
+                },
+                _ => { },
+            }
+            self.doubt();
+        }
         self.expr(value);
     }
-    pub(crate) fn returned_maybe(&mut self, value: Option<&Expr>) { self.returned(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
-    pub(crate) fn iterated(&mut self, iter: &Expr) -> MpDep {
+    pub(crate) fn returned_maybe(&mut self, value: Option<&'a Expr>) { self.returned(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    #[inline(always)]
+    pub(crate) fn held_maps_call(&mut self, root: i64, name: &str, args: &'a Vec<Expr>) {
+        let inner = nikaia_std::index::or(*nikaia_std::index::get(&self.inner_of, &root), || 0);
+        if name == "insert" && args.len() == 2 {
+            let dep = self.deps(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+            self.add(root, &dep);
+            self.expr(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+            if self.map_made(unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { return; }
+            let mut found = self.value_roots(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+            if found.is_none() { found = self.roots_of(unsafe { nikaia_std::proven::read(&args, (1) as usize) }); }
+            if found.is_none() {
+                self.doubt();
+                self.expr(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+                return;
+            }
+            let roots = nikaia_std::index::or(found, || vec![].into());
+            if roots.len() != 1 || self.inner_of.contains_key(&inner) {
+                self.doubt();
+                return;
+            }
+            self.union(inner, *unsafe { nikaia_std::proven::read(&roots, (0) as usize) });
+            return;
+        }
+        match name {
+            "len" | "is_empty" | "contains_key" | "contains" | "capacity" | "clear" => { },
+            _ => { self.doubt(); },
+        }
+        for a in args.iter() { self.expr(a); }
+    }
+    pub(crate) fn iterated(&mut self, iter: &'a Expr) -> MpDep {
         let mut walked: Option<i64> = None;
         match iter {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let m = mp_text(self.words, method);
-                if m == "keys" || m == "values" || m == "iter" { walked = self.place(receiver); } else { walked = self.place(iter); }
+                if m == "keys" || m == "values" || m == "iter" {
+                    walked = self.place(receiver);
+                    if m != "keys" && walked.is_some() && self.inner_of.contains_key(&nikaia_std::index::or(walked, || 0)) { self.doubt(); }
+                } else { walked = self.place(iter); }
             },
-            _ => { walked = self.place(iter); },
+            _ => {
+                walked = self.place(iter);
+                if walked.is_some() && self.inner_of.contains_key(&nikaia_std::index::or(walked, || 0)) { self.doubt(); }
+            },
         }
         if walked.is_some() {
             let root = nikaia_std::index::or(walked, || 0);
-            let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&self.root_name, nikaia_std::index::at(root))).to_string());
+            let name = nikaia_std::block::Text::from((*(&self.root_name[nikaia_std::index::at(root)])).to_string());
             if !name.is_empty() { return mp_named(name); }
             return mp_unknown();
         }
@@ -428,7 +544,7 @@ impl<'a> MpBody<'a> {
         self.expr(iter);
         dep
     }
-    pub(crate) fn returned(&mut self, e: &Expr) {
+    pub(crate) fn returned(&mut self, e: &'a Expr) {
         if self.result.is_empty() {
             self.expr(e);
             return;
@@ -437,17 +553,15 @@ impl<'a> MpBody<'a> {
     }
     #[inline(always)]
     pub(crate) fn targets_of(&self, under: &str) -> Vec<i64> {
-        let below = format!("{}.", under);
         let mut targets: Vec<i64> = vec![];
         for (p, id) in self.result.iter() {
             let id = nikaia_std::num::value(id);
-            if p == under || p.starts_with(&*below) { targets.push(id); }
+            if mp_under(p, under) { targets.push(id); }
         }
         targets
     }
     pub(crate) fn join_all(&mut self, from: &[i64], targets: &[i64]) { if (from.len() as i64) == targets.len() as i64 { for i in 0..from.len() as i64 { self.union(*unsafe { nikaia_std::proven::read(&from, (i) as usize) }, *unsafe { nikaia_std::proven::read(&targets, (i) as usize) }); } } else { self.doubt(); } }
-    #[inline(always)]
-    pub(crate) fn flows(&mut self, e: &Expr, under: &str) {
+    pub(crate) fn flows(&mut self, e: &'a Expr, under: &str) {
         let targets = self.targets_of(&nikaia_std::block::Text::from(under.to_string()));
         if targets.is_empty() {
             self.expr(e);
@@ -455,12 +569,20 @@ impl<'a> MpBody<'a> {
         }
         if self.map_made(e) { return; }
         match e {
-            Expr::Variable(..) => { self.flow_from(e, &targets); },
+            Expr::Variable(n, _) => {
+                let n = *n;
+                let name = mp_text(self.words, n);
+                match self.literals.remove(nikaia_std::index::as_text(&name)) {
+                    Some(literal) => { self.flows(literal, under); },
+                    None => { self.flow_from(e, &targets); },
+                }
+            },
             Expr::Field { .. } => { self.flow_from(e, &targets); },
             Expr::Index { .. } => { self.flow_from(e, &targets); },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if args.is_empty() && mp_text(self.words, method) == "clone" { self.flow_from(receiver, &targets); } else {
+                let m = mp_text(self.words, method);
+                if args.is_empty() && m == "clone" { self.flow_from(receiver, &targets); } else if self.place(receiver).is_none() && self.method_follows(receiver, &m, args, Some(&targets)) { } else {
                     self.expr(e);
                     self.doubt();
                 }
@@ -489,6 +611,13 @@ impl<'a> MpBody<'a> {
                 }
             },
             Expr::LitNull(_) => { },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                if !self.call_follows(func, args, Some(&targets)) {
+                    self.expr(e);
+                    self.doubt();
+                }
+            },
             Expr::Block(..) => { self.doubt(); },
             Expr::AsyncGroup(..) => { self.doubt(); },
             Expr::If { .. } => { self.doubt(); },
@@ -499,12 +628,173 @@ impl<'a> MpBody<'a> {
             },
         }
     }
-    pub(crate) fn flows_in(&mut self, v: Option<&Expr>, under: &str) { self.flows(match v { Some(__nikaia_value) => __nikaia_value, None => return }, under); }
-    pub(crate) fn flow_from(&mut self, e: &Expr, targets: &[i64]) {
+    pub(crate) fn call_follows(&mut self, func: &Expr, args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+        let name: String = match func {
+            Expr::Variable(n, _) => { let n = *n; mp_text(self.words, n) },
+            Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) },
+            _ => String::from(""),
+        };
+        if self.pending.contains(nikaia_std::index::as_text(&name)) && !self.callees.contains_key(nikaia_std::index::as_text(&name)) {
+            for a in args.iter() { if self.roots_of(a).is_none() { self.expr(a); } }
+            return into.is_none();
+        }
+        let known = match match *nikaia_std::index::get(&self.callees, &name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.shape_follows(&known, &vec![], args, into)
+    }
+    #[inline(always)]
+    pub(crate) fn link_inner(&mut self, links: &[(i64, i64)]) {
+        for (outer, inner) in links.iter() {
+            let outer = nikaia_std::num::value(outer);let inner = nikaia_std::num::value(inner);
+            self.inner_of.insert(outer, inner);
+        }
+    }
+    pub(crate) fn value_roots(&mut self, e: &'a Expr) -> Option<Vec<i64>> {
+        match e {
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.value_roots(inner) },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if args.is_empty() && mp_text(self.words, method) == "clone" { return self.value_roots(receiver); }
+                return None;
+            },
+            Expr::SafeMethod { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if args.is_empty() && mp_text(self.words, method) == "clone" { return self.value_roots(receiver); }
+                return None;
+            },
+            Expr::Coalesce { value, fallback, .. } => {
+                let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+                if !self.map_made(fallback) { return None; }
+                return self.value_roots(value);
+            },
+            Expr::Index { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                let outer = match self.place(base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if !self.inner_of.contains_key(&outer) { return None; }
+                self.place(e);
+                return self.roots_of(e);
+            },
+            _ => return None,
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn result_paths(&self, func: &Expr) -> Option<Vec<String>> {
+        let name: String = match func {
+            Expr::Variable(n, _) => { let n = *n; mp_text(self.words, n) },
+            Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) },
+            _ => String::from(""),
+        };
+        let known = match *nikaia_std::index::get(&self.callees, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let from = known.shape.start + known.shape.of_params;
+        if from >= known.paths.len() as i64 { return None; }
+        let mut out: Vec<String> = vec![];
+        for at in from..known.paths.len() as i64 { out.push(nikaia_std::block::Text::from((*(&known.paths[nikaia_std::index::at(at)])).to_string())); }
+        Some(out)
+    }
+    #[inline(always)]
+    pub(crate) fn method_follows(&mut self, receiver: &'a Expr, method: &str, args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+        let own = match self.roots_of(receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let suffix = format!("::{}", method);
+        let mut chosen: Option<MpFnMaps> = None;
+        let mut seen = 0;
+        for (key, f) in self.callees.iter() {
+            if key.ends_with(&*suffix) && f.shape.start == own.len() as i64 && (f.counts.len() as i64) == args.len() as i64 {
+                chosen = Some(f.clone());
+                seen += 1;
+            }
+        }
+        if seen != 1 { return false; }
+        let known = match chosen { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.shape_follows(&known, &own, args, into)
+    }
+    pub(crate) fn shape_follows(&mut self, known: &MpFnMaps, own: &[i64], args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+        if (known.counts.len() as i64) != args.len() as i64 || (own.len() as i64) != known.shape.start { return false; }
+        let groups = known.shape.groups.copy_owned();
+        let mut links: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
+        for j in 0..own.len() as i64 {
+            let made = self.callee_adds(&known, j, args);
+            self.add(*unsafe { nikaia_std::proven::read(&own, (j) as usize) }, &made);
+            let g = *(&groups[nikaia_std::index::at(j)]);
+            match (*nikaia_std::index::get(&links, &g)).copied() {
+                Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
+                None => { links.insert(g, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
+            }
+        }
+        let mut at = known.shape.start;
+        for i in 0..args.len() as i64 {
+            let n = *unsafe { nikaia_std::proven::read(&known.counts, (i) as usize) };
+            if n == 0 {
+                self.expr(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+                continue;
+            }
+            let found = self.roots_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+            if found.is_none() {
+                self.expr(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+                at += n;
+                continue;
+            }
+            let roots = nikaia_std::index::or(found, || vec![].into());
+            if (roots.len() as i64) != n {
+                self.doubt();
+                at += n;
+                continue;
+            }
+            for j in 0..n {
+                let made = self.callee_adds(&known, at + j, args);
+                self.add(*unsafe { nikaia_std::proven::read(&roots, (j) as usize) }, &made);
+                let g = *(&groups[nikaia_std::index::at(at + j)]);
+                match (*nikaia_std::index::get(&links, &g)).copied() {
+                    Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
+                    None => { links.insert(g, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
+                }
+            }
+            at += n;
+        }
+        match into {
+            Some(targets) => {
+                let result_at = known.shape.start + known.shape.of_params;
+                if groups.len() as i64 - result_at != targets.len() as i64 {
+                    self.doubt();
+                    return true;
+                }
+                for j in 0..targets.len() as i64 {
+                    let made = self.callee_adds(&known, unsafe { nikaia_std::proven::add::<i64>(result_at, j) }, args);
+                    self.add(*unsafe { nikaia_std::proven::read(&targets, (j) as usize) }, &made);
+                    let g = *(&groups[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(result_at, j) })]);
+                    match (*nikaia_std::index::get(&links, &g)).copied() {
+                        Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
+                        None => { links.insert(g, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
+                    }
+                }
+            },
+            None => { },
+        }
+        true
+    }
+    pub(crate) fn callee_adds(&self, known: &MpFnMaps, at: i64, args: &[Expr]) -> MpDep {
+        if at >= known.adds.len() as i64 { return mp_unknown(); }
+        let names = match (&known.adds[nikaia_std::index::at(at)]).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return mp_unknown() };
+        let mut all = mp_nothing();
+        for n in names.iter() {
+            let mut found = false;
+            for i in 0..known.params.len() as i64 {
+                if *unsafe { nikaia_std::proven::read(&known.params, (i) as usize) } == *n && ((i) as usize) < args.len() {
+                    all = mp_join(&all, &self.deps(unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+                    found = true;
+                }
+            }
+            if !found { return mp_unknown(); }
+        }
+        all
+    }
+    pub(crate) fn flows_in(&mut self, v: Option<&'a Expr>, under: &str) { self.flows(match v { Some(__nikaia_value) => __nikaia_value, None => return }, under); }
+    pub(crate) fn flow_from(&mut self, e: &'a Expr, targets: &[i64]) {
         let from = self.roots_of(e);
         if from.is_none() { self.doubt(); } else { self.join_all(&nikaia_std::index::or(from, || vec![].into()), targets); }
     }
-    pub(crate) fn expr(&mut self, e: &Expr) {
+    pub(crate) fn expr(&mut self, e: &'a Expr) {
         match e {
             Expr::LitInt { .. } => { },
             Expr::LitStr { .. } => { },
@@ -545,27 +835,41 @@ impl<'a> MpBody<'a> {
             },
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                self.expr(func);
-                for a in args.iter() { self.expr(a); }
+                if !self.call_follows(func, args, None) {
+                    self.expr(func);
+                    for a in args.iter() { self.expr(a); }
+                }
                 for c in config.iter() { self.expr(&c.value); }
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let name = mp_text(self.words, method);
                 let root = self.place(receiver);
+                if root.is_some() && self.inner_of.contains_key(&nikaia_std::index::or(root, || 0)) {
+                    self.held_maps_call(nikaia_std::index::or(root, || 0), &name, args);
+                    for c in config.iter() { self.expr(&c.value); }
+                    return;
+                }
                 if root.is_some() {
                     if mp_adds(&name) {
                         let mut dep = mp_nothing();
                         for a in args.iter() { dep = mp_join(&dep, &self.deps(a)); }
                         self.add(nikaia_std::index::or(root, || 0), &dep);
                     } else if !mp_reads(&name) { self.doubt(); }
+                } else if self.method_follows(receiver, &name, args, None) {
+                    for c in config.iter() { self.expr(&c.value); }
+                    return;
                 } else { self.field_or(receiver); }
                 for a in args.iter() { self.expr(a); }
                 for c in config.iter() { self.expr(&c.value); }
             },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                if self.place(base).is_some() { self.expr(index); } else { self.field_or(e); }
+                let outer = self.place(base);
+                if outer.is_some() {
+                    if self.inner_of.contains_key(&nikaia_std::index::or(outer, || 0)) { self.doubt(); }
+                    self.expr(index);
+                } else { self.field_or(e); }
             },
             Expr::Field { .. } => { self.field_or(e); },
             Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.expr(base); },
@@ -611,12 +915,74 @@ impl<'a> MpBody<'a> {
             },
             Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); self.returned_maybe((value).as_ref()); },
             Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_some() { self.expr_maybe(Option::as_ref(&&f.value)); } else if self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, f.name)))) { self.doubt(); } } },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                let holds_none = matches!(self.classify(value), MpRes::Not);
+                if !holds_none || self.place(value).is_some() {
+                    self.match_over_a_map(value, arms);
+                    return;
+                }
+                self.expr(value);
+                for arm in arms.iter() {
+                    self.expr_maybe((arm.guard).as_ref());
+                    self.expr(&arm.body);
+                }
+            },
             _ => { self.doubt(); },
         }
     }
-    pub(crate) fn expr_maybe(&mut self, value: Option<&Expr>) { self.expr(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
-    pub(crate) fn block_maybe(&mut self, block: Option<&Block>) { self.block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, false); }
-    pub(crate) fn field_or(&mut self, e: &Expr) {
+    #[inline(always)]
+    pub(crate) fn match_over_a_map(&mut self, value: &'a Expr, arms: &'a Vec<MatchArm>) {
+        let found = self.roots_of(value);
+        if found.is_none() {
+            self.doubt();
+            return;
+        }
+        let roots = nikaia_std::index::or(found, || vec![].into());
+        if roots.len() != 1 {
+            self.doubt();
+            return;
+        }
+        match value {
+            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); self.expr(index); },
+            _ => { },
+        }
+        for arm in arms.iter() {
+            let mut bound: String = String::from("");
+            match &arm.pattern {
+                MatchPattern::Literal(l) => { match l {
+                    Expr::LitNull(_) => { },
+                    _ => {
+                        self.doubt();
+                        return;
+                    },
+                }; },
+                MatchPattern::Otherwise => { },
+                MatchPattern::Path(segments) => {
+                    if segments.len() != 1 {
+                        self.doubt();
+                        return;
+                    }
+                    bound = mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+                    if self.roots.contains_key(nikaia_std::index::as_text(&bound)) || self.params.contains(nikaia_std::index::as_text(&bound)) {
+                        self.doubt();
+                        return;
+                    }
+                },
+                _ => {
+                    self.doubt();
+                    return;
+                },
+            }
+            if bound != "" { self.roots.insert(nikaia_std::block::Text::from(bound.to_string()), vec![(String::from(""), *unsafe { nikaia_std::proven::read(&roots, (0) as usize) })]); }
+            self.expr_maybe((arm.guard).as_ref());
+            self.expr(&arm.body);
+            if bound != "" { self.roots.remove(nikaia_std::index::as_text(&bound)); }
+        }
+    }
+    pub(crate) fn expr_maybe(&mut self, value: Option<&'a Expr>) { self.expr(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    pub(crate) fn block_maybe(&mut self, block: Option<&'a Block>) { self.block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, false); }
+    pub(crate) fn field_or(&mut self, e: &'a Expr) {
         match e {
             Expr::Field { .. } => { self.field_or_place(e); },
             Expr::Index { .. } => { self.field_or_place(e); },
@@ -624,13 +990,13 @@ impl<'a> MpBody<'a> {
             _ => { self.expr(e); },
         }
     }
-    pub(crate) fn field_or_place(&mut self, e: &Expr) {
+    pub(crate) fn field_or_place(&mut self, e: &'a Expr) {
         match self.classify(e) {
             MpRes::Not => { if mp_root_is_expr(e) { self.expr_base(e); } },
             _ => { self.doubt(); },
         }
     }
-    pub(crate) fn expr_base(&mut self, e: &Expr) {
+    pub(crate) fn expr_base(&mut self, e: &'a Expr) {
         match e {
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.expr_base(base); },
             Expr::Index { base, index, .. } => {
@@ -685,6 +1051,7 @@ pub struct MpShape {
     pub of_params: i64,
     pub exact: bool,
     pub conflict: bool,
+    pub into_result: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -692,6 +1059,10 @@ pub struct MpFnMaps {
     pub key: String,
     pub lines: Vec<String>,
     pub shape: MpShape,
+    pub counts: Vec<i64>,
+    pub paths: Vec<String>,
+    pub adds: Vec<Option<Vec<String>>>,
+    pub params: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -707,21 +1078,25 @@ pub(crate) struct MpParam {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, unit: i64, fname: String, target: Option<&Type>, params: &[MpParam], ret: Option<&Type>, body: &Block, read_body: bool) -> Option<MpFnMaps> {
+pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, unit: i64, fname: String, target: Option<&Type>, params: &[MpParam], ret: Option<&Type>, body: &Block, read_body: bool, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Option<MpFnMaps> {
     let mut target_name: String = String::from("");
     if target.is_some() {
         let t = match target { Some(__nikaia_value) => __nikaia_value, None => return None };
-        target_name = mp_short((*nikaia_std::index::get(&held.words, nikaia_std::index::at(unit))).resolve(t.name));
+        target_name = mp_short((*(&held.words[(unit) as usize])).resolve(t.name));
     }
     let mut g = MpGather { target: nikaia_std::block::Text::from(target_name.to_string()), nested: false, counters: vec![] };
     let mut positions: Vec<MpPosition> = vec![];
     let mut start: i64 = 0;
     let mut of_params: i64 = 0;
+    let mut counts: Vec<i64> = vec![];
     for p in params.iter() {
         let before = positions.len() as i64;
         let at = MpAt { owner: nikaia_std::block::Text::from(p.name.to_string()), label: nikaia_std::block::Text::from(p.name.to_string()), scope: String::from(""), path: String::from(""), within: -1 };
         mp_of(&mut g, held, structs, &mut *key, &mut *arity, unit, &p.ty, &at, &mut positions, 0);
-        if p.name == mp_self() { start = positions.len() as i64 - before; } else { of_params = of_params + positions.len() as i64 - before; }
+        if p.name == mp_self() { start = positions.len() as i64 - before; } else {
+            of_params = of_params + positions.len() as i64 - before;
+            counts.push(positions.len() as i64 - before);
+        }
     }
     if ret.is_some() {
         let at = MpAt { owner: mp_result(), label: mp_result(), scope: String::from(""), path: String::from(""), within: -1 };
@@ -730,7 +1105,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     if positions.is_empty() { return None; }
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() { names.insert(nikaia_std::block::Text::from(p.name.to_string())); }
-    #[allow(unused_mut)] let mut b = MpBody { words: *nikaia_std::index::get(&held.words, nikaia_std::index::at(unit)), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: g.nested, locals: collections::BTreeMap::new(), result: vec![] };
+    let mut b = MpBody { words: *(&held.words[(unit) as usize]), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: false, locals: collections::BTreeMap::new(), result: vec![], callees, pending, literals: collections::BTreeMap::new(), inner_of: collections::BTreeMap::new() };
     for p in positions.iter() {
         if p.owner == mp_result() {
             let id = b.new_root(String::from(""));
@@ -745,12 +1120,22 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
             b.roots.insert(nikaia_std::block::Text::from(p.owner.to_string()), held);
         }
     }
-    if read_body { b.block(body, ret.is_some()); } else { b.doubt(); }
+    let owners = b.roots.copy_owned();
+    for (_, held) in owners.iter() { b.link_inner(&mp_inner_links(held)); }
+    if read_body {
+        b.block(body, ret.is_some());
+        let left = b.literals.copy_owned();
+        b.literals.clear();
+        for (_, literal) in left.iter() {
+            let literal = *literal;
+            b.expr(literal);
+        }
+    } else { b.doubt(); }
     let exact = !b.all_keyed;
     let mut how: collections::BTreeMap<i64, MpHow> = collections::BTreeMap::new();
     for id in 0..b.parent.len() as i64 {
         let class = b.find(id);
-        let seen = b.resolve(nikaia_std::index::get(&b.adds, nikaia_std::index::at(id)));
+        let seen = b.resolve((&b.adds[nikaia_std::index::at(id)]));
         let before = nikaia_std::index::or(match *nikaia_std::index::get(&how, &class) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -761,7 +1146,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         if seen.is_none() { known = false; } else { merged.extend(nikaia_std::index::or(seen, || collections::BTreeSet::new().into())); }
         how.insert(class, MpHow { known, names: merged });
     }
-    let mut classes: collections::BTreeMap<i64, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut b = b;
+    let mut classes: collections::BTreeMap<i64, Vec<String>> = collections::BTreeMap::new();
     for at in 0..positions.len() as i64 {
         let class = b.find(at);
         let mut labels = nikaia_std::index::or(match *nikaia_std::index::get(&classes, &class) {
@@ -771,7 +1156,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         labels.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.label.to_string()));
         classes.insert(class, labels);
     }
-    let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut b = b;
+    #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     out.reserve(classes.iter().size_hint().0); for (class, found) in classes.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let class = nikaia_std::num::value(class);
         let mut labels = found.copy_owned();
@@ -783,18 +1168,22 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if !b.all_keyed && entry.is_some() {
-            let h = nikaia_std::index::or(entry, || MpHow { known: false, names: collections::BTreeSet::new() });
-            if h.known {
-                let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                from.reserve_in(h.names.iter().size_hint().0, nikaia_std::block::place::Turn); for n in h.names.iter() { from.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Turn); }
-                said = format!("from({})", nikaia_std::block::Text::from(from.join(", ")));
-            }
-        }
+        let made = mp_made_of(b.all_keyed, (entry).as_ref());
+        if made.is_some() { said = format!("from({})", nikaia_std::block::Text::from(nikaia_std::index::or(made, || vec![].into()).join(", "))); }
         out.push(format!("{}: {}", nikaia_std::block::Text::from(distinct.join(" | ")), said));
     }
     out.sort();
-    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut b = b;
+    let mut adds: Vec<Option<Vec<String>>> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    for at in 0..positions.len() as i64 {
+        let class = b.find(at);
+        adds.push(mp_made_of(b.all_keyed, (match *nikaia_std::index::get(&how, &class) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }).as_ref()));
+    }
+    #[allow(unused_mut)] let mut param_names: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    for p in params.iter() { if p.name != mp_self() { param_names.push(nikaia_std::block::Text::from(p.name.to_string())); } }
+    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..positions.len() as i64 { if exact { keys.push_in(format!("{}", b.find(at)), nikaia_std::block::place::Block); } else { keys.push_in(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.group.to_string()), nikaia_std::block::place::Block); } }
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     let mut conflict = false;
@@ -814,27 +1203,84 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         groups.push(nikaia_std::index::or(*nikaia_std::index::get(&first, &(*unsafe { nikaia_std::proven::read(&keys, (at) as usize) })), || 0));
         within.push(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.within);
     }
-    Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict } })
+    let mut result_groups: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for at in start + of_params..groups.len() as i64 { result_groups.insert(*unsafe { nikaia_std::proven::read(&groups, (at) as usize) }); }
+    let mut paths: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut param_names = param_names;
+    paths.reserve(positions.iter().size_hint().0); for p in positions.iter() { paths.push(nikaia_std::block::Text::from(p.path.to_string())); }
+    let mut into_result: Vec<i64> = vec![];
+    let mut at: i64 = start;
+    for i in 0..counts.len() as i64 {
+        let mut joined = false;
+        for j in 0..*unsafe { nikaia_std::proven::read(&counts, (i) as usize) } { if result_groups.contains((&groups[nikaia_std::index::at(at + j)])) { joined = true; } }
+        if joined { into_result.push(i as i64); }
+        at += *unsafe { nikaia_std::proven::read(&counts, (i) as usize) };
+    }
+    Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict, into_result }, counts, paths, adds, params: param_names })
 }
 
-pub fn mp_analyse(held: &MpHeld<'_, '_>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
+#[inline(always)]
+pub(crate) fn mp_made_of(all_keyed: bool, entry: Option<&MpHow>) -> Option<Vec<String>> {
+    if all_keyed { return None; }
+    let h = match entry { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !h.known { return None; }
+    let mut from: Vec<String> = vec![];
+    from.reserve(h.names.iter().size_hint().0); for n in h.names.iter() { from.push(nikaia_std::block::Text::from(n.to_string())); }
+    Some(from)
+}
+
+pub fn mp_analyse(held: &MpHeld<'_, '_>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
     let structs = mp_structs(held);
+    let mut pending: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for u in 0..held.units.len() as i64 {
+        for item in unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.items.iter() {
+            match &item.node {
+                Item::Fn { name, receiver, is_public, .. } => {
+                    let is_public = *is_public; let name = *name;
+                    if receiver.is_none() {
+                        let fname = nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                        if is_public || reached.contains(nikaia_std::index::as_text(&fname)) { pending.insert(fname); }
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    let mut callees: collections::BTreeMap<String, MpFnMaps> = collections::BTreeMap::new();
+    let mut out: Vec<MpFnMaps> = vec![];
+    for _ in 0..6 {
+        out = mp_pass(held, &structs, reached, &mut *key, &mut *arity, &callees, &pending);
+        let mut changed = false;
+        for f in out.iter() {
+            match *nikaia_std::index::get(&callees, &f.key) {
+                Some(prior) => { if prior.shape.groups != f.shape.groups { changed = true; } },
+                None => { changed = true; },
+            }
+        }
+        callees.clear();
+        for f in out.iter() { callees.insert(nikaia_std::block::Text::from(f.key.to_string()), f.clone()); }
+        if !changed { break; }
+    }
+    out
+}
+
+pub(crate) fn mp_pass(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Vec<MpFnMaps> {
     let mut out: Vec<MpFnMaps> = vec![];
     for u in 0..held.units.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.items.iter() {
             match &item.node {
                 Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
                     let is_public = *is_public; let name = *name;
-                    if !is_public || receiver.is_some() || name.is_none() { continue; }
-                    let fname = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(u))).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                    if receiver.is_some() || name.is_none() { continue; }
+                    let fname = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                    if !is_public && !reached.contains(nikaia_std::index::as_text(&fname)) { continue; }
                     let mut params: Vec<MpParam> = vec![];
                     params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&held.words, (u) as usize) }).resolve(a.name).to_string()), ty: a.ty.clone() }); }
-                    let found = mp_lines(held, &structs, &mut *key, &mut *arity, u, fname, None, &params, (ret_type).as_ref(), body, true);
+                    let found = mp_lines(held, structs, &mut *key, &mut *arity, u, fname, None, &params, (ret_type).as_ref(), body, true, callees, pending);
                     if found.is_some() { out.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
                 },
                 Item::Impl { target, methods, trait_name, .. } => {
                     let trait_name = *trait_name;
-                    let target_name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(u))).resolve(target.name).to_string());
+                    let target_name = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
@@ -844,7 +1290,7 @@ pub fn mp_analyse(held: &MpHeld<'_, '_>, key: &mut impl FnMut(i64, &Type) -> Str
                                 let mut params: Vec<MpParam> = vec![];
                                 if receiver.is_some() { params.push(MpParam { name: mp_self(), ty: target.clone() }); }
                                 params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&held.words, (u) as usize) }).resolve(a.name).to_string()), ty: a.ty.clone() }); }
-                                let found = mp_lines(held, &structs, &mut *key, &mut *arity, u, fname, Some(target), &params, (ret_type).as_ref(), body, trait_name.is_none());
+                                let found = mp_lines(held, structs, &mut *key, &mut *arity, u, fname, Some(target), &params, (ret_type).as_ref(), body, trait_name.is_none(), callees, pending);
                                 if found.is_some() { out.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
                             },
                             _ => { },

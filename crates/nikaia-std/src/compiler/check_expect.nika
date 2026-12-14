@@ -212,6 +212,16 @@ impl CheckState {
 					f"`{want_text}`",
 					f"`{want.shown()} from {sources.join(" | ")}`",
 				)
+				// **Text of its own where the result is a view of a
+				// parameter** (ADR-views-v5 D8, #1484): no `ref` to drop,
+				// the way out is the source or the `from`.
+				if !found.is_a_view() && found.text() == want.owned().text() {
+					let mut named: Vec[String] = []
+					for source in sources {
+						named.push(f"`{source}`")
+					}
+					help = f"Hand back a view of {named.join(" or ")}, or drop `from {sources.join(" | ")}` from the declaration (and from the trait's, where it implements one) so the result is a `{want.shown()}` of its own."
+				}
 			}
 		}
 		// **No message prints `ref T`** (ADR-views-v5 D4): a view is said in

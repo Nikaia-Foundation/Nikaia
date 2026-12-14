@@ -747,7 +747,7 @@ pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerConte
         for k in 0..count {
             let site: &ParSite = unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, k)) as usize) };
             let line = line_at(&lines, site.start).0 + 1;
-            let written = (*nikaia_std::index::get(&lines, nikaia_std::index::at(line - 1))).trim();
+            let written = (*(&lines[nikaia_std::index::at(line - 1)])).trim();
             out.push_str(&format!("    par_iter {}, line {}: `{}`\n", site.number, line, written));
             let runs = match &site.pausing {
                 None => String::from("in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)"),

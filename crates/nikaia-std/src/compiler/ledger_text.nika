@@ -206,7 +206,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.returns.len() > 0 {
 		out.push_str(f"returns = \"{contract.returns}\"\n")
 	} else if contract.borrows.len() > 0 && !borrows_said {
-		out.push_str(f"returns = \"ref({contract.borrows.join(" | ")})\"\n")
+		out.push_str(f"returns = \"from {contract.borrows.join(" | ")}\"\n")
 	}
 	// Beside `returns`, the other thing a caller reads off a signature about
 	// where a value goes (ADR-views-v5 D2).
@@ -258,7 +258,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.places {
 		out.push_str("places = true\n")
 	}
-	// **The runtime parts it reaches** (ADR-threads-v2 D9).
+	// **The runtime parts it reaches** (ADR-threads-v3 D9).
 	if contract.reaches.len() > 0 {
 		out.push_str(f"reaches = [{quoted_all(contract.reaches)}]\n")
 	}

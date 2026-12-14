@@ -435,7 +435,7 @@ pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world:
     let found = check_core_expr(state, world, host, guard, span);
     if last >= 0 {
         for at in 0..saved.len() as i64 {
-            if at < (*nikaia_std::index::get(&state.scope, nikaia_std::index::at(last))).len() as i64 && nikaia_std::list::contains(&boxed, &unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.name) {
+            if at < (*(&state.scope[nikaia_std::index::at(last)])).len() as i64 && nikaia_std::list::contains(&boxed, &unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.name) {
                 (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
                 (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
             }
@@ -589,11 +589,11 @@ pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_flow_covers_null_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[MatchPattern], parts: &[MatchPattern], at: i64, types: &[Ty]) -> bool {
-    if !shapes_is_null(nikaia_std::index::get(&earlier, nikaia_std::index::at(at))) { return false; }
+    if !shapes_is_null((&earlier[(at) as usize])) { return false; }
     let mut j: i64 = 0;
     while j < types.len() as i64 {
-        let all = j == at || check_core_flow_takes_all(state, world, nikaia_std::index::get(&earlier, nikaia_std::index::at(j)), unsafe { nikaia_std::proven::read(&types, (j) as usize) });
-        if !all && !check_core_flow_same_part(world, nikaia_std::index::get(&earlier, nikaia_std::index::at(j)), nikaia_std::index::get(&parts, nikaia_std::index::at(j))) { return false; }
+        let all = j == at || check_core_flow_takes_all(state, world, (&earlier[nikaia_std::index::at(j)]), unsafe { nikaia_std::proven::read(&types, (j) as usize) });
+        if !all && !check_core_flow_same_part(world, (&earlier[nikaia_std::index::at(j)]), (&parts[nikaia_std::index::at(j)])) { return false; }
         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
     }
     true
@@ -613,7 +613,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
-        if nullable && check_core_flow_a_bare_name(&state, world, nikaia_std::index::get(&parts, nikaia_std::index::at(i)), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
+        if nullable && check_core_flow_a_bare_name(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
             let mut before: i64 = 0;
             while before < at && !covered {
                 let arm = unsafe { nikaia_std::proven::read(&arms, (before) as usize) };
@@ -622,7 +622,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
                 let earlier: Vec<MatchPattern> = match check_core_flow_tuple_parts(&arm.pattern, count) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 covered = check_core_flow_covers_null_at(&state, world, &earlier, &parts, i, &types);
             }
-        } else if nullable && check_core_flow_a_value_part(&state, world, nikaia_std::index::get(&parts, nikaia_std::index::at(i)), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
+        } else if nullable && check_core_flow_a_value_part(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
         if covered {
             set.push(i);
             narrowed.push(check_core_flow_inside(unsafe { nikaia_std::proven::read(&types, (i) as usize) }));
@@ -840,8 +840,8 @@ pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, 
     for i in set.iter() {
         let i = nikaia_std::num::value(i);
         if i >= written.len() as i64 { continue; }
-        let name: String = match nikaia_std::index::get(&written, nikaia_std::index::at(i)) {
-            MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&one, 0)).to_string()),
+        let name: String = match (&written[nikaia_std::index::at(i)]) {
+            MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string()),
             _ => continue,
         };
         let ty: Ty = match match parts.get(nikaia_std::index::as_text(&name)) {
@@ -1111,7 +1111,7 @@ pub(crate) fn check_core_flow_changed_copies(state: &mut CheckState, body: &Expr
         let mut changed = false;
         let mut seen = changed_from;
         while seen < state.changed.len() as i64 {
-            if *nikaia_std::index::get(&state.changed, nikaia_std::index::at(seen)) == local.name && !state.drained.contains(&seen) { changed = true; }
+            if *(&state.changed[nikaia_std::index::at(seen)]) == local.name && !state.drained.contains(&seen) { changed = true; }
             seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
         }
         for (_, binding) in state.facts.mut_arg_bindings.iter() {
@@ -1330,6 +1330,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     state.stamped_condition = outer_condition;
+    check_core_flow_lent_options_beside_null(state, world, arms, &answered);
     check_core_flow_changed_through_a_mut_element(state, world, value, arms);
     let over = check_core_flow_caught(&state, world, &on, value);
     state.a_match_over_several_error_types(world, &over, value, arms, span);
@@ -1348,6 +1349,31 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if any && agree { return seen; }
     if !any && !arms.is_empty() { return Ty::Never; }
     check_core_flow_meet(state, world, expr, &answered, span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_lent_options_beside_null(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], answered: &[CheckArm<'_>]) {
+    let mut beside_null = false;
+    for arm in answered.iter() {
+        let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ends_in_null_literal(check_peeled(tail)) { beside_null = true; }
+    }
+    if !beside_null { return; }
+    for arm in arms.iter() {
+        let tail = check_peeled(&arm.body);
+        let name = match tail {
+            Expr::Variable(n, _) => { let n = *n; format!("{}", world.words.resolve(n)) },
+            _ => continue,
+        };
+        if !nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) || state.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(name.to_string()))) { continue; }
+        let ty = match state.arm_types.get(&(id_of(tail) as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let lent = match ty {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
+            _ => false,
+        };
+        if lent { state.facts.lent_option_results.insert(node_key(tail)); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1421,7 +1447,7 @@ pub(crate) fn check_core_flow_parts_at(pattern: &MatchPattern, at: i64, count: i
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { check_core_flow_parts_at(alternative, at, count, out); } },
         _ => {
             let parts: Vec<MatchPattern> = match check_core_flow_tuple_parts(pattern, count) { Some(__nikaia_value) => __nikaia_value, None => return };
-            out.push((*nikaia_std::index::get(&parts, nikaia_std::index::at(at))).clone());
+            out.push((*(&parts[nikaia_std::index::at(at)])).clone());
         },
     }
 }

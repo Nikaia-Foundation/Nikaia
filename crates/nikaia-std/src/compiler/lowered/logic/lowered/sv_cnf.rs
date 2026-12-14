@@ -50,7 +50,7 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
     while c < columns {
-        if t.real_names.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&t.vars.names, nikaia_std::index::at(c as i64))))) { real_cols.push(c); }
+        if t.real_names.contains(nikaia_std::index::as_text(&(*(&t.vars.names[nikaia_std::index::at(c as i64)])))) { real_cols.push(c); }
         c += 1;
     }
     Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols }, names: t.vars.names, definition: t.definition })
@@ -62,7 +62,7 @@ impl SvTseitin {
             let holds = if strict { row.constant < 0 } else { row.constant <= 0 };
             return if holds { Some(-1) } else { Some(-2) };
         }
-        if *nikaia_std::index::get(&row.ks, 0) < 0 {
+        if *(&row.ks[0]) < 0 {
             let negated = match sv_row_scale(&row, -1) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let other = match self.atom(negated, !strict) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(sv_cnf_not(other));
@@ -85,7 +85,7 @@ impl SvTseitin {
         if self.real_names.is_empty() { return false; }
         for c in row.cols.iter() {
             let c = nikaia_std::num::value(c);
-            if self.real_names.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&self.vars.names, nikaia_std::index::at(c as i64))))) { return true; }
+            if self.real_names.contains(nikaia_std::index::as_text(&(*(&self.vars.names[nikaia_std::index::at(c as i64)])))) { return true; }
         }
         false
     }
@@ -379,8 +379,8 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
     let mut out = String::from("");
     let mut i: i64 = 0;
     while ((i) as usize) < r.cols.len() {
-        let k = *nikaia_std::index::get(&r.ks, (i) as usize);
-        let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64))).to_string());
+        let k = *(&r.ks[(i) as usize]);
+        let name = nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)])).to_string());
         let size = if k < 0 { -k } else { k };
         let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else if i == 0 { "" } else { " + " };
         let factor = if size == 1 { String::from("") } else { format!("{}·", size) };
@@ -398,7 +398,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
     let mut d = 0;
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
-        if *nikaia_std::index::get(&cnf.definition, (a) as usize) {
+        if *(&cnf.definition[(a) as usize]) {
             truth.push_in(bits / (1 << d) % 2 == 1, nikaia_std::block::place::Block);
             d += 1;
         } else {
@@ -406,7 +406,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
             let mut sum = atom.row.constant;
             let mut i: i64 = 0;
             while ((i) as usize) < atom.row.cols.len() {
-                sum += *nikaia_std::index::get(&atom.row.ks, (i) as usize) * *nikaia_std::index::get(&values, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&atom.row.cols, (i) as usize) } as i64));
+                sum += *(&atom.row.ks[(i) as usize]) * *(&values[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&atom.row.cols, (i) as usize) } as i64)]);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
             truth.push_in(match atom.rel {
@@ -420,7 +420,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
         let mut ok = false;
         for l in clause.iter() {
             let l = nikaia_std::num::value(l);
-            let t = *nikaia_std::index::get(&truth, nikaia_std::index::at((l / 2u32) as i64));
+            let t = *(&truth[nikaia_std::index::at((l / 2u32) as i64)]);
             let positive = l % 2u32 == 0u32;
             if positive == t { ok = true; }
         }
@@ -430,7 +430,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
 }
 
 pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i64], at: i64) -> bool {
-    if at == free.len() as i64 {
+    if ((at) as usize) == free.len() {
         let mut defs = 0;
         for d in cnf.definition.iter() {
             let d = nikaia_std::num::value(d);
@@ -467,7 +467,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
         let atom = (*unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }).clone();
-        if *nikaia_std::index::get(&cnf.definition, (a) as usize) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: definition {} <= 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names)))); } else {
+        if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: definition {} <= 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names)))); } else {
             let rel = match atom.rel {
                 SvRel::Lt => "<",
                 SvRel::Le => "<=",

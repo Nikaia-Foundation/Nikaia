@@ -86,7 +86,7 @@ impl CheckState {
         if uses.walks == 1 && uses.reads == 0 && !uses.measured {
             let walk = reread_the_walk(words, block, at, list);
             if walk < 0 { return; }
-            let item = reread_walk_item(words, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(walk)).node);
+            let item = reread_walk_item(words, &(&block.stmts[nikaia_std::index::at(walk)]).node);
             self.a_collect_reread_said(span, format!("`{}` copies `{}` into a list only to walk it once: the `for` can walk the sequence itself.", list, shown), vec![format!("A `for` walks a sequence one item at a time (Part I 3.3), and `{}` is read nowhere else, so the copy buys nothing.", list)], format!("Write `for {} in {}` and delete the `let`; `nikaia fix` makes both edits.", item, shown), labels, reread_walk_edit(world, block, at, walk, (text).as_deref()));
             return;
         }
@@ -509,13 +509,13 @@ pub(crate) fn reread_walk_item(words: &winnow_grammar::InternerContext, stmt: &S
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, walk: i64, text: Option<&str>) -> Option<CheckEdit> {
     let chain = match text { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let iter = match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(walk)).node {
+    let iter = match &(&block.stmts[(walk) as usize]).node {
         Stmt::For { iter, .. } => iter,
         _ => return None,
     };
     let over = match world.here.spans.get(&id_of(iter)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let start = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start;
-    let end = nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).span.start;
+    let end = (&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).span.start;
     if end <= start { return None; }
     Some(CheckEdit { span: Span { start: over.start, end: over.end }, text: nikaia_std::block::Text::from(chain.to_string()), also: vec![CheckEditPart { span: Span { start, end }, text: String::from(""), line: -1 }] })
 }
@@ -1085,8 +1085,8 @@ pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &
                     calls.ok = false;
                     return;
                 }
-                let source = reread_named(words, nikaia_std::index::get(&args, nikaia_std::index::at(calls.source)));
-                match reread_start(words, nikaia_std::index::get(&args, nikaia_std::index::at(calls.start)), &mut calls.under, &calls.facts) {
+                let source = reread_named(words, (&args[nikaia_std::index::at(calls.source)]));
+                match reread_start(words, (&args[nikaia_std::index::at(calls.start)]), &mut calls.under, &calls.facts) {
                     None => { calls.ok = false; },
                     Some(ref given) => { if given != "" && (source == "" || *given != source) { calls.ok = false; } },
                 }

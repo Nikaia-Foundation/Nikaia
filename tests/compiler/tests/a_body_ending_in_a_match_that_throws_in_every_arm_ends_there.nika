@@ -1,0 +1,30 @@
+// A function that ends in a `match` that throws in every arm writes no
+// `Ok(())` after it (#3803): no `unreachable expression` warning reaches the
+// program.
+
+struct Oops {
+	message: String,
+}
+
+impl Error for Oops {
+	fn message(self) -> String {
+		return self.message.clone()
+	}
+}
+
+fn refuse(name: String?) throws {
+	match name {
+		n => {
+			throw Oops { message: f"no {n}" }
+		}
+		null => {
+			throw Oops { message: "nothing" }
+		}
+	}
+}
+
+fn main() throws {
+	refuse(null) catch {
+		println("refused")
+	}
+}

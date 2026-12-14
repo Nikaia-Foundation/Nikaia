@@ -36,6 +36,11 @@ fn pushed_bare() throws {
     let ss = [make("abc"), make("def")]
     let mut es: Vec[E] = []
     for s in ss { es.push(E { v: s }) }
+    // `ss` is read after the loop, so the loop lends its elements: at its
+    // last use it would take them (D34) and make `E.v` own its text.
+    if ss.len() != 2 {
+        return
+    }
     println(f"{es[0].v} {es[1].v}")
 }
 

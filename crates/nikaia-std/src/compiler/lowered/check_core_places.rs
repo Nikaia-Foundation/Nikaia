@@ -1196,7 +1196,7 @@ pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContex
 pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
     let single = check_pos_text_param(&signature.params);
     if single >= 0 { return single; }
-    let named: &str = &nikaia_std::index::get(&signature.params, nikaia_std::index::at(at)).0;
+    let named: &str = &(&signature.params[(at) as usize]).0;
     for (position, source) in signature.pos_from.iter() { if position == named { return check_pos_param_named(&signature.params, source); } }
     -1
 }
@@ -1296,8 +1296,8 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_parameter_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, frame: &[CheckLocal], args: &[FnArg], at: i64) -> CheckPosText {
-    let named = nikaia_std::index::get(&args, nikaia_std::index::at(at)).name;
-    let key = format!("{}:{}", nikaia_std::index::get(&frame, nikaia_std::index::at(at)).id, world.words.resolve(named));
+    let named = (&args[nikaia_std::index::at(at)]).name;
+    let key = format!("{}:{}", (&frame[nikaia_std::index::at(at)]).id, world.words.resolve(named));
     CheckPosText { key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
 }
 
@@ -1317,7 +1317,7 @@ pub(crate) fn check_pos_undecided(state: &mut CheckState, world: &CheckWorld<'_,
 pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[(String, Ty)], texts: &[String], args: &[FnArg]) {
     let mut i: i64 = 0;
     for arg in args.iter() {
-        if arg.from_param.is_none() {
+        if arg.from_param.is_none() || arg.mutable {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             continue;
         }
@@ -1343,7 +1343,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
     for param in signature.params.iter() {
         let at = if check_pos_carrying(&param.1) { check_pos_source_param(&signature, i) } else { -1 };
         if at >= 0 && !check_pos_none(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
-            let text: &Expr = nikaia_std::index::get(&args, nikaia_std::index::at(at));
+            let text: &Expr = (&args[nikaia_std::index::at(at)]);
             let shown = written_expression(world.words, text);
             let named: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
             let own: Option<CheckPosText> = check_pos_text_named(&state, world, text);

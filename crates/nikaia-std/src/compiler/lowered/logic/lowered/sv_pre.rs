@@ -10,7 +10,7 @@ pub struct SvPre {
 
 pub(crate) fn sv_pre_none() -> SvPre { SvPre { unsat: false, lemmas: vec![], fixed: 0 } }
 
-pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { a >= cnf.definition.len() as i64 || !*nikaia_std::index::get(&cnf.definition, nikaia_std::index::at(a)) }
+pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { a >= cnf.definition.len() as i64 || !*(&cnf.definition[nikaia_std::index::at(a)]) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvPreSide {
@@ -32,7 +32,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
                 None => { },
                 Some(ref b) => {
                     unit_lits.push_in(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }, nikaia_std::block::place::Block);
-                    unit_ids.push_in(*nikaia_std::index::get(&ids, (c) as usize), nikaia_std::block::place::Block);
+                    unit_ids.push_in(*(&ids[(c) as usize]), nikaia_std::block::place::Block);
                     held.push(SvHeld { row: b.row.clone(), src: SvSrc::Lit(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) });
                 },
             }
@@ -70,14 +70,14 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
     for h in sides.iter() {
         if h.row.cols.len() != 1 { continue; }
         let col = *unsafe { nikaia_std::proven::read(&h.row.cols, (0) as usize) };
-        if *nikaia_std::index::get(&h.row.ks, 0) == 1 {
+        if *(&h.row.ks[0]) == 1 {
             let v = match sv_mul_add(-1, h.row.constant, 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return out };
             let tighter = match upper.get(&col) {
                 None => true,
                 Some(had) => v < had.value,
             };
             if tighter { upper.insert(col, SvPreSide { value: v, src: h.src.clone() }); }
-        } else if *nikaia_std::index::get(&h.row.ks, 0) == -1 {
+        } else if *(&h.row.ks[0]) == -1 {
             let v = h.row.constant;
             let tighter = match lower.get(&col) {
                 None => true,
@@ -93,14 +93,14 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
             a += 1;
             continue;
         }
-        let width = nikaia_std::index::get(&book.atoms, nikaia_std::index::at(a)).row.cols.len() as i64;
+        let width = (&book.atoms[nikaia_std::index::at(a)]).row.cols.len() as i64;
         let at = match u32::try_from(a).ok() { Some(__nikaia_value) => __nikaia_value, None => return out };
         for negated in [false, true] {
             let l = sv_lit(at, negated);
             let b = match book.lit_bound(l) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if width == 1 {
-                let col = *nikaia_std::index::get(&b.row.cols, 0);
-                let k = *nikaia_std::index::get(&b.row.ks, 0);
+                let col = *(&b.row.cols[0]);
+                let k = *(&b.row.ks[0]);
                 let side = if k > 0 { lower.get(&col) } else { upper.get(&col) };
                 match side {
                     None => { },
@@ -119,7 +119,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
             let mut i: i64 = 0;
             while width > 1 && ((i) as usize) < b.row.cols.len() {
                 let col = *unsafe { nikaia_std::proven::read(&b.row.cols, (i) as usize) };
-                let k = *nikaia_std::index::get(&b.row.ks, (i) as usize);
+                let k = *(&b.row.ks[(i) as usize]);
                 let lo = lower.get(&col);
                 let hi = upper.get(&col);
                 if lo.is_some() && hi.is_some() {

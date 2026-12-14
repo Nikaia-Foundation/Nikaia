@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [units."src/main.nika"]
-source = "f957dc61e8dc721cff3c47ca07f693ced4bd4bf0f4f45960f46130f35a8dea02"
+source = "90e48efb487dc2413d6dd02217c82b9e920457ea4dd8b5b02ef5f893dcf95765"
 
 [[dependencies]]
 name = "ahash"
@@ -84,7 +84,6 @@ name = "checked-text"
 version = "0.1.0"
 dependencies = [
  "memmap2",
- "rayon",
  "simdutf8",
 ]
 

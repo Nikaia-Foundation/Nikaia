@@ -1134,7 +1134,7 @@ fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref
         }
     }
     let mut next = without
-    for one in made.drain() {
+    for one in made {
         next.push(held.len())
         held.push(one)
     }

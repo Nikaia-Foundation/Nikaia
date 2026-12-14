@@ -10,7 +10,7 @@
 
 impl EmitState {
 	/// Whether a free function is written once per representation
-	/// (ADR-threads-v2 D4), so an atomic instance follows the plain one.
+	/// (ADR-threads-v3 D4), so an atomic instance follows the plain one.
 	fn emit_program_instanced(ref self, world: ref EmitWorld, item: ref Item) -> bool {
 		return match item {
 			Item::Fn { name, receiver, .. } => receiver == null
@@ -82,7 +82,7 @@ impl EmitState {
 			self.emit_item(world, walk, out, host, item)
 			out.record(item.span, st)
 			out.push("\n")
-			// **The atomic instance beside the plain one** (ADR-threads-v2
+			// **The atomic instance beside the plain one** (ADR-threads-v3
 			// D4): a function a crossing value and a staying one both reach.
 			if self.emit_program_instanced(world, item.node) {
 				walk.instance = true
@@ -257,7 +257,7 @@ impl EmitState {
 	/// thread start and no thread wake-up (ADR-292). Whether the target has
 	/// threads for user code is the *compiler's* to know, so it is written
 	/// into this call; how many run it is `user-pool`, read at run time
-	/// (ADR-threads-v2 D2).
+	/// (ADR-threads-v3 D2).
 	fn emit_program_entry_point[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -306,7 +306,14 @@ impl EmitState {
 				passing.push("{}")
 			}
 		}
-		let entry = self.entry_point(world, host.overlaps_user_code(), channel, types, passing)
+		let entry = self.entry_point(
+			world,
+			host.overlaps_user_code(),
+			host.task_view(),
+			channel,
+			types,
+			passing,
+		)
 		if entry.is_empty() {
 			return
 		}
@@ -356,8 +363,12 @@ pub comptime EMIT_PROGRAM_RECURSION_LIMIT: ref String = "#![recursion_limit = \"
 /// it: the lint is the item's, so the crate root allows it. **Nor does
 /// rustc judge which `unsafe` block is needed** (ADR-pointers-v1 D2): Nikaia
 /// asks for one around every pointer operation, `raw::address` and
-/// `p.cast[U]()` too, which are safe Rust, so `unused_unsafe` is off.
-pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports, unused_unsafe)]\n"
+/// `p.cast[U]()` too, which are safe Rust, so `unused_unsafe` is off. **Nor
+/// are the brackets rustc would call unneeded the program's** (#3558): the
+/// brackets a program writes are not handed on, so `unused_parens` could
+/// only cite the emitter's, such as the `(&xs[i])` of a list's read, which a
+/// field or a method after it needs and an argument does not.
+pub comptime EMIT_PROGRAM_GLOB_SHADOWING: ref String = "#![allow(hidden_glob_reexports, unused_unsafe, unused_parens)]\n"
 
 /// **What `cargo kani` asks of a crate root** (#2721): the features its
 /// contract and harness attributes expand to, on only where Kani builds;

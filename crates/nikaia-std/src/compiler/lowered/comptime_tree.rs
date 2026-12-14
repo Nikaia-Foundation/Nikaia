@@ -85,7 +85,7 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
                     _ => { return None; },
                 }
             } } } }
-            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 0)).to_string()), field: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 1)).to_string()), local: nikaia_std::block::Text::from((*nikaia_std::index::get(&texts, 2)).to_string()), value: (*nikaia_std::index::get(&args, 3)).clone() })
+            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*(&texts[0])).to_string()), field: nikaia_std::block::Text::from((*(&texts[1])).to_string()), local: nikaia_std::block::Text::from((*(&texts[2])).to_string()), value: (*(&args[3])).clone() })
         },
         _ => None,
     }
@@ -112,7 +112,7 @@ pub(crate) fn comptime_turns_of(value: &Expr) -> Vec<ComptimeTurn> {
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_element_of(ty: &Ty) -> Option<Ty> {
     match ty {
-        Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => Some((*nikaia_std::index::get(&args, 0)).clone()),
+        Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => Some((*(&args[0])).clone()),
         _ => None,
     }
 }
@@ -149,7 +149,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
 pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, named: &str, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
     let path: Vec<winnow_grammar::Symbol> = turn.on.split("::").map(|segment| { intern(segment) }).collect::<Vec<_>>();
     let on = match path.len() == 1 {
-        true => Expr::Variable(*nikaia_std::index::get(&path, 0), fresh_id()),
+        true => Expr::Variable(*(&path[0]), fresh_id()),
         false => Expr::Path(path, fresh_id()),
     };
     let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(named), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
@@ -410,7 +410,7 @@ pub(crate) fn comptime_literal_of(value: &BuildValue, intern: &mut dyn FnMut(&st
             Some(Expr::StructLit { name: named, fields: inits, id: fresh_id() })
         },
         BuildValue::Variant { ty, variant, payload } if ty == "Option" => match variant == "Some" && payload.len() == 1 {
-            true => Some(match comptime_literal_of(nikaia_std::index::get(&payload, 0), &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None }),
+            true => Some(match comptime_literal_of((&payload[0]), &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None }),
             false => Some(Expr::LitNull(fresh_id())),
         },
         BuildValue::Variant { ty, variant, payload } => {
@@ -448,7 +448,7 @@ pub(crate) fn comptime_held_named(name: String, args: Vec<Ty>, view: bool, held:
             if name == "Vec" && args.len() == 1 {
                 let element = match items.is_empty() {
                     true => (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(),
-                    false => match comptime_held_as((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), nikaia_std::index::get(&items, 0)) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                    false => match comptime_held_as((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), (&items[0])) { Some(__nikaia_value) => __nikaia_value, None => return None },
                 };
                 return Some(Ty::Named { name: String::from("Array"), args: vec![element, Ty::Count(items.len() as i64)], view });
             }
@@ -813,9 +813,9 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let carried = host.constants_of_units(&units);
     let declared = host.constants_of_files();
     let absent: collections::BTreeSet<String> = declared.difference(&carried).map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect();
-    let gone = comptime_readers_dropped(units.len() as i64, absent.copy_owned(), &mut |at, gone| { host.drop_readers(*nikaia_std::index::get(&units, nikaia_std::index::at(at)), gone) });
+    let gone = comptime_readers_dropped(units.len() as i64, absent.copy_owned(), &mut |at, gone| { host.drop_readers(*(&units[nikaia_std::index::at(at)]), gone) });
     let left_out: collections::BTreeSet<String> = gone.difference(&absent).map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect();
-    let named = host.value_fn_names(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
+    let named = host.value_fn_names(*(&units[nikaia_std::index::at(here)]));
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { left_out.contains(nikaia_std::index::as_text(&name)) || absent.contains(nikaia_std::index::as_text(&name)) && known(name).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let ahead = comptime_worked_out_ahead(host, bound, &absent, &mut &mut *known, &mut &mut *typed);
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ahead.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { known(name).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return not_here("It reads a `comptime` that can't be computed before it: one that reads it in turn"); }
@@ -827,7 +827,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         };
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
-    let home = host.unit_package(*nikaia_std::index::get(&units, nikaia_std::index::at(here)));
+    let home = host.unit_package(*(&units[nikaia_std::index::at(here)]));
     let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }
@@ -940,15 +940,15 @@ pub(crate) fn comptime_forbidden_callee<H: ComptimeComputeHost>(host: &H, here: 
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_driven<H: ComptimeComputeHost>(host: &H, units: &[i64], here: i64, derived: &Ledger, packages: &collections::BTreeMap<String, Ledger>, ty: &Ty) -> ComptimeDriven {
     let found: Option<ComptimeLowered> = match units.len() as i64 {
-        1 => host.lowered_alone(*nikaia_std::index::get(&units, nikaia_std::index::at(here)), derived),
+        1 => host.lowered_alone(*(&units[nikaia_std::index::at(here)]), derived),
         _ => host.lowered_units(units, here, derived, packages),
     };
     let lowered = match found { Some(__nikaia_value) => __nikaia_value, None => return match host.lowering_refused() {
         None => ComptimeDriven::NotLowered,
-        Some(ref refused) => ComptimeDriven::Refused { message: nikaia_std::block::Text::from(refused.message.to_string()), at: if refused.unit == *nikaia_std::index::get(&units, nikaia_std::index::at(here)) { refused.at } else { -1 } },
+        Some(ref refused) => ComptimeDriven::Refused { message: nikaia_std::block::Text::from(refused.message.to_string()), at: if refused.unit == *(&units[nikaia_std::index::at(here)]) { refused.at } else { -1 } },
     } };
     let mut dump: String = String::from("");
-    let wall = host.dump(*nikaia_std::index::get(&units, nikaia_std::index::at(here)), ty, &mut dump);
+    let wall = host.dump(*(&units[nikaia_std::index::at(here)]), ty, &mut dump);
     match wall {
         None => { },
         Some(ref refused) => { return match *refused {

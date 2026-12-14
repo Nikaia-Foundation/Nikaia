@@ -7,6 +7,8 @@
 // through the host; the Rust `block_plain`, `block_opening_with` and `stmt` are
 // adapters over the functions here.
 
+use std::collections
+
 /// Whether an expression is `HashMap()` or `HashSet()`, made and nothing else.
 fn emit_stmt_makes_a_map(world: ref EmitWorld, node: ref Expr) -> bool {
 	return match node {
@@ -680,18 +682,113 @@ impl EmitState {
 		walk.trusting = trusted
 		// **A `let` that makes a map is a position of its own**: its hasher is
 		// the package's, as it was before a body could hold parameters.
+		// In a body whose positions are parameters, one whose name goes into
+		// the result is the result's, and any other the package's, wherever
+		// else it goes (#3779, supervisor decision).
 		let pinned = match node {
-			Stmt::Let { value, .. } => emit_stmt_makes_a_map(world, value)
-				&& !self.escaped_lets.contains(span.start as i64),
+			Stmt::Let { names, value, .. } => emit_stmt_makes_a_map(world, value)
+				&& (if walk.unpinned {
+					!(names.len() == 1 && walk.returned_names.contains(emit_text(world, names[0])))
+				} else {
+					!self.escaped_lets.contains(span.start as i64)
+				}),
 			else => false,
 		}
 		let loose = walk.unpinned
 		if pinned {
 			walk.unpinned = false
 		}
+		let outer_fills = walk.open_fills.clone()
+		walk.open_fills = self.emit_stmt_fills_open(world, walk, node)
 		self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, tail, flow, scope)
+		walk.open_fills = outer_fills
 		walk.trusting = outer
 		walk.unpinned = loose
+	}
+
+	/// **A seeded call that a typed `let` binds, or that the function hands
+	/// back, is filled from there** (#3750, supervisor decision): its hidden
+	/// parameters are the ones of the place its value goes to.
+	fn emit_stmt_fills_open(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		node: ref Stmt,
+	) -> collections::BTreeSet[i64] {
+		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		match node {
+			Stmt::Let { names, ty, value, .. } => {
+				let one = names.len() == 1
+				let name: String = if one { emit_text(world, names[0]) } else { "" }
+				if (ty != null && !walk.unpinned)
+					|| (walk.unpinned && one && walk.returned_names.contains(name)) {
+						self.emit_stmt_open_calls(world, value, out)
+					} else if walk.unpinned && one {
+						// **A literal whose fields go into the result one
+						// by one** (#3778): those fields' calls.
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
+										self.emit_stmt_open_calls(world, v, out)
+									}
+								}
+							},
+							else => {},
+						}
+					}
+			},
+			// **A seeded call assigned to a name the function hands back**
+			// (#3781): filled from that name, as its `let` is.
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Variable(n, _) => {
+						if walk.unpinned && walk.returned_names.contains(emit_text(world, n)) {
+							self.emit_stmt_open_calls(world, value, out)
+						}
+					},
+					else => {},
+				}
+			},
+			Stmt::Return(value) => {
+				if walk.unpinned {
+					let v = value ?? return out
+					self.emit_stmt_open_calls(world, v, out)
+				}
+			},
+			else => {},
+		}
+		return out
+	}
+
+	/// **The seeded calls a value hands on** (#3778): itself, and those in
+	/// its arguments and its literal's fields, as deep as they go.
+	fn emit_stmt_open_calls(
+		ref self,
+		world: ref EmitWorld,
+		value: ref Expr,
+		mut out: collections::BTreeSet[i64],
+	) {
+		match value {
+			Expr::Call { func, args, .. } => {
+				let callee = emit_callee_text(world, func) ?? ""
+				let parts: Vec[String] = callee.split("::").collect()
+				if parts.len() > 0 && self.seeded_calls.contains_key(parts[parts.len() - 1]) {
+					out.insert(node_key(func))
+				}
+				for a in args {
+					self.emit_stmt_open_calls(world, a, out)
+				}
+			},
+			Expr::StructLit { fields, .. } => {
+				for f in fields {
+					let v = f.value ?? continue
+					self.emit_stmt_open_calls(world, v, out)
+				}
+			},
+			else => {},
+		}
 	}
 
 	/// **What one statement writes** (`Emitter::a_stmt`, ADR-294, E11-4b). The
@@ -1238,13 +1335,10 @@ impl EmitState {
 			&& !own.is_slice {
 				written = a_list_read_as_a_slice(written)
 			}
-		let seeded = emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)
-		// **A map the function returns has the result's hasher** (#3733):
-		// where that is a type parameter, Rust infers it from the `return`.
-		if walk.unpinned && self.returned_lets.contains(at) {
-			return f": {emit_seeds_open(seeded)}"
-		}
-		return f": {seeded}"
+		// A map the function returns takes the result's hasher (#3733): in a
+		// body whose positions are parameters every hasher is left to Rust
+		// (`emit_seeds_seeded`, #3752).
+		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
@@ -2044,10 +2138,13 @@ impl EmitState {
 			}
 			return
 		}
-		let mut lent_on = false
+		// **A binding that is already a `&mut`** - a `mut` cut of a list or a
+		// `raw` run (ADR-views-v5 D11) - is lent on, as the proved element
+		// write's is (#3754).
+		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 		match base {
 			Expr::Variable(name, _) => {
-				lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
 			},
 			else => {},
 		}
@@ -2590,7 +2687,11 @@ impl EmitState {
 	) sync throws {
 		out.push("*")
 		out.open_unsafe()
-		out.push("nikaia_std::proven::read(&")
+		if self.a_lent_fixed_array(world, scope.function, base) {
+			out.push("nikaia_std::proven::read(&*")
+		} else {
+			out.push("nikaia_std::proven::read(&")
+		}
 		self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 		out.push(", __nikaia_at)")
 		out.close_unsafe()

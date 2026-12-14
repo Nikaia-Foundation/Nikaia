@@ -3762,12 +3762,15 @@ fn written_type_of(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -
 	return ask.names.resolve(ty.name).clone()
 }
 
-// Whether `Type::Variant` names a variant of an `enum` this file declares: a
-// value built, not a function called.
+// Whether `Type::Variant` names a variant of an `enum` this file or **another
+// unit of the package** declares (#3780): a value built, not a function called.
 fn a_variant(callee: ref String, ask: ref BufferAsk) -> bool {
 	let segments: Vec[ref String] = callee.split("::").collect()
 	if segments.len() < 2 {
 		return false
+	}
+	if ask.context.variants.contains(callee) {
+		return true
 	}
 	let variant = segments[segments.len() - 1]
 	let mut owner: String = ""
@@ -4880,7 +4883,7 @@ fn method_origins(
 			return out
 		}
 	// **Only what the result is from is a source** (#1390): where every
-	// method by that name names its result's sources (`returns = "ref(self)"`,
+	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
 	// one; where any names none, every argument is.
 	let named = method_sources(ask, method)

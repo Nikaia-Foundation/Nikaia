@@ -96,6 +96,9 @@ pub fn proven(
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
 ) -> Proven {
+    if through_loops {
+        WALKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     proven_traced(
         parsed,
         beside,
@@ -105,6 +108,15 @@ pub fn proven(
         through_loops,
         &[],
     )
+}
+
+/// The units [`proven`] walked through loops, which `NIKAIA_PROVER_COUNTS`
+/// prints: once each where the lowering takes the ledger's proof (#3091).
+static WALKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many units [`proven`] walked through loops so far.
+pub fn walked_through_loops() -> usize {
+    WALKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// **A unit's proof, made once for its ledger and taken by its lowering**

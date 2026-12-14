@@ -35,14 +35,14 @@ impl EmitState {
         let contract = match self.own_contracts.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.fails_with, &name)
     }
-    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_>, concurrent: bool, channel: &str, types: &[String], passing: &[String]) -> String {
+    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_>, concurrent: bool, task_view: bool, channel: &str, types: &[String], passing: &[String]) -> String {
         let fails = match self.user_main(world) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let (reads, passed) = self.main_words(world, types, passing);
         let mut user_code: &'static str = "Sequential";
         if concurrent { user_code = "Concurrent"; }
         let mut ret: String = String::from("");
         if fails { ret = format!(" -> {}<(), {}>", self.rust_result(), channel); }
-        let mut text: String = String::from("\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v2\n// D2). The drain after the program's last statement is this wrapper's.\n");
+        let mut text: String = String::from("\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v3\n// D2). The drain after the program's last statement is this wrapper's.\n");
         let vis = if self.as_a_module() { "pub " } else { "" };
         text = format!("{}#[allow(dead_code)]\n{}fn main(){} {{\n", text, vis, ret);
         text = format!("{}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n", text);
@@ -57,7 +57,10 @@ impl EmitState {
         text = format!("{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", text, user_code);
         let exits = main_exits(&self.own_contracts);
         let enter: &'static str = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); ";
-        if call_pauses(&self.own_contracts, "main") { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}nikaia_std::rt::exec::block_on({}({})){} }});\n", text, returns, enter, body, passed, closing); } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}{}({}){} }});\n", text, returns, enter, body, passed, closing); }
+        if call_pauses(&self.own_contracts, "main") {
+            let run: String = if task_view { format!("nikaia_std::task_view::main(&__NIKAIA_SITES, &nikaia_std::task_view::Place {{ call: \"main\", file: \"\", line: 0 }}, {}({}))", body, passed) } else { format!("{}({})", body, passed) };
+            text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}nikaia_std::rt::exec::block_on({}){} }});\n", text, returns, enter, run, closing);
+        } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}{}({}){} }});\n", text, returns, enter, body, passed, closing); }
         if exits { text = format!("{}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n", text); } else { text = format!("{}    nikaia_runtime.finish();\n    outcome\n}}\n", text); }
         text
     }

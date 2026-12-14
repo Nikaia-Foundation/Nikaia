@@ -180,6 +180,7 @@ impl EmitHost for Emitter<'_> {
                 .map(|w| w.map_or(-1, |j| j as i64))
                 .collect(),
             start: shape.start as i64,
+            into_result: shape.into_result.iter().map(|i| *i as i64).collect(),
         })
     }
 
@@ -216,6 +217,10 @@ impl EmitHost for Emitter<'_> {
 
     fn skip_free_at_exit(&self) -> bool {
         self.build.skip_free_at_exit
+    }
+
+    fn task_view(&self) -> bool {
+        self.build.task_view.is_on()
     }
 
     fn counts_heap(&self) -> bool {

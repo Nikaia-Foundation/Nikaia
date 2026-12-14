@@ -1215,6 +1215,11 @@ fn check_core_returns[H: CheckHost](
 						span,
 						"a place inside what this function borrows is handed back as a view of it",
 					)
+					refused = true
+				} else if state.a_way_out_writes_no_reference(given, span) {
+					// **Any other written `ref` at a `return`** (ADR-views-v5
+					// D4, #1484): refused, and its type is not asked again.
+					refused = true
 				}
 			}
 			Expr::Closure { .. } => {
@@ -1227,7 +1232,7 @@ fn check_core_returns[H: CheckHost](
 		if check_simd_wanted(world, given, state.expected) != null {
 			closure = true
 		}
-		if !lending {
+		if !lending && !refused {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back")
 			// An element read bound past a jump is a view (#1107): its
 			// `NK1131` is the reason, not a second fault of its type.

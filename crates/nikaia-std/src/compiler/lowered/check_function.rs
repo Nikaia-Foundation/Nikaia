@@ -694,7 +694,7 @@ pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[C
         let mut changed = false;
         let mut seen = changed_from;
         while seen < state.changed.len() as i64 {
-            if *nikaia_std::index::get(&state.changed, nikaia_std::index::at(seen)) == local.name && !state.drained.contains(&seen) { changed = true; }
+            if *(&state.changed[nikaia_std::index::at(seen)]) == local.name && !state.drained.contains(&seen) { changed = true; }
             seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
         }
         for (_, binding) in state.facts.mut_arg_bindings.iter() {
@@ -934,13 +934,14 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: &Ty, tail: Ty, lending: bool, tail_view: bool, span: &Span) {
-    let last = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1) }));
+    let last = (&body.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1) })]);
     let nullable = check_function_is_nullable(expected);
     let tail_nullable = check_function_is_nullable(&tail) && !tail.is_a_view();
     let mut shown = tail;
     if lending || tail_view { shown = view_of_type(&shown); }
     match &last.node {
         Stmt::Expr(value) => {
+            if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
             if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
             if lending && nullable && tail_nullable && check_core_a_field(value) { state.facts.lent_option_results.insert(node_key(value)); } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
             if !lending {

@@ -118,7 +118,7 @@ pub struct EmitState {
 	/// What each shared allocation is counted with.
 	pub shared: collections::BTreeMap[String, Count],
 	/// The functions written once per representation, and where each call
-	/// goes (ADR-threads-v2 D4).
+	/// goes (ADR-threads-v3 D4).
 	pub instancing: Instancing,
 	/// The slots no `wait_until` can see, whose doors skip the notification
 	/// (ADR-281 D39).
@@ -334,7 +334,7 @@ pub struct EmitWalk {
 	/// The parameter a copy of a function is specialised on, and the type.
 	pub specialising: EmitPair?,
 	/// Whether the function being written is the atomic instance of one
-	/// written once per representation (ADR-threads-v2 D4).
+	/// written once per representation (ADR-threads-v3 D4).
 	pub instance: bool,
 	/// Whether the copy being written is of a function with a type in its
 	/// parameter list (ADR-type-kinds-v1 D1): it has no argument the language below
@@ -391,6 +391,18 @@ pub struct EmitWalk {
 	/// A map made here is made with the hasher its place holds, not a fixed
 	/// one: it stands at a hidden type parameter (ADR-010 D9).
 	pub unpinned: bool,
+	/// **The names the function being written hands back** (#3750), where
+	/// its positions are parameters.
+	pub returned_names: collections::BTreeSet[String],
+	/// **The seeded calls of a statement filled by what takes their value**
+	/// (#3750, #3778), by their callee's node: a call a `let` that writes
+	/// its type or is handed back binds, one a `return` hands back, and one
+	/// handed on into them as an argument or a literal's field.
+	pub open_fills: collections::BTreeSet[i64],
+	/// **Map values made with the package's hasher in a seeded body**
+	/// (#3779), by node: a field of a literal whose value goes nowhere the
+	/// result is.
+	pub pinned_values: collections::BTreeSet[i64],
 	/// The walk is inside the claim of a believed `assume` (ADR-376 D2).
 	pub believing: bool,
 	/// Where the hidden map parameters of a type being written come from
@@ -521,6 +533,9 @@ pub struct EmitWalk {
 	/// The groups around with a gate, `limit:` or `admission:` (ADR-async-v7
 	/// D15, D18, #986), outer first: every task waits for a place in each.
 	pub async_gates: Vec[i64],
+	/// The program keeps a view of its tasks (ADR-tasks-view-v1 D3): each
+	/// pause writes its place before it.
+	pub task_view: bool,
 	/// **The slots the statement being written asked for** (#1256), declared
 	/// before it once it is written: `let mut __nikaia_slot_N = None;`, which
 	/// the fallback of a `??` over a view fills only on `null`.
@@ -642,6 +657,9 @@ impl EmitWalk {
 			hull_count: null,
 			trusting: false,
 			unpinned: false,
+			returned_names: collections::BTreeSet(),
+			open_fills: collections::BTreeSet(),
+			pinned_values: collections::BTreeSet(),
 			believing: false,
 			place: emit_seeds_place(),
 			floor: false,
@@ -670,6 +688,7 @@ impl EmitWalk {
 			async_fell: "",
 			async_deadlines: [],
 			async_gates: [],
+			task_view: false,
 			slots: [],
 			slot_count: 0,
 			statements_open: 0,

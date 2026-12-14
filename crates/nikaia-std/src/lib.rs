@@ -82,6 +82,8 @@ pub mod range;
 pub mod raw;
 pub mod regex;
 pub mod rt;
+// A program's view of its tasks (ADR-tasks-view-v1), where its
+// `[build] task-view` is `yes`.
 pub mod search;
 pub mod simd;
 /// `std::supervisor`: the runtime in Rust, `supervision.rs`, which includes
@@ -95,6 +97,8 @@ pub mod target;
 /// strategy (ADR-async-v7 D18, D51).
 #[path = "tasks.rs"]
 pub mod task;
+#[cfg(feature = "task-view")]
+pub mod task_view;
 pub mod tether;
 pub mod thread;
 #[cfg(feature = "async-io")]
@@ -145,7 +149,8 @@ pub use winnow_grammar;
     clippy::blocks_in_conditions,
     clippy::precedence,
     clippy::assign_op_pattern,
-    clippy::manual_swap
+    clippy::manual_swap,
+    clippy::deref_addrof
 )]
 pub mod bigint {
     /// The names a lowered program's header brings in, which the lowered file
@@ -274,7 +279,13 @@ pub mod meta {
     clippy::int_plus_one,
     clippy::len_without_is_empty,
     clippy::needless_return,
-    clippy::precedence
+    clippy::precedence,
+    // A proved read of a control byte is `*(&ctrl[i])`, the emitter's form
+    // of an element read through a view (the map table, #3754).
+    clippy::deref_addrof,
+    // A literal of a type with rules (ADR-369) is bound to the type's name,
+    // its first letter small, which a failure shows (`mapTable`).
+    non_snake_case
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");
@@ -512,6 +523,7 @@ pub mod runtime {
     clippy::manual_split_once,
     clippy::cmp_owned,
     clippy::should_implement_trait,
+    clippy::deref_addrof,
     unreachable_patterns
 )]
 /// **The compiler's Nikaia** (ADR-294), behind the `compiler` feature (#723):
@@ -666,6 +678,10 @@ pub mod prelude {
     // emitter writes `.on_line(&line)` on the future it awaits.
     pub use crate::bytes::Bytes;
     pub use crate::task::OnLine as _;
+    // **The place before a pause** (ADR-tasks-view-v1 D3): the emitter
+    // writes `.waits_at(&place)` where the program keeps a view of its tasks.
+    #[cfg(feature = "task-view")]
+    pub use crate::task_view::WaitsAt as _;
     // **Its failure waits for the group's tasks** (ADR-async-v7 D21): the
     // emitter writes `.settled_on(&line)` on what a paused call hands back.
     pub use crate::task::SettledOn as _;

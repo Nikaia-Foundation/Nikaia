@@ -1,0 +1,41 @@
+// A plain lambda that changes what it captures, handed to a pausing function
+// or method inside a kept lambda, runs in both settings (ADR-269 D22, #2937):
+// where tasks run on threads, its closure reaches each changed capture through
+// a pointer that names no lifetime, and clones what it only reads.
+struct R { k: i64 }
+
+impl R {
+    fn run(ref self, h: fn(i64) -> i64) -> i64 { return h(self.k) }
+}
+
+fn high(h: fn(i64) -> i64) -> i64 { return h(3) }
+
+fn twice(h: fn(i64) -> i64) -> i64 { return h(1) + h(2) }
+
+fn main() throws {
+    let n = 2
+    let hi: fn(i64) -> i64 = fn(x) {
+        let mut acc = 0
+        let r = high(fn(y) { acc = acc + y; return y + n })
+        return r + acc + x
+    }
+    println(hi(1))
+    let lists: fn(i64) -> i64 = fn(x) {
+        let mut seen: Vec[i64] = []
+        let mut total = 0
+        let r = twice(fn(y) {
+            seen.push(y * x)
+            total = total + y
+            return high(fn(z) { return z + y })
+        })
+        return r + seen.len() + seen[1] + total
+    }
+    println(lists(10))
+    let r = R { k: 3 }
+    let method: fn(i64) -> i64 = fn(x) {
+        let mut count = 0
+        let got = r.run(fn(y) { count = count + 1; return y + n + x })
+        return got * 10 + count
+    }
+    println(method(1))
+}

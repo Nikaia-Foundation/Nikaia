@@ -181,7 +181,7 @@ pub(crate) fn keeps_lent_into_declared(expr: &Expr, ty: &Type, interner: &winnow
             if !ty.is_tuple || ty.is_view || (ty.generics.len() as i64) != items.len() as i64 { return; }
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, item) = __nikaia_item; 
-                keeps_lent_into_declared(item, nikaia_std::index::get(&ty.generics, nikaia_std::index::at(k)), interner, context, marked);
+                keeps_lent_into_declared(item, (&ty.generics[nikaia_std::index::at(k)]), interner, context, marked);
             } } } }
         },
         Expr::ListLit { items, .. } => {
@@ -373,13 +373,14 @@ pub(crate) fn keeps_its_bytes(contract: &FnContract, at: i64) -> bool {
 
 pub(crate) fn points_into_at(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if at >= signature.params.len() as i64 { return false; }
+    if ((at) as usize) >= signature.params.len() { return false; }
     points_into(contract, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0)
 }
 
 pub(crate) fn points_into(contract: &FnContract, parameter: &str) -> bool {
     if nikaia_std::list::contains(&contract.borrows, &parameter) { return true; }
-    ::core::convert::identity(match (AsRef::<str>::as_ref(&(contract.returns)), AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(contract.returns)), AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(contract.returns)), AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(contract.returns)), AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })
+    for (_, named) in nikaia_std::index::or(returns_sources(&contract.returns), || vec![].into()) { if nikaia_std::list::contains(&named, &parameter) { return true; } }
+    false
 }
 
 pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
@@ -734,7 +735,7 @@ pub(crate) fn takes_its_receiver(contract: &FnContract) -> bool {
     if contract.mutates { return true; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
     if !signature.takes_a_receiver() { return true; }
-    let subject = &nikaia_std::index::get(&signature.params, 0).1;
+    let subject = &(&signature.params[0]).1;
     if subject.is_a_view() { return false; }
     match subject {
         Ty::Named { .. } => moves(subject),
@@ -847,7 +848,7 @@ pub(crate) fn method_keys_of(methods: &MethodIndex, method: &str, owner: Option<
 
 pub(crate) fn has_position(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    at < signature.params.len() as i64
+    ((at) as usize) < signature.params.len()
 }
 
 pub(crate) fn takes_self(contract: &FnContract) -> bool {
@@ -1760,7 +1761,7 @@ pub(crate) fn keeps_the_impls_own<H: KeepsHost>(units: &[ParsedView<'_, '_, '_, 
         let mine = match *nikaia_std::index::get(&own_kept, &row.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         match &row.method.node {
             Item::Fn { args, .. } => {
-                let view = nikaia_std::index::get(&units, nikaia_std::index::at(row.unit));
+                let view = (&units[nikaia_std::index::at(row.unit)]);
                 let mut at: i64 = 0;
                 for arg in args.iter() {
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -1768,7 +1769,7 @@ pub(crate) fn keeps_the_impls_own<H: KeepsHost>(units: &[ParsedView<'_, '_, '_, 
                     if !by_value(arg) || !mine.contains(nikaia_std::index::as_text(&parameter)) { continue; }
                     let theirs = match trait_parameter_at(&contract, unsafe { nikaia_std::proven::sub::<i64>(at, 1) } + row.first) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if foreign && nikaia_std::list::contains(&contract.keeps, &theirs) { continue; }
-                    let span = keeps_keeping_statement(nikaia_std::index::get(&units, nikaia_std::index::at(row.unit)), row.method, &row.target, &parameter, &own_kept, ledger, library, &indexes, resolved, &mut |e| { host.holes(row.unit, e) });
+                    let span = keeps_keeping_statement((&units[nikaia_std::index::at(row.unit)]), row.method, &row.target, &parameter, &own_kept, ledger, library, &indexes, resolved, &mut |e| { host.holes(row.unit, e) });
                     if !foreign {
                         add_keeper(&mut column, &row.at_trait, &theirs, KeepsKeeper { name: nikaia_std::block::Text::from(row.key.to_string()), unit: row.unit, span });
                         continue;
@@ -1810,7 +1811,7 @@ pub(crate) fn keeps_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn trait_parameter_at(contract: &FnContract, at: i64) -> Option<String> {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if at >= signature.params.len() as i64 { return None; }
-    let (name, _) = (*nikaia_std::index::get(&signature.params, nikaia_std::index::at(at))).clone();
+    let (name, _) = (*(&signature.params[nikaia_std::index::at(at)])).clone();
     Some(name)
 }
 
@@ -1943,7 +1944,7 @@ pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item:
             for a in args.iter() {
                 if (*a.ty.code).is_none() { continue; }
                 let mut each: Vec<bool> = vec![];
-                for at in 0..a.ty.generics.len() as i64 { each.push(nikaia_std::index::get(&a.ty.generics, nikaia_std::index::at(at)).is_view || code_lends_at(view.words, &a.ty, at)); }
+                for at in 0..a.ty.generics.len() as i64 { each.push((&a.ty.generics[nikaia_std::index::at(at)]).is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
             let mut context = KeepsBody { parameters: parameters.copy_owned(), lent, fields, returns_a_view, hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(|a| { view.text(a.name) }).collect() };

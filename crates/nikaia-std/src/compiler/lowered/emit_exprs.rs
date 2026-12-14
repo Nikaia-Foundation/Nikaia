@@ -140,6 +140,29 @@ impl EmitState {
         for mutable in signature.mutable.iter() { if mutable == name { return true; } }
         false
     }
+    pub(crate) fn a_lent_fixed_array(&self, world: &EmitWorld<'_, '_, '_, '_>, function: &str, base: &Expr) -> bool {
+        let name = match base {
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            _ => return false,
+        };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match match contract.signature.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut at: i64 = 0;
+        for param in signature.params.iter() {
+            if param.0 == name {
+                let fixed = match &param.1 {
+                    Ty::Named { name: written, args, .. } => base_name(written) == ARRAY && args.len() == 2,
+                    _ => false,
+                };
+                return fixed && !nikaia_std::list::contains(&signature.mutable, &name) && (param.1.is_a_view() || emit_arg_lends_own(contract, at, world.library, &self.described));
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        false
+    }
     pub(crate) fn copied_in_place(&self, function: &str, name: &str) -> bool {
         if !self.changes_in_place(function, name) { return false; }
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };

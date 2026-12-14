@@ -676,13 +676,16 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         match given {
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Ref && state.hands_back_a_view_of_the_subject(world, expr) { state.the_caller_writes_no_reference(given, span, "a place inside what this function borrows is handed back as a view of it"); }
+                if *op == UnaryOp::Ref && state.hands_back_a_view_of_the_subject(world, expr) {
+                    state.the_caller_writes_no_reference(given, span, "a place inside what this function borrows is handed back as a view of it");
+                    refused = true;
+                } else if state.a_way_out_writes_no_reference(given, span) { refused = true; }
             },
             Expr::Closure { .. } => { closure = true; },
             _ => { },
         }
         if check_simd_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
-        if !lending {
+        if !lending && !refused {
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
             let before = state.findings.len() as i64;
             check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span);
@@ -860,7 +863,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let mut word: &'static str = "assert";
     if assumed { word = "assume"; }
     let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
-    if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &nikaia_std::index::get(&config, nikaia_std::index::at(message)).value)); }
+    if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)); }
     claimed = format!("{})", claimed);
     state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed, before_call });
     unit

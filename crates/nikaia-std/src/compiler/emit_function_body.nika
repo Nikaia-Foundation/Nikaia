@@ -37,7 +37,9 @@ fn emit_a_never_statement(facts: ref CheckFacts, stmt: ref Stmt) -> bool {
 fn emit_ends_in_a_jump(world: ref EmitWorld, facts: ref CheckFacts, stmt: ref Stmt) -> bool {
 	return match stmt {
 		Stmt::Return(..) => true,
-		Stmt::Expr(expr) => jumps(expr) || emit_never_returns(world, facts, expr),
+		// **A `match` or an `if` that leaves on every path** (#3803) has left
+		// too: an `Ok(())` after it is *unreachable expression*.
+		Stmt::Expr(expr) => jumps(expr) || never_a_value(expr) || emit_never_returns(world, facts, expr),
 		Stmt::While { cond, body } => emit_is_literal_true(cond) && !breaks(body, world.words),
 		else => false,
 	}

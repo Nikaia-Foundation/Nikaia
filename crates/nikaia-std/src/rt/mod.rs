@@ -71,7 +71,7 @@ pub(crate) mod readiness;
 
 /// **The readiness waits still outstanding**: none where `std` was built
 /// without the poller (`async-io`, #2152), since nothing could arm one, and
-/// none where nothing waited yet: asking opens no poller (ADR-threads-v2 D9,
+/// none where nothing waited yet: asking opens no poller (ADR-threads-v3 D9,
 /// a program that never waits on a socket links none).
 fn readiness_outstanding() -> usize {
     readiness_outstanding_if_started()
@@ -165,7 +165,7 @@ pub struct Runtime {
     parkers: std::sync::atomic::AtomicUsize,
     /// The executor for user tasks, at a `user-pool` above 1 with more
     /// than one worker, and not otherwise
-    /// ([ADR-threads-v2](../../../../docs/specification/adr/adr-threads-v2.md)
+    /// ([ADR-threads-v3](../../../../docs/specification/adr/adr-threads-v3.md)
     /// D2, D6).
     ///
     /// **Started at the first spawn that needs it** ([`Runtime::pool_for_tasks`]),
@@ -251,7 +251,7 @@ pub(crate) fn ring_the_bell() {
 /// the process has one runtime either way.
 pub fn start(user_code: UserCode) -> Started {
     // No generated `main` chose the parts (a C library's `init`, a test
-    // harness): every part, fail closed (ADR-threads-v2 D9).
+    // harness): every part, fail closed (ADR-threads-v3 D9).
     install_io();
     install_admission();
     if user_code == UserCode::Concurrent {
@@ -270,7 +270,7 @@ pub fn start(user_code: UserCode) -> Started {
 /// D4 exists to remove.
 pub fn handle() -> &'static Runtime {
     // **The compiler and `std`'s own tests have no generated `main`** to
-    // install the parts, and keep them all (ADR-threads-v2 D9). A program's
+    // install the parts, and keep them all (ADR-threads-v3 D9). A program's
     // `std` is built without `compiler`, so this links nothing into it.
     #[cfg(any(test, feature = "compiler"))]
     if RUNTIME.get().is_none() {
@@ -288,7 +288,7 @@ pub(crate) fn started() -> Option<&'static Runtime> {
     RUNTIME.get()
 }
 
-/// **The runtime parts a program installs** (ADR-threads-v2 D9): the
+/// **The runtime parts a program installs** (ADR-threads-v3 D9): the
 /// generated `main` calls these for exactly the parts the ledger's `reaches`
 /// of `main` names, before the runtime starts. Each is reached only through
 /// what it installs, so a program that installs none links none of it (no
@@ -303,7 +303,7 @@ pub fn install_io() {
     let _ = RING.set(uring::Ring::open);
 }
 
-/// The pool for user tasks, at a `user-pool` above 1 (ADR-threads-v2 D2).
+/// The pool for user tasks, at a `user-pool` above 1 (ADR-threads-v3 D2).
 /// Without it every task runs on the program's own thread (D6).
 pub fn install_pool() {
     let _ = POOL.set(Installed {
@@ -387,7 +387,7 @@ pub fn user_cores() -> usize {
 
 /// Whether this target runs threads at all: a bare-metal target and
 /// `wasm32-unknown` do not, and there `user-pool` is one
-/// ([ADR-threads-v2](../../../../docs/specification/adr/adr-threads-v2.md) D7).
+/// ([ADR-threads-v3](../../../../docs/specification/adr/adr-threads-v3.md) D7).
 const THREADS: bool = !cfg!(any(
     target_os = "none",
     all(target_arch = "wasm32", target_os = "unknown")
@@ -398,7 +398,7 @@ const THREADS: bool = !cfg!(any(
 /// (`available_parallelism` counts its CPU affinity and quota), and whether
 /// the target has threads.
 fn pool_size(user_code: UserCode, config: &Config) -> usize {
-    // **No pool installed, no pool** (ADR-threads-v2 D9): every task runs on
+    // **No pool installed, no pool** (ADR-threads-v3 D9): every task runs on
     // the program's own thread, as at `user-pool = 1`.
     let installed = POOL.get();
     let concurrent = user_code == UserCode::Concurrent && installed.is_some();
@@ -606,7 +606,7 @@ impl Runtime {
 
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         let ring = match (config.io_method, RING.get()) {
-            // **No ring installed** (ADR-threads-v2 D9): the blocking path,
+            // **No ring installed** (ADR-threads-v3 D9): the blocking path,
             // run on the calling thread, a pinned `uring` too: nothing else
             // is ever in flight to overlap with.
             (_, None) => None,
@@ -693,11 +693,11 @@ impl Runtime {
     }
 
     /// The executor a spawn puts its task on, started here the first time
-    /// one needs it (ADR-threads-v2 D2): at a `user-pool` above 1 with more
+    /// one needs it (ADR-threads-v3 D2): at a `user-pool` above 1 with more
     /// than one worker. `None` is the program's own thread (D6).
     pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
         // The pool starts only where the program installed it
-        // (ADR-threads-v2 D9).
+        // (ADR-threads-v3 D9).
         let start = POOL.get()?.start;
         if self.user_code != UserCode::Concurrent || self.pool_size() <= 1 {
             return None;
@@ -705,7 +705,7 @@ impl Runtime {
         Some(self.user_pool.get_or_init(|| start(self.pool_size())))
     }
 
-    /// How many threads run user code (ADR-372 D1, ADR-threads-v2 D2): the
+    /// How many threads run user code (ADR-372 D1, ADR-threads-v3 D2): the
     /// pool's where it started, which may have got fewer threads than it asked
     /// for, else the size it starts at. At least one.
     pub fn cores(&self) -> usize {
@@ -1119,14 +1119,21 @@ pub mod io {
     /// block. The workers, the poller and the clock only answer operations
     /// already counted here, and there are none. `block_on`'s own park makes
     /// the same argument for taking the I/O itself when the pool is empty.
-    fn idle(runtime: &super::Runtime) -> bool {
+    ///
+    /// **A runtime not started yet** has no worker, no ring and no pool, so
+    /// nothing of its own is in flight: the read is decided without
+    /// starting it (ADR-270 D8, ADR-threads-v3 D9), and a program that reads
+    /// only regular files never builds it.
+    fn idle(runtime: Option<&super::Runtime>) -> bool {
         super::exec::main_alone()
             && !crate::task::inside_a_block()
             && !super::timer::armed()
             && RING_HELD.load(std::sync::atomic::Ordering::Acquire) == 0
-            && runtime.workers.pending() == 0
             && super::readiness_outstanding_if_started() == 0
-            && runtime.user_pool().is_none_or(|pool| pool.live() == 0)
+            && runtime.is_none_or(|runtime| {
+                runtime.workers.pending() == 0
+                    && runtime.user_pool().is_none_or(|pool| pool.live() == 0)
+            })
     }
 
     /// A whole **regular file**, read on this thread - or `None` for anything
@@ -1226,15 +1233,15 @@ pub mod io {
     /// its bytes with it.
     fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
         off_the_io_thread();
-        let runtime = handle();
         // **ADR-263 D1**: on an idle runtime a regular file is read here.
-        let opened = match idle(runtime) {
+        let opened = match idle(super::started()) {
             true => match read_here(named, bytes) {
                 Here::Read(done) => return InFlight::Done(Some(done)),
                 Here::Elsewhere(file) => Some(file),
             },
             false => None,
         };
+        let runtime = handle();
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         let opened = match opened {
             None if runtime.files() == Files::Completion => {
@@ -1301,7 +1308,7 @@ pub mod io {
         // below already writes on this thread.
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         if runtime.files() == Files::Completion
-            && idle(runtime)
+            && idle(Some(runtime))
             && let Some(done) = write_here(named, bytes, append, create)
         {
             return InFlight::Done(Some(done));

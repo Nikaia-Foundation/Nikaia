@@ -1,0 +1,59 @@
+// The parallel UTF-8 check of a text over 1 MiB (ADR-016 D2) looks its thread
+// functions up when such a text first comes, never binds them at the
+// program's start (#3753, ADR-platform-layer-v1). A program that checks a
+// mapped file as text imports no `pthread_create` and no
+// `sched_getaffinity`; checking a small text looks neither up, checking a
+// 2 MiB one does, and both give the verdict and the first bad byte a serial
+// check gives. Before, every program that checked text imported both, bound
+// by the loader before `main` ran.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn imported(bin: String, symbol: String) -> String throws {
+    let found = process::run("sh", ["-c", f"nm -D --undefined-only {bin} | grep -c '{symbol}@'"])
+    return found.stdout.trim().clone()
+}
+
+fn looked_up(bin: String, dir: String, file: String) -> String throws {
+    let found = process::run("sh", ["-c", f"LD_DEBUG=bindings {bin} {file} 2>&1 >/dev/null | grep -c 'symbol .pthread_create'"]; dir: dir)
+    return found.stdout.trim().clone()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let dir = tmp.path().to_text()
+    process::run("mkdir", ["-p", f"{dir}/check/src"])
+    fs::write("check/nikaia.toml", tmp, "[package]\nname = \"check\"\nversion = \"0.1.0\"\n\n[allow]\nuntrusted-paths-read = [\"args\"]\n")
+    fs::write("check/src/main.nika", tmp, "use std::cli\nuse std::fs\n\nfn main() throws {\n\tlet mut args = cli::args()\n\targs.nth(0)\n\tfor path in args {\n\t\tlet m = fs::map(path, fs::Root::Anywhere)\n\t\tlet t = m.text() catch {\n\t\t\tprintln(f\"{path}: {error.message()}\")\n\t\t\tcontinue\n\t\t}\n\t\tprintln(f\"{path}: text of {t.len()} bytes\")\n\t}\n}\n")
+    let small: Vec[u8] = [104, 105, 10]
+    fs::write("check/small", tmp, small)
+    let mut big: Vec[u8] = []
+    while big.len() < 2097152 {
+        for b in [97, 195, 164, 226, 130, 172, 240, 157, 132, 158, 98] {
+            big.push(b as u8)
+        }
+    }
+    fs::write("check/large", tmp, big.clone())
+    big[1500001] = 255
+    fs::write("check/broken", tmp, big)
+    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/check")
+    if built.code != 0 {
+        println(built.stdout)
+    }
+    let bin = f"{dir}/check/target/nikaia/bin/check"
+    for symbol in ["pthread_create", "sched_getaffinity"] {
+        println(f"imports {symbol}: {imported(bin, symbol)}")
+    }
+    for file in ["small", "large", "broken"] {
+        let ran = process::run(bin, [f"{file}"]; dir: f"{dir}/check")
+        print(ran.stdout)
+        println(f"{file} looks up pthread_create: {looked_up(bin, f"{dir}/check", file)}")
+    }
+}

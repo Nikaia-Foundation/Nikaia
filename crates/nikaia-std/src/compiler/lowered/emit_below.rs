@@ -25,7 +25,7 @@ pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_>, item: &Item, own
             let name = *name;
             let called = match name { Some(__nikaia_value) => __nikaia_value, None => return -1 };
             if world.words.resolve(called) != own { return -1; }
-            if at < args.len() as i64 && nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.either { return 1; }
+            if at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either { return 1; }
             return 0;
         },
         _ => { },
@@ -121,6 +121,29 @@ impl EmitState {
             }
         }
         seen > 0
+    }
+    pub(crate) fn takes_either_by_impl(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64) -> bool {
+        if callee.contains("::") {
+            let found = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
+            if found.is_some() {
+                let entry = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let signature = match entry.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if at >= signature.params.len() as i64 { return false; }
+                return nikaia_std::list::contains(&entry.mixed, &(&signature.params[nikaia_std::index::at(at)]).0);
+            }
+        }
+        let own = emit_base(callee);
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Fn { name, args, is_public, .. } => {
+                    let is_public = *is_public; let name = *name;
+                    let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if world.words.resolve(called) == own { return is_public && at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either && (&args[nikaia_std::index::at(at)]).ty.generics.is_empty(); }
+                },
+                _ => { },
+            }
+        }
+        false
     }
     pub(crate) fn either_result(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr) -> bool {
         let func = match value {

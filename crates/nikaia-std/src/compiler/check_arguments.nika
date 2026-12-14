@@ -933,23 +933,26 @@ fn check_arguments[H: CheckHost](
 				continue
 			}
 		// **A view handed to a parameter both kinds flow into** is borrowed as
-		// it is (ADR-text-representation-v2 D2).
-		if views_into_text(found_here, want) && either_param(world.here, key, at) {
-			// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
-			// below (#562).
-			if argument.arm
-				&& at < given.len()
-				&& check_arguments_a_choice(given[at])
-				&& given_here != null {
-					state.note_mixed(world, given[at], check_arguments_nullable(want))
-				} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
-					// A plain view into a `String?` goes inside its option
-					// (#598): `Some(either(s))`, as text of its own does.
-					let value = given_here ?? continue
-					state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
-				}
-			continue
-		}
+		// it is (ADR-text-representation-v2 D2). **So is one another package's
+		// ledger lists as `mixed`** (Part III 13.5, D23): the parameter takes
+		// either kind from every caller, a view lent, text of its own moved.
+		if views_into_text(found_here, want)
+			&& (either_param(world.here, key, at) || contract.mixed.contains(name)) {
+				// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
+				// below (#562).
+				if argument.arm
+					&& at < given.len()
+					&& check_arguments_a_choice(given[at])
+					&& given_here != null {
+						state.note_mixed(world, given[at], check_arguments_nullable(want))
+					} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
+						// A plain view into a `String?` goes inside its option
+						// (#598): `Some(either(s))`, as text of its own does.
+						let value = given_here ?? continue
+						state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
+					}
+				continue
+			}
 		// **A `usize` at the C boundary takes this language's own integer**
 		// (ADR-c-boundary-v1 D6, ADR-285 D1): this *is* the fit.
 		if state.a_count_at_the_boundary(written, want, found_here) {

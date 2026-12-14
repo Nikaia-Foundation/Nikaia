@@ -271,7 +271,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let mut said_a_name = false;
     let mut at = walked_from;
     while at < state.findings.len() as i64 {
-        if nikaia_std::index::get(&state.findings, nikaia_std::index::at(at)).code == "NK1117" && unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.message.ends_with("` isn't declared anywhere.") { said_a_name = true; }
+        if (&state.findings[nikaia_std::index::at(at)]).code == "NK1117" && unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.message.ends_with("` isn't declared anywhere.") { said_a_name = true; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let bound = nikaia_std::block::Text::from(world.words.resolve(name).to_string());

@@ -145,20 +145,22 @@ fn a_count_is_not_an_undeclared_type() {
 
 /// **D2: it copies as its elements do**, which is what decides whether the
 /// compiler writes the `&` at a call (ADR-views-v5
-/// D1). An `Array[i64, 3]` is copied the way a tuple of three `i64` is.
+/// D1). An `Array[i64, 2]` is copied the way a pair of `i64` is; one past
+/// 16 bytes is lent as `&[T; N]` (#3732), which
+/// `a_lent_fixed_array_is_lowered_as_a_reference.nika` covers.
 #[test]
 fn an_array_of_numbers_is_passed_by_value() {
-    let source = "fn sum(xs: Array[i64, 3]) -> i64 {\n\
-                  \x20   return xs[0] + xs[1] + xs[2]\n\
+    let source = "fn sum(xs: Array[i64, 2]) -> i64 {\n\
+                  \x20   return xs[0] + xs[1]\n\
                   }\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   println(f\"{sum([1, 2, 3])}\")\n\
+                  \x20   println(f\"{sum([1, 2])}\")\n\
                   }\n";
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     let rust = lowered(source);
-    assert!(rust.contains("fn sum(xs: [i64; 3]) -> i64"), "{rust}");
-    assert!(rust.contains("sum([1, 2, 3])"), "{rust}");
+    assert!(rust.contains("fn sum(xs: [i64; 2]) -> i64"), "{rust}");
+    assert!(rust.contains("sum([1, 2])"), "{rust}");
 }
 
 /// **A struct's field**, which is [ADR-284](../../../docs/specification/adr/adr-284.md)

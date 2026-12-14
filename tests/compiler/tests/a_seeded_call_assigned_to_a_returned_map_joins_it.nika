@@ -1,0 +1,32 @@
+// A seeded call whose result is assigned to a map the function hands back
+// joins that map, and is filled from it (#3781).
+
+use std::collections
+
+pub struct G {
+	pub known: collections::HashSet[String],
+	pub tracked: collections::HashSet[String],
+}
+
+pub fn reached(names: ref Vec[String]) -> collections::HashSet[String] {
+	let mut out: collections::HashSet[String] = collections::HashSet()
+	for n in names {
+		out.insert(n.clone())
+	}
+	return out
+}
+
+pub fn g_new(names: Vec[String], on: bool) -> G {
+	let mut known: collections::HashSet[String] = collections::HashSet()
+	known.insert("x")
+	let mut tracked: collections::HashSet[String] = collections::HashSet()
+	if on {
+		tracked = reached(names)
+	}
+	return G { known: known, tracked: tracked }
+}
+
+fn main() throws {
+	let g = g_new(["a", "b"], true)
+	println(g.known.len() + g.tracked.len())
+}
