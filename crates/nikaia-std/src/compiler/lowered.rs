@@ -3839,7 +3839,7 @@ pub mod prove_text {
 }
 pub mod prover_calls {
     #[allow(unused_imports)]
-    pub use super::{FreeFunction, prover_mut_params, prover_mut_param_in, ProverOutside, ProverLeaving};
+    pub use super::{FreeFunction, prover_mut_params, prover_mut_param_in, prover_code_params, prover_arg_may_change, ProverOutside, ProverLeaving};
 }
 pub mod prover_claims {
     #[allow(unused_imports)]
@@ -4058,4 +4058,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3f51eca7de89f8d7c175e53cfad84227c954ffe9c8bbb90a41211386a9240846";
+pub const LOWERED_DIGEST: &str = "f5b0d46ece430a4687c4a45779299639aa7bec1f333ccd7b9d5e9a1960b360a8";

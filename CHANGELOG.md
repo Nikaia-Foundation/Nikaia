@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1750] — 2026-12-14
+
+**Builders' changes (#3764)**
+- A parameter written through a raw pointer (`p.write(v)`) is kept, and the pointer handed on is copied, not kept.
+- The prover keeps a type's rule past a call of a code parameter that does not take its argument mut (#3764)
+
 ## [0.0.1749] — 2026-12-14
 
 **Builders' changes (#3413, #3634, #3659)**
