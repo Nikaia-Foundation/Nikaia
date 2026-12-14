@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/keeps.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/nikaia.proofs tests/compiler/nikaia.contracts tests/compiler/tests/a_move_in_a_loop_a_return_may_end_is_refused.nika tests/compiler/tests/a_move_in_a_loop_a_return_may_end_is_refused.stderr tests/compiler/tests/a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent.nika tests/compiler/tests/a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent.stdout tests/compiler/tests/known/a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent.nika tests/compiler/tests/known/a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent.stdout
+Commit: keeps: a ?? that unwraps a view keeps the view, not the parameter it points into
+Body: keeps.nika's `??` consumption kept every parameter its left side views (keeps_viewed_of via keep_part), so `let r = suffix(s) ?? ""` read only made `s` kept, NK1102 at the caller. keeps_handed_as(viewed: false) now leaves out what the value only views (call results, and a name's aliases that are only views), and keeps_viewed_of gains a `??` arm so a stored or returned join still keeps `s` (probes: `all.push(suffix(s) ?? "")`, `let r = suffix(s) ?? ""; all.push(r)`, `let r = suffix(s); let t = r ?? ""; all.push(t)` stay NK1102). Same false keep removed: the test library's shelved_shown no longer reads `keep shelf` (nikaia.contracts), and #1366's test's first shape (`returned ?? null` then `uses(value ?? continue)`, uses lends) runs, printing true false, so that shape now hands to a keeping callee to stay a move; its .stderr changes only line numbers.
+Fixes: #3675
+Changelog: A `??` over a call result that views a parameter, only read, no longer makes the function keep that parameter (NK1102 at its callers).
+Reviewed: 4e2e8dbf2581f0ca5bda711a8a1dcc04280232fd7cfa3d00b82fb7eed2968e7b
+Pushed: local 45f5dfd885cc34a9e54d544e5b55b19c12ef53fc
+Tests: known test a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent failed on $NIKAIA_OLD (NK1102 x2, NK2105) and passes --both-settings after the fix, moved by `nikaia test --known`; filters keep 229, lent 176, fallback 54, coalesce 40, option 97, view 371 all green; both shelved_shown callers green --both-settings; pre-push green (expectations 823); clippy clean; lower-std fixpoint stable (only keeps.rs, lowered.rs, nikaia.proofs moved)
+Gate: green
+Deviation: none
+Found: NK1343 (rustc "`s` does not live long enough") on a correct program: a callee whose `String` parameter is NOT written `ref` and whose result views it, joined with `??` and stored. Probe `fn plain(s: String) -> String? sync {\n\treturn s.strip_prefix("!!")\n}\n\nfn store3(s: String, mut all: Vec[String]) sync {\n\tlet r = plain(s) ?? ""\n\tall.push(r)\n}\n\nfn main() throws {\n\tlet mut all: Vec[String] = []\n\tlet mut t = String()\n\tt.push_str("!!a")\n\tstore3(t, all)\n\tprintln(f"{all.len()}")\n}` gives error[NK1343] on HEAD d7e133c7 and on bf1a5afb3; `all.push(plain(s) ?? "")` the same. It should print 1 (or refuse with NK1102 as the `ref String` twin does: keeps.nika now keeps `s` there). Suspected: keeps runs before the tiers publish `plain`'s `borrows s`, so keeps_viewed_of (keeps.nika) finds no view through `plain` and `store3` never keeps `s`; check by printing own.functions["plain"].borrows in through_a_view
+Needs: none
+Issue: complete
+Friction: scripts/probe.nika -- --file refuses a scratchpad path ("not a relative path below the working directory"), and commit.nika refuses a report in the scratchpad (Outside); both cost a turn
+Disk freed: none; target/nikaia-project-tests 4.2G, / 7.7G free, no new entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
