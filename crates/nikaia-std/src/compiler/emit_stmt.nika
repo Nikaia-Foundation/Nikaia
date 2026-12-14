@@ -3033,6 +3033,7 @@ impl EmitState {
 			// one that throws two errors hands them as its sum, which the
 			// box opens by the type each arm names.
 			let mut opening: String? = null
+			let mut enveloped = false
 			let mut inside = scope.clone()
 			let timed = self.emit_catch_is_a_timed_read(iter)
 			if name != "_" && (timed || self.facts.boxed_step_loops.contains(at)) {
@@ -3044,6 +3045,16 @@ impl EmitState {
 					opening = f"let {name}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
 					inside = scope.clone() with { caught_sum: "", caught_boxed: [named.clone()] }
 				}
+			} else if name != "_" {
+				// **A step that throws one error the program declares hands
+				// its envelope** (ADR-280 D10, #3832), opened at the binding as
+				// a call's `catch` opens it, so an arm matches the error itself;
+				// `std`'s step (`io::lines()`) hands its error plain.
+				let single = self.facts.single_step_errors.get(at) ?? ""
+				if single != "" && self.declared_errors.contains(single) {
+					opening = f"let ({name}, __nikaia_site) = {name}.split();"
+					enveloped = true
+				}
 			}
 			self.emit_stmt_block_opening_with(
 				world,
@@ -3052,7 +3063,7 @@ impl EmitState {
 				host,
 				block,
 				depth + 2,
-				flow.inside_a_loop(),
+				flow.inside_a_loop().handling(enveloped),
 				inside,
 				EmitTail::Statement,
 				opening,

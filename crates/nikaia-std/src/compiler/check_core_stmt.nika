@@ -4146,7 +4146,8 @@ fn check_core_stmt_declared_walk(
 		else => return null,
 	}
 	let mut shape = Shape::none()
-	for word in check_core_stmt_walk_words(world, name) {
+	let words = check_core_stmt_walk_words(world, name)
+	for word in words {
 		if word == "ends" {
 			shape.ends = true
 		} else if word == "sized" {
@@ -4164,7 +4165,9 @@ fn check_core_stmt_declared_walk(
 		is_sync: contract.sync_claim.is_sync(),
 		pauses: false,
 		fails: contract.fails_with.clone(),
-		resumes: [],
+		// **A loop's `catch` reads on after what the head `resumes`**
+		// (ADR-iterator-v2 D9, #3832).
+		resumes: iterator_resumed(words),
 		parallel: false,
 		shape: shape,
 	}
@@ -4189,12 +4192,21 @@ fn check_core_stmt_declared_reached(mut state: CheckState, written: ref Ty, walk
 
 /// The words after the type of `impl Iterator for name` in this package
 /// (ADR-iterator-v2 D3).
+/// The words of the type's one `impl Iterator`: the first file that says
+/// any, since the file checked is among `beside` too (#3832: its
+/// `resumes` names were listed twice).
 fn check_core_stmt_walk_words(world: ref CheckWorld, name: ref String) -> Vec[String] sync {
-	let mut said: Vec[String] = check_core_stmt_walk_words_in(world.here, name)
-	for other in world.beside {
-		said.extend(check_core_stmt_walk_words_in(other, name))
+	let said: Vec[String] = check_core_stmt_walk_words_in(world.here, name)
+	if !said.is_empty() {
+		return said
 	}
-	return said
+	for other in world.beside {
+		let theirs: Vec[String] = check_core_stmt_walk_words_in(other, name)
+		if !theirs.is_empty() {
+			return theirs
+		}
+	}
+	return []
 }
 
 fn check_core_stmt_walk_words_in(view: ref ParsedView, name: ref String) -> Vec[String] sync {
@@ -5019,6 +5031,10 @@ fn check_core_stmt_arm_resumes(
 	let written = words.join("::")
 	for name in resumes {
 		if name == written || name.ends_with(f"::{written}") {
+			return true
+		}
+		// A variant of a whole type the walk resumes after (ADR-iterator-v2 D9).
+		if written.starts_with(f"{name}::") {
 			return true
 		}
 	}

@@ -1,0 +1,55 @@
+// **A `catch` at a loop's end over an iterator whose step throws one error
+// of the program's opens it as a call's `catch` does** (ADR-loop-failure-v2
+// D8, #3832): an arm names a variant of the error itself, and the handler
+// reads its methods, over the type itself and over a chain on it. The
+// step says no `resumes`, so each handler ends its loop.
+enum Hiccup {
+	Again,
+	Broken,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Ticks {
+	n: i64,
+}
+
+impl Iterator for Ticks {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == 2 {
+			throw Hiccup::Again
+		}
+		if self.n > 3 {
+			return null
+		}
+		return self.n
+	}
+}
+
+fn main() throws {
+	let ticks = Ticks { n: 0 }
+	for t in ticks {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => { println("again") }
+		else => { println("broken") }
+	}
+	let tens = Ticks { n: 0 }
+	for t in tens.map(fn(x) { x * 10 }) {
+		println(f"{t}")
+	} catch {
+		Hiccup::Broken => { println("broken") }
+		else => { println("not broken") }
+	}
+	let more = Ticks { n: 0 }
+	for t in more {
+		println(f"{t}")
+	} catch {
+		println(f"ended: {error.message()}")
+	}
+}

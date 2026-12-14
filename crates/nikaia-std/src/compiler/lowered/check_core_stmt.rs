@@ -2359,9 +2359,10 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
         _ => return None,
     };
     let mut shape = Shape::none();
-    for word in check_core_stmt_walk_words(world, &name) { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
+    let words = check_core_stmt_walk_words(world, &name);
+    for word in words.iter() { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
     shape.failing_items = !contract.fails_with.is_empty();
-    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: vec![], parallel: false, shape })
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: iterator_resumed(&words), parallel: false, shape })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2381,9 +2382,13 @@ pub(crate) fn check_core_stmt_declared_reached(state: &mut CheckState, written: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_walk_words(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
-    let mut said: Vec<String> = check_core_stmt_walk_words_in(&world.here, name);
-    for other in world.beside.iter() { said.extend(check_core_stmt_walk_words_in(other, name)); }
-    said
+    let said: Vec<String> = check_core_stmt_walk_words_in(&world.here, name);
+    if !said.is_empty() { return said; }
+    for other in world.beside.iter() {
+        let theirs: Vec<String> = check_core_stmt_walk_words_in(other, name);
+        if !theirs.is_empty() { return theirs; }
+    }
+    vec![]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2801,7 +2806,10 @@ pub(crate) fn check_core_stmt_arm_resumes(world: &CheckWorld<'_, '_, '_, '_, '_,
         words.push_in(format!("{}", world.words.resolve(word)), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(words.join("::"));
-    for name in resumes.iter() { if *name == written || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; } }
+    for name in resumes.iter() {
+        if *name == written || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; }
+        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(written)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { return true; }
+    }
     false
 }
 

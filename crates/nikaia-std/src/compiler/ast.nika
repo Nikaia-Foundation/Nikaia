@@ -179,8 +179,9 @@ pub enum Item {
 		/// **What a sequence is as a whole**, the words after the type of
 		/// `impl Iterator for Lines replays ends sized`
 		/// ([ADR-iterator-v2](../../../docs/specification/adr/adr-iterator-v2.md)
-		/// D3): `replays`, `ends` and `sized`, as written, in order. Empty
-		/// for every other `impl`.
+		/// D3): `replays`, `ends` and `sized`, as written, in order, and
+		/// D9's clause as one word, `resumes(A::B, C)` (`iterator_resumed`
+		/// reads its names). Empty for every other `impl`.
 		words: Vec[String],
 		/// **The bounds the head's slots write** (ADR-295 D20): `impl
 		/// Table[K: Hash + Clone, V]` declares `K` with its bounds, one entry
