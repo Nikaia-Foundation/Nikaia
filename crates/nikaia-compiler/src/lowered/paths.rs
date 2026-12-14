@@ -149,7 +149,7 @@ pub(crate) fn find_last_text(c: &[scalar], word: &str) -> i64 {
 
 #[inline(always)]
 pub(crate) fn stands_at(c: &[scalar], at: i64, w: &[scalar]) -> bool {
-    for k in 0..w.len() as i64 { if *(&c[(at + k) as usize]) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { return false; } }
+    for k in 0..w.len() as i64 { if *(&c[nikaia_std::index::at(at + k)]) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { return false; } }
     true
 }
 
@@ -172,18 +172,18 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let group = exported("m", "inner::{a, b as c}");
     if !(group.len() == 2) { nikaia_std::abort::assertion_failed("assert(group.len() == 2)", None, &[("group.len()", (&&nikaia_std::abort::Operand(&(group.len() as i64))).shown()), ]) };
-    if !(unsafe { nikaia_std::proven::read(&group, (0) as usize) }.prefix == "inner") { nikaia_std::abort::assertion_failed("assert(group[0].prefix == \"inner\")", None, &[("group[0].prefix", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&group, (0) as usize) }.prefix))).shown()), ]) };
+    if !((&group[0]).prefix == "inner") { nikaia_std::abort::assertion_failed("assert(group[0].prefix == \"inner\")", None, &[("group[0].prefix", (&&nikaia_std::abort::Operand(&((&group[0]).prefix))).shown()), ]) };
     let a: Option<Named> = Some(Named { name: String::from("a"), alias: String::from("a") });
-    if !(unsafe { nikaia_std::proven::read(&group, (0) as usize) }.name == a) { nikaia_std::abort::assertion_failed("assert(group[0].name == a)", None, &[("group[0].name", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&group, (0) as usize) }.name))).shown()), ("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ]) };
+    if !((&group[0]).name == a) { nikaia_std::abort::assertion_failed("assert(group[0].name == a)", None, &[("group[0].name", (&&nikaia_std::abort::Operand(&((&group[0]).name))).shown()), ("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ]) };
     let c: Option<Named> = Some(Named { name: String::from("b"), alias: String::from("c") });
-    if !(unsafe { nikaia_std::proven::read(&group, (1) as usize) }.name == c) { nikaia_std::abort::assertion_failed("assert(group[1].name == c)", None, &[("group[1].name", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&group, (1) as usize) }.name))).shown()), ("c", (&&nikaia_std::abort::Operand(&(c))).shown()), ]) };
+    if !((&group[1]).name == c) { nikaia_std::abort::assertion_failed("assert(group[1].name == c)", None, &[("group[1].name", (&&nikaia_std::abort::Operand(&((&group[1]).name))).shown()), ("c", (&&nikaia_std::abort::Operand(&(c))).shown()), ]) };
     let glob = exported("", "crate::inner::*");
     if !((&glob[0]).prefix == "crate::inner") { nikaia_std::abort::assertion_failed("assert(glob[0].prefix == \"crate::inner\")", None, &[("glob[0].prefix", (&&nikaia_std::abort::Operand(&((&glob[0]).prefix))).shown()), ]) };
-    if !(unsafe { nikaia_std::proven::read(&glob, (0) as usize) }.name.is_none()) { nikaia_std::abort::assertion_failed("assert(glob[0].name == null)", None, &[("glob[0].name", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&glob, (0) as usize) }.name))).shown()), ]) };
+    if !((&glob[0]).name.is_none()) { nikaia_std::abort::assertion_failed("assert(glob[0].name == null)", None, &[("glob[0].name", (&&nikaia_std::abort::Operand(&((&glob[0]).name))).shown()), ]) };
     let single = exported("", " self::x::Y as Z ");
     if !((&single[0]).prefix == "self::x") { nikaia_std::abort::assertion_failed("assert(single[0].prefix == \"self::x\")", None, &[("single[0].prefix", (&&nikaia_std::abort::Operand(&((&single[0]).prefix))).shown()), ]) };
     let z: Option<Named> = Some(Named { name: String::from("Y"), alias: String::from("Z") });
-    if !(unsafe { nikaia_std::proven::read(&single, (0) as usize) }.name == z) { nikaia_std::abort::assertion_failed("assert(single[0].name == z)", None, &[("single[0].name", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&single, (0) as usize) }.name))).shown()), ("z", (&&nikaia_std::abort::Operand(&(z))).shown()), ]) };
+    if !((&single[0]).name == z) { nikaia_std::abort::assertion_failed("assert(single[0].name == z)", None, &[("single[0].name", (&&nikaia_std::abort::Operand(&((&single[0]).name))).shown()), ("z", (&&nikaia_std::abort::Operand(&(z))).shown()), ]) };
     let bare = exported("", "spawn");
     let one: Option<Named> = Some(Named { name: String::from("spawn"), alias: String::from("spawn") });
     if !((&bare[0]).name == one) { nikaia_std::abort::assertion_failed("assert(bare[0].name == one)", None, &[("bare[0].name", (&&nikaia_std::abort::Operand(&((&bare[0]).name))).shown()), ("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ]) };

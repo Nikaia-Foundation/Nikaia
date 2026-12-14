@@ -621,9 +621,9 @@ struct Emitter<'p> {
     /// assignment that becomes a binding of its own, and the `let`s that need
     /// no `mut` because of it.
     give_ups: crate::view_changes::GiveUps,
-    /// **The counters `bounds::proven` already found never negative**, by the
-    /// address of the body in `parsed` (`Proven::nonnegative_locals`).
-    nonnegative_bodies: HashMap<usize, HashSet<Symbol>>,
+    /// **The counters `bounds::proven` already found never negative**, by
+    /// where the body stands (`bounds::body_key`, `Proven::nonnegative_locals`).
+    nonnegative_bodies: HashMap<crate::bounds::BodyKey, HashSet<String>>,
     /// **Which checks there are and which are proved**, for the order a
     /// block's statements are written in (ADR-379).
     order_proofs: nikaia_compiler::emit_order::EmitOrderProofs,
@@ -807,10 +807,6 @@ impl<'p> Emitter<'p> {
         self
     }
 
-    fn text(&self, sym: Symbol) -> &str {
-        self.parsed.text(sym)
-    }
-
     /// A module's items and nothing else - no preamble, no `mod` header.
     fn items_only(&self) -> Result<Lowered> {
         self.unit(false)
@@ -896,7 +892,7 @@ struct ContractsHost<'a> {
     library: &'a crate::contracts::Ledger,
     build: &'a Build,
     seeds: &'a seeds::Seeds,
-    nonnegative_locals: std::cell::RefCell<HashMap<usize, HashSet<Symbol>>>,
+    nonnegative_locals: std::cell::RefCell<HashMap<crate::bounds::BodyKey, HashSet<String>>>,
 }
 
 impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
