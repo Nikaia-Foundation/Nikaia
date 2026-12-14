@@ -1,0 +1,10 @@
+fine
+caught not an identifier: x y
+caught too long: 14
+caught load
+loaded []
+word
+Error: not an identifier: a b
+  raised at check
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+exit 1
