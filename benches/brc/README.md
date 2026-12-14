@@ -89,7 +89,7 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   program is a binary of its own, for the same reason.
 * **One core for the programs written for this bench.** AI variant 2 runs
   on one, so the Nikaia programs are counted at `user-pool = 1` in their
-  runtime configuration (ADR-threads-v2 D2), where `task::cores()` is 1.
+  runtime configuration (ADR-threads-v3 D2), where `task::cores()` is 1.
   `1brc.nika` and `fast.nika` at the default pool, on every core, are
   checked for their output and not counted: under callgrind the number of
   pieces, each a table to fill and merge, depends on how the threads were

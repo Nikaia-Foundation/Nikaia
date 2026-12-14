@@ -1058,6 +1058,7 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	let mut pushed = sha.clone()
 	let mut head = "sha"
 	if !first.ok {
+		drive_push_rejected()
 		let now = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		if now != sha {
 			drive_log(f"SUITE {drive_short(sha)} green, push rejected and HEAD moved on: the next suite pushes")
@@ -1080,6 +1081,7 @@ fn drive_push(dir: String, sha: String) -> String throws {
 		let now = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
 		head = if now == merge { "head" } else { "sha" }
 	}
+	drive_push_tries_reset()
 	drive_close_pushed(before, pushed)
 	let note = drive_release(dir, pushed)
 	drive_wake(dir, f"PUSHED {drive_short(pushed)}, {note}")
@@ -1161,6 +1163,34 @@ fn drive_push_rounds() -> i64 {
 	return 3
 }
 
+// The pushes to `develop` rejected in a row in this checkout, across suites
+// (owner, 2026-12-13: while other lanes push faster than a merge round with
+// its short checks takes, nothing landed for three hours; after this many
+// rejected attempts the next merge is pushed without the short checks).
+fn drive_push_cheap_after() -> i64 {
+	return 2
+}
+
+// The file that counts them: one line, overwritten, emptied by a push.
+fn drive_push_tries_file() -> String {
+	return "target/push-tries"
+}
+
+fn drive_push_tries() -> i64 throws {
+	return text::parse_i64(drive_read(drive_push_tries_file()).trim()) ?? 0
+}
+
+// A push to `develop` was rejected: one more in the count.
+fn drive_push_rejected() throws {
+	process::run("mkdir", ["-p", "target"])
+	fs::write(drive_push_tries_file(), drive_here(), f"{drive_push_tries() + 1}\n")
+}
+
+// A push landed: the count starts again.
+fn drive_push_tries_reset() throws {
+	process::run("rm", ["-f", drive_push_tries_file()])
+}
+
 // The merge rounds of drive_push, after the push of SHA was rejected: each
 // round (`MERGE <sha8> round <k>`, the sha merged into) fetches
 // `origin/develop`, merges it into HEAD and regenerates the lowered files and
@@ -1171,7 +1201,11 @@ fn drive_push_rounds() -> i64 {
 // 2026-11-08) and pushes exactly the merge commit when they pass (a merge,
 // not a rebase: a rebase replays the tested commits and, on 2026-11-05,
 // deleted every brief a replayed commit had untracked). Rejected again, the
-// next round merges the newer `origin/develop`. Short checks red, or still
+// next round merges the newer `origin/develop`. Once drive_push_cheap_after
+// pushes in a row were rejected (drive_push_tries, counted across suites), a
+// round regenerates the merge as before but skips the short checks and
+// pushes it at once (`MERGE <sha8> round <k> cheap`, owner 2026-12-13): the
+// suite tested this lane's side, CI tests the merge. Short checks red, or still
 // rejected after the last round: nothing is pushed, the merge stays in HEAD,
 // the next suite tests it on CI, and "" is returned (also when HEAD moved on
 // past the last merge between rounds); a merge that conflicts
@@ -1202,20 +1236,30 @@ fn drive_push_merges(sha: String, lower: String, build: String, badges: String, 
 		// them left develop red (`lowered/sv_smtlib.rs`, `self-hosted.svg`).
 		drive_merge_fetched("push rejected", lower, build, badges)
 		let merge = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
-		drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
+		let tries = drive_push_tries()
+		let cheap = tries >= drive_push_cheap_after()
 		let mut failed: String = ""
-		if check == "" {
-			failed = drive_merge_check(base, merge)
+		if cheap {
+			drive_log(f"MERGE {drive_short(merge.clone())} round {k} cheap: short checks skipped after {tries} rejected pushes")
 		} else {
-			let run = process::run("sh", ["-c", check.clone()])
-			if !run.ok { failed = check.clone() + "\n" + run.stdout + run.stderr }
+			drive_log(f"MERGE {drive_short(merge.clone())} round {k}")
+			if check == "" {
+				failed = drive_merge_check(base, merge)
+			} else {
+				let run = process::run("sh", ["-c", check.clone()])
+				if !run.ok { failed = check.clone() + "\n" + run.stdout + run.stderr }
+			}
 		}
 		if failed != "" {
 			drive_log(f"SUITE {drive_short(sha.clone())} green, merged with origin/develop red in the short checks: not pushed, the next suite tests the merge")
 			drive_log(drive_tail(failed, 40))
 			return ""
 		}
-		if process::run("git", ["push", "origin", f"{merge}:develop"]).ok { return merge }
+		if process::run("git", ["push", "origin", f"{merge}:develop"]).ok {
+			drive_push_tries_reset()
+			return merge
+		}
+		drive_push_rejected()
 		expect = merge
 		k += 1
 	}
@@ -1270,7 +1314,10 @@ fn drive_no_bump() -> bool throws {
 // in `target/proved-<sha8>/target`), runs `lower-std --bounds --asserts
 // --sysroot <worktree>/crates` and `scripts/proved.nika` on the report in the
 // worktree, appends one line to DIR/proved.log (drive_proved_lines) and its
-// lines to DIR/proved.out, and removes `target/proved-<sha8>` with the
+// lines to DIR/proved.out, writes the whole summary of proved.nika (every
+// reason and the files with the most unproved sites, about 30 KB) over
+// DIR/proved-last.txt, one file a lane, so the lane can see which unproved
+// sites no issue covers without measuring again, and removes `target/proved-<sha8>` with the
 // worktree. The driver prints DIR/proved.out at each round and while it waits
 // for a suite (drive_proved_report): `PROVED <version> <sha8>: ...` with the
 // change since the last line of the log, and `PROVED FELL ...` (a WAKE,
@@ -1356,6 +1403,9 @@ fn drive_proved(dir: String, sha: String) throws {
 	}
 	let summed = process::run("sh", ["-c", f"cd '{tree}' && {cache} '{exe}' run scripts/proved.nika -- bounds-report.txt"])
 	let version = drive_proved_version(drive_read(f"{tree}/CHANGELOG.md"))
+	if summed.ok && summed.stdout.starts_with("proved: ") {
+		fs::write(f"{dir}/proved-last.txt", drive_here(), f"{version} {sha}\n" + summed.stdout)
+	}
 	for l in drive_proved_summed(dir, version, sha, summed) { drive_append(out, l) }
 	drive_proved_clean(base)
 }
@@ -2740,7 +2790,15 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	if !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
-		let failed = drive_merge_check(sha.clone(), push)
+		// After drive_push_cheap_after rejected pushes in a row, pushed
+		// without the short checks, as in drive_push_merges (owner, 2026-12-13).
+		let tries = drive_push_tries()
+		let mut failed: String = ""
+		if tries >= drive_push_cheap_after() {
+			drive_log(f"SUITE {drive_short(push)} cheap: short checks of the merge skipped after {tries} rejected pushes")
+		} else {
+			failed = drive_merge_check(sha.clone(), push)
+		}
 		if failed != "" {
 			drive_short_red(dir, push, covered, failed)
 			return
@@ -4630,6 +4688,128 @@ fn drive_builder_after(dry: bool, dir: String, brief: String) throws {
 	}
 	drive_comment_file(dir, brief)
 	process::run("rm", ["-f", f"{brief}.running"])
+	drive_backup(dir)
+}
+
+// The branch the lane's work is backed up to (owner, 2026-12-13: a restarted
+// VM lost the commits a driver had not pushed yet): NIKAIA_DRIVE_BACKUP, or
+// `drive-backup/<lane>` after the lane directory's last part; `off` turns
+// the backup and the resume off.
+fn drive_backup_branch(dir: String) -> String throws {
+	let set = env::var("NIKAIA_DRIVE_BACKUP") ?? ""
+	if set != "" { return set }
+	let mut lane: String = ""
+	for part in dir.split("/") {
+		if part != "" { lane = part.clone() }
+	}
+	return f"drive-backup/{lane}"
+}
+
+// Backs up HEAD and the lane directory (git-ignored, gone with the VM too) to
+// drive_backup_branch, without touching the checkout's index or files: one
+// commit whose tree is HEAD's plus DIR, written through its own index
+// (`target/drive-backup.index`), first parent HEAD, second the branch's last
+// backup, so each push is a fast-forward and no force is needed. Skipped
+// during a merge (MERGE_HEAD) and when the tree is the one last pushed
+// (`target/drive-backup.last`). A failed push is logged
+// (`BACKUP push to BRANCH failed: WHY`) and tried again next time.
+fn drive_backup(dir: String) throws {
+	let branch = drive_backup_branch(dir)
+	if branch == "off" { return }
+	let git_dir = process::run("git", ["rev-parse", "--git-dir"]).stdout.trim().clone()
+	if fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) { return }
+	// A repository without a commit or without `origin` has nothing to back up.
+	if !process::run("git", ["rev-parse", "-q", "--verify", "HEAD"]).ok { return }
+	if !process::run("git", ["remote", "get-url", "origin"]).ok { return }
+	process::run("mkdir", ["-p", "target"])
+	let written = process::run(
+		"sh",
+		["-c", f"set -e; export GIT_INDEX_FILE=target/drive-backup.index; git read-tree HEAD; git add -f -A -- '{dir}'; git write-tree"],
+	)
+	let tree = written.stdout.trim().clone()
+	if !written.ok || tree == "" {
+		drive_log(f"BACKUP skipped: the tree of {dir} was not written ({drive_git_said(written.stderr)})")
+		return
+	}
+	if drive_read("target/drive-backup.last").trim() == tree { return }
+	let local = f"refs/backup/{branch}"
+	let fetched = process::run("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{branch}:{local}"])
+	let head = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+	let message = f"drive backup: {drive_short(head)} and {dir}"
+	let made = if fetched.ok {
+		process::run("git", ["commit-tree", drive_operand(tree.clone()), "-p", "HEAD", "-p", local.clone(), "-m", message])
+	} else {
+		process::run("git", ["commit-tree", drive_operand(tree.clone()), "-p", "HEAD", "-m", message])
+	}
+	let commit = drive_operand(made.stdout.trim().clone())
+	if !made.ok || commit == "" {
+		drive_log(f"BACKUP skipped: git commit-tree failed ({drive_git_said(made.stderr)})")
+		return
+	}
+	let pushed = process::run("git", ["push", "-q", "origin", f"{commit}:refs/heads/{branch}"])
+	if !pushed.ok {
+		drive_log(f"BACKUP push to {branch} failed: {drive_git_said(pushed.stderr)}")
+		return
+	}
+	process::run("git", ["update-ref", local, commit])
+	fs::write("target/drive-backup.last", drive_here(), tree + "\n")
+	drive_log(f"BACKUP {drive_short(head)} and {dir} pushed to {branch}")
+}
+
+// At a start (owner, 2026-12-13): takes the work back from the last backup
+// (drive_backup), so a run on a fresh VM goes on where the lost one stopped.
+// The lane files missing here come back from the backup's tree (none is
+// overwritten, an ESCALATE excepted, which stays gone); its code commit (the
+// first parent) is fast-forwarded to, or merged as origin/develop is
+// (drive_merge_fetched with LOWER, BUILD, BADGES; LOWER empty:
+// drive_merge_lower), unless HEAD has it.
+// Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
+// a backup branch.
+fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
+	let branch = drive_backup_branch(dir)
+	if branch == "off" { return }
+	let local = f"refs/backup/{branch}"
+	let fetched = process::run("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{branch}:{local}"])
+	if !fetched.ok { return }
+	let tip = process::run("git", ["rev-parse", local]).stdout.trim().clone()
+	if tip == "" { return }
+	let code = process::run("git", ["rev-parse", f"{drive_operand(tip.clone())}^1"]).stdout.trim().clone()
+	if code == "" { return }
+	let mut missing: i64 = 0
+	let listed = process::run("git", ["ls-tree", "-r", "--name-only", drive_operand(tip.clone()), "--", dir.clone()]).stdout
+	for line in listed.split("\n") {
+		let p = line.trim().clone()
+		if p != "" && !p.ends_with("/ESCALATE") && !fs::exists(p, drive_here()) { missing += 1 }
+	}
+	if missing > 0 {
+		let restored = process::run(
+			"sh",
+			["-c", f"git archive --format=tar '{drive_operand(tip)}' -- '{dir}' | tar -x --skip-old-files --exclude=ESCALATE"],
+		)
+		if !restored.ok { drive_log(f"RESUME the lane files of {branch} did not come back: {drive_git_said(restored.stderr)}") }
+	}
+	let code = drive_operand(code)
+	let count = process::run("git", ["rev-list", "--count", f"HEAD..{code}"]).stdout.trim().clone()
+	if process::run("git", ["merge-base", "--is-ancestor", code.clone(), "HEAD"]).ok {
+		// Already in HEAD.
+	} else if process::run("git", ["merge-base", "--is-ancestor", "HEAD", code.clone()]).ok {
+		let cause = f"resuming from {branch}"
+		drive_merge_lock(cause)
+		let forward = process::run("git", ["merge", "-q", "--ff-only", "--autostash", code.clone()])
+		if !forward.ok {
+			drive_merge_unlock()
+			drive_escalate(f"{cause}, the fast-forward failed ({drive_git_said(forward.stderr + forward.stdout)})")
+		}
+		drive_autostash_settle(cause)
+		drive_merge_unlock()
+	} else {
+		let cause = f"resuming from {branch}"
+		drive_merge_lock(cause)
+		let low = if lower == "" { drive_merge_lower() } else { lower.clone() }
+		process::run("git", ["fetch", "-q", ".", code.clone()])
+		drive_merge_fetched(cause, low, build, badges)
+	}
+	drive_log(f"RESUME {drive_short(code)} from {branch}: {count} commits, {missing} lane files")
 }
 
 // At a start (#1885): a builder run the time limit cut off after its report
@@ -6910,6 +7090,28 @@ fn main() throws {
 		if scripts != "" { println(f"scripts brought: {scripts}") }
 		return
 	}
+	// The backup of a lane, alone (drive_backup): run in a repository with an
+	// `origin`; DIR the lane directory.
+	if args.len() == 3 && args[1] == "--backup" {
+		let lane = args[2].clone()
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		drive_backup(lane)
+		return
+	}
+	// The resume from a lane's backup, alone (drive_resume): DIR the lane
+	// directory, LOWER, BUILD, BADGES the commands of a conflicting merge.
+	if args.len() == 6 && args[1] == "--resume" {
+		let lane = args[2].clone()
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		drive_resume(lane, args[3], args[4], args[5])
+		return
+	}
 	// The merge rounds of a rejected push (#2008), without the release: run in
 	// a repository with an `origin` and SHA at HEAD; CHECK the short checks'
 	// command. Prints the merge pushed, or `none`.
@@ -7332,6 +7534,13 @@ fn main() throws {
 		println("BUILD cargo build --profile fast -p nikaia")
 		process::exit(1)
 	}
+	// The work a lost VM backed up is taken back first (drive_resume); a
+	// driver it changed runs anew.
+	if !dry {
+		let before = drive_read("scripts/drive.nika")
+		drive_resume(dir, "", drive_merge_build(), "python3 scripts/badges.py")
+		if drive_read("scripts/drive.nika") != before { drive_restart("RESTART drive: the backup brought scripts/drive.nika") }
+	}
 	// A suite a run ended by the time limit handed over is this run's, as in
 	// drive_focus; without it every restart merged and started a new suite.
 	if !dry { drive_adopt() }
@@ -7355,6 +7564,7 @@ fn main() throws {
 	}
 	let own = drive_read("scripts/drive.nika")
 	while runs <= max {
+		if !dry { drive_backup(dir) }
 		if !dry { drive_pickup(dir) }
 		if !dry { drive_proved_report(dir) }
 		if !dry && drive_read("scripts/drive.nika") != own {

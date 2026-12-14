@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1747 (Draft)
+**Version:** 0.0.1753 (Draft)
 **Date:** 2026-12-14
 
 ---
@@ -55,7 +55,7 @@ shared data intact in every program. How many threads run it is `user-pool`
 in `nikaia-runtime.toml` (Part III 13.3b), read when the program starts:
 `0`, the default, is the threads the process may run on, and `1` runs every
 task on the program's own thread, in one deterministic order. A target
-without threads runs one ([ADR-threads-v2](adr/adr-threads-v2.md) D2, D6, D7).
+without threads runs one ([ADR-threads-v3](adr/adr-threads-v3.md) D2, D6, D7).
 
 Each value gets the representation the compiler proves for it: a cheaper
 owner count and lock where nothing it holds can reach a second thread, and the
@@ -68,7 +68,7 @@ byte of what the program prints.
 
 > The compiler may be concurrent even when the program is not.
 
-*Note (2026-12-01): the build option `user_parallelism` is removed by [ADR-threads-v2](adr/adr-threads-v2.md);
+*Note (2026-12-01): the build option `user_parallelism` is removed by [ADR-threads-v3](adr/adr-threads-v3.md);
 a manifest that still names it is refused with a message that names `user-pool`.*
 
 #### The re-entrancy check — whether a broken rule is noticed
@@ -2805,7 +2805,7 @@ one.
 **The number of threads does not change a count.** A value that the program
 text lets cross keeps the safe count even when the program runs at one worker,
 and a value that nothing lets cross keeps the cheaper one at every number
-([ADR-threads-v2](adr/adr-threads-v2.md) D3). A `Shared` may not be handed to
+([ADR-threads-v3](adr/adr-threads-v3.md) D3). A `Shared` may not be handed to
 code nothing written down describes. What a program passes out of itself is what is **inside** the `Shared`, a view or a copy; a foreign library
 that keeps a value puts it in a hull of its own.
 `nikaia lower x.nika --sharing` prints which count each value got, why, and

@@ -7,7 +7,7 @@
 // default settings, exit 0. A valid file shows its `user-pool` in
 // `task::cores()` on a pool above one thread and its `cleanup-deadline` in
 // an expired drain (ADR-297 D6), exit 70. The program starts tasks, so its
-// `main` installs the pool (ADR-threads-v2 D9): one that reaches no task has
+// `main` installs the pool (ADR-threads-v3 D9): one that reaches no task has
 // none, and `task::cores()` is 1 there whatever the file says. The keys are not counted: ADR-289
 // D24 adds `send-file` (#120). Each message is named once, from the first
 // stderr line that holds it, with the temp path cut off. Moved from the

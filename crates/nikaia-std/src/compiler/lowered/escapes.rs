@@ -66,7 +66,7 @@ pub fn as_a_literal(text: &str) -> String {
 
 pub(crate) fn one_escape(c: &[scalar], at: i64) -> EscapeRead {
     let mut written: String = String::from("\\");
-    if at >= c.len() as i64 { return not_an_escape(&written, "a `\\` at the end of a literal escapes nothing"); }
+    if ((at) as usize) >= c.len() { return not_an_escape(&written, "a `\\` at the end of a literal escapes nothing"); }
     let first = *unsafe { nikaia_std::proven::read(&c, (at) as usize) };
     written.push(first);
     if first == 'x' { return a_byte(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &written); }
@@ -113,7 +113,7 @@ pub(crate) fn a_byte(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
 #[inline(always)]
 pub(crate) fn a_character(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
     let mut written = nikaia_std::block::Text::from(so_far.to_string());
-    if from >= c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } != '{' { return not_an_escape(&written, "`\\u` takes its digits in braces, as `\\u{1F600}`"); }
+    if ((from) as usize) >= c.len() || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } != '{' { return not_an_escape(&written, "`\\u` takes its digits in braces, as `\\u{1F600}`"); }
     written.push('{');
     let mut end = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
     let mut closed = false;

@@ -9,7 +9,7 @@
 // * `examples/hello-http`'s three counters are handed to the children of a
 //   supervisor through a kept lambda. The sharing report
 //   says why each is atomic (ADR-328): it crosses there, in the one build
-//   every program has (ADR-threads-v2 D1).
+//   every program has (ADR-threads-v3 D1).
 use std::env
 use std::process
 

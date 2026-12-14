@@ -5,7 +5,7 @@
 // operation queued to one: a read of standard input. After it one runs, and
 // the program still ends: the wrapper's drain at exit stops it (ADR-297 D6).
 // `main` reaches the timers (a sleep it never takes), so it installs the I/O
-// threads (ADR-threads-v2 D9); a `main` that reaches no runtime part reads
+// threads (ADR-threads-v3 D9); a `main` that reaches no runtime part reads
 // its input on its own thread and starts none.
 use std::fs
 use std::io

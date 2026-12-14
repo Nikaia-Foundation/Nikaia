@@ -88,7 +88,7 @@ pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut dyn FnMut(i64, &Type) -> String, arity: &mut dyn FnMut(&str) -> i64, unit: i64, ty: &Type, at: &MpAt, out: &mut Vec<MpPosition>, depth: i64) {
     if (*ty.code).is_some() || depth > 6 { return; }
-    let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(unit))).resolve(ty.name).to_string());
+    let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (unit) as usize)).resolve(ty.name).to_string());
     if !ty.is_tuple && mp_is_map(&name) {
         let seed = key(unit, ty);
         let within = mp_ordinal(g, at);
@@ -1058,7 +1058,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     let mut target_name: String = String::from("");
     if target.is_some() {
         let t = match target { Some(__nikaia_value) => __nikaia_value, None => return None };
-        target_name = mp_short((*nikaia_std::index::get(&held.words, nikaia_std::index::at(unit))).resolve(t.name));
+        target_name = mp_short((*nikaia_std::index::get(&held.words, (unit) as usize)).resolve(t.name));
     }
     let mut g = MpGather { target: nikaia_std::block::Text::from(target_name.to_string()), nested: false, counters: vec![] };
     let mut positions: Vec<MpPosition> = vec![];
@@ -1081,7 +1081,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     if positions.is_empty() { return None; }
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() { names.insert(nikaia_std::block::Text::from(p.name.to_string())); }
-    let mut b = MpBody { words: *nikaia_std::index::get(&held.words, nikaia_std::index::at(unit)), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: false, locals: collections::BTreeMap::new(), result: vec![], callees, pending, literals: collections::BTreeMap::new(), inner_of: collections::BTreeMap::new() };
+    let mut b = MpBody { words: *nikaia_std::index::get(&held.words, (unit) as usize), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: false, locals: collections::BTreeMap::new(), result: vec![], callees, pending, literals: collections::BTreeMap::new(), inner_of: collections::BTreeMap::new() };
     for p in positions.iter() {
         if p.owner == mp_result() {
             let id = b.new_root(String::from(""));

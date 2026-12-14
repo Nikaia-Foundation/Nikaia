@@ -1906,7 +1906,7 @@ impl EmitState {
 					null => {},
 				}
 				// **The atomic instance of a function both kinds reach**
-				// (ADR-threads-v2 D4).
+				// (ADR-threads-v3 D4).
 				if walk.instance {
 					emitted = f"{emitted}__atomic"
 				}

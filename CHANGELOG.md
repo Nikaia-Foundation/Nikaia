@@ -8,6 +8,41 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1753] — 2026-12-14
+
+**A proved copy into a mut cut is lent on, not borrowed again**
+- A copy into a `mut` cut of a list or a `raw` run whose range is proved no longer fails to compile (rustc E0596 on `&mut to`)
+
+## [0.0.1752] — 2026-12-14
+
+**tiers: a variant's String part built from an element a `for` walks of a lent list is a view of it, as a field is (ADR-views-v5 D5, #1564)**
+- A variant's `String` part built from an element a `for` walks of a lent list, or a field of one, is a view of it, as a struct field is: `out.push(Tok::Word(w))` over `words: Vec[String]` is accepted instead of NK1106, and `Tok::Word(n.raw)` instead of NK2106.
+
+## [0.0.1751] — 2026-12-14
+
+**A program that reads only regular files starts no runtime, links no drain join and reads no launcher variable at start (#3705)**
+- A program that reads only regular files starts no runtime - the read is decided without building it, the drain links its wait and thread join only where an I/O thread or a child wait exists, and the panic hook reads the launcher's file name only on a panic; yaml load on small counts 714,707 Ir to saphyr's 715,159 (ADR-threads-v3 D9).
+
+## [0.0.1750] — 2026-12-14
+
+**Builders' changes (#3764)**
+- A parameter written through a raw pointer (`p.write(v)`) is kept, and the pointer handed on is copied, not kept.
+- The prover keeps a type's rule past a call of a code parameter that does not take its argument mut (#3764)
+
+## [0.0.1749] — 2026-12-14
+
+**Builders' changes (#3413, #3634, #3659)**
+- Bounds: a callee's found relation of its result may end at a multiple of a length (ADR-prover-found-facts-v1 D8, #3413): `return v << 1` (or `2 * v + 1`) of a `v < self.value.len()` now proves `self.value[l >> 1]` in the callee the result is handed to; `x << k` is a term of the walk.
+- Faster division in private functions: a signed parameter that every caller in the package keeps at or above zero counts as never negative in the function's body, so its division by a positive literal is done as unsigned (spectral-norm's den), and the results are the same.
+- `nikaia run tools/spec-coverage.nika` lists, for each section of the specification and each rule in it, which tests show it holds (a citing test, a test expecting its NK code, a test using its construct, its examples, a Rust test), with a summary per Part and the largest gaps.
+
+## [0.0.1748] — 2026-12-14
+
+**Builders' changes (#3753)**
+- A program links only the runtime parts its `main` reaches - the I/O threads, the io_uring ring, the task pool and admission are installed by the generated `main` from the ledger's `reaches`; a program that reaches none runs its file and stdin operations on its own thread and imports no thread start (ADR-threads-v3 D9).
+- The parallel UTF-8 check binds no thread function at program start: a program that checks only small texts imports no pthread_create, and the first text over 1 MiB looks it up (ADR-threads-v3 D10).
+- ADR-threads-v3: a library's own parallel path pays its start where it runs - D10 records that std's parallel UTF-8 check looks its thread functions up on first use, so no program binds pthread_create at start for it; threads-v2 archived, D1-D9 unchanged.
+
 ## [0.0.1747] — 2026-12-14
 
 **Builders' changes (#1484, #1524)**

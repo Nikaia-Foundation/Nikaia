@@ -2040,7 +2040,7 @@ pub struct FnContract {
 	/// it holds; a call nobody can see into does not count.
 	pub places: bool,
 	/// **The runtime parts the program can reach through it**
-	/// (ADR-threads-v2 D9, Part III 13.5 `reaches`): `"tasks"` (a task, a
+	/// (ADR-threads-v3 D9, Part III 13.5 `reaches`): `"tasks"` (a task, a
 	/// parallel walk or fold), `"timers"`, `"readiness"` (a socket), in
 	/// that order, each a callee's or its own; every part where it calls
 	/// what nobody can see into. Written only where it holds.
