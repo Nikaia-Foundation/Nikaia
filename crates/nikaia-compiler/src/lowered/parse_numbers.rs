@@ -37,16 +37,16 @@ pub(crate) fn scale_power(ch: scalar) -> i64 {
 }
 
 pub(crate) fn scale_at(c: &[scalar], from: i64) -> Option<Scale> {
-    if from >= c.len() as i64 { return None; }
+    if ((from) as usize) >= c.len() { return None; }
     let power = scale_power(*unsafe { nikaia_std::proven::read(&c, (from) as usize) });
     if power == 0 { return None; }
     let mut base: u64 = 1000u64;
     let mut len: i64 = 1;
-    if unsafe { nikaia_std::proven::add::<i64>(from, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == 'i' {
+    if ((unsafe { nikaia_std::proven::add::<i64>(from, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == 'i' {
         base = 1024;
         len = 2;
     }
-    if unsafe { nikaia_std::proven::add::<i64>(from, len) } < c.len() as i64 && an_ascii_word(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, len)) as usize) }) { return None; }
+    if ((unsafe { nikaia_std::proven::add::<i64>(from, len) }) as usize) < c.len() && an_ascii_word(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, len)) as usize) }) { return None; }
     let mut by: u64 = 1u64;
     let mut turns: i64 = 0;
     while turns < power {
@@ -57,11 +57,11 @@ pub(crate) fn scale_at(c: &[scalar], from: i64) -> Option<Scale> {
 }
 
 pub(crate) fn upper_exponent(c: &[scalar], from: i64) -> i64 {
-    if from >= c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } != 'E' { return 0; }
+    if ((from) as usize) >= c.len() || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } != 'E' { return 0; }
     let mut sign: i64 = 0;
-    if unsafe { nikaia_std::proven::add::<i64>(from, 1) } < c.len() as i64 && (*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == '+' || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == '-') { sign = 1; }
+    if ((unsafe { nikaia_std::proven::add::<i64>(from, 1) }) as usize) < c.len() && (*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == '+' || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == '-') { sign = 1; }
     let mut digits: i64 = 0;
-    while unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), sign), digits) } < c.len() as i64 && an_ascii_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), sign), digits)) as usize) }) { digits = unsafe { nikaia_std::proven::add::<i64>(digits, 1) }; }
+    while ((unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), sign), digits) }) as usize) < c.len() && an_ascii_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), sign), digits)) as usize) }) { digits = unsafe { nikaia_std::proven::add::<i64>(digits, 1) }; }
     if digits == 0 { return 0; }
     unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(1, sign), digits) }
 }
