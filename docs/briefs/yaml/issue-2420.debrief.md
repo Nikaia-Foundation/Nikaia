@@ -1,0 +1,11 @@
+1. **Most time:** waiting on builds and runs: the `lower-std`/build cycle, building three bench programs (about 2 minutes each, the release `lto` settings), and callgrind on deep.yaml and scalars.yaml. The code change itself took 2 edits.
+2. **Looked up:** how a stream program is set up for the bench. I copied the bench program from `target/yaml-bench/events` and the build command from `bench.nika` line 220. I also read `parse_<rule>_slice_each`'s signature in the winnow-grammar checkout to confirm it returns the same type as the reader entry.
+3. **Checks run:** the stream tests, the yaml package tests, fmt, clippy, pre-push, the fixpoint, output comparison and callgrind. The run that cost the most for little was a third `lower-std` to confirm the fixpoint, which the cycle's own `git status` could not tell me. Nothing was wasted outright.
+4. **One change:** tell a builder with a *Measure* line how to build the bench program by itself. A short `scripts/yaml_bench_one.nika -- PROGRAM.nika` that builds a program with bench settings and prints the callgrind totals for each input would save about 8 turns.
+5. **What the issue lacked:**
+   - `broke I5`: *Done when* ("about what the in-memory program costs") rested on a cause that explains only part of the gap. The per-item thread and channel handoff (about 35M on deep.yaml) was never measured, so the *To build* list could not reach the target.
+   - `wrong I7`: the issue's in-memory figure (177.4M) was stale; it is 121.4M now. A figure should name the commit it was measured at.
+   - `knowledge: Measuring | The yaml bench's stream and in-memory programs are built by copying target/yaml-bench/events (nikaia.toml with opt-level 3, lto) and running RUSTFLAGS='-C overflow-checks=off' nikaia build.`
+6. **Facts:**
+   - `Fact: Measuring | A @stream walk hands each item through a thread and a zero-capacity channel (sync_channel(0)), so a profile of a stream program shows about 0.7k instructions per item in Sender::send and Channel::recv no matter how the grammar parses.`
+   - `Fact: Probes | A test that a stream walk gives the in-memory error passes on the old reader path too, because the edge-tracked reader already gave the in-memory errors, so it can only guard against a regression, not fail before the change.`
