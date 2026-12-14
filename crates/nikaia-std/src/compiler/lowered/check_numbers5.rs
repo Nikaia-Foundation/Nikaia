@@ -196,10 +196,7 @@ impl CheckState {
         }
         if done { return; }
         self.literal_shifts_as(world, value, ty, span);
-        for literal in literals.iter() {
-            let literal = *literal;
-            self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string()));
-        }
+        for literal in literals { self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string())); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
