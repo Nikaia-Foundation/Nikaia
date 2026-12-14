@@ -1,0 +1,346 @@
+// #3549 item 1: a power-of-two table of (hash, key, value) slots, linear
+// probing, the full hash compared before the key, growing at 50 % load,
+// against `std`'s map (hashbrown underneath), 1,000,000 lookups over 413
+// and over 100,000 byte-run keys of 4 to 22 bytes. The hash and the compare
+// are `runtime/hash.nika`'s (`text_words`, `short_mix`, `hash_long`,
+// `long_eq`), and the table searches once per length class, as `map.rs`
+// does, so the two sides differ in the table alone.
+//
+// Built as a project (README, *Linear probing*): `src/main.nika` this file,
+// `[trust] args = true`, else the command line makes every map keyed.
+//
+//     lin none N       the workload alone (names and readings, no table)
+//     lin std N        HashMap[ref Bytes, Stats], entry, as examples/1brc.nika
+//     lin stdown N C   HashMap[Bytes, Stats] of capacity C, the lin table's key type
+//     lin lin N B      the linear table, B buckets at the start
+use std::cli
+use std::collections
+use std::text
+
+comptime SEED1: u64 = 0x243f_6a88_85a3_08d3
+comptime SEED2: u64 = 0x1319_8a2e_0370_7344
+comptime ZC: u64 = 0xa409_3822_299f_31d0
+
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+@inline(always)
+fn mm(x: u64, y: u64) -> u64 {
+	let (low, high) = x.widening_mul(y)
+	return low ^ high
+}
+
+// std's runtime::text_words.
+@inline(always)
+fn words(bytes: Bytes) -> (i64, u64, u64) {
+	let len = bytes.len()
+	if len > 16 {
+		return (17, 0, 0)
+	}
+	if len >= 8 {
+		return (8, bytes.u64_le(0), bytes.u64_le(len - 8))
+	}
+	if len >= 4 {
+		return (4, bytes.u32_le(0) as u64, bytes.u32_le(len - 4) as u64)
+	}
+	if len > 0 {
+		return (1, bytes[0] as u64, ((bytes[len - 1] as u64) << 8) | (bytes[len / 2] as u64))
+	}
+	return (0, 0, 0)
+}
+
+@inline(never)
+fn hash_long(bytes: Bytes) -> u64 {
+	let len = bytes.len()
+	let mut s0 = SEED1
+	let mut s1 = SEED2
+	let mut off = 0
+	while off < len - 16 {
+		let t = mm(s0 ^ bytes.u64_le(off), ZC ^ bytes.u64_le(off + 8))
+		s0 = s1
+		s1 = t
+		off += 16
+	}
+	s0 ^= bytes.u64_le(len - 16)
+	s1 ^= bytes.u64_le(len - 8)
+	return mm(s0, s1) ^ (len as u64)
+}
+
+@inline(never)
+fn long_eq(a: Bytes, b: Bytes) -> bool {
+	let n = a.len()
+	if b.len() != n || n < 8 {
+		return false
+	}
+	let mut at = 0
+	while at + 8 < n {
+		if a.u64_le(at) != b.u64_le(at) {
+			return false
+		}
+		at += 8
+	}
+	return a.u64_le(n - 8) == b.u64_le(n - 8)
+}
+
+@inline(always)
+fn same(class: i64, stored: Bytes, query: Bytes, first: u64, last: u64) -> bool {
+	let n = stored.len()
+	if class == 17 {
+		return long_eq(query, stored)
+	}
+	if n != query.len() {
+		return false
+	}
+	if class == 8 {
+		if n < 8 { return false }
+		return ((stored.u64_le(0) ^ first) | (stored.u64_le(n - 8) ^ last)) == 0
+	}
+	if class == 4 {
+		if n < 4 { return false }
+		return (((stored.u32_le(0) as u64) ^ first) | ((stored.u32_le(n - 4) as u64) ^ last)) == 0
+	}
+	if class == 1 {
+		if n < 1 { return false }
+		let tail = ((stored[n - 1] as u64) << 8) | (stored[n / 2] as u64)
+		return (((stored[0] as u64) ^ first) | (tail ^ last)) == 0
+	}
+	return n == 0
+}
+
+struct Stats {
+	min: i64,
+	max: i64,
+	sum: i64,
+	count: i64,
+}
+
+impl Stats {
+	fn add(mut self, temp: i64) {
+		if temp < self.min { self.min = temp }
+		if temp > self.max { self.max = temp }
+		self.sum += temp
+		self.count += 1
+	}
+}
+
+// A slot: the key's full hash (0: empty), the key, the value.
+struct Slot {
+	hash: u64,
+	key: Bytes,
+	stats: Stats,
+}
+
+struct Table {
+	slots: Vec[Slot],
+	mask: i64,
+	items: i64,
+}
+
+fn empty_slot() -> Slot {
+	return Slot { hash: 0, key: Bytes([]), stats: Stats { min: 0, max: 0, sum: 0, count: 0 } }
+}
+
+fn table(buckets: i64) -> Table {
+	let mut slots: Vec[Slot] = []
+	slots.resize(buckets, empty_slot())
+	return Table { slots: slots, mask: buckets - 1, items: 0 }
+}
+
+impl Table {
+	// The reading `temp` of the station `name`: one search per length
+	// class, the class a constant in each, as std's map does.
+	@inline(always)
+	fn add(mut self, name: Bytes, temp: i64) {
+		let (class, first, last) = words(name)
+		if class == 8 {
+			self.add_in(8, name, first, last, temp)
+		} else if class == 4 {
+			self.add_in(4, name, first, last, temp)
+		} else if class == 17 {
+			self.add_in(17, name, first, last, temp)
+		} else if class == 1 {
+			self.add_in(1, name, first, last, temp)
+		} else {
+			self.add_in(0, name, first, last, temp)
+		}
+	}
+
+	@inline(always)
+	fn add_in(mut self, class: i64, name: Bytes, first: u64, last: u64, temp: i64) {
+		let h0 = if class == 17 { hash_long(name) } else {
+			mm(SEED1 ^ first, SEED2 ^ last) ^ (name.len() as u64)
+		}
+		let h = h0 | 1
+		let mut at = h.bits_as_i64() & self.mask
+		while true {
+			unsafe { assume(at >= 0 && at < self.slots.len()) }
+			let sh = self.slots[at].hash
+			if sh == h && same(class, self.slots[at].key, name, first, last) {
+				self.slots[at].stats.add(temp)
+				return
+			}
+			if sh == 0 {
+				self.claim(at, h, name, temp)
+				return
+			}
+			at = (at + 1) & self.mask
+		}
+	}
+
+	@inline(never)
+	fn claim(mut self, at: i64, h: u64, name: Bytes, temp: i64) {
+		unsafe { assume(at >= 0 && at < self.slots.len()) }
+		self.slots[at] = Slot {
+			hash: h,
+			key: name.clone(),
+			stats: Stats { min: temp, max: temp, sum: temp, count: 1 },
+		}
+		self.items += 1
+		if self.items * 2 > self.mask + 1 {
+			self.grow()
+		}
+	}
+
+	@inline(never)
+	fn grow(mut self) {
+		let mut bigger = table((self.mask + 1) * 2)
+		for s in self.slots.drain() {
+			if s.hash != 0 {
+				let mut at = s.hash.bits_as_i64() & bigger.mask
+				while true {
+					unsafe { assume(at >= 0 && at < bigger.slots.len()) }
+					if bigger.slots[at].hash == 0 {
+						break
+					}
+					at = (at + 1) & bigger.mask
+				}
+				bigger.slots[at] = s
+				bigger.items += 1
+			}
+		}
+		self.slots = bigger.slots
+		self.mask = bigger.mask
+	}
+}
+
+// `n` names, unique by their first four letters, 4 to 23 bytes.
+fn names(n: i64) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut state: u64 = 13
+	for i in 0..<n {
+		let mut name = String()
+		name.push((97 + i % 26) as u8 as scalar)
+		name.push((97 + i / 26 % 26) as u8 as scalar)
+		name.push((97 + i / 676 % 26) as u8 as scalar)
+		name.push((97 + i / 17576 % 26) as u8 as scalar)
+		let r = next(state)
+		for _ in 0..<(r % 12 + (r >> 20) % 8) {
+			let c = next(state)
+			name.push((97 + c % 26) as u8 as scalar)
+		}
+		out.push(name)
+	}
+	return out
+}
+
+fn checksum(min: i64, max: i64, sum: i64, count: i64, acc: i64) -> i64 {
+	return acc.wrapping_mul(31).wrapping_add(min + max * 7 + sum * 11 + count * 13)
+}
+
+fn run_std(all: Vec[Bytes], n: i64) throws {
+	let mut stations: collections::HashMap[ref Bytes, Stats] = collections::HashMap(capacity: 413)
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = all[(r % (n as u64)) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		stations
+			.entry(name)
+			.and_modify fn (stats) { stats.add(temp) }
+			.or_insert_with fn { Stats { min: temp, max: temp, sum: temp, count: 1 } }
+	}
+	let mut acc: i64 = 0
+	let mut total: i64 = 0
+	for (_, s) in stations {
+		acc = acc ^ checksum(s.min, s.max, s.sum, s.count, 0)
+		total += s.count
+	}
+	println(f"{stations.len()} stations, {total} rows, checksum {acc}")
+}
+
+fn run_std_owned(all: Vec[Bytes], n: i64, cap: i64) throws {
+	let mut stations: collections::HashMap[Bytes, Stats] = collections::HashMap(capacity: cap)
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = all[(r % (n as u64)) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		if stations[name]?.add(temp) == null {
+			stations.insert(name.clone(), Stats { min: temp, max: temp, sum: temp, count: 1 })
+		}
+	}
+	let mut acc: i64 = 0
+	let mut total: i64 = 0
+	for (_, s) in stations {
+		acc = acc ^ checksum(s.min, s.max, s.sum, s.count, 0)
+		total += s.count
+	}
+	println(f"{stations.len()} stations, {total} rows, checksum {acc}")
+}
+
+fn run_lin(all: Vec[Bytes], n: i64, buckets: i64) throws {
+	let mut t = table(buckets)
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = all[(r % (n as u64)) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		t.add(name, temp)
+	}
+	let mut acc: i64 = 0
+	let mut total: i64 = 0
+	for s in t.slots {
+		if s.hash != 0 {
+			acc = acc ^ checksum(s.stats.min, s.stats.max, s.stats.sum, s.stats.count, 0)
+			total += s.stats.count
+		}
+	}
+	println(f"{t.items} stations, {total} rows, checksum {acc}")
+}
+
+// The workload alone: the rows and their names, no table.
+fn run_none(all: Vec[Bytes], n: i64) throws {
+	let mut state: u64 = 17
+	let mut acc: i64 = 0
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = all[(r % (n as u64)) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		acc = acc.wrapping_add(name.len() as i64 + temp)
+	}
+	println(f"none {acc}")
+}
+
+fn main() throws {
+	let which = cli::args().nth(1) ?? "lin"
+	let n = text::parse_i64(cli::args().nth(2) ?? "413") ?? 413
+	let size = text::parse_i64(cli::args().nth(3) ?? "1024") ?? 1024
+	let mut all: Vec[Bytes] = []
+	for s in names(n) {
+		all.push(s.bytes.clone())
+	}
+	if which == "stdown" {
+		run_std_owned(all, n, size)
+	} else if which == "std" {
+		run_std(all, n)
+	} else if which == "none" {
+		run_none(all, n)
+	} else {
+		run_lin(all, n, size)
+	}
+}

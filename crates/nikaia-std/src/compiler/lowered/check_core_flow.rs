@@ -1330,6 +1330,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     state.stamped_condition = outer_condition;
+    check_core_flow_lent_options_beside_null(state, world, arms, &answered);
     check_core_flow_changed_through_a_mut_element(state, world, value, arms);
     let over = check_core_flow_caught(&state, world, &on, value);
     state.a_match_over_several_error_types(world, &over, value, arms, span);
@@ -1348,6 +1349,31 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if any && agree { return seen; }
     if !any && !arms.is_empty() { return Ty::Never; }
     check_core_flow_meet(state, world, expr, &answered, span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_lent_options_beside_null(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], answered: &[CheckArm<'_>]) {
+    let mut beside_null = false;
+    for arm in answered.iter() {
+        let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ends_in_null_literal(check_peeled(tail)) { beside_null = true; }
+    }
+    if !beside_null { return; }
+    for arm in arms.iter() {
+        let tail = check_peeled(&arm.body);
+        let name = match tail {
+            Expr::Variable(n, _) => { let n = *n; format!("{}", world.words.resolve(n)) },
+            _ => continue,
+        };
+        if !nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) || state.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(name.to_string()))) { continue; }
+        let ty = match state.arm_types.get(&(id_of(tail) as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let lent = match ty {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
+            _ => false,
+        };
+        if lent { state.facts.lent_option_results.insert(node_key(tail)); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
