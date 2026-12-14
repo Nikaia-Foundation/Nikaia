@@ -3964,7 +3964,7 @@ pub mod touch {
 }
 pub mod traits {
     #[allow(unused_imports)]
-    pub use super::{check_impls};
+    pub use super::{check_impls, iterator_resumed};
 }
 pub mod tree_build {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3bda176003a1c666ae8498b589c8618a5959eeec6acae5311038a37b70643ad4";
+pub const LOWERED_DIGEST: &str = "ecd9a473c5b8cfd2ea3dbcd61e979f5cc4370bde8a4a42632166581f146c15a8";
