@@ -12,7 +12,7 @@ main:
 total:
     plain   `s` (Shared[Vec[i64]])
              nothing crosses a thread with it, so the count is lowered
-             atomic in `total__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v2 D4)
+             atomic in `total__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v3 D4)
              one handle, so the count is never stepped
 
 4 `Shared` value(s): 2 plain, 2 atomic, of which 0 because this analysis could not decide.

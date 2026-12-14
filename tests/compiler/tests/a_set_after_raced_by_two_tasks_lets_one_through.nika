@@ -2,7 +2,7 @@
 // compares and stores as one step, so exactly one of them gets through and
 // the other is overtaken, where a `get` and a `set` would let both through
 // and lose one. The list crosses to the two `spawn`s, so in the
-// one build (ADR-threads-v2 D1) it is the crossing shape, at every
+// one build (ADR-threads-v3 D1) it is the crossing shape, at every
 // pool size.
 fn store(list: SharedMut[Vec[i64]], value: i64) -> i64 {
 	list.set([value]; after: [0]) catch { return 0 }

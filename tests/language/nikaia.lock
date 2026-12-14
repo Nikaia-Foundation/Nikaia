@@ -194,7 +194,6 @@ name = "checked-text"
 version = "0.1.0"
 dependencies = [
  "memmap2",
- "rayon",
  "simdutf8",
 ]
 
