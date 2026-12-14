@@ -1077,9 +1077,9 @@ fn per_view_sources_are_read_across_files() {
     let found = package_findings(&program);
     assert!(found.is_empty(), "{found:#?}");
     let pair = program.contracts.functions.get("pair").expect("pair");
-    assert_eq!(pair.returns, "left: ref(a), right: ref(b)");
+    assert_eq!(pair.returns, "left: from a, right: from b");
     let swapped = program.contracts.functions.get("swapped").expect("swapped");
-    assert_eq!(swapped.returns, "left: ref(y), right: ref(x)");
+    assert_eq!(swapped.returns, "left: from y, right: from x");
     package_compiled("per_view_sources_are_read_across_files", &dir, &program);
     let _ = std::fs::remove_dir_all(dir);
 }

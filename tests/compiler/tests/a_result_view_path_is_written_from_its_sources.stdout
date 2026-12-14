@@ -1,0 +1,5 @@
+lib built: exit 0
+returns = "left: from a, right: from b"
+returns = "left: from y, right: from x"
+app ran: exit 0
+hi hello

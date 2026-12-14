@@ -538,6 +538,10 @@ struct FnDecl {
 	beside: bool,
 	/// A method of a trait's: its signature is the trait's.
 	of_a_trait: bool,
+	/// The parameters a `mut` parameter's `from` names, on the method or on
+	/// its trait's (ADR-views-v5 D32): lent as views even in a trait's
+	/// method, since the trait lowers them so.
+	fed: Vec[i64],
 	/// A method that takes `ref mut self` or `mut self`: it may change its
 	/// subject.
 	changes_self: bool,
@@ -594,6 +598,7 @@ fn declared_of(
 		private_structs: collections::BTreeSet(),
 		private_fields: hb_private_fields(program.items, names),
 	}
+	let traits_fed = hb_traits_fed(program.items, names)
 	for item in program.items {
 		match item.node {
 			Item::Struct { name, fields, is_public, .. } => {
@@ -653,13 +658,23 @@ fn declared_of(
 				declared,
 				false,
 				beside_calls,
+				[],
 			),
 			// **A trait's method has the trait's signature** (ADR-text-representation-v2 D29):
 			// every type that implements it answers one type, so its
 			// positions are published ones.
 			Item::Impl { trait_name, target, methods, .. } => {
 				let owner = names.resolve(target.name).clone()
+				let of = match trait_name {
+					null => "",
+					t => names.resolve(t),
+				}
 				for method in methods {
+					let called = match method.node {
+						Item::Fn { name, .. } => own_name(name, names),
+						else => "",
+					}
+					let sources = traits_fed[f"{of}::{called}"]?.clone() ?? []
 					declare_function(
 						method.node,
 						owner.clone(),
@@ -667,6 +682,7 @@ fn declared_of(
 						declared,
 						trait_name != null,
 						beside_calls,
+						sources,
 					)
 				}
 			}
@@ -715,6 +731,7 @@ fn declare_rules(
 				published: def.public && rule.is_entry,
 				beside: true,
 				of_a_trait: false,
+				fed: [],
 				changes_self: false,
 				makes_its_text: false,
 			},
@@ -729,6 +746,7 @@ fn declare_function(
 	mut declared: TextDeclared,
 	of_a_trait: bool,
 	beside_calls: ref collections::BTreeSet[String],
+	trait_fed: ref Vec[i64],
 ) {
 	let (name, receiver, args, config, ret_type, is_public) = match item {
 		Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => (
@@ -750,6 +768,13 @@ fn declare_function(
 	let mut params: Vec[Type] = []
 	let mut changes: Vec[bool] = []
 	let mut keeps: Vec[bool] = []
+	let mut fed: Vec[i64] = trait_fed.clone()
+	let written = hb_fed_names(args, names)
+	for (at, arg) in args.iter().enumerate() {
+		if written.contains(names.resolve(arg.name)) && !fed.contains(at as i64) {
+			fed.push(at as i64)
+		}
+	}
 	for arg in args {
 		params.push(arg.ty.clone())
 		changes.push(arg.mutable)
@@ -777,6 +802,7 @@ fn declare_function(
 			published: is_public || of_a_trait || beside_calls.contains(own),
 			beside: of_a_trait || beside_calls.contains(own),
 			of_a_trait: of_a_trait,
+			fed: fed,
 			changes_self: changes_self,
 			makes_its_text: late_makes_its_text(item, names),
 		},
@@ -4640,9 +4666,13 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 		else => return null,
 	}
 	let function = walk.declared.fns[key]?.clone() ?? return null
-	if function.of_a_trait || at >= function.params.len() || function.changes[at] {
-		return null
-	}
+	// A trait's method lends only what a `mut` parameter's `from` names
+	// (ADR-views-v5 D32): the trait lowers it as a view.
+	if (function.of_a_trait && !function.fed.contains(at))
+		|| at >= function.params.len()
+		|| function.changes[at] {
+			return null
+		}
 	// **A `keep` parameter handed back is owned** (ADR-views-v5 D12, #1491):
 	// `fn own(keep a: String) -> String { return a }` moves `a` out, so its
 	// result owns and the caller gives `a` up.
@@ -9993,8 +10023,23 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	let of_a_trait = walk.declared.fns[key]?.of_a_trait ?? false
 	let held = walk_lists_of_views(key, args.len() as i64, walk)
 	let free: String? = if target == null { key.clone() } else { null }
+	// In a trait's method, the parameters a `mut` parameter's `from` names
+	// (ADR-views-v5 D32), as the trait lowers them.
 	let lent_fields: collections::BTreeSet[String] = if of_a_trait {
-		collections::BTreeSet()
+		let mut fed: Vec[i64] = []
+		match walk.declared.fns[key] {
+			null => {},
+			found => {
+				fed = found.fed.clone()
+			},
+		}
+		let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+		for (at, arg) in args.iter().enumerate() {
+			if fed.contains(at as i64) && !arg.keep && !arg.mutable && arg.ty.code == null {
+				lent.insert(ask.names.resolve(arg.name).clone())
+			}
+		}
+		lent
 	} else {
 		hb_text_field_roots(
 			item,
@@ -11601,10 +11646,11 @@ pub fn tier_hand_back(
 	let fields = hb_private_fields(program.items, words)
 	let mut views: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	let mut made: collections::BTreeSet[String] = collections::BTreeSet()
+	let fed = hb_traits_fed(program.items, words)
 	while true {
 		let before = views.len()
 		for mut item in program.items {
-			hb_item(item.node, words, plain, private, fields, held, views, made)
+			hb_item(item.node, words, plain, private, fields, held, views, made, fed)
 		}
 		if views.len() == before {
 			break
@@ -12203,6 +12249,7 @@ fn hb_item(
 	held: ref collections::BTreeSet[String],
 	mut views: collections::BTreeMap[String, Vec[i64]],
 	mut made: collections::BTreeSet[String],
+	fed: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	match item {
 		Item::Fn { .. } => hb_fn(item, words, plain, private, fields, held, views, true),
@@ -12213,8 +12260,14 @@ fn hb_item(
 				}
 			} else {
 				let owner = words.resolve(target.name).clone()
+				let of = words.resolve(trait_name ?? return).clone()
 				for mut method in methods {
-					hb_trait_from(method.node, words, plain, owner, made)
+					let called = match method.node {
+						Item::Fn { name, .. } => words.resolve(name ?? continue).clone(),
+						else => continue,
+					}
+					let sources = fed[f"{of}::{called}"]?.clone() ?? []
+					hb_trait_from(method.node, words, plain, owner, made, sources)
 				}
 			}
 		},
@@ -12230,25 +12283,35 @@ fn hb_item(
 /// parameter or result a free function's `from` makes a view
 /// (`hb_type_may_be_a_view`) is one here too, as the trait lowers it. Only
 /// the text positions go into `made`: they were written `String`.
+///
+/// **A parameter a `mut` parameter's `from` names is lent the same way**
+/// (ADR-views-v5 D32): `mut out: Vec[E] from n`, written on the impl's method
+/// or on its trait's (`sources`, the positions `hb_traits_fed` found), puts
+/// views of `n` into `out`, so the impl reads `n` as the view the trait lowers
+/// it as. Without that `from`, `out` receives nothing that views `n`.
 fn hb_trait_from(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
 	plain: ref collections::BTreeSet[String],
 	owner: ref String,
 	mut made: collections::BTreeSet[String],
+	sources: ref Vec[i64],
 ) {
 	match item {
 		Item::Fn { name, args, ret_type, is_extern, ret_from, .. } => {
-			if is_extern || ret_from.is_empty() {
+			let fed = hb_fed_names(args, words)
+			if is_extern || (ret_from.is_empty() && fed.is_empty() && sources.is_empty()) {
 				return
 			}
 			let symbol = name ?? return
 			let key = f"{owner}::{words.resolve(symbol)}"
 			let mut at = 0
 			for mut arg in args {
-				let named = ret_from.iter().any(fn(source) {
-					words.resolve(source) == words.resolve(arg.name)
-				})
+				let named = sources.contains(at)
+					|| fed.contains(words.resolve(arg.name))
+					|| ret_from.iter().any(fn(source) {
+						words.resolve(source) == words.resolve(arg.name)
+					})
 				if named && !arg.keep && !arg.mutable && hb_plain_text(arg.ty, words) {
 					hb_set(arg.ty)
 					made.insert(f"param {key} {at}")
@@ -12258,6 +12321,9 @@ fn hb_trait_from(
 						hb_set(arg.ty)
 					}
 				at += 1
+			}
+			if ret_from.is_empty() {
+				return
 			}
 			let text_result = match ret_type {
 				t => hb_plain_text(t, words),
@@ -12272,6 +12338,50 @@ fn hb_trait_from(
 		},
 		else => {},
 	}
+}
+
+/// The parameters a `mut` parameter's `from` names (ADR-views-v5 D32):
+/// `n` in `mut out: Vec[E] from n`.
+fn hb_fed_names(args: ref Vec[FnArg], words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for arg in args {
+		if arg.mutable {
+			let source = arg.from_param ?? continue
+			out.push(words.resolve(source).clone())
+		}
+	}
+	return out
+}
+
+/// **Each trait method whose `mut` parameter writes `from`** (ADR-views-v5
+/// D32, D14): `Trait::method` and the positions of the parameters those
+/// `from`s name, which an impl's parameters take by position.
+fn hb_traits_fed(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[i64]] {
+	let mut out: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Trait { name, methods, .. } => {
+				for method in methods {
+					let fed = hb_fed_names(method.node.args, words)
+					if fed.is_empty() {
+						continue
+					}
+					let mut at: Vec[i64] = []
+					for (position, arg) in method.node.args.iter().enumerate() {
+						if fed.contains(words.resolve(arg.name)) {
+							at.push(position as i64)
+						}
+					}
+					out.insert(f"{words.resolve(name)}::{words.resolve(method.node.name)}", at)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
 }
 
 /// A `String` written plain: no view yet, no option, no code, no slice.

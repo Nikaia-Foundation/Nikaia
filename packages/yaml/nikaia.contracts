@@ -25,7 +25,7 @@ signature = "(ref self) -> String"
 [fn."Loader::expansion"]
 sync = true
 throws = ["Error"]
-returns = "ref(self)"
+returns = "from self"
 panics = true
 touches = []
 views = ["self: borrowed", "name: borrowed", "input: borrowed", "<result>: borrowed"]
@@ -34,7 +34,7 @@ signature = "(ref mut self, name: ref String, start: u32, input: ref Bytes) -> N
 [fn."Loader::resolved"]
 sync = true
 throws = ["Error"]
-returns = "anchor: ref(self | n), raw: ref(self | n), style: ref(self | n), value: ref(self | n)"
+returns = "anchor: from self | n, raw: from self | n, style: from self | n, value: from self | n"
 keeps = ["n"]
 panics = true
 touches = []
@@ -44,7 +44,7 @@ signature = "(ref mut self, keep n: Node, input: ref Bytes) -> Node"
 [fn."Loader::resolved_entries"]
 sync = true
 throws = ["Error"]
-returns = "key: ref(self | entries), value: ref(self | entries)"
+returns = "key: from self | entries, value: from self | entries"
 keeps = ["entries"]
 panics = true
 touches = []
@@ -334,7 +334,7 @@ signature = "(mut d: Document, ended: bool, mut out: Vec[Event])"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "ref(input)"
+returns = "from input"
 keeps = ["input", "limits"]
 panics = true
 touches = []
@@ -349,7 +349,7 @@ signature = "(k: TagKind) -> bool"
 
 [fn."empty_of"]
 sync = true
-returns = "anchor: ref(p), tag: ref(p)"
+returns = "anchor: from p, tag: from p"
 panics = false
 touches = []
 views = ["p: borrowed", "<result>: borrowed"]
@@ -401,7 +401,7 @@ signature = "(e: ref Event) -> String"
 [fn."events"]
 pub = true
 sync = true
-returns = "ref(docs)"
+returns = "from docs"
 panics = true
 touches = []
 views = ["docs: borrowed", "<result>: borrowed"]
@@ -444,7 +444,7 @@ signature = "(k: TagKind, v: ref Node) -> bool"
 
 [fn."fold"]
 sync = true
-returns = "ref(raw)"
+returns = "from raw"
 keeps = ["raw"]
 mixed = ["<result>"]
 panics = true
@@ -597,7 +597,7 @@ signature = "(x: scalar) -> bool"
 
 [fn."joined"]
 sync = true
-returns = "anchor: ref(p | q), tag: ref(p | q)"
+returns = "anchor: from p | q, tag: from p | q"
 panics = false
 touches = []
 views = ["p: borrowed", "q: borrowed", "<result>: borrowed"]
@@ -649,7 +649,7 @@ signature = "(t: String) -> bool"
 
 [fn."leaf_event"]
 sync = true
-returns = "anchor: ref(n), style: ref(n), text: ref(n), value: ref(n)"
+returns = "anchor: from n, style: from n, text: from n, value: from n"
 panics = true
 touches = []
 views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
@@ -674,7 +674,7 @@ signature = "(t: ref String, at_break: bool) -> String from t"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "anchor: ref(input), directives: ref(input), raw: ref(input), style: ref(input), value: ref(input)"
+returns = "anchor: from input, directives: from input, raw: from input, style: from input, value: from input"
 keeps = ["input", "limits"]
 panics = true
 touches = []
@@ -708,7 +708,7 @@ signature = "(input: ref Bytes, at: i64) -> i64"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "anchor: ref(node), raw: ref(node), style: ref(node), tag: ref(node), value: ref(node)"
+returns = "anchor: from node, raw: from node, style: from node, tag: from node, value: from node"
 keeps = ["node"]
 panics = true
 places = true
@@ -719,7 +719,7 @@ signature = "(keep node: Node, input: ref Bytes) -> Node"
 [fn."merge_sources"]
 sync = true
 throws = ["Error"]
-returns = "ref(v)"
+returns = "from v"
 keeps = ["v"]
 panics = false
 touches = []
@@ -729,7 +729,7 @@ signature = "(keep v: Node, input: ref Bytes) -> Vec[Node]"
 [fn."merged_entries"]
 sync = true
 throws = ["Error"]
-returns = "key: ref(entries), value: ref(entries)"
+returns = "key: from entries, value: from entries"
 keeps = ["entries"]
 panics = true
 places = true
@@ -740,7 +740,7 @@ signature = "(keep entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
 [fn."merged_map"]
 sync = true
 throws = ["Error"]
-returns = "ref(m)"
+returns = "from m"
 keeps = ["m"]
 panics = true
 places = true
@@ -774,7 +774,7 @@ signature = "() -> i64"
 [fn."node"]
 pub = true
 sync = true
-returns = "value: ref(value)"
+returns = "value: from value"
 keeps = ["value"]
 panics = false
 touches = []
@@ -824,7 +824,7 @@ signature = "(t: ref Bytes) -> bool"
 
 [fn."opening"]
 sync = true
-returns = "anchor: ref(anchor)"
+returns = "anchor: from anchor"
 keeps = ["kind"]
 mixed = ["tag"]
 panics = false
@@ -843,7 +843,7 @@ signature = "(left: i64, k: ref Node, t: ref Node?) -> bool"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "ref(input)"
+returns = "from input"
 keeps = ["input", "limits"]
 panics = true
 touches = []
@@ -853,7 +853,7 @@ signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 1000
 [fn."parsed"]
 sync = true
 throws = ["Error"]
-returns = "ref(input)"
+returns = "from input"
 keeps = ["input", "limits"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
@@ -937,7 +937,7 @@ signature = "(t: String, radix: i64) -> i64?"
 [fn."read"]
 pub = true
 sync = true
-returns = "documents: ref(input)"
+returns = "documents: from input"
 keeps = ["limits"]
 panics = true
 touches = []
@@ -976,7 +976,7 @@ signature = "(k: TagKind) -> bool"
 
 [fn."scalar_text"]
 sync = true
-returns = "ref(n)"
+returns = "from n"
 keeps = ["n"]
 mixed = ["<result>"]
 panics = true
@@ -1069,7 +1069,7 @@ signature = "(tag: String) -> String"
 [fn."tagged"]
 pub = true
 sync = true
-returns = "ref(n)"
+returns = "from n"
 keeps = ["n", "tag"]
 panics = false
 touches = []
@@ -1086,7 +1086,7 @@ signature = "(input: ref Bytes, ds: ref Vec[Dir], mut n: Node)"
 
 [fn."taken_text"]
 sync = true
-returns = "ref(s)"
+returns = "from s"
 mixed = ["<result>"]
 panics = true
 touches = []
@@ -1096,7 +1096,7 @@ signature = "(mut s: Scalar) -> String"
 [fn."text"]
 pub = true
 sync = true
-returns = "ref(s)"
+returns = "from s"
 keeps = ["s"]
 mixed = ["<result>"]
 panics = true
@@ -1106,7 +1106,7 @@ signature = "(keep s: ref Scalar) -> String"
 
 [fn."uri_decoded"]
 sync = true
-returns = "ref(s)"
+returns = "from s"
 keeps = ["s"]
 mixed = ["<result>"]
 panics = false
@@ -1130,7 +1130,7 @@ signature = "(c: scalar) -> i64"
 
 [fn."value_text"]
 sync = true
-returns = "ref(s)"
+returns = "from s"
 keeps = ["s"]
 mixed = ["<result>"]
 panics = true
