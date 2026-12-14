@@ -9,8 +9,9 @@ publish = false
 
 [features]
 default = []
-# Check a large input in chunks across the rayon pool.
-rayon = ["dep:rayon"]
+# Check a large input in chunks on threads of its own, whose functions are
+# looked up with `dlsym` when such an input first comes, never bound at start.
+threads = []
 # Map a file, as bytes to be checked as text on demand.
 map = ["dep:memmap2"]
 # Check with SIMD (`simdutf8`): the same answer, verdict and offset, as the
@@ -18,7 +19,6 @@ map = ["dep:memmap2"]
 simd = ["dep:simdutf8"]
 
 [dependencies]
-rayon = { version = "1.10", optional = true }
 memmap2 = { version = "0.9", optional = true }
 simdutf8 = { version = "0.1", optional = true }
 

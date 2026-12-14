@@ -634,7 +634,7 @@ impl EmitState {
 	/// `crossings` is whether the build can have a value cross a thread: at one
 	/// user thread every count is plain (ADR-312 D10), also where the analysis
 	/// has no entry. `instance` is whether the function is written as its
-	/// atomic instance (ADR-threads-v2 D4), whose own class is atomic.
+	/// atomic instance (ADR-threads-v3 D4), whose own class is atomic.
 	fn count_at(
 		ref self,
 		crossings: bool,

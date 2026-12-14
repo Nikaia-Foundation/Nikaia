@@ -8,7 +8,7 @@
 //
 // One rule, and everything is downstream of it: **it may only ever take an
 // atomic away.** The atomic count is the floor (ADR-037 D6, lowered to the
-// plain one on a target without threads, ADR-312 D10 and ADR-threads-v2 D7); a value may be lowered
+// plain one on a target without threads, ADR-312 D10 and ADR-threads-v3 D7); a value may be lowered
 // to a plain count only where the analysis *proves* nothing crosses a thread
 // with it, and every case it cannot decide stays atomic with a reason from a
 // **closed list** - `Fallback`, the enumeration ADR-037 D8 answers "would an
@@ -115,7 +115,7 @@ pub struct Sharing {
 	/// the internal slots too, which the emitter lowers.
 	pub counts: collections::BTreeMap[String, Count],
 	/// The functions reached by values of both kinds, and where each call
-	/// goes (ADR-threads-v2 D4).
+	/// goes (ADR-threads-v3 D4).
 	pub instancing: Instancing,
 	/// **The slots no `wait_until` can see** (ADR-281 D39): their writes skip
 	/// the notification, so a lock nobody waits on pays nothing for it. A
@@ -123,7 +123,7 @@ pub struct Sharing {
 	pub quiet: collections::BTreeSet[String],
 }
 
-/// **One instance per representation** (ADR-threads-v2 D4): a function a
+/// **One instance per representation** (ADR-threads-v3 D4): a function a
 /// value that may cross reaches and one that may not reaches is written
 /// twice, plain under its own name and atomic as `name__atomic`, and each
 /// call is routed by what its argument's class was proven to be.
@@ -149,7 +149,7 @@ pub fn no_instancing() -> Instancing {
 }
 
 /// A handle handed to a function that may be written once per
-/// representation: joined only where it is not (ADR-threads-v2 D4).
+/// representation: joined only where it is not (ADR-threads-v3 D4).
 pub struct HandedOn {
 	pub from: String,
 	pub to: String,
@@ -216,7 +216,7 @@ pub fn sharing_report(sharing: ref Sharing) -> String {
 		out.push_str(ref why_line(decision))
 		out.push_str(ref kept_line(decision.kept_its_lock))
 		if sharing.instancing.values.contains(slot(decision.function, decision.value)) {
-			out.push_str(ref f"             atomic in `{decision.function}__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v2 D4)\n")
+			out.push_str(ref f"             atomic in `{decision.function}__atomic`, the instance the calls with a value that may cross go to (ADR-threads-v3 D4)\n")
 		}
 		for site in decision.copied_out {
 			out.push_str(ref f"             copied out: {site} each time - `access` reads it in place\n")
@@ -251,7 +251,7 @@ pub fn sharing_report(sharing: ref Sharing) -> String {
 		out.push_str(ref f"  {mark} {said} - {remedy}\n")
 	}
 	out.push_str("The ones that need a contract get sharper as `std`'s contracts grow.\n")
-	// ADR-threads-v2 D4: a function both kinds reach is written once per
+	// ADR-threads-v3 D4: a function both kinds reach is written once per
 	// representation.
 	if sharing.instancing.instances.len() > 0 {
 		out.push_str("\nWritten once per representation, each call going to the one its argument's class was proven to need:\n")
@@ -566,7 +566,7 @@ pub struct Slots {
 	/// lock, by slot (ADR-281 D16).
 	pub copies: Vec[(String, String)],
 	/// The functions a call does not join to its arguments' classes at once
-	/// (ADR-threads-v2 D4): this file's own free functions, not public.
+	/// (ADR-threads-v3 D4): this file's own free functions, not public.
 	pub candidates: collections::BTreeSet[String],
 	/// The handles handed to one of them, joined or instanced in `decided`.
 	pub edges: Vec[HandedOn],
@@ -675,7 +675,7 @@ impl Slots {
 	}
 
 	/// **Which functions get one instance per representation**
-	/// (ADR-threads-v2 D4). A callee is written twice where its parameters
+	/// (ADR-threads-v3 D4). A callee is written twice where its parameters
 	/// are one class that holds nothing but its own slots, that nothing
 	/// forces and that is not a word; where each call hands it one class;
 	/// and where its callers hand it both a plain and an atomic one. Every
@@ -796,7 +796,7 @@ impl Slots {
 				let key = listed[0].clone()
 				self.forced.push(Forced {
 					key: key,
-					why: f"every call of `{callee}` hands it a value that may cross a thread (ADR-threads-v2 D4)",
+					why: f"every call of `{callee}` hands it a value that may cross a thread (ADR-threads-v3 D4)",
 					fallback: null,
 				})
 			}
@@ -1590,7 +1590,7 @@ pub fn sharing_of(
 	}
 	// Where something can cross, this file's own free functions that no
 	// signature publishes may be written once per representation
-	// (ADR-threads-v2 D4; ADR-037 D8 keeps a public one at the floor).
+	// (ADR-threads-v3 D4; ADR-037 D8 keeps a public one at the floor).
 	if crossings_are_possible {
 		for item in program.items {
 			match item.node {
@@ -1941,7 +1941,7 @@ fn binding_type(
 	}
 }
 
-// **A list of handles is a list of their type** (ADR-threads-v2 D4): read off
+// **A list of handles is a list of their type** (ADR-threads-v3 D4): read off
 // the first element that names one.
 fn list_of_handles(
 	items: ref Vec[Expr],
@@ -2035,7 +2035,7 @@ fn a_crossing_reaches(
 
 // The slot an expression names: a name in scope, or a **field** of a value
 // whose type the ledger records - `c.hits` is the `Counter.hits` slot.
-// **A list holding handles is one class with them** (ADR-threads-v2 D4): the
+// **A list holding handles is one class with them** (ADR-threads-v3 D4): the
 // slots of the elements that are handles, or none where it is no list.
 fn list_slots(expr: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> Vec[String] {
 	let mut found: Vec[String] = []
@@ -2237,7 +2237,7 @@ fn sharing_expression(
 			// (ADR-async-v7 D20, #3040, #3042): what it uses, a thread of the
 			// pool reads beside the main line, so a `Shared` it reaches gets
 			// an atomic count and its lock a crossing one (ADR-037 D7,
-			// ADR-threads-v2 D3).
+			// ADR-threads-v3 D3).
 			if walk.moves.pooled.contains(id.get() as i64) {
 				for named in names_used_by(inner, asked) {
 					a_crossing_reaches(
@@ -2327,7 +2327,7 @@ fn sharing_expression(
 				sharing_expression(item, asked, holes_of, ty_of, walk)
 			}
 			// A list holding handles of both kinds is one class, so one
-			// crossing element makes every element crossing (ADR-threads-v2 D4).
+			// crossing element makes every element crossing (ADR-threads-v3 D4).
 			let listed = list_slots(expr, asked, walk)
 			for at in 1..<listed.len() {
 				walk.slots.join(listed[0], listed[at])
@@ -2564,7 +2564,7 @@ struct SharingCall {
 	callee: String?,
 	is_method: bool,
 	/// The callee expression's node, by which the emitter finds the
-	/// instance a call is routed to (ADR-threads-v2 D4); -1 for a method.
+	/// instance a call is routed to (ADR-threads-v3 D4); -1 for a method.
 	node: i64,
 }
 

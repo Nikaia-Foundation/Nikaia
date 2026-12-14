@@ -209,7 +209,7 @@ fn summarize() {
 
 #[test]
 fn the_target_chooses_the_parallelism_and_nothing_else() {
-    // ADR-grammar-parallel-v1 D2 and ADR-threads-v2 D1, D7: parallelism is not
+    // ADR-grammar-parallel-v1 D2 and ADR-threads-v3 D1, D7: parallelism is not
     // a dialect. The same source compiles for every target; on one without
     // threads the driver is told not to cut, which is what "degrades to a
     // sequential fold" means in code.

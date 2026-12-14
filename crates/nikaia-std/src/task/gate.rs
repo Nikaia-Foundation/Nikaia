@@ -112,13 +112,13 @@ pub(crate) fn load_of(running: i64, waiting: i64) -> Load {
 }
 
 /// **How admission reads the machine, where the program installed it**
-/// (ADR-threads-v2 D9): [`load_of`], set by [`install`]
+/// (ADR-threads-v3 D9): [`load_of`], set by [`install`]
 /// (`rt::install_admission`), which the generated `main` calls where the
 /// program can start a task. Reached through this pointer alone, so a
 /// program that installs none reads no descriptor or memory figure.
 static ADMISSION: std::sync::OnceLock<fn(i64, i64) -> Load> = std::sync::OnceLock::new();
 
-/// Install admission's view of the machine (ADR-threads-v2 D9).
+/// Install admission's view of the machine (ADR-threads-v3 D9).
 pub(crate) fn install() {
     let _ = ADMISSION.set(load_of);
 }
