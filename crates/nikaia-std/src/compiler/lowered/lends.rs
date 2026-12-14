@@ -18,7 +18,7 @@ pub(crate) fn lends_with(contract: &FnContract, at: i64, copying: &[&Ledger], ow
             let viewed_by_the_result = nikaia_std::list::contains(&contract.borrows, &name);
             let own_lends = own && (a_function_value(ty) || !nikaia_std::list::contains(&contract.by_value, &name));
             let a_lent_variable = (own || !signature.takes_a_receiver()) && !nikaia_std::list::contains(&contract.by_value, &name) && a_plain_variable(ty);
-            return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result) && (moves(ty) || a_lent_variable) && !a_ledger_copies(ty, copying) && !nikaia_std::list::contains(&contract.keeps, &name);
+            return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result) && (moves(ty) || a_lent_variable || a_large_fixed_array(ty)) && !a_ledger_copies(ty, copying) && !nikaia_std::list::contains(&contract.keeps, &name);
         }
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
     }
@@ -29,6 +29,39 @@ pub(crate) fn a_run_parameter(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && base_name(name) == ARRAY && args.len() == 1 },
         _ => false,
+    }
+}
+
+pub(crate) const LENT_PAST_BYTES: i64 = 16;
+
+pub(crate) fn a_large_fixed_array(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { view, .. } => { let view = *view; !view && copied_bytes(ty) > LENT_PAST_BYTES },
+        _ => false,
+    }
+}
+
+pub(crate) fn copied_bytes(ty: &Ty) -> i64 {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; if view { 0 } else if base_name(name) == ARRAY {
+            if args.len() != 2 { return 0; }
+            let count = match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
+                Ty::Count(n) => { let n = *n; n },
+                _ => 0,
+            };
+            copied_bytes(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) * count
+        } else { number_bytes(&base_name(name)) } },
+        _ => 0,
+    }
+}
+
+pub(crate) fn number_bytes(name: &str) -> i64 {
+    match name {
+        "u8" | "i8" | "bool" => 1,
+        "u16" | "i16" => 2,
+        "u32" | "i32" | "f32" | "char" => 4,
+        "u64" | "i64" | "f64" | "usize" | "isize" => 8,
+        _ => 0,
     }
 }
 

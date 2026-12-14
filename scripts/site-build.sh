@@ -74,21 +74,28 @@ else
   echo "site-build: no bench-history figures; the page keeps its link" >&2
 fi
 
-# The 1BRC study's Table 1 is the newest day's 1BRC table of the same branch
-# (#3559): `brc.html` takes the place of the lines between the markers
-# `<!-- brc-table -->` and `<!-- /brc-table -->`. Unreachable, the lines
-# between them stay: the table last written there by hand.
-STUDY="$WORK/fast/against-tuned-rust.html"
-if curl -fsSL "$HIST/brc.html" -o "$WORK/brc.html" && [ -s "$WORK/brc.html" ]; then
-  awk -v table="$WORK/brc.html" '
-    $0 ~ /<!-- brc-table -->/ { print; while ((getline line < table) > 0) print line; skip = 1; next }
-    $0 ~ /<!-- \/brc-table -->/ { skip = 0 }
-    !skip { print }' "$STUDY" >"$WORK/brc-study.html"
-  mv "$WORK/brc-study.html" "$STUDY"
-  rm -f "$WORK/brc.html"
-else
-  echo "site-build: no 1BRC table; the study keeps its link" >&2
-fi
+# The pages that cite one suite each show its newest daily table of the
+# same branch (#3404, #3559): the file of the suite takes the place of the
+# lines between the page's markers `<!-- bench-history SUITE -->` and
+# `<!-- /bench-history SUITE -->`. Unreachable or empty, the lines between
+# them stay, and the page keeps its link to the README or the record the
+# figures were counted in. Each entry is SUITE FILE PAGE.
+for entry in \
+  "yaml table-yaml.md research/libraries/index.md" \
+  "solver table-solver.md research/prover/index.md" \
+  "brc brc.html fast/against-tuned-rust.html"; do
+  set -- $entry
+  if curl -fsSL "$HIST/$2" -o "$WORK/suite-table" && [ -s "$WORK/suite-table" ]; then
+    awk -v table="$WORK/suite-table" -v first="<!-- bench-history $1 -->" -v last="<!-- /bench-history $1 -->" '
+      index($0, first) { print; print ""; while ((getline line < table) > 0) print line; print ""; skip = 1; next }
+      index($0, last) { skip = 0 }
+      !skip { print }' "$WORK/$3" >"$WORK/suite-page"
+    mv "$WORK/suite-page" "$WORK/$3"
+  else
+    echo "site-build: no $1 table; $3 keeps its link" >&2
+  fi
+  rm -f "$WORK/suite-table"
+done
 
 # The home page's last section, where the project stands (#3658): the bars
 # of the proved checks, the benchmarks Nikaia leads and the compiler in
