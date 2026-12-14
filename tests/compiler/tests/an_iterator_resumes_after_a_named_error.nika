@@ -1,0 +1,79 @@
+// **`resumes(…)` in the head of an `impl Iterator` names the errors after
+// which the sequence can be asked again** (ADR-iterator-v2 D9, #3832): a
+// loop's `catch` arm over one of them reads on, any other ends the loop.
+// A whole error type resumes after each of its variants, and an arm-less
+// `catch` over a step whose every error resumes reads on too.
+enum Hiccup {
+	Again,
+	Broken,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Ticks {
+	n: i64,
+	broken_at: i64,
+}
+
+impl Iterator for Ticks resumes(Hiccup::Again) {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == 2 {
+			throw Hiccup::Again
+		}
+		if self.n == self.broken_at {
+			throw Hiccup::Broken
+		}
+		if self.n > 4 {
+			return null
+		}
+		return self.n
+	}
+}
+
+struct Beats {
+	n: i64,
+}
+
+impl Iterator for Beats resumes(Hiccup) {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == 2 {
+			throw Hiccup::Again
+		}
+		if self.n == 3 {
+			throw Hiccup::Broken
+		}
+		if self.n > 4 {
+			return null
+		}
+		return self.n
+	}
+}
+
+fn main() throws {
+	let ticks = Ticks { n: 0, broken_at: 0 }
+	for t in ticks {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => { println("again") }
+		else => { println("broken") }
+	}
+	let ending = Ticks { n: 0, broken_at: 3 }
+	for t in ending {
+		println(f"ending {t}")
+	} catch {
+		Hiccup::Again => { println("again") }
+		else => { println(f"ended: {error.message()}") }
+	}
+	let beats = Beats { n: 0 }
+	for b in beats {
+		println(f"beat {b}")
+	} catch {
+		println(f"skipped: {error.message()}")
+	}
+}

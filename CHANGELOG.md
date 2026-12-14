@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1770] — 2026-12-14
+
+**Builders' changes (#3715, #3743)**
+- Raw pointers end with their place: a raw pointer used after its place was moved, handed over or changed other than through it is refused (NK2306), and a write through a `PointerMut` counts as a change for the place's views (NK2305).
+- Build-time values are keyed by what they reach: the program that computes a `comptime` holds only the items its initialiser reaches (ADR-321 D4), so an edit elsewhere in the package reuses the cached run instead of building it again.
+- Bounds: a `match` on a bool is a guard of its `true`/`false`/`else` arms, as an `if` is: the index it guards is proved, and a call whose arguments the guard rules out is no longer refused NK1207.
+
+## [0.0.1769] — 2026-12-14
+
+**`resumes(…)` in the head of a user `impl Iterator` (ADR-iterator-v2 D9) (#3832)**
+- added | `impl Iterator for X resumes(E::V, F)`: a loop's `catch` asks `next` again after a named error and ends after any other; NK1130 refuses a name `next` cannot throw.
+
+## [0.0.1768] — 2026-12-14
+
+**benches/yaml: load appends each node to its output as the Rust programs do; every input below saphyr's (#3340)**
+- benches/yaml: the load bench appends each node to its output as the Rust programs do; yaml events and load now count fewer instructions than saphyr on every input (small 0.97 and 0.95, suite 0.91 and 0.84)
+
 ## [0.0.1767] — 2026-12-14
 
 **task-block: Text and List keep their length first, in a buffer of their own (#3821)**

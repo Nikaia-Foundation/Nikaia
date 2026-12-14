@@ -1,0 +1,92 @@
+// **A name in `resumes(…)` that `next` cannot throw is `NK1130`, and so is
+// `resumes` over a `next` that cannot throw** (ADR-iterator-v2 D9, #3832).
+// A `catch` without arms over a walk that resumes after one variant only is
+// `NK2707` (ADR-loop-failure-v2 D8), and names that variant once.
+enum Hiccup {
+	Again,
+	Broken,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+enum Other {
+	Gone,
+}
+
+impl Error for Other {
+	fn message(ref self) -> String {
+		return "other"
+	}
+}
+
+struct Ticks {
+	n: i64,
+}
+
+impl Iterator for Ticks resumes(Other::Gone, Hiccup::Later) {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == 2 {
+			throw Hiccup::Again
+		}
+		if self.n > 3 {
+			return null
+		}
+		return self.n
+	}
+}
+
+struct Calm {
+	n: i64,
+}
+
+impl Iterator for Calm resumes(Hiccup) {
+	fn next(mut self) -> i64? {
+		self.n += 1
+		if self.n > 3 {
+			return null
+		}
+		return self.n
+	}
+}
+
+struct Steps {
+	n: i64,
+}
+
+impl Iterator for Steps resumes(Hiccup::Again) {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == 2 {
+			throw Hiccup::Again
+		}
+		if self.n > 3 {
+			return null
+		}
+		return self.n
+	}
+}
+
+fn main() throws {
+	let ticks = Ticks { n: 0 }
+	for t in ticks {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => { println("again") }
+		else => { println("ended") }
+	}
+	let steps = Steps { n: 0 }
+	for s in steps {
+		println(f"{s}")
+	} catch {
+		println("again")
+	}
+	let calm = Calm { n: 0 }
+	for c in calm {
+		println(f"{c}")
+	}
+}

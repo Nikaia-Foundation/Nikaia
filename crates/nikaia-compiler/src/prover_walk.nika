@@ -5473,6 +5473,65 @@ fn prover_catch_all(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
+/// A `match`'s value as a claim, where it is one: `at < xs.len()`.
+fn prover_match_truth(
+	mut walk: ProverWalk,
+	value: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	return claim_term(
+		value,
+		words,
+		fn(name) { scope.ints.contains(name) },
+		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+		walk.arena.nodes,
+	)
+}
+
+/// **What an arm of a `bool` match knows of the value** (#3743): `true`'s
+/// arm the claim `truth`, `false`'s its negation, and a catch-all arm the
+/// side the arms without a guard left; `null` for any other arm.
+fn prover_bool_arm_fact(
+	mut arena: logic::TermArena,
+	arm: ref MatchArm,
+	arms: ref Vec[MatchArm],
+	truth: i64?,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? sync {
+	let t = truth ?? return null
+	if prover_bool_literal(arm.pattern) != null {
+		return prover_pattern_fact(arena, arm.pattern, truth, null, words)
+	}
+	if !prover_catch_all(arm.pattern) {
+		return null
+	}
+	let mut seen_true = false
+	let mut seen_false = false
+	// Only the arms above the first catch-all count: it takes every value
+	// left, and an arm below it is never reached.
+	for other in arms {
+		if prover_catch_all(other.pattern) {
+			break
+		}
+		if other.guard == null {
+			let taken = prover_bool_literal(other.pattern) ?? continue
+			if taken {
+				seen_true = true
+			} else {
+				seen_false = true
+			}
+		}
+	}
+	if seen_true && !seen_false {
+		return arena.not(t)
+	}
+	if seen_false && !seen_true {
+		return t
+	}
+	return null
+}
+
 /// Every name a pattern may bind: a bare name counts, which binds again
 /// at worst a name the walk did not need.
 fn prover_pattern_names(
@@ -6444,6 +6503,7 @@ fn prover_calls_in(
 				written_of,
 				condition,
 			)
+			let truth = prover_match_truth(walk, value, scope, words)
 			for arm in arms {
 				prover_calls_in_maybe(
 					walk,
@@ -6463,24 +6523,52 @@ fn prover_calls_in(
 					written_of,
 					condition,
 				)
-				prover_calls_in(
-					walk,
-					arm.body,
-					span,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					ask,
-					model,
-					escape,
-					holes_of,
-					unaliased,
-					written_of,
-					condition,
-				)
+				// **An arm of a `bool` match is walked under its side of
+				// the value** (#3743), as `prover_match` walks it.
+				let fact = prover_bool_arm_fact(walk.arena, arm, arms, truth, words)
+				if fact != null {
+					let mut arm_scope = scope.clone()
+					arm_scope.facts.push(fact ?? 0)
+					arm_scope.exact = arm_scope.exact && arm.guard == null
+					arm_scope.on_the_path(walk.arena, fact)
+					prover_calls_in(
+						walk,
+						arm.body,
+						span,
+						arm_scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				} else {
+					prover_calls_in(
+						walk,
+						arm.body,
+						span,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
 			}
 		},
 		Expr::StructLit { name, fields, .. } => {
@@ -7518,6 +7606,25 @@ fn raw_sink_through(
 			)
 			continue
 		}
+		if sink.kind == "element" {
+			raw_sink_element_through(
+				walk,
+				callee,
+				sink,
+				shown,
+				all[sink.index],
+				span,
+				scope,
+				at,
+				program,
+				words,
+				library,
+				holes_of,
+				ask,
+				written_of,
+			)
+			continue
+		}
 		if sink.kind == "option" {
 			let first = raw_sink_option_judged(walk, all[sink.index], scope, words, ask, written_of)
 				?? continue
@@ -7650,7 +7757,7 @@ fn raw_sink_through(
 				holes_of,
 				ask,
 			) {
-				(from, from_index) => walk.raw_relays.push(RawCarriedRelay {
+				(from, from_index, _) => walk.raw_relays.push(RawCarriedRelay {
 					from: from,
 					from_index: from_index,
 					to: callee.clone(),
@@ -7660,6 +7767,88 @@ fn raw_sink_through(
 				null => {},
 			}
 		}
+	}
+}
+
+/// **A list handed to a parameter whose elements reach `process::run`**
+/// (ADR-raw-sinks-1 D18 item 1, #3353): the list is judged as a whole
+/// (`NK1308` where it comes from outside and was not filled with proved
+/// values), but no check stands at the call: the elements the callee picks
+/// are checked where they run (`raw_sink_carried_checks`), so argv[0] or an
+/// element the callee never reads is not refused. A list that is a
+/// parameter of the caller is carried on as the same sink.
+fn raw_sink_element_through(
+	mut walk: ProverWalk,
+	callee: ref String,
+	sink: ref ParamSink,
+	shown: ref String,
+	arg: ref Expr,
+	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	written_of: fn(ref Expr) -> String sync,
+) {
+	let first = raw_sink_option_judged(walk, arg, scope, words, ask, written_of) ?? return
+	let before = walk.findings.len()
+	raw_sink_part(
+		walk,
+		sink,
+		shown,
+		first,
+		span,
+		scope,
+		at,
+		program,
+		words,
+		library,
+		holes_of,
+		ask,
+		written_of,
+	)
+	if walk.state.collecting {
+		return
+	}
+	let mut drawn: Vec[i64] = []
+	for k in before..<walk.findings.len() {
+		if walk.findings[k].code == "NK1308" {
+			drawn.push(k)
+		}
+	}
+	if !drawn.is_empty() {
+		walk.raw_calls.push(RawCarriedCall {
+			function: callee.clone(),
+			index: sink.index,
+			kind: sink.kind.clone(),
+			findings: drawn,
+		})
+		return
+	}
+	match raw_sink_carried_param(
+		walk,
+		sink.guard,
+		sink.kind,
+		first,
+		scope,
+		at,
+		program,
+		words,
+		library,
+		holes_of,
+		ask,
+	) {
+		(from, from_index, _) => walk.raw_relays.push(RawCarriedRelay {
+			from: from,
+			from_index: from_index,
+			to: callee.clone(),
+			to_index: sink.index,
+			kind: sink.kind.clone(),
+		}),
+		null => {},
 	}
 }
 
@@ -7941,10 +8130,10 @@ fn raw_sink_checked_part(
 			holes_of,
 			ask,
 		) {
-			(function, index) => walk.raw_sites.push(RawCarriedSite {
+			(function, index, kind) => walk.raw_sites.push(RawCarriedSite {
 				function: function,
 				index: index,
-				kind: sink.kind.clone(),
+				kind: kind,
 				part: node_key(whole),
 				check: check,
 				checked: checked,
@@ -7965,9 +8154,10 @@ fn raw_sink_option_checked(walk: ref ProverWalk, at: ref ProverWhere) -> bool {
 /// **The function and the parameter's place a sink's part reads**
 /// (#2354, #2773): a part that is not from outside here, not a whole number
 /// the walk follows, and not passed by the sink's guard, that reads a
-/// parameter of the free function it stands in. The start of one argument
-/// that picks an element of a list parameter is left out
-/// (`raw_sink_picked_element`, #3131).
+/// parameter of the free function it stands in, with the kind its calls are
+/// judged by: the start of one argument that picks an element of a list
+/// parameter (`raw_sink_picked_element`, #3131) is `element`, checked here
+/// where it runs rather than as the whole list at the call (#3353).
 fn raw_sink_carried_param(
 	mut walk: ProverWalk,
 	guard: ref String,
@@ -7980,7 +8170,7 @@ fn raw_sink_carried_param(
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
-) -> (String, i64)? {
+) -> (String, i64, String)? {
 	if !at.free
 		|| raw_sink_worded(part, scope, program, words)
 		|| raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
@@ -8003,9 +8193,9 @@ fn raw_sink_carried_param(
 	for (k, name) in function.params.iter().enumerate() {
 		if name == from {
 			if raw_sink_picked_element(kind, function.texts.get(k) ?? false, part, scope, words) {
-				return null
+				return (owner, k, "element")
 			}
-			return (owner, k)
+			return (owner, k, kind.clone())
 		}
 	}
 	return null
@@ -8108,7 +8298,8 @@ fn raw_sink_part(
 	// A list handed whole to a parameter that reaches `process::run`
 	// passes where every value pushed into it was proved (D18 item 3).
 	if raw_sink_worded(part, scope, program, words)
-		|| (sink.kind == "options" && raw_sink_proved_list(walk, part, words)) {
+		|| ((sink.kind == "options" || sink.kind == "element")
+			&& raw_sink_proved_list(walk, part, words)) {
 			return
 		}
 	if raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
@@ -8171,6 +8362,12 @@ fn raw_sink_part(
 	if index < 0 {
 		return
 	}
+	// **An element of a list parameter is carried as that element**
+	// (ADR-raw-sinks-1 D18 item 1, #3353): the call judges the list it
+	// hands, and the check runs here, on the element that reaches the sink
+	// (`raw_sink_carried_checks`), never on the caller's whole list.
+	let mut kind = sink.kind.clone()
+	let mut shown = sink.sink.clone()
 	if raw_sink_picked_element(
 		sink.kind,
 		function.texts.get(index) ?? false,
@@ -8178,12 +8375,13 @@ fn raw_sink_part(
 		scope,
 		words,
 	) {
-		return
+		kind = "element"
+		shown = "`process::run` through the elements of it that start an argument, which the program may read as an option"
 	}
 	let carried = ParamSink {
 		index: index,
-		kind: sink.kind.clone(),
-		sink: sink.sink.clone(),
+		kind: kind,
+		sink: shown,
 		operation: sink.operation.clone(),
 		root_part: sink.root_part,
 		guard: sink.guard.clone(),
@@ -8418,7 +8616,7 @@ fn raw_sink_finding(
 	} else if sink.kind == "option" {
 		notes.push("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` before it ends only the `-` options.")
 		help = f"Check it where it arrives: `if !process::is_operand({first}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {first}` or as the path of a root it is joined under (`dir.join({first}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
-	} else if sink.kind == "options" {
+	} else if sink.kind == "options" || sink.kind == "element" {
 		notes.push("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options.")
 		help = f"Push into `{first}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
 	} else {
@@ -11226,25 +11424,53 @@ fn prover_blocks_in(
 				condition,
 			)
 		},
-		Expr::Match { arms, .. } => {
+		Expr::Match { value, arms, .. } => {
+			let truth = prover_match_truth(walk, value, scope, words)
 			for arm in arms {
-				prover_blocks_in(
-					walk,
-					arm.body,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					ask,
-					model,
-					escape,
-					holes_of,
-					unaliased,
-					written_of,
-					condition,
-				)
+				// **An arm of a `bool` match is walked under its side of
+				// the value** (#3743), as `prover_match` walks it.
+				let fact = prover_bool_arm_fact(walk.arena, arm, arms, truth, words)
+				if fact != null {
+					let mut arm_scope = scope.clone()
+					arm_scope.facts.push(fact ?? 0)
+					arm_scope.exact = arm_scope.exact && arm.guard == null
+					arm_scope.on_the_path(walk.arena, fact)
+					prover_blocks_in(
+						walk,
+						arm.body,
+						arm_scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				} else {
+					prover_blocks_in(
+						walk,
+						arm.body,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
 			}
 		},
 		Expr::Select(arms, _, _, _, _, _) => {

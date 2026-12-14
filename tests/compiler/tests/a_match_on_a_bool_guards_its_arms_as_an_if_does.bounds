@@ -1,0 +1,9 @@
+bounds in tests/a_match_on_a_bool_guards_its_arms_as_an_if_does.nika: 4 indexes, 4 proved; 0 operations, 0 proved
+     4  wanted[at]  proved
+    13  wanted[at]  proved
+    19  wanted[at]  proved
+    26  wanted[at]  proved
+  derived  pick: 0 <= at, proved at the calls on lines 34, 35
+  derived  pick_else: at <= wanted.len(), at < wanted.len(), proved at the calls on lines 38
+  derived  pick_false: 0 <= at, at <= wanted.len(), at < wanted.len(), proved at the calls on lines 37
+  derived  pick_if: 0 <= at, at <= wanted.len(), at < wanted.len(), proved at the calls on lines 36
