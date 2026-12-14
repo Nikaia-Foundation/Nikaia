@@ -1,0 +1,22 @@
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:1687:2
+      |
+ 1687 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:1694:2
+      |
+ 1694 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+DISK 4723 MB free, under 6 GB: cleanup
+CLEANUP freed 8244 MB, 12967 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1022 MiB in entries, limit 2.0 GiB, 0 removed, target/*/incremental, 88 old deps variants
+builder done b10f0726 report /home/user/Nikaia/docs/briefs/yaml/issue-2409.md.report.md cost 2.5598526000000006 turns 72
+builder done b10f0726 report /home/user/Nikaia/docs/briefs/yaml/issue-2410.md.report.md cost 0.4836927999999999 turns 15
+COMMENT #743 issue-2410
+IMPROVE-BROKE #2410 issue-2410
+BLOCK 2 builder runs: the suite starts
+CLEANUP freed 1943 MB, 17193 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 1 removed
+SUITE b10f0726 started on CI (ci/yaml)
+DROPPED #2410 waits for #743
