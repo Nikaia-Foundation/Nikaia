@@ -1147,7 +1147,7 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
         emit_seeds_put(run, path);
         if has_args {
             run.out.push('<');
-            run.at += 1;
+            run.at = unsafe { nikaia_std::proven::add::<i64>(run.at, 1) };
             emit_seeds_run(run, place, fast, tables, true);
             if run.at < run.c.len() as i64 && *(&run.c[nikaia_std::index::at(run.at)]) == '>' {
                 run.out.push('>');

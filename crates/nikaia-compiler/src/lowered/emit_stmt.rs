@@ -373,7 +373,7 @@ impl EmitState {
         match node {
             Stmt::Let { names, ty, value, .. } => {
                 let one = names.len() == 1;
-                let name: String = if one { emit_text(world, *(&names[0])) } else { String::from("") };
+                let name: String = if one { emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }) } else { String::from("") };
                 if ty.is_some() && !walk.unpinned || walk.unpinned && one && walk.returned_names.contains(nikaia_std::index::as_text(&name)) { self.emit_stmt_open_calls(world, value, &mut out); } else if walk.unpinned && one {
                     match value {
                         Expr::StructLit { fields, .. } => {

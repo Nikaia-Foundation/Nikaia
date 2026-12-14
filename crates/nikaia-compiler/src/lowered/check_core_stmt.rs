@@ -1101,7 +1101,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        let key = format!("{}::{}", current, world.words.resolve(*(&names[0])));
+        let key = format!("{}::{}", current, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
         check_core_places_stored(state, world, host, Some(value), &key);
     }
     state.a_narrowed_read_given_up(value);

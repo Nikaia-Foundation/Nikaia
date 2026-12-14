@@ -718,9 +718,9 @@ pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Blo
                 let list = names.len() == 1 && proof.list_proved(value, &state.outside, words);
                 let empty = names.len() == 1 && !mutable && proof.starts_nothing(value, words);
                 proof.bind(names, mutable, value, words, &mut &mut *holes_of);
-                if starts_proved { proof.add(OutsideSet::Operands, words.resolve(*(&names[0]))); }
-                if list { proof.add(OutsideSet::Lists, words.resolve(*(&names[0]))); }
-                if empty { proof.add(OutsideSet::Empty, words.resolve(*(&names[0]))); }
+                if starts_proved { proof.add(OutsideSet::Operands, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
+                if list { proof.add(OutsideSet::Lists, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
+                if empty { proof.add(OutsideSet::Empty, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
                 let outside = from_outside(value, &tainted, words, library, state, &mut &mut *holes_of);
                 if names.len() == 1 && !mutable && !outside && proof.reads_clean(value, &state.outside.returning, words, &mut &mut *holes_of) { proof.add(OutsideSet::Clean, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
                 if outside {
