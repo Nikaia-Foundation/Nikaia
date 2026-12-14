@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1746] — 2026-12-13
+
+**Builders' changes (#3729, #3732)**
+- reverse-complement speed.nika counts 0.90x the fastest Rust entry: the line offsets are worked out once a sequence and the last 16 letters of a run go as one overlapping vector
+- A read-only `Array[T, N]` parameter of more than 16 bytes is passed as a reference, not copied at every call; a proven index read of a lent fixed array no longer fails in rustc.
+
 ## [0.0.1745] — 2026-12-13
 
 **Builders' changes (#3404, #3545)**
