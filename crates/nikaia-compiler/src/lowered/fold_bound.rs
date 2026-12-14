@@ -1236,6 +1236,12 @@ pub fn fb_uses<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, source: &FbSource<
             _ => { },
         }
     }
+    for item in source.program.set_aside.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { uses.block(host, ix, body, -1); },
+            _ => { },
+        }
+    }
     uses
 }
 

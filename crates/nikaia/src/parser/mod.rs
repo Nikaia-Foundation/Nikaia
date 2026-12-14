@@ -554,7 +554,10 @@ impl Parsed {
     /// dictionaries and the spans travel with them, the caches start empty.
     fn with_items(&self, items: Vec<ast::Spanned<ast::Item>>) -> Parsed {
         Parsed {
-            program: ast::Program { items },
+            program: ast::Program {
+                items,
+                set_aside: self.program.set_aside.clone(),
+            },
             interner: self.interner.clone(),
             aliases: self.aliases.clone(),
             text_tiers: self.text_tiers.clone(),
@@ -892,6 +895,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     let numbered = nikaia_compiler::node_numbers::node_numbers_items(program.items, 0);
     let program = ast::Program {
         items: numbered.items,
+        set_aside: program.set_aside,
     };
     let after_ids = numbered.next;
     let expr_spans = numbered
@@ -1022,7 +1026,7 @@ grammar! {
         pub rule program -> Program =
             items:item*
             -> {
-                Program { items }
+                Program { items, set_aside: Vec::new() }
             }
 
         // Comments are whitespace, and `WS` is the only place that can be said:
