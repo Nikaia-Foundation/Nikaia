@@ -5352,9 +5352,9 @@ fn drive_improve_points(text: String) -> Vec[String] {
 //                  `scripts/`, `.claude/`) the run's own commit changed
 //                  (`Files:`, `Partial:`);
 //   `dup #M`       the point matches the title or a `## Reported` line of
-//                  improvement issue M in EXISTING (drive_improve_existing,
-//                  drive_improve_dup): it is added there as a comment;
-//   `file`         a new point: filed (drive_improve_file).
+//                  improvement issue M in EXISTING (the open improvement
+//                  issues, drive_improve_dup): it is added there as a comment;
+//   `file`         a new point: the supervisor files it (`--improve-issue`).
 // ISSUE is the run's issue, "" for a brief without one (its `broke` answers
 // are then filed, having no issue to go to).
 fn drive_improve_sorted(text: String, issue: String, existing: String) -> Vec[String] {
@@ -5540,7 +5540,7 @@ fn drive_improve_alike(a: String, b: String) -> bool {
 	return shared >= 4 && shared * 10 >= fewer * 6
 }
 
-// The improvement issue in EXISTING (drive_improve_existing: `#M<TAB>title`
+// The improvement issue in EXISTING (`#M<TAB>title`
 // lines, each followed by `<TAB>- <field>: <text>` lines of its `##
 // Reported`) whose title or a reported line says POINT
 // (drive_improve_alike), compared without the `<field>: ` and `After #N: `
@@ -5570,24 +5570,6 @@ fn drive_improve_unheaded(point: String) -> String {
 	let colon = point.find(": ") ?? return point
 	if point.before(colon.start).len() > "Comment (no issue number)".len() { return point }
 	return f"{point.after(colon.end)}"
-}
-
-// The open improvement issues and those closed in the last 14 days, as
-// drive_improve_dup reads them (`gh api`, the pull requests left out); ""
-// when the calls fail, so every point is then filed.
-fn drive_improve_existing() -> String throws {
-	let since = process::run("date", ["-u", "-d", "14 days ago", "+%Y-%m-%dT%H:%M:%SZ"]).stdout.trim().clone()
-	let jq = ".[] | select(.pull_request == null) | select(.state == \"open\" or .closed_at >= \"" + since + "\") | (\"#\" + (.number | tostring) + \"\\t\" + .title), ((.body // \"\") | (split(\"## Reported\")[1] // \"\") | split(\"\\n## \")[0] | split(\"\\n\")[] | select(startswith(\"- \")) | \"\\t\" + .)"
-	let repo = drive_repo()
-	let mut out: String = ""
-	for query in ["state=open", f"state=closed&since={since}"] {
-		let got = process::run(
-			"gh",
-			["api", "--paginate", f"repos/{repo}/issues?labels=improve&per_page=100&{query}", "--jq", jq.clone()],
-		)
-		if got.ok { out = out + got.stdout + "\n" }
-	}
-	return out
 }
 
 // The answers of a report's `Issue:` VALUE (joined with `;`) that are still
@@ -5775,57 +5757,6 @@ fn drive_improve_title(name: String, issue: String, item: String) -> String {
 	return drive_found_title(f"After {from}: {text}")
 }
 
-// Files what a report says went badly as drive_improve_sorted sorts it
-// (#1818): the `file` points as one issue labelled `ready` and `improve` for
-// the improvement lane (owner, 2026-11-15; `<brief>: improve #N` goes into
-// DIR/found.txt, a report with that line is not filed again, and `IMPROVE #N
-// <brief>` is printed), the points for an issue as one comment there
-// (drive_improve_comment: `IMPROVE-BROKE #N` on the run's issue,
-// `IMPROVE-DUP #M` on an improvement issue that has the point), a dropped
-// point as `IMPROVE-DROP <brief> <why>: <point>`. The existing improvement
-// issues are read only when a point is left to file.
-fn drive_improve_file(dir: String, brief: String) throws {
-	let report = drive_report_of(brief)
-	if report == "" { return }
-	let text = drive_read(report)
-	let name = drive_stem(brief)
-	let issue = drive_issue(brief)
-	let mut sorted = drive_improve_sorted(text, issue, "")
-	if drive_improve_items(text, issue, "").len() > 0 {
-		sorted = drive_improve_sorted(text, issue, drive_improve_existing())
-	}
-	let mut targets: Vec[String] = []
-	for line in sorted {
-		let place = drive_improve_place(line)
-		if place.starts_with("drop") { drive_log(f"IMPROVE-DROP {name} {place.strip_prefix("drop ") ?? ""}: {drive_improve_point(line)}") }
-		if (place.starts_with("comment #") || place.starts_with("dup #")) && !targets.contains(place.clone()) { targets.push(place) }
-	}
-	for target in targets {
-		let mut points: Vec[String] = []
-		for line in sorted {
-			if drive_improve_place(line) == target { points.push(f"{drive_improve_point(line)}") }
-		}
-		drive_improve_comment(dir, name, issue, target, points)
-	}
-	let mut items: Vec[String] = []
-	for line in sorted {
-		if drive_improve_place(line) == "file" { items.push(f"{drive_improve_point(line)}") }
-	}
-	if items.len() == 0 { return }
-	if drive_read(f"{dir}/found.txt").contains(f"{name}: improve #") { return }
-	let title = drive_improve_title(name, issue, items[0])
-	let numbers = drive_filed_numbers(dir, name, drive_founds(text).len())
-	let founds = drive_improve_founds(text, numbers)
-	let body = drive_improve_body(name, issue, items, founds + drive_improve_source(report, text))
-	let number = drive_issue_new(title, body, ["ready", "improve"])
-	if number == "" {
-		drive_log(f"improve file failed for {name}")
-		return
-	}
-	drive_append(f"{dir}/found.txt", f"{name}: improve #{number}")
-	drive_log(f"IMPROVE #{number} {name}")
-}
-
 // The body of the comment for POINTS of the run of NAME (issue ISSUE) that go
 // to an issue (drive_improve_sorted's TARGET): on the run's own issue
 // (`comment #N`), the rules the run found it broke, which its author fixes
@@ -5840,22 +5771,6 @@ fn drive_improve_comment_body(name: String, issue: String, target: String, point
 	}
 	for p in points { body = body + f"- {p}\n" }
 	return body + drive_footer()
-}
-
-// Posts POINTS on the issue drive_improve_sorted's TARGET names
-// (drive_improve_comment_body); `<name>: improve-comment #N` goes into
-// DIR/found.txt (not posted again) and `IMPROVE-BROKE #N <name>` (the run's
-// issue) or `IMPROVE-DUP #M <name>` is printed.
-fn drive_improve_comment(dir: String, name: String, issue: String, target: String, points: Vec[String]) throws {
-	let n = target.split("#").collect()[1].clone()
-	if drive_read(f"{dir}/found.txt").contains(f"{name}: improve-comment #{n}\n") { return }
-	if !drive_comment(n, drive_improve_comment_body(name, issue, target, points)) {
-		drive_log(f"comment failed for {name} on #{n}")
-		return
-	}
-	drive_append(f"{dir}/found.txt", f"{name}: improve-comment #{n}")
-	let kind = if target.starts_with("dup") { "IMPROVE-DUP" } else { "IMPROVE-BROKE" }
-	drive_log(f"{kind} #{n} {name}")
 }
 
 // A report's `Found:` (a defect outside the builder's step) does not stop the
@@ -7600,8 +7515,8 @@ fn main() throws {
 	}
 	// Where each point of the report REPORT of run NAME (issue N) goes
 	// (drive_improve_sorted, #1818), EXISTING a file of improvement issues
-	// as drive_improve_existing gives them: one `<where>\t<point>` line per
-	// point, then the body of each comment drive_improve_file would post.
+	// (`#M<TAB>title` lines): one `<where>\t<point>` line per point, then
+	// the body of each comment such a point would get.
 	if args.len() == 6 && args[1] == "--improve-plan" {
 		let sorted = drive_improve_sorted(drive_read(args[4]), args[3].clone(), drive_read(args[5]))
 		if sorted.len() == 0 { println("none") }
