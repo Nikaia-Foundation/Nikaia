@@ -1,4 +1,4 @@
-// Known defect: A struct holding a `Bytes` view of a lent parameter makes the function keep it; a `String` field does not (#3822)
+// Known defect: A struct over a `let` holding the bytes of a lent parameter still makes the function keep it (#3831)
 struct L {
 	bs: Bytes,
 	pos: i64,
@@ -13,7 +13,8 @@ impl L {
 
 // Builds a struct over a view of its parameter and drops it before returning.
 fn f(t: String) -> u8 {
-	let mut l = L { bs: t.bytes, pos: 0 }
+	let bs = t.bytes
+	let mut l = L { bs: bs, pos: 0 }
 	return l.first()
 }
 

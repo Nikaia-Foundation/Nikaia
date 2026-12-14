@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1761] — 2026-12-14
+
+**keeps: a struct over the bytes of a text parameter lends it, and a struct literal's local changed by its own `mut self` method keeps nothing it views (#3822)**
+- A struct holding the bytes of a text parameter (`L { bs: t.bytes }`) lends the parameter: the caller keeps its value without a `.clone()`, also where a `mut self` method of the struct is called on the way (#3822).
+
 ## [0.0.1760] — 2026-12-14
 
 **A deadline on waits on the outside world: within: on stdin reads, connect, accept, write, Stream::read and Child::wait**

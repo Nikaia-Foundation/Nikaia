@@ -26,6 +26,7 @@ RESUME OURS from drive-backup/x: 2 commits, 2 lane files
 Merge commit 'SHA' into develop
 base
 more
+ours
 theirs
 kept
 issue-1.md
