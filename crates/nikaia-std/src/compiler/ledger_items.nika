@@ -809,7 +809,7 @@ pub fn attribute_values(
 			}
 		}
 	}
-	for (owner, kind, place, text) in found.drain() {
+	for (owner, kind, place, text) in found {
 		apply_attribute(ledger, owner, kind, place, text)
 	}
 }
