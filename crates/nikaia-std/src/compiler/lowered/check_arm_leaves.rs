@@ -195,7 +195,7 @@ impl CheckState {
             if ends_in_null(check_peeled(leaf)) { continue; }
             let ty = nikaia_std::index::or(self.arm_type_of(leaf), || Ty::Unknown);
             let made = view && ty == text && self.flow.made_element_reads.contains(&node_key(check_peeled(leaf)));
-            if ty == text && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) { others_view = false; }
+            if (ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) { others_view = false; }
         }
         if lent.is_empty() || !either && !others_view { return false; }
         if !either {

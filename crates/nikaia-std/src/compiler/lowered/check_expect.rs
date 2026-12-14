@@ -125,7 +125,14 @@ impl CheckState {
         }
         if what == "returns" && want.is_a_view() {
             let sources = written_from_of(world, nikaia_std::index::or(self.current.as_deref(), || ""));
-            if !sources.is_empty() { nikaia_std::search::replace_in(&mut said, &format!("`{}`", want_text), &format!("`{} from {}`", want.shown(), nikaia_std::block::Text::from(sources.join(" | ")))); }
+            if !sources.is_empty() {
+                nikaia_std::search::replace_in(&mut said, &format!("`{}`", want_text), &format!("`{} from {}`", want.shown(), nikaia_std::block::Text::from(sources.join(" | "))));
+                if !found.is_a_view() && found.text() == want.owned().text() {
+                    let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                    named.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() { named.push_in(format!("`{}`", source), nikaia_std::block::place::Block); }
+                    help = format!("Hand back a view of {}, or drop `from {}` from the declaration (and from the trait's, where it implements one) so the result is a `{}` of its own.", nikaia_std::block::Text::from(named.join(" or ")), nikaia_std::block::Text::from(sources.join(" | ")), want.shown());
+                }
+            }
         }
         said = spoken_in(&said, found, Some(want));
         help = shown_in(&help, found, Some(want));
