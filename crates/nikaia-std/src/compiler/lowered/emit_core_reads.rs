@@ -483,7 +483,7 @@ impl EmitState {
             out.open_unsafe();
             out.push("nikaia_std::proven::read(");
             if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else {
-                out.push("&");
+                if self.a_lent_fixed_array(world, &scope.function, base) { out.push("&*"); } else { out.push("&"); }
                 self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
             }
             out.push(", (");

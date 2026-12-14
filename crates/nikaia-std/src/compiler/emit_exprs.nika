@@ -210,6 +210,44 @@ impl EmitState {
 		return false
 	}
 
+	/// **Whether `base` names a parameter of `function` lowered `&[T; N]`**
+	/// (ADR-views-v5 D4, #3732): a lent or `ref` fixed array. A proven read
+	/// takes it as it is, `&*t`, because `&t` is a `&&[T; N]`, which does not
+	/// unsize to the `&[T]` the read asks for.
+	fn a_lent_fixed_array(
+		ref self,
+		world: ref EmitWorld,
+		function: ref String,
+		base: ref Expr,
+	) -> bool {
+		let name = match base {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
+		}
+		let contract = self.own_contracts.functions.get(function) ?? return false
+		let signature = contract.signature?.clone() ?? return false
+		let mut at = 0
+		for param in signature.params {
+			if param.0 == name {
+				let fixed = match param.1 {
+					Ty::Named { name: written, args, .. } => base_name(written) == ARRAY
+						&& args.len() == 2,
+					else => false,
+				}
+				return fixed
+					&& !signature.mutable.contains(name)
+					&& (param.1.is_a_view() || emit_arg_lends_own(
+						contract,
+						at,
+						world.library,
+						self.described,
+					))
+			}
+			at += 1
+		}
+		return false
+	}
+
 	/// Whether `name` is a `mut` parameter of `function` that is a plain
 	/// copy, not a view: it is copied in and written back.
 	fn copied_in_place(ref self, function: ref String, name: ref String) -> bool {
