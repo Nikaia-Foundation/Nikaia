@@ -82,6 +82,28 @@ pub = true
 keeps = ["text"]
 signature = "(ref self, keep text: String) -> i64"
 
+[fn."VariantBesideStream::ident"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> String"
+
+[fn."VariantBesideStream::next"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> String?"
+
+[fn."VariantBesideStream::peek"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["word: borrowed"]
+signature = "(ref self, word: String) -> bool"
+
 [fn."code_beside_each"]
 pub = true
 locks = "?"
@@ -504,6 +526,20 @@ touches = []
 views = ["reason: borrowed"]
 signature = "(reason: ref String) -> bool"
 
+[fn."variant_beside_bounds"]
+sync = "inferred"
+keeps = ["pat"]
+panics = true
+touches = []
+signature = "(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> VariantBesidePattern"
+
+[fn."variant_beside_parse"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut s: VariantBesideStream) -> VariantBesidePattern"
+
 [fn."views_beside_called"]
 sync = "inferred"
 panics = false
@@ -679,6 +715,20 @@ hashes = true
 
 [type."TierLiteralNote"]
 fields = ["code: String", "help: String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."VariantBesidePattern"]
+pub = true
+variants = ["Cut", "Repeat(VariantBesidePattern)", "Bound(VariantBesidePattern, String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."VariantBesideStream"]
+pub = true
+fields = ["pub words: Vec[String]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true

@@ -31,6 +31,12 @@ pub struct EmitSeedsTables {
 	/// `pub` types that declare no parameters because a method hands a map of
 	/// theirs to a barrier: their maps are the keyed one.
 	pub excluded: collections::BTreeSet[String],
+	/// **The field a method's result is written into** (#3782): `x.f =
+	/// x.m()` anywhere in the units, by the method's name.
+	pub method_fields: collections::BTreeMap[String, String],
+	/// Where each field's positions start among its struct's, and how many
+	/// it has, by `Type.field`.
+	pub field_starts: collections::BTreeMap[String, (i64, i64)],
 	/// The private structs and functions a `pub` item reaches (#3751,
 	/// #3752): a map flowing into them keeps the seed of the `pub` function
 	/// it came from, so they take the parameter too.
@@ -48,6 +54,8 @@ pub fn emit_seeds_tables() -> EmitSeedsTables {
 		private: collections::BTreeSet(),
 		excluded: collections::BTreeSet(),
 		reached: collections::BTreeSet(),
+		method_fields: collections::BTreeMap(),
+		field_starts: collections::BTreeMap(),
 	}
 }
 
@@ -320,7 +328,78 @@ pub fn emit_seeds_read[H: EmitSeedsHost](
 		tables.count_types(declared)
 		emit_seeds_read_barriers(tables, units)
 	}
+	emit_seeds_method_fields(tables, units)
 	return tables
+}
+
+/// **The fields methods' results are written into** (#3782), and where each
+/// field's positions start in its struct.
+fn emit_seeds_method_fields(mut tables: EmitSeedsTables, units: ref Vec[ParsedView]) {
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Struct { name, fields, .. } => {
+					let owner = unit.text(name)
+					if tables.arity(owner) == 0 {
+						continue
+					}
+					let mut at = 0
+					for f in fields {
+						let n = tables.count(unit.words, f.ty)
+						tables.field_starts.insert(f"{owner}.{unit.text(f.name)}", (at, n))
+						at += n
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { body, .. } => emit_seeds_method_fields_in(tables, unit, body),
+				Item::Impl { methods, .. } => {
+					for m in methods {
+						match m.node {
+							Item::Fn { body, .. } => emit_seeds_method_fields_in(
+								tables,
+								unit,
+								body,
+							),
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+fn emit_seeds_method_fields_in(mut tables: EmitSeedsTables, unit: ref ParsedView, body: ref Block) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Assign { target, value, op } => {
+				if op == null {
+					match target {
+						Expr::Field { name, .. } => {
+							match value {
+								Expr::MethodCall { method, .. } => {
+									tables.method_fields.insert(unit.text(method), unit.text(name))
+								},
+								else => {},
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_method_fields_in(tables, unit, inner)
+		}
+	}
 }
 
 /// **The `pub` functions a call has to fill**, and whether some function holds
@@ -1064,6 +1143,8 @@ pub struct EmitSeedsShape {
 	pub groups: Vec[i64],
 	pub within: Vec[i64],
 	pub start: i64,
+	/// The parameters whose maps go into the result, by ordinal (#3783).
+	pub into_result: Vec[i64],
 }
 
 /// **The names a function hands back by name** (#3750): `return out`, in
@@ -1072,6 +1153,7 @@ pub struct EmitSeedsShape {
 /// filled by the result, not by the package's hasher.
 pub fn emit_seeds_returned_names(
 	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	top: bool,
@@ -1081,32 +1163,39 @@ pub fn emit_seeds_returned_names(
 	for stmt in body.stmts {
 		at += 1
 		match stmt.node {
-			Stmt::Return(value) => emit_seeds_returned_name(tables, words, value, out),
+			Stmt::Return(value) => emit_seeds_returned_name(tables, flows, words, value, out),
 			Stmt::Expr(value) => if top && at == body.stmts.len() {
-				emit_seeds_returned_name(tables, words, value, out)
+				emit_seeds_returned_name(tables, flows, words, value, out)
 			},
 			else => {},
 		}
 		for e in check_visit_stmt(stmt.node) {
 			match e {
-				Expr::Return(value, _) => emit_seeds_returned_name(tables, words, value, out),
+				Expr::Return(value, _) => emit_seeds_returned_name(
+					tables,
+					flows,
+					words,
+					value,
+					out,
+				),
 				else => {},
 			}
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			emit_seeds_returned_names(tables, words, inner, false, out)
+			emit_seeds_returned_names(tables, flows, words, inner, false, out)
 		}
 	}
 }
 
 fn emit_seeds_returned_name(
 	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
 	words: ref winnow_grammar::InternerContext,
 	value: ref Expr?,
 	mut out: collections::BTreeSet[String],
 ) {
 	let v = value ?? return
-	emit_seeds_handed(tables, words, v, out)
+	emit_seeds_handed(tables, flows, words, v, out)
 }
 
 /// **The names and fields a value hands into what it makes** (#3778,
@@ -1114,6 +1203,7 @@ fn emit_seeds_returned_name(
 /// call's arguments, as deep as they go.
 fn emit_seeds_handed(
 	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
 	words: ref winnow_grammar::InternerContext,
 	value: ref Expr,
 	mut out: collections::BTreeSet[String],
@@ -1137,16 +1227,28 @@ fn emit_seeds_handed(
 			}
 			for f in fields {
 				match f.value {
-					v => emit_seeds_handed(tables, words, v, out),
+					v => emit_seeds_handed(tables, flows, words, v, out),
 					null => {
 						out.insert(words.resolve(f.name).clone())
 					},
 				}
 			}
 		},
-		Expr::Call { args, .. } => {
-			for a in args {
-				emit_seeds_handed(tables, words, a, out)
+		// A call hands on the arguments its callee's shape takes into its
+		// result (#3783), and no other.
+		Expr::Call { func, args, .. } => {
+			let callee: String = match func {
+				Expr::Variable(n, _) => words.resolve(n).clone(),
+				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+					words.resolve(segments[segments.len() - 1]).clone()
+				},
+				else => "",
+			}
+			let into = flows[callee] ?? return
+			for i in into {
+				if i < args.len() {
+					emit_seeds_handed(tables, flows, words, args[i], out)
+				}
 			}
 		},
 		else => {},
@@ -1157,13 +1259,14 @@ fn emit_seeds_handed(
 /// returned name's `let` hands into it, until none is added.
 pub fn emit_seeds_flowing(
 	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	mut returned: collections::BTreeSet[String],
 ) {
 	for _ in 0..<4 {
 		let before = returned.len()
-		emit_seeds_flowing_in(tables, words, body, returned)
+		emit_seeds_flowing_in(tables, flows, words, body, returned)
 		if returned.len() == before {
 			break
 		}
@@ -1172,6 +1275,7 @@ pub fn emit_seeds_flowing(
 
 fn emit_seeds_flowing_in(
 	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	mut returned: collections::BTreeSet[String],
@@ -1182,14 +1286,14 @@ fn emit_seeds_flowing_in(
 				if names.len() == 1 {
 					let name = words.resolve(names[0]).clone()
 					if returned.contains(name) {
-						emit_seeds_handed(tables, words, value, returned)
+						emit_seeds_handed(tables, flows, words, value, returned)
 					} else {
 						match value {
 							Expr::StructLit { fields, .. } => {
 								for f in fields {
 									let v = f.value ?? continue
 									if returned.contains(f"{name}.{words.resolve(f.name)}") {
-										emit_seeds_handed(tables, words, v, returned)
+										emit_seeds_handed(tables, flows, words, v, returned)
 									}
 								}
 							},
@@ -1201,7 +1305,7 @@ fn emit_seeds_flowing_in(
 			else => {},
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			emit_seeds_flowing_in(tables, words, inner, returned)
+			emit_seeds_flowing_in(tables, flows, words, inner, returned)
 		}
 	}
 }
@@ -1302,6 +1406,50 @@ fn emit_seeds_begin[H: EmitHost](
 					seeded = emit_seeds_private(tables, world.words, own_name, args, ret_type)
 				}
 			}
+			// **A method whose result is written into a field of its type**
+			// (#3782, supervisor decision): the result takes the type's
+			// parameters of that field.
+			let mut into_field: (i64, i64)? = null
+			if !seeded && !is_public && has_owner && in_seeded_impl && !owner_declared {
+				let field = tables.method_fields[own_name]?.clone() ?? ""
+				let at = tables.field_starts[f"{target}.{field}"]
+				let mut params_hold = false
+				for a in args {
+					if tables.count(world.words, a.ty) > 0 {
+						params_hold = true
+					}
+				}
+				match at {
+					found => {
+						let ret_count = match ret_type {
+							r => tables.count(world.words, r),
+							null => 0,
+						}
+						if !params_hold && ret_count == found.1 && ret_count > 0 {
+							into_field = found.clone()
+							seeded = true
+						}
+					},
+					null => {},
+				}
+			}
+			// **A private method that takes maps and hands none back** takes a
+			// parameter for each (#3782): its arguments fix them at every call.
+			if !seeded && !is_public && has_owner && !owner_declared && !barrier && has_name {
+				let mut params_hold = false
+				for a in args {
+					if tables.count(world.words, a.ty) > 0 {
+						params_hold = true
+					}
+				}
+				let ret_count = match ret_type {
+					r => tables.count(world.words, r),
+					null => 0,
+				}
+				if params_hold && ret_count == 0 && !tables.is_empty() {
+					seeded = true
+				}
+			}
 			if seeded {
 				let mut shape: EmitSeedsShape? = null
 				if is_public || (!has_owner && tables.reached.contains(own_name)) {
@@ -1309,6 +1457,29 @@ fn emit_seeds_begin[H: EmitHost](
 						own_name.clone()
 					}
 					shape = host.seeds_shape(key)
+				}
+				match into_field {
+					found => {
+						let first = found.0
+						let n = found.1
+						let mut groups: Vec[i64] = []
+						let mut within: Vec[i64] = []
+						for j in 0..<base {
+							groups.push(j)
+							within.push(j)
+						}
+						for j in 0..<n {
+							groups.push(base + j)
+							within.push(first + j)
+						}
+						shape = EmitSeedsShape {
+							groups: groups,
+							within: within,
+							start: base,
+							into_result: [],
+						}
+					},
+					null => {},
 				}
 				match shape {
 					s => emit_seeds_declare_fn(walk.place, base, s.groups, s.within, s.start),

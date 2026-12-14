@@ -3945,10 +3945,7 @@ fn check_core_stmt_a_whole_list_owned(
 		Ty::Named { args, .. } => args[0].clone(),
 		else => return null,
 	}
-	// **Text stays lent** (ADR-text-representation-v2): the tier pass, which
-	// runs before this check, may already have made what the body builds
-	// from a text element a view of the list.
-	let copies = is_text_type(element.unseen()) || match element {
+	let copies = match element {
 		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Tuple(parts) => parts.iter().all(fn(part) { a_copy_by_value(part) }),
 		else => a_copy_by_value(element) || check_core_stmt_a_view_copies(state, world, element),
@@ -3973,92 +3970,37 @@ fn check_core_stmt_a_whole_list_owned(
 }
 
 /// **Whether the body hands one of the loop's names on whole to something
-/// that keeps it** (ADR-views-v5 D34, #3692): a parameter the callee keeps,
-/// a method that puts its argument (`push`), a field's or an item's value, or
-/// a value assigned or returned. A body that only reads its elements, or
-/// lends them (`p.age`, `show(p)`, `p == q`), is as well served lent, and
-/// what it builds from them may view the list.
+/// that keeps it** (ADR-views-v5 D34, #3692): `a_walked_name_handed_whole`,
+/// with the parameters each callee of the body keeps as inferred.
 fn check_core_stmt_a_name_handed_whole(
 	world: ref CheckWorld,
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
 ) -> bool sync {
-	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-	for b in bindings {
-		names.insert(world.words.resolve(b).clone())
-	}
+	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	for expr in visited_in_block(body) {
-		let handed = match expr {
-			Expr::Call { func, args, .. } => match func {
+		match expr {
+			Expr::Call { func, .. } => match func {
 				Expr::Variable(callee, _) => {
-					let kept = check_function_kept_params(world, world.words.resolve(callee))
-					args.iter().enumerate().any(fn(pair) {
-						kept.contains(pair.0 as i64) && check_core_stmt_one_of(world, pair.1, names)
-					})
+					let name = world.words.resolve(callee).clone()
+					if !kept.contains_key(name) {
+						kept.insert(name.clone(), check_function_kept_params(world, name))
+					}
 				},
-				else => false,
+				else => {},
 			},
-			Expr::MethodCall { method, args, .. } => puts_its_argument(world.words.resolve(method))
-				&& args.iter().any(fn(arg) { check_core_stmt_one_of(world, arg, names) }),
-			Expr::ListLit { items, .. } => items.iter().any(fn(item) {
-				check_core_stmt_one_of(world, item, names)
-			}),
-			Expr::Tuple(items, _) => items.iter().any(fn(item) {
-				check_core_stmt_one_of(world, item, names)
-			}),
-			Expr::StructLit { fields, .. } => fields.iter().any(fn(field) {
-				match field.value {
-					null => names.contains(world.words.resolve(field.name)),
-					value => check_core_stmt_one_of(world, value, names),
-				}
-			}),
-			else => false,
-		}
-		if handed {
-			return true
+			else => {},
 		}
 	}
-	return check_core_stmt_assigns_a_name(world, body, names)
+	return a_walked_name_handed_whole(world.words, kept, bindings, body)
 }
 
-/// Whether `expr` is one of `names`.
-fn check_core_stmt_one_of(
-	world: ref CheckWorld,
-	expr: ref Expr,
-	names: ref collections::BTreeSet[String],
-) -> bool sync {
-	return match expr {
-		Expr::Variable(word, _) => names.contains(world.words.resolve(word)),
+/// Whether a list holds text: `Vec[String]` and its kin (#3769).
+fn check_core_stmt_text_elements(over: ref Ty) -> bool sync {
+	return match over {
+		Ty::Named { args, .. } => args.len() == 1 && is_text_type(args[0].unseen()),
 		else => false,
 	}
-}
-
-/// Whether a statement of the block, or of a block inside it, assigns or
-/// returns one of `names` whole.
-fn check_core_stmt_assigns_a_name(
-	world: ref CheckWorld,
-	block: ref Block,
-	names: ref collections::BTreeSet[String],
-) -> bool sync {
-	for stmt in block.stmts {
-		let whole = match stmt.node {
-			Stmt::Assign { value, .. } => check_core_stmt_one_of(world, value, names),
-			Stmt::Return(value) => match value {
-				null => false,
-				given => check_core_stmt_one_of(world, given, names),
-			},
-			else => false,
-		}
-		if whole {
-			return true
-		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
-			if check_core_stmt_assigns_a_name(world, inner, names) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 /// Whether `name` is bound as the walk before the body found it: by a `let`,
@@ -4479,6 +4421,22 @@ fn check_core_stmt_for[H: CheckHost](
 			null => {},
 			last => if last.read {
 				later = last.clone()
+			} else if check_core_stmt_text_elements(over) {
+				// **Over text, the tier pass decided it first** (#3769): it
+				// typed what the body builds from an element by the same
+				// words, `a_taking_text_walk`.
+				let keeps = written_keeps_of(world.words, world.here.items)
+				let kept = kept_params_of(world.words, world.here.items)
+				takes = a_taking_text_walk(
+					world.words,
+					keeps,
+					kept,
+					state.current ?? "",
+					whole ?? "",
+					bindings,
+					body,
+					last,
+				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
 			} else if check_core_stmt_a_name_handed_whole(world, bindings, body) {
 				takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
 			},
@@ -8167,7 +8125,9 @@ fn check_core_ty_may_lend(state: ref CheckState, ty: ref Ty, depth: i64) -> bool
 /// **What a statement puts into the list `name`** (#3319): the names its
 /// arguments read where it is a method call on the list (`es.push(E { v:
 /// ns[0].raw })`), added to `sources`, the places the list may view besides
-/// those of its `let`.
+/// those of its `let`. So is what a `for` walks whose body calls a method on
+/// the list (`for w in words { es.push(E { v: w }) }`, #3769): its elements
+/// may be views of the walked list, which a later `for` may take.
 fn check_core_list_filled_from(
 	world: ref CheckWorld,
 	stmt: ref Stmt,
@@ -8184,6 +8144,21 @@ fn check_core_list_filled_from(
 				}
 			},
 			else => {},
+		},
+		Stmt::For { iter, body, .. } => {
+			let fills = visited_in_block(body).iter().any(fn(expr) {
+				match expr {
+					Expr::MethodCall { receiver, .. } => check_core_is_the_name(
+						world,
+						receiver,
+						name,
+					),
+					else => false,
+				}
+			})
+			if fills {
+				names_in(iter, world.words, sources)
+			}
 		},
 		else => {},
 	}

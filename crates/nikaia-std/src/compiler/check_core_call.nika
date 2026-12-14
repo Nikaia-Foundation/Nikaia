@@ -793,7 +793,22 @@ fn check_core_call_variant_parts[H: CheckHost](
 			break
 		}
 		if state.text_literal(world, parts[i], arg, true) == null {
-			state.hands_over(world, arg, found[i], "put into a variant", span)
+			// **A part holds what it is given** unless the text tiers made it
+			// a view (ADR-views-v5 D5, #1564), as a field does.
+			if !parts[i].is_a_view() {
+				state.hands_over(world, arg, found[i], "put into a variant", span)
+			}
+			// **Text of its own read off a place is lent to a part that holds
+			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
+			// `Tok::Word(ref n.raw)`, as `W { w: n.raw }` is.
+			let a_place = match arg {
+				Expr::Field { .. } => true,
+				Expr::Index { .. } => true,
+				else => false,
+			}
+			if a_place && check_core_places_lent_field(parts[i], found[i]) {
+				state.facts.lent_reads.insert(node_key(arg))
+			}
 			check_core_places_give_handle(state, world, arg, found[i], span)
 			// **A view kept in a part that holds `String` is refused as a
 			// field's is**, with the field's code (`NK1106`, #1507): pushed into a list handed back,

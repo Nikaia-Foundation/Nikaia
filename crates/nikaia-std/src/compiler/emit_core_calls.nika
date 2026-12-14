@@ -1741,6 +1741,17 @@ impl EmitState {
 		if settled {
 			out.push(")")
 		}
+		// **A dependency's sum becomes this crate's** (#3007): its `catch`
+		// and its `?` read the sum written here.
+		let written = call_written_name(world.words, func)
+		if written != null {
+			let name = unaliased_in(world.aliases, written ?? "")
+			let mut opened = self.dependency_sum_opened(name)
+			if opened == "" {
+				opened = self.dependency_sum_opened(f"{name}::new")
+			}
+			out.push(opened)
+		}
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
 		// is spelled `?`. Three conditions: the enclosing function must be
@@ -2973,11 +2984,16 @@ impl EmitState {
 		// **A list of text asked for a view of text** (`text_in_lists`): compared
 		// element by element, which a `String` and a `str` can be. The value lent
 		// with `&` whichever text it is (#375).
-		if receiver != null && name == "contains" && args.len() == 1 {
-			let list = receiver ?? return
-			if self.facts.text_in_lists.contains(node_key(list)) {
+		// A link of an optional chain (`m.get(k)?.contains(name)`, #3769) has
+		// no receiver: the chain's `match` bound the list as `__nikaia_it`,
+		// and `on_node` is the chain's receiver, which the checker keyed.
+		if name == "contains" && args.len() == 1 {
+			if self.facts.text_in_lists.contains(on_node) {
 				out.push("nikaia_std::list::contains(&")
-				self.emit_expr(world, walk, out, host, list, depth, flow, scope)
+				match receiver {
+					null => out.push("__nikaia_it"),
+					list => self.emit_expr(world, walk, out, host, list, depth, flow, scope),
+				}
 				out.push(", &")
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 				out.push(")")
@@ -2988,11 +3004,13 @@ impl EmitState {
 		// as `contains` above: the elements compared as text, which a
 		// `String`, a `str` and a `&str` element can be, and the position
 		// or `null` as below (Part I 4.5).
-		if receiver != null && name == "binary_search" && args.len() == 1 {
-			let list = receiver ?? return
-			if self.facts.text_in_lists.contains(node_key(list)) {
+		if name == "binary_search" && args.len() == 1 {
+			if self.facts.text_in_lists.contains(on_node) {
 				out.push("{ let items = &")
-				self.emit_expr(world, walk, out, host, list, depth, flow, scope)
+				match receiver {
+					null => out.push("__nikaia_it"),
+					list => self.emit_expr(world, walk, out, host, list, depth, flow, scope),
+				}
 				out.push("; let at: &str = &")
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 				out.push("; items.binary_search_by(|item| ::core::convert::AsRef::<str>::as_ref(item).cmp(at)) }.ok().map(|at| at as i64)")

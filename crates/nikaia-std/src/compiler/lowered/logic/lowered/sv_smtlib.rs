@@ -130,7 +130,7 @@ pub(crate) fn sv_decimal(a: &str) -> SvGot {
     if parts.len() != 2 || !sv_is_numeral(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) || !sv_is_numeral(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { return SvGot::Failed(SvReadWhy::Unsupported(format!("the numeral {}", a))); }
     let n = match text::parse_i64(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(::core::convert::AsRef::<str>::as_ref(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), ::core::convert::AsRef::<str>::as_ref(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }))))) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(format!("the decimal {}", a)) };
     let mut den: i64 = 1;
-    for _ in 0..(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).len() as i64 { den = match den.checked_mul(10) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(format!("the decimal {}", a)) }; }
+    for _ in 0..(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).len() as i64 { den = match den.checked_mul(10) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(format!("the decimal {}", a)) }; } ::core::mem::drop(parts);
     let r = match sv_rat(n, den) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(format!("the decimal {}", a)) };
     SvGot::Val(SvVal::Lin(sv_lin_constant(r)))
 }

@@ -1840,14 +1840,35 @@ impl EmitState {
 						null => false,
 					}
 					if ret_holds {
+						// What each callee takes into its result (#3783).
+						let mut flows: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+						for e in visited_in_block(body) {
+							match e {
+								Expr::Call { func, .. } => {
+									let callee = emit_callee_text(world, func) ?? continue
+									let parts: Vec[String] = callee.split("::").collect()
+									let last = parts[parts.len() - 1].clone()
+									let shape = host.seeds_shape(last) ?? continue
+									flows.insert(last, shape.into_result.clone())
+								},
+								else => {},
+							}
+						}
 						emit_seeds_returned_names(
 							self.seeds,
+							flows,
 							world.words,
 							body,
 							true,
 							walk.returned_names,
 						)
-						emit_seeds_flowing(self.seeds, world.words, body, walk.returned_names)
+						emit_seeds_flowing(
+							self.seeds,
+							flows,
+							world.words,
+							body,
+							walk.returned_names,
+						)
 					}
 					emit_seeds_pinned(world.words, body, walk.returned_names, walk.pinned_values)
 				}

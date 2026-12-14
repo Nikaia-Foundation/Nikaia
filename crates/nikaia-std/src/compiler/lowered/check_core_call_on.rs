@@ -1910,6 +1910,11 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let mut reached: Ty = Ty::Unknown;
     if called.is_some() { reached = nikaia_std::index::or(called, || Ty::Unknown); } else {
         reached = check_core_call_on(state, world, host, &inner, receiver, method, &given, &written, span);
+        let resolved: Option<String> = match state.flow.last_resolved.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        check_core_method_text_searched(state, world, &inner, receiver, &given, (resolved).as_deref());
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }

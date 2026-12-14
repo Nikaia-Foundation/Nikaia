@@ -739,6 +739,18 @@ impl EmitState {
 						}
 					}
 			},
+			// **A seeded call assigned to a name the function hands back**
+			// (#3781): filled from that name, as its `let` is.
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Variable(n, _) => {
+						if walk.unpinned && walk.returned_names.contains(emit_text(world, n)) {
+							self.emit_stmt_open_calls(world, value, out)
+						}
+					},
+					else => {},
+				}
+			},
 			Stmt::Return(value) => {
 				if walk.unpinned {
 					let v = value ?? return out
@@ -2126,10 +2138,13 @@ impl EmitState {
 			}
 			return
 		}
-		let mut lent_on = false
+		// **A binding that is already a `&mut`** - a `mut` cut of a list or a
+		// `raw` run (ADR-views-v5 D11) - is lent on, as the proved element
+		// write's is (#3754).
+		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 		match base {
 			Expr::Variable(name, _) => {
-				lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
 			},
 			else => {},
 		}
