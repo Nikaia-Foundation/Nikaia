@@ -138,7 +138,7 @@ signature = "(xs: Vec[i64]) -> i64"
 
 [fn."copy_places"]
 sync = "inferred"
-returns = "a: ref(p), b: ref(p), value: ref(p)"
+returns = "a: from p, b: from p, value: from p"
 panics = false
 touches = []
 views = ["p: borrowed", "<result>: borrowed"]
@@ -356,7 +356,7 @@ signature = "(keep name: String) -> PackageTraitHolder"
 [fn."places"]
 pub = true
 sync = "inferred"
-returns = "a: ref(s), b: ref(s), value: ref(s)"
+returns = "a: from s, b: from s, value: from s"
 panics = false
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
@@ -365,7 +365,7 @@ signature = "(s: String) -> Vec[Places]"
 [fn."places_copied"]
 pub = true
 sync = "inferred"
-returns = "a: ref(s), b: ref(s), value: ref(s)"
+returns = "a: from s, b: from s, value: from s"
 panics = false
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]

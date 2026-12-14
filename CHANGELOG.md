@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1756] — 2026-12-14
+
+**Builders' changes (#2570, #3187)**
+- A trait's method may write what its `mut` parameter receives views of, `fn walk(self, n: Node, mut out: Vec[Event] from n)`: `n` is lent and lowered with one lifetime shared with `out`'s elements, its implementations store views of `n` into `out` without a copy, and an implementation that does so under a trait without that `from` is refused with NK2302 (ADR-views-v5 D32).
+- A published parameter both kinds of text flow into takes either kind from a package that uses it: a view is lent, text of its own moved, nothing copied, with no NK1102 asking for `.clone()`.
+
 ## [0.0.1755] — 2026-12-14
 
 **Builders' changes (#3560)**

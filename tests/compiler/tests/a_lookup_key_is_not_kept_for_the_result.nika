@@ -1,5 +1,5 @@
 // #1390: the result of a `std` lookup views the receiver only
-// (`returns = "ref(self)"` in `std.contracts`), so the buffer pass takes its
+// (`returns = "from self"` in `std.contracts`), so the buffer pass takes its
 // sources from the entry: a key made in a loop and handed to `m.get(named)`
 // is not put into the frame's keep each turn.
 use std::env
