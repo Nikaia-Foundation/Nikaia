@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1752] — 2026-12-14
+
+**tiers: a variant's String part built from an element a `for` walks of a lent list is a view of it, as a field is (ADR-views-v5 D5, #1564)**
+- A variant's `String` part built from an element a `for` walks of a lent list, or a field of one, is a view of it, as a struct field is: `out.push(Tok::Word(w))` over `words: Vec[String]` is accepted instead of NK1106, and `Tok::Word(n.raw)` instead of NK2106.
+
+## [0.0.1751] — 2026-12-14
+
+**A program that reads only regular files starts no runtime, links no drain join and reads no launcher variable at start (#3705)**
+- A program that reads only regular files starts no runtime - the read is decided without building it, the drain links its wait and thread join only where an I/O thread or a child wait exists, and the panic hook reads the launcher's file name only on a panic; yaml load on small counts 714,707 Ir to saphyr's 715,159 (ADR-threads-v3 D9).
+
 ## [0.0.1750] — 2026-12-14
 
 **Builders' changes (#3764)**

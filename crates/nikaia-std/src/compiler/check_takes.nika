@@ -2898,13 +2898,18 @@ fn clone_holds_a_view(ty: ref Ty) -> bool {
 /// names it (-1 where the name stands in a hole). Unread, `bound` says what
 /// binds the name: `let`, the head of a `for` around, or `parameter` where
 /// nothing in the body does (a name a `match` arm binds is no list of the
-/// function's own).
+/// function's own). `made` where the last `let` that binds it is a list
+/// literal or a plain function's result, a list the function made (#3769).
+/// `viewed` where a name filled from the list before the `for` is read
+/// after it (`a_list_viewed_after`, #3769).
 pub struct CheckLastWalk {
 	pub bound: String,
 	pub read: bool,
 	pub round: bool,
 	pub at: Span,
 	pub node: i64,
+	pub made: bool,
+	pub viewed: bool,
 }
 
 /// A `for` over a name whose last use is not decided yet: where the `for`
@@ -2930,7 +2935,135 @@ fn check_last_walks(
 	for one in open {
 		out.insert(one.at, check_last_walk_unread("parameter"))
 	}
+	check_last_walks_viewed(words, body, body, out)
 	return out
+}
+
+/// **Each unread walk whose list something read after it may view**
+/// (#3769): `a_list_viewed_after`, for the `for`s of `block` and the blocks
+/// inside it.
+fn check_last_walks_viewed(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	block: ref Block,
+	mut out: collections::BTreeMap[i64, CheckLastWalk],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { iter, .. } => match iter {
+				Expr::Variable(word, _) => {
+					let at = stmt.span.start as i64
+					let found = out.get(at)?.clone()
+					match found {
+						null => {},
+						last => if !last.read {
+							let mut marked = last.clone()
+							marked.viewed = a_list_viewed_after(
+								words,
+								body,
+								at,
+								words.resolve(word),
+							)
+							out.insert(at, marked)
+						},
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_last_walks_viewed(words, body, inner, out)
+		}
+	}
+}
+
+/// **Whether a name filled from `list` before the `for` at `at` is read
+/// after it** (#3769): a `let` or an assignment whose value names the list,
+/// or a method called on another name by a statement that names the list
+/// (`for w in words { out.push(E { v: w }) }`), may make that name view the
+/// list's elements, so a later read of it keeps the list lent. By the words
+/// written, so it errs toward a view.
+fn a_list_viewed_after(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	at: i64,
+	list: ref String,
+) -> bool {
+	let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
+	return a_list_viewed_in(words, body, at, list, filled) ?? false
+}
+
+/// `a_list_viewed_after` in one block: `null` where the `for` is not in it.
+fn a_list_viewed_in(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	at: i64,
+	list: ref String,
+	mut filled: collections::BTreeSet[String],
+) -> bool? {
+	let mut found = false
+	for stmt in block.stmts {
+		if found {
+			let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in_statement(stmt.node, words, named)
+			if named.iter().any(fn(name) { filled.contains(name) }) {
+				return true
+			}
+		} else if stmt.span.start as i64 <= at && at < stmt.span.end as i64 {
+			found = true
+			if stmt.span.start as i64 != at {
+				for inner in check_visit_stmt_blocks(stmt.node) {
+					if a_list_viewed_in(words, inner, at, list, filled) ?? false {
+						return true
+					}
+				}
+			}
+		} else {
+			a_list_filled_by(words, stmt.node, list, filled)
+		}
+	}
+	if found {
+		return false
+	}
+	return null
+}
+
+/// The names a statement that names `list` may fill from it: what a `let`
+/// binds, what an assignment writes, and the receivers of methods called
+/// on another name.
+fn a_list_filled_by(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	list: ref String,
+	mut filled: collections::BTreeSet[String],
+) {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_statement(stmt, words, named)
+	if !named.contains(list) {
+		return
+	}
+	match stmt {
+		Stmt::Let { names, .. } => {
+			for name in names {
+				filled.insert(words.resolve(name).clone())
+			}
+		},
+		Stmt::Assign { target, .. } => names_in(target, words, filled),
+		else => {},
+	}
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::MethodCall { receiver, .. } => match receiver {
+				Expr::Variable(word, _) => if words.resolve(word) != list {
+					filled.insert(words.resolve(word).clone())
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	filled.remove(list)
 }
 
 /// A `for` nothing reads the name of again.
@@ -2941,6 +3074,8 @@ fn check_last_walk_unread(bound: ref String) -> CheckLastWalk {
 		round: false,
 		at: Span { start: 0, end: 0 },
 		node: -1,
+		made: false,
+		viewed: false,
 	}
 }
 
@@ -2960,7 +3095,9 @@ fn check_last_walks_block(
 			if read != null {
 				out.insert(one.at, read ?? check_last_walk_unread(""))
 			} else if check_last_walks_bound_before(words, block, at as i64, one.name) {
-				out.insert(one.at, check_last_walk_unread("let"))
+				let mut bound = check_last_walk_unread("let")
+				bound.made = check_last_walks_made_before(words, block, at as i64, one.name)
+				out.insert(one.at, bound)
 			} else {
 				open.push(CheckWalkOpen { at: one.at, name: one.name.clone() })
 			}
@@ -2987,6 +3124,8 @@ fn check_last_walks_read_after(
 					round: false,
 					at: stmt.span.clone(),
 					node: check_last_walks_node(words, stmt.node, name),
+					made: false,
+					viewed: false,
 				}
 			}
 		}
@@ -3009,6 +3148,38 @@ fn check_last_walks_node(
 		}
 	}
 	return -1
+}
+
+/// Whether the last `let` of `block` before `before` that binds `name`
+/// binds it alone to a list the function makes there: a list literal, or a
+/// plain function's result (#3769).
+fn check_last_walks_made_before(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	before: i64,
+	name: ref String,
+) -> bool {
+	let mut made = false
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		if at as i64 < before {
+			match stmt.node {
+				Stmt::Let { names, value, deep, .. } => if names.iter().any(fn(word) {
+					words.resolve(word) == name
+				}) {
+					made = names.len() == 1 && !deep && match value {
+						Expr::ListLit { .. } => true,
+						Expr::Call { func, .. } => match func {
+							Expr::Variable(_, _) => true,
+							else => false,
+						},
+						else => false,
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return made
 }
 
 /// Whether a `let` of `block` before `before` binds `name`.
@@ -3093,6 +3264,8 @@ fn check_last_walks_round(
 		round: true,
 		at: stmt.span.clone(),
 		node: check_last_walks_node(words, stmt.node, name),
+		made: false,
+		viewed: false,
 	}
 }
 
@@ -3123,4 +3296,170 @@ fn check_last_walks_expr(
 		Expr::Unsafe(block, _) => return check_last_walks_block(words, block, out),
 		else => return [],
 	}
+}
+
+/// **The parameters each function of the file writes `keep`**
+/// (ADR-views-v5 D2, D34, #3769), by the function's name: each parameter's
+/// name where it is written `keep`, `""` where it is not. Both the tier pass
+/// and the checker read a `for` over text by what is written, so they
+/// decide alike whether it takes its elements.
+pub fn written_keeps_of(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				let named = name ?? continue
+				if receiver != null {
+					continue
+				}
+				let mut params: Vec[String] = []
+				for arg in args {
+					params.push(if arg.keep { words.resolve(arg.name).clone() } else { "" })
+				}
+				out.insert(words.resolve(named).clone(), params)
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **Whether a `for` over a list of text takes its elements** (ADR-views-v5
+/// D34, #3769), decided by the words written, so that the tier pass, which
+/// runs before the checker and types what the body builds from an element,
+/// and the checker decide alike: nothing reads `list` after the head, the
+/// function made it there (`made`) or holds it in a parameter it writes
+/// `keep`, and the body hands an element whole to a parameter written `keep`,
+/// to a method that puts its argument, into a literal, or assigns or returns
+/// it.
+pub fn a_taking_text_walk(
+	words: ref winnow_grammar::InternerContext,
+	keeps: ref collections::BTreeMap[String, Vec[String]],
+	function: ref String,
+	list: ref String,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	last: ref CheckLastWalk,
+) -> bool {
+	if last.read || last.viewed {
+		return false
+	}
+	let owned = match last.bound {
+		"let" => last.made,
+		"parameter" => {
+			let params = keeps.get(function) ?? return false
+			params.contains(list)
+		},
+		else => false,
+	}
+	if !owned {
+		return false
+	}
+	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	for (name, params) in keeps {
+		let mut at: Vec[i64] = []
+		for (position, param) in params.iter().enumerate() {
+			if param != "" {
+				at.push(position as i64)
+			}
+		}
+		if !at.is_empty() {
+			kept.insert(name.clone(), at)
+		}
+	}
+	return a_walked_name_handed_whole(words, kept, bindings, body)
+}
+
+/// **Whether the body hands one of the loop's names on whole to something
+/// that keeps it** (ADR-views-v5 D34, #3692): a parameter the callee keeps
+/// (`kept`, the positions by callee), a method that puts its argument
+/// (`push`), a field's or an item's value, or a value assigned or returned.
+/// A body that only reads its elements, or lends them (`p.age`, `show(p)`,
+/// `p == q`), is as well served lent, and what it builds from them may view
+/// the list.
+pub fn a_walked_name_handed_whole(
+	words: ref winnow_grammar::InternerContext,
+	kept: ref collections::BTreeMap[String, Vec[i64]],
+	bindings: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+) -> bool {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for b in bindings {
+		names.insert(words.resolve(b).clone())
+	}
+	for expr in visited_in_block(body) {
+		let handed = match expr {
+			Expr::Call { func, args, .. } => match func {
+				Expr::Variable(callee, _) => {
+					let positions = kept.get(words.resolve(callee))?.clone() ?? []
+					args.iter().enumerate().any(fn(pair) {
+						positions.contains(pair.0 as i64) && walked_one_of(words, pair.1, names)
+					})
+				},
+				else => false,
+			},
+			Expr::MethodCall { method, args, .. } => puts_its_argument(words.resolve(method))
+				&& args.iter().any(fn(arg) { walked_one_of(words, arg, names) }),
+			Expr::ListLit { items, .. } => items.iter().any(fn(item) {
+				walked_one_of(words, item, names)
+			}),
+			Expr::Tuple(items, _) => items.iter().any(fn(item) {
+				walked_one_of(words, item, names)
+			}),
+			Expr::StructLit { fields, .. } => fields.iter().any(fn(field) {
+				match field.value {
+					null => names.contains(words.resolve(field.name)),
+					value => walked_one_of(words, value, names),
+				}
+			}),
+			else => false,
+		}
+		if handed {
+			return true
+		}
+	}
+	return walked_assigns_a_name(words, body, names)
+}
+
+/// Whether `expr` is one of `names`.
+fn walked_one_of(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool {
+	return match expr {
+		Expr::Variable(word, _) => names.contains(words.resolve(word)),
+		else => false,
+	}
+}
+
+/// Whether a statement of the block, or of a block inside it, assigns or
+/// returns one of `names` whole.
+fn walked_assigns_a_name(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	names: ref collections::BTreeSet[String],
+) -> bool {
+	for stmt in block.stmts {
+		let whole = match stmt.node {
+			Stmt::Assign { value, .. } => walked_one_of(words, value, names),
+			Stmt::Return(value) => match value {
+				null => false,
+				given => walked_one_of(words, given, names),
+			},
+			else => false,
+		}
+		if whole {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if walked_assigns_a_name(words, inner, names) {
+				return true
+			}
+		}
+	}
+	return false
 }
