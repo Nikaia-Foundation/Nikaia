@@ -1,0 +1,422 @@
+CI run https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49324478731: failure (cancelled at the first failed job)
+
+What failed in the job suite_arm64 / perf, from anywhere in its log:
+
+
+Last 200 lines of the job suite_arm64 / perf (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49324478731/job/151778639189):
+2026-12-14T15:42:24.0247308Z 
+2026-12-14T15:42:24.0316909Z   stable-aarch64-unknown-linux-gnu unchanged - rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-12-14T15:42:24.0317751Z 
+2026-12-14T15:42:24.0371447Z Default host: aarch64-unknown-linux-gnu
+2026-12-14T15:42:24.0372299Z rustup home:  /home/runner/.rustup
+2026-12-14T15:42:24.0374162Z 
+2026-12-14T15:42:24.0556977Z installed toolchains
+2026-12-14T15:42:24.0557538Z --------------------
+2026-12-14T15:42:24.0557993Z stable-aarch64-unknown-linux-gnu (active, default)
+2026-12-14T15:42:24.0559046Z 
+2026-12-14T15:42:24.0559212Z active toolchain
+2026-12-14T15:42:24.0559486Z ----------------
+2026-12-14T15:42:24.0559909Z name: stable-aarch64-unknown-linux-gnu
+2026-12-14T15:42:24.0561263Z active because: overridden by '/home/runner/work/Nikaia/Nikaia/rust-toolchain.toml'
+2026-12-14T15:42:24.0561943Z installed targets:
+2026-12-14T15:42:24.0678130Z   aarch64-unknown-linux-gnu
+2026-12-14T15:42:24.0829851Z ##[group]Run echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+2026-12-14T15:42:24.0830614Z [36;1mecho "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"[0m
+2026-12-14T15:42:24.0873367Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:42:24.0873676Z env:
+2026-12-14T15:42:24.0873999Z   CARGO_TERM_COLOR: always
+2026-12-14T15:42:24.0874318Z ##[endgroup]
+2026-12-14T15:42:26.3304042Z ##[group]Run actions/cache/restore@v4
+2026-12-14T15:42:26.3304554Z with:
+2026-12-14T15:42:26.3305104Z   path: ~/.cargo/registry
+~/.cargo/git
+target/*
+!target/nikaia-project-tests
+!target/solver-rod
+!target/shards
+
+2026-12-14T15:42:26.3306181Z   key: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--c6e93839866ca8257e58d4a6af3febd40bb6b56631c22d790051b9590bd21bbd-717ff1d71324c235d97e9bb9a7e9f09e7a902811
+2026-12-14T15:42:26.3307947Z   restore-keys: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--c6e93839866ca8257e58d4a6af3febd40bb6b56631c22d790051b9590bd21bbd-
+Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--
+
+2026-12-14T15:42:26.3308923Z   enableCrossOsArchive: false
+2026-12-14T15:42:26.3309258Z   fail-on-cache-miss: false
+2026-12-14T15:42:26.3309585Z   lookup-only: false
+2026-12-14T15:42:26.3309839Z env:
+2026-12-14T15:42:26.3310113Z   CARGO_TERM_COLOR: always
+2026-12-14T15:42:26.3310372Z ##[endgroup]
+2026-12-14T15:42:26.4234475Z (node:2888) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T15:42:26.4235308Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T15:42:26.6716945Z Cache hit for: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--c6e93839866ca8257e58d4a6af3febd40bb6b56631c22d790051b9590bd21bbd-717ff1d71324c235d97e9bb9a7e9f09e7a902811
+2026-12-14T15:42:26.6804017Z (node:2888) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-14T15:42:27.9673946Z Received 8388608 of 2527423065 (0.3%), 8.0 MBs/sec
+2026-12-14T15:42:28.9691913Z Received 134217728 of 2527423065 (5.3%), 63.9 MBs/sec
+2026-12-14T15:42:29.9716678Z Received 264241152 of 2527423065 (10.5%), 83.9 MBs/sec
+2026-12-14T15:42:30.9707556Z Received 402653184 of 2527423065 (15.9%), 95.9 MBs/sec
+2026-12-14T15:42:31.9712471Z Received 536870912 of 2527423065 (21.2%), 102.3 MBs/sec
+2026-12-14T15:42:32.9844750Z Received 671088640 of 2527423065 (26.6%), 106.3 MBs/sec
+2026-12-14T15:42:33.9842700Z Received 801112064 of 2527423065 (31.7%), 108.9 MBs/sec
+2026-12-14T15:42:34.9851510Z Received 926941184 of 2527423065 (36.7%), 110.3 MBs/sec
+2026-12-14T15:42:35.9868623Z Received 1040187392 of 2527423065 (41.2%), 110.0 MBs/sec
+2026-12-14T15:42:36.9849606Z Received 1149239296 of 2527423065 (45.5%), 109.4 MBs/sec
+2026-12-14T15:42:37.9883984Z Received 1275068416 of 2527423065 (50.4%), 110.3 MBs/sec
+2026-12-14T15:42:38.9888463Z Received 1388314624 of 2527423065 (54.9%), 110.1 MBs/sec
+2026-12-14T15:42:39.9903624Z Received 1518338048 of 2527423065 (60.1%), 111.2 MBs/sec
+2026-12-14T15:42:40.9905728Z Received 1627389952 of 2527423065 (64.4%), 110.7 MBs/sec
+2026-12-14T15:42:41.9902988Z Received 1744830464 of 2527423065 (69.0%), 110.8 MBs/sec
+2026-12-14T15:42:42.9904434Z Received 1845493760 of 2527423065 (73.0%), 109.8 MBs/sec
+2026-12-14T15:42:43.9907726Z Received 1954545664 of 2527423065 (77.3%), 109.5 MBs/sec
+2026-12-14T15:42:44.9910278Z Received 2051014656 of 2527423065 (81.2%), 108.5 MBs/sec
+2026-12-14T15:42:45.9902224Z Received 2160066560 of 2527423065 (85.5%), 108.3 MBs/sec
+2026-12-14T15:42:46.9910477Z Received 2273312768 of 2527423065 (89.9%), 108.3 MBs/sec
+2026-12-14T15:42:47.9928024Z Received 2277507072 of 2527423065 (90.1%), 103.3 MBs/sec
+2026-12-14T15:42:48.9941467Z Received 2277507072 of 2527423065 (90.1%), 98.6 MBs/sec
+2026-12-14T15:42:49.9943230Z Received 2323644416 of 2527423065 (91.9%), 96.2 MBs/sec
+2026-12-14T15:42:50.9947858Z Received 2424307712 of 2527423065 (95.9%), 96.2 MBs/sec
+2026-12-14T15:42:51.9988035Z Received 2523228761 of 2527423065 (99.8%), 96.1 MBs/sec
+2026-12-14T15:42:52.0704597Z Received 2527423065 of 2527423065 (100.0%), 96.0 MBs/sec
+2026-12-14T15:42:52.0706614Z Cache Size: ~2410 MB (2527423065 B)
+2026-12-14T15:42:52.0746480Z [command]/usr/bin/tar -xf /home/runner/work/_temp/72423918-fe8c-49ba-b840-8afe342a7f6a/cache.tzst -P -C /home/runner/work/Nikaia/Nikaia --use-compress-program unzstd
+2026-12-14T15:43:15.7895313Z Cache restored successfully
+2026-12-14T15:43:16.0182010Z Cache restored from key: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--c6e93839866ca8257e58d4a6af3febd40bb6b56631c22d790051b9590bd21bbd-717ff1d71324c235d97e9bb9a7e9f09e7a902811
+2026-12-14T15:43:16.0575414Z ##[group]Run base=${KEY##*-}
+2026-12-14T15:43:16.0576513Z [36;1mbase=${KEY##*-}[0m
+2026-12-14T15:43:16.0577056Z [36;1mif ! [[ $base =~ ^[0-9a-f]{40}$ ]]; then[0m
+2026-12-14T15:43:16.0577495Z [36;1m  echo "no commit in the matched key $KEY: nothing dated"; exit 0[0m
+2026-12-14T15:43:16.0577878Z [36;1mfi[0m
+2026-12-14T15:43:16.0578280Z [36;1mif [ "$base" != "$GITHUB_SHA" ] && ! git fetch -q --depth=1 origin "$base"; then[0m
+2026-12-14T15:43:16.0578860Z [36;1m  echo "commit $base of the cache is gone: nothing dated, all rebuilt"; exit 0[0m
+2026-12-14T15:43:16.0579367Z [36;1mfi[0m
+2026-12-14T15:43:16.0579752Z [36;1mgit diff --name-only --no-renames "$base" "$GITHUB_SHA" >"$RUNNER_TEMP/changed"[0m
+2026-12-14T15:43:16.0580397Z [36;1mecho "changed since the cached commit $base: $(wc -l <"$RUNNER_TEMP/changed") files"[0m
+2026-12-14T15:43:16.0580961Z [36;1mgit ls-files -z | grep -zvxFf "$RUNNER_TEMP/changed" |[0m
+2026-12-14T15:43:16.0581480Z [36;1m  xargs -0 -r touch -d '2000-01-01 00:00:00 UTC'[0m
+2026-12-14T15:43:16.0618761Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:43:16.0619410Z env:
+2026-12-14T15:43:16.0619731Z   CARGO_TERM_COLOR: always
+2026-12-14T15:43:16.0620594Z   KEY: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--c6e93839866ca8257e58d4a6af3febd40bb6b56631c22d790051b9590bd21bbd-717ff1d71324c235d97e9bb9a7e9f09e7a902811
+2026-12-14T15:43:16.0621433Z ##[endgroup]
+2026-12-14T15:43:16.0719976Z changed since the cached commit 717ff1d71324c235d97e9bb9a7e9f09e7a902811: 0 files
+2026-12-14T15:43:16.1564983Z ##[group]Run sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+2026-12-14T15:43:16.1566170Z [36;1msudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"[0m
+2026-12-14T15:43:16.1567068Z [36;1msudo sysctl -w kernel.perf_event_paranoid=1[0m
+2026-12-14T15:43:16.1567556Z [36;1mperf stat -x, -e instructions:u true[0m
+2026-12-14T15:43:16.1605080Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:43:16.1605444Z env:
+2026-12-14T15:43:16.1605741Z   CARGO_TERM_COLOR: always
+2026-12-14T15:43:16.1606014Z ##[endgroup]
+2026-12-14T15:43:16.3253269Z Get:1 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease [3600 B]
+2026-12-14T15:43:16.5635168Z Hit:2 http://ports.ubuntu.com/ubuntu-ports noble InRelease
+2026-12-14T15:43:16.6075584Z Get:3 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [865 kB]
+2026-12-14T15:43:16.6350838Z Get:4 http://ports.ubuntu.com/ubuntu-ports noble-updates InRelease [126 kB]
+2026-12-14T15:43:16.6384029Z Get:5 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [942 kB]
+2026-12-14T15:43:16.6540474Z Get:6 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+2026-12-14T15:43:16.9360066Z Get:7 http://ports.ubuntu.com/ubuntu-ports noble-backports InRelease [126 kB]
+2026-12-14T15:43:17.1032598Z Get:8 http://ports.ubuntu.com/ubuntu-ports noble-security InRelease [126 kB]
+2026-12-14T15:43:17.2321565Z Get:9 http://ports.ubuntu.com/ubuntu-ports noble-updates/main arm64 Packages [1620 kB]
+2026-12-14T15:43:17.5972259Z Get:10 http://ports.ubuntu.com/ubuntu-ports noble-updates/main Translation-en [329 kB]
+2026-12-14T15:43:17.7506168Z Get:11 http://ports.ubuntu.com/ubuntu-ports noble-updates/universe arm64 Packages [1824 kB]
+2026-12-14T15:43:17.8804970Z Get:12 http://ports.ubuntu.com/ubuntu-ports noble-updates/universe Translation-en [363 kB]
+2026-12-14T15:43:17.9846093Z Get:13 http://ports.ubuntu.com/ubuntu-ports noble-updates/multiverse arm64 Packages [95.0 kB]
+2026-12-14T15:43:18.1281499Z Get:14 http://ports.ubuntu.com/ubuntu-ports noble-updates/multiverse Translation-en [14.9 kB]
+2026-12-14T15:43:18.2170877Z Get:15 http://ports.ubuntu.com/ubuntu-ports noble-backports/universe arm64 Packages [31.3 kB]
+2026-12-14T15:43:18.3213397Z Get:16 http://ports.ubuntu.com/ubuntu-ports noble-security/main arm64 Packages [1390 kB]
+2026-12-14T15:43:18.4374443Z Get:17 http://ports.ubuntu.com/ubuntu-ports noble-security/main Translation-en [259 kB]
+2026-12-14T15:43:18.5282098Z Get:18 http://ports.ubuntu.com/ubuntu-ports noble-security/universe arm64 Packages [1390 kB]
+2026-12-14T15:43:18.7713576Z Get:19 http://ports.ubuntu.com/ubuntu-ports noble-security/universe Translation-en [274 kB]
+2026-12-14T15:43:18.9100469Z Get:20 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 Packages [3001 kB]
+2026-12-14T15:43:19.0649095Z Get:21 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted Translation-en [451 kB]
+2026-12-14T15:43:19.3285783Z Get:22 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 Packages [99.6 kB]
+2026-12-14T15:43:19.5084917Z Get:23 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse Translation-en [13.5 kB]
+2026-12-14T15:43:25.8825836Z Fetched 13.4 MB in 3s (4127 kB/s)
+2026-12-14T15:43:27.9986151Z Reading package lists...
+2026-12-14T15:43:28.0359605Z Reading package lists...
+2026-12-14T15:43:28.4535316Z Building dependency tree...
+2026-12-14T15:43:28.4542555Z Reading state information...
+2026-12-14T15:43:28.8456046Z linux-tools-common is already the newest version (6.8.0-155.155).
+2026-12-14T15:43:28.8457199Z linux-tools-common set to manually installed.
+2026-12-14T15:43:28.8457694Z linux-tools-7.0.0-1020-azure is already the newest version (7.0.0-1020.21~24.04.2).
+2026-12-14T15:43:28.8458358Z linux-tools-7.0.0-1020-azure set to manually installed.
+2026-12-14T15:43:28.8458800Z 0 upgraded, 0 newly installed, 0 to remove and 92 not upgraded.
+2026-12-14T15:43:28.8532606Z kernel.perf_event_paranoid = 1
+2026-12-14T15:43:30.8082703Z 154173,,instructions:u,382344,100.00,,
+2026-12-14T15:43:30.8924401Z ##[group]Run CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
+2026-12-14T15:43:30.8925402Z [36;1mCARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia[0m
+2026-12-14T15:43:30.8925936Z [36;1mtarget/release/nikaia run scripts/perfgate.nika[0m
+2026-12-14T15:43:30.8958838Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:43:30.8959174Z env:
+2026-12-14T15:43:30.8959527Z   CARGO_TERM_COLOR: always
+2026-12-14T15:43:30.8959814Z   PERFGATE_METHOD: perf
+2026-12-14T15:43:30.8960063Z ##[endgroup]
+2026-12-14T15:43:31.4892060Z [1m[33mwarning[0m[1m: unused workspace dependency `clap`[0m
+2026-12-14T15:43:31.4892823Z   [1m[94m--> [0mCargo.toml:38:1
+2026-12-14T15:43:31.4893203Z    [1m[94m|[0m
+2026-12-14T15:43:31.4893802Z [1m[94m38[0m [1m[94m|[0m clap = { version = "4.5", features = ["derive"] }
+2026-12-14T15:43:31.4894310Z    [1m[94m|[0m [1m[33m^^^^[0m
+2026-12-14T15:43:31.4894757Z    [1m[94m|[0m
+2026-12-14T15:43:31.4901009Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-14T15:43:31.4901910Z [1m[96mhelp[0m: consider removing the workspace dependency `clap`
+2026-12-14T15:43:31.4902522Z [1m[33mwarning[0m[1m: unused workspace dependency `serde`[0m
+2026-12-14T15:43:31.4903008Z   [1m[94m--> [0mCargo.toml:36:1
+2026-12-14T15:43:31.4903487Z    [1m[94m|[0m
+2026-12-14T15:43:31.4903959Z [1m[94m36[0m [1m[94m|[0m serde = { version = "1.0", features = ["derive"] }
+2026-12-14T15:43:31.4904518Z    [1m[94m|[0m [1m[33m^^^^^[0m
+2026-12-14T15:43:31.4904865Z    [1m[94m|[0m
+2026-12-14T15:43:31.4905409Z [1m[96mhelp[0m: consider removing the workspace dependency `serde`
+2026-12-14T15:43:31.4906019Z [1m[33mwarning[0m[1m: unused workspace dependency `serde_json`[0m
+2026-12-14T15:43:31.4906775Z   [1m[94m--> [0mCargo.toml:37:1
+2026-12-14T15:43:31.4907366Z    [1m[94m|[0m
+2026-12-14T15:43:31.4907739Z [1m[94m37[0m [1m[94m|[0m serde_json = "1.0"
+2026-12-14T15:43:31.4908229Z    [1m[94m|[0m [1m[33m^^^^^^^^^^[0m
+2026-12-14T15:43:31.4908628Z    [1m[94m|[0m
+2026-12-14T15:43:31.4909129Z [1m[96mhelp[0m: consider removing the workspace dependency `serde_json`
+2026-12-14T15:43:31.4909950Z [1m[33mwarning[0m[1m: unused workspace dependency `thiserror`[0m
+2026-12-14T15:43:31.4910407Z   [1m[94m--> [0mCargo.toml:39:1
+2026-12-14T15:43:31.4910785Z    [1m[94m|[0m
+2026-12-14T15:43:31.4911212Z [1m[94m39[0m [1m[94m|[0m thiserror = "1.0"
+2026-12-14T15:43:31.4911659Z    [1m[94m|[0m [1m[33m^^^^^^^^^[0m
+2026-12-14T15:43:31.4912080Z    [1m[94m|[0m
+2026-12-14T15:43:31.4912516Z [1m[96mhelp[0m: consider removing the workspace dependency `thiserror`
+2026-12-14T15:44:01.1578021Z Perf: basis perf-aarch64
+2026-12-14T15:44:54.4112026Z PERF check.drive 27502735649 24174679575 +13.77 output de3c4c8a98155ded, recorded 46c565e8994da174
+2026-12-14T15:44:54.5910504Z PERF check.gate 876332598 878423148 -0.24
+2026-12-14T15:44:54.6260419Z PERF brc.nikaia 16965962 16926364 +0.23
+2026-12-14T15:44:54.6701318Z PERF n-body.nikaia 65067743 65089974 -0.03
+2026-12-14T15:44:54.7081416Z PERF spectral-norm.nikaia 57975987 58003286 -0.05
+2026-12-14T15:44:54.7512492Z PERF fannkuch-redux.nikaia 37071750 37071555 +0.00
+2026-12-14T15:44:54.8061352Z PERF binary-trees.nikaia 202289018 202288474 +0.00
+2026-12-14T15:44:54.9317382Z PERF kernels.nikaia 846266922 900390229 -6.01
+2026-12-14T15:44:54.9317971Z Perf: red check.drive
+2026-12-14T15:44:54.9344834Z ##[error]Process completed with exit code 1.
+2026-12-14T15:44:54.9520302Z Post job cleanup.
+2026-12-14T15:44:55.0329028Z [command]/usr/bin/git version
+2026-12-14T15:44:55.0371931Z git version 2.56.1
+2026-12-14T15:44:55.0410957Z Temporarily overriding HOME='/home/runner/work/_temp/6d326122-6382-470b-a2c7-b15ab29a335b' before making global git config changes
+2026-12-14T15:44:55.0411939Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T15:44:55.0416485Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-14T15:44:55.0466707Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T15:44:55.0508957Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T15:44:55.0797089Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T15:44:55.0832753Z http.https://github.com/.extraheader
+2026-12-14T15:44:55.0844585Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T15:44:55.0888831Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T15:44:55.1188155Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T15:44:55.1232372Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T15:44:55.1708231Z Cleaning up orphan processes
+2026-12-14T15:44:55.2159563Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+What failed in the job suite_arm64 / test (it-0), from anywhere in its log:
+2026-12-14T15:43:56.7948967Z test sockets::a_program_binds_a_socket_and_both_ends_talk ... FAILED
+2026-12-14T15:44:18.1851124Z ---- sockets::a_program_binds_a_socket_and_both_ends_talk stdout ----
+2026-12-14T15:44:18.1851723Z thread 'sockets::a_program_binds_a_socket_and_both_ends_talk' (12214) panicked at crates/nikaia/tests/it/sockets.rs:117:5:
+2026-12-14T15:44:18.1908527Z test result: FAILED. 938 passed; 1 failed; 3 ignored; 0 measured; 1893 filtered out; finished in 98.93s
+2026-12-14T15:44:19.2471008Z ##[group]Run grep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true
+2026-12-14T15:44:19.2471555Z [36;1mgrep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true[0m
+2026-12-14T15:44:19.2542005Z ##[error]test sockets::a_program_binds_a_socket_and_both_ends_talk ... FAILED
+2026-12-14T15:44:19.2543280Z ##[error]test result: FAILED. 938 passed; 1 failed; 3 ignored; 0 measured; 1893 filtered out; finished in 98.93s
+2026-12-14T15:44:56.1128431Z ##[group]Run grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+2026-12-14T15:44:56.1129132Z [36;1mgrep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true[0m
+
+Last 200 lines of the job suite_arm64 / test (it-0) (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49324478731/job/151778640919):
+2026-12-14T15:44:18.7967615Z test logic::sv_sat::pigeonhole_4_into_3_is_unsat_and_its_log_is_accepted ... ok
+2026-12-14T15:44:18.7968022Z test logic::sv_sat::a_unit_learned_through_a_hint_chain_four_clauses_long_is_replayed ... ok
+2026-12-14T15:44:18.7974136Z test logic::sv_sat::a_satisfiable_random_3_sat_instance_s_model_holds_on_every_clause ... ok
+2026-12-14T15:44:18.7977891Z test logic::sv_sat::pigeonhole_6_into_5_reduced_and_compacted_on_the_way_is_still_accepted ... ok
+2026-12-14T15:44:18.7978400Z test logic::sv_sat::a_log_with_one_learned_clause_s_hints_cut_to_one_is_rejected ... ok
+2026-12-14T15:44:18.7978789Z test logic::sv_sat::a_search_stopped_by_its_budget_answers_unknown ... ok
+2026-12-14T15:44:18.7979203Z test logic::sv_simplex::the_simplex_s_interface_calls_one_by_one_leave_a_log_sv_check_replays ... ok
+2026-12-14T15:44:18.7979695Z test logic::sv_simplex::problems_asserted_whole_are_answered_with_a_model_or_a_checked_conflict ... ok
+2026-12-14T15:44:18.7980162Z test logic::sv_simplex::a_literal_implied_through_a_row_is_explained_by_a_farkas_lemma ... ok
+2026-12-14T15:44:18.7980655Z test logic::sv_simplex::both_pivot_rules_answer_alike_and_coefficients_near_2_40_are_proved_in_bigint ... ok
+2026-12-14T15:44:18.7981118Z test logic::sv_simplex::a_conflict_whose_multipliers_leave_i64_is_proved_in_bigint ... ok
+2026-12-14T15:44:18.7981579Z test logic::sv_simplex::a_conflict_past_i64_hands_the_tableau_back_and_the_next_check_pivots_in_i64 ... ok
+2026-12-14T15:44:18.7982017Z test logic::sv_simplex::big_budget_bounds_each_stage_past_i64_not_the_query ... ok
+2026-12-14T15:44:18.7982473Z test logic::sv_simplex::past_i64_the_entering_variable_is_scored_by_its_coefficient_s_bits_times_its_rows ... ok
+2026-12-14T15:44:18.7982938Z test logic::sv_simplex::a_pivot_that_leaves_i64_waits_for_another_violated_row ... ok
+2026-12-14T15:44:18.7983362Z test logic::sv_simplex::real_scripts_are_answered_with_rational_models_and_checked_proofs ... ok
+2026-12-14T15:44:18.7983844Z test logic::sv_simplex::a_split_and_a_rounding_are_accepted_on_an_integer_row_and_refused_on_a_real_one ... ok
+2026-12-14T15:44:18.8069362Z test logic::sv_simplex::x_y_x_y_2z_1_is_refuted_by_the_gcd_test_branching_alone_runs_out_of_cases ... ok
+2026-12-14T15:44:18.8069981Z test logic::sv_simplex::the_band_1_3x_3y_2_is_refuted_by_one_mixed_integer_cut_where_branching_takes_six_splits ... ok
+2026-12-14T15:44:18.8070490Z test logic::sv_simplex::the_band_1_3x_5y_2_is_refuted_by_one_fractional_or_one_mixed_integer_cut ... ok
+2026-12-14T15:44:18.8070938Z test logic::sv_simplex::the_equation_2x_3y_7_is_consistent_under_every_kind_of_cut ... ok
+2026-12-14T15:44:18.8071386Z test logic::sv_simplex::a_cut_s_log_with_a_rounding_left_out_or_the_cut_made_too_strong_is_rejected ... ok
+2026-12-14T15:44:18.8071807Z test logic::sv_simplex::a_split_below_i64_min_answers_unknown_overflow ... ok
+2026-12-14T15:44:18.9107096Z test logic::sv_smt::two_way_disjunctions_are_searched_with_learned_clauses_over_each_theory ... ok
+2026-12-14T15:44:18.9313945Z test logic::sv_smt::a_congruence_a_deep_equality_and_contradicting_bounds_are_answered_before_or_without_search ... ok
+2026-12-14T15:44:18.9314478Z test logic::sv_smtlib::the_integer_forms_are_read_or_refused_with_their_reasons ... ok
+2026-12-14T15:44:18.9314867Z test logic::sv_smtlib::the_real_forms_are_read_with_their_real_variables ... ok
+2026-12-14T15:44:18.9324785Z test logic::sv_strategy::each_query_s_features_pick_its_pipeline ... ok
+2026-12-14T15:44:18.9325225Z test logic::sv_strategy::a_parameter_set_takes_a_setting_by_name_and_refuses_one_out_of_range_or_unknown ... ok
+2026-12-14T15:44:18.9369538Z test logic::sv_strategy::a_walk_first_walks_no_further_under_a_budget_above_the_build_time_one ... ok
+2026-12-14T15:44:18.9369999Z test logic::sv_theory::the_interface_s_calls_one_by_one_leave_a_log_sv_check_replays ... ok
+2026-12-14T15:44:18.9370452Z test logic::sv_theory::a_check_that_refutes_nothing_leaves_the_log_and_the_bounds_as_they_were ... ok
+2026-12-14T15:44:18.9372409Z test logic::sv_theory::smoke_and_disjunction_files_are_answered_alike_by_lg_check_and_over_the_interface ... ok
+2026-12-14T15:44:18.9389610Z test logic::sv_walk::the_walk_finds_a_random_system_s_model_and_nothing_where_there_is_none ... ok
+2026-12-14T15:44:18.9390040Z test runtime::abort_lines::a_failed_proof_is_named_only_for_its_own_kind ... ok
+2026-12-14T15:44:18.9390404Z test runtime::abort_lines::a_stop_names_the_file_as_the_run_was_given_it ... ok
+2026-12-14T15:44:18.9390745Z test runtime::abort_lines::a_place_sorts_by_line_then_column ... ok
+2026-12-14T15:44:18.9391142Z test runtime::abort_lines::an_unknown_line_is_not_guessed_at ... ok
+2026-12-14T15:44:18.9391450Z test runtime::abort_lines::a_known_line_is_answered ... ok
+2026-12-14T15:44:18.9391790Z test runtime::byte_lines::a_line_ends_at_its_newline_or_at_the_end_of_the_input ... ok
+2026-12-14T15:44:18.9392216Z test runtime::env::a_child_s_environment_names_compare_without_case_on_windows ... ok
+2026-12-14T15:44:18.9392653Z test runtime::env::a_later_pair_of_a_name_replaces_an_earlier_one_and_clear_drops_all_inherited ... ok
+2026-12-14T15:44:18.9393033Z test runtime::file_lines::a_line_gets_its_newline ... ok
+2026-12-14T15:44:18.9393351Z test runtime::hash::a_text_key_s_words_give_its_hash_and_its_compare ... ok
+2026-12-14T15:44:18.9393668Z test runtime::hash::the_same_key_hashes_the_same_way ... ok
+2026-12-14T15:44:18.9393949Z test runtime::hash::the_order_of_the_bytes_matters ... ok
+2026-12-14T15:44:18.9394210Z test runtime::hash::every_length_is_covered ... ok
+2026-12-14T15:44:18.9394492Z test runtime::hash::a_repeated_byte_at_every_length_differs ... ok
+2026-12-14T15:44:18.9394786Z test runtime::hash::hash_bytes_is_the_one_copied ... ok
+2026-12-14T15:44:18.9395080Z test runtime::hash::strided_integers_spread_over_the_low_bits ... ok
+2026-12-14T15:44:18.9395427Z test runtime::hash::it_spreads_the_keys_of_an_aggregation ... ok
+2026-12-14T15:44:18.9395727Z test runtime::raw_sinks::escaped_text_becomes_markup ... ok
+2026-12-14T15:44:18.9396057Z test runtime::raw_sinks::an_operand_starts_with_neither_a_dash_nor_a_slash ... ok
+2026-12-14T15:44:18.9396413Z test runtime::raw_sinks::a_shell_is_known_by_its_base_name ... ok
+2026-12-14T15:44:18.9396739Z test runtime::raw_sinks::a_runner_s_program_stands_after_its_options ... ok
+2026-12-14T15:44:18.9397096Z test runtime::restart_policy::the_default_policy_grows_and_gives_up ... ok
+2026-12-14T15:44:18.9397455Z test runtime::restart_policy::a_healthy_run_starts_a_new_cycle ... ok
+2026-12-14T15:44:18.9397795Z test runtime::run_config::nothing_written_is_the_documented_defaults ... ok
+2026-12-14T15:44:18.9398166Z test runtime::run_config::a_duration_takes_seconds_thousandths_and_minutes ... ok
+2026-12-14T15:44:18.9398599Z test runtime::run_config::the_pool_s_size_is_user_pool_one_where_nothing_may_run_beside_the_program ... ok
+2026-12-14T15:44:18.9399011Z test runtime::run_config::the_file_knows_four_keys_and_no_others ... ok
+2026-12-14T15:44:18.9399374Z test runtime::run_config::the_description_names_the_mechanism_that_was_chosen ... ok
+2026-12-14T15:44:19.2396652Z test runtime::run_config::an_idle_pool_does_not_wake_itself ... ok
+2026-12-14T15:44:19.2397324Z test runtime::run_config::the_calling_thread_is_never_an_io_worker ... ok
+2026-12-14T15:44:19.2397698Z test runtime::run_config::there_is_one_runtime_and_it_is_already_running ... ok
+2026-12-14T15:44:19.2398062Z test runtime::task_view::a_waiting_task_stands_under_its_starter ... ok
+2026-12-14T15:44:19.2398440Z test runtime::text_float::a_float_word_is_read_in_any_case_and_nothing_else_is_one ... ok
+2026-12-14T15:44:19.2398770Z test result: ok. 173 passed; 0 failed
+2026-12-14T15:44:19.2405078Z ##[endgroup]
+2026-12-14T15:44:19.2414638Z ##[error]Process completed with exit code 1.
+2026-12-14T15:44:19.2471008Z ##[group]Run grep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true
+2026-12-14T15:44:19.2471555Z [36;1mgrep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true[0m
+2026-12-14T15:44:19.2472120Z [36;1mawk '/^failures:$/{f=1;next} /^test result/{f=0} f&&/^    /{print "::error::failed: "$1}' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true[0m
+2026-12-14T15:44:19.2492813Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:44:19.2492994Z env:
+2026-12-14T15:44:19.2493141Z   CARGO_TERM_COLOR: always
+2026-12-14T15:44:19.2493308Z   SHARD: it-0
+2026-12-14T15:44:19.2493453Z   IT_SHARDS: 3
+2026-12-14T15:44:19.2493597Z   COMPILER_SHARDS: 9
+2026-12-14T15:44:19.2493979Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-14T15:44:19.2494529Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-14T15:44:19.2494920Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-14T15:44:19.2495484Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-14T15:44:19.2496007Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-14T15:44:19.2496301Z ##[endgroup]
+2026-12-14T15:44:19.2542005Z ##[error]test sockets::a_program_binds_a_socket_and_both_ends_talk ... FAILED
+2026-12-14T15:44:19.2543280Z ##[error]test result: FAILED. 938 passed; 1 failed; 3 ignored; 0 measured; 1893 filtered out; finished in 98.93s
+2026-12-14T15:44:19.2561134Z ##[error]failed: sockets::a_program_binds_a_socket_and_both_ends_talk
+2026-12-14T15:44:19.2588130Z ##[group]Run set -o pipefail
+2026-12-14T15:44:19.2588348Z [36;1mset -o pipefail[0m
+2026-12-14T15:44:19.2588536Z [36;1mmkdir -p "$NIKAIA_DUMP_ACCEPTED"[0m
+2026-12-14T15:44:19.2588814Z [36;1mecho "$(ls "$NIKAIA_DUMP_ACCEPTED" | wc -l) dumped programs"[0m
+2026-12-14T15:44:19.2589180Z [36;1mit=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)[0m
+2026-12-14T15:44:19.2589576Z [36;1mitdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)[0m
+2026-12-14T15:44:19.2589977Z [36;1m(cd "$itdir" && "$it" accepted_sweep:: --ignored) 2>&1 | tee "$RUNNER_TEMP/sweep.log"[0m
+2026-12-14T15:44:19.2606891Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:44:19.2607062Z env:
+2026-12-14T15:44:19.2607204Z   CARGO_TERM_COLOR: always
+2026-12-14T15:44:19.2607373Z   SHARD: it-0
+2026-12-14T15:44:19.2607514Z   IT_SHARDS: 3
+2026-12-14T15:44:19.2607659Z   COMPILER_SHARDS: 9
+2026-12-14T15:44:19.2608069Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-14T15:44:19.2608593Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-14T15:44:19.2608987Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-14T15:44:19.2609512Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-14T15:44:19.2610038Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-14T15:44:19.2610378Z   NIKAIA_DUMP_ACCEPTED: /home/runner/work/_temp/accepted
+2026-12-14T15:44:19.2610611Z   NIKAIA_SWEEP_PART: 1
+2026-12-14T15:44:19.2610833Z   NIKAIA_WORK_LOG: /home/runner/work/Nikaia/Nikaia/target/work.log
+2026-12-14T15:44:19.2611084Z ##[endgroup]
+2026-12-14T15:44:19.2657064Z 359 dumped programs
+2026-12-14T15:44:19.2696261Z 
+2026-12-14T15:44:19.2696491Z running 1 test
+2026-12-14T15:44:56.1056025Z test accepted_sweep::every_program_a_checker_test_accepts_compiles ... ok
+2026-12-14T15:44:56.1056303Z 
+2026-12-14T15:44:56.1056498Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2834 filtered out; finished in 36.84s
+2026-12-14T15:44:56.1056759Z 
+2026-12-14T15:44:56.1128431Z ##[group]Run grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+2026-12-14T15:44:56.1129132Z [36;1mgrep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true[0m
+2026-12-14T15:44:56.1149338Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:44:56.1149521Z env:
+2026-12-14T15:44:56.1149667Z   CARGO_TERM_COLOR: always
+2026-12-14T15:44:56.1149834Z   SHARD: it-0
+2026-12-14T15:44:56.1149980Z   IT_SHARDS: 3
+2026-12-14T15:44:56.1150124Z   COMPILER_SHARDS: 9
+2026-12-14T15:44:56.1150507Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-14T15:44:56.1151028Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-14T15:44:56.1151453Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-14T15:44:56.1151981Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-14T15:44:56.1152499Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-14T15:44:56.1152783Z ##[endgroup]
+2026-12-14T15:44:56.1214594Z ##[group]Run if [ -s target/work.log ]; then
+2026-12-14T15:44:56.1214868Z [36;1mif [ -s target/work.log ]; then[0m
+2026-12-14T15:44:56.1215179Z [36;1m  ./target/release/nikaia run scripts/workgate.nika -- --log target/work.log[0m
+2026-12-14T15:44:56.1215568Z [36;1melse[0m
+2026-12-14T15:44:56.1215721Z [36;1m  echo "Work: no log"[0m
+2026-12-14T15:44:56.1215905Z [36;1mfi[0m
+2026-12-14T15:44:56.1233165Z shell: /usr/bin/bash -e {0}
+2026-12-14T15:44:56.1233349Z env:
+2026-12-14T15:44:56.1233492Z   CARGO_TERM_COLOR: always
+2026-12-14T15:44:56.1233661Z   SHARD: it-0
+2026-12-14T15:44:56.1233801Z   IT_SHARDS: 3
+2026-12-14T15:44:56.1233949Z   COMPILER_SHARDS: 9
+2026-12-14T15:44:56.1234334Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-14T15:44:56.1234849Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-14T15:44:56.1235440Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-14T15:44:56.1235977Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-14T15:44:56.1236496Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-14T15:44:56.1236780Z ##[endgroup]
+2026-12-14T15:44:57.6049191Z Work: green
+2026-12-14T15:44:57.6088586Z ##[group]Run actions/upload-artifact@v4
+2026-12-14T15:44:57.6088807Z with:
+2026-12-14T15:44:57.6088960Z   name: accepted-arm64-it-0
+2026-12-14T15:44:57.6089154Z   path: /home/runner/work/_temp/accepted
+2026-12-14T15:44:57.6089352Z   retention-days: 1
+2026-12-14T15:44:57.6089514Z   if-no-files-found: ignore
+2026-12-14T15:44:57.6089685Z   compression-level: 6
+2026-12-14T15:44:57.6089842Z   overwrite: false
+2026-12-14T15:44:57.6090009Z   include-hidden-files: false
+2026-12-14T15:44:57.6090181Z env:
+2026-12-14T15:44:57.6090319Z   CARGO_TERM_COLOR: always
+2026-12-14T15:44:57.6090501Z   SHARD: it-0
+2026-12-14T15:44:57.6090638Z   IT_SHARDS: 3
+2026-12-14T15:44:57.6090784Z   COMPILER_SHARDS: 9
+2026-12-14T15:44:57.6091163Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-14T15:44:57.6091688Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-14T15:44:57.6092104Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-14T15:44:57.6092629Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-14T15:44:57.6093156Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-14T15:44:57.6093441Z ##[endgroup]
+2026-12-14T15:44:57.7116763Z (node:18189) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T15:44:57.7117568Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T15:44:57.7358000Z With the provided path, there will be 359 files uploaded
+2026-12-14T15:44:57.7365607Z Artifact name is valid!
+2026-12-14T15:44:57.7365978Z Root directory input is valid!
+2026-12-14T15:44:58.0290031Z Beginning upload of artifact content to blob storage
+2026-12-14T15:44:58.1448839Z (node:18189) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-14T15:44:58.3633967Z Uploaded bytes 125813
+2026-12-14T15:44:58.4020061Z Finished uploading artifact content to blob storage!
+2026-12-14T15:44:58.4020557Z SHA256 digest of uploaded artifact zip is dc4b5f0a9a23bd24cc42afa6eb1d60484a17c8b236b29868eb1197adbafeaf38
+2026-12-14T15:44:58.4021846Z Finalizing artifact upload
+2026-12-14T15:44:58.7659136Z Artifact accepted-arm64-it-0.zip successfully finalized. Artifact ID 16774034802
+2026-12-14T15:44:58.7659816Z Artifact accepted-arm64-it-0 has been successfully uploaded! Final size is 125813 bytes. Artifact ID is 16774034802
+2026-12-14T15:44:58.7662936Z Artifact download URL: https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49324478731/artifacts/16774034802
+2026-12-14T15:44:58.7833970Z Post job cleanup.
+2026-12-14T15:44:58.8348737Z [command]/usr/bin/git version
+2026-12-14T15:44:58.8364972Z git version 2.56.1
+2026-12-14T15:44:58.8382940Z Temporarily overriding HOME='/home/runner/work/_temp/d654c920-ae23-43b3-811c-9b5339b8cd3c' before making global git config changes
+2026-12-14T15:44:58.8383578Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T15:44:58.8385700Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-14T15:44:58.8422149Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T15:44:58.8447016Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T15:44:58.8598842Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T15:44:58.8617467Z http.https://github.com/.extraheader
+2026-12-14T15:44:58.8632158Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T15:44:58.8726525Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T15:44:58.8873240Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T15:44:58.8892288Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T15:44:58.9145745Z Cleaning up orphan processes
+2026-12-14T15:44:58.9336567Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4, actions/download-artifact@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+Gate: red suite_arm64_/_perf suite_arm64_/_test_(it-0)
