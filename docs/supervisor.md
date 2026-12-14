@@ -811,7 +811,8 @@ own driver run:
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red --integrate`, so a red `develop` does
+  its driver runs with `--ignore-ci-red` (and integrates by its `DIR`, or
+  with `--integrate`), so a red `develop` does
   not stop its own fix-forward, and it alone pushes `develop` and releases.
   Since 2026-12-14 (#3826) it is also the integrator: it lands the other
   lanes' queue refs (*Trunk, CI and issues*, *The lanes queue*), checking

@@ -1118,14 +1118,18 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	return head
 }
 
-// Whether this driver integrates (#3826; owner, 2026-12-14): the red lane's,
-// started with `--integrate`, or the `--land` job. It alone pushes `develop`
-// and releases; every other lane pushes its queue ref (drive_queue_push).
+// Whether this driver integrates (#3826; owner, 2026-12-14): the red lane's
+// (its DIR `docs/briefs/red`, or started with `--integrate`), or the
+// `--land` job. It alone pushes `develop` and releases; every other lane
+// pushes its queue ref (drive_queue_push).
 fn drive_integrates() -> bool throws {
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
 	if args.len() > 1 && args[1] == "--land" { return true }
-	return args.contains("--integrate")
+	for a in args {
+		if a == "--integrate" || a.trim_end_matches("/").ends_with("docs/briefs/red") { return true }
+	}
+	return false
 }
 
 // The name of lane DIR's queue ref, `queue/<name>`: DIR's last name
