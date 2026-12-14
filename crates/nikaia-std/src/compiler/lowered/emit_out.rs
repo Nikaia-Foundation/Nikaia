@@ -77,6 +77,36 @@ impl EmitOut {
         }
         false
     }
+    pub(crate) fn unwrap_deref_from(&mut self, start: i64) {
+        let text: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(start..))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        if !text.starts_with("(*") || !text.ends_with(')') { return; }
+        let mut depth = 0;
+        let mut at: i64 = 0;
+        for b in text.bytes() {
+            at += 1;
+            if (b as i64) == 40 { depth += 1; }
+            if (b as i64) == 41 {
+                depth -= 1;
+                if depth == 0 && ((at) as usize) < text.len() { return; }
+            }
+        }
+        let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..start))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        let inner: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(text.len() as i64, 1) }))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        self.buf = format!("{}{}", head, inner);
+        self.shift_entries(start + 1, -1);
+        let end = self.buf.len() as i64;
+        for entry in self.entries.iter_mut() { if (*entry).end > end { (*entry).end = end; } }
+        for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
+    }
     pub fn mark(&self) -> i64 { self.buf.len() as i64 }
     pub(crate) fn check(&mut self, what: &str, proved: bool) { self.checks.push(EmitCheck { at: self.buf.len() as i64, what: nikaia_std::block::Text::from(what.to_string()), proved }); }
     pub fn record(&mut self, span: &Span, start: i64) {

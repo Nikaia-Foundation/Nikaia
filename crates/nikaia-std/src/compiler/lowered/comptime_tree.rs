@@ -485,7 +485,7 @@ pub(crate) fn comptime_reach_maybe(words: &winnow_grammar::InternerContext, name
 pub(crate) fn comptime_reach_type(words: &winnow_grammar::InternerContext, ty: &Type, out: &mut collections::BTreeSet<String>) {
     comptime_reach_symbol(words, ty.name, out);
     for part in ty.generics.iter() { comptime_reach_type(words, part, out); }
-    match &(*ty.code) {
+    match &*ty.code {
         None => { },
         Some(code) => { comptime_reach_maybe_type(words, (*code.result).as_ref(), out); },
     }

@@ -127,6 +127,46 @@ impl EmitOut {
 		return false
 	}
 
+	/// **Brackets around a `*` read that wrap all the text from `start`**
+	/// are taken off (#3802): `(*r.pattern)` as a whole `match` subject is
+	/// rustc's `unused_parens`, where `*r.pattern` reads the same place. The
+	/// map moves along.
+	fn unwrap_deref_from(ref mut self, start: i64) {
+		let text: String = self.buf.bytes[start..].text() catch { return }
+		if !text.starts_with("(*") || !text.ends_with(")") {
+			return
+		}
+		let mut depth = 0
+		let mut at = 0
+		for b in text.bytes() {
+			at += 1
+			if b as i64 == 40 {
+				depth += 1
+			}
+			if b as i64 == 41 {
+				depth -= 1
+				if depth == 0 && at < text.len() {
+					return
+				}
+			}
+		}
+		let head: String = self.buf.bytes[..<start].text() catch { return }
+		let inner: String = text.bytes[1..<text.len() - 1].text() catch { return }
+		self.buf = f"{head}{inner}"
+		self.shift_entries(start + 1, -1)
+		let end = self.buf.len()
+		for mut entry in self.entries {
+			if entry.end > end {
+				entry.end = end
+			}
+		}
+		for mut check in self.checks {
+			if check.at > end {
+				check.at = end
+			}
+		}
+	}
+
 	/// Where what is about to be written starts.
 	pub fn mark(ref self) -> i64 {
 		return self.buf.len()
