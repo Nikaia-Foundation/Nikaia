@@ -64,15 +64,19 @@ known answer. Each solver gets 10 seconds per file. The goal, per family and
 per logic, is to solve every file z3 solves within that limit, with no wrong
 answer. Across the set there are two more: no wrong answer on any file, and
 at most z3's instructions per solved file on the 50-file sample CI runs
-(median and total). These figures were measured on 2026-11-20 with version
-0.0.1481, against z3 5.3.3 and cvc5 1.4.2. The full table, with times, memory
-and the method, is §9 of
+(median and total). The method, and the full table of the last run over
+the whole set with times and memory, are §9 of
 [`docs/solver-workload.md`](https://github.com/Nikaia-Foundation/Nikaia/blob/develop/docs/solver-workload.md#9-against-z3-and-cvc5-on-smt-lib-1338).
+The table below is the newest daily count on the 50-file sample.
 
-In that run no solver gave a wrong answer or disagreed with another on any
-of the 1,097 files, and on the CI sample ours needed fewer instructions per
-solved file than z3 and cvc5, in the median and in total. Ours was level
-with z3 on most families and behind it on a few. Most of what ours leaves
+<!-- bench-history solver -->
+The newest daily count could not be fetched when this page was built; §9
+holds the figures of its last run, and the
+[performance page](../performance/) shows the daily counts.
+<!-- /bench-history solver -->
+
+In the last run over the whole set, recorded in §9, ours was level with z3
+on most families and behind it on a few. Most of what ours leaves
 open are files whose numbers leave the 64-bit integers the solver computes
 in; it answers those *unknown* on purpose rather than guess, and keeps them
 counted ([ADR-270](/docs/specification/adr/adr-270.html) D11). The rest

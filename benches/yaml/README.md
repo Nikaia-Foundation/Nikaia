@@ -11,6 +11,8 @@ the tuned Rust YAML libraries, at three levels:
 
 ## The table
 
+This table is the record of the run below; the [performance page](https://nikaia-lang.org/research/performance/) shows the daily count.
+
 Nikaia at `ee410d63` (winnow-grammar `9562bd0`), rustc 1.97.0,
 serde_yaml 0.9.34 over unsafe-libyaml 0.2.11, saphyr and saphyr-parser
 0.0.6; an Intel Xeon at 2.10 GHz; large input 10 MB. Millions of
