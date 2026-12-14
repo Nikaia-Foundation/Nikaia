@@ -44,6 +44,11 @@ pub comptime PROOFS_ANSWERED: i64 = 65536
 /// the searching one, and a normal form is some kilobytes.
 pub comptime PROOFS_NORMALS: i64 = 4096
 
+/// How many keys a thread holds by the written question the book held no
+/// entry for (#3096): a key is some bytes, so more of them than of
+/// [`PROOFS_NORMALS`].
+pub comptime PROOFS_UNRECORDED: i64 = 65536
+
 /// The solver an `unknown` was given by (D19): an entry is searched again
 /// only under a different one (D21). Fourier-Motzkin, then the new engine
 /// where it gives up (`sv_ask`, #1285); 2 retries an overflow (#3184).
@@ -205,6 +210,11 @@ pub struct ProofsThread {
 	/// alike has one normal form, so one asked again is not normalised
 	/// again. At most `PROOFS_NORMALS` are held; past that it starts over.
 	pub normals: collections::BTreeMap[String, ProofsNormal],
+	/// **The key of each question the book held no entry for**, by its
+	/// written text (#3096): asked again unsearched, it is looked up by
+	/// that key, not normalised again. At most `PROOFS_UNRECORDED` are
+	/// held; past that it starts over.
+	pub unrecorded: collections::BTreeMap[String, String],
 }
 
 /// A question's normal form and its key ([`proofs_key`]).
@@ -225,6 +235,7 @@ pub fn proofs_thread() -> ProofsThread {
 		trail: collections::BTreeMap(),
 		missing: 0,
 		normals: collections::BTreeMap(),
+		unrecorded: collections::BTreeMap(),
 	}
 }
 
@@ -651,13 +662,72 @@ fn proofs_ask_as(
 	}
 	// A question asked before is not normalised again (#3030): its normal
 	// form is taken out while it is asked, and put back.
-	let held = t.normals.remove(written) ?? proofs_normal(arena, facts, goal)
+	let normal = t.normals.remove(written)
+	if normal == null && !search && proofs_unrecorded(t, written, walk) {
+		return ProofsAsked::Unknown
+	}
+	let held = normal ?? proofs_normal(arena, facts, goal)
 	let asked = proofs_ask_normal(t, written, held.normal, held.key, walk, search)
 	if t.normals.len() >= PROOFS_NORMALS {
 		t.normals.clear()
 	}
 	t.normals.insert(written, held)
 	return asked
+}
+
+/// **A question asked unsearched that the book still holds no entry for**
+/// (#3096), by the key it had when it was asked before: asked as
+/// [`proofs_ask_normal`] asks it, without its normal form, which only a
+/// read or a search needs. False, with nothing done, where the thread
+/// holds no key for `written` or the book now holds an entry for it.
+fn proofs_unrecorded(mut t: ProofsThread, written: ref String, walk: bool) -> bool {
+	let key = t.unrecorded.get(written)?.clone() ?? return false
+	let mut locked = false
+	{
+		let book = t.book ?? return false
+		if book.entries.get(key) != null {
+			return false
+		}
+		locked = book.locked
+	}
+	if walk {
+		t.trail.insert(written.clone(), key.clone())
+	} else {
+		let mut book = t.book ?? return false
+		book.asked.insert(key.clone())
+	}
+	return proofs_unsearched(t, key, walk, locked, false)
+}
+
+/// What [`proofs_ask_normal`] does with a question the book did not
+/// answer before it searches: true where it is not searched, the question
+/// then only not proved.
+fn proofs_unsearched(
+	mut t: ProofsThread,
+	key: ref String,
+	walk: bool,
+	locked: bool,
+	search: bool,
+) -> bool {
+	if walk {
+		t.missing += 1
+	}
+	if t.book != null {
+		let mut book = t.book ?? return true
+		book.missed.insert(key.clone())
+	}
+	if locked || !search {
+		// Not searched: under `--locked` a question asked for itself is
+		// one the file lacks (D22); a walk's is only not proved.
+		if locked && !walk {
+			let place = proofs_here(t)
+			let mut book = t.book ?? return true
+			book.searched += 1
+			book.searched_at.insert(place)
+		}
+		return true
+	}
+	return false
 }
 
 /// The normal form of a question and its key.
@@ -726,22 +796,14 @@ fn proofs_ask_normal(
 			}
 		}
 	}
-	if walk {
-		t.missing += 1
-	}
-	if t.book != null {
-		let mut book = t.book ?? return ProofsAsked::Unknown
-		book.missed.insert(key.clone())
-	}
-	if locked || !search {
-		// Not searched: under `--locked` a question asked for itself is
-		// one the file lacks (D22); a walk's is only not proved.
-		if locked && !walk {
-			let place = proofs_here(t)
-			let mut book = t.book ?? return ProofsAsked::Unknown
-			book.searched += 1
-			book.searched_at.insert(place)
+	if recorded == null {
+		// Asked again unsearched, it is not normalised again (#3096).
+		if t.unrecorded.len() >= PROOFS_UNRECORDED {
+			t.unrecorded.clear()
 		}
+		t.unrecorded.insert(written.clone(), key.clone())
+	}
+	if proofs_unsearched(t, key, walk, locked, search) {
 		return ProofsAsked::Unknown
 	}
 	let found = proofs_search(normal, key)

@@ -1,0 +1,22 @@
+// #3092: an option's default the item loop cannot write as a literal
+// (`big()`) is computed before the panics proof, so the proof and the
+// lowering ask the same question and the lowering takes the ledger's proof
+// rather than walking the unit again (ADR-prover-loops-v1 D16).
+fn big() -> i64 {
+	return 3
+}
+
+fn sum(xs: Vec[i64]; limit: i64 = big()) -> i64 {
+	let mut total = 0
+	for x in xs {
+		if x < limit && x > 0 && total < 1000 {
+			total = total + x
+		}
+	}
+	return total
+}
+
+fn main() throws {
+	let wide = sum([1, 2, 5]; limit: 9)
+	println(f"{sum([1, 2, 5])} {wide}")
+}
