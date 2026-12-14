@@ -68,6 +68,49 @@ pub fn prover_mut_param_in(
 	return true
 }
 
+/// **What a call of a code parameter may change** (#3764): by each code
+/// parameter of `args`, whether each of its own parameters is `mut`
+/// (`fn(mut S)`, #1134), the one place code changes what it is handed.
+/// A name `body` binds again is left out: a call of it may reach other code.
+pub fn prover_code_params(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut code: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for arg in args {
+		if arg.ty.code == null || arg.ty.is_nullable {
+			continue
+		}
+		let named = words.resolve(arg.name).clone()
+		if rebinds(body, named, words) {
+			continue
+		}
+		let mut flags: Vec[bool] = []
+		for part in arg.ty.generics {
+			flags.push(part.is_mut)
+		}
+		code.insert(named, flags)
+	}
+	return code
+}
+
+/// Whether the argument at `index` of a call of `callee` by name may be
+/// changed: a code parameter of the body (`code`) says so of its own
+/// parameters, else `prover_mut_param_in`.
+pub fn prover_arg_may_change(
+	params: ref collections::BTreeMap[String, Vec[bool]],
+	code: ref collections::BTreeMap[String, Vec[bool]],
+	callee: ref String,
+	index: i64,
+) -> bool {
+	let flags = code.get(callee) ?? return prover_mut_param_in(params, callee, index)
+	if index < flags.len() {
+		return flags[index]
+	}
+	return true
+}
+
 /// The free function of `program` named `wanted`: not a method, which a call
 /// by name never reaches.
 fn free_function(

@@ -1,0 +1,19 @@
+// Known defect: The prover drops every field of `self` after a call of a function parameter inside a `mut self` method (#3764)
+pub struct S {
+	mask: i64,
+	assert(mask >= 0 && mask < 1_000_000; message: "rule"),
+}
+impl S {
+	pub fn grow(mut self, hasher: fn(i64) -> u64 sync) sync {
+		let h = hasher(self.mask)
+		self.keep(h)
+	}
+	fn keep(mut self, h: u64) sync {
+		self.mask = self.mask & 7
+	}
+}
+fn main() throws {
+	let mut s = S { mask: 3 }
+	s.grow(fn(x) { x as u64 })
+	println(f"{s.mask}")
+}

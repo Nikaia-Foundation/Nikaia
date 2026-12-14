@@ -38,6 +38,25 @@ pub fn prover_mut_param_in(params: &collections::BTreeMap<String, Vec<bool>>, ca
     true
 }
 
+pub fn prover_code_params(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut code: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for arg in args.iter() {
+        if (*arg.ty.code).is_none() || arg.ty.is_nullable { continue; }
+        let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if rebinds(body, &named, words) { continue; }
+        let mut flags: Vec<bool> = vec![];
+        flags.reserve(arg.ty.generics.iter().size_hint().0); for part in arg.ty.generics.iter() { flags.push(part.is_mut); }
+        code.insert(named, flags);
+    }
+    code
+}
+
+pub fn prover_arg_may_change(params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, callee: &str, index: i64) -> bool {
+    let flags = match code.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return prover_mut_param_in(params, callee, index) };
+    if index < flags.len() as i64 { return *(&flags[nikaia_std::index::at(index)]); }
+    true
+}
+
 pub(crate) fn free_function(program: &Program, words: &winnow_grammar::InternerContext, wanted: &str) -> Option<FreeFunction> {
     for item in program.items.iter() {
         match &item.node {
