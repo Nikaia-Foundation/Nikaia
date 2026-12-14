@@ -3133,7 +3133,10 @@ pub(crate) fn check_core_stmt_lambda_untyped<H: CheckHost>(state: &mut CheckStat
     };
     let first: String = match stmt {
         Stmt::Let { value, .. } => match value {
-            Expr::Closure { params, .. } => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&params, 0)).to_string()),
+            Expr::Closure { params, types, .. } => {
+                if check_core_stmt_types_written(params, types) { return; }
+                nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&params, 0)).to_string())
+            },
             _ => return,
         },
         _ => return,
@@ -3199,6 +3202,10 @@ pub(crate) fn check_core_stmt_shares_a_number(state: &CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_lambda(value: &Expr) -> bool { matches!(check_peeled(value), Expr::Closure { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_types_written(params: &[winnow_grammar::Symbol], types: &[Option<Type>]) -> bool { !params.is_empty() && (types.len() as i64) == params.len() as i64 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |t| { t.is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
