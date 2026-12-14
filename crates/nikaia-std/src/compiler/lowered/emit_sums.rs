@@ -249,7 +249,14 @@ impl EmitState {
             if escalated && handed { out.push(&format!("impl{} From<nikaia_std::supervisor::Stopped> for {}{} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {}{} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             let mut io_failed = false;
             for member in members.iter() { if member == "io::IoError" { io_failed = true; } }
-            if io_failed && timed_out { out.push(&format!("impl{} From<nikaia_std::net::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::net::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::net::ReadFailed::Io(e) => e.into(),\n            nikaia_std::net::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            if io_failed && timed_out {
+                out.push(&format!("impl{} From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params));
+                let stepped = "__NikaiaThrows_io_IoError__task_TimedOut";
+                if !(self.is_std && name == stepped) {
+                    let from = format!("nikaia_std::runtime::{}", stepped);
+                    out.push(&format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n            {}::io_IoError(e) => e.into(),\n            {}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, from, from));
+                }
+            }
             if crashed && timed_out { out.push(&format!("impl{} From<nikaia_std::task::Late> for {}{} {{\n    fn from(error: nikaia_std::task::Late) -> {}{} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             out.push(&format!("impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        match self {{\n", decl, name, params));
             for member in members.iter() {
