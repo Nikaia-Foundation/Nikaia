@@ -7,8 +7,8 @@
 //! `Text::from(string)` takes it; only text in the block is copied out.
 
 use crate::list::{Grow, empty_at, grow_in_place, with_room_at};
+use crate::placed::PlacedVec;
 use crate::{Address, List, Place, Where};
-use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::Borrow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -23,10 +23,11 @@ use std::ops::{Add, AddAssign, Deref, DerefMut, RangeBounds};
 /// compiler's syntax tree, whose size the nesting depth on the default stack
 /// pays for.
 pub struct Text {
-    bytes: PlacedVec<u8, Address>,
+    bytes: PlacedVec<u8>,
 }
 
-const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8, Address>>());
+const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8>>());
+const _: () = assert!(size_of::<Text>() == 24);
 
 impl Text {
     /// **The text form of text is the text** (ADR-text-representation-v2 D8): a copy, a

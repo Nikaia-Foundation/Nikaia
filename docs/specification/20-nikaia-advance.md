@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1766 (Draft)
+**Version:** 0.0.1768 (Draft)
 **Date:** 2026-12-14
 
 ---
@@ -793,7 +793,7 @@ and `rule WS = "" { }` skips nothing.
 | `if(cond)`, `if(cond, "what")` | nothing, where the `bool` `cond` holds; otherwise the alternative fails there without consuming, and the next is tried; the message names `"what"`, or the condition as written (D4) | nothing |
 | `same_line` | nothing; fails where the whitespace skipped just before this position held a line break | nothing |
 | `dec[T](p)` | `p`, its text read as the number type `T`; an error where it does not fit | `T` |
-| `intern(p)`, `ident` | `p`'s text interned (10.6); `ident` is an identifier, interned | a symbol |
+| `intern(p)`, `ident` | `p`'s text interned (10.6); `ident` is an identifier, interned. In an action, `intern(s)` interns a `String` the action built into the same table ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D22) | a symbol |
 | `raw_ident` | an identifier | text |
 | `string` | a quoted string, quotes excluded | text |
 | `char` | a character literal such as `'\n'` | a `scalar` |

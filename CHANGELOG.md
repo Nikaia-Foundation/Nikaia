@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1768] — 2026-12-14
+
+**benches/yaml: load appends each node to its output as the Rust programs do; every input below saphyr's (#3340)**
+- benches/yaml: the load bench appends each node to its output as the Rust programs do; yaml events and load now count fewer instructions than saphyr on every input (small 0.97 and 0.95, suite 0.91 and 0.84)
+
+## [0.0.1767] — 2026-12-14
+
+**task-block: Text and List keep their length first, in a buffer of their own (#3821)**
+- Text and List keep their length first: `task-block`'s own `#[repr(C)]` buffer (`len`, `ptr`, `cap`) replaces allocator-api2's `Vec`, so a loop appending characters and strings to a text it was handed keeps `len` and `cap` in registers again (escape loop -12 %, yaml events on scalars -2.6 %).
+
 ## [0.0.1766] — 2026-12-14
 
 **Builders' changes (#3366, #3368)**
