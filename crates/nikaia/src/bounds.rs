@@ -412,8 +412,11 @@ pub fn proven_asked(
     rules: bool,
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
+    // **As a build proves it** (ADR-prover-loops-v1 D18): in `nikaia test`,
+    // its test functions read as the `test` blocks they were.
+    let built = parsed.as_built();
     let all = nikaia_compiler::bounds_proven::bounds_proven(
-        &parsed.program,
+        built.as_ref().unwrap_or(&parsed.program),
         &parsed.interner,
         // **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that hands the
         // whole package (`modules.rs`, the emitter's `ContractsHost`) names
