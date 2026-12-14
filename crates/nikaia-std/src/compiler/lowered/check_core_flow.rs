@@ -1027,7 +1027,7 @@ pub(crate) fn check_core_flow_lent_parts<H: CheckHost>(state: &mut CheckState, w
 pub(crate) fn check_core_flow_arm_names_compared(state: &mut CheckState, arm: i64, lent: &collections::BTreeSet<String>) {
     let pending = state.arm_compared.copy_owned();
     let mut kept: Vec<(i64, String, i64, String, bool, bool)> = vec![];
-    for each in pending.iter() {
+    for each in pending {
         if each.0 != arm {
             kept.push(each.clone());
             continue;

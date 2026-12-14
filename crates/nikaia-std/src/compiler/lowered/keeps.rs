@@ -1751,8 +1751,7 @@ pub(crate) fn keeps_the_impls_own<H: KeepsHost>(units: &[ParsedView<'_, '_, '_, 
         own_graph.insert(nikaia_std::block::Text::from(name.to_string()), Uses { kept: uses.kept.copy_owned(), passed });
     }
     let own_kept = keeps_callees_first(&own_graph, ledger, library);
-    for row in asked.iter() {
-        let row = *row;
+    for row in asked {
         let foreign = !graph.contains_key(nikaia_std::index::as_text(&row.at_trait));
         let contract = match match foreign {
             true => *nikaia_std::index::get(&library.functions, &row.at_trait),

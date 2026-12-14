@@ -76,7 +76,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     out.push_str(&bar);
     out.push('\n');
     let mut shown_line: i64 = -1;
-    for one in placed.iter() {
+    for one in placed {
         if shown_line != one.line {
             if shown_line >= 0 && one.line - shown_line > 1 {
                 out.push_str(&spaces(gutter + 2));

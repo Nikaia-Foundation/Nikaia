@@ -3928,7 +3928,7 @@ pub(crate) fn late_read(name: &str, late: &mut TierLate) {
     let mut handed: Vec<i64> = vec![];
     let mut waiting = late.pending.copy_owned();
     waiting.reserve(late.branch_args.iter().size_hint().0); for arm in late.branch_args.iter() { waiting.push(arm.clone()); }
-    for arm in waiting.iter() { if arm.serial == serial && arm.name == name { if arm.argument { handed.push(arm.at); } else { read.push(arm.at); } } }
+    for arm in waiting { if arm.serial == serial && arm.name == name { if arm.argument { handed.push(arm.at); } else { read.push(arm.at); } } }
     late.found.extend(read);
     late.args.extend(handed);
 }
@@ -4612,7 +4612,7 @@ pub(crate) fn late_moved(value: &Expr, position: Option<&(String, String)>, ask:
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    for viewer in held.iter() {
+    for viewer in held {
         if late_serial(&viewer.0, &late) == viewer.1 {
             late_defer(TierLateArm { at: node_key(value), name: nikaia_std::block::Text::from(viewer.0.to_string()), serial: viewer.1, loops: late.loops, argument: false }, late);
             match position {
@@ -4635,7 +4635,7 @@ pub(crate) fn late_choice_closed(leaf: bool, held: Vec<TierLateArm>, late: &mut 
     let arms = late.leaves.copy_owned();
     late.leaves = held;
     if late.leaving > 0 { return; }
-    for arm in arms.iter() {
+    for arm in arms {
         if arm.serial > late.params_from && arm.serial <= late.params_upto { late.params.insert(arm.at); }
         if late.loops > arm.loops { late.found.insert(arm.at); } else { late_defer(arm.clone(), late); }
     }

@@ -1244,7 +1244,7 @@ impl CheckState {
             if check_walks_share_in_traits(groups, &mut at_once) { grew = true; }
         }
         let args: Vec<CheckCodeArg> = self.code_args.copy_owned();
-        for arg in args.iter() {
+        for arg in args {
             let target = format!("{}::{}", arg.callee, arg.param);
             if at_once.contains(nikaia_std::index::as_text(&target)) {
                 if arg.changes != "" {

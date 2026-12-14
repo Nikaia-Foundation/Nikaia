@@ -513,7 +513,7 @@ impl Slots {
                 self.forced.push(Forced { key, why: format!("every call of `{}` hands it a value that may cross a thread (ADR-threads-v3 D4)", callee), fallback: None });
             }
         }
-        for edge in edges.iter() {
+        for edge in edges {
             if !out.instances.contains(nikaia_std::index::as_text(&edge.callee)) { continue; }
             let from = self.class_of(&edge.from);
             let owner = *nikaia_std::index::get(&owner_of, &from);
@@ -607,7 +607,7 @@ pub fn decided(slots: &mut Slots) -> Sharing {
     let mut fallback_of: collections::BTreeMap<i64, Fallback> = collections::BTreeMap::new();
     let mut floor: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let forced = slots.forced.copy_owned();
-    for one in forced.iter() {
+    for one in forced {
         let root = slots.class_of(&one.key);
         if one.fallback.is_some() { floor.insert(root); }
         if !why_of.contains_key(&root) || fallback_of.contains_key(&root) && one.fallback.is_none() {
