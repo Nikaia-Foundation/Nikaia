@@ -280,6 +280,47 @@ impl SourceMap {
         self.entries.is_empty()
     }
 
+    /// **Its places as text, for the build cache** (#3756): one line per
+    /// range, `start end source-start source-end unit`, so a build the cache
+    /// answers can still place the backend's messages without lowering the
+    /// program again ([`SourceMap::from_text`]). The checks are not kept:
+    /// only a lowering writes their table.
+    pub fn to_text(&self) -> std::string::String {
+        use std::fmt::Write as _;
+        let mut out = std::string::String::new();
+        for e in &self.entries {
+            let _ = writeln!(
+                out,
+                "{} {} {} {} {}",
+                e.start, e.end, e.source.start, e.source.end, e.unit
+            );
+        }
+        out
+    }
+
+    /// [`SourceMap::to_text`] read back; `None` where a line is not one.
+    pub fn from_text(text: &str) -> Option<SourceMap> {
+        let mut entries = Vec::new();
+        for line in text.lines() {
+            let mut n = line.split(' ');
+            let mut next = || n.next()?.parse::<i64>().ok();
+            let (start, end, from, to, unit) = (next()?, next()?, next()?, next()?, next()?);
+            entries.push(nikaia_compiler::emit_out::EmitMapEntry {
+                start,
+                end,
+                source: Span {
+                    start: u32::try_from(from).ok()?,
+                    end: u32::try_from(to).ok()?,
+                },
+                unit,
+            });
+        }
+        Some(SourceMap {
+            entries: entries.into_iter().collect(),
+            checks: Default::default(),
+        })
+    }
+
     /// This map, as it reads once its module's text has been placed `by` bytes
     /// into a larger file - and tagged with which file it came from
     /// (`emit_out_placed`).
