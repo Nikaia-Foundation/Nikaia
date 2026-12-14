@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1754] — 2026-12-14
+
+**Builders' changes (#3793)**
+- A `for` over a list of text the function made or holds in a `keep` parameter, at the list's last use, takes its elements where it hands one to a `keep` parameter, a `push`, a literal, an assignment or a `return`, without `.clone()`; it lends where a list filled from it is read after the loop. `m.get(k)?.contains(name)` and `?.binary_search(name)` on a list of text compare text, as the call on a name does.
+- A `for` over a list of text at the list's last use takes its elements also when it hands one to a function that keeps the parameter without a written `keep` (`fn put(w: String, mut into: Vec[String]) { into.push(w) }`), directly or through another function, with no `.clone()`.
+
 ## [0.0.1753] — 2026-12-14
 
 **A proved copy into a mut cut is lent on, not borrowed again**
