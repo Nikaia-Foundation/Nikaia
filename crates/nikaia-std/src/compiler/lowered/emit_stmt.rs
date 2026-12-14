@@ -1008,11 +1008,11 @@ impl EmitState {
             if copies { out.push(".copy_from_slice(__nikaia_stored); }"); } else { out.push(".clone_from_slice(__nikaia_stored); }"); }
             return Ok(());
         }
-        let mut lent_on = false;
+        let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
         match base {
             Expr::Variable(name, _) => {
                 let name = *name;
-                lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+                lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
             },
             _ => { },
         }
