@@ -516,7 +516,10 @@ impl EmitState {
         if plain {
             out.push("(&");
             self.check_index(out, base, "index");
+            let narrowed = self.facts.narrowed_reads.contains_key(&node_key(base));
+            if narrowed { out.push("("); }
             if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?; }
+            if narrowed { out.push(")"); }
             out.push("[");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else if walk.never_negative(world, &scope.function, index) {
                 out.push("(");

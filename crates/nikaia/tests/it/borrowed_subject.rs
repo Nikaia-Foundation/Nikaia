@@ -74,11 +74,11 @@ fn main() throws {{
     )
 }
 
-/// **The three positions that leaked**, each refused by name.
+/// **The positions that leak**, each refused by name.
 ///
 /// Measured as a class before anything was built: a field read off a borrowed
-/// subject leaks by being handed back, by being bound, and by being passed —
-/// and nowhere else. Handed back as the only text a `String` result gets, it
+/// subject leaks by being handed back and by being passed, and nowhere else;
+/// a plain `let` over it is a view of it (ADR-views-v5 D5, #3801). Handed back as the only text a `String` result gets, it
 /// is a view result now (ADR-text-representation-v2 D2, D12, #663), and beside text of its own
 /// it is lent into the mixed result (D13, D15, #738), a published one too
 /// (D22, D24); so it is handed back beside text of its own from a trait's
@@ -89,10 +89,6 @@ fn every_by_value_position_is_refused() {
         (
             "handed back",
             "    fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
-        ),
-        (
-            "bound",
-            "    fn m(ref self) -> i64 {\n        let x = self.name\n        return 1\n    }",
         ),
         (
             "passed",
@@ -296,7 +292,7 @@ fn the_ledger_says_the_result_borrows_the_subject() {
 /// **The way out is offered only where it can be taken.**
 ///
 /// A field *handed back* may become a view, because the result is a place the
-/// declaration can name. A field *bound* to a local or *passed* to a call has
+/// declaration can name. A field *passed* to a call has
 /// nowhere declared to point, so the two ways out are the whole answer there —
 /// [Part III C.2](../../../docs/specification/30-nikaia-tooling.md) again, from
 /// the other side.
@@ -306,10 +302,6 @@ fn the_third_way_out_is_named_only_where_the_result_is() {
         (
             "    fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
             true,
-        ),
-        (
-            "    fn m(ref self) -> i64 {\n        let x = self.name\n        return 1\n    }",
-            false,
         ),
         (
             "    fn m(ref self) -> i64 {\n        return takes(self.name)\n    }",
