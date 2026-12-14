@@ -82,6 +82,8 @@ pub mod range;
 pub mod raw;
 pub mod regex;
 pub mod rt;
+// A program's view of its tasks (ADR-tasks-view-v1), where its
+// `[build] task-view` is `yes`.
 pub mod search;
 pub mod simd;
 /// `std::supervisor`: the runtime in Rust, `supervision.rs`, which includes
@@ -95,6 +97,8 @@ pub mod target;
 /// strategy (ADR-async-v7 D18, D51).
 #[path = "tasks.rs"]
 pub mod task;
+#[cfg(feature = "task-view")]
+pub mod task_view;
 pub mod tether;
 pub mod thread;
 #[cfg(feature = "async-io")]
@@ -674,6 +678,10 @@ pub mod prelude {
     // emitter writes `.on_line(&line)` on the future it awaits.
     pub use crate::bytes::Bytes;
     pub use crate::task::OnLine as _;
+    // **The place before a pause** (ADR-tasks-view-v1 D3): the emitter
+    // writes `.waits_at(&place)` where the program keeps a view of its tasks.
+    #[cfg(feature = "task-view")]
+    pub use crate::task_view::WaitsAt as _;
     // **Its failure waits for the group's tasks** (ADR-async-v7 D21): the
     // emitter writes `.settled_on(&line)` on what a paused call hands back.
     pub use crate::task::SettledOn as _;

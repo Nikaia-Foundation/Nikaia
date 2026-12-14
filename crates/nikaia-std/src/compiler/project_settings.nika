@@ -29,6 +29,9 @@ impl Error for ProjectSettingsRefusal {
 pub struct ProjectWords {
 	pub target: String,
 	pub reentrancy_check: String,
+	/// `[build] task-view`: `yes` or `no`, the default
+	/// ([ADR-tasks-view-v1](../../../docs/specification/adr/adr-tasks-view-v1.md) D1).
+	pub task_view: String,
 	/// `--optimization`, or `[build] optimization`: `name:level` words,
 	/// comma-separated, the last one for a name deciding
 	/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1). Empty where
@@ -345,7 +348,10 @@ pub fn choices_key(
 	let open = if every_item_public { "/every-item-pub" } else { "" }
 	// The crate `cargo kani` checks is a lowering of its own (#2721).
 	let kani = if words.kani { "/kani" } else { "" }
-	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
+	// A program that keeps a view of its tasks is lowered with the places
+	// before its pauses (ADR-tasks-view-v1 D1); `no` keeps the key it had.
+	let view = if words.task_view == "yes" { "/task-view" } else { "" }
+	return f"{words.target}/{words.reentrancy_check}{view}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -389,6 +395,8 @@ comptime PROJECT_SETTINGS_TARGET_VAR: ref String = "NIKAIA_BUILD_TARGET"
 /// The third switch's word, down the same channel
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md) D36).
 comptime PROJECT_SETTINGS_REENTRANCY_VAR: ref String = "NIKAIA_REENTRANCY_CHECK"
+/// `[build] task-view`, resolved (ADR-tasks-view-v1 D1).
+comptime PROJECT_SETTINGS_TASK_VIEW_VAR: ref String = "NIKAIA_TASK_VIEW"
 /// `--optimization`'s words, resolved
 /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1).
 comptime PROJECT_SETTINGS_OPTIMIZATION_VAR: ref String = "NIKAIA_OPTIMIZATION"
@@ -443,6 +451,7 @@ pub trait ProjectSettingsHost {
 fn project_settings_checked(
 	target: String,
 	reentrancy_check: String,
+	task_view: String,
 	optimization: String,
 	proven_checks: String,
 	refuted: String,
@@ -464,6 +473,7 @@ fn project_settings_checked(
 	return ProjectWords {
 		target: target,
 		reentrancy_check: reentrancy_check,
+		task_view: task_view,
 		optimization: optimization,
 		proven_checks: proven_checks,
 		refuted_claims: refuted_claims,
@@ -501,6 +511,9 @@ pub fn project_settings_resolve(
 	// override. The environment is not a second front door - it is how the
 	// resolved word reaches the wrapper, which Cargo owns the arguments of.
 	let reentrancy_check = manifest("reentrancy-check", "yes")
+	// Lives in the manifest too: a shipped build that shows its tasks is
+	// reproducible (ADR-tasks-view-v1 D1).
+	let task_view = manifest("task-view", "no")
 	let optimization = manifest("optimization", "")
 	let proven_checks = manifest("checks", "")
 	let refuted = manifest("refuted-claims", "error")
@@ -514,6 +527,7 @@ pub fn project_settings_resolve(
 	return project_settings_checked(
 		target,
 		reentrancy_check,
+		task_view,
 		optimization,
 		proven_checks,
 		refuted,
@@ -536,6 +550,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 ) -> ProjectWords throws {
 	let target = host.env_var(PROJECT_SETTINGS_TARGET_VAR) ?? default_target
 	let reentrancy_check = host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR) ?? "yes"
+	let task_view = host.env_var(PROJECT_SETTINGS_TASK_VIEW_VAR) ?? "no"
 	let optimization = host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR) ?? ""
 	let proven_checks = host.env_var(PROJECT_SETTINGS_CHECKS_VAR) ?? ""
 	let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
@@ -551,6 +566,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	let mut words = project_settings_checked(
 		target,
 		reentrancy_check,
+		task_view,
 		optimization,
 		proven_checks,
 		refuted,
@@ -716,6 +732,7 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 	let mut env: Vec[(String, String)] = [
 		(PROJECT_SETTINGS_TARGET_VAR.clone(), words.target.clone()),
 		(PROJECT_SETTINGS_REENTRANCY_VAR.clone(), words.reentrancy_check.clone()),
+		(PROJECT_SETTINGS_TASK_VIEW_VAR.clone(), words.task_view.clone()),
 		(PROJECT_SETTINGS_OPTIMIZATION_VAR.clone(), words.optimization.clone()),
 		(PROJECT_SETTINGS_CHECKS_VAR.clone(), words.proven_checks.clone()),
 		(PROJECT_SETTINGS_REFUTED_VAR.clone(), words.refuted_claims.clone()),
