@@ -1,0 +1,12 @@
+1. **Most time:** waiting on three background jobs: the "before" bench (two LTO builds plus eight callgrind runs), the compiler rebuild after the pin move, and the "after" bench. Reading the `callgrind_annotate` output to get the `Props` and `Double` call counts also took two extra tries.
+2. **Looked up:** how `bench.nika` builds and measures `events` and `load` (the `nikaia.toml` profile, `RUSTFLAGS`, the input paths in `target/yaml-bench/inputs`). The brief could have given a short command that counts one program on one input. I also read the previous run's report to find the baseline and the trap that the engine source is baked into the compiler.
+3. **Checks:** both measurements, the output comparison, the compiler build, `lower-std`, the grammar tests (129), `pre-push`, and a build with `--locked` after I reverted the stray lock lines. One call was wasted, and it broke the rules: a `sleep 1` instead of waiting for the background job to finish. I did not measure `tests/build-time` or the suite input.
+4. **One change:** a `scripts/` tool that builds `events`/`load` checks-off and prints the callgrind instructions for each input, with a `--nikaia BIN` option. That would replace my hand-written script and the before/after setup.
+5. **What the issue lacked:**
+   - `broke I9`: item 1 was already built in winnow-grammar when the issue was set ready.
+   - `wrong I7`: the suspected cause pointed at `emit_grammar.nika`, but the guard is decided in winnow-grammar's `first_bytes`.
+   - `rules-gap`: the supervisor comment did not say how to measure `tests/build-time` ("no slower"), so I left it unmeasured.
+6. Fact: Core | `cargo update -p winnow-grammar` also re-resolves unrelated `windows-sys` entries in `Cargo.lock`; revert those hunks so only the pin's lines are committed.
+   Fact: Core | A winnow-grammar pin move needs a compiler rebuild before any "after" figure, because program builds use the engine source baked into the compiler, so record the "before" with `$NIKAIA_OLD` first.
+7. Fact: Measuring | yaml bench by hand: copy `benches/yaml/{events,load}/*.nika` to `src/main.nika` with `bench.nika`'s `nikaia.toml` (opt-level 3, lto, one codegen unit), build with `RUSTFLAGS='-C overflow-checks=off' nikaia build`, then callgrind on `target/yaml-bench/inputs/*.yaml`.
+   Fact: Measuring | 2026-12-12, at 6c18b973, pin b9026e3 → 9562bd0, checks off: events large 2,223.1 → 2,153.7 M, load large 3,779.9 → 3,660.5 M; `Props` 551,589 → 733 calls on large.

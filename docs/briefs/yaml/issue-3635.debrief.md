@@ -1,0 +1,14 @@
+1. **Most time:** the before-run. `$NIKAIA_OLD` has HEAD's `std.contracts` built in, so it refused `text::decoded` before it got anywhere. I had to take the fix out of the checkout, rebuild, run the test and put the fix back: two extra `lower-std` and build cycles, about 15 minutes. The second cost was the qualification defect, found only when the ledger test failed after the first cycle.
+2. **Looked up:** how `absorb_into` qualifies names (it skipped `Signature.bounds`); that `std` has no generator for `std.contracts`, so the expected entry comes from the test's assert output; how a cross-package test is written (`dependency_struct_in_a_hole.nika`, a scratch lib and app); and that `supervisor::child` and `SharedMut::supervised` live in Rust, not `supervisor.nika`.
+3. **Checks run:** two build cycles plus the before-run cycle; the `contracts::` tests twice; 45 tests of the changed entries; the new test with bless; clippy, fmt and `pre-push`. **Wasted:** the `$NIKAIA_OLD` before-run, and the first bless, which recorded NK1261 warnings from `ref String` in the test's sources.
+4. **Change to builder.md:** say that a change to `std.contracts` or a `std` `.nika` cannot be run before the fix with `$NIKAIA_OLD`; the before-run needs a build with only the fix removed.
+5. **What the issue lacked:**
+   - `rules-gap`: no rule asks an issue to say that the absorbed contract must also match the bound list (`[R: Decode]` vs `[R: text::Decode]`). The issue named only the `rule: R` mismatch, and the ledger test could not pass without a second fix.
+   - `knowledge: Core | std.contracts has no generator; the entry a Nikaia module needs is read from the assert output of contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources.`
+6. Traps for the next builder:
+   - `Fact: Core | $NIKAIA_OLD has HEAD's std.contracts built in, so a test of a new std entry fails there with NK1171 and is no before-run; build once with only the fix removed.`
+   - `Fact: Core | commit.nika refuses a commit of some lowered files without lowered.rs (LOWERED_DIGEST), so two fixes to compiler .nika files lowered in one cycle land in one commit.`
+   - `Fact: Core | nikaia fmt rewrites all of crates/nikaia-std/src/text.nika (not in fmt's style yet), so restore the file and apply only your hunk.`
+7. Ledger facts:
+   - `Fact: Ledger and bounds proofs | absorb_into (ledger_ops.nika) adds the module name to a module's own types and, since 11187fca (2026-12-12), its own traits in generic bounds; text::decoded is the first std function bounded by a module-local trait.`
+   - `Fact: Ledger and bounds proofs | since 11187fca (2026-12-12), lends_with lends a library free function's by-value type-variable parameter unless keeps names it, so a hand std.contracts entry whose Rust takes T by value needs keeps for it.`
