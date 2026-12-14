@@ -1,0 +1,27 @@
+// A private function a seeded `pub` reaches takes one seed parameter per
+// group its body joins, not one per key type (#3777): two maps of one key
+// type it keeps apart keep their own hashers.
+
+use std::collections
+
+pub struct Frames {
+	pub frames: collections::HashMap[String, String],
+	pub folds: collections::HashMap[String, String],
+}
+
+fn fold_one(name: String, frames: ref collections::HashMap[String, String], mut folds: collections::HashMap[String, String]) {
+	if frames.contains_key(name) {
+		folds.insert(name, "f")
+	}
+}
+
+pub fn build(mut out: Frames) {
+	fold_one("a", out.frames, out.folds)
+}
+
+fn main() throws {
+	let mut out = Frames { frames: collections::HashMap(), folds: collections::HashMap() }
+	out.frames.insert("a", "x")
+	build(out)
+	println(out.folds.len())
+}

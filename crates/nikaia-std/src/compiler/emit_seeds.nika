@@ -367,7 +367,7 @@ pub fn emit_seeds_fill_calls(
 					}
 					// A `pub` function declares one parameter for each group
 					// of positions its body joins.
-					if is_public && owns.contains_key(called) {
+					if (is_public || tables.reached.contains(called)) && owns.contains_key(called) {
 						total = owns.get(called) ?? 0
 						fixed = fixes.get(called) ?? 0
 					}
@@ -1071,6 +1071,7 @@ pub struct EmitSeedsShape {
 /// struct literal stores. A seeded call bound to one is
 /// filled by the result, not by the package's hasher.
 pub fn emit_seeds_returned_names(
+	tables: ref EmitSeedsTables,
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	top: bool,
@@ -1080,45 +1081,185 @@ pub fn emit_seeds_returned_names(
 	for stmt in body.stmts {
 		at += 1
 		match stmt.node {
-			Stmt::Return(value) => emit_seeds_returned_name(words, value, out),
+			Stmt::Return(value) => emit_seeds_returned_name(tables, words, value, out),
 			Stmt::Expr(value) => if top && at == body.stmts.len() {
-				emit_seeds_returned_name(words, value, out)
+				emit_seeds_returned_name(tables, words, value, out)
 			},
 			else => {},
 		}
 		for e in check_visit_stmt(stmt.node) {
 			match e {
-				Expr::Return(value, _) => emit_seeds_returned_name(words, value, out),
+				Expr::Return(value, _) => emit_seeds_returned_name(tables, words, value, out),
 				else => {},
 			}
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			emit_seeds_returned_names(words, inner, false, out)
+			emit_seeds_returned_names(tables, words, inner, false, out)
 		}
 	}
 }
 
 fn emit_seeds_returned_name(
+	tables: ref EmitSeedsTables,
 	words: ref winnow_grammar::InternerContext,
 	value: ref Expr?,
 	mut out: collections::BTreeSet[String],
 ) {
 	let v = value ?? return
-	match v {
+	emit_seeds_handed(tables, words, v, out)
+}
+
+/// **The names and fields a value hands into what it makes** (#3778,
+/// #3779): a name, a field of one (`work.memo`), a literal's fields and a
+/// call's arguments, as deep as they go.
+fn emit_seeds_handed(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	mut out: collections::BTreeSet[String],
+) {
+	match value {
 		Expr::Variable(name, _) => {
 			out.insert(words.resolve(name).clone())
 		},
-		// A name a returned literal stores is handed back with it.
-		Expr::StructLit { fields, .. } => {
+		Expr::Field { base, name, .. } => {
+			match base {
+				Expr::Variable(root, _) => {
+					out.insert(f"{words.resolve(root)}.{words.resolve(name)}")
+				},
+				else => {},
+			}
+		},
+		// A literal of a struct that holds no map hands none on.
+		Expr::StructLit { name, fields, .. } => {
+			if tables.arity(emit_seeds_last(words.resolve(name).clone())) == 0 {
+				return
+			}
 			for f in fields {
-				if f.value == null {
-					out.insert(words.resolve(f.name).clone())
-				} else {
-					emit_seeds_returned_name(words, f.value, out)
+				match f.value {
+					v => emit_seeds_handed(tables, words, v, out),
+					null => {
+						out.insert(words.resolve(f.name).clone())
+					},
 				}
 			}
 		},
+		Expr::Call { args, .. } => {
+			for a in args {
+				emit_seeds_handed(tables, words, a, out)
+			}
+		},
 		else => {},
+	}
+}
+
+/// **Everything that flows into the result** (#3778, #3779): the names a
+/// returned name's `let` hands into it, until none is added.
+pub fn emit_seeds_flowing(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut returned: collections::BTreeSet[String],
+) {
+	for _ in 0..<4 {
+		let before = returned.len()
+		emit_seeds_flowing_in(tables, words, body, returned)
+		if returned.len() == before {
+			break
+		}
+	}
+}
+
+fn emit_seeds_flowing_in(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut returned: collections::BTreeSet[String],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = words.resolve(names[0]).clone()
+					if returned.contains(name) {
+						emit_seeds_handed(tables, words, value, returned)
+					} else {
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if returned.contains(f"{name}.{words.resolve(f.name)}") {
+										emit_seeds_handed(tables, words, v, returned)
+									}
+								}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_flowing_in(tables, words, inner, returned)
+		}
+	}
+}
+
+/// **The map fields of a literal that go nowhere the result is** (#3779,
+/// supervisor decision): made with the package's hasher, by node.
+pub fn emit_seeds_pinned(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	returned: ref collections::BTreeSet[String],
+	mut pinned: collections::BTreeSet[i64],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = words.resolve(names[0]).clone()
+					if !returned.contains(name) {
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if emit_seeds_makes_a_map(words, v)
+										&& !returned.contains(f"{name}.{words.resolve(f.name)}") {
+											pinned.insert(node_key(v))
+										}
+								}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_pinned(words, inner, returned, pinned)
+		}
+	}
+}
+
+/// Whether a value makes a new map: `HashMap()`, `collections::HashSet()`.
+fn emit_seeds_makes_a_map(words: ref winnow_grammar::InternerContext, value: ref Expr) -> bool {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			if args.len() != 0 {
+				return false
+			}
+			let name = match func {
+				Expr::Variable(n, _) => words.resolve(n).clone(),
+				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+					words.resolve(segments[segments.len() - 1]).clone()
+				},
+				else => "",
+			}
+			name == "HashMap" || name == "HashSet"
+		},
+		else => false,
 	}
 }
 
@@ -1163,7 +1304,7 @@ fn emit_seeds_begin[H: EmitHost](
 			}
 			if seeded {
 				let mut shape: EmitSeedsShape? = null
-				if is_public {
+				if is_public || (!has_owner && tables.reached.contains(own_name)) {
 					let key: String = if has_owner { f"{target}::{own_name}" } else {
 						own_name.clone()
 					}
