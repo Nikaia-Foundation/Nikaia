@@ -159,6 +159,13 @@ pub struct BoundsReturns {
 	/// p.len()` (#1757): a search's `-1` or a position found, the floor of
 	/// `range` with it; a caller's `r >= 0` makes it an index of `p`.
 	pub under: collections::BTreeSet[i64],
+	/// **Below a multiple of a length** (ADR-prover-found-facts-v1 D8, D15's
+	/// end, #3413): the lists `result < scale * p.len()` holds of, by
+	/// position as `within`; `scale` is the largest `c` of a `x << k`
+	/// (`2^k`) or `c * x` a return hands back, `0` where none is, and fixed
+	/// before the rounds, so they only drop positions, as of `within`.
+	pub scale: i64,
+	pub scaled: collections::BTreeSet[i64],
 	/// **The whole numbers it is at most, where they are not below zero**
 	/// (#3683): `h & mask`, by position as `at_least`; of a method, past its list
 	/// fields, the whole-number fields of `self` that `wholes` names, where
@@ -568,6 +575,12 @@ struct BoundsWalk {
 	return_at_most: collections::BTreeSet[i64]?,
 	return_within: collections::BTreeSet[i64]?,
 	return_under: collections::BTreeSet[i64]?,
+	/// **Below `return_scale` times a length** (#3413, `BoundsReturns.scaled`):
+	/// the lists looked for, by position as `return_lens`, and those every
+	/// return seen was proved below.
+	return_scale: i64,
+	return_scaled_lens: Vec[String],
+	return_scaled: collections::BTreeSet[i64]?,
 	/// **The lengths of what is handed back looked for** (ADR-prover-found-facts-v1 D4,
 	/// #1756, `BoundsReturns.lengths`): by measure, the positions asked; the
 	/// parameter each position names (empty for none) and those that are
@@ -1182,6 +1195,9 @@ fn bounding_new(
 		return_at_least: null,
 		return_within: null,
 		return_under: null,
+		return_scale: 0,
+		return_scaled_lens: [],
+		return_scaled: null,
 		return_wanted: collections::BTreeMap(),
 		return_wanted_alike: collections::BTreeSet(),
 		return_wanted_filled: collections::BTreeSet(),
@@ -1283,6 +1299,7 @@ fn bounding_pass(
 	walk.return_at_most = null
 	walk.return_within = null
 	walk.return_under = null
+	walk.return_scaled = null
 	walk.return_lengths = null
 	walk.return_reaches = null
 	walk.return_alike = null
@@ -1385,6 +1402,7 @@ fn bounding_return_relations(
 ) {
 	if walk.return_scalars.is_empty()
 		&& walk.return_lens.is_empty()
+		&& walk.return_scaled_lens.is_empty()
 		&& walk.return_tops.is_empty() {
 			return
 		}
@@ -1464,8 +1482,26 @@ fn bounding_return_relations_with(
 	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
 	if term != null {
 		let v = term ?? 0
+		// **Below a multiple of a length** (D8 with D15's end, #3413): `v
+		// << 1` of a `v < xs.len()` is below `2 * xs.len()`.
+		if walk.return_scale >= 2 {
+			let c = walk.arena.int(walk.return_scale)
+			for k in 0..<walk.return_scaled_lens.len() {
+				let param = walk.return_scaled_lens[k].clone()
+				if param.is_empty() {
+					continue
+				}
+				let len = walk.arena.var(length_of(param))
+				let top = walk.arena.mul(c, len)
+				let goal = walk.arena.lt(v, top)
+				if bounding_proves(walk, facts, goal, ask) {
+					scaled.insert(k)
+				}
+			}
+		}
 		// **At most a whole number** (#3683): `h & mask` after `mask >= 0`.
 		for k in 0..<walk.return_tops.len() {
 			let top = walk.return_tops[k].clone()
@@ -1571,10 +1607,14 @@ fn bounding_return_relations_with(
 	if walk.return_under != null {
 		under = bounding_kept(walk.return_under ?? collections::BTreeSet(), under)
 	}
+	if walk.return_scaled != null {
+		scaled = bounding_kept(walk.return_scaled ?? collections::BTreeSet(), scaled)
+	}
 	walk.return_at_least = at_least
 	walk.return_at_most = at_most
 	walk.return_within = within
 	walk.return_under = under
+	walk.return_scaled = scaled
 }
 
 /// The positions both sets hold.
@@ -1656,6 +1696,20 @@ fn bounding_relations_of(
 		} else {
 			out.push((false, len))
 		}
+	}
+	// Below a multiple of a length (#3413): at most one less.
+	for k in found.scaled {
+		let path = bounding_found_path(value, found, k, words) ?? continue
+		if walk.pinned.contains(path_root(path))
+			|| path_within(path, name)
+			|| path_within(name, path) {
+				continue
+			}
+		let len = bounding_length_named(walk, path, false)
+		let c = walk.arena.int(found.scale)
+		let top = walk.arena.mul(c, len)
+		let one = walk.arena.int(1)
+		out.push((false, walk.arena.sub(top, one)))
 	}
 	return out
 }
@@ -5366,6 +5420,18 @@ fn bounding_lin(
 				walk.defining.insert(name, and_facts(walk.arena, v, a, b))
 				return v
 			}
+			if op == BinaryOp::Shl {
+				return bounding_doubled(
+					walk,
+					lhs,
+					rhs,
+					span.start as i64,
+					facts,
+					context,
+					program,
+					words,
+				)
+			}
 			if op == BinaryOp::Shr {
 				return bounding_shifted(
 					walk,
@@ -7049,6 +7115,133 @@ fn bounding_shifted(
 	return v
 }
 
+/// **`x << k` for a constant `k`** (#3413): a number of its own, `r ==
+/// 2^k * x` where the shift loses no bit (Part I 2.2: the bits moved out of
+/// the type are lost, ADR-285), so where `x` lies inside `-2^(w-1-k)..<
+/// 2^(w-1-k)` of a signed type of width `w`, and `0..<2^(w-k)` of an unsigned
+/// one; of an unsigned type it lies in `0..=2^k * x` whatever it lost, and
+/// inside the type. `v << 1` of a `v < xs.len()` is so below `2 *
+/// xs.len()`.
+fn bounding_doubled(
+	mut walk: BoundsWalk,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	at: i64,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let r = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+	let k = walk.arena.constant(r) ?? return null
+	let ty = context.shifts[at] ?? return null
+	let width = bounding_bits(ty) ?? return null
+	if k < 0 || k >= width || k > 30 || width > 64 {
+		return null
+	}
+	let x = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
+	if k == 0 {
+		return x
+	}
+	let (name, v) = bounding_defined(walk, "shifted")
+	let power = walk.arena.int(1 << k)
+	let times = walk.arena.mul(power, x)
+	let exact = walk.arena.equal(v, times)
+	let zero = walk.arena.int(0)
+	let mut held: Vec[i64] = []
+	if ty.starts_with("u") {
+		held.push(walk.arena.le(zero, v))
+		held.push(walk.arena.le(v, times))
+		if width <= 62 {
+			let top = walk.arena.int((1 << width) - 1)
+			held.push(walk.arena.le(v, top))
+		}
+		if width - k <= 62 {
+			let fits = walk.arena.int(1 << (width - k))
+			let lost = walk.arena.le(fits, x)
+			held.push(walk.arena.or([lost, exact]))
+		}
+	} else {
+		let half = walk.arena.int(1 << (width - 1 - k))
+		let low = walk.arena.neg(half)
+		let below = walk.arena.lt(x, low)
+		let above = walk.arena.le(half, x)
+		held.push(walk.arena.or([below, above, exact]))
+		if width <= 62 {
+			let most = walk.arena.int((1 << (width - 1)) - 1)
+			let least = walk.arena.int(0 - (1 << (width - 1)))
+			held.push(walk.arena.le(least, v))
+			held.push(walk.arena.le(v, most))
+		}
+	}
+	walk.defining.insert(name, held)
+	return v
+}
+
+/// **The scale of the values a body hands back** (#3413,
+/// `BoundsReturns.scale`): the largest `2^k` of a `x << k` and `c` of a `c *
+/// x` in a `return`'s value, `0` where there is none.
+fn bounding_return_scale(block: ref Block) -> i64 {
+	let mut most = 0
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => {
+				match value {
+					null => {},
+					given => {
+						most = most.max(bounding_scale_of(given))
+					},
+				}
+			},
+			else => {},
+		}
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Return(value, _) => {
+					match value {
+						null => {},
+						given => {
+							most = most.max(bounding_scale_of(given))
+						},
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			most = most.max(bounding_return_scale(inner))
+		}
+	}
+	return most
+}
+
+/// The largest scale of `expr` (`bounding_return_scale`).
+fn bounding_scale_of(expr: ref Expr) -> i64 {
+	match expr {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let mut most = bounding_scale_of(lhs).max(bounding_scale_of(rhs))
+			if op == BinaryOp::Shl {
+				let k = rules_literal_int(rhs) ?? -1
+				if k >= 1 && k <= 30 {
+					most = most.max(1 << k)
+				}
+			}
+			if op == BinaryOp::Mul {
+				let mut c = rules_literal_int(lhs) ?? 0
+				if c == 0 {
+					c = rules_literal_int(rhs) ?? 0
+				}
+				if c >= 2 && c <= (1 << 30) {
+					most = most.max(c)
+				}
+			}
+			return most
+		},
+		Expr::Cast { expr, .. } => return bounding_scale_of(expr),
+		else => return 0,
+	}
+}
+
 /// **`l ^ 1`** (#1631): `l` with its lowest bit turned, `4 * h + 1 - l` for
 /// `h` its half rounded down (`2 * h <= l <= 2 * h + 1`): `p ^ 1 < 2 * n`
 /// where `0 <= p < 2 * n`.
@@ -7578,6 +7771,16 @@ fn bounding_name_call(
 		held.push(if found.under.contains(k) { walk.arena.lt(n, len) } else {
 			walk.arena.le(n, len)
 		})
+	}
+	for k in found.scaled {
+		let path = bounding_found_path(side, found, k, words) ?? continue
+		if walk.pinned.contains(path_root(path)) {
+			continue
+		}
+		let len = bounding_length_named(walk, path, false)
+		let c = walk.arena.int(found.scale)
+		let top = walk.arena.mul(c, len)
+		held.push(walk.arena.lt(n, top))
 	}
 	if held.is_empty() {
 		return
@@ -8678,6 +8881,7 @@ struct BoundsJoined {
 	at_most: collections::BTreeSet[i64]?,
 	within: collections::BTreeSet[i64]?,
 	under: collections::BTreeSet[i64]?,
+	scaled: collections::BTreeSet[i64]?,
 	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
 	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
 	alike: collections::BTreeSet[String]?,
@@ -8698,6 +8902,7 @@ fn bounding_joined(walk: ref BoundsWalk) -> BoundsJoined {
 		at_most: walk.return_at_most?.clone(),
 		within: walk.return_within?.clone(),
 		under: walk.return_under?.clone(),
+		scaled: walk.return_scaled?.clone(),
 		lengths: walk.return_lengths?.clone(),
 		reaches: walk.return_reaches?.clone(),
 		alike: walk.return_alike?.clone(),
@@ -8718,6 +8923,7 @@ fn bounding_joined_back(mut walk: BoundsWalk, joined: ref BoundsJoined) {
 	walk.return_at_most = joined.at_most?.clone()
 	walk.return_within = joined.within?.clone()
 	walk.return_under = joined.under?.clone()
+	walk.return_scaled = joined.scaled?.clone()
 	walk.return_lengths = joined.lengths?.clone()
 	walk.return_reaches = joined.reaches?.clone()
 	walk.return_alike = joined.alike?.clone()
@@ -15801,7 +16007,7 @@ fn bounds_returns(
 	}
 	for item in program.items {
 		match item.node {
-			Item::Fn { name, generics, receiver, args, config, spread, ret_type, .. } => {
+			Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, .. } => {
 				if receiver != null
 					|| !config.is_empty()
 					|| spread != null
@@ -15839,6 +16045,7 @@ fn bounds_returns(
 				// **A whole number's relations** (D31): to its whole-number
 				// arguments and the lengths of its lists.
 				let within = if each { collections::BTreeSet() } else { below.clone() }
+				let scale = if each { 0 } else { bounding_return_scale(body) }
 				// A list of numbers may be bounded by its values alone (D24),
 				// a whole number by its interval (D32).
 				if kind != null || !measures.is_empty() {
@@ -15852,6 +16059,8 @@ fn bounds_returns(
 						at_least: at_least.clone(),
 						within: within.clone(),
 						under: within.clone(),
+						scale: scale,
+						scaled: if scale >= 2 { within.clone() } else { collections::BTreeSet() },
 						at_most: at_least.clone(),
 						wholes: [],
 						fields: [],
@@ -15874,6 +16083,7 @@ fn bounds_returns(
 						found.at_most = collections::BTreeSet()
 						found.within = collections::BTreeSet()
 						found.under = collections::BTreeSet()
+						found.scaled = collections::BTreeSet()
 					}
 					bounding_returns_measured(found, measures, args, words)
 					assumed.insert(key.clone(), found)
@@ -15891,6 +16101,8 @@ fn bounds_returns(
 						at_least: at_least.clone(),
 						within: within.clone(),
 						under: within.clone(),
+						scale: scale,
+						scaled: if scale >= 2 { within.clone() } else { collections::BTreeSet() },
 						at_most: at_least.clone(),
 						wholes: [],
 						fields: [],
@@ -15920,7 +16132,7 @@ fn bounds_returns(
 				let lists = list_fields.get(owner)?.clone() ?? continue
 				for method in methods {
 					match method.node {
-						Item::Fn { name, generics, receiver, args, config, spread, ret_type, .. } => {
+						Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, .. } => {
 							let taken = receiver ?? continue
 							if !config.is_empty()
 								|| spread != null
@@ -15947,6 +16159,8 @@ fn bounds_returns(
 							let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 							let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 							let mut wholes: Vec[String] = []
+							let scale = if each { 0 } else { bounding_return_scale(body) }
+							let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
 							if kind != null || !projections.is_empty() {
 								for k in 0..<args.len() {
 									if bounding_is_list_type(args[k].ty, words) {
@@ -15967,6 +16181,17 @@ fn bounds_returns(
 								// **At most a whole-number argument or field
 								// of `self`** (#3683): a field kept where `self`
 								// is not taken `mut`.
+								// **Below a multiple of a field's length** (#3413), also
+								// of `self` taken `mut` where the body keeps that
+								// length: the walk reads it at each return.
+								if scale >= 2 {
+									scaled = within.clone()
+									for j in 0..<lists.len() {
+										if length_stays(body, f"self.{lists[j]}", words) {
+											scaled.insert(args.len() + j)
+										}
+									}
+								}
 								at_most = at_least.clone()
 								if !each && !taken.is_mut {
 									wholes = whole_fields.get(owner)?.clone() ?? []
@@ -15986,6 +16211,8 @@ fn bounds_returns(
 									at_least: at_least.clone(),
 									within: within.clone(),
 									under: within.clone(),
+									scale: scale,
+									scaled: scaled.clone(),
 									at_most: at_most.clone(),
 									wholes: wholes.clone(),
 									fields: lists.clone(),
@@ -16008,6 +16235,7 @@ fn bounds_returns(
 									found.at_most = collections::BTreeSet()
 									found.within = collections::BTreeSet()
 									found.under = collections::BTreeSet()
+									found.scaled = collections::BTreeSet()
 								}
 								bounding_returns_measured(found, measures, args, words)
 								assumed.insert(key.clone(), found)
@@ -16028,6 +16256,8 @@ fn bounds_returns(
 									at_least: at_least.clone(),
 									within: within.clone(),
 									under: within.clone(),
+									scale: scale,
+									scaled: scaled.clone(),
 									at_most: at_most.clone(),
 									wholes: wholes.clone(),
 									fields: lists.clone(),
@@ -16179,6 +16409,7 @@ struct ReturnsWalked {
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
 	under: collections::BTreeSet[i64],
+	scaled: collections::BTreeSet[i64],
 	at_most: collections::BTreeSet[i64],
 }
 
@@ -16295,11 +16526,18 @@ fn bounding_returns_round(
 					} else {
 						!seek_block(body, Seek::Rebound(param.clone()), words)
 					}
-					if wanted.within.contains(k) && walk.lists.contains(param) && stays {
-						list = param.clone()
+					let mut scaled_list: String = ""
+					if walk.lists.contains(param) && stays {
+						if wanted.within.contains(k) {
+							list = param.clone()
+						}
+						if wanted.scaled.contains(k) {
+							scaled_list = param.clone()
+						}
 					}
 					walk.return_scalars.push(scalar)
 					walk.return_lens.push(list)
+					walk.return_scaled_lens.push(scaled_list)
 					let rebound = seek_block(body, Seek::Rebound(param.clone()), words)
 					walk.return_tops.push(if wanted.at_most.contains(k) && !rebound { param } else {
 						""
@@ -16314,7 +16552,13 @@ fn bounding_returns_round(
 					} else {
 						""
 					})
+					walk.return_scaled_lens.push(if wanted.scaled.contains(k) {
+						f"self.{field}"
+					} else {
+						""
+					})
 				}
+				walk.return_scale = wanted.scale
 				for whole in wanted.wholes {
 					let k = walk.return_tops.len()
 					walk.return_tops.push(if wanted.at_most.contains(k) && !taken_mut {
@@ -16397,6 +16641,7 @@ fn bounding_returns_round(
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
 						under: walk.return_under?.clone() ?? collections::BTreeSet(),
+						scaled: walk.return_scaled?.clone() ?? collections::BTreeSet(),
 						at_most: walk.return_at_most?.clone() ?? collections::BTreeSet(),
 					}
 					if fresh {
@@ -16420,10 +16665,12 @@ fn bounding_returns_round(
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
+				let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
 				if last.related {
 					at_least = last.at_least.clone()
 					at_most = last.at_most.clone()
 					within = last.within.clone()
+					scaled = last.scaled.clone()
 					// Only below what was assumed below (#1757).
 					under = bounding_kept(wanted.under, last.under)
 				}
@@ -16577,6 +16824,7 @@ fn bounding_returns_round(
 						guards = got.guards.clone()
 					}
 				if !held.is_empty() || range != null || !at_least.is_empty() || !within.is_empty()
+					|| !scaled.is_empty()
 					|| !at_most.is_empty()
 					|| !lengths.is_empty()
 					|| !reaches.is_empty()
@@ -16592,6 +16840,8 @@ fn bounding_returns_round(
 							at_least: at_least,
 							within: within,
 							under: under,
+							scale: wanted.scale,
+							scaled: scaled,
 							at_most: at_most,
 							wholes: wanted.wholes.clone(),
 							fields: wanted.fields.clone(),
@@ -16696,6 +16946,7 @@ fn bounding_returns_count(returns: ref collections::BTreeMap[String, BoundsRetur
 			+ found.at_most.len()
 			+ found.within.len()
 			+ found.under.len()
+			+ found.scaled.len()
 			+ found.alike.len()
 			+ found.filled.len()
 			+ found.fixed.len()
