@@ -194,9 +194,6 @@ impl<T: ?Sized> ShownByNothing for &Operand<'_, T> {
 /// tables beside it ([`Places`]).
 pub fn report_in_nikaia_terms(table: impl Into<Places>) {
     let table = table.into();
-    // **The name the run was given the file as** (#2449): the launcher's,
-    // read once; which file it renames is `runtime/abort_lines.nika`'s.
-    let shown = std::env::var(crate::env::SHOWN_VAR).unwrap_or_default();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         // Before standard error (ADR-output-buffering-v1 D3.3).
@@ -206,6 +203,12 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
         let Some((file, line)) = site else {
             return previous(info);
         };
+        // **The name the run was given the file as** (#2449): the
+        // launcher's, read where a panic names a place and not before - a
+        // program that never panics never walks its environment for it; std
+        // has no way to change the variable in between. Which file it renames
+        // is `runtime/abort_lines.nika`'s.
+        let shown = std::env::var(crate::env::SHOWN_VAR).unwrap_or_default();
         let shown = crate::runtime::shown_file(file, &shown);
         let file = shown.as_deref().unwrap_or(file);
         // **A check the compiler proved names the proof** where it fails

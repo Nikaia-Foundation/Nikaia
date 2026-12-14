@@ -1119,14 +1119,21 @@ pub mod io {
     /// block. The workers, the poller and the clock only answer operations
     /// already counted here, and there are none. `block_on`'s own park makes
     /// the same argument for taking the I/O itself when the pool is empty.
-    fn idle(runtime: &super::Runtime) -> bool {
+    ///
+    /// **A runtime not started yet** has no worker, no ring and no pool, so
+    /// nothing of its own is in flight: the read is decided without
+    /// starting it (ADR-270 D8, ADR-threads-v3 D9), and a program that reads
+    /// only regular files never builds it.
+    fn idle(runtime: Option<&super::Runtime>) -> bool {
         super::exec::main_alone()
             && !crate::task::inside_a_block()
             && !super::timer::armed()
             && RING_HELD.load(std::sync::atomic::Ordering::Acquire) == 0
-            && runtime.workers.pending() == 0
             && super::readiness_outstanding_if_started() == 0
-            && runtime.user_pool().is_none_or(|pool| pool.live() == 0)
+            && runtime.is_none_or(|runtime| {
+                runtime.workers.pending() == 0
+                    && runtime.user_pool().is_none_or(|pool| pool.live() == 0)
+            })
     }
 
     /// A whole **regular file**, read on this thread - or `None` for anything
@@ -1226,15 +1233,15 @@ pub mod io {
     /// its bytes with it.
     fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
         off_the_io_thread();
-        let runtime = handle();
         // **ADR-263 D1**: on an idle runtime a regular file is read here.
-        let opened = match idle(runtime) {
+        let opened = match idle(super::started()) {
             true => match read_here(named, bytes) {
                 Here::Read(done) => return InFlight::Done(Some(done)),
                 Here::Elsewhere(file) => Some(file),
             },
             false => None,
         };
+        let runtime = handle();
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         let opened = match opened {
             None if runtime.files() == Files::Completion => {
@@ -1301,7 +1308,7 @@ pub mod io {
         // below already writes on this thread.
         #[cfg(all(target_os = "linux", feature = "async-io"))]
         if runtime.files() == Files::Completion
-            && idle(runtime)
+            && idle(Some(runtime))
             && let Some(done) = write_here(named, bytes, append, create)
         {
             return InFlight::Done(Some(done));
