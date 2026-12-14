@@ -29,6 +29,11 @@ fn pushed_here() throws {
     let ns = [N { raw: make("abc") }, N { raw: make("def") }]
     let mut es: Vec[E] = []
     for n in ns { es.push(E { v: n.raw }) }
+    // `ns` is read after the loop, so the loop lends its elements: at its
+    // last use it would take them (D34, #3811) and make `E.v` own its text.
+    if ns.len() != 2 {
+        return
+    }
     println(f"{es[0].v} {es[1].v}")
 }
 

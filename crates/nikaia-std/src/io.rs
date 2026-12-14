@@ -735,7 +735,98 @@ pub async fn lines(numbered: bool) -> Lines {
     Lines {
         _shared: (),
         pool: None,
+        within: None,
+        deadline: None,
+        fails: std::marker::PhantomData,
     }
+}
+
+/// **`io::lines(within: d)`** (ADR-external-waits-v1 D1, D2): [`lines`],
+/// each step waiting at most `d` for its line. A step that waits longer
+/// throws [`crate::task::TimedOut`], which resumes: what the step read stays
+/// in the buffer, and the next step reads on from it.
+#[cfg(feature = "async-io")]
+pub async fn lines_within(
+    within: crate::time::Duration,
+    numbered: bool,
+) -> Lines<std::sync::Arc<crate::tether::Keep>, crate::net::ReadFailed> {
+    if !numbered {
+        with_held(|held| held.lines = None);
+    }
+    Lines {
+        _shared: (),
+        pool: None,
+        within: Some(within),
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
+}
+
+/// **How a walk of standard input fails a step** (ADR-external-waits-v1 D2):
+/// [`IoError`] for the walks without a deadline, [`crate::net::ReadFailed`]
+/// for those with one, whose step also runs out of time.
+pub trait StepFails: From<IoError> {
+    /// Whether a step can run out of time: a walk whose step cannot is
+    /// compiled without the wait, its deadline and the clock
+    /// (ADR-external-waits-v1 D3).
+    const TIMED: bool;
+
+    /// The step's failure once its deadline has passed.
+    fn timed_out() -> Self;
+}
+
+impl StepFails for IoError {
+    const TIMED: bool = false;
+
+    /// Never reached: a walk without a deadline does not wait for one.
+    fn timed_out() -> Self {
+        IoError::of(std::io::ErrorKind::TimedOut.into(), STDIN)
+    }
+}
+
+#[cfg(feature = "async-io")]
+impl StepFails for crate::net::ReadFailed {
+    const TIMED: bool = true;
+
+    fn timed_out() -> Self {
+        crate::net::ReadFailed::TimedOut(crate::task::TimedOut)
+    }
+}
+
+/// **Whether standard input has something to read before `deadline`**
+/// (ADR-external-waits-v1 D1): always where there is none; else a readiness
+/// registration on its descriptor with the time left on it, so a wait that
+/// runs out reads nothing and leaves the buffer as it was. A descriptor the
+/// poller cannot watch (a file, `/dev/null`) is always ready.
+#[cfg(feature = "async-io")]
+async fn ready_by(deadline: Option<std::time::Instant>) -> bool {
+    let Some(deadline) = deadline else {
+        return true;
+    };
+    out_point();
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    if left.is_zero() {
+        return false;
+    }
+    crate::rt::io::waiting(&std::io::stdin(), crate::rt::Interest::Readable, Some(left))
+        .await
+        .unwrap_or(true)
+}
+
+#[cfg(not(feature = "async-io"))]
+async fn ready_by(_deadline: Option<std::time::Instant>) -> bool {
+    true
+}
+
+/// The wait of a step with a deadline is boxed where it is awaited, so a
+/// step without one carries no room for it in its own state, which is moved
+/// once per line (ADR-external-waits-v1 D3).
+///
+/// When a step that first waits now gives up: `within` from now. A step
+/// that finds its line in the buffer never asks, so a walk without a deadline
+/// reads no clock (ADR-external-waits-v1 D3).
+fn deadline_of(within: crate::time::Duration) -> std::time::Instant {
+    std::time::Instant::now() + within
 }
 
 /// One line of standard input, without its line ending; `null` at the end of
@@ -900,7 +991,63 @@ pub async fn read_to_string_within(
 /// (`runtime/byte_lines.nika`); [`Held::take_bytes_line`] is the one
 /// primitive that takes it out of the buffer (ADR-platform-layer-v1 D2).
 pub async fn byte_lines() -> ByteLines {
-    ByteLines { _shared: () }
+    ByteLines {
+        _shared: (),
+        within: None,
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
+}
+
+/// **`io::byte_lines(within: d)`** (ADR-external-waits-v1 D1, D2):
+/// [`byte_lines`], each step waiting at most `d` for its line, and throwing
+/// [`crate::task::TimedOut`] after it, which resumes as in [`lines_within`].
+#[cfg(feature = "async-io")]
+pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<crate::net::ReadFailed> {
+    ByteLines {
+        _shared: (),
+        within: Some(within),
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
+}
+
+/// **`io::bytes(within: d)`** (ADR-external-waits-v1 D1, D2): standard
+/// input in chunks as [`bytes`] hands them out, each step waiting at most `d`
+/// for its chunk through [`Stream::read_within`] and throwing
+/// [`crate::task::TimedOut`] after it, which resumes: nothing was read, and
+/// the next step reads on.
+#[cfg(feature = "async-io")]
+pub fn bytes_within(within: crate::time::Duration) -> TimedBytes {
+    TimedBytes {
+        stream: Stream::stdin(),
+        within,
+    }
+}
+
+/// What [`bytes_within`] hands back: an `Iterator` over the chunks, as
+/// [`ByteStream`] is.
+#[cfg(feature = "async-io")]
+pub struct TimedBytes {
+    stream: Stream,
+    within: crate::time::Duration,
+}
+
+#[cfg(feature = "async-io")]
+impl Iterator for TimedBytes {
+    type Item = Result<crate::bytes::Bytes, crate::net::ReadFailed>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let mut buf = vec![0_u8; CHUNK];
+        match self.stream.read_within(&mut buf, self.within) {
+            Err(e) => Some(Err(e)),
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(usize::try_from(n).unwrap_or(0));
+                Some(Ok(buf.into()))
+            }
+        }
+    }
 }
 
 /// `io::bytes()`, standard input in chunks as they arrive, and the
@@ -910,15 +1057,24 @@ pub use crate::runtime::{Buffering, ByteStream, Stdout, bytes, stdout};
 
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
-pub struct ByteLines {
+pub struct ByteLines<E = IoError> {
     _shared: (),
+    /// How long a step waits for its line at most (`io::byte_lines(within:
+    /// d)`, ADR-external-waits-v1 D1); none for as long as it takes.
+    within: Option<crate::time::Duration>,
+    /// When the step under way gives up, from its first wait on.
+    deadline: Option<std::time::Instant>,
+    fails: std::marker::PhantomData<fn() -> E>,
 }
 
-impl ByteLines {
+impl<E: StepFails> ByteLines<E> {
     /// **The next line, as bytes**, pausing while the stream has nothing to
     /// give; `None` at the end of the input. It fails only where the input
     /// cannot be read.
-    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, IoError>> {
+    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         loop {
             if let Some(line) = with_held(Held::take_bytes_line) {
                 return Some(Ok(line.into()));
@@ -926,14 +1082,23 @@ impl ByteLines {
             if with_held(|held| held.ended) {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         }
     }
 
     /// Every line, as a list — `Seq::collect`; the first failure ends it.
-    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, IoError> {
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, E> {
         let mut out = crate::block::List::new();
         while let Some(line) = self.next().await {
             out.push(line?);
@@ -943,7 +1108,7 @@ impl ByteLines {
 
     /// The line at a position, or nothing where the stream is shorter than
     /// that — `Seq::nth`.
-    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, IoError> {
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, E> {
         if at < 0 {
             return Ok(None);
         }
@@ -1008,16 +1173,7 @@ async fn refill() -> Result<(), IoError> {
 /// `/dev/null`) is always ready.
 #[cfg(feature = "async-io")]
 async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::ReadFailed> {
-    out_point();
-    let left = deadline.saturating_duration_since(std::time::Instant::now());
-    if left.is_zero() {
-        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
-    }
-    let ready =
-        crate::rt::io::waiting(&std::io::stdin(), crate::rt::Interest::Readable, Some(left))
-            .await
-            .unwrap_or(true);
-    if !ready {
+    if !ready_by(Some(deadline)).await {
         return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
     }
     refill().await?;
@@ -1048,13 +1204,19 @@ async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::Re
 /// default, [`Lines::in_pool`]) or one cursor for views that come free in the
 /// order they were made ([`tether::Cursor`](crate::tether::Cursor),
 /// [`Lines::in_ring`]), as the compiler proved.
-pub struct Lines<K: crate::tether::Pooled = std::sync::Arc<crate::tether::Keep>> {
+pub struct Lines<K: crate::tether::Pooled = std::sync::Arc<crate::tether::Keep>, E = IoError> {
     /// The buffer is the process's ([`HELD`]), shared with [`read_line`] and
     /// [`read_exact`]; a `Lines` is only the handle a `for` walks.
     _shared: (),
     /// **The pool a `for` over the lines reads into** ([`Lines::in_pool`]),
     /// where its lines are views; none where the lines are walked as values.
     pool: Option<Pool<K>>,
+    /// How long a step waits for its line at most (`io::lines(within: d)`,
+    /// ADR-external-waits-v1 D1); none for as long as it takes.
+    within: Option<crate::time::Duration>,
+    /// When the step under way gives up, from its first wait on.
+    deadline: Option<std::time::Instant>,
+    fails: std::marker::PhantomData<fn() -> E>,
 }
 
 /// **A fixed pool of stream buffers** (ADR-stream-buffers-v1 D1, D3, D5): at
@@ -1317,14 +1479,14 @@ impl Newlines {
 /// buffer before the read, measured on its own, cost nothing that showed.
 const CHUNK: usize = 64 * 1024;
 
-impl Lines {
+impl<E: StepFails> Lines<std::sync::Arc<crate::tether::Keep>, E> {
     /// **The lines read into a pool of `size` buffers and handed out as
     /// views** (ADR-stream-buffers-v1 D1, D3): what a `for` over the lines is
     /// lowered to, `size` the count `--tethers` names for the loop. What
     /// standard input has brought and not handed out yet is the first
     /// buffer's start, and what the loop leaves unread goes back there when
     /// it ends, so [`read_line`] after it finds the next line.
-    pub fn in_pool(self, size: i64) -> Lines {
+    pub fn in_pool(self, size: i64) -> Self {
         self.pooled(size)
     }
 
@@ -1335,7 +1497,7 @@ impl Lines {
     /// order - a held line takes its place in that order
     /// ([`tether::Cursor::hold`](crate::tether::Cursor::hold)) instead of a
     /// count on its buffer.
-    pub fn in_ring(self, size: i64) -> Lines<crate::tether::Cursor> {
+    pub fn in_ring(self, size: i64) -> Lines<crate::tether::Cursor, E> {
         self.pooled(size)
     }
 
@@ -1343,12 +1505,12 @@ impl Lines {
     /// (ADR-stream-buffers-v1 D5's third step): where the compiler proved
     /// that the lines held past their turn stay on the thread that reads
     /// them, a held line takes a plain count on its buffer.
-    pub fn in_pool_plain(self, size: i64) -> Lines<std::rc::Rc<crate::tether::Keep>> {
+    pub fn in_pool_plain(self, size: i64) -> Lines<std::rc::Rc<crate::tether::Keep>, E> {
         self.pooled(size)
     }
 
     /// The lines read into a pool whose keeps are `K`.
-    fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K> {
+    fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K, E> {
         let size = usize::try_from(size).unwrap_or(2).max(2);
         let (held, ended, start, lines) = with_held(|held| {
             let start = held.start + held.at as u64;
@@ -1385,16 +1547,22 @@ impl Lines {
         Lines {
             _shared: (),
             pool: Some(pool),
+            within: self.within,
+            deadline: None,
+            fails: std::marker::PhantomData,
         }
     }
 }
 
-impl<K: crate::tether::Pooled> Lines<K> {
+impl<K: crate::tether::Pooled, E: StepFails> Lines<K, E> {
     /// **The next line of the pool, as a view** of the chunk it was cut from
     /// ([`Lines::in_pool`]), pausing while the stream has nothing to give.
     /// A line that is not UTF-8 is the step's [`IoError`], as in
     /// [`Lines::next`]; the line endings are the same.
-    pub async fn next_line(&mut self) -> Option<Result<Line<'_, K>, IoError>> {
+    pub async fn next_line(&mut self) -> Option<Result<Line<'_, K>, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         let pool = self.pool.as_mut()?;
         let (from, to) = loop {
             if let Some(found) = pool.cut() {
@@ -1403,8 +1571,17 @@ impl<K: crate::tether::Pooled> Lines<K> {
             if pool.ended {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = pool.refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         };
         // Written only where the pool ran over, which is never in a run
@@ -1442,7 +1619,8 @@ impl<K: crate::tether::Pooled> Lines<K> {
                 to,
                 pool.start,
                 pool.lines,
-            ))),
+            )
+            .into())),
         }
     }
 
@@ -1470,16 +1648,28 @@ impl<K: crate::tether::Pooled> Lines<K> {
     /// for lines again reads on from the next one. That is sound because a
     /// `\n` byte never occurs inside a UTF-8 character, so the newline after
     /// a bad byte is always a character boundary.
-    pub async fn next(&mut self) -> Option<Result<crate::block::Text, IoError>> {
+    pub async fn next(&mut self) -> Option<Result<crate::block::Text, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         loop {
             if let Some(line) = with_held(Held::take_a_line) {
-                return Some(line);
+                return Some(line.map_err(E::from));
             }
             if with_held(|held| held.ended) {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         }
     }
@@ -1499,7 +1689,7 @@ impl<K: crate::tether::Pooled> Lines<K> {
     /// class Part I 6.4 refuses by name — and is what this entry did until
     /// D5, when `Lines` was an `Iterator` over `Result` and the ledger said
     /// the result was a list of strings.
-    pub async fn collect(mut self) -> Result<crate::block::List<crate::block::Text>, IoError> {
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::block::Text>, E> {
         let mut out = crate::block::List::new();
         while let Some(line) = self.next().await {
             out.push(line?);
@@ -1509,7 +1699,7 @@ impl<K: crate::tether::Pooled> Lines<K> {
 
     /// The line at a position, or nothing where the stream is shorter than that
     /// — `Seq::nth`. It walks up to that position to answer.
-    pub async fn nth(mut self, at: i64) -> Result<Option<crate::block::Text>, IoError> {
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::block::Text>, E> {
         if at < 0 {
             return Ok(None);
         }
@@ -1769,7 +1959,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
     }
 }
 
-impl<K: crate::tether::Pooled> Drop for Lines<K> {
+impl<K: crate::tether::Pooled, E> Drop for Lines<K, E> {
     /// **What the loop left unread goes back to standard input's buffer**, so
     /// that a [`read_line`] or a second `io::lines()` after it starts where
     /// this one stopped.

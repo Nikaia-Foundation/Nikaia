@@ -2693,15 +2693,15 @@ impl EmitState {
 		for option in options {
 			// **The comma belongs *between* arguments**, and a call whose
 			// arguments are all options has nothing before the first one
-			// (ADR-133 D1).
-			if n > 0 || args.len() > 0 {
+			// (ADR-133 D1); a `within:` deadline is one (#3725).
+			if n > 0 || args.len() > 0 || deadline.len() > 0 {
 				out.push(", ")
 			}
 			n += 1
 			self.emit_call_option(world, walk, out, host, option, config, depth, flow, scope)
 		}
 		if keep != "" {
-			if args.len() > 0 || config.len() > 0 {
+			if args.len() > 0 || config.len() > 0 || deadline.len() > 0 {
 				out.push(", ")
 			}
 			out.push(keep)

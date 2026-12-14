@@ -1,0 +1,17 @@
+== lines, a pause in a line
+[one]
+[two]
+[three]
+late: true
+== lines, at once
+[one]
+[two]
+[three]
+late: false
+== byte lines, a pause in a line
+[3 bytes]
+[3 bytes]
+[5 bytes]
+late: true
+== bytes, a pause in a chunk
+14 bytes, late: true
