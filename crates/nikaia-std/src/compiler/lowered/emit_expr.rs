@@ -36,6 +36,12 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        if walk.unpinned && walk.pinned_values.contains(&at) {
+            walk.unpinned = false;
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            walk.unpinned = true;
+            return Ok(());
+        }
         if walk.held.contains_key(&at) {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());

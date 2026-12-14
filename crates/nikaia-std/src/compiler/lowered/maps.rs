@@ -611,6 +611,19 @@ impl<'a> MpBody<'a> {
             },
             Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); self.returned_maybe((value).as_ref()); },
             Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_some() { self.expr_maybe(Option::as_ref(&&f.value)); } else if self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, f.name)))) { self.doubt(); } } },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                let holds_none = matches!(self.classify(value), MpRes::Not);
+                if !holds_none || self.place(value).is_some() {
+                    self.doubt();
+                    return;
+                }
+                self.expr(value);
+                for arm in arms.iter() {
+                    self.expr_maybe((arm.guard).as_ref());
+                    self.expr(&arm.body);
+                }
+            },
             _ => { self.doubt(); },
         }
     }
@@ -817,7 +830,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict } })
 }
 
-pub fn mp_analyse(held: &MpHeld<'_, '_>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
+pub fn mp_analyse(held: &MpHeld<'_, '_>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
     let structs = mp_structs(held);
     let mut out: Vec<MpFnMaps> = vec![];
     for u in 0..held.units.len() as i64 {
@@ -825,8 +838,9 @@ pub fn mp_analyse(held: &MpHeld<'_, '_>, key: &mut impl FnMut(i64, &Type) -> Str
             match &item.node {
                 Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
                     let is_public = *is_public; let name = *name;
-                    if !is_public || receiver.is_some() || name.is_none() { continue; }
+                    if receiver.is_some() || name.is_none() { continue; }
                     let fname = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                    if !is_public && !reached.contains(nikaia_std::index::as_text(&fname)) { continue; }
                     let mut params: Vec<MpParam> = vec![];
                     params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&held.words, (u) as usize) }).resolve(a.name).to_string()), ty: a.ty.clone() }); }
                     let found = mp_lines(held, &structs, &mut *key, &mut *arity, u, fname, None, &params, (ret_type).as_ref(), body, true);

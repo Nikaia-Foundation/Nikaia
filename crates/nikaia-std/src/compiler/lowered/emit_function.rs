@@ -813,8 +813,20 @@ impl EmitState {
                 let outer_unpinned = walk.unpinned;
                 walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl;
                 let outer_returned = walk.returned_names.copy_owned();
+                let outer_pinned = walk.pinned_values.copy_owned();
                 walk.returned_names = collections::BTreeSet::new();
-                if walk.unpinned { emit_seeds_returned_names(world.words, body, true, &mut walk.returned_names); }
+                walk.pinned_values = collections::BTreeSet::new();
+                if walk.unpinned {
+                    let ret_holds = match ret_type {
+                        Some(r) => self.seeds.count(world.words, r) > 0,
+                        None => false,
+                    };
+                    if ret_holds {
+                        emit_seeds_returned_names(&self.seeds, world.words, body, true, &mut walk.returned_names);
+                        emit_seeds_flowing(&self.seeds, world.words, body, &mut walk.returned_names);
+                    }
+                    emit_seeds_pinned(world.words, body, &walk.returned_names, &mut walk.pinned_values);
+                }
                 let mut vis: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if nikaia_std::index::or(owner_bridged, || false) || is_public || self.every_item_public && !answers_a_trait { vis = String::from("pub "); }
                 let mut emitted: String = escaped_name(&own_name); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
@@ -916,6 +928,7 @@ impl EmitState {
                 }
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;
+                walk.pinned_values = outer_pinned;
                 match pending {
                     Some(closing) => {
                         out.push(" ");
