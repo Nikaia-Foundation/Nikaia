@@ -355,6 +355,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             walk.state.unsummed = was_a_test || of_a_trait || key.is_none() || !prover_summable(body);
             walk.state.option_lists.clear();
             walk.state.option_carried.clear();
+            walk.state.code_params = prover_code_params(args, body, words);
             raw_sink_mut_starts(walk, nikaia_std::index::or(key.as_deref(), || ""), body, args, config, program, words, &mut *written_of);
             let leaves = prover_block(walk, body, &mut scope, &at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
             walk.state.in_test = false;
@@ -4752,7 +4753,7 @@ pub(crate) fn prover_path_changed(stmt: &Stmt, path: &str, state: &ProverState, 
             },
             _ => false,
         };
-        if !lent && prover_changes_here(expr, &seek, path, &state.mut_params, words) { return true; }
+        if !lent && prover_changes_here(expr, &seek, path, &state.mut_params, &state.code_params, words) { return true; }
     }
     for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_path_changed(&inner.node, path, state, program, words) { return true; } } }
     false
@@ -5668,13 +5669,13 @@ pub(crate) fn prover_property_changed(stmt: &Stmt, base: &str, scope: &ProverSco
 pub(crate) fn prover_elements_change(stmt: &Stmt, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     if !elements_change(stmt, base, words) { return false; }
     if !state.mut_params_built { return true; }
-    prover_changes_past_lends(stmt, base, &state.mut_params, words)
+    prover_changes_past_lends(stmt, base, &state.mut_params, &state.code_params, words)
 }
 
 pub(crate) fn prover_block_changes(block: &Block, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     if elements_stay(block, base, words) { return false; }
     if !state.mut_params_built { return true; }
-    for stmt in block.stmts.iter() { if prover_changes_past_lends(&stmt.node, base, &state.mut_params, words) { return true; } }
+    for stmt in block.stmts.iter() { if prover_changes_past_lends(&stmt.node, base, &state.mut_params, &state.code_params, words) { return true; } }
     false
 }
 
@@ -5685,15 +5686,15 @@ pub(crate) fn prover_mut_params_ready(walk: &mut ProverWalk, program: &Program, 
     }
 }
 
-pub(crate) fn prover_changes_past_lends(stmt: &Stmt, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_changes_past_lends(stmt: &Stmt, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
     let seek = Seek::ElementsChanged(nikaia_std::block::Text::from(base.to_string()));
     if statement_says(stmt, &seek, words) { return true; }
-    for expr in check_visit_stmt(stmt) { if prover_changes_here(expr, &seek, base, params, words) { return true; } }
-    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_changes_past_lends(&inner.node, base, params, words) { return true; } } }
+    for expr in check_visit_stmt(stmt) { if prover_changes_here(expr, &seek, base, params, code, words) { return true; } }
+    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_changes_past_lends(&inner.node, base, params, code, words) { return true; } } }
     false
 }
 
-pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -5705,7 +5706,7 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: 
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
                 let whole = is_variable(arg, base, words) || nikaia_std::index::or(path_of(arg, words), || "".into()) == base;
-                if holds_path(arg, base, words) && (!whole || prover_mut_param_in(params, &callee, i as i64)) { return true; }
+                if holds_path(arg, base, words) && (!whole || prover_arg_may_change(params, code, &callee, i as i64)) { return true; }
             } } } }
             false
         },
@@ -6778,7 +6779,7 @@ pub(crate) fn prover_keeps_rule(stmt: &Stmt, b: &str, owner: &str, paths: &[Stri
                 },
                 _ => false,
             };
-            if !lent && prover_changes_here(expr, &seek, p, &state.mut_params, words) { return false; }
+            if !lent && prover_changes_here(expr, &seek, p, &state.mut_params, &state.code_params, words) { return false; }
         }
     }
     for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if !prover_keeps_rule(&inner.node, b, owner, paths, state, program, words) { return false; } } }

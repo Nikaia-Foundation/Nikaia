@@ -812,6 +812,7 @@ fn prover_function(
 			walk.state.unsummed = was_a_test || of_a_trait || key == null || !prover_summable(body)
 			walk.state.option_lists.clear()
 			walk.state.option_carried.clear()
+			walk.state.code_params = prover_code_params(args, body, words)
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
 			let leaves = prover_block(
 				walk,
@@ -12443,9 +12444,10 @@ fn prover_path_changed(
 			},
 			else => false,
 		}
-		if !lent && prover_changes_here(expr, seek, path, state.mut_params, words) {
-			return true
-		}
+		if !lent
+			&& prover_changes_here(expr, seek, path, state.mut_params, state.code_params, words) {
+				return true
+			}
 	}
 	for block in check_visit_stmt_blocks(stmt) {
 		for inner in block.stmts {
@@ -14222,7 +14224,7 @@ fn prover_elements_change(
 	if !state.mut_params_built {
 		return true
 	}
-	return prover_changes_past_lends(stmt, base, state.mut_params, words)
+	return prover_changes_past_lends(stmt, base, state.mut_params, state.code_params, words)
 }
 
 /// `!elements_stay` the same way: a block a call that only lends `base`
@@ -14240,7 +14242,7 @@ fn prover_block_changes(
 		return true
 	}
 	for stmt in block.stmts {
-		if prover_changes_past_lends(stmt.node, base, state.mut_params, words) {
+		if prover_changes_past_lends(stmt.node, base, state.mut_params, state.code_params, words) {
 			return true
 		}
 	}
@@ -14267,6 +14269,7 @@ fn prover_changes_past_lends(
 	stmt: ref Stmt,
 	base: ref String,
 	params: ref collections::BTreeMap[String, Vec[bool]],
+	code: ref collections::BTreeMap[String, Vec[bool]],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let seek = Seek::ElementsChanged(base.clone())
@@ -14274,13 +14277,13 @@ fn prover_changes_past_lends(
 		return true
 	}
 	for expr in check_visit_stmt(stmt) {
-		if prover_changes_here(expr, seek, base, params, words) {
+		if prover_changes_here(expr, seek, base, params, code, words) {
 			return true
 		}
 	}
 	for block in check_visit_stmt_blocks(stmt) {
 		for inner in block.stmts {
-			if prover_changes_past_lends(inner.node, base, params, words) {
+			if prover_changes_past_lends(inner.node, base, params, code, words) {
 				return true
 			}
 		}
@@ -14289,14 +14292,15 @@ fn prover_changes_past_lends(
 }
 
 /// One expression by itself, as `expression_says` asks it, but for a call
-/// lending `base` whole to a parameter of a known function that is not
-/// `mut`; a text with holes is asked whole, its holes being no children of
+/// lending `base` whole to a parameter of a known function, or of a code
+/// parameter of the body (`code`, #3764), that is not `mut`; a text with holes is asked whole, its holes being no children of
 /// the visit.
 fn prover_changes_here(
 	expr: ref Expr,
 	seek: ref Seek,
 	base: ref String,
 	params: ref collections::BTreeMap[String, Vec[bool]],
+	code: ref collections::BTreeMap[String, Vec[bool]],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -14313,7 +14317,7 @@ fn prover_changes_here(
 			for (i, arg) in args.iter().enumerate() {
 				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
 				if holds_path(arg, base, words)
-					&& (!whole || prover_mut_param_in(params, callee, i as i64)) {
+					&& (!whole || prover_arg_may_change(params, code, callee, i as i64)) {
 						return true
 					}
 			}
@@ -16255,9 +16259,10 @@ fn prover_keeps_rule(
 				},
 				else => false,
 			}
-			if !lent && prover_changes_here(expr, seek, p, state.mut_params, words) {
-				return false
-			}
+			if !lent
+				&& prover_changes_here(expr, seek, p, state.mut_params, state.code_params, words) {
+					return false
+				}
 		}
 	}
 	for block in check_visit_stmt_blocks(stmt) {
