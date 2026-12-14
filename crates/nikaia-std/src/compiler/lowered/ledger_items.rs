@@ -524,6 +524,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_sync(ledger);
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
+    ledger_evaluate_defaults(ledger, units, &defaults, host);
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
     if ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
@@ -544,7 +545,6 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_locks(ledger);
     host.infer_tether(ledger);
     ledger_result_sources(ledger, units.len() as i64, host);
-    ledger_evaluate_defaults(ledger, units, &defaults, host);
     attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty) });
 }
 
