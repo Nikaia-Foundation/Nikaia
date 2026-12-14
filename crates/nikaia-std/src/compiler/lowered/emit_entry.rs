@@ -42,7 +42,7 @@ impl EmitState {
         if concurrent { user_code = "Concurrent"; }
         let mut ret: String = String::from("");
         if fails { ret = format!(" -> {}<(), {}>", self.rust_result(), channel); }
-        let mut text: String = String::from("\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v2\n// D2). The drain after the program's last statement is this wrapper's.\n");
+        let mut text: String = String::from("\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v3\n// D2). The drain after the program's last statement is this wrapper's.\n");
         let vis = if self.as_a_module() { "pub " } else { "" };
         text = format!("{}#[allow(dead_code)]\n{}fn main(){} {{\n", text, vis, ret);
         text = format!("{}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n", text);

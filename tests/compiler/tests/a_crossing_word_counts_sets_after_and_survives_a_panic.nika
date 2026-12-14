@@ -4,7 +4,7 @@
 // is one compare-and-swap that stores on a match and is overtaken
 // otherwise; and a block that panics stores nothing, so the word keeps its
 // value (D15). Each value crosses to a `spawn`, so in the
-// one build (ADR-threads-v2 D1) it is a word at every pool size.
+// one build (ADR-threads-v3 D1) it is a word at every pool size.
 fn count(n: SharedMut[i64]) -> i64 {
 	for _ in 0..<10000 {
 		n.update fn(mut v) { v += 1 }

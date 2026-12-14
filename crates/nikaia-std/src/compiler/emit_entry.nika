@@ -104,8 +104,8 @@ impl EmitState {
 		// the runtime when something first needs it, not before its first
 		// statement, a `main` that pauses too (ADR-270 D8 had this for one that
 		// cannot); the pool starts at the first spawn that needs it
-		// (ADR-threads-v2 D2), and the wrapper still drains at exit.
-		let mut text: String = "\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v2\n// D2). The drain after the program's last statement is this wrapper's.\n"
+		// (ADR-threads-v3 D2), and the wrapper still drains at exit.
+		let mut text: String = "\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v3\n// D2). The drain after the program's last statement is this wrapper's.\n"
 		let vis = if self.as_a_module() { "pub " } else { "" }
 		text = f"{text}#[allow(dead_code)]\n{vis}fn main(){ret} {{\n"
 		text = f"{text}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n"
@@ -440,7 +440,7 @@ impl EmitState {
 	}
 }
 
-/// **The runtime parts the program installs** (ADR-threads-v2 D9): the lines
+/// **The runtime parts the program installs** (ADR-threads-v3 D9): the lines
 /// that install exactly the parts `main`'s `reaches` names, over the whole
 /// program. Any part brings the I/O threads and admission, since something
 /// else may then be in flight; `tasks` at a concurrent `user-pool` the pool.
@@ -460,7 +460,7 @@ fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
 }
 
 /// Whether `main` reaches any runtime part, and whether it reaches tasks
-/// (ADR-threads-v2 D9); both where the ledger does not describe `main`.
+/// (ADR-threads-v3 D9); both where the ledger does not describe `main`.
 fn main_reaches(own: ref Ledger) -> (bool, bool) {
 	let contract = own.functions.get("main") ?? return (true, true)
 	let mut tasks = false

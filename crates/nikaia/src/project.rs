@@ -2706,7 +2706,7 @@ pub fn base_library(foreign: &Foreign) -> Ledger {
 
 /// No build switch reaches this: the verdict of every rule is a property of
 /// the program (ADR-005 §1 Group B), and a program is built once for every
-/// `user-pool` (ADR-threads-v2 D1).
+/// `user-pool` (ADR-threads-v3 D1).
 /// **What a build knows that one unit does not**, handed to the check together.
 ///
 /// Two facts, and both are about the *build* rather than about the file being
@@ -4037,7 +4037,7 @@ fn seed_var() -> (&'static str, std::ffi::OsString) {
     (name.as_str(), seed.into_os_string())
 }
 
-/// **The `user-pool` a test runs at** (ADR-threads-v2 D2): at `1`, a
+/// **The `user-pool` a test runs at** (ADR-threads-v3 D2): at `1`, a
 /// runtime configuration that asks for one thread, written once per process;
 /// at `default`, none, so the runtime's own default holds.
 fn one_thread_config(setting: &str) -> Option<&'static Path> {
@@ -4097,7 +4097,7 @@ fn outcome_of(
 
 /// What `nikaia test` runs: the package's `test` blocks, against the test
 /// build, and its output tests, against the program - each built once
-/// (ADR-threads-v2 D1) and run at each setting asked for.
+/// (ADR-threads-v3 D1) and run at each setting asked for.
 pub struct Suite<'a> {
     pub tests: &'a [modules::TestCase],
     /// The test build, beside each setting, where there are blocks.
@@ -4108,7 +4108,7 @@ pub struct Suite<'a> {
     pub root: &'a Path,
     /// The test programs, `tests/NAME.nika` (ADR-269 D22).
     pub programs_of_their_own: &'a [ProgramTest],
-    /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v2 D2).
+    /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v3 D2).
     pub settings: &'a [String],
     /// `--bless` ([ADR-247](../../docs/specification/adr/adr-247.md) D3).
     pub bless: bool,

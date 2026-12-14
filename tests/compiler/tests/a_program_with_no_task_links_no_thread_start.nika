@@ -1,4 +1,4 @@
-// ADR-threads-v2 D9 (#3711): a program links only the runtime parts its `main`
+// ADR-threads-v3 D9 (#3711): a program links only the runtime parts its `main`
 // reaches. The generated `main` installs the I/O threads, admission and the
 // pool only where the ledger's `reaches` names a part, and `std` reaches them
 // only through what was installed, so the linker drops the rest with the

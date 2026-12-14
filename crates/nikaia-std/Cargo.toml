@@ -75,9 +75,10 @@ tether = { path = "../unsafe/tether" }
 # A `Bytes` as a pointer, a length and a counted handle on what owns the
 # memory: a vector handed over, a mapped file (ADR-373 D1).
 shared-bytes = { path = "../unsafe/shared-bytes" }
-# Bytes checked as text once, in chunks across the pool, and a file mapped and
+# Bytes checked as text once, a large text in chunks on threads looked up on
+# first use (ADR-platform-layer-v1), and a file mapped and
 # checked (Part III 17.1).
-checked-text = { path = "../unsafe/checked-text", features = ["rayon", "map", "simd"] }
+checked-text = { path = "../unsafe/checked-text", features = ["threads", "map", "simd"] }
 # Text a C library owns, copied out (ADR-c-boundary-v1 D8).
 c-text = { path = "../unsafe/c-text" }
 c-boundary = { path = "../unsafe/c-boundary" }

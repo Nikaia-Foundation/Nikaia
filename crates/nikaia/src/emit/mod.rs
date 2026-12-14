@@ -187,7 +187,7 @@ impl Build {
 
     /// Whether a value may cross a thread the program's own code did not
     /// start: one of its tasks on a target with threads, where a pool may run
-    /// it (ADR-threads-v2 D1, D2), or a caller's thread for a library C calls.
+    /// it (ADR-threads-v3 D1, D2), or a caller's thread for a library C calls.
     pub fn crossings_are_possible(self) -> bool {
         self.target.has_threads() || self.called_from_c
     }
@@ -198,7 +198,7 @@ impl Build {
     }
 
     /// **May two pieces of the program's own code run at the same time?**
-    /// (ADR-037 D2, ADR-threads-v2 D1.)
+    /// (ADR-037 D2, ADR-threads-v3 D1.)
     ///
     /// Yes wherever the target has threads: a program is built once, and how
     /// many threads run its code is `user-pool`, read when it starts (D2). A

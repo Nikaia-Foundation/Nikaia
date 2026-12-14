@@ -6,7 +6,7 @@ gave `Arc`) **per build**, and said of itself that whether the choice could be m
 *per value* "is a real question and is not answered here". This measures what that
 question is worth, and it is the evidence
 [`docs/history/rc-or-arc.md`](../../docs/history/rc-or-arc.md) rests on.
-[ADR-threads-v2](../../docs/specification/adr/adr-threads-v2.md) has since removed
+[ADR-threads-v3](../../docs/specification/adr/adr-threads-v3.md) has since removed
 the switch: there is one build, and a count is plain (`Rc`) where the crossing
 analysis proves the value stays on one thread and atomic (`Arc`) elsewhere (D3).
 The bench is plain Rust and reads no Nikaia setting.

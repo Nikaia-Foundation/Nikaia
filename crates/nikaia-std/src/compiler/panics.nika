@@ -56,7 +56,7 @@ pub struct PanicReach {
 	pub unknown: bool,
 	pub checks: bool,
 	pub places: bool,
-	/// **The runtime parts it reaches itself** (ADR-threads-v2 D9): a task,
+	/// **The runtime parts it reaches itself** (ADR-threads-v3 D9): a task,
 	/// a parallel walk, a library callee's `reaches`; every part through a
 	/// call nobody can see into.
 	pub reaches: collections::BTreeSet[String],
@@ -317,7 +317,7 @@ fn places_callees_first(graph: ref PanicsGraph, own: ref Ledger) -> collections:
 }
 
 /// **The `reaches` column of the whole package, callees first** (ADR-100
-/// D7, ADR-threads-v2 D9): each function's own parts joined with its
+/// D7, ADR-threads-v3 D9): each function's own parts joined with its
 /// callees', of this package by the graph and of a library by its ledger
 /// (absorbed on the walk); a callee neither in the graph nor stored
 /// answers what its entry in `own` says. Only the functions that reach a
@@ -680,7 +680,7 @@ fn panics_absorb(answer: Panics, mut reach: PanicReach) {
 	}
 }
 
-/// **Every runtime part** (ADR-threads-v2 D9), in the ledger's order: what
+/// **Every runtime part** (ADR-threads-v3 D9), in the ledger's order: what
 /// a call nobody can see into, or a task whose body is not walked, reaches.
 fn runtime_parts() -> Vec[String] {
 	return ["readiness", "tasks", "timers"]

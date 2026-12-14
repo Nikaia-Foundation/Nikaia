@@ -109,7 +109,7 @@ fn raw_sinks_allow_key(table: ref String, key: ref String) throws {
 // nothing. A withdrawn key decides **nothing anywhere**, and a build that
 // ignored it would run a program that differs from the file describing it.
 // `ordering` is ADR-292 D7: it turned off the reordering D1 withdrew.
-// `user-parallelism` is ADR-threads-v2 D1: a program is built once, and how
+// `user-parallelism` is ADR-threads-v3 D1: a program is built once, and how
 // many threads run your code is D2's `user-pool`, chosen where it runs.
 fn withdrawn(key: ref String) -> String {
 	if key == "ordering" {
@@ -1249,7 +1249,7 @@ test "a non string reaches the switch that can explain it" {
 	assert((manifest.build["reentrancy-check"] ?? "") == "false")
 }
 
-/// The switch ADR-threads-v2 D1 removed is refused naming where the choice
+/// The switch ADR-threads-v3 D1 removed is refused naming where the choice
 /// went, `user-pool` in `nikaia-runtime.toml` (D2).
 test "user parallelism is refused naming user pool" {
 	let items = [
