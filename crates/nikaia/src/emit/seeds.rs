@@ -125,6 +125,11 @@ impl Seeds {
         &self.tables.calls
     }
 
+    /// The private structs and functions a `pub` item reaches (#3751, #3777).
+    pub fn reached(&self) -> &std::collections::BTreeSet<String> {
+        &self.tables.reached
+    }
+
     /// Whether a `pub` struct of this name declares parameters.
     pub fn arity(&self, name: &str) -> usize {
         self.tables.arity(name) as usize

@@ -1,0 +1,22 @@
+// A private struct built in a seeded body from new maps that go nowhere the
+// result is takes the package's hasher (#3779).
+
+use std::collections
+
+struct Work {
+	seen: collections::HashSet[String],
+}
+
+pub fn count(names: ref collections::HashSet[String]) -> i64 {
+	let mut work = Work { seen: collections::HashSet() }
+	for n in names {
+		work.seen.insert(n.clone())
+	}
+	return work.seen.len()
+}
+
+fn main() throws {
+	let mut s: collections::HashSet[String] = collections::HashSet()
+	s.insert("a")
+	println(count(s))
+}

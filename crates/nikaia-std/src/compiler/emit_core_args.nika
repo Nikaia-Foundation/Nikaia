@@ -1559,11 +1559,17 @@ impl EmitState {
 				// threads, the closure owns a clone of what it captures**
 				// (#2669): one that borrows it makes rustc's `Send` of the kept
 				// lambda's future "not general enough", as a borrowed kept
-				// value does (#2017). One that changes a capture borrows it.
-				let owns = runs
-					&& host.overlaps_user_code()
-					&& walk.in_a_pausing_kept_lambda > 0
-					&& !self.facts.changing_lambdas.contains_key(node_key(arg))
+				// value does (#2017). **One it changes it reaches through an
+				// `AtomicPtr`** (#2937), which names no lifetime: the call is
+				// over before the capture's frame is (Part I 5.4 A), and the
+				// kept lambda's `Send` future holds the capture, so its type
+				// is `Send` already.
+				let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0
+				let changes: Vec[String] = self.facts.changed_captures
+					.get(node_key(arg))
+					?.clone()
+					?? []
+				let mut reached: Vec[String] = []
 				if owns {
 					out.push("{ ")
 					let captured: Vec[String] = self.facts.run_lambda_captures
@@ -1572,7 +1578,20 @@ impl EmitState {
 						?? []
 					for name in captured {
 						let local = emit_local_name(self.facts.comptime_names, name)
-						out.push(f"let {local} = {local}.clone(); ")
+						if changes.contains(name) {
+							let mut place = local.clone()
+							for held in scope.changed {
+								if emit_text(world, held.clone()) == name {
+									place = f"*{local}"
+								}
+							}
+							out.push(
+								f"let {local} = std::sync::atomic::AtomicPtr::new(&raw mut {place}); ",
+							)
+							reached.push(local)
+						} else {
+							out.push(f"let {local} = {local}.clone(); ")
+						}
 					}
 					out.push(f"async move |{joined}| ")
 				} else if runs {
@@ -1582,6 +1601,11 @@ impl EmitState {
 				}
 				let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 				changed.extend(mutable.clone())
+				for name in changes {
+					if owns {
+						changed.push(world.words.intern_string(name))
+					}
+				}
 				// **A parameter of code that may pause is awaited in the
 				// lambda too** (#1553): `g(v)` in `fn(v) { g(v) }` is
 				// `g(v).await`, unless a parameter of the lambda hides it.
@@ -1602,6 +1626,14 @@ impl EmitState {
 				// (#1369): it would be unreachable, and `Ok` of no value is no
 				// `Result` of the type's.
 				let leaves = emit_a_body_that_leaves(world, self.facts, body)
+				if !reached.is_empty() {
+					out.push("{ ")
+					for local in reached {
+						out.push(
+							f"let {local} = unsafe {{ &mut *{local}.load(std::sync::atomic::Ordering::Relaxed) }}; ",
+						)
+					}
+				}
 				if self.facts.failing_lambdas.contains(node_key(arg)) {
 					let plain = EmitFlow::plain().at(inside.statement)
 					let failing = plain with { can_throw: true }
@@ -1630,6 +1662,9 @@ impl EmitState {
 						inner,
 						if valueless { EmitTail::Statement } else { EmitTail::Return },
 					)
+				}
+				if !reached.is_empty() {
+					out.push(" }")
 				}
 				if !runs {
 					out.push(")")
@@ -2567,10 +2602,9 @@ impl EmitState {
 			// **A call whose value is handed back or written into a typed
 			// `let` takes the hasher from there** (#3750, supervisor decision):
 			// the function's own parameter, which Rust infers.
-			if walk.fill_open {
+			if walk.open_fills.contains(node_key(func)) {
 				fill = "_"
 			}
-			walk.fill_open = false
 			let mut fills: Vec[String] = []
 			for at in 0..<hidden.0 {
 				if at < hidden.1 {

@@ -61,6 +61,14 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		// **A map value that goes nowhere the result is** is made with the
+		// package's hasher (#3779).
+		if walk.unpinned && walk.pinned_values.contains(at) {
+			walk.unpinned = false
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			walk.unpinned = true
+			return
+		}
 		// **A receiver bound before the statement** reads as its name
 		// (`hold_owned_receiver`).
 		if walk.held.contains_key(at) {
