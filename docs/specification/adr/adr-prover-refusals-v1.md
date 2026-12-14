@@ -1,6 +1,6 @@
 # ADR-prover-refusals-v1: A Check the Compiler Shows Fails, or One Outside Data Reaches Unproved, Refuses the Build — `NK1207`, `NK1302`, `NK1303` and `unproved-checks`
 
-> **Note (#1600, 2026-11-15):** `crates/nikaia-std/src/tools/` has moved to `crates/nikaia-std/src/compiler/` (its generated Rust to `compiler/lowered/`). D9 and D13 keep the old path; the Rust module is still `nikaia_std::tools`.
+> **Note (#1600, 2026-11-15):** `crates/nikaia-std/src/tools/` has moved to `crates/nikaia-compiler/src/` (its generated Rust to `compiler/lowered/`). D9 and D13 keep the old path; the Rust module is still `nikaia_std::tools`.
 
 **Status:** Accepted
 **Date:** November 29, 2026 (the consolidation, #1790; the decisions themselves October 4 to November 14, 2026; D6-D10 the owner's, November 11, 2026: "ein Indexzugriff über Daten von außen braucht einen Beweis, sonst ist es ein Compilerfehler; was jetzt nicht geht, wird repariert oder zusätzlich mit einem sichtbaren Guard geschützt")

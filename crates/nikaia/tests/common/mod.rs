@@ -251,7 +251,7 @@ pub fn trusted_library(
     let mut ledger = library.clone();
     let trust = corpus_trust(path);
     if !trust.is_empty() {
-        nikaia_std::compiler::trust::trust_sources(&mut ledger, &trust);
+        nikaia_compiler::trust::trust_sources(&mut ledger, &trust);
     }
     ledger
 }

@@ -19,7 +19,7 @@ under [performance with safety](../performance/).
 
 ## Where the prover stands today
 
-The compiler's own code written in Nikaia (`crates/nikaia-std/src/compiler/`)
+The compiler's own code written in Nikaia (`crates/nikaia-compiler/src/`)
 is the first test bed. The goal that it be free of run-time errors is
 [#796](https://github.com/Nikaia-Foundation/Nikaia/issues/796), and the work towards it is [#1053](https://github.com/Nikaia-Foundation/Nikaia/issues/1053). How many of its
 index accesses and arithmetic steps are proved is counted every day, over the

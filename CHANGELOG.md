@@ -8,6 +8,45 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1767] — 2026-12-14
+
+**task-block: Text and List keep their length first, in a buffer of their own (#3821)**
+- Text and List keep their length first: `task-block`'s own `#[repr(C)]` buffer (`len`, `ptr`, `cap`) replaces allocator-api2's `Vec`, so a loop appending characters and strings to a text it was handed keeps `len` and `cap` in registers again (escape loop -12 %, yaml events on scalars -2.6 %).
+
+## [0.0.1766] — 2026-12-14
+
+**Builders' changes (#3366, #3368)**
+- Two list parameters every caller hands equally long are found so at a private function's entry (ADR-prover-found-facts-v1 D11): `ups[k]` under `k < present.len()` needs no check.
+- Prover: a loop counter set to a call's result the callee proves at least the counter (`j = closing(xs, j)`) keeps its start and its bound past the `if`, so its index and `+= 1` lose their checks (#3368).
+
+## [0.0.1765] — 2026-12-14
+
+**Builders' changes (#3243, #3660)**
+- yaml: a plain scalar's word end is decided by the byte after it and a line's indentation is read once; events large 2,144 -> 2,064 M instructions, deep 59.06 -> 58.63, Plain on large 499 -> 419 M (saphyr-parser's fetch_plain_scalar 426)
+- The compiler's Nikaia is a crate of its own, crates/nikaia-compiler (nikaia_compiler::), depending on nikaia-std; std has no compiler module or feature, so publishing std no longer ships the compiler's 28 MB.
+
+## [0.0.1764] — 2026-12-14
+
+**A loop catch opens a step's sum of errors, and io::bytes(within:) is Nikaia (#3828)**
+- A loop's catch over an iterator whose step throws two errors takes each by its type; io::bytes(within:) is written in Nikaia
+
+## [0.0.1763] — 2026-12-14
+
+**keeps: a struct over a local bound to the bytes of a text parameter lends it (#3831)**
+- A struct over a local bound to the bytes of a text parameter (`let bs = t.bytes; L { bs: bs }`) lends the parameter as `L { bs: t.bytes }` does: the caller keeps its value without a `.clone()` (#3831).
+
+## [0.0.1762] — 2026-12-14
+
+**Builders' changes (#3495, #3807, #3808)**
+- println into a pipe or file now counts fewer instructions than tuned Rust with BufWriter: each runtime thread has its own stdout buffer, with no lock per call, and a terminal still sees each call at its end.
+- An indexed write to a list is Rust's own xs[i] = v — at opt-level 0 a write costs 16 to 17 instructions less (68 to 52 on a Vec, 75 to 58 on a List), the same at 3; a write through a narrowed T? now compiles
+- A lent loop binding is read out with Rust's own *x — a for loop over a list, a map or a view no longer calls num::value per turn: 11 instructions a turn fewer at opt-level 0, and an open list's element type (let mut xs = []) now reaches rustc's inference beside an i64 sum.
+
+## [0.0.1761] — 2026-12-14
+
+**keeps: a struct over the bytes of a text parameter lends it, and a struct literal's local changed by its own `mut self` method keeps nothing it views (#3822)**
+- A struct holding the bytes of a text parameter (`L { bs: t.bytes }`) lends the parameter: the caller keeps its value without a `.clone()`, also where a `mut self` method of the struct is called on the way (#3822).
+
 ## [0.0.1760] — 2026-12-14
 
 **A deadline on waits on the outside world: within: on stdin reads, connect, accept, write, Stream::read and Child::wait**

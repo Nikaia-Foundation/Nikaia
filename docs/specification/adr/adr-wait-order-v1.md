@@ -284,7 +284,7 @@ declared in `std.contracts`: `Sender.try_send` and the reply slot
 (`channel::reply`, `Reply.fill`, `Answer.wait`). Each is one queue operation
 and its wake-up, with no decision in it. The check itself (nodes, summaries,
 the order, the message) is a compiler feature and is written in Nikaia, beside
-`crates/nikaia-std/src/compiler/buffers.nika`.
+`crates/nikaia-compiler/src/buffers.nika`.
 
 ## 5. Consequences
 

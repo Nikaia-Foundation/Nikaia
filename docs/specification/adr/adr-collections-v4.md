@@ -588,7 +588,7 @@ made again.*
   `HashMap` and `BTreeMap`, `Vec::extend` with D3's argument, `Array::iter`,
   `BTreeSet::iter`, `HashSet::iter`, `Entry::or_default` and `Seq::cloned`.
 * The one-statement insert loops of the self-hosted compiler
-  (`crates/nikaia-std/src/compiler/`) are `extend` calls, and the lookups
+  (`crates/nikaia-compiler/src/`) are `extend` calls, and the lookups
   before an ordered map's write are `entry` where the key is given away anyway
   (#950); a walk over two arrays is a `zip` (#953), a test over a set an
   `iter().any(..)` (#1006).

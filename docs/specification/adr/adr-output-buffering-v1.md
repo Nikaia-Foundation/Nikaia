@@ -147,6 +147,12 @@ Besides a full buffer and the end of a call in `Line`, the buffer is emptied:
    the runtime: its thread's buffer is emptied before the task is handed
    back, so a task's own calls never sit in two buffers and come out in their
    order.
+8. **When a task is started**, on the pool, on a thread of its own or as a
+   `par_iter` walk: the buffer of the thread that starts it, so what the
+   starter printed before comes before what the task prints, as 4 does for a
+   child process. Added December 14, 2026: without it a task's text could
+   come before the line its starter printed first (the build of #3495,
+   test `async_deferred_runs_from_start`).
 
 A buffer with nothing in it is not written; each point costs a test. Where
 the compiler proves that a task cannot print, it leaves the points 6 and 7 of
@@ -209,7 +215,7 @@ optimisation and 36.1 M at its best.*
    across threads comes from the points where the program itself orders its
    tasks: a task's end (D3.6) and a task's suspension (D3.7) write what it
    printed before the code that waits for it goes on, so a `join`, the end of
-   a group, starting a child (D3.4) and the end of the program (D3.5) find
+   a group, starting a child (D3.4) or a task (D3.8) and the end of the program (D3.5) find
    the text they follow already written. A thread that ends empties its own.
    D3.1 and D3.2 empty the buffer of the thread that parks or reads; writing
    to standard error (D3.3) empties the writing thread's own buffer. `flush`

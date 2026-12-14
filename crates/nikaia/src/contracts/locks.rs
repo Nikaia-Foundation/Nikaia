@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/contracts/locks.rs
 //
 // Whether a function **touches a lock** (ADR-281 D3): the adapter over
-// `nikaia-std/src/compiler/locks.nika`, which holds the walk, the fixpoint, the
+// `nikaia-compiler/src/locks.nika`, which holds the walk, the fixpoint, the
 // answer written into the ledger and why it is built so (#1913).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +12,7 @@ use crate::ast::{Block, Expr};
 use crate::parser::Parsed;
 
 use super::Ledger;
-use nikaia_std::compiler::locks as nika;
+use nikaia_compiler::locks as nika;
 
 /// The free calls a lambda's body makes, for the checker to remember with the
 /// function field it is stored in (ADR-230 D1).

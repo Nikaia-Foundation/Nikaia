@@ -33,13 +33,13 @@ use crate::ast::Expr;
 use crate::contracts::ty::Ty;
 use crate::grammar_run::Wall;
 use crate::parser::Parsed;
-use nikaia_std::compiler::build_values::BuildValue as Value;
+use nikaia_compiler::build_values::BuildValue as Value;
 
-use nikaia_std::compiler::comptime_tree as tree;
+use nikaia_compiler::comptime_tree as tree;
 /// The name the sub-program hands the value back under. **The sub-program's
 /// tree work is Nikaia's** (`tools/comptime_tree.nika`, K1 and K2); what
 /// stays here holds the `Parsed` files and hands their items over.
-pub(crate) use nikaia_std::compiler::comptime_tree::VALUE_FN;
+pub(crate) use nikaia_compiler::comptime_tree::VALUE_FN;
 
 /// **The sub-program for one initialiser** (`comptime_sub_program`), or
 /// nothing where this stage does not build one: a type with no written form,
@@ -253,9 +253,10 @@ pub(crate) fn lowered_units(
 /// program is built (`bt_may_not_run`) goes.
 pub(crate) fn without_foreign(parsed: &Parsed, ledger: &crate::contracts::Ledger) -> Parsed {
     let runs = |key: &str| {
-        ledger.functions.get(key).is_none_or(|contract| {
-            nikaia_std::compiler::build_eval::bt_may_not_run(contract).is_none()
-        })
+        ledger
+            .functions
+            .get(key)
+            .is_none_or(|contract| nikaia_compiler::build_eval::bt_may_not_run(contract).is_none())
     };
     let mut kept = parsed.keeping(|_| true);
     tree::comptime_without_foreign(&mut kept.program.items, &parsed.interner, &mut &runs);
@@ -286,11 +287,11 @@ pub(crate) fn by_package(units: &[&Parsed]) -> BTreeMap<String, crate::contracts
 
 /// **What a compiled build-time run came to**: the checker's own
 /// `CheckComputed` (`tools/check_host.nika`).
-pub(crate) use nikaia_std::compiler::check_host::CheckComputed as Computed;
+pub(crate) use nikaia_compiler::check_host::CheckComputed as Computed;
 
 /// A default's type as its run builds it: Nikaia's
 /// (`tools/comptime_tree.nika`).
-pub(crate) use nikaia_std::compiler::comptime_tree::comptime_as_built as as_built;
+pub(crate) use nikaia_compiler::comptime_tree::comptime_as_built as as_built;
 
 /// **Compile and run an initialiser** (ADR-321 D1): `value`, standing in
 /// `files[here]`, of type `ty`, with every file of the program around it and
@@ -550,15 +551,13 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     }
 
     fn trace(&self, said: &str) {
-        block_on(
-            nikaia_std::compiler::project_settings::project_settings_trace(
-                crate::project::TRACE_VAR,
-                None,
-                false,
-                said,
-                &crate::project::SettingsHost,
-            ),
-        );
+        block_on(nikaia_compiler::project_settings::project_settings_trace(
+            crate::project::TRACE_VAR,
+            None,
+            false,
+            said,
+            &crate::project::SettingsHost,
+        ));
     }
 
     fn derived(
@@ -660,7 +659,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     fn dump(&self, unit: i64, ty: &Ty, out: &mut String) -> Option<Wall> {
         let held = self.units.borrow();
         let unit = &held[unit as usize];
-        use nikaia_std::compiler::grammar_run as run;
+        use nikaia_compiler::grammar_run as run;
         // **The types of the files beside it too** (#2255): a file of the
         // same package under the names it writes, a dependency's under
         // `package::Name`, as the program names them.
@@ -954,7 +953,7 @@ impl Carried {
 pub(crate) fn known_default(package: Option<&str>, key: &str, at: usize) -> Option<String> {
     KNOWN.with(|held| {
         held.borrow().as_ref().and_then(|ledger| {
-            nikaia_std::compiler::build_eval::bt_known_default(ledger, package, key, at as i64)
+            nikaia_compiler::build_eval::bt_known_default(ledger, package, key, at as i64)
         })
     })
 }
@@ -993,7 +992,7 @@ impl Default for Bounds {
 // toolchain's answers), Cargo's JSON, and the child's spawn with its progress
 // note; each `pub(crate)` function is a forward.
 
-use nikaia_std::compiler::comptime_bundle::{
+use nikaia_compiler::comptime_bundle::{
     self as moved, ComptimeBundle, ComptimeBundleHost, ComptimeBundleRan,
 };
 use nikaia_std::rt::exec::block_on;

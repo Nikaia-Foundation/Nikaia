@@ -47,7 +47,7 @@ fn main() throws {
 		fs::read_to_string("scripts/pub-callers.nika", fs::Root::Dir(repo)),
 	)
 	let base = f"{dir.path().display()}"
-	let own = "crates/nikaia-std/src/compiler"
+	let own = "crates/nikaia-compiler/src"
 	let source = "pub fn used() -> i64 { return 1 }\n\npub fn lonely() -> i64 { return used() }\n\nfn private() -> i64 { return lonely() }\n\nimpl Thing {\n\tpub fn meth(self) -> i64 { return 2 }\n}\n"
 
 	println("--- every pub fn named outside")

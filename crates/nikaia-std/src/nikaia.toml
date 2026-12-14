@@ -6,5 +6,4 @@ name = "std_modules"
 within = "std"
 
 [directories]
-"compiler" = "ignore"
 "runtime" = "ignore"

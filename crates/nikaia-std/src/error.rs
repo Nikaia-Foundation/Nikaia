@@ -1077,14 +1077,30 @@ static SUMS: std::sync::Mutex<Vec<SumProbe>> = std::sync::Mutex::new(Vec::new())
 pub fn sum<T: Members + Error + 'static>() {
     SUMS.lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(SumProbe {
-            member: |error| error.downcast_ref::<T>().map(Members::member),
-            into_member: |error| error.downcast::<T>().map(Members::into_member),
-        });
+        .push(probe::<T>());
 }
 
+fn probe<T: Members + Error + 'static>() -> SumProbe {
+    SumProbe {
+        member: |error| error.downcast_ref::<T>().map(Members::member),
+        into_member: |error| error.downcast::<T>().map(Members::into_member),
+    }
+}
+
+/// The registered sums, after `std`'s own: the sums its Nikaia steps throw,
+/// which no program's `main` registers (#3828): `io::bytes(within:)`'s step
+/// throws `io::IoError` or `task::TimedOut` in one.
 fn sum_probes() -> Vec<SumProbe> {
-    SUMS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    let mut probes = vec![probe::<
+        crate::runtime::__NikaiaThrows_io_IoError__task_TimedOut,
+    >()];
+    probes.extend(
+        SUMS.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .copied(),
+    );
+    probes
 }
 
 /// The member of the registered sum `error` is, if it is one.
@@ -1132,41 +1148,25 @@ pub fn holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
         || member_of(error).is_some_and(holds::<E>)
 }
 
-/// Whether `error` is a socket read's failure (`net::ReadFailed`) carrying an
-/// `E`: never where `std` was built without sockets (`async-io`, #2152).
-#[cfg(feature = "async-io")]
+/// Whether `error` is a timed read's failure ([`crate::io::ReadFailed`])
+/// carrying an `E`.
 fn read_failed_holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
-    match error.downcast_ref::<crate::net::ReadFailed>() {
-        Some(crate::net::ReadFailed::Io(e)) => (e as &dyn Error).is::<E>(),
-        Some(crate::net::ReadFailed::TimedOut(e)) => (e as &dyn Error).is::<E>(),
+    match error.downcast_ref::<crate::io::ReadFailed>() {
+        Some(crate::io::ReadFailed::Io(e)) => (e as &dyn Error).is::<E>(),
+        Some(crate::io::ReadFailed::TimedOut(e)) => (e as &dyn Error).is::<E>(),
         None => false,
     }
 }
 
-#[cfg(not(feature = "async-io"))]
-#[allow(
-    clippy::extra_unused_type_parameters,
-    reason = "the same call as the version with sockets"
-)]
-fn read_failed_holds<E: Error + 'static>(_error: &(dyn Error + 'static)) -> bool {
-    false
-}
-
-/// A socket read's failure, as the error it carries; any other error back.
-#[cfg(feature = "async-io")]
+/// A timed read's failure, as the error it carries; any other error back.
 fn read_failed_opened(error: Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn Error>> {
-    match error.downcast::<crate::net::ReadFailed>() {
+    match error.downcast::<crate::io::ReadFailed>() {
         Ok(failed) => Ok(match *failed {
-            crate::net::ReadFailed::Io(e) => Box::new(e),
-            crate::net::ReadFailed::TimedOut(e) => Box::new(e),
+            crate::io::ReadFailed::Io(e) => Box::new(e),
+            crate::io::ReadFailed::TimedOut(e) => Box::new(e),
         }),
         Err(error) => Err(error),
     }
-}
-
-#[cfg(not(feature = "async-io"))]
-fn read_failed_opened(error: Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn Error>> {
-    Err(error)
 }
 
 /// **The child's own error a supervisor's hand-over carries**, if it is an
