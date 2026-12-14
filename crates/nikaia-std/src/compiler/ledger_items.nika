@@ -967,8 +967,10 @@ pub trait LedgerInferHost {
 	fn infer_maps(ref self, mut ledger: Ledger) sync
 	fn infer_locks(ref self, mut ledger: Ledger) sync
 	fn infer_tether(ref self, mut ledger: Ledger) sync
-	/// Whether each function can panic (ADR-async-v7 D35).
-	fn infer_panics(ref self, mut ledger: Ledger) sync
+	/// Whether each function can panic (ADR-async-v7 D35); `typed` is
+	/// `ledger` with the error sets `throws` gives, which a unit proved with
+	/// its tests is checked against.
+	fn infer_panics(ref self, mut ledger: Ledger, typed: ref Ledger) sync
 	/// **The units `ats` proved against `ledger`** (ADR-269 D5, D18, #3272):
 	/// for each, in `ats`' order, what it publishes and which of the other
 	/// units' contracts its calls read.
@@ -985,6 +987,18 @@ pub trait LedgerInferHost {
 		expr: ref Expr,
 		ty: ref Ty,
 	) -> String? sync
+}
+
+/// **Whether `typed` names an error set `ledger` leaves open**: the error
+/// sets `throws` gave a copy of `ledger`, which a check reads.
+fn ledger_error_sets_named(typed: ref Ledger, ledger: ref Ledger) -> bool {
+	for (name, contract) in typed.functions {
+		let before = ledger.functions[name] ?? return true
+		if contract.fails_with != before.fails_with {
+			return true
+		}
+	}
+	return typed.code_throws != ledger.code_throws
 }
 
 /// **A package's ledger, inferred** into `ledger`, which holds the header:
@@ -1020,8 +1034,18 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	ledger_requires(ledger, units.len(), host)
 	// **Whether each function can panic** (ADR-async-v7 D35): after the
 	// `ensures` the bounds walk it asks reads, and before `throws`, which
-	// holds `task::Crashed` only where a task can panic.
-	host.infer_panics(ledger)
+	// holds `task::Crashed` only where a task can panic. **Its proof is the
+	// lowering's** (ADR-prover-loops-v1 D16, #3091), so it reads the facts
+	// the lowering's check finds: where a unit reads a caught error of a
+	// bare `throws` in the package (`error.offset`), they need that error's
+	// type, which only `throws` gives. So `throws` runs first on a copy, and
+	// every unit is checked again against it where it named an error set.
+	let mut typed = ledger.clone()
+	host.infer_throws(typed)
+	if ledger_error_sets_named(typed, ledger) {
+		host.check_units(typed)
+	}
+	host.infer_panics(ledger, typed)
 	// Kap 7.1: `throws` in the source says *that* it fails; this says with
 	// what (ADR-023 D1). After `sync`, because both read bodies and only
 	// this one needs nothing from the other, and both read the same method

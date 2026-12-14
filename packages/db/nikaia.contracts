@@ -97,7 +97,7 @@ signature = "(part: String) -> bool"
 [fn."raw"]
 pub = true
 sync = "inferred"
-returns = "text: ref(text)"
+returns = "text: from text"
 panics = false
 touches = []
 views = ["text: borrowed", "<result>: borrowed"]

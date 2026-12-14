@@ -193,6 +193,41 @@ impl EmitState {
 		return seen > 0
 	}
 
+	/// Whether parameter `at` of the free function `callee` is a published
+	/// one both kinds of text flow into, so below it is an `impl IntoEither`
+	/// (`IntoEitherMaybe` for a `String?`, ADR-text-representation-v2 D23): a
+	/// `pub fn` of this unit, or one another package's ledger lists as
+	/// `mixed` (Part III 13.5).
+	fn takes_either_by_impl(ref self, world: ref EmitWorld, callee: ref String, at: i64) -> bool {
+		if callee.contains("::") {
+			let found = self.own_contracts.functions.get(callee)
+			if found != null {
+				let entry = found ?? return false
+				let signature = entry.signature ?? return false
+				if at >= signature.params.len() {
+					return false
+				}
+				return entry.mixed.contains(signature.params[at].0)
+			}
+		}
+		let own = emit_base(callee)
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, args, is_public, .. } => {
+					let called = name ?? continue
+					if world.words.resolve(called) == own {
+						return is_public
+							&& at < args.len()
+							&& args[at].ty.either
+							&& args[at].ty.generics.is_empty()
+					}
+				},
+				else => {},
+			}
+		}
+		return false
+	}
+
 	/// Whether `value` calls a function of this unit whose result is text
 	/// both kinds of which flow into (ADR-text-representation-v2 D14, #911): `EitherText` below,
 	/// which a `String` place takes only made its own.
