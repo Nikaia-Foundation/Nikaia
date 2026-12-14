@@ -770,7 +770,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(text)"
+returns = "from text"
 signature = "(text: ref String) -> ref String"
 
 # Whether `part` holds none of `&`, `<`, `>`, `"` and `'`: the precondition
@@ -3822,7 +3822,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[K, V](self: ref collections::HashMap[K, V], key: ?) -> V?"
 
 # **Written into, by name** ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md)
@@ -4152,7 +4152,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[K, V](self: ref collections::BTreeMap[K, V], key: ?) -> V?"
 
 # Take a key and what it names out of the map, and hand back what it named
@@ -4266,7 +4266,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref collections::BTreeSet[T]) -> T?"
 
 # The largest element, or nothing where the set is empty.
@@ -4275,7 +4275,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref collections::BTreeSet[T]) -> T?"
 
 # The elements in either set, each once, smallest first.
@@ -4440,7 +4440,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(ref self) -> Seq[u8] sync ends"
 
 # How many **bytes** the text is.
@@ -4506,7 +4506,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref Vec[T]) -> T?"
 
 # The last element, or nothing where the list is empty.
@@ -4515,7 +4515,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref Vec[T]) -> T?"
 
 # The element at a position, or nothing past the end (ADR-chain-loop-v2 D8: a negative
@@ -4525,7 +4525,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref Vec[T], at: i64) -> T?"
 
 # Whether the list holds nothing.
@@ -4699,7 +4699,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "[K, V](self: ref Fixed[K, V], key: ?) -> V?"
 
 # Whether this key is one of the table's.
@@ -5581,7 +5581,7 @@ panics = true
 touches = ["lock read"]
 sync = true
 locks = true
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref Locked[T]) -> Seen[T]"
 
 # Put a value in, whatever is there now.
@@ -5697,7 +5697,7 @@ panics = true
 touches = ["lock read"]
 sync = true
 locks = true
-returns = "ref(self)"
+returns = "from self"
 signature = "[T](self: ref SharedMut[T]) -> Seen[T]"
 
 # Put a value in, whatever is there now.
@@ -5899,7 +5899,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(self: ref String) -> Seq[u8] sync ends"
 
 # How many **bytes** the text is.
@@ -6250,7 +6250,7 @@ pub = true
 panics = true
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(self: ref String, needle: ?; from: text::Pos = self.start()) -> text::Match?"
 
 # **The last match**, a `text::Match` of the text, or nothing (ADR-text-positions-v3 D2).
@@ -6259,7 +6259,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(self: ref String, needle: ?) -> text::Match?"
 
 # The lines of the text, each a view into it, without its line ending.
@@ -6523,7 +6523,7 @@ reaches = ["readiness", "tasks", "timers"]
 pub = true
 panics = true
 sync = true
-returns = "ref(raw)"
+returns = "from raw"
 locks = "?"
 keeps = ["raw"]
 mixed = ["<result>"]
@@ -10306,7 +10306,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(text)"
+returns = "from text"
 signature = "(text: ref String) -> text::Cursor"
 
 # The position the cursor stands at.
@@ -10385,7 +10385,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(s)"
+returns = "from s"
 signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> text::Match?"
 
 # Every match in `s`, left to right, not overlapping.
@@ -10394,7 +10394,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self | s)"
+returns = "from self | s"
 signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> Seq[text::Match] sync"
 
 # The groups of the match `find` finds, or `null` where there is none.
@@ -10403,7 +10403,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(s)"
+returns = "from s"
 signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> regex::Captures?"
 
 # `s` with every match replaced by `with`, in which `$1` stands for group 1's
@@ -10431,7 +10431,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(self: ref regex::Captures, i: i64) -> text::Match?"
 
 # The match of the group called `name`; `null` where it did not take part in
@@ -10441,7 +10441,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-returns = "ref(self)"
+returns = "from self"
 signature = "(self: ref regex::Captures, name: ref String) -> text::Match?"
 
 # The matched text, a view of the text that was searched.

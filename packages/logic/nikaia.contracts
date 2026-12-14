@@ -3761,7 +3761,7 @@ signature = "(mut held: Vec[SvHeld], mut solved: Vec[SvSolved], mut book: SvBook
 
 [fn."sv_engine_name"]
 sync = "inferred"
-returns = "ref(engine)"
+returns = "from engine"
 mixed = ["<result>"]
 panics = true
 touches = []

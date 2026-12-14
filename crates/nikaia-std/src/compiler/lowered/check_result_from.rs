@@ -74,6 +74,17 @@ pub(crate) fn result_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, f
     false
 }
 
+#[inline(always)]
+pub(crate) fn mut_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, function: &str, args: &[FnArg], parameters: &[String], out: &mut Vec<CheckFinding>) {
+    for arg in args.iter() {
+        if !arg.mutable { continue; }
+        let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let named = view.text(source);
+        let own = view.text(arg.name);
+        if !nikaia_std::list::contains(&parameters, &named) || named == own { out.push(check_refusal("NK1335", &arg.span, format!("`{}` writes `from {}`, but `{}` is no other parameter of `{}`.", own, named, named, function), vec![String::from("A `mut` parameter's `from` names the parameters whose views it receives (ADR-views-v5 D32).")], Some(format!("Name another of `{}`'s parameters after `from`.", function)))); }
+    }
+}
+
 pub(crate) fn result_from_unknown(function: &str, named: &str) -> String { format!("`{}` writes `from {}`, but `{}` is no parameter of `{}`.", function, named, named, function) }
 
 pub(crate) fn result_from_note() -> String { String::from("A result's `from` names the parameters its views point into (ADR-views-v5 D8).") }
@@ -118,10 +129,11 @@ pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
     match &item.node {
         Item::Fn { name, receiver, args, ret_from, .. } => {
             let name = *name;
-            if ret_from.is_empty() { return; }
             let function = function_name(view.words, name);
             let key = rsrc_key(owner, &function);
             let parameters = result_from_parameters(view, (receiver).as_ref(), args);
+            mut_from_names(view, &key, args, &parameters, out);
+            if ret_from.is_empty() { return; }
             if result_from_names(view, &key, &item.span, ret_from, &parameters, out) { return; }
             let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { view.text(*source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             let sources = match *nikaia_std::index::get(&reached, &key) { Some(__nikaia_value) => __nikaia_value, None => return }; #[allow(clippy::redundant_locals)] let named = named;
@@ -140,6 +152,7 @@ pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
 pub(crate) fn result_from_of_signature(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, method: &Spanned<TraitMethod>, out: &mut Vec<CheckFinding>) {
     let function = view.text(method.node.name);
     let parameters = result_from_parameters(view, (method.node.receiver).as_ref(), &method.node.args);
+    mut_from_names(view, &function, &method.node.args, &parameters, out);
     if !method.node.ret_from.is_empty() {
         result_from_names(view, &function, &method.span, &method.node.ret_from, &parameters, out);
         return;

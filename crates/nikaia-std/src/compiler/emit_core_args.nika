@@ -1095,6 +1095,15 @@ impl EmitState {
 			out.push((walk.held.get(node_key(arg)) ?? "").clone())
 			return
 		}
+		// **`null` into a published `String?` both kinds flow into** is typed
+		// (ADR-text-representation-v2 D23): the parameter is an `impl
+		// IntoEitherMaybe`, which a bare `None` gives no type.
+		if emit_arg_is_null(arg)
+			&& method_callee == null
+			&& self.takes_either_by_impl(world, callee, i) {
+				out.push("None::<&str>")
+				return
+			}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
 		let boxed_here = i < boxed_mask.len() && boxed_mask[i]

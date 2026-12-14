@@ -1096,10 +1096,11 @@ impl nikaia_std::compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         });
     }
 
-    fn infer_panics(&self, ledger: &mut Ledger) {
+    fn infer_panics(&self, ledger: &mut Ledger, typed: &Ledger) {
         self.timed("panics", || {
             panics::infer(
                 ledger,
+                typed,
                 self.units,
                 self.proved_as,
                 self.library,

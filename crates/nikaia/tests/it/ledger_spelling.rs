@@ -81,17 +81,17 @@ fn each_view_of_a_result_is_written_by_its_path() {
          }\n",
     );
     assert!(
-        text.contains("returns = \"left: ref(a), right: ref(b)\""),
+        text.contains("returns = \"left: from a, right: from b\""),
         "{text}"
     );
     assert!(
-        text.contains("returns = \"left: ref(y), right: ref(x)\""),
+        text.contains("returns = \"left: from y, right: from x\""),
         "{text}"
     );
     assert_eq!(read.functions["pair"].borrows, ["a", "b"]);
     assert_eq!(
         read.functions["swapped"].returns,
-        "left: ref(y), right: ref(x)"
+        "left: from y, right: from x"
     );
 }
 
@@ -137,6 +137,7 @@ fn stds_ledger_is_written_in_nikaias_spelling() {
             assert!(!line.contains('$'), "{line}");
         }
         assert!(!line.starts_with("returns = \"borrows("), "{line}");
+        assert!(!line.starts_with("returns = \"ref("), "{line}");
     }
 }
 

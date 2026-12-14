@@ -1363,7 +1363,8 @@ fn prover_counts() {
         let (loop_claims, loop_queries) = nikaia::prove::loop_totals();
         let (searched, read, unfound, outside) = nikaia::prove::invariant_totals();
         eprintln!(
-            "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build"
+            "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build, {} units walked through loops",
+            nikaia::bounds::walked_through_loops()
         );
     }
 }

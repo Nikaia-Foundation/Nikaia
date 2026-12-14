@@ -832,7 +832,7 @@ fn keeps_a_plain_text_parameter(name: ref String, context: ref KeepsBody) -> boo
 }
 
 // **Whether the callee's result points into its parameter at `at`**: the
-// ledger's `ref(..)`, whole (`borrows`) or by path (`returns`, ADR-views-v5 D10). A
+// ledger's `from ..`, whole (`borrows`) or by path (`returns`, ADR-views-v5 D10). A
 // callee no ledger describes is not one: its arguments keep (D2).
 fn a_position_the_result_points_into(
 	callee: ref String?,
@@ -875,16 +875,18 @@ fn points_into_at(contract: ref FnContract, at: i64) -> bool {
 }
 
 /// **Whether the result points into the parameter named `parameter`**: the
-/// contract's `borrows` names it, or a path of `returns` does (`ref(s)`,
-/// `ref(s | t)`), ADR-views-v5 D8.
+/// contract's `borrows` names it, or a path of `returns` does (`left: from s`,
+/// `left: from s | t`), ADR-views-v5 D8.
 fn points_into(contract: ref FnContract, parameter: ref String) -> bool {
 	if contract.borrows.contains(parameter) {
 		return true
 	}
-	return contract.returns.contains(f"ref({parameter})")
-		|| contract.returns.contains(f"ref({parameter} |")
-		|| contract.returns.contains(f"| {parameter})")
-		|| contract.returns.contains(f"| {parameter} |")
+	for (_, named) in returns_sources(contract.returns) ?? [] {
+		if named.contains(parameter) {
+			return true
+		}
+	}
+	return false
 }
 
 // Every expression inside one, the holes of a literal included and the
