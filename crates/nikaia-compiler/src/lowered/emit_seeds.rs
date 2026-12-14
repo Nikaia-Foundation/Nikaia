@@ -80,7 +80,7 @@ impl EmitSeedsTables {
         }
         let mut kept: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for (name, n) in self.types.iter() {
-            let n = nikaia_std::num::value(n);
+            let n = *n;
             if n > 0 { kept.insert(nikaia_std::block::Text::from(name.to_string()), n); }
         }
         self.types = kept;
@@ -234,7 +234,7 @@ pub fn emit_seeds_fill_calls(tables: &mut EmitSeedsTables, units: &[ParsedView<'
     let mut owns: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut fixes: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (key, _, own, fixed) in analysed.iter() {
-        let own = nikaia_std::num::value(own);let fixed = nikaia_std::num::value(fixed);
+        let own = *own;let fixed = *fixed;
         owns.insert(nikaia_std::block::Text::from(key.to_string()), own);
         fixes.insert(nikaia_std::block::Text::from(key.to_string()), fixed);
     }
@@ -320,7 +320,7 @@ pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
     while changed {
         changed = false;
         for (name, is_public, words) in items.iter() {
-            let is_public = nikaia_std::num::value(is_public);
+            let is_public = *is_public;
             let open = match name.strip_prefix("impl ") {
                 Some(target) => reached.contains(nikaia_std::index::as_text(&target)) || emit_seeds_public(&items, target),
                 None => is_public || reached.contains(nikaia_std::index::as_text(&name)),
@@ -340,7 +340,7 @@ pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
 #[inline(always)]
 pub(crate) fn emit_seeds_public(items: &[(String, bool, Vec<String>)], name: &str) -> bool {
     for (n, is_public, _) in items.iter() {
-        let is_public = nikaia_std::num::value(is_public);
+        let is_public = *is_public;
         if n == name && is_public { return true; }
     }
     false
@@ -349,7 +349,7 @@ pub(crate) fn emit_seeds_public(items: &[(String, bool, Vec<String>)], name: &st
 #[inline(always)]
 pub(crate) fn emit_seeds_declared_private(items: &[(String, bool, Vec<String>)], name: &str) -> bool {
     for (n, is_public, _) in items.iter() {
-        let is_public = nikaia_std::num::value(is_public);
+        let is_public = *is_public;
         if n == name && !is_public { return true; }
     }
     false
@@ -690,12 +690,12 @@ pub(crate) fn emit_seeds_declare_fn(place: &mut EmitSeedsPlace, base: i64, group
     place.share = false;
     let mut names: Vec<String> = vec![];
     names.reserve(groups.iter().size_hint().0); for _group in groups.iter() {
-        let _group = nikaia_std::num::value(_group);
+        let _group = *_group;
         names.push(String::from(""));
     }
     for at in 0..within.len() as i64 {
         let j = *unsafe { nikaia_std::proven::read(&within, (at) as usize) };
-        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); nikaia_std::index::set(&mut names, nikaia_std::index::at(*(&groups[(at) as usize])), __nikaia_stored); } }
+        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); (names)[nikaia_std::index::at(*(&groups[(at) as usize]))] = __nikaia_stored; } }
     }
     place.has_shape = true;
     place.groups = groups.copy_owned();
@@ -800,7 +800,7 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
             };
             let into = match *nikaia_std::index::get(&flows, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
             for i in into.iter() {
-                let i = nikaia_std::num::value(i);
+                let i = *i;
                 if i < args.len() as i64 { emit_seeds_handed(tables, flows, words, (&args[nikaia_std::index::at(i)]), out); }
             }
         },
@@ -1095,7 +1095,7 @@ pub fn emit_seeds_write(text: &str, place: &mut EmitSeedsPlace, fast: bool, tabl
     emit_seeds_run(&mut run, place, fast, tables, false);
     let mut out: String = String::from("");
     for ch in run.out.iter() {
-        let ch = nikaia_std::num::value(ch);
+        let ch = *ch;
         out.push(ch);
     }
     out

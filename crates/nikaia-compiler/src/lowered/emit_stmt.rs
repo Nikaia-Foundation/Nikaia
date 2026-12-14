@@ -580,7 +580,7 @@ impl EmitState {
         let handle = if self.stream_counting_of(walk, function, bound) == "Plain" { String::from("std::rc::Rc") } else { emit_keep_handle(&plan.count) }; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
         for (_, buffers) in holds.iter() {
             keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
-                let b = nikaia_std::num::value(b);
+                let b = *b;
                 keeps.push_in(self.keep_clone(walk, function, b), nikaia_std::block::place::Block);
             }
         }
@@ -598,7 +598,7 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = String::from("");
         for (at, late) in plan.late_puts.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if late.after != statement { continue; }
             let keep = match plan.puts.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let put = emit_stmt_put_call(&keep, plan.opaque_puts.contains(&at));
@@ -1147,6 +1147,32 @@ impl EmitState {
         }
         out.push("; ");
         if self.map_key(index, true).is_none() { self.check_index(out, base, "index"); }
+        let plain = self.map_key(index, true).is_none() && self.facts.list_indices.contains(&node_key(base)) && !self.facts.array_lengths.contains_key(&node_key(base));
+        if plain {
+            out.push("(");
+            self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push(")[");
+            match index {
+                Expr::LitInt { value: number, negative, .. } => {
+                    let negative = *negative; let number = *number;
+                    if !negative {
+                        out.push(&format!("{}usize] = __nikaia_stored; }}", number));
+                        return Ok(());
+                    }
+                },
+                _ => { },
+            }
+            if walk.never_negative(world, &scope.function, index) {
+                out.push("(");
+                self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                out.push(") as usize] = __nikaia_stored; }");
+                return Ok(());
+            }
+            out.push("nikaia_std::index::at(");
+            self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+            out.push(")] = __nikaia_stored; }");
+            return Ok(());
+        }
         if lent_on { out.push("nikaia_std::index::set(&mut *"); } else { out.push("nikaia_std::index::set(&mut "); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         let form = self.map_key(index, true);
@@ -1190,7 +1216,7 @@ impl EmitState {
         let mut buffers: Vec<i64> = vec![];
         for (_, held) in holds.iter() {
             buffers.reserve(held.iter().size_hint().0); for b in held.iter() {
-                let b = nikaia_std::num::value(b);
+                let b = *b;
                 buffers.push(b);
             }
         }
@@ -1199,7 +1225,7 @@ impl EmitState {
         let handle = emit_keep_handle(&plan.count);
         let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
-            let b = nikaia_std::num::value(b);
+            let b = *b;
             keeps.push_in(self.keep_clone(&walk, &scope.function, b), nikaia_std::block::place::Block);
         }
         if keeps.is_empty() { keeps.push_in(format!("{}::new(nikaia_std::tether::Keep::new())", handle), nikaia_std::block::place::Block); }
@@ -1739,7 +1765,7 @@ impl EmitState {
             let one = *one;
             if self.facts.copied_loop_bindings.contains(&(key, emit_text(world, one))) {
                 let name = self.emit_stmt_local(&emit_text(world, one));
-                copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = nikaia_std::num::value({});", name, name));
+                copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name));
             }
         }
         for one in bindings.iter() {
@@ -1973,7 +1999,7 @@ pub(crate) fn emit_stmt_finish_rests(walk: &mut EmitWalk, rests: i64, pad: &str)
 #[inline(always)]
 pub(crate) fn emit_stmt_replaced(plan: &BufferPlan, at: i64) -> bool {
     for (_, buffer) in plan.reput_places.iter() {
-        let buffer = nikaia_std::num::value(buffer);
+        let buffer = *buffer;
         if buffer == at { return true; }
     }
     false
@@ -1983,7 +2009,7 @@ pub(crate) fn emit_async_moved_order(walk: &EmitWalk, block: &Block, order: Vec<
     if walk.async_moved.is_empty() { return order; }
     let mut out: Vec<i64> = vec![];
     out.reserve(order.iter().size_hint().0); for i in order.iter() {
-        let i = nikaia_std::num::value(i);
+        let i = *i;
         if walk.async_moved.contains_key(&((&block.stmts[nikaia_std::index::at(i)]).span.start as i64)) { continue; }
         out.push(i);
         let here = unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64;

@@ -423,7 +423,7 @@ pub(crate) fn fb_text_opt(words: &winnow_grammar::InternerContext, sym: Option<w
 pub(crate) fn fb_kept_by(ix: &FbIndex<'_, '_, '_>, callees: &[i64], i: i64) -> bool {
     if callees.is_empty() { return false; }
     for at in callees.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let fun = match ix.fns.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if ((i) as usize) >= fun.args.len() { return false; }
         if unsafe { nikaia_std::proven::read(&fun.args, (i) as usize) }.mutable { return false; }
@@ -796,7 +796,7 @@ impl FbWalk {
                 let callees = ix.callees(func);
                 self.arguments(ix, args, &callees);
                 for at in callees.iter() {
-                    let at = nikaia_std::num::value(at);
+                    let at = *at;
                     self.function(host, ix, at, looped);
                 }
             },
@@ -880,7 +880,7 @@ impl FbWalk {
         let callees = ix.methods_of((self.type_of(ix, receiver, env)).as_ref(), &name);
         self.arguments(ix, args, &callees);
         for at in callees.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             self.function(host, ix, at, looped);
         }
     }
@@ -1313,7 +1313,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             }
             if starts.is_empty() { return none; }
             for at in starts.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 init.function(host, ix, at, false);
             }
         },
@@ -1334,7 +1334,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             let callees = ix.callees(&spec.step);
             if callees.is_empty() { return none; }
             for at in callees.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 step.function(host, ix, at, false);
             }
         },
@@ -1355,7 +1355,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     let mut outside: collections::BTreeSet<i64> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut queue: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in region.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if ix.implicit.contains(&at) {
             outside.insert(at);
             for n in nikaia_std::index::or(match uses.names.get(&at) {
@@ -1365,7 +1365,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         }
     }
     for (owner, names) in uses.names.iter() {
-        let owner = nikaia_std::num::value(owner);
+        let owner = *owner;
         let inside = if owner >= 0 { region.contains(&owner) } else { owner == me };
         if !inside { queue.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for n in names.iter() { queue.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); } }
     }
@@ -1379,7 +1379,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             None => None,
         }, || collections::BTreeSet::new().into());
         for at in reached.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if region.contains(&at) && !outside.contains(&at) {
                 outside.insert(at);
                 for n in nikaia_std::index::or(match uses.names.get(&at) {
@@ -1407,7 +1407,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         }, || collections::BTreeSet::new().into());
         let mut alone = true;
         for owner in owners.iter() {
-            let owner = nikaia_std::num::value(owner);
+            let owner = *owner;
             let only = if owner >= 0 { region.contains(&owner) && !outside.contains(&owner) } else { owner == me };
             if !only { alone = false; }
         }
@@ -1423,7 +1423,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         sites.extend_in(fb_vec_of(&merge.sites, field), nikaia_std::block::place::Turn);
         sites.extend_in(fb_vec_of(&init.sites, field), nikaia_std::block::place::Turn);
         for site in sites.iter() {
-            let site = nikaia_std::num::value(site);
+            let site = *site;
             let ty = match arithmetic.get(&site) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let room = match fb_range(&nikaia_std::block::Text::from(ty.to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut fits = bound <= room.above;

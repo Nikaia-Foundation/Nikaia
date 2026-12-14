@@ -141,7 +141,7 @@ impl ProverState {
                 for (name, earlier) in record.past.iter() { given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier)); }
                 let mut renamed: Vec<i64> = vec![];
                 renamed.reserve(past.iter().size_hint().0); for fact in past.iter() {
-                    let fact = nikaia_std::num::value(fact);
+                    let fact = *fact;
                     renamed.push(arena.substitute(fact, &given));
                 }
                 past = renamed;
@@ -195,7 +195,7 @@ impl ProverState {
                 if found.is_none() { self.loops_unfound += 1; } else { self.loops_searched += 1; }
             }
             for n in asked.iter() {
-                let n = nikaia_std::num::value(n);
+                let n = *n;
                 self.loop_queries += n;
             }
             let held = nikaia_std::index::or(found, || LoopFound { parts: vec![] });
@@ -701,7 +701,7 @@ pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClai
     given_paths(arena, words, &read_all, params, args, scope, pinned, &mut args_given);
     let bound_length = length_of(bound);
     for (_, term) in args_given.iter() {
-        let term = nikaia_std::num::value(term);
+        let term = *term;
         if arena.mentions(term, bound) || arena.mentions(term, &bound_length) { return vec![]; }
     }
     let result = arena.var(bound);
@@ -728,7 +728,7 @@ pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: 
     while grown {
         let before = names.len() as i64;
         for fact in scope.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
             if summed_ties(&read, &names) { names.extend(read.iter().cloned()); }
@@ -756,7 +756,7 @@ pub(crate) fn leaned_notes(arena: &logic::TermArena, scope: &ProverScope, names:
     while grown {
         let before = read.len() as i64;
         for fact in scope.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             let mut fact_names: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut fact_names);
             if summed_ties(&fact_names, &read) { read.extend(fact_names.iter().cloned()); }
@@ -1010,7 +1010,7 @@ pub(crate) fn is_proved(answer: &SolverAnswer) -> bool { matches!(answer, Solver
 pub(crate) fn values_given(arena: &logic::TermArena, given_by: &collections::BTreeMap<String, i64>, read: &collections::BTreeSet<String>, values: &collections::BTreeMap<String, i64>) -> collections::BTreeMap<String, i64> {
     let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, term) in given_by.iter() {
-        let term = nikaia_std::num::value(term);
+        let term = *term;
         if !read.contains(nikaia_std::index::as_text(&name)) { continue; }
         let value = match arena.int_value(term, values) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.insert(nikaia_std::block::Text::from(name.to_string()), value);
@@ -1029,7 +1029,7 @@ pub(crate) fn outside_help(first: &str, holds: &str) -> String { format!("Check 
 pub(crate) fn can_be(values: &collections::BTreeMap<String, i64>) -> String {
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in values.iter() {
-        let value = nikaia_std::num::value(value);
+        let value = *value;
         said.push_in(format!("`{}` can be {}", name, value), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(said.join(", "))

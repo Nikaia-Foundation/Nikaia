@@ -36,7 +36,7 @@ pub(crate) fn family(kind: &str) -> String {
 pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside: &collections::BTreeMap<String, Vec<Touch>>, calls: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> collections::BTreeMap<String, Vec<Touch>> {
     let mut known: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for (name, lost) in unknown.iter() {
-        let lost = nikaia_std::num::value(lost);
+        let lost = *lost;
         known.insert(nikaia_std::block::Text::from(name.to_string()), !lost);
     }
     let mut changed = true;
@@ -58,7 +58,7 @@ pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside:
     }
     let mut settled: collections::BTreeMap<String, Vec<Touch>> = collections::BTreeMap::new();
     for (name, holds) in known.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let holds = nikaia_std::num::value(holds);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let holds = *holds;
         if !holds { continue; }
         let mut found: Vec<Touch> = vec![];
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();

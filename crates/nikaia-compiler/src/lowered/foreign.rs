@@ -360,7 +360,7 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
     if own.published.is_empty() { return out; }
     let lines: Vec<String> = own.entries.split("\n").map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     out.reserve(own.published.iter().size_hint().0); for (name, line) in own.published.iter() {
-        let line = nikaia_std::num::value(line);
+        let line = *line;
         let mut start: i64 = 0;
         let mut end: i64 = 0;
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {

@@ -1395,7 +1395,7 @@ pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Prog
     let mut why = rules_why_none();
     let held = rules_holding_why(owner, context, program, words, &mut *ask, checked, &mut why);
     for at in why.reads.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         reads.insert(at);
     }
     lost.extend(why.lost.iter().cloned());
@@ -1423,7 +1423,7 @@ pub(crate) fn rules_key(rule: &BoundsRule) -> String { format!("{}|{}|{}|{}|{}",
 pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule], before: &collections::BTreeSet<i64>, failed: &collections::BTreeSet<i64>) {
     if !nikaia_std::list::contains(&why.bodies, &body) { why.bodies.push(nikaia_std::block::Text::from(body.to_string())); }
     for at in failed.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if before.contains(&at) || at < 0 || at >= held.len() as i64 { continue; }
         let key = rules_key(unsafe { nikaia_std::proven::read(&held, (at) as usize) });
         let mut by = nikaia_std::index::or(match why.broken.get(nikaia_std::index::as_text(&key)) {
@@ -1531,7 +1531,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             let mut rule_ids: Vec<i64> = vec![];
             let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
             for at in batch.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 rules.push((*(&held[nikaia_std::index::at(at)])).clone());
                 rule_ids.push(*(&ids[nikaia_std::index::at(at)]));
                 own.insert(rules_key(unsafe { nikaia_std::proven::read(&held, (at) as usize) }));
@@ -1546,11 +1546,11 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             let got = rules_round(owner, &rules, &rule_ids, context, program, words, &mut *ask, checked, &mut noted);
             let mut lost: Vec<i64> = vec![];
             for k in got.iter() {
-                let k = nikaia_std::num::value(k);
+                let k = *k;
                 if k >= 0 && k < batch.len() as i64 { lost.push(*unsafe { nikaia_std::proven::read(&batch, (k) as usize) }); }
             }
             for at in noted.reads.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 why.reads.insert(at);
             }
             for body in noted.bodies.iter() { if !nikaia_std::list::contains(&why.bodies, &body) { why.bodies.push(nikaia_std::block::Text::from(body.to_string())); } }
@@ -1682,7 +1682,7 @@ pub(crate) fn rules_has_result(rules: &[BoundsRule], method: &str) -> bool {
 pub(crate) fn rules_given_key(owner: &str, ids: &[i64]) -> String {
     let mut out = format!("{}\t", owner);
     for id in ids.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{},", id)); };
     }
     out
@@ -1698,7 +1698,7 @@ pub(crate) fn rules_checked_key(given: &str, method: &str, built: &str, args: &[
 
 pub(crate) fn rules_checked_fresh(got: &RulesChecked, context: &BoundsContext) -> bool {
     for (name, answer) in got.returning.iter() {
-        let answer = nikaia_std::num::value(answer);
+        let answer = *answer;
         if context.around.returning.contains(nikaia_std::index::as_text(&name)) != answer { return false; }
     }
     for (called, found) in got.selves.iter() {
@@ -1844,7 +1844,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
     } } } }
     bounding_pass(&mut walk, args, body, context, program, words, &mut *ask);
     for at in walk.rule_failed.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         failed.insert(at);
         let row = match walk.rule_lost_rows.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if at < held.len() as i64 { lost.push(((*(&held[nikaia_std::index::at(at)])).clone(), nikaia_std::block::Text::from(row.to_string()))); }
@@ -1860,7 +1860,7 @@ pub(crate) fn rules_lost<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S
     let mut row = format!("  lost rule {}{}, line @byte:{};", bounding_rule_text(unsafe { nikaia_std::proven::read(&walk.rules, (at) as usize) }).trim_end(), inside, walk.at);
     if walk.rule_open_at == walk.at {
         for goal in walk.rule_open.iter() {
-            let goal = nikaia_std::num::value(goal);
+            let goal = *goal;
             row = format!("{}\n    goal {}: open", row, walk.arena.text(goal));
         }
     }
@@ -1977,7 +1977,7 @@ pub(crate) fn rules_hold<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S
     bounding_push(&walk, facts, fact);
     if facts.evicted == before { return; }
     for held in facts.facts.iter() {
-        let held = nikaia_std::num::value(held);
+        let held = *held;
         if !walk.rule_given.contains(&held) { return; }
     }
     walk.rule_evicted = true;
@@ -2006,7 +2006,7 @@ pub(crate) fn rules_capped_drop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     walk.capped = kept;
     let mut left: Vec<(String, i64, i64)> = vec![];
     for (each, fact, id) in walk.rule_facts.iter() {
-        let fact = nikaia_std::num::value(fact);let id = nikaia_std::num::value(id);
+        let fact = *fact;let id = *id;
         if !gone.contains(&fact) { left.push((nikaia_std::block::Text::from(each.to_string()), fact, id)); }
     }
     walk.rule_facts = left;
@@ -2016,7 +2016,7 @@ pub(crate) fn rules_capped_drop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 pub(crate) fn rules_standing<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &BoundsFacts, fact: i64) -> bool {
     let mut marked = false;
     for (marker, length, _, high) in walk.capped.iter() {
-        let high = nikaia_std::num::value(high);
+        let high = *high;
         if high == fact {
             if rules_marker_stands(walk, facts, marker, length) { return true; }
             marked = true;
@@ -2073,7 +2073,7 @@ pub(crate) fn rules_field_holds<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let name = format!("{}.{}", root, rule.a);
     let length = if rule.kind == "atmost" { format!("{}.{}", root, rule.b) } else { length_of(&format!("{}.{}", root, rule.b)) };
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         match walk.arena.at(fact) {
             logic::SolverTerm::Le(x, y) => { if (rule.kind == "cap" || rule.kind == "atmost") && rules_term_is(&walk, x, 1, &name) && rules_term_is(&walk, y, 1, &length) { return true; } },
             logic::SolverTerm::Ge(x, y) => {
@@ -2187,7 +2187,7 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     given.insert(nikaia_std::block::Text::from(element.to_string()), n);
     let mut stated: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         if walk.arena.mentions(fact, &element) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); }
     }
     for (each, fact, _) in walk.rule_facts.copy_owned() { if each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); } }
@@ -2196,7 +2196,7 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     let present = bounding_each_present(walk, &list);
     bounding_push(&walk, facts, present);
     for fact in stated.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let fact = bounding_each_unguarded(walk, &list, fact);
         bounding_push(&walk, facts, fact);
     }
@@ -2272,7 +2272,7 @@ pub(crate) fn rules_length_known<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk
     let a = length_of(&format!("{}.{}", root, rule.a));
     let b = length_of(&format!("{}.{}", root, rule.b));
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         match walk.arena.at(fact) {
             logic::SolverTerm::Eq(x, y) => { if rules_term_is(walk, x, 1, &a) && rules_term_is(walk, y, rule.times, &b) { return true; } },
             _ => { },
@@ -2548,7 +2548,7 @@ pub(crate) fn rules_loop_give<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
     for root in rules_loop_roots(&walk) {
         let mut only: Vec<i64> = vec![];
         for (of, at) in kept.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if *of == root { only.push(at); }
         }
         if only.is_empty() { continue; }
@@ -2564,7 +2564,7 @@ pub(crate) fn rules_turn_end<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     if !walk.checking || walk.rule_loops.is_empty() { return; }
     let kept = (*unsafe { nikaia_std::proven::read(&walk.rule_loops, (nikaia_std::proven::sub::<i64>(walk.rule_loops.len() as i64, 1)) as usize) }).copy_owned();
     for (root, at) in kept.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         if rule.kind == "pair" {
             if !walk.rule_failed.contains(&at) && !rules_pair_turn(walk, facts, root, &rule, &mut *ask) { rules_lost(walk, at); }
@@ -2865,7 +2865,7 @@ pub(crate) fn rules_pair_hole<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__
     let hn = rules_pair_name(root, rule, "h");
     let wn = rules_pair_name(root, rule, "w");
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let parts = match walk.arena.at(fact) {
             logic::SolverTerm::Or(parts) => parts,
             _ => continue,
@@ -2899,7 +2899,7 @@ pub(crate) fn rules_pair_drop<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__
     let hn = rules_pair_name(root, rule, "h");
     let mut kept: Vec<i64> = vec![];
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         if !walk.arena.mentions(fact, &hn) { kept.push(fact); }
     }
     facts.facts = kept;
@@ -2935,7 +2935,7 @@ pub(crate) fn rules_pair_holds<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 pub(crate) fn rules_pair_find<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &BoundsFacts, t: i64, avoid: &collections::BTreeSet<String>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         walk.arena.variables(fact, &mut names);
     }
     let mut tried = 0;
@@ -2997,7 +2997,7 @@ pub(crate) fn rules_pair_read<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
     if walk.collecting { return; }
     let instances = rules_pair_instances(walk, read, base, index, &facts, context, program, words);
     for fact in instances.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         bounding_push(&walk, facts, fact);
     }
 }
@@ -3315,7 +3315,7 @@ pub(crate) fn rules_pair_moving<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 
 pub(crate) fn rules_pair_give<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, kept: &[(String, i64)]) {
     for (encoded, at) in kept.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         if rule.kind != "pair" { continue; }
         let parts: Vec<&str> = encoded.split('|').collect::<Vec<_>>();

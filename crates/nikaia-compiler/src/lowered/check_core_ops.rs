@@ -450,7 +450,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         let mut both: Vec<i64> = state.open_numbers_in(world, lhs);
         let more: Vec<i64> = state.open_numbers_in(world, rhs);
         both.reserve(more.iter().size_hint().0); for n in more.iter() {
-            let n = nikaia_std::num::value(n);
+            let n = *n;
             both.push(n);
         }
         state.open_numbers_joined(&both);

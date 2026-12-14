@@ -26,7 +26,7 @@ pub struct SvQuery {
 pub(crate) fn sv_row_real(row: &SvRow, reals: &[u32]) -> bool {
     if reals.is_empty() { return false; }
     for c in row.cols.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         if reals.contains(&c) { return true; }
     }
     false
@@ -165,7 +165,7 @@ impl SvAssumes {
         lits.sort();
         let mut once: Vec<u32> = vec![];
         for l in lits.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             if once.is_empty() || *unsafe { nikaia_std::proven::read(&once, (nikaia_std::proven::sub::<i64>(once.len() as i64, 1)) as usize) } != l { once.push(l); }
         }
         Some(once)
@@ -280,7 +280,7 @@ pub(crate) fn sv_lits_union(a: &[u32], b: &[u32]) -> Vec<u32> {
     }
     let mut out = a.copy_owned();
     for l in b.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if !out.contains(&l) { out.push(l); }
     }
     out.sort();
@@ -395,7 +395,7 @@ impl SvBook {
         let assumed = match self.log.walk.assumed(&self.log.steps, &sources, &multipliers) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut lits: Vec<u32> = vec![];
         lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let negation = if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 };
             lits.push(negation);
         }
@@ -442,7 +442,7 @@ pub struct SvExtended {
 pub(crate) fn sv_rounded(b: &SvBound, d: i64) -> Option<SvBound> {
     let mut ks: Vec<i64> = vec![];
     ks.reserve(b.row.ks.iter().size_hint().0); for k in b.row.ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         ks.push(k / d);
     }
     let c = b.row.constant;

@@ -59,13 +59,13 @@ impl EmitState {
             if plan.frame_keep { lines.push_in(String::from("let __keep_frame = nikaia_std::tether::Keep::new();"), nikaia_std::block::place::Block); }
             if plan.task_keep { lines.push_in(String::from("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());"), nikaia_std::block::place::Block); }
             lines.reserve_in(plan.reads.iter().size_hint().0, nikaia_std::block::place::Block); for read in plan.reads.iter() {
-                let read = nikaia_std::num::value(read);
+                let read = *read;
                 lines.push_in(format!("let __spare_{} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();", read), nikaia_std::block::place::Block);
             }
         }
         if plan.local_keeps.contains(&at) { lines.push_in(format!("let __keep_{} = nikaia_std::tether::Keep::new();", at), nikaia_std::block::place::Block); }
         for (node, made) in plan.made_structs.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             if made.0.0 == at {
                 let slot = match self.made_struct_slot(plan, node) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 lines.push_in(format!("let {};", slot), nikaia_std::block::place::Block);

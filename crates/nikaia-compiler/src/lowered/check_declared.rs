@@ -78,7 +78,7 @@ pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], here_at: 
     let mut best: Option<CheckDeclared> = None;
     let mut width: i64 = -1;
     for (node, what) in facts.declared.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         let span = match *nikaia_std::index::get(&facts.declared_at, &node) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&here.spans, &(u32::try_from(node).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         let start = span.start as i64;
         let end = span.end as i64;

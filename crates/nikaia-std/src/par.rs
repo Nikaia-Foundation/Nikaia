@@ -227,8 +227,11 @@ impl Run {
         true
     }
 
-    /// `body` on at most `limit` workers.
+    /// `body` on at most `limit` workers. The caller's text goes out first:
+    /// it waits for the walk, whose elements print on other threads (D3.1 of
+    /// ADR-output-buffering-v1).
     fn limited<R: Send>(&self, body: impl FnOnce() -> R + Send) -> R {
+        crate::io::out_point();
         match self.limit {
             Some(workers) => on_workers(workers, body),
             None => body(),
@@ -1121,21 +1124,38 @@ fn piece_at(bytes: &[u8], sep: u8, size: usize, k: usize) -> &[u8] {
     &bytes[start..end]
 }
 
+/// **A walk's lambda, its thread's text emptied after each call**
+/// ([ADR-output-buffering-v1](../../../docs/specification/adr/adr-output-buffering-v1.md)
+/// D3.6): an element's text goes out before the piece it is in hands back its
+/// result, and none stays behind on a worker of the pool.
+fn emptied<A, R>(f: impl Fn(A) -> R + Sync + Send) -> impl Fn(A) -> R + Sync + Send {
+    move |item| {
+        let out = f(item);
+        crate::io::out_point();
+        out
+    }
+}
+
 impl<I: ParallelIterator> Par<I> {
     /// Each element through a function, on every core.
     pub fn map<U: Send, F: Fn(I::Item) -> U + Sync + Send>(
         self,
         f: F,
-    ) -> Par<rayon::iter::Map<I, F>> {
-        Par(self.0.map(f), self.1)
+    ) -> Par<rayon::iter::Map<I, impl Fn(I::Item) -> U + Sync + Send>> {
+        Par(self.0.map(emptied(f)), self.1)
     }
 
     /// Only the elements the function says yes to.
     pub fn filter<F: Fn(&I::Item) -> bool + Sync + Send>(
         self,
         f: F,
-    ) -> Par<rayon::iter::Filter<I, F>> {
-        Par(self.0.filter(f), self.1)
+    ) -> Par<rayon::iter::Filter<I, impl Fn(&I::Item) -> bool + Sync + Send>> {
+        let kept = move |item: &I::Item| {
+            let keep = f(item);
+            crate::io::out_point();
+            keep
+        };
+        Par(self.0.filter(kept), self.1)
     }
 
     /// Each element through a function that keeps it, drops it or hands back
@@ -1144,13 +1164,14 @@ impl<I: ParallelIterator> Par<I> {
     pub fn filter_map<U: Send, F: Fn(I::Item) -> Option<U> + Sync + Send>(
         self,
         f: F,
-    ) -> Par<rayon::iter::FilterMap<I, F>> {
-        Par(self.0.filter_map(f), self.1)
+    ) -> Par<rayon::iter::FilterMap<I, impl Fn(I::Item) -> Option<U> + Sync + Send>> {
+        Par(self.0.filter_map(emptied(f)), self.1)
     }
 
     /// Each element through a function, for what the function does.
     pub fn for_each<F: Fn(I::Item) + Sync + Send>(self, f: F) {
         let Par(walk, run) = self;
+        let f = emptied(f);
         run.end(move || walk.for_each(f))
     }
 
@@ -1202,6 +1223,25 @@ impl<I: ParallelIterator> Par<I> {
         let limit = at_least_one("limit", limit);
         let Par(walk, run) = self;
         let limit = run.limit.map_or(limit, |gate| gate.min(limit));
+        // **Each step and merge empties its thread's text** (D3.6 of
+        // ADR-output-buffering-v1: a piece's text goes out before the fold
+        // hands back its result).
+        let init = move || {
+            let acc = init();
+            crate::io::out_point();
+            acc
+        };
+        let step = move |acc, item| {
+            let acc = step(acc, item);
+            crate::io::out_point();
+            acc
+        };
+        let merge = move |a, b| {
+            let acc = merge(a, b);
+            crate::io::out_point();
+            acc
+        };
+        crate::io::out_point();
         let folded = on_workers(limit, move || match order {
             Order::Kept => walk
                 .fold(&init, &step)

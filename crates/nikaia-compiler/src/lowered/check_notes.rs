@@ -129,7 +129,7 @@ impl CheckState {
         let open = self.open_numbers_in(world, other);
         if !open.is_empty() {
             for number in open.iter() {
-                let number = nikaia_std::num::value(number);
+                let number = *number;
                 let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut entry = found.clone();
                 entry.met.push((folded.clone(), span.clone(), a_lit_int(side)));
@@ -152,7 +152,7 @@ impl CheckState {
         let open = self.open_numbers_in(world, lhs);
         if !open.is_empty() {
             for number in open.iter() {
-                let number = nikaia_std::num::value(number);
+                let number = *number;
                 let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut entry = found.clone();
                 entry.shifts.push((count.clone(), span.clone()));

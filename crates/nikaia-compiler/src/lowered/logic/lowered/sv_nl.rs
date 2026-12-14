@@ -68,7 +68,7 @@ pub(crate) fn sv_nl_worked(run: &SvEngineRun, work: i64) -> SvEngineRun { SvEngi
 pub(crate) fn sv_nl_rats(model: &LgModel) -> collections::BTreeMap<String, SvRat> {
     let mut out: collections::BTreeMap<String, SvRat> = collections::BTreeMap::new();
     for (name, v) in model.values.iter() {
-        let v = nikaia_std::num::value(v);
+        let v = *v;
         out.insert(nikaia_std::block::Text::from(name.to_string()), sv_int(v));
     }
     out

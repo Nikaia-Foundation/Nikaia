@@ -345,7 +345,7 @@ impl EmitState {
         }
         if owned {
             for node in either.iter() {
-                let node = nikaia_std::num::value(node);
+                let node = *node;
                 walk.owned_either_arms.insert(node);
             }
         }

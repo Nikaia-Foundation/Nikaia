@@ -558,7 +558,7 @@ pub(crate) fn fields_seen(program: &Program, beside: &[&BoundsBeside], words: &w
     }
     let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, live) in scan.live.iter() {
-        let live = nikaia_std::num::value(live);
+        let live = *live;
         if live { keys.insert(format!(".{}", name)); }
     }
     FieldsSeen { keys, writers }

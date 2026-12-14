@@ -380,7 +380,7 @@ impl CxPython {
         }
         let mut table: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         table.reserve_in(errors.iter().size_hint().0, nikaia_std::block::place::Block); for (name, code) in errors.iter() {
-            let code = nikaia_std::num::value(code);
+            let code = *code;
             table.push_in(format!("{}: {}", code, name), nikaia_std::block::place::Block);
         }
         out.push_str(&cx_python_helpers(prefix, &nikaia_std::block::Text::from(table.join(", "))));

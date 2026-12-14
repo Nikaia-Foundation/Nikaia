@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1762] — 2026-12-14
+
+**Builders' changes (#3495, #3807, #3808)**
+- println into a pipe or file now counts fewer instructions than tuned Rust with BufWriter: each runtime thread has its own stdout buffer, with no lock per call, and a terminal still sees each call at its end.
+- An indexed write to a list is Rust's own xs[i] = v — at opt-level 0 a write costs 16 to 17 instructions less (68 to 52 on a Vec, 75 to 58 on a List), the same at 3; a write through a narrowed T? now compiles
+- A lent loop binding is read out with Rust's own *x — a for loop over a list, a map or a view no longer calls num::value per turn: 11 instructions a turn fewer at opt-level 0, and an open list's element type (let mut xs = []) now reaches rustc's inference beside an i64 sum.
+
 ## [0.0.1761] — 2026-12-14
 
 **keeps: a struct over the bytes of a text parameter lends it, and a struct literal's local changed by its own `mut self` method keeps nothing it views (#3822)**

@@ -100,7 +100,7 @@ pub(crate) fn project_git_u64(out: &mut Vec<u8>, n: u64) { for i in 0..8 { out.p
 pub(crate) fn project_git_field(out: &mut Vec<u8>, bytes: &[u8]) {
     project_git_u64(out, bytes.len() as i64 as u64);
     out.reserve(bytes.iter().size_hint().0); for b in bytes.iter() {
-        let b = nikaia_std::num::value(b);
+        let b = *b;
         out.push(b);
     }
 }
@@ -141,7 +141,7 @@ pub(crate) async fn project_git_hash(checkout: &std::path::Path, rev: &str, subd
     project_git_u64(&mut stream, entries.len() as i64 as u64);
     let mut at: i64 = 0;
     for (path, executable) in entries.iter() {
-        let executable = nikaia_std::num::value(executable);
+        let executable = *executable;
         let name: Vec<u8> = path.bytes().collect::<Vec<_>>();
         project_git_field(&mut stream, &name);
         let mode: Vec<u8> = if executable { vec![1] } else { vec![0] };

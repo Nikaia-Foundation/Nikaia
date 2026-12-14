@@ -97,7 +97,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
             LgSearched::Done { ref certificate, ref relies } => {
                 if !relies.contains(&disjunction) { return LgSearched::Done { certificate: certificate.clone(), relies: relies.copy_owned() }; }
                 for one in relies.iter() {
-                    let one = nikaia_std::num::value(one);
+                    let one = *one;
                     if one != disjunction { reliance.insert(one); }
                 }
                 cases.push(certificate.clone());
@@ -112,7 +112,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
 pub(crate) fn lg_refuted(arena: &TermArena, facts: &[i64], goal: i64, values: &collections::BTreeMap<String, i64>) -> Option<LgModel> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         arena.variables(fact, &mut names);
     }
     arena.variables(goal, &mut names);
@@ -161,7 +161,7 @@ pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::And(parts) => {
             let mut all = true;
             for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 let x = match lg_bool_value(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 all = all && x;
             }
@@ -170,7 +170,7 @@ pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::Or(parts) => {
             let mut any = false;
             for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 let x = match lg_bool_value(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 any = any || x;
             }
@@ -201,7 +201,7 @@ pub(crate) fn lg_compared(arena: &TermArena, a: i64, b: i64, op: i64, values: &c
 // this was written - see `contracts::sync`.
 pub fn lg_verify_model(arena: &TermArena, facts: &[i64], goal: i64, model: &LgModel) -> bool {
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let held = lg_bool_value(arena, fact, &model.values);
         if held.is_none() || !nikaia_std::index::or(held, || false) { return false; }
     }

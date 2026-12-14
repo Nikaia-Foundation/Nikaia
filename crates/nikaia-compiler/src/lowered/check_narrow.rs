@@ -370,6 +370,7 @@ pub(crate) fn check_narrow_written_through(state: &mut CheckState, expr: &Expr) 
     if bits >= 0 && bits % 32 < 16 { state.facts.narrowed_reads.insert(node, bits + 16); }
     match walked {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_narrow_written_through(state, base); },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_narrow_written_through(state, base); },
         _ => { },
     }
 }

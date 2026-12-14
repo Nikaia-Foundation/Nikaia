@@ -316,7 +316,7 @@ impl CheckState {
         }
         let mut any = false;
         for (part, binding) in found.iter() {
-            let binding = nikaia_std::num::value(binding);
+            let binding = *binding;
             let mut at = handed_from;
             while at < self.handed.len() as i64 {
                 if nikaia_std::index::or((&self.handed[nikaia_std::index::at(at)]).binding, || -1) == binding { break; }
@@ -332,9 +332,9 @@ impl CheckState {
         self.facts.taking_arms.insert(node, placeholder);
         let mut nested: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (part_binding, arm) in self.narrowing.in_place_arms.iter() {
-            let part_binding = nikaia_std::num::value(part_binding);let arm = nikaia_std::num::value(arm);
+            let part_binding = *part_binding;let arm = *arm;
             for (_, binding) in found.iter() {
-                let binding = nikaia_std::num::value(binding);
+                let binding = *binding;
                 if binding == part_binding { let added = nested.insert(arm); }
             }
         }
