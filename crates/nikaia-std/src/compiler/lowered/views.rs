@@ -2786,7 +2786,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 plain_ways.reserve(flow.ways.iter().size_hint().0); for way in flow.ways.iter() { plain_ways.push(ResultSrcWay { span: Span { start: way.span.start, end: way.span.end }, reach: rsrc_plain(&way.reach) }); }
                 #[allow(unused_mut)] let mut trait_from: Vec<String> = vec![];
                 for position in declared_result.from.iter() {
-                    let position = nikaia_std::num::value(position);
+                    let position = *position;
                     if position < 0 { trait_from.push(nikaia_std::block::Text::from(self_name.to_string())); } else if position < args.len() as i64 { trait_from.push(nikaia_std::block::Text::from(asked.names.resolve(unsafe { nikaia_std::proven::read(&args, (position) as usize) }.name).to_string())); }
                 }
                 let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from;

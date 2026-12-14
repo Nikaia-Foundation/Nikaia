@@ -1,0 +1,65 @@
+// A number, a `bool` read out of a lending walk is Rust's own `*x` (#3808),
+// and an open list's element beside an `i64` sum is an `i64`, which
+// `num::value` hid from rustc's inference (`i32`, NK1343 before).
+use std::collections
+
+fn lent(xs: ref Vec[i64]) -> ref Vec[i64] {
+	return xs
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3]
+	let mut total = 0
+	for x in xs {
+		total += x * 2
+	}
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("a", 4)
+	for (k, v) in m {
+		if k == "a" {
+			total += 1
+		}
+		total += v
+	}
+	for v in m.values() {
+		total += v
+	}
+	for x in lent(xs) {
+		total += x
+	}
+	let arr: Array[i64, 3] = [7, 8, 9]
+	for x in arr {
+		total += x
+	}
+	let mut open = []
+	open.push(5)
+	for x in open {
+		total += x
+	}
+	for (i, x) in xs.iter().enumerate() {
+		total += x + i
+	}
+	for w in xs.windows(2) {
+		for x in w {
+			total += x
+		}
+	}
+	let pairs: Vec[(i64, bool)] = [(1, true)]
+	for (n, b) in pairs {
+		if b {
+			total += n
+		}
+	}
+	let bs: Vec[bool] = [true]
+	for b in bs {
+		if b {
+			total += 1
+		}
+	}
+	for x in xs {
+		if x > 1 {
+			total += 1
+		}
+	}
+	println(f"{total}")
+}

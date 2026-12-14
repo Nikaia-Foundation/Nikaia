@@ -219,10 +219,10 @@ pub(crate) fn one_of(names: &[&str], name: &str) -> bool {
 pub fn held_across_a_pause(bound: &[(String, i64)], pauses: &[i64], named: &collections::BTreeMap<String, i64>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, at) in bound.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let last = match *nikaia_std::index::get(&named, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
         for pause in pauses.iter() {
-            let pause = nikaia_std::num::value(pause);
+            let pause = *pause;
             if pause > at && last > pause { out.insert(nikaia_std::block::Text::from(name.to_string())); }
         }
     }

@@ -6,14 +6,14 @@
 pub fn lg_smtlib_write(arena: &TermArena, facts: &[i64], goal: i64) -> String {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         arena.variables(fact, &mut names);
     }
     arena.variables(goal, &mut names);
     let mut out: String = String::from("(set-logic QF_LIA)\n");
     for name in names.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(declare-const {} Int)\n", lg_symbol(name))); }; }
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert {})\n", lg_term(arena, fact))); };
     }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert (not {}))\n", lg_term(arena, goal))); };
@@ -43,7 +43,7 @@ pub(crate) fn lg_smt_list(op: &str, arena: &TermArena, parts: &[i64], empty: &st
     if parts.len() == 1 { return lg_term(arena, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); }
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
-        let part = nikaia_std::num::value(part);
+        let part = *part;
         written.push_in(lg_term(arena, part), nikaia_std::block::place::Block);
     }
     format!("({} {})", op, nikaia_std::block::Text::from(written.join(" ")))

@@ -342,7 +342,7 @@ impl EmitState {
                                     let mut all: Vec<winnow_grammar::Symbol> = vec![];
                                     let mut names: Vec<String> = vec![];
                                     for one in carrying.iter() {
-                                        let one = nikaia_std::num::value(one);
+                                        let one = *one;
                                         let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
                                         if !(&args[nikaia_std::index::at(one)]).ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && lent {
                                             all.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name);
@@ -469,7 +469,7 @@ impl EmitState {
                     }
                     if (found.len() as i64) == wanted.len() as i64 { several_at = found; }
                 }
-                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); nikaia_std::index::set(&mut params, 0usize, __nikaia_stored); } }
+                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); (params)[0usize] = __nikaia_stored; } }
                 let mut source_option: Option<i64> = None;
                 if has_borrows && plain_signature && named.len() == 1 && source_at.is_none() { for k in 0..config.len() as i64 { if source_option.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&config, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } && (self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&config, (k) as usize) }.ty) || self.emit_fn_lent_option(&key, k)) { source_option = Some(k); } } }
                 let mut source_nested = false;
@@ -754,7 +754,7 @@ impl EmitState {
                 if shared && !source_nested && several_at.len() >= 2 && returns_text.is_some() {
                     let mut sources: Vec<String> = vec![];
                     sources.reserve(several_at.iter().size_hint().0); for each in several_at.iter() {
-                        let each = nikaia_std::num::value(each);
+                        let each = *each;
                         sources.push(emit_text(world, (&args[nikaia_std::index::at(each)]).name));
                     }
                     let mut split: Option<EmitSplit> = None;
@@ -1485,7 +1485,7 @@ impl EmitState {
         let end = written.span.end as i64;
         let mut sites = 0;
         for at in self.facts.list_indices.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if nodes.contains(&at) {
                 if !proven.indices.contains(&at) { return false; }
                 sites += 1;
@@ -1506,7 +1506,7 @@ impl EmitState {
             }
         }
         for at in self.facts.slice_indices.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if nodes.contains(&at) { return false; }
         }
         for at in self.facts.shifts.keys().copied().chain(self.facts.divisions.keys().copied()) { if at >= start && at < end { return false; } }

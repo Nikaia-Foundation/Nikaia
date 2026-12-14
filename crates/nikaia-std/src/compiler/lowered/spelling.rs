@@ -22,7 +22,7 @@ pub fn distance(a: &str, b: &str) -> i64 {
             if *(&unsafe { nikaia_std::proven::read(&d, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(j, 1) })]) + cost < best { best = *(&unsafe { nikaia_std::proven::read(&d, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(j, 1) })]) + cost; }
             let swapped = i > 1 && j > 1 && *unsafe { nikaia_std::proven::read(&x, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } == *unsafe { nikaia_std::proven::read(&y, (nikaia_std::proven::sub::<i64>(j, 2)) as usize) } && *unsafe { nikaia_std::proven::read(&x, (nikaia_std::proven::sub::<i64>(i, 2)) as usize) } == *unsafe { nikaia_std::proven::read(&y, (nikaia_std::proven::sub::<i64>(j, 1)) as usize) };
             if swapped && *(&(&d[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 2) })])[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(j, 2) })]) + 1 < best { best = *(&(&d[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 2) })])[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(j, 2) })]) + 1; }
-            { let __nikaia_stored = best; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut d, (i) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
+            { let __nikaia_stored = best; ((*unsafe { nikaia_std::proven::slot(&mut d, (i) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
         }
     }
     *(&unsafe { nikaia_std::proven::read(&d, (nikaia_std::proven::sub::<i64>(rows, 1)) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(cols, 1) })])

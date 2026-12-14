@@ -318,7 +318,7 @@ pub(crate) fn narrated_lines(narrated: &collections::BTreeSet<(i64, String)>, so
     #[allow(unused_mut)] let mut out: Vec<(i64, i64, String)> = vec![];
     let mut said: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     for (at, text) in narrated.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let (line, _) = lsp_position(source, at);
         if said.insert((line, nikaia_std::block::Text::from(text.to_string()))) { out.push((at, line, nikaia_std::block::Text::from(text.to_string()))); }
     }
@@ -362,7 +362,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
     for plan in plans.iter() {
         let mut names: Vec<String> = vec![];
         for (at, keep) in plan.puts.iter() {
-            let at = nikaia_std::num::value(at);let keep = *keep;
+            let at = *at;let keep = *keep;
             if goes_in_the_callers_keep(&keep) {
                 let found = match buffer_named(plan, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 names.push(found);
@@ -379,7 +379,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         said.reserve_in(plan.puts.iter().size_hint().0, nikaia_std::block::place::Turn); for (at, keep) in plan.puts.iter() {
-            let at = nikaia_std::num::value(at);let keep = *keep;
+            let at = *at;let keep = *keep;
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
             said.push_in(format!("    {} lives {}\n", name, keep_words(&keep)), nikaia_std::block::place::Turn);
         }

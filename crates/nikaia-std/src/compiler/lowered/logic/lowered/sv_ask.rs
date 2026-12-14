@@ -107,7 +107,7 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
 pub(crate) fn sv_u32s_text(items: &[u32]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
-        let item = nikaia_std::num::value(item);
+        let item = *item;
         words.push_in(format!("{}", item), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(words.join("."))
@@ -116,7 +116,7 @@ pub(crate) fn sv_u32s_text(items: &[u32]) -> String {
 pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
-        let item = nikaia_std::num::value(item);
+        let item = *item;
         words.push_in(format!("{}", item), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(words.join("."))

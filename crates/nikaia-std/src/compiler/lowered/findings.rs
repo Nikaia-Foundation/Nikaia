@@ -22,7 +22,7 @@ pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> S
         if end > source.as_bytes().len() as i64 { end = source.as_bytes().len() as i64; }
         let mut line = 1;
         for c in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if c == b'\x0a' { line = line + 1; }
         }
         lines.push_in(format!("  {}:{}  {}  {}\n", path, line, finding.code, nikaia_std::block::Text::from(finding.message.replace("\n", " "))), nikaia_std::block::place::Block);

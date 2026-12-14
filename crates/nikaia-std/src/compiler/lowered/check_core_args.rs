@@ -513,7 +513,7 @@ pub(crate) fn check_core_fold_form(state: &mut CheckState, world: &CheckWorld<'_
         let first = nikaia_std::index::or(state.flow.lambda_firsts.get(&(id_of(part) as i64)), || -1);
         let mut handed: Vec<i64> = vec![];
         for (node, binding) in state.facts.mut_arg_bindings.iter() {
-            let node = nikaia_std::num::value(node);let binding = nikaia_std::num::value(binding);
+            let node = *node;let binding = *binding;
             if binding == first && first >= 0 { handed.push(node); }
         }
         state.facts.reborrowed_args.extend(handed);

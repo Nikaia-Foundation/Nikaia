@@ -314,7 +314,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     }
     let mut worst: i64 = 0;
     for c in counts.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         if c > worst { worst = c; }
     }
     if !(worst < 413 / 10) { nikaia_std::abort::assertion_failed("assert(worst < 413 / 10)", None, &[("worst", (&&nikaia_std::abort::Operand(&(worst))).shown()), ("413 / 10", (&&nikaia_std::abort::Operand(&(413 / 10))).shown()), ]) };
@@ -340,7 +340,7 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     }
     let mut out: Vec<u8> = vec![];
     for x in h.iter() {
-        let x = nikaia_std::num::value(x);
+        let x = *x;
         out.push((x >> 24 & 255u32) as u8);
         out.push((x >> 16 & 255u32) as u8);
         out.push((x >> 8 & 255u32) as u8);

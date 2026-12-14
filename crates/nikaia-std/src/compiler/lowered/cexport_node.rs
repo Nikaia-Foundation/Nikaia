@@ -374,7 +374,7 @@ impl CxNode {
         }
         let mut cases: String = String::from("");
         for (code, name) in statuses.iter() {
-            let code = nikaia_std::num::value(code);
+            let code = *code;
             { use ::core::fmt::Write as _; let _ = cases.write_fmt(format_args!("    case {}: return \"{}\";\n", code, name)); };
         }
         let mut exported: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -387,7 +387,7 @@ impl CxNode {
         if !exported.is_empty() {
             state_fields = String::from("");
             for place in exported.iter() {
-                let place = nikaia_std::num::value(place);
+                let place = *place;
                 { use ::core::fmt::Write as _; let _ = state_fields.write_fmt(format_args!("    napi_ref {};\n", unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name)); };
             }
         }
@@ -395,7 +395,7 @@ impl CxNode {
         let mut out = cx_node_head(package, digest, &state_fields, &errnos, &cases, &upper, prefix);
         for place in cx_records_in_order(&ctx.records) { out.push_str(&cx_node_record_text((&ctx.records[nikaia_std::index::at(place)]), ctx)); }
         for place in exported.iter() {
-            let place = nikaia_std::num::value(place);
+            let place = *place;
             out.push_str(&cx_node_handle(&unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name, place, prefix, &upper));
         }
         if self.any_async { out.push_str(&cx_node_async(prefix)); }
@@ -408,7 +408,7 @@ impl CxNode {
             out.push_str("\n");
         }
         for place in exported.iter() {
-            let place = nikaia_std::num::value(place);
+            let place = *place;
             let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name.to_string());
             let made_by = *nikaia_std::index::get(&self.constructors, &ty);
             let mut made = format!("napi_throw_type_error(env, NULL, \"{} has no constructor: the library makes it\");\n    return NULL;", ty);
@@ -423,7 +423,7 @@ impl CxNode {
         functions.reserve_in(self.exported.iter().size_hint().0, nikaia_std::block::place::Block); for (name, function) in self.exported.iter() { functions.push_in(format!("{{ \"{}\", NULL, {}, NULL, NULL, NULL, napi_enumerable, NULL }}", name, function), nikaia_std::block::place::Block); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {{\n        napi_property_descriptor functions[] = {{\n            {}\n        }};\n        napi_define_properties(env, exports, sizeof functions / sizeof *functions, functions);\n    }}\n", nikaia_std::block::Text::from(functions.join(",\n            ")))); };
         for place in exported.iter() {
-            let _nikaia_turn = nikaia_std::block::Turn::start(); let place = nikaia_std::num::value(place);
+            let _nikaia_turn = nikaia_std::block::Turn::start(); let place = *place;
             let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name.to_string());
             #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::List::from_array_in([format!("{{ \"close\", NULL, nk_close_{}, NULL, NULL, NULL, napi_default_method, NULL }}", ty)], nikaia_std::block::place::Turn);
             let own = *nikaia_std::index::get(&self.members, &ty); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;

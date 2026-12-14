@@ -120,7 +120,7 @@ pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut 
 pub(crate) fn sv_rat_values(values: &collections::BTreeMap<String, i64>) -> collections::BTreeMap<String, SvRat> {
     let mut out: collections::BTreeMap<String, SvRat> = collections::BTreeMap::new();
     for (name, v) in values.iter() {
-        let v = nikaia_std::num::value(v);
+        let v = *v;
         out.insert(nikaia_std::block::Text::from(name.to_string()), sv_int(v));
     }
     out
@@ -168,7 +168,7 @@ impl SvTh for SvTheory {
                 if self.trail.contains(&l) || self.implied.contains(&l) { continue; }
                 let mine = match book.lit_bound(l) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for t in self.trail.iter() {
-                    let t = nikaia_std::num::value(t);
+                    let t = *t;
                     let theirs = match book.lit_bound(t) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if mine.row.cols == theirs.row.cols && mine.row.ks == theirs.row.ks && mine.row.constant <= theirs.row.constant {
                         self.implied.push(l);
@@ -215,12 +215,12 @@ impl SvTh for SvTheory {
         if !book.reals.is_empty() { return SvChecked::Unknown(LgUnknown::OutsideTheTheory); }
         let mut held: Vec<SvHeld> = vec![];
         held.reserve(self.trail.iter().size_hint().0); for l in self.trail.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let a = match book.asserted(l) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::OutsideTheTheory) };
             held.push(SvHeld { row: a.bound.row, src: a.src });
         }
         held.reserve(self.facts.iter().size_hint().0); for f in self.facts.iter() {
-            let f = nikaia_std::num::value(f);
+            let f = *f;
             let b = match book.bounds.get(&f) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::OutsideTheTheory) };
             held.push(SvHeld { row: b.row.clone(), src: SvSrc::Fact(f) });
         }
@@ -325,7 +325,7 @@ pub(crate) fn sv_theory_test_row1(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: i, k });
         i += 1;
     }
@@ -335,7 +335,7 @@ pub(crate) fn sv_theory_test_row1(ks: &[i64], c: i64) -> SvRow {
 pub(crate) fn sv_theory_test_lits_text(ls: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ls.iter().size_hint().0, nikaia_std::block::place::Block); for l in ls.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         parts.push_in(format!("{}", l), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("[", nikaia_std::block::Text::from(parts.join(", ")))), "]"))

@@ -136,7 +136,7 @@ impl EmitState {
     pub(crate) fn holds_a_detached_failure(&self, key: &str) -> bool {
         let tasks = match self.facts.task_sets.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for (started, _) in tasks.iter() {
-            let started = nikaia_std::num::value(started);
+            let started = *started;
             if self.facts.held_tasks.contains(&started) { return true; }
         }
         false

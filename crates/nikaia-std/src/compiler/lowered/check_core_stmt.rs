@@ -4732,7 +4732,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
     for stmt in block.stmts.iter() {
         let mut beside: i64 = 0;
         for wait in pending.iter() {
-            let wait = nikaia_std::num::value(wait);
+            let wait = *wait;
             if wait > at { beside = unsafe { nikaia_std::proven::add::<i64>(beside, 1) }; }
         }
         let last = ends_group && at == unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
@@ -5162,7 +5162,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     }
     turned = reached;
     for (key, site, made) in sites.iter() {
-        let key = nikaia_std::num::value(key);
+        let key = *key;
         let owner = nikaia_std::index::or(check_core_returned_by(made), || std::convert::AsRef::<str>::as_ref(made));
         if turned.contains(nikaia_std::index::as_text(&owner)) && made.starts_with('<') {
             state.facts.placed_in_block.insert(key);
@@ -5282,7 +5282,7 @@ pub(crate) fn check_core_returned_part(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_core_built_whole(state: &CheckState, turned: &collections::BTreeSet<String>, calls: &[(String, String)], sites: &[(i64, String, String)]) -> collections::BTreeSet<String> {
     let mut whole = turned.copy_owned();
     for (key, _, made) in sites.iter() {
-        let key = nikaia_std::num::value(key);
+        let key = *key;
         match made.strip_prefix('*') {
             None => {
                 let owner = match check_core_returned_by(made) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -5847,7 +5847,7 @@ pub(crate) fn check_core_place_params(state: &mut CheckState, world: &CheckWorld
             }
         }
         for (named, count) in seen.iter() {
-            let count = nikaia_std::num::value(count);
+            let count = *count;
             if count != 0 { unwalked.insert(nikaia_std::block::Text::from(named.to_string())); }
         }
         if opaque {

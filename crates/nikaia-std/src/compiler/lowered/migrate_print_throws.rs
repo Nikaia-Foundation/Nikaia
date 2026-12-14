@@ -54,7 +54,7 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
         let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.text.to_string());
         let mut method = false;
         for (word, end) in blocks.iter() {
-            let word = nikaia_std::num::value(word);let end = nikaia_std::num::value(end);
+            let word = *word;let end = *end;
             if word < k && k < end { method = true; }
         }
         let mut public = false;
@@ -282,7 +282,7 @@ pub fn migrate_print_throws_lambdas(source: &str, outside: &[String]) -> Vec<i64
         let mut inner: i64 = -1;
         let mut width = tokens.len() as i64;
         for (at, open, close) in lambdas.iter() {
-            let at = nikaia_std::num::value(at);let open = nikaia_std::num::value(open);let close = nikaia_std::num::value(close);
+            let at = *at;let open = *open;let close = *close;
             if open < k && k < close && close - open < width {
                 inner = at;
                 width = close - open;

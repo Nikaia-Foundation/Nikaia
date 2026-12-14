@@ -182,7 +182,7 @@ pub fn check_core_method_float_literals(value: &Expr) -> Option<Vec<i64>> {
             let mut left = match check_core_method_float_literals(lhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let right = match check_core_method_float_literals(rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
             left.reserve(right.iter().size_hint().0); for literal in right.iter() {
-                let literal = nikaia_std::num::value(literal);
+                let literal = *literal;
                 left.push(literal);
             }
             Some(left)
@@ -1288,7 +1288,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     let mut empty_entry: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if empty_map >= 0 {
         for (at, held) in state.flow.empty_lists.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if at == empty_map { empty_entry.push_in(held.clone(), nikaia_std::block::place::Block); }
         }
     }

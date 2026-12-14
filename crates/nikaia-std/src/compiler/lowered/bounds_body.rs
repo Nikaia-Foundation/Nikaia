@@ -154,7 +154,7 @@ pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, 
     }
     let mut once: Vec<String> = vec![];
     for (list, count) in pushed.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         if count != 1 || pinned.contains(nikaia_std::index::as_text(&list)) { continue; }
         let mut changes = tally();
         tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), &collections::BTreeSet::new(), false, words, &mut changes);

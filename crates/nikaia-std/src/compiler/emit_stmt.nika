@@ -722,22 +722,22 @@ impl EmitState {
 				let name: String = if one { emit_text(world, names[0]) } else { "" }
 				if (ty != null && !walk.unpinned)
 					|| (walk.unpinned && one && walk.returned_names.contains(name)) {
-						self.emit_stmt_open_calls(world, value, out)
-					} else if walk.unpinned && one {
-						// **A literal whose fields go into the result one
-						// by one** (#3778): those fields' calls.
-						match value {
-							Expr::StructLit { fields, .. } => {
-								for f in fields {
-									let v = f.value ?? continue
-									if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
-										self.emit_stmt_open_calls(world, v, out)
-									}
+					self.emit_stmt_open_calls(world, value, out)
+				} else if walk.unpinned && one {
+					// **A literal whose fields go into the result one
+					// by one** (#3778): those fields' calls.
+					match value {
+						Expr::StructLit { fields, .. } => {
+							for f in fields {
+								let v = f.value ?? continue
+								if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
+									self.emit_stmt_open_calls(world, v, out)
 								}
-							},
-							else => {},
-						}
+							}
+						},
+						else => {},
 					}
+				}
 			},
 			// **A seeded call assigned to a name the function hands back**
 			// (#3781): filled from that name, as its `let` is.
@@ -1262,8 +1262,8 @@ impl EmitState {
 			|| host.given_up_rebound(at) != null
 			|| self.emit_stmt_reput(walk, scope.function, at) != null
 			|| self.facts.view_list_assigns.contains(at) {
-				return false
-			}
+			return false
+		}
 		return match value {
 			Expr::MethodCall { method, args, .. } => {
 				let by = emit_text(world, method)
@@ -1333,8 +1333,8 @@ impl EmitState {
 			&& own.generics.len() == 1
 			&& !own.is_nullable
 			&& !own.is_slice {
-				written = a_list_read_as_a_slice(written)
-			}
+			written = a_list_read_as_a_slice(written)
+		}
 		// A map the function returns takes the result's hasher (#3733): in a
 		// body whose positions are parameters every hasher is left to Rust
 		// (`emit_seeds_seeded`, #3752).
@@ -1518,10 +1518,10 @@ impl EmitState {
 			// (ADR-text-representation-v2 D7).
 			let either_keep = if self.facts.mixed_choices.contains(node_key(value))
 				&& !kept.placed {
-					(kept.put ?? "").strip_suffix(".put_viewed(")
-				} else {
-					null
-				}
+				(kept.put ?? "").strip_suffix(".put_viewed(")
+			} else {
+				null
+			}
 			if either_keep != null {
 				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
 			} else if kept.placed {
@@ -1700,8 +1700,8 @@ impl EmitState {
 		// afterwards (Part I 6.2, ADR-312 D1, D2, #1212).
 		if !self.facts.lent_lets.contains(at)
 			&& self.facts.stored_handles.contains(node_key(value)) {
-				out.push(".clone()")
-			}
+			out.push(".clone()")
+		}
 		out.push(after)
 		out.push(";")
 	}
@@ -1899,8 +1899,8 @@ impl EmitState {
 			&& rebound == null
 			&& !self.facts.view_list_assigns.contains(at)
 			&& (self.emit_stmt_reput(walk, scope.function, at) ?? "").contains(".put_viewed(") {
-				reput_place = self.emit_stmt_reput_place(walk, scope.function, at)
-			}
+			reput_place = self.emit_stmt_reput_place(walk, scope.function, at)
+		}
 		if reput_place != null {
 			out.push("(")
 		}
@@ -1916,10 +1916,10 @@ impl EmitState {
 			&& self.facts.appended_texts.contains(at)
 			&& self.facts.grown_in_block.contains(node_key(target))
 			&& self.emit_stmt_reput(walk, scope.function, at) == null {
-				if self.facts.grown_in_turn.contains(node_key(target)) { "Turn" } else { "Block" }
-			} else {
-				""
-			}
+			if self.facts.grown_in_turn.contains(node_key(target)) { "Turn" } else { "Block" }
+		} else {
+			""
+		}
 		if op == null {
 			out.push(" = ")
 		} else if grown != "" {
@@ -1966,8 +1966,8 @@ impl EmitState {
 										Expr::Variable(read, _) => {
 											if emit_text(world, read)
 												== emit_text(world, assigned) {
-													mentions = true
-												}
+												mentions = true
+											}
 										},
 										else => {},
 									}
@@ -2013,12 +2013,12 @@ impl EmitState {
 			&& !own_view
 			&& !either_back
 			&& match target {
-				Expr::Field { base, name, .. } => {
-					let owner = self.facts.field_owners[node_key(base)] ?? ""
-					owner.contains("::") && self.either_field(world, owner, name)
-				},
-				else => false,
-			}
+			Expr::Field { base, name, .. } => {
+				let owner = self.facts.field_owners[node_key(base)] ?? ""
+				owner.contains("::") && self.either_field(world, owner, name)
+			},
+			else => false,
+		}
 		if into_mixed {
 			out.push("nikaia_std::either_text::either(")
 		}
@@ -2395,6 +2395,40 @@ impl EmitState {
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, "index")
 		}
+		// **A list's element is written as Rust's own `xs[i] = v`** (#3807,
+		// docs/generated-code.md), on the fact its read takes the plain form
+		// on: `index::set` is the same `self[key] = value` behind a call, 14
+		// to 16 instructions a write at `opt-level=0`. A map's key and a
+		// fixed array (whose constant index past the end rustc refuses to
+		// build) keep the call. The base is bracketed: it may be a `*p` or a
+		// narrowed `x.as_mut().unwrap()`.
+		let plain = self.map_key(index, true) == null
+			&& self.facts.list_indices.contains(node_key(base))
+			&& !self.facts.array_lengths.contains_key(node_key(base))
+		if plain {
+			out.push("(")
+			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
+			out.push(")[")
+			match index {
+				Expr::LitInt { value: number, negative, .. } => {
+					if !negative {
+						out.push(f"{number}usize] = __nikaia_stored; }}")
+						return
+					}
+				},
+				else => {},
+			}
+			if walk.never_negative(world, scope.function, index) {
+				out.push("(")
+				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+				out.push(") as usize] = __nikaia_stored; }")
+				return
+			}
+			out.push("nikaia_std::index::at(")
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+			out.push(")] = __nikaia_stored; }")
+			return
+		}
 		if lent_on {
 			out.push("nikaia_std::index::set(&mut *")
 		} else {
@@ -2610,8 +2644,8 @@ impl EmitState {
 				if !self.facts.copied_slots.contains(at)
 					|| !self.proven_indices.contains(node_key(base))
 					|| self.map_key(index, true) != null {
-						return false
-					}
+					return false
+				}
 				// **A binding that is already a `&mut`** - a `mut` cut of a
 				// list or a `raw` run (ADR-views-v5 D11) - is lent on, as
 				// the plain write's is (#3605).
@@ -3354,24 +3388,24 @@ impl EmitState {
 			&& !self.facts.fallible_loops.contains(at)
 			&& !self.facts.timed_loops.contains(at)
 			&& !self.facts.lent_stream_loops.contains(at) {
-				let copied = self.emit_stmt_loop_copies(world, bindings, key)
-				if self.emit_list_for(
-					world,
-					walk,
-					out,
-					host,
-					iter,
-					bound,
-					allowed,
-					copied,
-					body,
-					depth,
-					flow,
-					scope,
-				) {
-					return
-				}
+			let copied = self.emit_stmt_loop_copies(world, bindings, key)
+			if self.emit_list_for(
+				world,
+				walk,
+				out,
+				host,
+				iter,
+				bound,
+				allowed,
+				copied,
+				body,
+				depth,
+				flow,
+				scope,
+			) {
+				return
 			}
+		}
 		// **A list the body pushes onto once a turn is asked for its room
 		// first** (#2385): a `for` over a place it lends walks a known number
 		// of elements, so one `reserve` of that many replaces the doubling
@@ -3413,13 +3447,13 @@ impl EmitState {
 			&& !self.facts.replayed_loops.contains(at)
 			&& !self.facts.fallible_loops.contains(at)
 			&& !self.facts.lent_stream_loops.contains(at) {
-				walk.dereffed_walks.insert(node_key(iter))
-				let one = emit_text(world, bindings[0])
-				if one != "_" {
-					let name = self.emit_stmt_local(one)
-					dereffed = f"let {name} = *{name};"
-				}
+			walk.dereffed_walks.insert(node_key(iter))
+			let one = emit_text(world, bindings[0])
+			if one != "_" {
+				let name = self.emit_stmt_local(one)
+				dereffed = f"let {name} = *{name};"
 			}
+		}
 		if timed {
 			out.push("nikaia_std::par::listed(")
 		}
@@ -3513,8 +3547,8 @@ impl EmitState {
 		if !self.facts.fallible_loops.contains(at)
 			|| self.facts.timed_loops.contains(at)
 			|| self.facts.pausing_loops.contains(at) {
-				return false
-			}
+			return false
+		}
 		return match iter {
 			Expr::Call { func, args, .. } => match func {
 				Expr::Path(segments, _) => args.len() > 0
@@ -3661,6 +3695,11 @@ impl EmitState {
 	/// **A number, a `bool` or a `char` is read out of the view once, where
 	/// the body opens** (`Checked::copied_loop_bindings`, ADR-182 D1, D5), and
 	/// so is an element of a type that copies (`copied_view_bindings`).
+	/// **Rust's own `*x`, not `num::value`** (#3808): the checker marks a
+	/// binding only where the walk lends (a place, a call answering a view,
+	/// a `@stream`), whose item is `&T` below; the call cost 12 `Ir` a turn
+	/// at opt-level 0, and its `Out` hid an open element's type from rustc's
+	/// inference (`let mut open = []` beside an `i64` sum became `i32`).
 	fn emit_stmt_loop_copies(
 		ref self,
 		world: ref EmitWorld,
@@ -3671,7 +3710,7 @@ impl EmitState {
 		for one in bindings {
 			if self.facts.copied_loop_bindings.contains((key, emit_text(world, one))) {
 				let name = self.emit_stmt_local(emit_text(world, one))
-				copied += f"let {name} = nikaia_std::num::value({name});"
+				copied += f"let {name} = *{name};"
 			}
 		}
 		for one in bindings {
@@ -3711,16 +3750,16 @@ impl EmitState {
 								&& args.len() == 1
 								&& (self.facts.method_callees[node_key(receiver)]?.clone() ?? "")
 								== "Vec::push" {
-									match receiver {
-										Expr::Variable(v, _) => {
-											if grown != null {
-												return null
-											}
-											grown = emit_text(world, v)
-										},
-										else => {},
-									}
+								match receiver {
+									Expr::Variable(v, _) => {
+										if grown != null {
+											return null
+										}
+										grown = emit_text(world, v)
+									},
+									else => {},
 								}
+							}
 						},
 						else => {},
 					}
@@ -3966,8 +4005,8 @@ impl EmitState {
 			&& !self.facts.wrapped.contains_key(node_key(expr))
 			&& !self.facts.some_tails.contains(node_key(expr))
 			&& self.either_into_owned(world, expr, scope.function, at) {
-				out.push(".into()")
-			}
+			out.push(".into()")
+		}
 		if !is_return && walk.owned_either_tails.contains(node_key(expr)) {
 			out.push(".into()")
 		}
@@ -4022,21 +4061,21 @@ fn emit_stmt_declare_rests(mut walk: EmitWalk, mut out: EmitOut, mark: i64, kept
 	if walk.async_top >= 0
 		&& walk.statements_open == walk.async_top
 		&& walk.async_hoisted.len() > 0 {
-			let mut brought = String()
-			let mut last = String()
-			for cell in walk.async_hoisted {
-				brought = f"{brought}let {cell} = {emit_stmt_rest_kind(cell)}::new(); "
-				if cell.starts_with("__rests_") {
-					walk.async_rests.push(cell.clone())
-				}
-				last = cell.clone()
+		let mut brought = String()
+		let mut last = String()
+		for cell in walk.async_hoisted {
+			brought = f"{brought}let {cell} = {emit_stmt_rest_kind(cell)}::new(); "
+			if cell.starts_with("__rests_") {
+				walk.async_rests.push(cell.clone())
 			}
-			walk.async_hoisted.clear()
-			declared = f"{brought}{declared}"
-			if walk.async_declared == "" {
-				walk.async_declared = last
-			}
+			last = cell.clone()
 		}
+		walk.async_hoisted.clear()
+		declared = f"{brought}{declared}"
+		if walk.async_declared == "" {
+			walk.async_declared = last
+		}
+	}
 	if declared != "" {
 		out.insert_at(mark, declared)
 	}

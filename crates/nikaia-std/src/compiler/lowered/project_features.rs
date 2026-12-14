@@ -288,7 +288,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
     for _ in 0..items.len() as i64 { inside.push(false); }
     let mut work: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for seed in seeds.iter() {
-        let seed = nikaia_std::num::value(seed);
+        let seed = *seed;
         if !*(&inside[nikaia_std::index::at(seed)]) {
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut inside, (seed) as usize, __nikaia_stored) }; }
             work.push_in(seed, nikaia_std::block::place::Block);
@@ -300,7 +300,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
             for word in (&items[nikaia_std::index::at(at)]).words.iter() {
                 let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for target in found.iter() {
-                    let target = nikaia_std::num::value(target);
+                    let target = *target;
                     if !*(&inside[nikaia_std::index::at(target)]) {
                         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut inside, (target) as usize, __nikaia_stored) }; }
                         work.push_in(target, nikaia_std::block::place::Block);
@@ -313,7 +313,7 @@ pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTree
             let mut some = false;
             let mut all = true;
             for owner in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.iter() {
-                let owner = nikaia_std::num::value(owner);
+                let owner = *owner;
                 if *(&inside[nikaia_std::index::at(owner)]) { some = true; } else { all = false; }
             }
             if any && some || !any && all {
@@ -368,7 +368,7 @@ pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[
             }
             if !readers.is_empty() {
                 roots.reserve(readers.iter().size_hint().0); for at in readers.iter() {
-                    let at = nikaia_std::num::value(at);
+                    let at = *at;
                     roots.push(at);
                 }
                 continue;
@@ -431,7 +431,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind == "impl" {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for owner in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.iter() {
-                let owner = nikaia_std::num::value(owner);
+                let owner = *owner;
                 if *(&core[nikaia_std::index::at(owner)]) { continue; }
                 let mut names: Vec<String> = vec![];
                 for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[nikaia_std::index::at(owner)]) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
@@ -473,7 +473,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         if in_core || users.is_empty() { continue; }
         optional.push(nikaia_std::block::Text::from(key.to_string()));
         for k in users.iter() {
-            let k = nikaia_std::num::value(k);
+            let k = *k;
             uses[nikaia_std::index::at(k)].push(format!("dep:{}", key));
         }
         let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match users.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { nikaia_std::block::Text::from((&resolved[nikaia_std::index::at(k)]).name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -597,7 +597,7 @@ pub(crate) fn features_reader_path(name: &str) -> Option<String> {
 
 #[inline(always)]
 pub(crate) fn features_reader_blanked(lines: &mut Vec<String>, item: &FeatureItem) {
-    for i in item.first..item.last + 1 { { let __nikaia_stored = String::from(""); nikaia_std::index::set(&mut *lines, nikaia_std::index::at(i), __nikaia_stored); } }
+    for i in item.first..item.last + 1 { { let __nikaia_stored = String::from(""); (lines)[nikaia_std::index::at(i)] = __nikaia_stored; } }
     let taken = format!("pub use super::{} as ", item.name);
     for i in 0..lines.len() as i64 { if (*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).trim().starts_with(&*taken) { { let __nikaia_stored = String::from(""); unsafe { nikaia_std::proven::write(&mut *lines, (i) as usize, __nikaia_stored) }; } } }
 }
@@ -625,7 +625,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         for word in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.header.iter() {
             let found = match named.get(nikaia_std::index::as_text(&word)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for target in found.iter() {
-                let target = nikaia_std::num::value(target);
+                let target = *target;
                 if (&items[nikaia_std::index::at(target)]).kind != "impl" && !owners.contains(&target) { owners.push(target); }
             }
         }
@@ -648,7 +648,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         for other in resolved.iter() {
             if nikaia_std::list::contains(&one.implied, &other.name) {
                 seeds.reserve(other.roots.iter().size_hint().0); for root in other.roots.iter() {
-                    let root = nikaia_std::num::value(root);
+                    let root = *root;
                     seeds.push(root);
                 }
             }

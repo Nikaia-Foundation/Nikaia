@@ -102,14 +102,14 @@ impl SvWalk {
         if l % 2u32 == 0u32 { h } else { !h }
     }
     pub(crate) fn falsify(&mut self, c: i64) {
-        { let __nikaia_stored = self.unsat.len() as i64; nikaia_std::index::set(&mut self.unsat_at, (c) as usize, __nikaia_stored); }
+        { let __nikaia_stored = self.unsat.len() as i64; (self.unsat_at)[(c) as usize] = __nikaia_stored; }
         self.unsat.push(c);
     }
     pub(crate) fn satisfy(&mut self, c: i64) {
         let at = *(&self.unsat_at[(c) as usize]);
         let last = *(&self.unsat[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(self.unsat.len() as i64, 1) })]);
-        { let __nikaia_stored = last; nikaia_std::index::set(&mut self.unsat, nikaia_std::index::at(at), __nikaia_stored); }
-        { let __nikaia_stored = at; nikaia_std::index::set(&mut self.unsat_at, nikaia_std::index::at(last), __nikaia_stored); }
+        { let __nikaia_stored = last; (self.unsat)[nikaia_std::index::at(at)] = __nikaia_stored; }
+        { let __nikaia_stored = at; (self.unsat_at)[nikaia_std::index::at(last)] = __nikaia_stored; }
         self.unsat.pop();
         { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.unsat_at, (c) as usize, __nikaia_stored) }; }
     }
@@ -131,12 +131,12 @@ impl SvWalk {
             if h != *(&self.holds[nikaia_std::index::at(a)]) {
                 let up: i64 = if h { 1 } else { -1 };
                 for c in (*(&self.lit_clauses[nikaia_std::index::at(2 * a)])).iter() {
-                    let c = nikaia_std::num::value(c);
+                    let c = *c;
                     if *(&self.scratch[nikaia_std::index::at(c)]) == 0 { self.touched.push(c); }
                     { let __nikaia_stored = up; let __nikaia_at = (c) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.scratch, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut self.scratch, __nikaia_at, __nikaia_stored) }; }
                 }
                 for c in (*(&self.lit_clauses[nikaia_std::index::at(2 * a + 1)])).iter() {
-                    let c = nikaia_std::num::value(c);
+                    let c = *c;
                     if *(&self.scratch[nikaia_std::index::at(c)]) == 0 { self.touched.push(c); }
                     { let __nikaia_stored = up; let __nikaia_at = (c) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.scratch, __nikaia_at) } - __nikaia_stored; unsafe { nikaia_std::proven::write(&mut self.scratch, __nikaia_at, __nikaia_stored) }; }
                 }
@@ -145,7 +145,7 @@ impl SvWalk {
         }
         let mut change: i64 = 0;
         for c in self.touched.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             let before = *(&self.true_count[nikaia_std::index::at(c)]);
             let after = before + *unsafe { nikaia_std::proven::read(&self.scratch, (c) as usize) };
             if before == 0 && after > 0 { change -= *(&self.weight[nikaia_std::index::at(c)]); }
@@ -164,7 +164,7 @@ impl SvWalk {
             self.row_value[nikaia_std::index::at(a)] += *(&(&self.col_ks[nikaia_std::index::at(m.col)])[(i) as usize]) * m.delta;
             let h = sv_walk_holds(*(&self.row_value[nikaia_std::index::at(a)]), &(&self.atoms[nikaia_std::index::at(a)]).rel);
             if h != *(&self.holds[nikaia_std::index::at(a)]) {
-                { let __nikaia_stored = h; nikaia_std::index::set(&mut self.holds, nikaia_std::index::at(a), __nikaia_stored); }
+                { let __nikaia_stored = h; (self.holds)[nikaia_std::index::at(a)] = __nikaia_stored; }
                 let (made, lost) = if h { (2 * a, 2 * a + 1) } else { (2 * a + 1, 2 * a) };
                 for c in (*(&self.lit_clauses[nikaia_std::index::at(made)])).copy_owned() {
                     self.true_count[nikaia_std::index::at(c)] += 1;
@@ -214,7 +214,7 @@ pub(crate) fn sv_walk_start(query: &SvQuery, carried: &[Vec<u32>]) -> Option<SvW
     while c < w.clauses.len() as i64 {
         let mut count: i64 = 0;
         for l in (*unsafe { nikaia_std::proven::read(&w.clauses, (c) as usize) }).iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             if ((l / 2u32) as i64) >= atoms { return None; }
             (*unsafe { nikaia_std::proven::slot(&mut w.lit_clauses, (l as i64) as usize) }).push(c);
             if w.lit_holds(l) { count += 1; }
@@ -265,16 +265,16 @@ pub(crate) fn sv_walk(query: &SvQuery, carried: &[Vec<u32>], params: &SvWalkPara
             }
         }
         if best >= 0 && *(&scores[nikaia_std::index::at(best)]) < 0 {
-            { let __nikaia_stored = step; nikaia_std::index::set(&mut w.moved_at, nikaia_std::index::at((&candidates[nikaia_std::index::at(best)]).col), __nikaia_stored); }
+            { let __nikaia_stored = step; (w.moved_at)[nikaia_std::index::at((&candidates[nikaia_std::index::at(best)]).col)] = __nikaia_stored; }
             w.apply(unsafe { nikaia_std::proven::read(&candidates, (best) as usize) });
         } else {
             for f in w.unsat.iter() {
-                let f = nikaia_std::num::value(f);
+                let f = *f;
                 w.weight[nikaia_std::index::at(f)] += 1;
             }
             if best >= 0 {
                 let pick = if rng.below(1000) < params.noise { rng.below(candidates.len() as i64) } else { best };
-                { let __nikaia_stored = step; nikaia_std::index::set(&mut w.moved_at, nikaia_std::index::at((&candidates[nikaia_std::index::at(pick)]).col), __nikaia_stored); }
+                { let __nikaia_stored = step; (w.moved_at)[nikaia_std::index::at((&candidates[nikaia_std::index::at(pick)]).col)] = __nikaia_stored; }
                 w.apply((&candidates[nikaia_std::index::at(pick)]));
             }
         }

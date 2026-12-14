@@ -44,7 +44,7 @@ pub(crate) fn sv_fits32(k: i64) -> bool { k >= -2147483648 && k <= 2147483647 }
 pub(crate) fn sv_content(ks: &[i64]) -> Option<i64> {
     let mut g: i64 = 0;
     for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if g > 0 && k % g == 0 { continue; }
         g = match sv_gcd(g, k) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if g == 1 { return Some(1); }
@@ -57,7 +57,7 @@ pub(crate) fn sv_reduced(ks: Vec<i64>) -> Vec<i64> {
     if g <= 1 { return ks; }
     let mut out: Vec<i64> = vec![];
     out.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         out.push(k / g);
     }
     out
@@ -67,7 +67,7 @@ pub(crate) fn sv_reduced(ks: Vec<i64>) -> Vec<i64> {
 pub(crate) fn sv_max_abs(ks: &[i64]) -> Option<i64> {
     let mut most: i64 = 0;
     for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let a = match k.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None };
         if a > most { most = a; }
     }

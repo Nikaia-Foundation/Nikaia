@@ -546,13 +546,13 @@ impl SvSmtReader {
             SolverTerm::Ne(a, b) => { self.reads_both(a, b, seen, names); },
             SolverTerm::And(ref parts) => {
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     self.reads(part, seen, names);
                 }
             },
             SolverTerm::Or(ref parts) => {
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     self.reads(part, seen, names);
                 }
             },
@@ -567,7 +567,7 @@ impl SvSmtReader {
         let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         for id in facts.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             self.reads(id, &mut seen, &mut names);
         }
         let mut done: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -943,13 +943,13 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
     let mut assertions: Vec<i64> = vec![];
     for level in stack.iter() {
         assertions.reserve(level.iter().size_hint().0); for id in level.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             assertions.push(id);
         }
     }
     let mut facts = assertions.copy_owned();
     facts.reserve(reader.side.iter().size_hint().0); for id in reader.side.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         facts.push(id);
     }
     match reader.definitions(&facts) {
@@ -957,7 +957,7 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
     }
     assertions.reserve(reader.side.iter().size_hint().0); for id in reader.side.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         assertions.push(id);
     }
     SvSmtRead::Script(LgScript { arena: reader.arena, assertions }, SvSorts { reals: reader.reals, nl: reader.nl })
@@ -992,7 +992,7 @@ pub(crate) fn sv_smtlib_test_row(name: &str, source: &'static str) -> String {
         SvSmtRead::Script(ref s, ref sorts) => {
             #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             shown.reserve_in(s.assertions.iter().size_hint().0, nikaia_std::block::place::Block); for id in s.assertions.iter() {
-                let id = nikaia_std::num::value(id);
+                let id = *id;
                 shown.push_in(s.arena.text(id), nikaia_std::block::place::Block);
             }
             let mut reals: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

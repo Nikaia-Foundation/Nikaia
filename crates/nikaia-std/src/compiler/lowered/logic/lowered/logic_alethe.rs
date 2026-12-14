@@ -143,7 +143,7 @@ pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
                 let mut out: Vec<LgClause> = vec![];
                 let mut i = 0;
                 out.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     let tautology = proof.step(&format!("(cl (not {}) {}) :rule and_pos :args ({})", written, lg_term(&arena, part), i));
                     out.push(lg_resolved(&arena, proof, clause, &rest, &tautology, &vec![LgPart { id: part, positive: true }]));
                     i += 1;
@@ -153,7 +153,7 @@ pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
                 let mut negations: Vec<String> = vec![];
                 let mut instead: Vec<LgPart> = vec![];
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     negations.push(format!("(not {})", lg_term(&arena, part)));
                     instead.push(LgPart { id: part, positive: false });
                 }
@@ -166,7 +166,7 @@ pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
                 let mut texts: Vec<String> = vec![];
                 let mut instead: Vec<LgPart> = vec![];
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     texts.push(lg_term(&arena, part));
                     instead.push(LgPart { id: part, positive: true });
                 }
@@ -176,7 +176,7 @@ pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
                 let mut out: Vec<LgClause> = vec![];
                 let mut i = 0;
                 out.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     let tautology = proof.step(&format!("(cl {} (not {})) :rule or_neg :args ({})", lg_term(&arena, id), lg_term(&arena, part), i));
                     out.push(lg_resolved(&arena, proof, clause, &rest, &tautology, &vec![LgPart { id: part, positive: false }]));
                     i += 1;
@@ -221,7 +221,7 @@ pub(crate) fn lg_bound_term(arena: &mut TermArena, lin: &LgLin) -> i64 {
     let mut sum: i64 = -1;
     let mut have = false;
     for (name, k) in lin.terms.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let v = arena.var(name);
         let mut part = v;
         if k != 1 {
@@ -251,7 +251,7 @@ pub(crate) fn lg_alethe_number(n: i64) -> String {
 pub(crate) fn lg_atom(lin: &LgLin) -> String {
     let mut items: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in lin.terms.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if k == 1 { items.push_in(lg_symbol(name), nikaia_std::block::place::Block); } else { items.push_in(format!("(* {} {})", lg_alethe_number(k), lg_symbol(name)), nikaia_std::block::place::Block); }
     }
     if lin.constant != 0 || items.is_empty() { items.push_in(lg_alethe_number(lin.constant), nikaia_std::block::place::Block); }
@@ -289,7 +289,7 @@ pub(crate) fn lg_choice(arena: &mut TermArena, proof: &mut LgProof, chosen: &[Lg
     #[allow(unused_mut)] let mut source_text: Vec<String> = vec![];
     let mut source_weight: Vec<i64> = vec![];
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let mut id = fact;
         let mut positive = true;
         match arena.at(fact) {
@@ -359,7 +359,7 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
             let before_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string());
             let mut factor: i64 = 0;
             for (_, k) in before.terms.iter() {
-                let k = nikaia_std::num::value(k);
+                let k = *k;
                 factor = lg_gcd(factor, k.abs());
             }
             let bound = lg_tightened(&before);
@@ -475,7 +475,7 @@ pub fn lg_alethe_write(source: &TermArena, facts: &[i64], goal: i64) -> Option<S
     let mut proof = LgProof { text: String::from(""), count: 0 };
     let mut pending: Vec<LgClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
     pending.reserve_in(facts.iter().size_hint().0, nikaia_std::block::place::Block); for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let step = proof.assume(&lg_term(&arena, fact));
         pending.push_in(LgClause { step, parts: vec![LgPart { id: fact, positive: true }] }, nikaia_std::block::place::Block);
     }

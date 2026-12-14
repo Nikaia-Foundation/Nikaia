@@ -1236,7 +1236,7 @@ pub(crate) fn from_as_pointed(result: &str) -> String {
         let n: Vec<scalar> = nikaia_std::list::scalars(name.chars());
         if n.is_empty() || !(is_lower(*unsafe { nikaia_std::proven::read(&n, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&n, (0) as usize) } == '_') { return text; }
         for one in n.iter() {
-            let one = nikaia_std::num::value(one);
+            let one = *one;
             if !is_word_char(one) { return text; }
         }
         names.push(nikaia_std::block::Text::from(name.to_string()));

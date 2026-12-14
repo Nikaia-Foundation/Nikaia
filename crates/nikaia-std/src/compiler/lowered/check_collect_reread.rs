@@ -255,7 +255,7 @@ pub(crate) fn reread_ascii_text(expr: &Expr) -> i64 {
     match expr {
         Expr::LitStr { text, .. } => {
             for b in text.as_bytes().iter() {
-                let b = nikaia_std::num::value(b);
+                let b = *b;
                 if b >= 128 { return -1; }
             }
             return text.len() as i64;
