@@ -177,6 +177,10 @@ pub fn absorb_into(
 					fails.push(kind.clone())
 				}
 			}
+			// Sorted again under the prefix, as a set of this package's
+			// own is: `lib::Fault` beside `io::IoError` is one sum, not
+			// two in other orders that no `?` converts between (#3007).
+			fails.sort()
 			entry.fails_with = fails
 		}
 		ledger.functions.insert(key_under(name, prefix, qualified), entry)

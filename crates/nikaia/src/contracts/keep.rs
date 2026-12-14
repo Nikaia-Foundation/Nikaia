@@ -296,12 +296,14 @@ pub(crate) fn beside(units: &[&Parsed]) -> Context {
     let mut all = Context {
         borrowing: crate::emit::package_borrowing(units),
         structs: Default::default(),
+        variants: Default::default(),
     };
     for unit in units {
         let theirs = Context::of(&unit.interner, &unit.program.items);
         for (name, declared) in theirs.structs {
             all.structs.entry(name).or_insert(declared);
         }
+        all.variants.extend(theirs.variants);
     }
     all
 }
@@ -344,6 +346,7 @@ pub(crate) fn buffer_plans_indexed(
     let mut context = Context::of(&parsed.interner, &parsed.program.items);
     if let Some(theirs) = beside {
         context.borrowing.extend(theirs.borrowing.iter().cloned());
+        context.variants.extend(theirs.variants.iter().cloned());
         for (name, declared) in &theirs.structs {
             context
                 .structs
