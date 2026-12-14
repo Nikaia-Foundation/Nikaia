@@ -86,6 +86,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         a_program = a_program || other.has_main;
         for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns, &types)); }
     }
+    for name in bounds_tests_changed(program, words) { lost.insert(rules_changed_name(&name, &returns, &types)); }
     let mut lists: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut nested: collections::BTreeSet<String> = collections::BTreeSet::new();

@@ -378,17 +378,17 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let p33: i64 = 8589934592i64;
     let p40: i64 = 1099511627776i64;
     let mut out: String = String::from("");
-    let r = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(0u32, p31), sv_row_test_term(1u32, unsafe { nikaia_std::proven::mul::<i64>(3, p31) })], p31), || sv_row_constant(0).into());
+    let r = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(0u32, p31), sv_row_test_term(1u32, 3 * p31)], p31), || sv_row_constant(0).into());
     let s = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(0u32, p31), sv_row_test_term(1u32, p31), sv_row_test_term(2u32, 2)], 0), || sv_row_constant(0).into());
     let minus = nikaia_std::index::or(sv_row_scale(&s, -1), || sv_row_constant(0).into());
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("r = {}, s = {}\n", sv_row_text(&r), sv_row_text(&s))));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^33·r + 2^33·s in i64: {}\n", sv_row_test_show((sv_row_combine(p33, &r, p33, &s)).as_ref()))));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^33·r + 2^33·s exact: {}\n", sv_row_test_show((sv_row_combine_exact(p33, &r, p33, &s)).as_ref()))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^33·r - 2^33·(-s) exact: {}\n", sv_row_test_show((sv_row_combine_exact(p33, &r, unsafe { nikaia_std::proven::sub::<i64>(0, p33) }, &minus)).as_ref()))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^33·r - 2^33·(-s) exact: {}\n", sv_row_test_show((sv_row_combine_exact(p33, &r, 0 - p33, &minus)).as_ref()))));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("small rows take the i64 path: {}\n", sv_row_test_show((sv_row_combine_exact(1, &r, -1, &r)).as_ref()))));
     let t = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(0u32, p40)], 0), || sv_row_constant(0).into());
     let u = nikaia_std::index::or(sv_row_of(vec![sv_row_test_term(0u32, 1), sv_row_test_term(1u32, 1)], 0), || sv_row_constant(0).into());
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^40·{} + (2^40 + 1)·({}), gcd 1: {}\n", sv_row_text(&t), sv_row_text(&u), sv_row_test_show((sv_row_combine_exact(p40, &t, unsafe { nikaia_std::proven::add::<i64>(p40, 1) }, &u)).as_ref()))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^40·{} + (2^40 + 1)·({}), gcd 1: {}\n", sv_row_text(&t), sv_row_text(&u), sv_row_test_show((sv_row_combine_exact(p40, &t, p40 + 1, &u)).as_ref()))));
     let expected = vec!["r = 2147483648·x0 + 6442450944·x1 + 2147483648, s = 2147483648·x0 + 2147483648·x1 + 2·x2", "2^33·r + 2^33·s in i64: refused", "2^33·r + 2^33·s exact: 2147483648·x0 + 4294967296·x1 + x2 + 1073741824", "2^33·r - 2^33·(-s) exact: 2147483648·x0 + 4294967296·x1 + x2 + 1073741824", "small rows take the i64 path: 0", "2^40·1099511627776·x0 + (2^40 + 1)·(x0 + x1), gcd 1: refused"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())

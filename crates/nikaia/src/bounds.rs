@@ -64,10 +64,11 @@ pub struct Proven {
     /// report lists them.
     pub appends_open: HashSet<i64>,
     /// **Each walked body's counters that are never negative**
-    /// (`tools/emit_locals.nika`), by the body's address in the `Parsed`
-    /// both walks borrow: the emitter reads them back rather than walking the
-    /// body a second time.
-    pub nonnegative_locals: HashMap<usize, HashSet<winnow_grammar::Symbol>>,
+    /// (`tools/emit_locals.nika`), by where the body stands in the source
+    /// ([`body_key`]): the emitter reads them back rather than walking the
+    /// body a second time, from the parse proved or from the same file
+    /// parsed again with its tests as functions (#3756).
+    pub nonnegative_locals: HashMap<BodyKey, HashSet<String>>,
     /// **The method calls whose callee's precondition holds where they
     /// stand** ([ADR-269](../../docs/specification/adr/adr-269.md) D20, #776),
     /// by the receiver's node, with the callee's ledger key.
@@ -160,7 +161,7 @@ pub fn proven_taken(
         .ok()
         .and_then(|mut kept| kept.as_mut()?.remove(&unit_of(parsed)));
     if let Some((question, proven)) = held
-        && question == question_of(parsed, beside, facts, ledgers)
+        && (question == HANDED || question == question_of(parsed, beside, facts, ledgers))
     {
         return proven;
     }
@@ -209,7 +210,37 @@ pub fn proven_kept_or_walked(
     out
 }
 
-/// A unit by its items, whose addresses the proof's counters are keyed by.
+/// **Where a body stands in its file**: its first statement's bytes and its
+/// length. The same file parsed again gives the same key, where an address
+/// would differ (#3756). An empty body counts nothing and has none.
+pub type BodyKey = (u32, u32, usize);
+
+/// The [`BodyKey`] of `body`.
+pub fn body_key(body: &crate::ast::Block) -> Option<BodyKey> {
+    let first = body.stmts.first()?;
+    Some((first.span.start, first.span.end, body.stmts.len()))
+}
+
+/// **A file's proof handed to its lowering with its tests as functions**
+/// (ADR-prover-loops-v1 D18, #3756): the file is proved once, with its `test`
+/// blocks left in and read as code that may change what it reaches, and the
+/// lowering of the same source parsed again with the tests as functions takes
+/// that proof. Both parses read the same bytes, so their nodes have the same
+/// ids and their bodies the same [`BodyKey`]s; the test functions have no
+/// node the proof holds, so every check in them stays.
+pub fn hand_over(proved: &Parsed, lowered: &Parsed) {
+    if let Ok(mut kept) = LEDGER_PROOFS.lock() {
+        let map = kept.get_or_insert_with(HashMap::new);
+        if let Some((_, proven)) = map.remove(&unit_of(proved)) {
+            map.insert(unit_of(lowered), (HANDED.iter().copied().collect(), proven));
+        }
+    }
+}
+
+/// The question a handed proof answers: any ([`hand_over`]).
+const HANDED: [u64; 1] = [u64::MAX];
+
+/// A unit by its items, under which its proof is kept.
 fn unit_of(parsed: &Parsed) -> usize {
     parsed.program.items.as_ptr() as usize
 }
@@ -413,10 +444,16 @@ pub fn proven_asked(
             crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
         },
         &mut |body, symbols| {
-            counters.borrow_mut().insert(
-                std::ptr::from_ref(body) as usize,
-                symbols.iter().copied().collect(),
-            );
+            let Some(key) = body_key(body) else { return };
+            let known: HashSet<String> =
+                symbols.iter().map(|s| parsed.text(*s).to_text()).collect();
+            // Two bodies that start with the same statement keep only what
+            // both know (`{ { … } }`).
+            counters
+                .borrow_mut()
+                .entry(key)
+                .and_modify(|held: &mut HashSet<String>| held.retain(|n| known.contains(n)))
+                .or_insert(known);
         },
         &mut || crate::fold_bound::proven_counters(parsed, &facts.arithmetic),
     );
