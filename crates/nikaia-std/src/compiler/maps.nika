@@ -198,12 +198,21 @@ fn mp_of(
 			label: at.label.clone(),
 			owner: at.owner.clone(),
 			path: at.path.clone(),
-			group: f"{at.scope}|{seed}|{at.path}",
+			group: f"{at.scope}|{seed}|{at.path.replace("[]", "")}",
 			within: within,
 		})
 		let before = out.len()
+		// **The maps a map holds** (#3781) are positions of their own, at
+		// `[]` below it, so that the body can tell them from it.
+		let inner = MpAt {
+			owner: at.owner.clone(),
+			label: f"{at.label}[]",
+			scope: at.scope.clone(),
+			path: f"{at.path}[]",
+			within: at.within,
+		}
 		for generic in ty.generics {
-			mp_of(g, held, structs, key, arity, unit, generic, at, out, depth + 1)
+			mp_of(g, held, structs, key, arity, unit, generic, inner, out, depth + 1)
 		}
 		if out.len() > before {
 			g.nested = true
@@ -239,6 +248,27 @@ fn mp_of(
 	for generic in ty.generics {
 		mp_of(g, held, structs, key, arity, unit, generic, at, out, depth + 1)
 	}
+}
+
+/// Whether the position at `p` is the one at `path` or below it: a field
+/// (`.f`) or the values of a map that holds maps (`[]`, #3781).
+fn mp_under(p: ref String, path: ref String) -> bool {
+	return p == path || p.starts_with(f"{path}.") || p.starts_with(f"{path}[]")
+}
+
+/// The roots of a name's positions that hold maps, with the root of the maps
+/// they hold: `p[]` is held by `p` (#3781).
+fn mp_inner_links(held: ref Vec[(String, i64)]) -> Vec[(i64, i64)] {
+	let mut out: Vec[(i64, i64)] = []
+	for (p, id) in held {
+		let outer: String = (p.strip_suffix("[]") ?? continue).clone()
+		for (q, other) in held {
+			if q == outer {
+				out.push((other, id))
+			}
+		}
+	}
+	return out
 }
 
 /// What a key is made of: names, or nothing a caller can vouch for.
@@ -305,6 +335,8 @@ struct MpBody {
 	/// **A literal a `let` binds, read where its name goes** (#3781): into
 	/// the result, field by field, or else as a value at the end.
 	literals: collections::BTreeMap[String, ref Expr],
+	/// **The root of the maps a map holds**, by the map's root (#3781).
+	inner_of: collections::BTreeMap[i64, i64],
 }
 
 impl MpBody {
@@ -360,7 +392,15 @@ impl MpBody {
 					return null
 				}
 				self.expr(index)
-				return found
+				// A lookup in a map that holds maps is at their position.
+				let (var, path) = found ?? return null
+				let below = f"{path}[]"
+				for (p, _) in self.roots[var]?.clone() ?? [] {
+					if p.starts_with(below) {
+						return (var, below)
+					}
+				}
+				return (var, path)
 			},
 			else => return null,
 		}
@@ -375,10 +415,9 @@ impl MpBody {
 				return MpRes::Map(id)
 			}
 		}
-		let below = f"{path}."
 		let mut under = path.is_empty()
 		for (p, _) in held {
-			if p.starts_with(below) {
+			if p != path && mp_under(p, path) {
 				under = true
 			}
 		}
@@ -396,7 +435,7 @@ impl MpBody {
 				let dep = self.deps(index)
 				self.add(root, dep)
 				self.expr(index)
-				return root
+				return self.inner_of[root] ?? root
 			},
 			Expr::Variable(..) => return self.place_named(e),
 			Expr::Field { .. } => return self.place_named(e),
@@ -415,10 +454,9 @@ impl MpBody {
 	fn roots_of(ref mut self, e: ref Expr) -> Vec[i64]? {
 		let (var, path) = self.locate(e) ?? return null
 		let held = self.roots[var]?.clone() ?? return null
-		let below = f"{path}."
 		let mut found: Vec[i64] = []
 		for (p, id) in held {
-			if p == path || p.starts_with(below) {
+			if mp_under(p, path) {
 				found.push(id)
 			}
 		}
@@ -568,7 +606,33 @@ impl MpBody {
 								if !self.call_follows(func, args, ids) {
 									self.doubt()
 								}
+								self.link_inner(mp_inner_links(held))
 								self.roots.insert(name, held)
+								return
+							}
+						},
+						Expr::Index { .. } => {
+							if self.let_a_held_map(names[0], value) {
+								return
+							}
+						},
+						Expr::Try(..) => {
+							if self.let_a_held_map(names[0], value) {
+								return
+							}
+						},
+						Expr::Coalesce { .. } => {
+							if self.let_a_held_map(names[0], value) {
+								return
+							}
+						},
+						Expr::MethodCall { .. } => {
+							if self.let_a_held_map(names[0], value) {
+								return
+							}
+						},
+						Expr::SafeMethod { .. } => {
+							if self.let_a_held_map(names[0], value) {
 								return
 							}
 						},
@@ -639,6 +703,22 @@ impl MpBody {
 		}
 	}
 
+	/// **A `let` of a map read out of a map that holds maps** (#3781): the
+	/// name stands for that map's root.
+	fn let_a_held_map(ref mut self, word: winnow_grammar::Symbol, value: ref Expr) -> bool {
+		let name = mp_text(self.words, word)
+		if self.params.contains(name) || self.roots.contains_key(name) {
+			return false
+		}
+		let found = self.value_roots(value) ?? return false
+		if found.len() != 1 {
+			self.doubt()
+			return true
+		}
+		self.roots.insert(name, [("", found[0])])
+		return true
+	}
+
 	fn assign_whole(ref mut self, target: ref Expr, value: ref Expr) {
 		let kind = self.classify(target)
 		let is_not = match kind {
@@ -666,6 +746,44 @@ impl MpBody {
 		self.returned(value ?? return)
 	}
 
+	/// **A method of a map that holds maps** (#3781): `insert` joins the map
+	/// it puts in to the ones held; what only reads keys or the count is
+	/// followed; any other hands a held map out unseen.
+	fn held_maps_call(ref mut self, root: i64, name: String, args: ref Vec[Expr]) {
+		let inner = self.inner_of[root] ?? 0
+		if name == "insert" && args.len() == 2 {
+			let dep = self.deps(args[0])
+			self.add(root, dep)
+			self.expr(args[0])
+			if self.map_made(args[1]) {
+				return
+			}
+			let mut found = self.value_roots(args[1])
+			if found == null {
+				found = self.roots_of(args[1])
+			}
+			if found == null {
+				self.doubt()
+				self.expr(args[1])
+				return
+			}
+			let roots = found ?? []
+			if roots.len() != 1 || self.inner_of.contains_key(inner) {
+				self.doubt()
+				return
+			}
+			self.union(inner, roots[0])
+			return
+		}
+		match name {
+			"len" | "is_empty" | "contains_key" | "contains" | "capacity" | "clear" => {},
+			else => self.doubt(),
+		}
+		for a in args {
+			self.expr(a)
+		}
+	}
+
 	/// What a `for` binds: the keys of a map it walks, or what the iterable
 	/// is made of.
 	fn iterated(ref mut self, iter: ref Expr) -> MpDep {
@@ -675,12 +793,18 @@ impl MpBody {
 				let m = mp_text(self.words, method)
 				if m == "keys" || m == "values" || m == "iter" {
 					walked = self.place(receiver)
+					if m != "keys" && walked != null && self.inner_of.contains_key(walked ?? 0) {
+						self.doubt()
+					}
 				} else {
 					walked = self.place(iter)
 				}
 			},
 			else => {
 				walked = self.place(iter)
+				if walked != null && self.inner_of.contains_key(walked ?? 0) {
+					self.doubt()
+				}
 			},
 		}
 		if walked != null {
@@ -707,10 +831,9 @@ impl MpBody {
 
 	/// The result's roots at or below `under`.
 	fn targets_of(ref self, under: String) -> Vec[i64] {
-		let below = f"{under}."
 		let mut targets: Vec[i64] = []
 		for (p, id) in self.result {
-			if p == under || p.starts_with(below) {
+			if mp_under(p, under) {
 				targets.push(id)
 			}
 		}
@@ -834,6 +957,49 @@ impl MpBody {
 		}
 		let known = self.callees[name]?.clone() ?? return false
 		return self.shape_follows(known, [], args, into)
+	}
+
+	/// Notes which root holds the maps of which (#3781).
+	fn link_inner(ref mut self, links: Vec[(i64, i64)]) {
+		for (outer, inner) in links {
+			self.inner_of.insert(outer, inner)
+		}
+	}
+
+	/// **The roots of a map read out of a map that holds maps** (#3781):
+	/// `m[k]`, with `?`, `.clone()` and a `?? HashMap()` around it; null
+	/// for any other value.
+	fn value_roots(ref mut self, e: ref Expr) -> Vec[i64]? {
+		match e {
+			Expr::Try(inner, _) => return self.value_roots(inner),
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if args.is_empty() && mp_text(self.words, method) == "clone" {
+					return self.value_roots(receiver)
+				}
+				return null
+			},
+			Expr::SafeMethod { receiver, method, args, .. } => {
+				if args.is_empty() && mp_text(self.words, method) == "clone" {
+					return self.value_roots(receiver)
+				}
+				return null
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				if !self.map_made(fallback) {
+					return null
+				}
+				return self.value_roots(value)
+			},
+			Expr::Index { base, .. } => {
+				let outer = self.place(base) ?? return null
+				if !self.inner_of.contains_key(outer) {
+					return null
+				}
+				self.place(e)
+				return self.roots_of(e)
+			},
+			else => return null,
+		}
 	}
 
 	/// The ways down to the positions of a known callee's result, or null
@@ -1036,6 +1202,13 @@ impl MpBody {
 			Expr::MethodCall { receiver, method, args, config, .. } => {
 				let name = mp_text(self.words, method)
 				let root = self.place(receiver)
+				if root != null && self.inner_of.contains_key(root ?? 0) {
+					self.held_maps_call(root ?? 0, name, args)
+					for c in config {
+						self.expr(c.value)
+					}
+					return
+				}
 				if root != null {
 					if mp_adds(name) {
 						let mut dep = mp_nothing()
@@ -1063,7 +1236,13 @@ impl MpBody {
 			},
 			// A lookup, `m[k]`: reads the map and hands back a value.
 			Expr::Index { base, index, .. } => {
-				if self.place(base) != null {
+				let outer = self.place(base)
+				if outer != null {
+					// A map read out of one that holds maps goes somewhere
+					// unseen (#3781).
+					if self.inner_of.contains_key(outer ?? 0) {
+						self.doubt()
+					}
 					self.expr(index)
 				} else {
 					self.field_or(e)
@@ -1421,12 +1600,13 @@ fn mp_lines(
 		root_name: [],
 		parent: [],
 		adds: [],
-		all_keyed: g.nested,
+		all_keyed: false,
 		locals: collections::BTreeMap(),
 		result: [],
 		callees: callees,
 		pending: pending,
 		literals: collections::BTreeMap(),
+		inner_of: collections::BTreeMap(),
 	}
 	// One root per position: the ids are the positions' numbers.
 	for p in positions {
@@ -1439,6 +1619,10 @@ fn mp_lines(
 			held.push((p.path.clone(), id))
 			b.roots.insert(p.owner.clone(), held)
 		}
+	}
+	let owners = b.roots.clone()
+	for (_, held) in owners {
+		b.link_inner(mp_inner_links(held))
 	}
 	if read_body {
 		b.block(body, ret != null)
