@@ -2028,6 +2028,7 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Housed<T> {
 mod boxed;
 mod classes;
 mod list;
+pub mod placed;
 pub mod text;
 
 pub use boxed::Boxed;

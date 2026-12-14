@@ -12,9 +12,10 @@
 //! for `Vec<T>` hands over the same memory, as `From<Vec<T>>` takes it; only a
 //! list in the block is copied out, which D9 lets the emitter never ask for.
 
+use crate::placed::PlacedVec;
 use crate::{Address, Place, Where, full};
 use allocator_api2::alloc::{Allocator, Layout};
-use allocator_api2::vec::Vec as PlacedVec;
+use allocator_api2::vec::Vec as ApiVec;
 use std::borrow::{Borrow, BorrowMut};
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -23,17 +24,18 @@ use std::ops::{Deref, DerefMut, RangeBounds};
 
 /// **A list whose growth may be refused** (D4), placed by its handle.
 ///
-/// **It holds its `Vec` directly** (#490, supervisor 2026-11-09), so it is
-/// as large as the `Vec`, 24 bytes: no place is kept beside it (ADR-327 D19): the nesting depth on the default stack.
-/// `allocator-api2`'s `Vec` has no `#[may_dangle]` on stable Rust, so a list
+/// **It holds its buffer directly** (#490, supervisor 2026-11-09), so it is
+/// as large as a `Vec`, 24 bytes: no place is kept beside it (ADR-327 D19): the nesting depth on the default stack.
+/// The buffer is `placed::PlacedVec`, its length first (#3821).
+/// It has no `#[may_dangle]` on stable Rust, so a list
 /// of views keeps what it views borrowed until it is dropped; the emitter
 /// drops such a list at its last use where what it views ends first
 /// (`view_list_drops`).
 pub struct List<T> {
-    items: PlacedVec<T, Address>,
+    items: PlacedVec<T>,
 }
 
-const _: () = assert!(size_of::<List<u8>>() == size_of::<PlacedVec<u8, Address>>());
+const _: () = assert!(size_of::<List<u8>>() == size_of::<PlacedVec<u8>>());
 const _: () = assert!(size_of::<List<u8>>() == 24);
 
 /// **What a list's growth does to its `Vec`**, whoever holds it: a [`List`] or a
@@ -46,7 +48,7 @@ pub(crate) trait Grow<T> {
     /// Push `item`, ending the task where the block refuses (D6).
     fn push_or_end(&mut self, item: T);
     /// The elements from `at` on, as a new `Vec` in the same place.
-    fn split_off_placed(&mut self, at: usize) -> PlacedVec<T, Address>;
+    fn split_off_placed(&mut self, at: usize) -> PlacedVec<T>;
     /// Whether its memory is the global allocator's, or none at all.
     fn is_outside(&self) -> bool;
     /// Append a run of elements with one copy.
@@ -101,7 +103,7 @@ fn grown<T, A: Allocator>(
 ) -> (*mut T, usize) {
     // SAFETY: the parts of a live `Vec`, which `grow_in_place` read from it.
     let mut items =
-        ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, place) });
+        ManuallyDrop::new(unsafe { ApiVec::from_raw_parts_in(ptr, len, capacity, place) });
     let guard = AbortOnUnwind;
     let refused = items.try_reserve(more).is_err();
     std::mem::forget(guard);
@@ -115,7 +117,7 @@ fn grown<T, A: Allocator>(
 /// `Vec`'s parts cross the call, so its address does not escape.
 #[inline(always)]
 #[track_caller]
-pub(crate) fn grow_in_place<T>(items: &mut PlacedVec<T, Address>, more: usize) {
+pub(crate) fn grow_in_place<T>(items: &mut PlacedVec<T>, more: usize) {
     let len = items.len();
     let (ptr, capacity) = grown_here(items.as_mut_ptr(), len, items.capacity(), more);
     // SAFETY: as in `grow_in_place_at`.
@@ -148,11 +150,7 @@ fn grown_here<T>(ptr: *mut T, len: usize, capacity: usize, more: usize) -> (*mut
 /// [`grown`].
 #[inline(always)]
 #[track_caller]
-pub(crate) fn grow_in_place_at<T, P: Place>(
-    items: &mut PlacedVec<T, Address>,
-    place: P,
-    more: usize,
-) {
+pub(crate) fn grow_in_place_at<T, P: Place>(items: &mut PlacedVec<T>, place: P, more: usize) {
     let len = items.len();
     let (ptr, capacity) = grown(items.as_mut_ptr(), len, items.capacity(), place, more);
     // SAFETY: `grown` returned the grown buffer of the `Vec` whose parts it
@@ -174,8 +172,8 @@ pub(crate) fn grow_in_place_at<T, P: Place>(
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn grow_exact_at<T>(items: &mut PlacedVec<T, Address>, at: Where, more: usize) {
-    let mut placed = ManuallyDrop::new(PlacedVec::<T, Where>::new_in(at));
+fn grow_exact_at<T>(items: &mut PlacedVec<T>, at: Where, more: usize) {
+    let mut placed = ManuallyDrop::new(ApiVec::<T, Where>::new_in(at));
     if placed.try_reserve_exact(more).is_err() {
         full()
     }
@@ -197,11 +195,11 @@ fn grow_exact_at<T>(items: &mut PlacedVec<T, Address>, at: Where, more: usize) {
 /// (D6).
 #[inline(always)]
 #[track_caller]
-pub(crate) fn with_room_at<T, P: Place>(room: usize, place: P) -> PlacedVec<T, Address> {
+pub(crate) fn with_room_at<T, P: Place>(room: usize, place: P) -> PlacedVec<T> {
     if room == 0 {
         return empty_at(place.at());
     }
-    let mut placed = ManuallyDrop::new(PlacedVec::<T, P>::new_in(place));
+    let mut placed = ManuallyDrop::new(ApiVec::<T, P>::new_in(place));
     if placed.try_reserve_exact(room).is_err() {
         full()
     }
@@ -213,13 +211,13 @@ pub(crate) fn with_room_at<T, P: Place>(room: usize, place: P) -> PlacedVec<T, A
 /// **An empty `Vec` placed at `at`** (D19): no room, its pointer the
 /// place's mark, so its first growth goes there.
 #[inline(always)]
-pub(crate) fn empty_at<T>(at: Where) -> PlacedVec<T, Address> {
+pub(crate) fn empty_at<T>(at: Where) -> PlacedVec<T> {
     // SAFETY: no room, so nothing is allocated or freed; a mark is aligned
     // for every `T` it is given to, else it is dangling.
     unsafe { PlacedVec::from_raw_parts_in(at.mark::<T>().as_ptr(), 0, 0, Address) }
 }
 
-impl<T> Grow<T> for PlacedVec<T, Address> {
+impl<T> Grow<T> for PlacedVec<T> {
     #[inline]
     #[track_caller]
     fn grow(&mut self, more: usize) {
@@ -265,14 +263,16 @@ impl<T> Grow<T> for PlacedVec<T, Address> {
     }
 
     #[inline]
-    fn split_off_placed(&mut self, at: usize) -> PlacedVec<T, Address> {
+    fn split_off_placed(&mut self, at: usize) -> PlacedVec<T> {
         assert!(
             at <= self.len(),
             "`at` split index (is {at}) should be <= len"
         );
         let mut tail = empty_at(Where::of(self.as_ptr(), self.capacity()));
         tail.grow_exact(self.len() - at);
-        tail.extend(self.drain(at..));
+        for item in self.drain(at..) {
+            tail.push_or_end(item);
+        }
         tail
     }
 
@@ -307,25 +307,25 @@ impl<T> Grow<T> for PlacedVec<T, Address> {
 impl<T> List<T> {
     /// The list that holds `items`.
     #[inline(always)]
-    pub(crate) const fn of(items: PlacedVec<T, Address>) -> List<T> {
+    pub(crate) const fn of(items: PlacedVec<T>) -> List<T> {
         List { items }
     }
 
     /// Its `Vec`.
     #[inline(always)]
-    fn items(&self) -> &PlacedVec<T, Address> {
+    fn items(&self) -> &PlacedVec<T> {
         &self.items
     }
 
     /// Its `Vec`, to change.
     #[inline(always)]
-    fn items_mut(&mut self) -> &mut PlacedVec<T, Address> {
+    fn items_mut(&mut self) -> &mut PlacedVec<T> {
         &mut self.items
     }
 
     /// Its `Vec`, taken out.
     #[inline(always)]
-    pub(crate) fn into_items(self) -> PlacedVec<T, Address> {
+    pub(crate) fn into_items(self) -> PlacedVec<T> {
         self.items
     }
 
@@ -393,7 +393,7 @@ impl<T> List<T> {
         match Where::marked(items.as_ptr()) {
             // An empty list of a marked place: the room is made there.
             Some(at) if items.capacity() - items.len() < more => {
-                let mut placed = ManuallyDrop::new(PlacedVec::<T, Where>::new_in(at));
+                let mut placed = ManuallyDrop::new(ApiVec::<T, Where>::new_in(at));
                 placed.try_reserve(more)?;
                 // SAFETY: a marked `Vec` has no room and no elements, so it
                 // holds nothing to drop; the new buffer has one owner again.
@@ -563,10 +563,7 @@ impl<T> List<T> {
 
     /// Take out the elements of `range`, as an iterator.
     #[inline]
-    pub fn drain<R: RangeBounds<usize>>(
-        &mut self,
-        range: R,
-    ) -> allocator_api2::vec::Drain<'_, T, Address> {
+    pub fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> crate::placed::Drain<'_, T> {
         self.items_mut().drain(range)
     }
 
@@ -643,7 +640,7 @@ impl<T> List<T> {
         // A clone that panics leaves the ones written before it owned by the
         // list, never half-counted.
         struct SetLen<T> {
-            items: *mut PlacedVec<T, Address>,
+            items: *mut PlacedVec<T>,
             len: usize,
         }
         impl<T> Drop for SetLen<T> {
@@ -654,7 +651,7 @@ impl<T> List<T> {
                 unsafe { (*self.items).set_len(self.len) }
             }
         }
-        let items: *mut PlacedVec<T, Address> = self.items_mut();
+        let items: *mut PlacedVec<T> = self.items_mut();
         // SAFETY: `items` is the list, borrowed mutably for the call;
         // `reserve` left room for `run.len()` more past its length.
         let base = unsafe { (*items).as_mut_ptr() };
@@ -981,7 +978,7 @@ impl<T: Send> rayon::iter::FromParallelIterator<T> for List<T> {
 
 impl<T> IntoIterator for List<T> {
     type Item = T;
-    type IntoIter = allocator_api2::vec::IntoIter<T, Address>;
+    type IntoIter = crate::placed::IntoIter<T>;
 
     #[inline]
     fn into_iter(self) -> Self::IntoIter {
