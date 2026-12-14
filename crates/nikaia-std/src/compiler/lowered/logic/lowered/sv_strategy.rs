@@ -98,7 +98,7 @@ pub(crate) fn sv_features(cnf: &SvCnf) -> SvFeatures {
         let width = unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks.len() as i64;
         f.nonzeros += width;
         for k in unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks.iter() {
-            let k = nikaia_std::num::value(k);
+            let k = *k;
             let size = sv_strategy_size(k);
             if size > f.max_coefficient { f.max_coefficient = size; }
         }

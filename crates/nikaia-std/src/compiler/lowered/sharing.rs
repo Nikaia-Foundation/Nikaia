@@ -378,7 +378,7 @@ impl Slots {
         let not_a_word = self.roots_not_a_word();
         let mut kinds: collections::BTreeMap<i64, Count> = collections::BTreeMap::new();
         for root in forced_roots.iter() {
-            let root = nikaia_std::num::value(root);
+            let root = *root;
             if floor.contains(&root) || held.contains(&root) || not_a_word.contains(&root) { kinds.insert(root, Count::Atomic); } else { kinds.insert(root, Count::Word); }
         }
         kinds
@@ -437,7 +437,7 @@ impl Slots {
                 }
                 let own = format!("{}::", callee);
                 for root in roots.iter() {
-                    let root = nikaia_std::num::value(root);
+                    let root = *root;
                     if kinds.contains_key(&root) || held.contains(&root) || !not_a_word.contains(&root) { unfit.insert(nikaia_std::block::Text::from(callee.to_string())); }
                     for key in nikaia_std::index::or(match *nikaia_std::index::get(&members, &root) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -499,7 +499,7 @@ impl Slots {
         }
         let members = self.members_by_root();
         for (callee, root) in root_of.iter() {
-            let root = nikaia_std::num::value(root);
+            let root = *root;
             if plain.contains(nikaia_std::index::as_text(&callee)) && atomic.contains(nikaia_std::index::as_text(&callee)) {
                 out.instances.insert(nikaia_std::block::Text::from(callee.to_string()));
                 for key in nikaia_std::index::or(match *nikaia_std::index::get(&members, &root) {

@@ -80,7 +80,7 @@ pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>
     let lemma = match book.farkas(sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
     let mut hints: Vec<u32> = vec![];
     hints.reserve(units.iter().size_hint().0); for u in units.iter() {
-        let u = nikaia_std::num::value(u);
+        let u = *u;
         hints.push(*(&ids[nikaia_std::index::at(u as i64)]));
     }
     hints.push(lemma.id);

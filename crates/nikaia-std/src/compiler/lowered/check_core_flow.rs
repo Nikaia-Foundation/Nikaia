@@ -838,7 +838,7 @@ pub(crate) fn check_core_flow_arm_pattern_parts(state: &CheckState, world: &Chec
 pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, set: &[i64], parts: &mut collections::BTreeMap<String, Ty>) {
     let written: Vec<MatchPattern> = match check_core_flow_set_parts(pattern) { Some(__nikaia_value) => __nikaia_value, None => return };
     for i in set.iter() {
-        let i = nikaia_std::num::value(i);
+        let i = *i;
         if i >= written.len() as i64 { continue; }
         let name: String = match (&written[nikaia_std::index::at(i)]) {
             MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string()),
@@ -1070,7 +1070,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
     }
     let mut handed: Vec<i64> = vec![];
     for (node, binding) in state.facts.mut_arg_bindings.iter() {
-        let node = nikaia_std::num::value(node);let binding = nikaia_std::num::value(binding);
+        let node = *node;let binding = *binding;
         if in_place.contains(&binding) { handed.push(node); }
     }
     state.facts.reborrowed_args.extend(handed);
@@ -1115,7 +1115,7 @@ pub(crate) fn check_core_flow_changed_copies(state: &mut CheckState, body: &Expr
             seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
         }
         for (_, binding) in state.facts.mut_arg_bindings.iter() {
-            let binding = nikaia_std::num::value(binding);
+            let binding = *binding;
             if binding == local.id { changed = true; }
         }
         if changed && copied { state.facts.changed_copies.insert((at, nikaia_std::block::Text::from(local.name.to_string()))); } else if changed { state.facts.changed_bindings.insert((at, nikaia_std::block::Text::from(local.name.to_string()))); }
@@ -1660,7 +1660,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let mut past: collections::BTreeSet<i64> = collections::BTreeSet::new();
     check_core_flow_tasks_beside(guarded_expr, true, &mut past);
     for task in past.iter() {
-        let task = nikaia_std::num::value(task);
+        let task = *task;
         state.flow.tasks_past_the_catch.insert(task, outer);
     }
     let escaped_outer: Option<CheckGuarded> = match state.flow.escaped.as_ref() {
@@ -1674,7 +1674,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
-        let task = nikaia_std::num::value(task);
+        let task = *task;
         state.flow.tasks_past_the_catch.remove(&task);
     }
     let mut held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {

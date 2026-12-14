@@ -90,7 +90,7 @@ impl CheckState {
         let parts = match *nikaia_std::index::get(&self.flow.open_parts, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut i = 0;
         for at in parts.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if format!("{}", i) == field && at >= 0 { return Some(at); }
             i += 1;
         }
@@ -251,7 +251,7 @@ impl CheckState {
         }
         let mut distinct: Vec<i64> = vec![];
         for number in out.iter() {
-            let number = nikaia_std::num::value(number);
+            let number = *number;
             if !distinct.contains(&number) { distinct.push(number); }
         }
         distinct
@@ -362,7 +362,7 @@ impl CheckState {
         if args.is_empty() { return false; }
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for at in calls.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             if !self.number_shaped(world, (&args[nikaia_std::index::at(at)])) { return false; }
         }
         true
@@ -534,7 +534,7 @@ impl CheckState {
         let numbers = self.open_numbers_in(world, value);
         if numbers.is_empty() { return false; }
         for number in numbers.iter() {
-            let number = nikaia_std::num::value(number);
+            let number = *number;
             let head = self.open_root(number);
             let found = match *nikaia_std::index::get(&self.flow.open_numbers, &head) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut entry = found.clone();

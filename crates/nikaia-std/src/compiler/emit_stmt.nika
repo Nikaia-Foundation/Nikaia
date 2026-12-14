@@ -3674,6 +3674,11 @@ impl EmitState {
 	/// **A number, a `bool` or a `char` is read out of the view once, where
 	/// the body opens** (`Checked::copied_loop_bindings`, ADR-182 D1, D5), and
 	/// so is an element of a type that copies (`copied_view_bindings`).
+	/// **Rust's own `*x`, not `num::value`** (#3808): the checker marks a
+	/// binding only where the walk lends (a place, a call answering a view,
+	/// a `@stream`), whose item is `&T` below; the call cost 12 `Ir` a turn
+	/// at opt-level 0, and its `Out` hid an open element's type from rustc's
+	/// inference (`let mut open = []` beside an `i64` sum became `i32`).
 	fn emit_stmt_loop_copies(
 		ref self,
 		world: ref EmitWorld,
@@ -3684,7 +3689,7 @@ impl EmitState {
 		for one in bindings {
 			if self.facts.copied_loop_bindings.contains((key, emit_text(world, one))) {
 				let name = self.emit_stmt_local(emit_text(world, one))
-				copied += f"let {name} = nikaia_std::num::value({name});"
+				copied += f"let {name} = *{name};"
 			}
 		}
 		for one in bindings {

@@ -33,7 +33,7 @@ impl CheckState {
         for number in self.open_numbers_in(world, rhs) { open.push(number); }
         if !open.is_empty() {
             for number in open.iter() {
-                let number = nikaia_std::num::value(number);
+                let number = *number;
                 self.overflow_derived(number, &value, span);
             }
             return;
@@ -61,7 +61,7 @@ impl CheckState {
         let open = self.open_numbers_in(world, inner);
         if !open.is_empty() {
             for number in open.iter() {
-                let number = nikaia_std::num::value(number);
+                let number = *number;
                 self.overflow_derived(number, &value, span);
             }
             return;

@@ -56,7 +56,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
     let mut slots: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..n { slots.push_in(-1, nikaia_std::block::place::Block); }
     for (_, bucket) in order.iter() {
-        let bucket = nikaia_std::num::value(bucket);
+        let bucket = *bucket;
         let mut placed = false;
         let mut d1: u32 = 0u32;
         while !placed && (d1 as i64) < n {
@@ -66,7 +66,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                 let mut taken: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 let mut fits = true;
                 taken.reserve_in((*(&by_bucket[nikaia_std::index::at(bucket)])).iter().size_hint().0, nikaia_std::block::place::Turn); for (at, f1, f2) in (*(&by_bucket[nikaia_std::index::at(bucket)])).iter() {
-                    let at = nikaia_std::num::value(at);let f1 = nikaia_std::num::value(f1);let f2 = nikaia_std::num::value(f2);
+                    let at = *at;let f1 = *f1;let f2 = *f2;
                     let slot = runtime::displace(f1, f2, d1, d2) as i64 % n;
                     let mut clash = *(&slots[nikaia_std::index::at(slot)]) >= 0;
                     for t in taken.iter() {
@@ -82,7 +82,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                 if fits {
                     { let __nikaia_stored = (d1, d2); unsafe { nikaia_std::proven::write(&mut disps, (bucket) as usize, __nikaia_stored) }; }
                     for (slot, at) in taken.iter() {
-                        let slot = nikaia_std::num::value(slot);let at = nikaia_std::num::value(at);
+                        let slot = *slot;let at = *at;
                         { let __nikaia_stored = at; (slots)[nikaia_std::index::at(slot)] = __nikaia_stored; }
                     }
                     placed = true;
@@ -96,7 +96,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
     let mut written: Vec<String> = vec![];
     let mut at_of: Vec<i64> = vec![];
     for slot in slots.iter() {
-        let slot = nikaia_std::num::value(slot);
+        let slot = *slot;
         if slot < 0 { return None; }
         written.push(nikaia_std::block::Text::from((*(&keys[nikaia_std::index::at(slot)])).to_string()));
         at_of.push(slot);

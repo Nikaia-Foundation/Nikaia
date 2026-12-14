@@ -63,7 +63,7 @@ pub(crate) fn sv_reading(row: &SvRow, rel: &SvRel) -> Option<SvReading> {
     let scale = if *(&row.ks[0]) < 0 { match g.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None } } else { g };
     let mut form = SvRow { cols: row.cols.copy_owned(), ks: Vec::with_capacity(nikaia_std::count::of(row.ks.len() as i64)), constant: 0 };
     for k in row.ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         form.ks.push(k / scale);
     }
     let c = match sv_rat(match row.constant.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None }, scale) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -184,7 +184,7 @@ pub(crate) fn sv_sx_lemma_of(mult: SvMult, book: &mut SvBook) -> Option<SvClause
     let assumed = match book.log.walk.assumed(&book.log.steps, &mult.sources, &mult.ms) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut lits: Vec<u32> = vec![];
     lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         lits.push(sv_sx_not(l));
     }
     lits.sort();
@@ -218,7 +218,7 @@ pub(crate) fn sv_sx_big_lemma_of(sources: Vec<SvSrc>, ms: Vec<bigint::BigInt>, b
     let assumed = match book.log.walk.assumed(&book.log.steps, &sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut lits: Vec<u32> = vec![];
     lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         lits.push(sv_sx_not(l));
     }
     lits.sort();
@@ -255,7 +255,7 @@ pub(crate) fn sv_sx_multipliers(parts: &[SvPart]) -> Option<SvMult> {
     if g > 1 {
         let mut reduced: Vec<i64> = vec![];
         reduced.reserve(ms.iter().size_hint().0); for m in ms.iter() {
-            let m = nikaia_std::num::value(m);
+            let m = *m;
             reduced.push(m / g);
         }
         ms = reduced;
@@ -402,7 +402,7 @@ impl SvSimplex {
         if !self.big_on {
             let cols = row.cols.copy_owned();
             for c in cols.iter() {
-                let c = nikaia_std::num::value(c);
+                let c = *c;
                 let at = *(&self.row_of[nikaia_std::index::at(c as i64)]);
                 if at >= 0 && sv_row_coef(&row, c) != 0 {
                     let next = sv_row_eliminate_exact(&row, (&self.rows[nikaia_std::index::at(at)]), c);
@@ -432,7 +432,7 @@ impl SvSimplex {
         self.gcd_row_in.push(false);
         self.gcd_row(r);
         for c in unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             self.col_count[nikaia_std::index::at(c as i64)] += 1;
             self.col_rows[nikaia_std::index::at(c as i64)].push(r);
         }
@@ -732,7 +732,7 @@ impl SvSimplex {
             self.rows.swap(nikaia_std::count::of(t), nikaia_std::count::of(last));
             ({ let __nikaia_arg0 = match self.rows.pop() { Some(__nikaia_value) => __nikaia_value, None => return false }; self.spare.push(__nikaia_arg0) });
             for c in long.iter() {
-                let c = nikaia_std::num::value(c);
+                let c = *c;
                 self.compact(c);
             }
             self.mark_dirty(t);
@@ -825,11 +825,11 @@ impl SvSimplex {
             return SvPivoted::Ended(self.conflict(&parts, book));
         }
         for j in candidates.iter() {
-            let j = nikaia_std::num::value(j);
+            let j = *j;
             if self.pivot(r, j, false) { return SvPivoted::Done; }
         }
         for j in candidates.iter() {
-            let j = nikaia_std::num::value(j);
+            let j = *j;
             if self.pivot(r, j, true) { return SvPivoted::Done; }
         }
         SvPivoted::Left
@@ -934,7 +934,7 @@ impl SvSimplex {
     pub(crate) fn row_real(&self, r: i64) -> bool {
         if self.reals.is_empty() { return false; }
         for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if self.is_real(c as i64) { return true; }
         }
         false
@@ -1112,13 +1112,13 @@ impl SvSimplex {
         self.big_values = values;
         let mut slacks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         slacks.reserve_in(self.slack_of.iter().size_hint().0, nikaia_std::block::place::Block); for (_, s) in self.slack_of.iter() {
-            let s = nikaia_std::num::value(s);
+            let s = *s;
             slacks.push_in(s, nikaia_std::block::place::Block);
         }
         let mut rows: Vec<SvBigRow> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut used: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for s in slacks.iter() {
-            let s = nikaia_std::num::value(s);
+            let s = *s;
             rows.push_in(self.original_row(s), nikaia_std::block::place::Block);
             used.push_in(false, nikaia_std::block::place::Block);
         }
@@ -1210,7 +1210,7 @@ impl SvSimplex {
         let mut r: i64 = 0;
         while r < self.rows.len() as i64 {
             for c in unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.iter() {
-                let c = nikaia_std::num::value(c);
+                let c = *c;
                 self.col_count[nikaia_std::index::at(c as i64)] += 1;
                 self.col_rows[nikaia_std::index::at(c as i64)].push(r);
             }
@@ -1240,7 +1240,7 @@ impl SvSimplex {
         let mut row = self.original_row(s);
         let cols = row.cols.copy_owned();
         for c in cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             let at = *(&self.row_of[nikaia_std::index::at(c)]);
             if at >= 0 && c != s {
                 let tc = sv_big_coef(&row, c);
@@ -1298,7 +1298,7 @@ impl SvSimplex {
             count.reserve_in(self.big_values.iter().size_hint().0, nikaia_std::block::place::Block); for _ in self.big_values.iter() { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut count, __nikaia_pushed) } }; }
             for other in self.big_rows.iter() {
                 for c in other.cols.iter() {
-                    let c = nikaia_std::num::value(c);
+                    let c = *c;
                     count[nikaia_std::index::at(c)] += 1;
                 }
             }
@@ -1375,7 +1375,7 @@ impl SvSimplex {
         }
         let mut common: i64 = 1;
         for sc in scales.iter() {
-            let sc = nikaia_std::num::value(sc);
+            let sc = *sc;
             let a = match sc.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() };
             let g = match sv_gcd(common, a) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() };
             common = match (common / g).checked_mul(a) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() };
@@ -1520,11 +1520,11 @@ impl SvTh for SvSimplex {
         self.level_rows.push(self.row_log.len() as i64);
         self.level_vars.push(self.var_log.len() as i64);
         for r in self.dirty_list.iter() {
-            let r = nikaia_std::num::value(r);
+            let r = *r;
             self.row_log.push(r);
         }
         for v in self.touched_list.iter() {
-            let v = nikaia_std::num::value(v);
+            let v = *v;
             self.var_log.push(v);
         }
     }
@@ -1581,7 +1581,7 @@ impl SvTh for SvSimplex {
         if !self.branching { return SvChecked::Lemmas(vec![split]); }
         let mut refuted: Vec<SvClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for side in split.lits.iter() {
-            let side = nikaia_std::num::value(side);
+            let side = *side;
             let level = self.level();
             self.push_level();
             let mut got = self.assert(side, book);
@@ -1601,7 +1601,7 @@ impl SvTh for SvSimplex {
         let mut lits: Vec<u32> = vec![];
         for c in refuted.iter() {
             for l in c.lits.iter() {
-                let l = nikaia_std::num::value(l);
+                let l = *l;
                 let side = sv_sx_not(l);
                 if !split.lits.contains(&side) && !lits.contains(&l) { lits.push(l); }
             }
@@ -1647,11 +1647,11 @@ impl SvTh for SvSimplex {
                 self.take_atoms(v, call, &mut again);
             }
             for r in exam.iter() {
-                let r = nikaia_std::num::value(r);
+                let r = *r;
                 self.take_atoms(*(&self.basic[nikaia_std::index::at(r)]), call, &mut again);
             }
             for a in self.redo.iter() {
-                let a = nikaia_std::num::value(a);
+                let a = *a;
                 if *(&self.atom_at[nikaia_std::index::at(a as i64)]) != call {
                     { let __nikaia_stored = call; unsafe { nikaia_std::proven::write(&mut self.atom_at, (a as i64) as usize, __nikaia_stored) }; }
                     again.push(a);
@@ -1667,14 +1667,14 @@ impl SvTh for SvSimplex {
             } else { again.sort(); }
         }
         for a in again.iter() {
-            let a = nikaia_std::num::value(a);
+            let a = *a;
             if a < old_atoms {
                 let fresh = (a as i64) < self.redo_in.len() as i64 && *unsafe { nikaia_std::proven::read(&self.redo_in, (a as i64) as usize) };
                 self.propagate_atom(a, fresh, book, rows_before, call, &mut out);
             }
         }
         for a in self.redo.iter() {
-            let a = nikaia_std::num::value(a);
+            let a = *a;
             { let __nikaia_stored = false; (self.redo_in)[nikaia_std::index::at(a as i64)] = __nikaia_stored; }
         }
         self.redo.clear();
@@ -1685,12 +1685,12 @@ impl SvTh for SvSimplex {
         }
         self.seen_atoms = count;
         for v in self.touched_list.iter() {
-            let v = nikaia_std::num::value(v);
+            let v = *v;
             { let __nikaia_stored = false; (self.touched)[nikaia_std::index::at(v)] = __nikaia_stored; }
         }
         self.touched_list.clear();
         for r in self.dirty_list.iter() {
-            let r = nikaia_std::num::value(r);
+            let r = *r;
             { let __nikaia_stored = false; (self.row_dirty)[nikaia_std::index::at(r)] = __nikaia_stored; }
         }
         self.dirty_list.clear();
@@ -1734,7 +1734,7 @@ impl SvTh for SvSimplex {
         self.marks.truncate(nikaia_std::count::of(level));
         let logged = !self.levels.is_empty();
         for r in rows.iter() {
-            let r = nikaia_std::num::value(r);
+            let r = *r;
             if !*(&self.row_dirty[nikaia_std::index::at(r)]) {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.row_dirty, (r) as usize, __nikaia_stored) }; }
                 self.dirty_list.push(r);
@@ -1742,7 +1742,7 @@ impl SvTh for SvSimplex {
             if logged { self.row_log.push(r); }
         }
         for v in vars.iter() {
-            let v = nikaia_std::num::value(v);
+            let v = *v;
             if !*(&self.touched[nikaia_std::index::at(v)]) {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.touched, (v) as usize, __nikaia_stored) }; }
                 self.touched_list.push(v);
@@ -1802,11 +1802,11 @@ pub(crate) fn sv_sx_violated(rel: &SvRel, value: &SvDelta) -> bool {
 pub(crate) fn sv_sx_relit(lits: &[u32], drop: &[u32], add: &[u32]) -> Vec<u32> {
     let mut out: Vec<u32> = vec![];
     for l in lits.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if !drop.contains(&l) && !out.contains(&l) { out.push(l); }
     }
     for l in add.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if !out.contains(&l) { out.push(l); }
     }
     out.sort();
@@ -1839,7 +1839,7 @@ impl SvSimplex {
         let vars = self.gcd_vars.copy_owned();
         self.gcd_vars = vec![];
         for v in vars.iter() {
-            let v = nikaia_std::num::value(v);
+            let v = *v;
             { let __nikaia_stored = false; (self.gcd_var_in)[nikaia_std::index::at(v)] = __nikaia_stored; }
             let col = nikaia_std::index::or(u32::try_from(v).ok(), || 0u32);
             let mut i: i64 = 0;
@@ -1873,7 +1873,7 @@ impl SvSimplex {
         let at = *(&self.gcd_at[nikaia_std::index::at(r)]);
         if at < *unsafe { nikaia_std::proven::read(&self.row_at, (r) as usize) } { return false; }
         for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if *(&self.bound_at[nikaia_std::index::at(c as i64)]) > at { return false; }
         }
         true
@@ -2039,7 +2039,7 @@ impl SvSimplex {
         }
         let mut c_terms: Vec<SvTerm> = vec![];
         c_terms.reserve(cut.iter().size_hint().0); for (col, r) in cut.iter() {
-            let col = nikaia_std::num::value(col);let r = *r;
+            let col = *col;let r = *r;
             c_terms.push(SvTerm { col, k: match r.num.checked_mul(den / r.den) { Some(__nikaia_value) => __nikaia_value, None => return None } });
         }
         let hold = match sv_row_of(c_terms, match cut_c.num.checked_mul(den / cut_c.den) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -2134,7 +2134,7 @@ pub(crate) fn sv_simplex_test_row1(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: i, k });
         i += 1;
     }
@@ -2150,7 +2150,7 @@ pub(crate) fn sv_simplex_test_eq(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: s
 pub(crate) fn sv_simplex_test_lits_text(ls: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ls.iter().size_hint().0, nikaia_std::block::place::Block); for l in ls.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         parts.push_in(format!("{}", l), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("[", nikaia_std::block::Text::from(parts.join(", ")))), "]"))
@@ -2168,7 +2168,7 @@ pub(crate) fn sv_simplex_test_said_by(checked: &SvChecked) -> String {
 pub(crate) fn sv_simplex_test_model_text(m: &collections::BTreeMap<String, i64>) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(m.iter().size_hint().0, nikaia_std::block::place::Block); for (name, v) in m.iter() {
-        let v = nikaia_std::num::value(v);
+        let v = *v;
         parts.push_in(format!("{} = {}", name, v), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(", "))
@@ -2214,7 +2214,7 @@ pub(crate) fn sv_simplex_test_scenario(title: &str, names: Vec<String>, atoms: V
         SvChecked::Conflict(ref c) => {
             let mut hints: Vec<u32> = vec![];
             hints.reserve(c.lits.iter().size_hint().0); for l in c.lits.iter() {
-                let l = nikaia_std::num::value(l);
+                let l = *l;
                 hints.push(*(&inputs[nikaia_std::index::at((l / 2u32) as i64)]));
             }
             hints.push(c.id);
@@ -2469,7 +2469,7 @@ pub(crate) fn sv_real_test_row(ks: &[i64], c: i64) -> SvRow {
     let mut out: Vec<i64> = vec![];
     let mut i: u32 = 0u32;
     for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if k != 0 {
             cols.push(i);
             out.push(k);
@@ -2555,7 +2555,7 @@ pub(crate) fn sv_cuts_test_row1(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: i, k });
         i += 1;
     }
@@ -2656,7 +2656,7 @@ pub(crate) fn sv_cuts_test_run(title: &str, names: Vec<String>, atoms: Vec<SvAto
         SvChecked::Conflict(ref c) => {
             let mut hints: Vec<u32> = vec![];
             hints.reserve(c.lits.iter().size_hint().0); for l in c.lits.iter() {
-                let l = nikaia_std::num::value(l);
+                let l = *l;
                 hints.push(*(&inputs[nikaia_std::index::at((l / 2u32) as i64)]));
             }
             hints.push(c.id);

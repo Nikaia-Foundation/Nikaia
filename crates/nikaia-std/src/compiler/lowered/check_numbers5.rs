@@ -179,7 +179,7 @@ impl CheckState {
         for number in self.open_numbers_in(world, value) {
             let root = self.open_root(number);
             for (at, entry) in self.flow.open_numbers.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 if !entry.shifted.is_empty() && self.open_root(at) == root { return true; }
             }
         }

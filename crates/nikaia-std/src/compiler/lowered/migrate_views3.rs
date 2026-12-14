@@ -610,7 +610,7 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     for at in keep_at.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let mut j: i64 = 0;
         while j < n && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.at < at { j = unsafe { nikaia_std::proven::add::<i64>(j, 1) }; }
         if j < n && (unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == "pub" || unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == "fn") {

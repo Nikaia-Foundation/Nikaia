@@ -32,7 +32,7 @@ pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, S
     walk.uses.sort_by_key(|u| { u.0 });
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
     for (line, kind) in walk.uses.iter() {
-        let line = nikaia_std::num::value(line);
+        let line = *line;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {}\n", kind, line)); };
     }
     out

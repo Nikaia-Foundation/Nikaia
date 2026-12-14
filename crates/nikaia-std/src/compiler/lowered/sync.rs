@@ -185,7 +185,7 @@ pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '
     let holds = sync_callees_first(&reached);
     let by_code = paused_only_by_code(&reached, &holds);
     for (name, keeps) in holds.iter() {
-        let keeps = nikaia_std::num::value(keeps);
+        let keeps = *keeps;
         if !keeps { continue; }
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.sync_claim == Sync::No { contract.sync_claim = Sync::Inferred; }
@@ -526,7 +526,7 @@ pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bo
     for parameter in allowed.iter() { kept.insert(nikaia_std::block::Text::from(parameter.to_string()), false); }
     code_bound_in(body, names, &mut kept);
     for (local, pauses) in kept.iter() {
-        let pauses = nikaia_std::num::value(pauses);
+        let pauses = *pauses;
         if !pauses { allowed.insert(nikaia_std::block::Text::from(local.to_string())); }
     }
     let mut promise: String = String::from("sync"); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;

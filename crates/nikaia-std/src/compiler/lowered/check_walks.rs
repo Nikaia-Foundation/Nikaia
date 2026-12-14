@@ -825,7 +825,7 @@ pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names:
             let (_, bound) = (*(&state.flow.changes_bound[nikaia_std::index::at(at)])).clone();
             at += 1;
             for (name, named) in names.iter() {
-                let named = nikaia_std::num::value(named);
+                let named = *named;
                 if named == bound { return Some((nikaia_std::block::Text::from(name.to_string()), false)); }
             }
         }
@@ -834,7 +834,7 @@ pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names:
         if taken.from < span.start as i64 || taken.at > span.end as i64 { continue; }
         let bound = match taken.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
         for (name, named) in names.iter() {
-            let named = nikaia_std::num::value(named);
+            let named = *named;
             if named == bound { return Some((nikaia_std::block::Text::from(name.to_string()), true)); }
         }
     }
@@ -951,7 +951,7 @@ impl CheckState {
                 each = unsafe { nikaia_std::proven::add::<i64>(each, 1) };
             }
             for (other, names) in self.flow.task_names.iter() {
-                let other = nikaia_std::num::value(other);
+                let other = *other;
                 if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
             }
             if !again { self.facts.async_pooled.insert(task); } else { self.facts.async_pooled_lent.insert(task); }

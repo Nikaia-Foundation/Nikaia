@@ -154,7 +154,7 @@ pub fn project_check_raw_path_checks(sites: &collections::BTreeMap<i64, RawPathC
     let mut out: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
     if raw_sinks != "warn" { return out; }
     for (call, site) in sites.iter() {
-        let call = nikaia_std::num::value(call);
+        let call = *call;
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match site.helps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |help| { !project_check_raw_sink_allowed(help, allow, package) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(call.clone(), site.root); }
     }
     out

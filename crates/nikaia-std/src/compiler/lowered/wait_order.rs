@@ -693,7 +693,7 @@ pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
         }
     }
     for id in taken.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         wait_order_event(walk, WaitOrderStep::Mention, id, "", "");
     }
     task
@@ -789,14 +789,14 @@ pub(crate) fn wait_order_held(walk: &WaitOrderWalk, task: i64, id: i64, here: i6
     }
     if since == -2 || since >= here { return false; }
     for used in uses.iter() {
-        let used = nikaia_std::num::value(used);
+        let used = *used;
         if used >= here { return true; }
     }
     let mut k: i64 = 0;
     while ((k) as usize) < starts.len() {
         if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } <= here && *unsafe { nikaia_std::proven::read(&stops, (k) as usize) } >= here && *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } > since {
             for used in uses.iter() {
-                let used = nikaia_std::num::value(used);
+                let used = *used;
                 if used >= *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } && used <= *unsafe { nikaia_std::proven::read(&stops, (k) as usize) } { return true; }
             }
         }
@@ -837,7 +837,7 @@ pub(crate) fn wait_order_visit(edges: &[WaitOrderEdge], nodes: &[String], node: 
             if *(&colors[nikaia_std::index::at(next)]) == 1 {
                 let mut inside = false;
                 for step in path.iter() {
-                    let step = nikaia_std::num::value(step);
+                    let step = *step;
                     if (&edges[nikaia_std::index::at(step)]).from == *unsafe { nikaia_std::proven::read(&nodes, (next) as usize) } { inside = true; }
                     if inside { found.push(step); }
                 }
@@ -888,7 +888,7 @@ pub(crate) fn wait_order_report_cycle(state: &mut CheckState, walk: &WaitOrderWa
     let mut sends = false;
     let mut once = false;
     for k in cycle.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let edge = (*(&edges[nikaia_std::index::at(k)])).clone();
         let step = wait_order_step(walk, &edge);
         labels.push(CheckLabel { span: (&walk.events[nikaia_std::index::at(edge.wait)]).span.clone(), word: String::from(""), text: nikaia_std::block::Text::from(step.to_string()), main: labels.is_empty() });

@@ -577,7 +577,7 @@ pub(crate) fn check_crossings_a_call_that_hands_its_number_back(state: &mut Chec
     }
     if at.is_empty() { return; }
     for k in at.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if !state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }) && !state.a_member_of_an_open_argument(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }) { return; }
     }
     state.flow.open_calls.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, at);

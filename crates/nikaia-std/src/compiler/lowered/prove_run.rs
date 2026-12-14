@@ -40,7 +40,7 @@ pub struct ProveWalked {
 pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>) -> ProveComptimes {
     let mut found = ProveComptimes { by_name: collections::BTreeMap::new(), at: collections::BTreeMap::new(), whole_lets: whole_lets.copy_owned(), method_callees: method_callees.copy_owned(), field_owners: field_owners.copy_owned(), outside: outside.clone(), zero_divisors: zero_divisors.copy_owned(), arithmetic: arithmetic.copy_owned(), divisions: divisions.copy_owned(), unfit_numbers: unfit_numbers.copy_owned(), map_indices: map_indices.copy_owned() };
     for (at, (below, written)) in values.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if !prove_whole(below) { continue; }
         let value = match text::parse_i64(&nikaia_std::block::Text::from(written.trim().replace('_', ""))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         found.at.insert(at, value);

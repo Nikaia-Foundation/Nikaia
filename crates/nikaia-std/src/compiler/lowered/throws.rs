@@ -534,7 +534,7 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
     for (_, shared) in diamond_waiters(block, names) { waited_for.push_in(shared, nikaia_std::block::place::Block); }
     for received in received_reads(block, names) { waited_for.push_in(received, nikaia_std::block::place::Block); }
     for shared in waited_for.iter() {
-        let shared = nikaia_std::num::value(shared);
+        let shared = *shared;
         let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, task_caught: false };
         match &(&block.stmts[nikaia_std::index::at(shared)]).node {
             Stmt::Let { value, .. } => { thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, false, &mut waited); },
