@@ -111,7 +111,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
     #[allow(unused_mut)] let mut said: Vec<String> = vec![];
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut said = said;
     let mut at: i64 = 0;
-    for edit in edits.iter() {
+    for edit in edits {
         let line = fix_line_of(source, edit.start);
         if left.contains(&edit.group) || edit.start < at {
             if !told.contains(&edit.group) {
