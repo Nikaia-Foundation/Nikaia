@@ -278,6 +278,17 @@ mod target_lowered {
 pub use target_lowered::*;
 
 #[allow(unsafe_code)]
+mod task_view_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/task_view.rs");
+}
+#[allow(unused_imports)]
+pub use task_view_lowered::*;
+
+#[allow(unsafe_code)]
 mod text_float_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -386,6 +397,10 @@ pub mod table {
     #[allow(unused_imports)]
     pub use super::{MapTable, map_table_new, map_table_with_capacity, MapCursor};
 }
+pub mod task_view {
+    #[allow(unused_imports)]
+    pub use super::{TaskSeen, task_wait_kind, tasks_dump};
+}
 pub mod text_float {
     #[allow(unused_imports)]
     pub use super::{writes_float};
@@ -415,6 +430,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(run_config_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(task_view_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(text_float_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
@@ -456,4 +472,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0469c49ecda2d9419be3532005971d0da8e3fc4a67d7a16c7650817c9ccc9709";
+pub const LOWERED_DIGEST: &str = "4ca8ade2ac4831a5981059de72cb565302d4b95d3fb53a2382557c253ae255b0";

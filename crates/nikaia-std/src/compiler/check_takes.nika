@@ -3040,7 +3040,7 @@ fn a_list_filled_by(
 ) {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_statement(stmt, words, named)
-	if !named.contains(list) {
+	if !named.contains(list) || a_list_only_pushed_to(words, stmt, list) {
 		return
 	}
 	match stmt {
@@ -3064,6 +3064,36 @@ fn a_list_filled_by(
 		}
 	}
 	filled.remove(list)
+}
+
+/// **Whether a statement names `list` only as the receiver of a `push`**
+/// (ADR-views-v5 D34, #3800): it adds to the list and takes nothing out, so
+/// the other lists it pushes into (`proved.push(name)` beside
+/// `starts.push((name, 1))`) are not filled from it.
+fn a_list_only_pushed_to(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	list: ref String,
+) -> bool {
+	let mut mentions = 0
+	let mut pushed = 0
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::Variable(word, _) => if words.resolve(word) == list {
+				mentions += 1
+			},
+			Expr::MethodCall { receiver, method, .. } => if words.resolve(method) == "push" {
+				match receiver {
+					Expr::Variable(word, _) => if words.resolve(word) == list {
+						pushed += 1
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	return pushed > 0 && mentions == pushed
 }
 
 /// A `for` nothing reads the name of again.

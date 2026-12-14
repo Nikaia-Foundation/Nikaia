@@ -2934,6 +2934,17 @@ mod sysroot_package_lowered {
 pub use sysroot_package_lowered::*;
 
 #[allow(unsafe_code)]
+mod tasks_view_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/tasks_view.rs");
+}
+#[allow(unused_imports)]
+pub use tasks_view_lowered::*;
+
+#[allow(unsafe_code)]
 mod template_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3503,7 +3514,7 @@ pub mod dump {
 pub mod emit_below {}
 pub mod emit_build {
     #[allow(unused_imports)]
-    pub use super::{ReentrancyCheck, emit_build_parallelism, Target, BoundsChecks, OverflowChecks};
+    pub use super::{ReentrancyCheck, TaskView, emit_build_parallelism, Target, BoundsChecks, OverflowChecks};
 }
 pub mod emit_calls {}
 pub mod emit_contracts {
@@ -3918,6 +3929,10 @@ pub mod sysroot_package {
     #[allow(unused_imports)]
     pub use super::{SysrootPackageHand, SysrootPackageHost, sysroot_package_every_refusal, sysroot_package_render, sysroot_package_assemble, sysroot_package_with_dependencies};
 }
+pub mod tasks_view {
+    #[allow(unused_imports)]
+    pub use super::{tasks_view_show};
+}
 pub mod template {
     #[allow(unused_imports)]
     pub use super::{Position, Segment, literal_length, split, illegal, illegal_message};
@@ -4058,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "27a4f73e4b01e5d90b4da0fa83979a7a00a6ef4cd966ff1e9adbd12b536ea242";
+pub const LOWERED_DIGEST: &str = "ae95afff2e918034b85acc6661ec3de3bb56a40d3465706c3810c864a8b38ff6";

@@ -569,7 +569,7 @@ impl<T: 'static> TaskHandle<T> {
         let slot = crate::rt::exec::Slot::empty();
         let asked = Cancelled::nobody_asked();
         crate::rt::exec::start(Cancellable {
-            body: Some(Box::pin(body)),
+            body: Some(Box::pin(group::viewed(body))),
             slot: slot.clone(),
             asked: asked.clone(),
             queues: crate::cleanup::Queues::default(),
@@ -653,7 +653,7 @@ impl<T: Send + 'static> TaskHandle<T> {
         let slot = crate::rt::exec::Slot::empty();
         let asked = Cancelled::nobody_asked();
         crate::rt::exec::start_on_pool(Cancellable {
-            body: Some(Box::pin(body)),
+            body: Some(Box::pin(group::viewed(body))),
             slot: slot.clone(),
             asked: asked.clone(),
             queues: crate::cleanup::SendQueues::default(),
@@ -678,7 +678,7 @@ impl<T: Send + 'static> TaskHandle<T> {
         let queues = crate::cleanup::SendQueues::default();
         let block = crate::block::for_a_task();
         crate::rt::exec::start_on_pool_pinned(move || Cancellable {
-            body: Some(Box::pin(make())),
+            body: Some(Box::pin(group::viewed(make()))),
             slot: held,
             asked: told,
             queues,

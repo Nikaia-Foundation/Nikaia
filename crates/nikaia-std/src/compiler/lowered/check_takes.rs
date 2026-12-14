@@ -1510,7 +1510,7 @@ pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &
 pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str, filled: &mut collections::BTreeSet<String>) {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
-    if !named.contains(nikaia_std::index::as_text(&list)) { return; }
+    if !named.contains(nikaia_std::index::as_text(&list)) || a_list_only_pushed_to(words, stmt, list) { return; }
     match stmt {
         Stmt::Let { names, .. } => {
             for name in names.iter() {
@@ -1531,6 +1531,25 @@ pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &S
         }
     }
     filled.remove(nikaia_std::index::as_text(&list));
+}
+
+#[inline(always)]
+pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str) -> bool {
+    let mut mentions = 0;
+    let mut pushed = 0;
+    for expr in visited_in_stmt(stmt) {
+        match expr {
+            Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { mentions += 1; }; },
+            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if words.resolve(method) == "push" {
+                match receiver {
+                    Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { pushed += 1; }; },
+                    _ => { },
+                }
+            }; },
+            _ => { },
+        }
+    }
+    pushed > 0 && mentions == pushed
 }
 
 pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false } }

@@ -390,7 +390,7 @@ pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64
 }
 
 pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) {
-    let mut found: Vec<(String, i64, i64, String)> = vec![];
+    let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         for item in view.items.iter() {
@@ -399,25 +399,25 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
                 Item::Enum { name, .. } => { let name = *name; view.text(name) },
                 _ => continue,
             };
-            for text in attribute_texts(&ledger, library, view, u, &item.attributes, &mut *computed) { found.push((nikaia_std::block::Text::from(owner.to_string()), 0, 0, text)); }
+            for text in attribute_texts(&ledger, library, view, u, &item.attributes, &mut *computed) { found.push_in((nikaia_std::block::Text::from(owner.to_string()), 0, 0, text), nikaia_std::block::place::Block); }
             match &item.node {
                 Item::Struct { fields, .. } => {
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, field) = __nikaia_item; 
-                        for text in attribute_texts(&ledger, library, view, u, &field.attributes, &mut *computed) { found.push((nikaia_std::block::Text::from(owner.to_string()), 1, at, text)); }
+                        for text in attribute_texts(&ledger, library, view, u, &field.attributes, &mut *computed) { found.push_in((nikaia_std::block::Text::from(owner.to_string()), 1, at, text), nikaia_std::block::place::Block); }
                     } } } }
                 },
                 Item::Enum { variants, .. } => {
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, variant) = __nikaia_item; 
-                        for text in attribute_texts(&ledger, library, view, u, &variant.attributes, &mut *computed) { found.push((nikaia_std::block::Text::from(owner.to_string()), 2, at, text)); }
+                        for text in attribute_texts(&ledger, library, view, u, &variant.attributes, &mut *computed) { found.push_in((nikaia_std::block::Text::from(owner.to_string()), 2, at, text), nikaia_std::block::place::Block); }
                     } } } }
                 },
                 _ => { },
             }
         }
     } } } }
-    for (owner, kind, place, text) in found.into_iter() { apply_attribute(ledger, &owner, kind, place, text); }
+    for (owner, kind, place, text) in found { apply_attribute(ledger, &owner, kind, place, text); }
 }
 
 pub(crate) fn attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, unit: i64, attributes: &[Attribute], computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {

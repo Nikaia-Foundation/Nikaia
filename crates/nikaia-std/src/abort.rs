@@ -233,7 +233,7 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
 
 /// The `.nika` file and line for line `generated` of the generated file
 /// `file`: in the table of the package that file is, else in the program's.
-fn find(places: &Places, file: &str, generated: u32) -> Option<(&'static str, u32)> {
+pub(crate) fn find(places: &Places, file: &str, generated: u32) -> Option<(&'static str, u32)> {
     for beside in places.beside {
         if let Some(site) = find(beside, file, generated) {
             return Some(site);

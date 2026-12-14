@@ -22,6 +22,27 @@ impl ReentrancyCheck {
     pub fn is_on(&self) -> bool { matches!(self, ReentrancyCheck::Yes) }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TaskView {
+    Yes,
+    No,
+}
+
+impl TaskView {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn parse(value: &str) -> Result<TaskView, nikaia_std::error::Thrown<Refused>> {
+        Ok(match value {
+            "yes" => TaskView::Yes,
+            "no" => TaskView::No,
+            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`task-view` is `yes` or `no`, not `{}`.", other)), &"parse")),
+        })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn is_on(&self) -> bool { matches!(self, TaskView::Yes) }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn emit_build_parallelism(has_threads: bool) -> String { if has_threads { String::from("Parallelism::Auto") } else { String::from("Parallelism::Off") } }

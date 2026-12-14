@@ -3508,8 +3508,8 @@ pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::
     let at = walk.state.mut_judge_at;
     if at < 0 { return; }
     walk.state.mut_judge_at = -1;
-    #[allow(unused_mut)] let mut proved: Vec<String> = vec![];
-    let mut starts: Vec<(String, Expr)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved;
+    #[allow(unused_mut)] let mut proved: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut starts: Vec<(String, Expr)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved;
     let count = (&walk.state.mut_plans[nikaia_std::index::at(at)]).names.len() as i64;
     for i in 0..count {
         let name = nikaia_std::block::Text::from((*(&unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.names[(i) as usize])).to_string());
@@ -3520,10 +3520,10 @@ pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::
         for value in given.iter() { if written_of(value) == "\"\"" { walk.state.mut_empty.insert(nikaia_std::block::Text::from(name.to_string())); } }
         let mut visiting: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut carried: Vec<Expr> = vec![];
-        if mut_starts_judged(&walk, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.scan, &name, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.params, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.taken, &mut visiting, &mut carried, words, &mut *written_of) { if carried.is_empty() { proved.push(name); } else if carried.len() == 1 { starts.push((name, (*unsafe { nikaia_std::proven::read(&carried, (0) as usize) }).clone())); } }
+        if mut_starts_judged(&walk, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.scan, &name, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.params, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.taken, &mut visiting, &mut carried, words, &mut *written_of) { if carried.is_empty() { proved.push_in(name, nikaia_std::block::place::Block); } else if carried.len() == 1 { starts.push_in((name, (*unsafe { nikaia_std::proven::read(&carried, (0) as usize) }).clone()), nikaia_std::block::place::Block); } }
     }
-    for name in proved.into_iter() { walk.state.mut_proved.insert(name); }
-    for (name, start) in starts.into_iter() { walk.state.mut_starts.insert(name, start); }
+    for name in proved { walk.state.mut_proved.insert(name); }
+    for (name, start) in starts { walk.state.mut_starts.insert(name, start); }
 }
 
 pub(crate) fn mut_plan_of(key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], mut_params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> MutPlan {

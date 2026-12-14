@@ -812,7 +812,7 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
     }
     round_places.push(with_places);
     let pairs = up.len() as i64 * down.len() as i64;
-    let mut made: Vec<LgHeld> = Vec::with_capacity(nikaia_std::count::of(if pairs < budget.bounds { pairs } else { budget.bounds + 1 }));
+    let mut made: Vec<LgHeld> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(if pairs < budget.bounds { pairs } else { budget.bounds + 1 }), nikaia_std::block::place::Block);
     for up_at in up.iter() {
         let up_at = *up_at;
         let u = (&held[nikaia_std::index::at(up_at)]);
@@ -829,12 +829,12 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
             let right = match d.constant.checked_mul(a) { Some(__nikaia_value) => __nikaia_value, None => return lg_stopped(stop, LgUnknown::Overflow) };
             let constant = match left.checked_add(right) { Some(__nikaia_value) => __nikaia_value, None => return lg_stopped(stop, LgUnknown::Overflow) };
             steps.push(LgStep::Combine { left: u.step, by_left: b, right: d.step, by_right: a });
-            made.push(lg_tighten_step(form, constant, steps));
+            made.push_in(lg_tighten_step(form, constant, steps), nikaia_std::block::place::Block);
             if (unsafe { nikaia_std::proven::add::<i64>(without.len() as i64, made.len() as i64) }) > budget.bounds { return lg_stopped(stop, LgUnknown::TooManyBounds); }
         }
     }
     let mut next = without;
-    for one in made.into_iter() {
+    for one in made {
         next.push(held.len() as i64);
         held.push(one);
     }

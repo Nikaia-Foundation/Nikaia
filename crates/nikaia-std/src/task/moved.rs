@@ -120,6 +120,11 @@ pub struct Polled<F> {
     /// it or a callee starts there waits under the same `limit`s.
     frame: Option<Arc<super::gate::Frame>>,
     driving: Arc<Driving>,
+    /// **The task's record, which goes with it** (ADR-tasks-view-v1 D2):
+    /// entered on whichever worker polls it, so the dump names the task and
+    /// shows its pause.
+    #[cfg(feature = "task-view")]
+    view: crate::task_view::Carried,
     /// The executor of the group's thread waits on the bell while this is
     /// alive, as for a body of `on_pool` (`task::in_flight`).
     _flight: InFlight,
@@ -148,6 +153,8 @@ impl<F: Future> Future for Polled<F> {
         let _block = this.block.as_ref().map(crate::block::enter);
         let _frame = super::gate::Entered::enter(&mut this.frame);
         let _task = InATask::enter();
+        #[cfg(feature = "task-view")]
+        let _view = this.view.enter();
         let future = this.future.as_mut();
         let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx)));
         // **Its end or a pause it may resume from on another worker**: what
@@ -375,6 +382,8 @@ where
         block: task_block::budget_of_running().map(crate::block::Block::with_budget),
         frame,
         driving: driving.clone(),
+        #[cfg(feature = "task-view")]
+        view: crate::task_view::carried(),
         _flight: InFlight::started(),
     };
     let theirs = driving.clone();

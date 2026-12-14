@@ -2868,7 +2868,7 @@ fn merged_entries(entries: Vec[Entry], input: ref Bytes) -> Vec[Entry] sync thro
 			seen.insert(k ?? "")
 		}
 	}
-	for s in sources.drain() {
+	for s in sources {
 		for m in merge_sources(s, input).drain() {
 			for e in merged_map(m, input).drain() {
 				let k = key_of(e.key)
