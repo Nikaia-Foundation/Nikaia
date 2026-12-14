@@ -2524,7 +2524,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 let keeps = written_keeps_of(world.words, world.here.items);
                 let kept = kept_params_of(world.words, world.here.items);
                 takes = a_taking_text_walk(world.words, &keeps, &kept, nikaia_std::index::or(state.current.as_deref(), || ""), nikaia_std::index::or(whole.as_deref(), || ""), bindings, body, last) && check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound);
-            } else if check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
+            } else if !last.viewed && check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
         }
     }
     if takes { state.hands_over_name(world, nikaia_std::index::or(whole.as_deref(), || ""), "taken by the `for` at its last use", span); }

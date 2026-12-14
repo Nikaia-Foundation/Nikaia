@@ -1331,12 +1331,12 @@ impl EmitState {
         let options = self.options_of(world, func);
         let mut n = 0;
         for option in options.iter() {
-            if n > 0 || !args.is_empty() { out.push(", "); }
+            if n > 0 || !args.is_empty() || !deadline.is_empty() { out.push(", "); }
             n += 1;
             self.emit_call_option(world, walk, out, host, option, config, depth, flow, scope)?;
         }
         if keep != "" {
-            if !args.is_empty() || !config.is_empty() { out.push(", "); }
+            if !args.is_empty() || !config.is_empty() || !deadline.is_empty() { out.push(", "); }
             out.push(&keep);
         }
         out.push(")");

@@ -1488,7 +1488,19 @@ impl EmitState {
                 Some(word) => emit_text(world, *word),
             };
             if host.block_mentions(&block, &named) { name = self.emit_stmt_local(&named); }
-            self.emit_stmt_block_opening_with(world, walk, &mut written, host, &block, depth + 2, flow.inside_a_loop(), scope, &EmitTail::Statement, None)?;
+            let mut opening: Option<String> = None;
+            let mut inside = scope.clone();
+            if name != "_" && self.emit_catch_is_a_timed_read(iter) {
+                let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+                if own != "" && self.emit_sum_holds_a_read_failed(&own) {
+                    opening = Some(format!("let {}: {}{} = {}.into();", name, self.sum_root(), own, name));
+                    inside = EmitScope { caught_sum: Some(own), ..scope.clone() };
+                } else {
+                    opening = Some(format!("let {}: std::boxed::Box<dyn std::error::Error> = {}.into();", name, name));
+                    inside = EmitScope { caught_sum: Some(String::from("")), caught_boxed: vec![nikaia_std::block::Text::from(named.to_string())], ..scope.clone() };
+                }
+            }
+            self.emit_stmt_block_opening_with(world, walk, &mut written, host, &block, depth + 2, flow.inside_a_loop(), &inside, &EmitTail::Statement, opening)?;
             let ends = if self.facts.resuming_loops.contains(&key) { "continue" } else { "break" };
             stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} {} }} }}", name, written.buf, ends));
             handled = "#[allow(unreachable_code)] ";

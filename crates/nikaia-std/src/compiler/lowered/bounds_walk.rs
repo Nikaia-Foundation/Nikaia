@@ -4983,7 +4983,10 @@ pub(crate) fn bounding_loop_invariant<__S0: nikaia_std::hash::Seed>(walk: &mut B
         }
     }
     let mut asked: Vec<i64> = vec![];
-    for (guess, _) in offered { asked.push(guess); }
+    asked.reserve(offered.iter().size_hint().0); for (guess, _) in offered.iter() {
+        let guess = *guess;
+        asked.push(guess);
+    }
     ({ let __nikaia_arg2 = format!("  loop: offered {}\n    held where reached: {}", bounding_texts(&walk, &asked), bounding_texts(&walk, &guesses)); bounding_turn_row(walk, start, __nikaia_arg2) });
     if (guesses.len() as i64) == proposals.fixed.len() as i64 { return None; }
     if guesses.is_empty() { return None; }
@@ -7257,8 +7260,9 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         left.push_in((nikaia_std::block::Text::from(x.to_string()), e), nikaia_std::block::place::Block);
     }
     let mut set_left: Vec<(String, i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let kept = kept;
-    for (x, term) in setters {
-        let e = bounding_rename(walk, facts, &x);
+    set_left.reserve_in(setters.iter().size_hint().0, nikaia_std::block::place::Block); for (x, term) in setters.iter() {
+        let term = *term;
+        let e = bounding_rename(walk, facts, x);
         set_left.push_in((nikaia_std::block::Text::from(x.to_string()), term, e), nikaia_std::block::place::Block);
     }
     let mut reached: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
