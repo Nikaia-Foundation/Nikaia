@@ -481,13 +481,14 @@ pub(crate) fn modules_only_tests_package(parts: &[ModulesReach]) -> Vec<collecti
 
 pub(crate) fn modules_close_over(names: &mut collections::BTreeSet<String>, candidates: &collections::BTreeMap<String, i64>, mentions: &[collections::BTreeSet<String>]) {
     loop {
-        let mut added: Vec<String> = vec![];
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for name in names.iter() {
             let place = match candidates.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
-            for other in (*(&mentions[nikaia_std::index::at(place)])).iter() { if !names.contains(nikaia_std::index::as_text(&other)) { added.push(nikaia_std::block::Text::from(other.to_string())); } }
+            for other in (*(&mentions[nikaia_std::index::at(place)])).iter() { if !names.contains(nikaia_std::index::as_text(&other)) { added.push_in(nikaia_std::block::Text::from(other.to_string()), nikaia_std::block::place::Turn); } }
         }
         if added.is_empty() { return; }
-        for name in added.into_iter() { names.insert(name); }
+        for name in added { names.insert(name); }
     }
 }
 

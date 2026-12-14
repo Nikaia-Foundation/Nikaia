@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1757] — 2026-12-14
+
+**Builders' changes (#3800)**
+- Our own compiler, logic and yaml code no longer writes the `.drain()` that a `for` at a list's last use makes redundant.
+- A `for` over a list at its last use takes the elements also where an earlier statement pushed the same values into that list and into another list read after the loop.
+
 ## [0.0.1756] — 2026-12-14
 
 **Builders' changes (#2570, #3187)**

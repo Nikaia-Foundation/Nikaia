@@ -196,8 +196,9 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
 pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {
     let mut ledger = ledger;
     for (key, found) in published.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let mut kept: Vec<(String, String)> = vec![];
+        let mut kept: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found.ensures.is_empty() {
             let before = contract.requires.len() as i64;
             kept = project_lower_pairs(std::mem::take(&mut contract.ensures), std::mem::take(&mut contract.from), before);
@@ -206,7 +207,7 @@ pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::B
         contract.ensures = found.ensures.copy_owned();
         contract.from = found.from.copy_owned();
         contract.inferred = found.inferred.copy_owned();
-        for (ensures, from) in kept.into_iter() {
+        for (ensures, from) in kept {
             contract.ensures.push(ensures);
             contract.from.push(from);
         }
