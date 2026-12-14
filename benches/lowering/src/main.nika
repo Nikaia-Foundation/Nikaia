@@ -2560,9 +2560,9 @@ fn core_name(k: TagKind) -> String sync {
 // The stream's documents, one root `Node` each: `documents` with each root
 // taken out, within the same `limits`.
 pub fn parse(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
-	let mut docs = documents(input; limits: limits)
+	let docs = documents(input; limits: limits)
 	let mut roots: Vec[Node] = []
-	for d in docs.drain() {
+	for d in docs {
 		roots.push(d.root)
 	}
 	return roots
@@ -2603,9 +2603,9 @@ struct Loader {
 // scalar that does not fit its core tag (D5) among them.
 pub fn load(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
 	let alias_nodes = limits.alias_nodes
-	let mut docs = parsed(input, limits)
+	let docs = parsed(input, limits)
 	let mut out: Vec[Node] = []
-	for d in docs.drain() {
+	for d in docs {
 		let mut ld = Loader {
 			anchors: collections::HashMap(),
 			made: 0,
@@ -2868,7 +2868,7 @@ fn merged_entries(entries: Vec[Entry], input: ref Bytes) -> Vec[Entry] sync thro
 			seen.insert(k ?? "")
 		}
 	}
-	for s in sources.drain() {
+	for s in sources {
 		for m in merge_sources(s, input).drain() {
 			for e in merged_map(m, input).drain() {
 				let k = key_of(e.key)
