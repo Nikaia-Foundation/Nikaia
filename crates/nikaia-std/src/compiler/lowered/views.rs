@@ -2598,17 +2598,7 @@ pub(crate) fn rsrc_written_paths(contract: &FnContract) -> Vec<(String, String)>
         out.reserve(contract.borrows.iter().size_hint().0); for borrowed in contract.borrows.iter() { out.push((String::from(""), nikaia_std::block::Text::from(borrowed.to_string()))); }
         return out;
     }
-    for part in contract.returns.split("),") {
-        let pieces: Vec<&str> = part.split(':').collect::<Vec<_>>();
-        if pieces.len() != 2 { continue; }
-        let path = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).trim().to_string());
-        let inside = (*unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }).trim(); ::core::mem::drop(pieces);
-        let names = nikaia_std::block::Text::from(nikaia_std::index::or(inside.strip_prefix("ref("), || std::convert::AsRef::<str>::as_ref(inside)).to_string());
-        for name in names.split('|') {
-            let bare = nikaia_std::block::Text::from(nikaia_std::index::or(name.trim().strip_suffix(')'), || name.trim().into()).to_string());
-            if !bare.is_empty() { out.push((nikaia_std::block::Text::from(path.to_string()), bare)); }
-        }
-    }
+    for (path, names) in nikaia_std::index::or(returns_sources(&contract.returns), || vec![].into()) { out.reserve(names.iter().size_hint().0); for name in names.iter() { out.push((nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(name.to_string()))); } }
     out
 }
 
@@ -3152,7 +3142,7 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
         for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Turn); } }
         if !named.is_empty() {
             let list = nikaia_std::block::Text::from(named.join(" | "));
-            parts.push_in(format!("{}: ref({})", path, list), nikaia_std::block::place::Block);
+            parts.push_in(format!("{}: from {}", path, list), nikaia_std::block::place::Block);
         }
     }
     nikaia_std::block::Text::from(parts.join(", "))

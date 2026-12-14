@@ -365,10 +365,8 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {
         let written = unquoted(value, n)?;
-        if written.contains(':') {
-            entry.borrows = path_borrows_of(&written, n)?;
-            entry.returns = nikaia_std::block::Text::from(written.to_string());
-        } else { entry.borrows = borrows_of(&written, n)?; }
+        entry.borrows = borrows_of(&written, n)?;
+        if written.contains(':') { entry.returns = nikaia_std::block::Text::from(written.to_string()); }
     } else if key == "signature" {
         let spelled = spelled_signature(&unquoted(value, n)?, name)?;
         if spelled.mutates { entry.mutates = true; }
@@ -525,31 +523,36 @@ pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {
 }
 
 #[inline(always)]
-pub(crate) fn path_borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
+pub(crate) fn borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
+    let sources = match returns_sources(value) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: expected `from a | b` or `path: from a | b`, found `{}`", n, value)), &"borrows_of")) };
     let mut names: Vec<String> = vec![];
-    for part in value.split("),") {
-        let pieces: Vec<&str> = part.split(':').collect::<Vec<_>>();
-        if pieces.len() != 2 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: expected `path: ref(…)`, found `{}`", n, value)), &"path_borrows_of")); }
-        let mut written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }).trim().to_string());
-        if !written.ends_with(')') { written = format!("{})", written); }
-        for name in borrows_of(&written, n)? { if !nikaia_std::list::contains(&names, &name) { names.push(nikaia_std::block::Text::from(name.to_string())); } }
-    }
+    for (_, named) in sources.iter() { for name in named.iter() { if !nikaia_std::list::contains(&names, &name) { names.push(nikaia_std::block::Text::from(name.to_string())); } } }
     Ok(names)
 }
 
-#[inline(always)]
-pub(crate) fn borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
-    let c: Vec<scalar> = nikaia_std::list::scalars(value.chars());
-    let mut from: i64 = -1;
-    if value.ends_with(')') { if value.starts_with("ref(") { from = 4; } else if value.starts_with("borrows(") { from = 8; } }
-    if from < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: expected `ref(…)`, found `{}`", n, value)), &"borrows_of")); }
-    let inside = slice(&c, from, unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, 1) });
-    let mut names: Vec<String> = vec![];
-    for part in inside.split('|') {
-        let name = part.trim();
-        if !name.is_empty() { names.push(nikaia_std::block::Text::from(name.to_string())); }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn returns_sources(value: &str) -> Option<Vec<(String, Vec<String>)>> {
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    for part in value.split(',') {
+        let pieces: Vec<&str> = part.split(':').collect::<Vec<_>>();
+        let mut path = String::new(); #[allow(clippy::redundant_locals)] let pieces = pieces;
+        let mut written = nikaia_std::block::Text::from(part.trim().to_string()); #[allow(clippy::redundant_locals)] let pieces = pieces;
+        if pieces.len() == 2 {
+            path = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).trim().to_string());
+            written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }).trim().to_string());
+            if path.is_empty() { return None; }
+        } else if pieces.len() != 1 { return None; } ::core::mem::drop(pieces);
+        let pointed = match written.strip_prefix("from ") { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let mut names: Vec<String> = vec![];
+        for name in pointed.split('|') {
+            let bare = name.trim();
+            if bare.is_empty() { return None; }
+            names.push(nikaia_std::block::Text::from(bare.to_string()));
+        }
+        out.push((path, names));
     }
-    Ok(names)
+    Some(out)
 }
 
 pub(crate) fn provenance_of(value: &str, n: i64) -> Result<Provenance, nikaia_std::error::Thrown<Refused>> {

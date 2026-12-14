@@ -4880,7 +4880,7 @@ fn method_origins(
 			return out
 		}
 	// **Only what the result is from is a source** (#1390): where every
-	// method by that name names its result's sources (`returns = "ref(self)"`,
+	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
 	// one; where any names none, every argument is.
 	let named = method_sources(ask, method)

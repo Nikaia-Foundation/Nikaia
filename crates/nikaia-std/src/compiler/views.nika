@@ -4589,7 +4589,7 @@ fn rsrc_param_index(signature: ref Signature, name: ref String) -> i64 {
 // What a callee's result points into, mapped to the arguments it was given.
 // A callee of this unit is asked for what the walk has found so far (a
 // recursive one starts with nothing); any other says it in its ledger's
-// `ref(..)`, and what nobody said is every argument (D13).
+// `from ..`, and what nobody said is every argument (D13).
 fn rsrc_callee(
 	asked: ref Asked,
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
@@ -4671,7 +4671,7 @@ fn rsrc_callee(
 	return out
 }
 
-// The ledger's sources as (path, parameter): `returns = "left: ref(a)"` per
+// The ledger's sources as (path, parameter): `returns = "left: from a"` per
 // view (ADR-views-v5 D10), else every parameter for every view.
 fn rsrc_written_paths(contract: ref FnContract) -> Vec[(String, String)] {
 	let mut out: Vec[(String, String)] = []
@@ -4681,19 +4681,9 @@ fn rsrc_written_paths(contract: ref FnContract) -> Vec[(String, String)] {
 		}
 		return out
 	}
-	for part in contract.returns.split("),") {
-		let pieces: Vec[ref String] = part.split(":").collect()
-		if pieces.len() != 2 {
-			continue
-		}
-		let path = pieces[0].trim().clone()
-		let inside = pieces[1].trim()
-		let names = (inside.strip_prefix("ref(") ?? inside).clone()
-		for name in names.split("|") {
-			let bare = (name.trim().strip_suffix(")") ?? name.trim()).clone()
-			if bare.len() > 0 {
-				out.push((path.clone(), bare))
-			}
+	for (path, names) in returns_sources(contract.returns) ?? [] {
+		for name in names {
+			out.push((path.clone(), name.clone()))
 		}
 	}
 	return out
@@ -5410,12 +5400,12 @@ pub struct ResultSource {
 	pub key: String,
 	pub borrows: Vec[String],
 	// Each view's own sources by its path where they differ (ADR-views-v5 D8, D10):
-	// `left: ref(a), right: ref(b)`; empty where every view has them all.
+	// `left: from a, right: from b`; empty where every view has them all.
 	pub returns: String,
 }
 
 /// The answer of D25 for every function of the unit that hands back a view,
-/// the ledger's `ref(..)` (#580 step 5): a written `from` as written
+/// the ledger's `from ..` (#580 step 5): a written `from` as written
 /// (ADR-views-v5 D10), else what the body reaches.
 pub fn result_sources(
 	asked: ref Asked,
@@ -5728,7 +5718,7 @@ fn rsrc_lent(asked: ref Asked, contract: ref FnContract?, at: i64) -> bool {
 }
 
 // D5's spelling of the views' own sources, by path, in the signature's order of
-// parameters: `left: ref(a), right: ref(b)`. A parameter every view may point
+// parameters: `left: from a, right: from b`. A parameter every view may point
 // into is in each path's list. Empty where no entry names a path.
 fn rsrc_returns_text(params: ref Vec[String], reach: ref collections::BTreeSet[String]) -> String {
 	let mut whole: collections::BTreeSet[String] = rsrc_none()
@@ -5754,7 +5744,7 @@ fn rsrc_returns_text(params: ref Vec[String], reach: ref collections::BTreeSet[S
 		}
 		if named.len() > 0 {
 			let list = named.join(" | ")
-			parts.push(f"{path}: ref({list})")
+			parts.push(f"{path}: from {list}")
 		}
 	}
 	return parts.join(", ")

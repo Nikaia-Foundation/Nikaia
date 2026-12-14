@@ -412,11 +412,9 @@ fn function_key(
 		}
 	} else if key == "returns" {
 		let written = unquoted(value, n)
+		entry.borrows = borrows_of(written, n)
 		if written.contains(":") {
-			entry.borrows = path_borrows_of(written, n)
 			entry.returns = written.clone()
-		} else {
-			entry.borrows = borrows_of(written, n)
 		}
 	} else if key == "signature" {
 		// **Read back from Nikaia's spelling** (ADR-251 D4): the receiver says
@@ -778,19 +776,16 @@ fn ledger_borrows_in_order(mut entry: FnContract) {
 	}
 }
 
-// `left: ref(a), right: ref(b)` (ADR-views-v5 D10): every parameter any view names.
-fn path_borrows_of(value: ref String, n: i64) -> Vec[String] throws {
+// `left: from a, right: from b` (Part III 13.5, ADR-views-v5 D10), or a whole
+// `from a | b`: every parameter any view names, in the order first named.
+fn borrows_of(value: ref String, n: i64) -> Vec[String] throws {
+	let sources = returns_sources(value)
+		?? throw Refused::Because(
+			f"line {n}: expected `from a | b` or `path: from a | b`, found `{value}`",
+		)
 	let mut names: Vec[String] = []
-	for part in value.split("),") {
-		let pieces: Vec[ref String] = part.split(":").collect()
-		if pieces.len() != 2 {
-			throw Refused::Because(f"line {n}: expected `path: ref(…)`, found `{value}`")
-		}
-		let mut written = pieces[1].trim().clone()
-		if !written.ends_with(")") {
-			written = f"{written})"
-		}
-		for name in borrows_of(written, n) {
+	for (_, named) in sources {
+		for name in named {
 			if !names.contains(name) {
 				names.push(name.clone())
 			}
@@ -799,29 +794,37 @@ fn path_borrows_of(value: ref String, n: i64) -> Vec[String] throws {
 	return names
 }
 
-// `ref(a | b)`, and `borrows(a | b)`, the spelling before ADR-251 D4.
-fn borrows_of(value: ref String, n: i64) -> Vec[String] throws {
-	let c: Vec[scalar] = value.scalars.collect()
-	let mut from = -1
-	if value.ends_with(")") {
-		if value.starts_with("ref(") {
-			from = 4
-		} else if value.starts_with("borrows(") {
-			from = 8
+/// **A `returns` value's sources by path** (Part III 13.5, ADR-views-v5 D10):
+/// `left: from a | b, right: from b` gives each path with its parameters in
+/// the order written, a whole `from a | b` the empty path. Null where a part
+/// is not so spelled.
+pub fn returns_sources(value: ref String) -> Vec[(String, Vec[String])]? sync {
+	let mut out: Vec[(String, Vec[String])] = []
+	for part in value.split(",") {
+		let pieces: Vec[ref String] = part.split(":").collect()
+		let mut path = String()
+		let mut written = part.trim().clone()
+		if pieces.len() == 2 {
+			path = pieces[0].trim().clone()
+			written = pieces[1].trim().clone()
+			if path.is_empty() {
+				return null
+			}
+		} else if pieces.len() != 1 {
+			return null
 		}
-	}
-	if from < 0 {
-		throw Refused::Because(f"line {n}: expected `ref(…)`, found `{value}`")
-	}
-	let inside = slice(c, from, c.len() - 1)
-	let mut names: Vec[String] = []
-	for part in inside.split("|") {
-		let name = part.trim()
-		if name.len() > 0 {
-			names.push(name.clone())
+		let pointed = written.strip_prefix("from ") ?? return null
+		let mut names: Vec[String] = []
+		for name in pointed.split("|") {
+			let bare = name.trim()
+			if bare.is_empty() {
+				return null
+			}
+			names.push(bare.clone())
 		}
+		out.push((path, names))
 	}
-	return names
+	return out
 }
 
 fn provenance_of(value: ref String, n: i64) -> Provenance throws {
@@ -1494,7 +1497,7 @@ fn trimmed(written: ref String) -> String {
 //     (ref HashMap[$K, $V], key: ?) -> Entry[$V]
 //     [K, V](ref self: HashMap[K, V], key: ?) -> Entry[V]
 //
-//     (ref Position) -> ref String              returns = "borrows(self)"
+//     (ref Position) -> ref String              returns = "from self"
 //     (ref self) -> String from self
 //
 //     (s: String) -> Seq[ref String]            borrows s
