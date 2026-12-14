@@ -403,10 +403,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         },
         Expr::StructLit { name, fields, .. } => { let name = *name; check_core_struct_literal(state, world, host, expr, name, fields, span) },
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); check_core_with(state, world, host, expr, base, fields, span) },
-        Expr::Closure { params, mutable, body, .. } => {
+        Expr::Closure { params, types, mutable, body, .. } => {
             let changed_from = state.flow.changes_bound.len() as i64;
             let floor = state.next_binding;
-            let ty = check_core_ops_closure(state, world, host, params, mutable, body, span);
+            let ty = check_core_ops_closure(state, world, host, params, types, mutable, body, id_of(expr) as i64, span);
             let outer: Option<String> = state.an_outer_binding_changed(changed_from, floor);
             if outer.is_some() { state.flow.lambda_outer_changes.insert(id_of(expr) as i64, nikaia_std::index::or(outer, || "".into())); }
             ty

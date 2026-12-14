@@ -99,7 +99,7 @@ pub enum Expr {
     Field { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },
     StructLit { name: winnow_grammar::Symbol, fields: Vec<FieldInit>, id: node_id::NodeId },
     With { base: nikaia_std::block::Boxed<Expr>, fields: Vec<FieldInit>, at: u32, id: node_id::NodeId },
-    Closure { params: Vec<winnow_grammar::Symbol>, mutable: Vec<winnow_grammar::Symbol>, body: Block, id: node_id::NodeId },
+    Closure { params: Vec<winnow_grammar::Symbol>, types: Vec<Option<Type>>, mutable: Vec<winnow_grammar::Symbol>, body: Block, id: node_id::NodeId },
     Unary { op: UnaryOp, expr: nikaia_std::block::Boxed<Expr>, id: node_id::NodeId },
     Binary { op: BinaryOp, lhs: nikaia_std::block::Boxed<Expr>, rhs: nikaia_std::block::Boxed<Expr>, span: Span, grouped: bool, id: node_id::NodeId },
     SafeField { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },

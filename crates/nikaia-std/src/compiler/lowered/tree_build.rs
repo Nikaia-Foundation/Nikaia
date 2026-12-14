@@ -47,12 +47,17 @@ pub fn marked_names(whole: bool, marks: Vec<bool>) -> (bool, Vec<bool>) {
     (true, marks)
 }
 
-pub fn lambda(params: &[(bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>)], body: Block) -> Expr {
+pub fn lambda(params: &[(bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>)], body: Block) -> Expr {
     let mut plain: Vec<(bool, winnow_grammar::Symbol)> = vec![];
+    let mut types: Vec<Option<Type>> = vec![];
     let mut unpacks: Vec<(winnow_grammar::Symbol, Vec<winnow_grammar::Symbol>, Vec<i64>, Span)> = vec![];
-    for (mutable, name, pattern) in params.iter() {
+    for (mutable, name, pattern, ty) in params.iter() {
         let mutable = nikaia_std::num::value(mutable);let name = *name;
         plain.push((mutable, name));
+        types.push(match ty {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        });
         let found = match match pattern.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -63,7 +68,7 @@ pub fn lambda(params: &[(bool, winnow_grammar::Symbol, Option<((Vec<winnow_gramm
     let mut opened = body;
     unpacked(&mut opened, &unpacks);
     let (names, mutable) = split_mut(&plain);
-    Expr::Closure { params: names, mutable, body: opened, id: node_id::NodeId::parsed() }
+    Expr::Closure { params: names, types, mutable, body: opened, id: node_id::NodeId::parsed() }
 }
 
 pub fn params_of(receiver: Option<Receiver>, args: Vec<FnArg>, zone: Option<ConfigZone>) -> FnParams {

@@ -772,7 +772,12 @@ impl EmitState {
                 }
                 let joined = nikaia_std::block::Text::from(names.join(", "));
                 let runs = self.facts.run_lambdas.contains(&node_key(arg));
-                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0 && !self.facts.changing_lambdas.contains_key(&node_key(arg));
+                let owns = runs && host.overlaps_user_code() && walk.in_a_pausing_kept_lambda > 0;
+                let changes: Vec<String> = nikaia_std::index::or(match self.facts.changed_captures.get(&node_key(arg)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let mut reached: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let changes = changes;
                 if owns {
                     out.push("{ ");
                     let captured: Vec<String> = nikaia_std::index::or(match self.facts.run_lambda_captures.get(&node_key(arg)) {
@@ -781,12 +786,21 @@ impl EmitState {
                     }, || vec![].into());
                     for name in captured.iter() {
                         let local = emit_local_name(&self.facts.comptime_names, name);
-                        out.push(&format!("let {} = {}.clone(); ", local, local));
+                        if nikaia_std::list::contains(&changes, &name) {
+                            let mut place = nikaia_std::block::Text::from(local.to_string());
+                            for held in scope.changed.iter() {
+                                let held = *held;
+                                if emit_text(world, held.copy_owned()) == *name { place = format!("*{}", local); }
+                            }
+                            out.push(&format!("let {} = std::sync::atomic::AtomicPtr::new(&raw mut {}); ", local, place));
+                            reached.push_in(local, nikaia_std::block::place::Block);
+                        } else { out.push(&format!("let {} = {}.clone(); ", local, local)); }
                     }
                     out.push(&format!("async move |{}| ", joined));
                 } else if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
+                for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
                 for name in scope.awaited.iter() {
                     let name = *name;
@@ -795,6 +809,10 @@ impl EmitState {
                 let inner = EmitScope { changed: changed, awaited: awaited, ..EmitScope::plain() };
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
                 let leaves = emit_a_body_that_leaves(world, &self.facts, body);
+                if !reached.is_empty() {
+                    out.push("{ ");
+                    for local in reached.iter() { out.push(&format!("let {} = unsafe {{ &mut *{}.load(std::sync::atomic::Ordering::Relaxed) }}; ", local, local)); }
+                }
                 if self.facts.failing_lambdas.contains(&node_key(arg)) {
                     let plain = EmitFlow::plain().at(inside.statement);
                     let failing = EmitFlow { can_throw: true, ..plain };
@@ -802,6 +820,7 @@ impl EmitState {
                     self.emit_core_block(world, walk, out, host, body, depth, failing, &inner, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
                     out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
                 } else { self.emit_core_block(world, walk, out, host, body, depth, EmitFlow::plain().at(inside.statement), &inner, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
+                if !reached.is_empty() { out.push(" }"); }
                 if !runs { out.push(")"); }
                 if owns { out.push(" }"); }
             },
