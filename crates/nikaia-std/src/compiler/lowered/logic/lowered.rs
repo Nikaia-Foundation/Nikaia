@@ -448,7 +448,7 @@ pub mod sv_sat {
 }
 pub mod sv_simplex {
     #[allow(unused_imports)]
-    pub use super::{SvSide, SvUndo, SvPart, SvImplied, SvLitView, SvReading, SvSimplex, SvMult, SvBigRow, SvBigMade, SvActive, SvGomory, SvGmi, SvPivoted, SvViolation};
+    pub use super::{SvSide, SvUndo, SvPart, SvImplied, SvLitView, SvReading, SvSimplex, SvMult, SvActive, SvGomory, SvGmi, SvPivoted, SvViolation};
 }
 pub mod sv_smt {
     #[allow(unused_imports)]
@@ -534,4 +534,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7b1a87ad933a15a61b0241629c0fe80da955bdc89cbba9d89ad260ec856223d9";
+pub const LOWERED_DIGEST: &str = "8c631d05a2f4e653582e16e62959dc8ff9d1a246502cdfb9734583d1f6a0b64c";

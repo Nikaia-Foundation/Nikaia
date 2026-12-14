@@ -1,0 +1,123 @@
+// #3262 (ADR-prover-found-facts-v1 D4, D11): `Row`'s `cols` and `ks` are
+// found as long as each other though
+// - `reduced(cols, ks)` builds it from two list parameters, which its one
+//   caller hands equally long (a derived `cols.len() <= ks.len()` and back);
+// - `original` grows both by `insert(at, v)`, one more each turn as a push;
+// - a method of another type reads `row.ks[i].abs()` of a `for row in
+//   self.rows` binding, and of a `let row = self.rows[0]`, each a `Row`
+//   that writes nothing.
+// So the position `find` hands back reads `ks` unchecked (the shapes of
+// `SvBigRow` in packages/logic/src/sv_simplex.nika).
+pub struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+}
+
+fn find(x: ref Row, v: i64) -> i64 {
+	let mut i = 0
+	while i < x.cols.len() {
+		if x.cols[i] == v {
+			return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+pub fn coef(x: ref Row, v: i64) -> i64 sync {
+	let at = find(x, v)
+	if at < 0 {
+		return 0
+	}
+	return x.ks[at]
+}
+
+fn reduced(cols: Vec[i64], ks: Vec[i64]) -> Row {
+	let mut g = 0
+	for k in ks {
+		g = g + k
+	}
+	if g == 1 {
+		return Row { cols: cols, ks: ks }
+	}
+	let mut out: Vec[i64] = Vec(capacity: ks.len())
+	for k in ks {
+		out.push(k * 2)
+	}
+	return Row { cols: cols, ks: out }
+}
+
+fn kept(x: ref Row) -> Row {
+	let mut cols: Vec[i64] = []
+	let mut ks: Vec[i64] = []
+	let mut i = 0
+	while i < x.cols.len() {
+		let k = x.ks[i]
+		if k != 0 {
+			cols.push(x.cols[i])
+			ks.push(k)
+		}
+		i += 1
+	}
+	return reduced(cols, ks)
+}
+
+fn original(n: i64) -> Row {
+	let mut cols: Vec[i64] = []
+	let mut ks: Vec[i64] = []
+	let mut i = 0
+	while i < n {
+		i += 1
+		let mut at = cols.len()
+		while at > 0 && cols[at - 1] > 10 - i {
+			at -= 1
+		}
+		cols.insert(at, 10 - i)
+		ks.insert(at, i)
+	}
+	return Row { cols: cols, ks: ks }
+}
+
+pub struct Table {
+	rows: Vec[Row],
+}
+
+impl Table {
+	fn weight(ref self) -> i64 {
+		let mut t = 0
+		for row in self.rows {
+			let mut i = 0
+			while i < row.cols.len() {
+				t += row.ks[i].abs()
+				i += 1
+			}
+		}
+		return t
+	}
+
+	fn first_weight(ref self) -> i64 {
+		if self.rows.len() == 0 {
+			return 0
+		}
+		let row = self.rows[0]
+		let mut t = 0
+		let mut i = 0
+		while i < row.cols.len() {
+			t += row.ks[i].abs()
+			i += 1
+		}
+		return t
+	}
+}
+
+fn main() throws {
+	let o = original(3)
+	let r = kept(o)
+	let table = Table { rows: [o, r] }
+	let a = coef(table.rows[0], 8)
+	let b = coef(table.rows[1], 7)
+	let c = coef(table.rows[1], 4)
+	let w = table.weight()
+	let f = table.first_weight()
+	println(f"{a} {b} {c} {w} {f}")
+}

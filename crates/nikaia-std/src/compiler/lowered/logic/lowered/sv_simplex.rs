@@ -264,15 +264,15 @@ pub(crate) fn sv_sx_multipliers(parts: &[SvPart]) -> Option<SvMult> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SvBigRow {
-    pub cols: Vec<i64>,
-    pub ks: Vec<bigint::BigInt>,
+pub(crate) struct SvBigRow {
+    pub(crate) cols: Vec<i64>,
+    pub(crate) ks: Vec<bigint::BigInt>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SvBigMade {
-    pub row: SvBigRow,
-    pub work: i64,
+pub(crate) struct SvBigMade {
+    pub(crate) row: SvBigRow,
+    pub(crate) work: i64,
 }
 
 pub(crate) fn sv_big_find(x: &SvBigRow, v: i64) -> i64 {
@@ -855,7 +855,7 @@ impl SvSimplex {
             let rows = if bland { 0 } else { *unsafe { nikaia_std::proven::read(&self.col_count, (v) as usize) } };
             let mut at = out.len() as i64;
             let score = size.saturating_mul(rows);
-            while at > 0 && ((*(&cost[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })])).saturating_mul(*(&length[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })])) > score || (*unsafe { nikaia_std::proven::read(&cost, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).saturating_mul(*unsafe { nikaia_std::proven::read(&length, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) == score && *unsafe { nikaia_std::proven::read(&cost, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } > size) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
+            while at > 0 && ((*unsafe { nikaia_std::proven::read(&cost, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).saturating_mul(*unsafe { nikaia_std::proven::read(&length, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) > score || (*unsafe { nikaia_std::proven::read(&cost, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).saturating_mul(*unsafe { nikaia_std::proven::read(&length, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) == score && *unsafe { nikaia_std::proven::read(&cost, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } > size) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
             out.insert(nikaia_std::count::of(at), v);
             cost.insert_in(nikaia_std::count::of(at), size, nikaia_std::block::place::Block);
             length.insert_in(nikaia_std::count::of(at), rows, nikaia_std::block::place::Block);
