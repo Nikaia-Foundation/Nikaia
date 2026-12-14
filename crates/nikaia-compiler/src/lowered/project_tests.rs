@@ -642,11 +642,11 @@ pub(crate) fn project_tests_first_difference(want: &str, got: &str) -> String {
     let mut at: i64 = 0;
     while ((at) as usize) < wanted.len() && ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&wanted, (at) as usize) } == *unsafe { nikaia_std::proven::read(&found, (at) as usize) } { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     let expected = match ((at) as usize) < wanted.len() {
-        true => format!("`{}`", *(&wanted[(at) as usize])),
+        true => format!("`{}`", *unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }),
         false => String::from("nothing"),
     };
     let produced = match ((at) as usize) < found.len() {
-        true => format!("`{}`", *(&found[(at) as usize])),
+        true => format!("`{}`", *unsafe { nikaia_std::proven::read(&found, (at) as usize) }),
         false => String::from("nothing"),
     };
     format!("line {} expected {}, got {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }, expected, produced)

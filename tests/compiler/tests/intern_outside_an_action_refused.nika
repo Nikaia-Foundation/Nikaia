@@ -1,0 +1,6 @@
+// #3839: `intern(s)` interns only in a grammar's action
+// (ADR-grammar-syntax-v1 D22); in a plain function it is no function.
+
+fn main() {
+	let s = intern("x")
+}
