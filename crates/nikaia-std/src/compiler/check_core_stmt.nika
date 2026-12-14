@@ -4451,7 +4451,9 @@ fn check_core_stmt_for[H: CheckHost](
 					body,
 					last,
 				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			} else if check_core_stmt_a_name_handed_whole(world, bindings, body) {
+			} else if !last.viewed && check_core_stmt_a_name_handed_whole(world, bindings, body) {
+				// A name filled from the list before and read after keeps
+				// it lent (`es` holding `n.raw` of an earlier walk, #3811).
 				takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
 			},
 		}

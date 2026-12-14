@@ -1,0 +1,62 @@
+/// Two lists every caller hands equally long are found so at the callee's
+/// entry (ADR-prover-found-facts-v1 D11, #3366): `clear` loops over
+/// `present`'s length and writes `ups` at that position, and its one caller
+/// fills both by one push each turn, so `present.len() <= ups.len()` holds at
+/// the entry and `ups[k]` needs no check. `spill`'s caller hands two lists
+/// other functions make, whose lengths it does not know, so the claim is not
+/// proved there and `fewer[k]` stays checked.
+fn clear(present: ref Vec[bool], mut ups: Vec[i64]) -> i64 {
+	let mut k = 0
+	while k < present.len() {
+		ups[k] = 0
+		k += 1
+	}
+	return ups.len() as i64
+}
+
+fn spill(more: ref Vec[bool], mut fewer: Vec[i64]) -> i64 {
+	let mut k = 0
+	while k < more.len() {
+		fewer[k] = 0
+		k += 1
+	}
+	return fewer.len() as i64
+}
+
+pub fn run(n: i64) -> i64 sync {
+	let mut present: Vec[bool] = []
+	let mut ups: Vec[i64] = []
+	for _ in 0..<n {
+		present.push(false)
+		ups.push(1)
+	}
+	return clear(present, ups)
+}
+
+pub fn bools(n: i64) -> Vec[bool] sync {
+	let mut out: Vec[bool] = []
+	for _ in 0..<n {
+		out.push(true)
+	}
+	return out
+}
+
+pub fn ones(n: i64) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for _ in 0..<n {
+		out.push(1)
+	}
+	return out
+}
+
+pub fn uneven(n: i64) -> i64 sync {
+	let more = bools(n)
+	let mut fewer = ones(n)
+	return spill(more, fewer)
+}
+
+fn main() throws {
+	for n in 1..<4 {
+		println(f"{run(n)} {uneven(n)}")
+	}
+}
