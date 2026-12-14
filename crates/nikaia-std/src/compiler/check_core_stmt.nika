@@ -5583,7 +5583,14 @@ fn check_core_stmt_lambda_untyped[H: CheckHost](
 	}
 	let first: String = match stmt {
 		Stmt::Let { value, .. } => match value {
-			Expr::Closure { params, .. } => world.words.resolve(params[0]).clone(),
+			// **A lambda that writes its parameters' types needs no use**
+			// (Part I 5.3, #2950).
+			Expr::Closure { params, types, .. } => {
+				if check_core_stmt_types_written(params, types) {
+					return
+				}
+				world.words.resolve(params[0]).clone()
+			},
 			else => return,
 		},
 		else => return,
@@ -5704,6 +5711,17 @@ fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
 		Expr::Closure { .. } => true,
 		else => false,
 	}
+}
+
+/// Whether a lambda writes the type of each of its parameters (Part I 5.3,
+/// #2950).
+fn check_core_stmt_types_written(
+	params: ref Vec[winnow_grammar::Symbol],
+	types: ref Vec[Type?],
+) -> bool sync {
+	return params.len() > 0
+		&& types.len() == params.len()
+		&& types.iter().all fn(t) { t != null }
 }
 
 /// Whether `value` is a lambda that names parameters.

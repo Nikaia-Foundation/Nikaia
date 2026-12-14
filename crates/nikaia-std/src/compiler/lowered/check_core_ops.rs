@@ -941,22 +941,84 @@ pub(crate) fn check_core_ops_promised(declared: Option<&Ty>) -> Option<CheckProm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, span: &Span) -> Ty {
+pub(crate) fn check_core_ops_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, types: &[Option<Type>], count: i64) -> Vec<Option<Ty>> {
+    let mut out: Vec<Option<Ty>> = vec![];
+    for t in types.iter() {
+        if (out.len() as i64) >= count { break; }
+        if t.is_none() { out.push(None); } else {
+            let one: &Type = match t { Some(__nikaia_value) => __nikaia_value, None => continue };
+            out.push(Some(written_ty(world.words, world.here.aliases, one)));
+        }
+    }
+    while (out.len() as i64) < count { out.push(None); }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_all_written(written: &[Option<Ty>]) -> Option<Vec<Ty>> {
+    if written.is_empty() { return None; }
+    let mut out: Vec<Ty> = vec![];
+    out.reserve(written.iter().size_hint().0); for one in written.iter() {
+        let ty: &Ty = match one { Some(__nikaia_value) => __nikaia_value, None => return None };
+        out.push(ty.clone());
+    }
+    Some(out)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, written: &Ty, given: &Ty, span: &Span) {
+    if !wholly_known(given) || !wholly_known(written) || given.fits(written) { return; }
+    let was = written.text();
+    let wanted = given.text();
+    state.findings.push(check_refusal("NK1102", span, format!("This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", name, was, wanted), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(format!("Write `{}: {}`, or leave the type out and let the place say it.", name, wanted))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], given: &[Ty], span: &Span) {
+    let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
+    let mut at: i64 = 0;
+    for p in params.iter() {
+        let p = *p;
+        let own: Option<Ty> = match nikaia_std::index::get(&written, (at) as usize) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if own.is_some() && at < given.len() as i64 {
+            let name: String = nikaia_std::block::Text::from(world.words.resolve(p).to_string());
+            check_core_ops_written_fits(state, &name, nikaia_std::index::or(own.as_ref(), || &Ty::Unknown), unsafe { nikaia_std::proven::read(&given, (at) as usize) }, span);
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], body: &Block, id: i64, span: &Span) -> Ty {
     let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     state.flow.lambda_expected = None;
     let given: Vec<Ty> = check_core_ops_given((declared).as_ref(), params.len() as i64);
+    let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
     check_core_ops_a_pair_split(state, world, (declared).as_ref(), params, span);
     check_core_ops_none_named(state, (declared).as_ref(), params, span);
+    check_core_ops_written_against(state, world, params, types, &given, span);
     let mut frame: Vec<CheckLocal> = vec![];
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
     for p in params.iter() {
         let p = *p;
         let mut ty: Ty = Ty::Unknown;
-        if at < given.len() as i64 { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); }
+        let own: Option<Ty> = match nikaia_std::index::get(&written, (at) as usize) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if at < given.len() as i64 { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); } else if own.is_some() { ty = nikaia_std::index::or(own, || Ty::Unknown); }
         let local = state.lambda_parameter(world, p, mutable, ty, span);
         if local.ty.is_unknown() { state.flow.unknown_bound.insert(local.id); }
         names.push_in(nikaia_std::block::Text::from(local.name.to_string()), nikaia_std::block::place::Block);
@@ -973,6 +1035,8 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         None => None,
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
+    let by_words = declared.is_none() && check_core_ops_all_written(&written).is_some();
+    if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1010,6 +1074,13 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
             state.a_failing_lambda_where_the_type_does_not_fail(&place, span);
         }
     }
+    let mut words_pause = false;
+    let mut words_fail = false;
+    if promised.is_none() && by_words {
+        words_pause = nikaia_std::index::or(state.handed_over.as_ref().map(|__nikaia_it| __nikaia_it.pauses), || false);
+        words_fail = nikaia_std::index::or(state.handed_over.as_ref().map(|__nikaia_it| __nikaia_it.fails), || false);
+        state.handed_over = outer_handed;
+    }
     check_core_ops_lambda_tail_wrapped(state, world, host, (declared).as_ref(), &tail, body);
     let place: Ty = nikaia_std::index::or(match declared.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1022,7 +1093,15 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.scope.pop();
     state.repeats.pop();
     if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return nikaia_std::index::or(declared, || Ty::Unknown); }
-    Ty::Unknown
+    let own: Vec<Ty> = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let nothing = match tail {
+        Ty::Tuple(ref parts) => parts.is_empty(),
+        _ => false,
+    };
+    let result: Option<Ty> = if nothing { None } else { Some(tail.clone()) };
+    if !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
+    if words_pause { state.facts.run_lambdas.insert(id); }
+    Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(result), is_sync: !words_pause, can_throw: words_fail, spelled: CodeNames::none() }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1052,7 +1131,7 @@ pub(crate) fn check_core_ops_lambda_tail_wrapped<H: CheckHost>(state: &mut Check
 pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, task: i64, params: &[winnow_grammar::Symbol], body: &Block, detached: bool, child: bool, span: &Span) -> Ty {
     state.a_task_takes_no_arguments(world, params, span);
     if !child {
-        let closure = Expr::Closure { params: params.copy_owned(), mutable: vec![], body: body.clone(), id: fresh_id() };
+        let closure = Expr::Closure { params: params.copy_owned(), types: vec![], mutable: vec![], body: body.clone(), id: fresh_id() };
         let who = if detached { "a detached task" } else { "a background task" };
         state.a_task_takes_these(world, &closure, task, who, span);
     }

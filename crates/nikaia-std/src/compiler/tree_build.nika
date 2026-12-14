@@ -104,15 +104,23 @@ pub fn marked_names(whole: bool, marks: Vec[bool]) -> (bool, Vec[bool]) {
 /// parameter under its hidden name, taken apart by a `let` first in the body
 /// (ADR-358 D5, `unpacked`). Each parameter is whether it is written `mut`,
 /// its name, and - for a tuple pattern - the names and shape the pattern
-/// binds and where it stands (ADR-358).
+/// binds and where it stands (ADR-358), and the type written after it, if
+/// any (Part I 5.3, #2950).
 pub fn lambda(
-	params: Vec[(bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?)],
+	params: Vec[(
+		bool,
+		winnow_grammar::Symbol,
+		((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?,
+		Type?,
+	)],
 	body: Block,
 ) -> Expr {
 	let mut plain: Vec[(bool, winnow_grammar::Symbol)] = []
+	let mut types: Vec[Type?] = []
 	let mut unpacks: Vec[(winnow_grammar::Symbol, Vec[winnow_grammar::Symbol], Vec[i64], Span)] = []
-	for (mutable, name, pattern) in params {
+	for (mutable, name, pattern, ty) in params {
 		plain.push((mutable, name))
+		types.push(ty?.clone())
 		let found = pattern?.clone() ?? continue
 		let ((names, shape), span) = found
 		unpacks.push((name, names, shape, span))
@@ -122,6 +130,7 @@ pub fn lambda(
 	let (names, mutable) = split_mut(plain)
 	return Expr::Closure {
 		params: names,
+		types: types,
 		mutable: mutable,
 		body: opened,
 		id: node_id::NodeId::parsed(),

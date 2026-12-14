@@ -190,7 +190,7 @@
 30-nikaia-tooling.md #22 fragment (as written)  comptime ROUTES = http::Routes()
 30-nikaia-tooling.md #23 fragment (as written) [sketch]  impl http::Extract for Session {
 30-nikaia-tooling.md #24 fragment (as written) [sketch]  pub comptime ROUTES = http::Routes()
-30-nikaia-tooling.md #25 refused (as written) [NK1127,NK1135]  use std::fs
+30-nikaia-tooling.md #25 refused (as written) [NK1127]  use std::fs
 30-nikaia-tooling.md #26 refused (a body) [NK1117,NK1181]  // The request chose this name; the call says which dir…
 30-nikaia-tooling.md #27 fragment (as written)  pub fn escape(text: String) -> String            // for…
 30-nikaia-tooling.md #28 lowered (as written)  fn row(name: String, shade: String) -> String {

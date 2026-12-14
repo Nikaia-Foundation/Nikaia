@@ -501,9 +501,9 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let fields2 = numbers_field_inits(fields, st);
             return Expr::With { base: nikaia_std::block::Boxed::new(base2), fields: fields2, at, id: id2 };
         },
-        Expr::Closure { params, mutable, body, id } => {
+        Expr::Closure { params, types, mutable, body, id } => {
             let id2 = numbers_id(id, st);
-            return Expr::Closure { params, mutable, body: numbers_block(body, st), id: id2 };
+            return Expr::Closure { params, types, mutable, body: numbers_block(body, st), id: id2 };
         },
         Expr::Unary { op, expr, id } => {
             let expr = nikaia_std::boxed::open(expr);
