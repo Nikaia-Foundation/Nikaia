@@ -1,0 +1,29 @@
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:1687:2
+      |
+ 1687 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:1694:2
+      |
+ 1694 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+QUEUED #1548 yaml
+builder done 67e097b9 report /home/user/Nikaia/docs/briefs/yaml/issue-1548.md.report.md cost 4.3700644 turns 105
+FOUND issue-1548: Found: a grammar's `bytes(p)` binds no name inside `p`, unlike `text(p)`, so a rule cannot keep a node and check its bytes unchecked; probe ...
+FOUND issue-1548: Found: ADR-374 D3/D4 text cuts are not built: `fn main() throws { let mut s = String() s.push_str("ab\ncd") let m = s.find("\n") ?? return p...
+FOUND issue-1548: Found: packages/yaml counts each line's indentation twice: `Blanks` (in `Eol Blanks`) scans the spaces of the next content line and fails, t...
+FILED #2409 issue-1548
+FILED #2410 issue-1548
+FILED #2411 issue-1548
+COMMENT #1548 issue-1548
+IMPROVE-DROP issue-1548 deviation: Deviation: To-build item 4 not built: the streaming yaml::Yaml::events still counts 40,279M on deep against 140.6M through documents+events (Stream::attempt re-parses the prefix, 99 %), so the bench keeps documents and events
+IMPROVE-BROKE #1548 issue-1548
+QUEUED #2282 yaml
+MERGE timing build 276s, round 1 build 0s, lower-std 198s, badges 1s, ledgers 150s, total 627s
+MERGE 5539f668 regenerated packages/yaml/nikaia.proofs
+MERGE 5539f668 pulled 6 commits
+STOP drive: time limit after 69 min (50 min left of 120, a builder of docs/briefs/yaml takes 55 min)
+WAKE STOP read=- do=restart the driver: STOP drive: time limit after 69 min (50 min left of 120, a builder of docs/briefs/yaml takes 55 min)

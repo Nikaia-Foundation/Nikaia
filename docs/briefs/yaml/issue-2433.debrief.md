@@ -1,0 +1,12 @@
+1. **Most time:** waiting on things, not finding things. The `lower-std`/build cycle took about 10 minutes, and the two LTO measurement builds took a few more. Reading the code took only a few turns. One test run was wasted: I called the binary `new-nikaia`, so the script tests fell back to `target/fast/nikaia` and failed.
+2. **Looked up:** the stream bench program and its inputs (`benches/yaml/bench.nika`, `target/yaml-bench/inputs`), the bench build settings, and the engine's `slice_each` signature. I had to check that one in the winnow-grammar checkout under `~/.cargo/git` to confirm `each` is `FnMut(&Item)` taken by value. I also looked up how the yaml `@stream` entry is named (`Yaml::events`). The issue could have given me the measured program as a file.
+3. **Checks run:** the old binary's `lower-std`, the build, the new `lower-std`, and a fixpoint `lower-std`. Then outputs on 4 inputs, callgrind on 2 inputs × 2 programs × 2 binaries, a profile breakdown, the `--filter stream` tests, `pre-push`, and the commit dry run. Wasted: the first test run, because of the binary name.
+4. **One change:** the issue or brief should name the measurement harness: the stream program source, its manifest with bench settings, and the input paths. A one-line "build like `bench.nika`'s `build_nikaia`" would do.
+5. **What the issue lacked:**
+   - `wrong I7`: the issue counted `EmitSink::push` as part of the handoff's cost. It belongs to the engine's emit path, which stays the same whether the items go over a channel or not.
+   - `broke I5`: "costs about what in-memory costs" was set as the expected result without a reference run showing the handoff explains the whole gap. The issue's own figures add up to only about 54M of the 96M gap.
+   - `rules-gap`: no rule asks a performance issue to give the measured program as a file plus its build settings.
+   - `knowledge: Measuring | the yaml bench inputs live in target/yaml-bench/inputs, and the bench settings are opt-level 3, lto, codegen-units 1, overflow-checks off, set through RUSTFLAGS.`
+6. **Traps for the next builder:**
+   - `Fact: Core | a second binary used for nikaia test must also sit in its own directory named exactly nikaia (e.g. $S/new/nikaia), or the script tests fail with "no such file target/fast/nikaia".`
+   - `Fact: Measuring | a stream walk's per-item cost includes winnow-grammar's EmitSink::push and the clone that each(&Item) forces, so the walk cannot reach the in-memory figure without an engine change.`

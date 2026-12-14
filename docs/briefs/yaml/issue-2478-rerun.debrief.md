@@ -1,0 +1,15 @@
+1. **What cost the most:** four build cycles of 10–15 minutes each: the old-binary `lower-std` (about 5 min), the build, then the new-binary `lower-std`. I needed one cycle per shape because I found the nullable `-> E?` result and the `ns[0]` shapes only after the first build. Tracing the view decision through `text_tiers.nika` (the hand-back pass, then the tiers, then the checker) took about 15 turns of reading.
+2. **What I looked up that the brief could have handed me:** that the parameter form works because `tier_write` rewrites struct field and parameter types before the checker runs; that the checker records a `for` binding's list in `CheckImmutable.over`; the call syntax for a `mut` argument (no `mut` at the call site); and ADR-views-v4 D5, D16 and D32.
+3. **Checks:** probe matrix (useful), three cycles plus a fixpoint `cmp`, the filtered `--both-settings` run (754 passed), `test --std --filter tiers` (matched 0 tests: wasted), clippy, fmt, pre-push. My first filtered test run piped through `tail` without a failure grep, so I had to run it again: wasted.
+4. **One change that would have saved the most:** ask builders to probe the index form (`ns[0].raw`) and the nullable result next to the issue's shapes on the old binary before the first build. That would have saved two cycles.
+5. **What the issue lacked:**
+   - `wrong I7`: the traced cause (`hands_over_path_of` in `check_takes.nika`) was only where the refusal shows. The fix was in `text_tiers.nika` (`hb_text_field_roots`, `lent_root`) and needed no change in `check_takes.nika`.
+   - `broke I5`: the expected output of the issue's own probe rests on an undecided case. Its `es` is a local list in `main`, which ADR-views-v4 D32 does not cover; the supervisor's comment targets the `mut` parameter form.
+   - `knowledge: Lowering and lower-std | A text field becomes a view only when text_tiers decides so (tier_write rewrites the AST before checking); checker NK2106/NK1106 at a struct literal usually means the tiers kept the field owned.`
+6. **Traps:**
+   - `Fact: Probes | Pushing a for binding's String into a local Vec[String] (for s in ss { es.push(s) }) is refused NK1102 on develop, so a local-list probe cannot show a view-into-a-field fix; use a mut parameter target.`
+   - `Fact: Probes | A D32 source declared after its mut target (let mut out = []; let s = make(); put(s, out)) is a rustc NK1343 "does not live long enough"; declare the source first in tests.`
+   - `Fact: Core | nikaia test --filter only filters program tests; --std --filter tiers matches no test block in text_tiers.`
+7. **For the next builder in this area:**
+   - `Fact: Views and text tiers | Key places: text_tiers.nika hb_text_field_roots/hb_stored_fields (which parameter is written ref), lent_root/lent_field/tier_struct_field (which field becomes a view), check_boundary.nika a_place_of_a_lent_parameter (checker side).`
+   - `Fact: Views and text tiers | A cycle after a text_tiers.nika edit: old-binary lower-std 5m13s real, about 12 min with build and second lower-std (2026-11-23, run on 2be9fbd17, commit a2b3adcf).`
