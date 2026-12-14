@@ -1464,9 +1464,10 @@ impl EmitState {
             if host.block_mentions(&block, &named) { name = self.emit_stmt_local(&named); }
             let mut opening: Option<String> = None;
             let mut inside = scope.clone();
-            if name != "_" && self.emit_catch_is_a_timed_read(iter) {
+            let timed = self.emit_catch_is_a_timed_read(iter);
+            if name != "_" && (timed || self.facts.boxed_step_loops.contains(&at)) {
                 let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
-                if own != "" && self.emit_sum_holds_a_read_failed(&own) {
+                if timed && own != "" && self.emit_sum_holds_a_read_failed(&own) {
                     opening = Some(format!("let {}: {}{} = {}.into();", name, self.sum_root(), own, name));
                     inside = EmitScope { caught_sum: Some(own), ..scope.clone() };
                 } else {

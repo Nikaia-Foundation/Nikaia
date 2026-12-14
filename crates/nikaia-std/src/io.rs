@@ -749,7 +749,7 @@ pub async fn lines(numbered: bool) -> Lines {
 pub async fn lines_within(
     within: crate::time::Duration,
     numbered: bool,
-) -> Lines<std::sync::Arc<crate::tether::Keep>, crate::net::ReadFailed> {
+) -> Lines<std::sync::Arc<crate::tether::Keep>, ReadFailed> {
     if !numbered {
         with_held(|held| held.lines = None);
     }
@@ -763,7 +763,7 @@ pub async fn lines_within(
 }
 
 /// **How a walk of standard input fails a step** (ADR-external-waits-v1 D2):
-/// [`IoError`] for the walks without a deadline, [`crate::net::ReadFailed`]
+/// [`IoError`] for the walks without a deadline, [`ReadFailed`]
 /// for those with one, whose step also runs out of time.
 pub trait StepFails: From<IoError> {
     /// Whether a step can run out of time: a walk whose step cannot is
@@ -785,11 +785,11 @@ impl StepFails for IoError {
 }
 
 #[cfg(feature = "async-io")]
-impl StepFails for crate::net::ReadFailed {
+impl StepFails for ReadFailed {
     const TIMED: bool = true;
 
     fn timed_out() -> Self {
-        crate::net::ReadFailed::TimedOut(crate::task::TimedOut)
+        ReadFailed::TimedOut(crate::task::TimedOut)
     }
 }
 
@@ -895,7 +895,7 @@ pub async fn read_exact(n: i64) -> Result<crate::bytes::Bytes, IoError> {
 #[cfg(feature = "async-io")]
 pub async fn read_line_within(
     within: crate::time::Duration,
-) -> Result<Option<crate::block::Text>, crate::net::ReadFailed> {
+) -> Result<Option<crate::block::Text>, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     loop {
         if let Some(line) = with_held(Held::take_a_line) {
@@ -914,7 +914,7 @@ pub async fn read_line_within(
 pub async fn read_exact_within(
     n: i64,
     within: crate::time::Duration,
-) -> Result<crate::bytes::Bytes, crate::net::ReadFailed> {
+) -> Result<crate::bytes::Bytes, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     let want = usize::try_from(n).map_err(|_| {
         IoError::of(
@@ -949,7 +949,7 @@ pub async fn read_exact_within(
 #[cfg(feature = "async-io")]
 pub async fn read_within(
     within: crate::time::Duration,
-) -> Result<crate::block::List<u8>, crate::net::ReadFailed> {
+) -> Result<crate::block::List<u8>, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     while !with_held(|held| held.ended) {
         refill_until(deadline).await?;
@@ -962,7 +962,7 @@ pub async fn read_within(
 #[cfg(feature = "async-io")]
 pub async fn read_to_string_within(
     within: crate::time::Duration,
-) -> Result<crate::block::Text, crate::net::ReadFailed> {
+) -> Result<crate::block::Text, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     while !with_held(|held| held.ended) {
         refill_until(deadline).await?;
@@ -1003,7 +1003,7 @@ pub async fn byte_lines() -> ByteLines {
 /// [`byte_lines`], each step waiting at most `d` for its line, and throwing
 /// [`crate::task::TimedOut`] after it, which resumes as in [`lines_within`].
 #[cfg(feature = "async-io")]
-pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<crate::net::ReadFailed> {
+pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<ReadFailed> {
     ByteLines {
         _shared: (),
         within: Some(within),
@@ -1012,48 +1012,40 @@ pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<crate
     }
 }
 
-/// **`io::bytes(within: d)`** (ADR-external-waits-v1 D1, D2): standard
-/// input in chunks as [`bytes`] hands them out, each step waiting at most `d`
-/// for its chunk through [`Stream::read_within`] and throwing
-/// [`crate::task::TimedOut`] after it, which resumes: nothing was read, and
-/// the next step reads on.
-#[cfg(feature = "async-io")]
-pub fn bytes_within(within: crate::time::Duration) -> TimedBytes {
-    TimedBytes {
-        stream: Stream::stdin(),
-        within,
+/// **What `read(within:)` fails with**: the socket's error, or the deadline
+/// that ran out first (ADR-326 D8). Two of `std`'s errors at once, as
+/// [`crate::task::Late`] is for `join(within:)`; a program's sum of both takes
+/// it apart, and a `catch` sees the one inside. Here, not in `net`, since
+/// standard input's timed reads have it where `std` has no sockets (#3828).
+#[derive(Debug)]
+pub enum ReadFailed {
+    Io(IoError),
+    TimedOut(crate::task::TimedOut),
+}
+
+impl From<IoError> for ReadFailed {
+    fn from(error: IoError) -> ReadFailed {
+        ReadFailed::Io(error)
     }
 }
 
-/// What [`bytes_within`] hands back: an `Iterator` over the chunks, as
-/// [`ByteStream`] is.
-#[cfg(feature = "async-io")]
-pub struct TimedBytes {
-    stream: Stream,
-    within: crate::time::Duration,
-}
-
-#[cfg(feature = "async-io")]
-impl Iterator for TimedBytes {
-    type Item = Result<crate::bytes::Bytes, crate::net::ReadFailed>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let mut buf = vec![0_u8; CHUNK];
-        match self.stream.read_within(&mut buf, self.within) {
-            Err(e) => Some(Err(e)),
-            Ok(0) => None,
-            Ok(n) => {
-                buf.truncate(usize::try_from(n).unwrap_or(0));
-                Some(Ok(buf.into()))
-            }
+impl std::fmt::Display for ReadFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ReadFailed::Io(e) => e.fmt(f),
+            ReadFailed::TimedOut(e) => e.fmt(f),
         }
     }
 }
 
-/// `io::bytes()`, standard input in chunks as they arrive, and the
-/// `ByteStream` it hands back: written in Nikaia over [`Stream::stdin`],
+impl std::error::Error for ReadFailed {}
+
+/// `io::bytes()` and `io::bytes(within:)`, standard input in chunks as they
+/// arrive, and the `ByteStream` and `TimedByteStream` they hand back: written in Nikaia over [`Stream::stdin`],
 /// `runtime/bytes.nika` (#3457, Part III 17.1).
-pub use crate::runtime::{Buffering, ByteStream, Stdout, bytes, stdout};
+pub use crate::runtime::{
+    Buffering, ByteStream, Stdout, TimedByteStream, bytes, bytes_within, stdout,
+};
 
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
@@ -1172,9 +1164,9 @@ async fn refill() -> Result<(), IoError> {
 /// the buffer as it was. A descriptor the poller cannot watch (a file,
 /// `/dev/null`) is always ready.
 #[cfg(feature = "async-io")]
-async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::ReadFailed> {
+async fn refill_until(deadline: std::time::Instant) -> Result<(), ReadFailed> {
     if !ready_by(Some(deadline)).await {
-        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
     }
     refill().await?;
     Ok(())
@@ -2078,19 +2070,18 @@ impl Stream {
     /// standard input had nothing to read. What the shared buffer holds comes
     /// back at once; the wait is a poll on the descriptor, and the read is
     /// made only once it is ready, so a wait that runs out reads nothing.
-    #[cfg(feature = "async-io")]
     pub fn read_within(
         &mut self,
         into: &mut [u8],
         within: crate::time::Duration,
-    ) -> Result<i64, crate::net::ReadFailed> {
+    ) -> Result<i64, ReadFailed> {
         let waits = self.stdin
             && !into.is_empty()
             && with_held(|held| held.at == held.held.len() && !held.ended);
         if waits {
             out_point();
             if !stdin_ready(within).map_err(|e| IoError::of(e, &self.shown))? {
-                return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+                return Err(ReadFailed::TimedOut(crate::task::TimedOut));
             }
         }
         Ok(self.read(into)?)
@@ -2120,6 +2111,12 @@ fn stdin_ready(limit: std::time::Duration) -> std::io::Result<bool> {
             Err(e) => return Err(e),
         }
     }
+}
+
+/// Without a poller standard input is always ready, as [`ready_by`] says.
+#[cfg(not(feature = "async-io"))]
+fn stdin_ready(_limit: std::time::Duration) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 /// The platform read a `@stream` grammar entry reads a stream through

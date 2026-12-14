@@ -232,6 +232,15 @@ impl CheckState {
 			return
 		}
 		let added = self.facts.fallible_loops.insert(span.start as i64)
+		// **A step that throws two errors or more hands them as its sum**
+		// (#3828), which a loop's `catch` opens as the box.
+		let summed = match over {
+			Ty::Seq { fails, .. } => fails.len() > 1,
+			else => false,
+		}
+		if summed {
+			self.facts.boxed_step_loops.insert(span.start as i64)
+		}
 		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v2
 		// D8): what its block lets out is reported where it is.
 		if self.flow.throwing || handled {

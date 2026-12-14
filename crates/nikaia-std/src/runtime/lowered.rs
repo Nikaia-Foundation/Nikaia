@@ -346,7 +346,7 @@ pub mod byte_lines {
 }
 pub mod bytes {
     #[allow(unused_imports)]
-    pub use super::{BYTES_CHUNK, ByteStream, bytes};
+    pub use super::{BYTES_CHUNK, ByteStream, bytes, TimedByteStream, bytes_within};
 }
 pub mod cli {
     #[allow(unused_imports)]
@@ -472,4 +472,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "699edf31a65e0710d61571837d43744c60140b6f15538d137b7867739608483b";
+pub const LOWERED_DIGEST: &str = "b7e3d200c37e3c5b1d9b5192d34cd6ca48d58b622ae36d8aa6728c4d8cca2d7f";
