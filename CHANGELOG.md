@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1763] — 2026-12-14
+
+**keeps: a struct over a local bound to the bytes of a text parameter lends it (#3831)**
+- A struct over a local bound to the bytes of a text parameter (`let bs = t.bytes; L { bs: bs }`) lends the parameter as `L { bs: t.bytes }` does: the caller keeps its value without a `.clone()` (#3831).
+
 ## [0.0.1762] — 2026-12-14
 
 **Builders' changes (#3495, #3807, #3808)**
