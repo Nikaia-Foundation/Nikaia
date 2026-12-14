@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1748] — 2026-12-14
+
+**Builders' changes (#3753)**
+- A program links only the runtime parts its `main` reaches - the I/O threads, the io_uring ring, the task pool and admission are installed by the generated `main` from the ledger's `reaches`; a program that reaches none runs its file and stdin operations on its own thread and imports no thread start (ADR-threads-v3 D9).
+- The parallel UTF-8 check binds no thread function at program start: a program that checks only small texts imports no pthread_create, and the first text over 1 MiB looks it up (ADR-threads-v3 D10).
+- ADR-threads-v3: a library's own parallel path pays its start where it runs - D10 records that std's parallel UTF-8 check looks its thread functions up on first use, so no program binds pthread_create at start for it; threads-v2 archived, D1-D9 unchanged.
+
 ## [0.0.1747] — 2026-12-14
 
 **Builders' changes (#1484, #1524)**
