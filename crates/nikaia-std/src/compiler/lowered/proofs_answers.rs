@@ -565,7 +565,7 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
             weight *= 2;
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
-        out.push_str(*nikaia_std::index::get(&digits, nikaia_std::index::at(nibble)));
+        out.push_str(*(&digits[nikaia_std::index::at(nibble)]));
         at = unsafe { nikaia_std::proven::add::<i64>(at, 4) };
     }
     out

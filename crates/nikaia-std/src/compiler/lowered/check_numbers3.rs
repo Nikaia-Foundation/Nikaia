@@ -78,7 +78,7 @@ impl CheckState {
         self.flow.open_numbers.clear();
         for (head_at, members) in groups.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let head_at = nikaia_std::num::value(head_at);
-            let mut head = nikaia_std::index::get(&members, 0).1.clone();
+            let mut head = (&members[0]).1.clone();
             for member in members.iter() { if member.0 == head_at { head = member.1.clone(); } }
             let mut beside: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut indexed = false;
@@ -144,7 +144,7 @@ impl CheckState {
                 for member in members.iter() {
                     for derived in member.1.derived.iter() {
                         let mut reported = false;
-                        for at in before..self.findings.len() as i64 { if nikaia_std::index::get(&self.findings, nikaia_std::index::at(at)).span.start == derived.1.start && unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.span.end == derived.1.end { reported = true; } }
+                        for at in before..self.findings.len() as i64 { if (&self.findings[nikaia_std::index::at(at)]).span.start == derived.1.start && unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.span.end == derived.1.end { reported = true; } }
                         if !reported {
                             self.a_number_not_fitting(&derived.0, false, &held, &derived.1, match why.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -158,7 +158,7 @@ pub(crate) fn is_a_lookup(key: &str) -> bool {
     let mut bare = nikaia_std::block::Text::from(key.to_string());
     if key.starts_with("collections::") {
         let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
-        bare = nikaia_std::block::Text::from((*nikaia_std::index::get(&parts, 1)).to_string());
+        bare = nikaia_std::block::Text::from((*(&parts[1])).to_string());
     }
     bare == "HashMap::get" || bare == "HashMap::contains_key" || bare == "HashSet::contains" || bare == "HashSet::remove" || bare == "HashMap::remove" || bare == "BTreeMap::remove" || bare == "BTreeSet::remove" || bare == "BTreeMap::get" || bare == "BTreeMap::contains_key" || bare == "BTreeSet::contains" || bare == "Vec::contains" || bare == "Array::contains"
 }
@@ -221,7 +221,7 @@ pub(crate) fn article_written_before(b: &[scalar]) -> i64 {
     let mut written: i64 = 0;
     if *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) } == 'a' || *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) } == 'A' { written = 2; } else if n >= 3 && *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) } == 'n' && (*unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::sub::<i64>(n, 3)) as usize) } == 'a' || *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::sub::<i64>(n, 3)) as usize) } == 'A') { written = 3; }
     if written == 0 || n == written { return written; }
-    let last = *nikaia_std::index::get(&b, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(n, written), 1) }));
+    let last = *(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(n, written), 1) })]);
     if last.is_alphanumeric() || last == '`' || last == '_' { return 0; }
     written
 }

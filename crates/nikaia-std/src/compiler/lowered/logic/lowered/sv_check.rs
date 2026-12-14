@@ -150,7 +150,7 @@ impl SvReplay {
                 let l = *l;
                 let at = (l / 2u32) as i64;
                 if at >= self.atoms.len() as i64 { return SvSum { bound: None, why: format!("literal {} names no atom", l) }; }
-                let atom = (*nikaia_std::index::get(&self.atoms, nikaia_std::index::at(at))).clone();
+                let atom = (*(&self.atoms[nikaia_std::index::at(at)])).clone();
                 let negated = match atom.rel {
                     SvRel::Eq => l % 2u32 == 1u32,
                     _ => false,
@@ -164,7 +164,7 @@ impl SvReplay {
                 let id = *id;
                 let at = id as i64;
                 if at >= self.entries.len() as i64 { return SvSum { bound: None, why: format!("entry {} is no earlier entry", id) }; }
-                match nikaia_std::index::get(&self.entries, nikaia_std::index::at(at)) {
+                match (&self.entries[nikaia_std::index::at(at)]) {
                     SvEntry::Bound(b) => SvSum { bound: Some(b.clone()), why: String::from("") },
                     _ => SvSum { bound: None, why: format!("entry {} is no bound", id) },
                 }
@@ -279,7 +279,7 @@ impl SvReplay {
         let mut i: i64 = 0;
         while ((i) as usize) < b.row.ks.len() {
             let k = *unsafe { nikaia_std::proven::read(&b.row.ks, (i) as usize) };
-            if k % d != 0 { return format!("the coefficient {} of x{} is not divisible by {}", k, *nikaia_std::index::get(&b.row.cols, (i) as usize), d); }
+            if k % d != 0 { return format!("the coefficient {} of x{} is not divisible by {}", k, *(&b.row.cols[(i) as usize]), d); }
             ks.push(k / d);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
@@ -371,7 +371,7 @@ pub(crate) fn sv_assign(value: &mut Vec<i64>, l: u32) {
 }
 
 pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {
-    let v = *nikaia_std::index::get(&value, nikaia_std::index::at((l / 2u32) as i64));
+    let v = *(&value[nikaia_std::index::at((l / 2u32) as i64)]);
     if l % 2u32 == 0u32 { v } else { -v }
 }
 

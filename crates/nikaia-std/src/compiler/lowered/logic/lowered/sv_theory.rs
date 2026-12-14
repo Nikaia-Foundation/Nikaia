@@ -40,7 +40,7 @@ pub(crate) fn sv_lin(row: &SvRow, names: &[String]) -> LgLin {
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut i: i64 = 0;
     while ((i) as usize) < row.cols.len() {
-        terms.insert(sv_column_name(*unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) }, names), *nikaia_std::index::get(&row.ks, (i) as usize));
+        terms.insert(sv_column_name(*unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) }, names), *(&row.ks[(i) as usize]));
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     LgLin { terms, constant: row.constant }
@@ -102,13 +102,13 @@ pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut 
     spelled.reserve_in(refutation.steps.iter().size_hint().0, nikaia_std::block::place::Block); for step in refutation.steps.iter() {
         let step = *step;
         let made = match step {
-            LgStep::Hypothesis(i) => SvSpelled { sources: vec![nikaia_std::index::get(&held, nikaia_std::index::at(i)).src.clone()], multipliers: vec![1] },
+            LgStep::Hypothesis(i) => SvSpelled { sources: vec![(&held[nikaia_std::index::at(i)]).src.clone()], multipliers: vec![1] },
             LgStep::Tighten(from) => {
-                let at = match book.combine(nikaia_std::index::get(&spelled, nikaia_std::index::at(from)).sources.copy_owned(), nikaia_std::index::get(&spelled, nikaia_std::index::at(from)).multipliers.copy_owned()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let at = match book.combine((&spelled[nikaia_std::index::at(from)]).sources.copy_owned(), (&spelled[nikaia_std::index::at(from)]).multipliers.copy_owned()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let rounded = match book.round(at) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 SvSpelled { sources: vec![SvSrc::Fact(rounded)], multipliers: vec![1] }
             },
-            LgStep::Combine { left, by_left, right, by_right } => match sv_spelled_sum(by_left, nikaia_std::index::get(&spelled, nikaia_std::index::at(left)), by_right, nikaia_std::index::get(&spelled, nikaia_std::index::at(right))) { Some(__nikaia_value) => __nikaia_value, None => return None },
+            LgStep::Combine { left, by_left, right, by_right } => match sv_spelled_sum(by_left, (&spelled[nikaia_std::index::at(left)]), by_right, (&spelled[nikaia_std::index::at(right)])) { Some(__nikaia_value) => __nikaia_value, None => return None },
         };
         spelled.push_in(made, nikaia_std::block::place::Block);
     }
@@ -187,7 +187,7 @@ impl SvTh for SvTheory {
         while ((i) as usize) < self.implied.len() {
             if *unsafe { nikaia_std::proven::read(&self.implied, (i) as usize) } == lit {
                 let negation = if lit % 2u32 == 0u32 { lit + 1u32 } else { lit - 1u32 };
-                return book.farkas(vec![SvSrc::Lit(*nikaia_std::index::get(&self.implied_by, (i) as usize)), SvSrc::Lit(negation)], vec![1, 1]);
+                return book.farkas(vec![SvSrc::Lit(*(&self.implied_by[(i) as usize])), SvSrc::Lit(negation)], vec![1, 1]);
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
@@ -195,14 +195,14 @@ impl SvTh for SvTheory {
     }
     fn backtrack(&mut self, level: i64) {
         if level >= self.levels.len() as i64 { return; }
-        let keep = *nikaia_std::index::get(&self.levels, nikaia_std::index::at(level));
+        let keep = *(&self.levels[nikaia_std::index::at(level)]);
         self.trail.truncate(nikaia_std::count::of(keep));
         self.levels.truncate(nikaia_std::count::of(level));
         let mut implied: Vec<u32> = vec![];
         let mut implied_by: Vec<u32> = vec![];
         let mut i: i64 = 0;
         while ((i) as usize) < self.implied.len() {
-            if self.trail.contains(nikaia_std::index::get(&self.implied_by, (i) as usize)) {
+            if self.trail.contains((&self.implied_by[(i) as usize])) {
                 implied.push(*unsafe { nikaia_std::proven::read(&self.implied, (i) as usize) });
                 implied_by.push(*unsafe { nikaia_std::proven::read(&self.implied_by, (i) as usize) });
             }
@@ -279,9 +279,9 @@ pub(crate) fn sv_back_substituted(values: &collections::BTreeMap<String, i64>, s
         let mut j: i64 = 0;
         while ((j) as usize) < s.row.cols.len() {
             let c = *unsafe { nikaia_std::proven::read(&s.row.cols, (j) as usize) };
-            if c == s.column { unit = *nikaia_std::index::get(&s.row.ks, (j) as usize); } else {
+            if c == s.column { unit = *(&s.row.ks[(j) as usize]); } else {
                 let v: i64 = nikaia_std::index::or(out.get(nikaia_std::index::as_text(&(sv_column_name(c, names)))), || 0);
-                rest = match rest.checked_add(match (*nikaia_std::index::get(&s.row.ks, (j) as usize)).checked_mul(v) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                rest = match rest.checked_add(match (*(&s.row.ks[(j) as usize])).checked_mul(v) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
             }
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }

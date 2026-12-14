@@ -497,11 +497,11 @@ pub(crate) fn project_tests_difference(expected: &[u8], produced: &[u8]) -> Stri
     differing_lines(want, got)
 }
 
-pub(crate) fn project_tests_agree(outcomes: &[(String, ProjectTestsOutcome)]) -> bool { (nikaia_std::range::span(1, outcomes.len() as i64)).all(|at| { nikaia_std::index::get(&outcomes, nikaia_std::index::at(at - 1)).1 == nikaia_std::index::get(&outcomes, nikaia_std::index::at(at)).1 }) }
+pub(crate) fn project_tests_agree(outcomes: &[(String, ProjectTestsOutcome)]) -> bool { (nikaia_std::range::span(1, outcomes.len() as i64)).all(|at| { (&outcomes[nikaia_std::index::at(at - 1)]).1 == (&outcomes[nikaia_std::index::at(at)]).1 }) }
 
 pub(crate) fn project_tests_verdict(label: &str, outcomes: &[(String, ProjectTestsOutcome)]) -> Result<bool, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let agree = project_tests_agree(outcomes);
-    let passed = agree && (nikaia_std::range::span(0, outcomes.len() as i64)).all(|at| { nikaia_std::index::get(&outcomes, nikaia_std::index::at(at)).1.passed });
+    let passed = agree && (nikaia_std::range::span(0, outcomes.len() as i64)).all(|at| { (&outcomes[nikaia_std::index::at(at)]).1.passed });
     let said = match (passed, agree) {
         (true, _) => "ok",
         (false, true) => "FAILED",
@@ -731,9 +731,9 @@ pub(crate) fn project_tests_program_label(program: &ProgramTest) -> String {
 }
 
 pub(crate) fn project_tests_wrote(got: &[(String, Option<Bytes>)], want: &[(String, Bytes)], at: i64) -> bool {
-    match &nikaia_std::index::get(&got, nikaia_std::index::at(at)).1 {
+    match &(&got[nikaia_std::index::at(at)]).1 {
         None => false,
-        Some(written) => *written == nikaia_std::index::get(&want, nikaia_std::index::at(at)).1,
+        Some(written) => *written == (&want[nikaia_std::index::at(at)]).1,
     }
 }
 
@@ -821,11 +821,11 @@ pub(crate) fn project_tests_line_difference(expected: &[u8], produced: &[u8]) ->
     let mut i: i64 = 0;
     let mut j: i64 = 0;
     while ((i) as usize) < wanted.len() || ((j) as usize) < printed.len() {
-        if ((j) as usize) == printed.len() || ((i) as usize) < wanted.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&wanted, (i) as usize) })) < AsRef::<str>::as_ref(&(*nikaia_std::index::get(&printed, (j) as usize))) {
+        if ((j) as usize) == printed.len() || ((i) as usize) < wanted.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&wanted, (i) as usize) })) < AsRef::<str>::as_ref(&(*(&printed[(j) as usize]))) {
             missing.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }).to_string()));
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        } else if ((i) as usize) == wanted.len() || AsRef::<str>::as_ref(&(*nikaia_std::index::get(&printed, (j) as usize))) < AsRef::<str>::as_ref(&(*nikaia_std::index::get(&wanted, (i) as usize))) {
-            extra.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&printed, (j) as usize)).to_string()));
+        } else if ((i) as usize) == wanted.len() || AsRef::<str>::as_ref(&(*(&printed[(j) as usize]))) < AsRef::<str>::as_ref(&(*(&wanted[(i) as usize]))) {
+            extra.push(nikaia_std::block::Text::from((*(&printed[(j) as usize])).to_string()));
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         } else {
             i += 1;
@@ -1102,7 +1102,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         }
         let list = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.list")));
         fs::write(&list, &fs::Root::Anywhere, nikaia_std::block::Text::from(lines.join("")), false, true).await?;
-        let main = nikaia_std::fs::path::join(&(nikaia_std::index::get(&chunk, 0).dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.name))));
+        let main = nikaia_std::fs::path::join(&((&chunk[0]).dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.name))));
         let built = host.batched(setting, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))), &dir, &list, project_tests_build_time_limit(), &main)?;
         if built.timed_out { continue; }
         match built.binary {
@@ -1498,7 +1498,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
 }
 
 pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOutcome)]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    let base = &nikaia_std::index::get(&outcomes, 0).1;
+    let base = &(&outcomes[0]).1;
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;
     for (setting, outcome) in nikaia_std::index::get(&outcomes, 1..).iter() {
         if outcome == base { continue; }

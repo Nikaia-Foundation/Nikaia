@@ -49,7 +49,7 @@ pub(crate) fn lg_written(arena: &TermArena, id: i64, shape: bool, turn: bool) ->
 }
 
 pub(crate) fn lg_write(arena: &TermArena, id: i64, shape: bool, turn: bool, out: &mut String) {
-    let node = nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(id));
+    let node = (&arena.nodes[nikaia_std::index::at(id)]);
     if turn {
         match node {
             SolverTerm::Ge(a, b) => { let a = *a; let b = *b; return lg_write_binary("<=", arena, b, a, shape, out); },
@@ -149,7 +149,7 @@ pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape:
 }
 
 pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed: &mut collections::BTreeMap<String, String>, turn: bool) -> i64 {
-    let node = nikaia_std::index::get(&from.nodes, nikaia_std::index::at(id));
+    let node = (&from.nodes[nikaia_std::index::at(id)]);
     if turn {
         match node {
             SolverTerm::Ge(a, b) => {
