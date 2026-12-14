@@ -9,6 +9,38 @@ impl EmitState {
         let found = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(found.to_string()))
     }
+    pub(crate) fn dependency_of(&self, key: &str) -> Option<String> {
+        if self.is_std { return None; }
+        let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
+        if parts.len() < 2 { return None; }
+        let package: String = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
+        if self.own_contracts.types.contains_key(nikaia_std::index::as_text(&package)) || self.own_contracts.traits.contains_key(nikaia_std::index::as_text(&package)) { return None; }
+        Some(package)
+    }
+    pub(crate) fn dependency_sum_opened(&self, key: &str) -> String {
+        let package = match self.dependency_of(key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let ours = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let prefix = format!("{}::", package);
+        let mut theirs: Vec<String> = vec![];
+        theirs.reserve(contract.fails_with.iter().size_hint().0); for member in contract.fails_with.iter() { theirs.push(nikaia_std::block::Text::from(nikaia_std::index::or(member.strip_prefix(&*prefix), || std::convert::AsRef::<str>::as_ref(member)).to_string())); }
+        let mut sorted = theirs.copy_owned();
+        sorted.sort();
+        let their_sum = format!("{}::{}", package, sum_name(&sorted));
+        let root = self.sum_root();
+        let mut arms: String = String::from("");
+        for at in 0..theirs.len() as i64 {
+            let variant = sum_variant(unsafe { nikaia_std::proven::read(&theirs, (at) as usize) });
+            let own = sum_variant(unsafe { nikaia_std::proven::read(&contract.fails_with, (at) as usize) });
+            arms = format!("{}{}::{}(error) => {}{}::{}(error), ", arms, their_sum, variant, root, ours, own);
+        }
+        format!(".map_err(|error| match error {{ {}}})", arms)
+    }
+    #[inline(always)]
+    pub(crate) fn sum_published(&self, members: &[String]) -> bool {
+        for (key, contract) in self.own_contracts.functions.iter() { if contract.public && contract.fails_with == *members && self.dependency_of(key).is_none() { return true; } }
+        false
+    }
     pub(crate) fn sum_members(&self, sum: &str) -> Option<Vec<String>> {
         for members in self.sums.keys() {
             let name = match self.sums.get(members) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -161,7 +193,7 @@ impl EmitState {
                 decl = format!("<{}>", sum_input_lifetime());
                 params = format!("<{}>", sum_input_lifetime());
             }
-            let shared = if self.is_std || self.offered_to_rust || self.every_item_public || self.as_a_module() { "pub " } else { "" };
+            let shared = if self.is_std || self.offered_to_rust || self.every_item_public || self.as_a_module() || self.sum_published(members) { "pub " } else { "" };
             out.push(&format!("// The failure channel of every function in this file that fails in exactly\n// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never\n// writes this name: a `catch` matches on the **members'** variants.\n//\n// `non_camel_case_types` is allowed rather than avoided: the name is spelled\n// so that nothing a program declares collides with it, and a warning about\n// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).\n#[allow(non_camel_case_types)]\n{}enum {}{} {{\n", shared, name, decl));
             for member in members.iter() {
                 let variant = sum_variant(member);
