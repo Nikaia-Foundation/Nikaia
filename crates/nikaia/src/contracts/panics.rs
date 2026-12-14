@@ -40,9 +40,11 @@ pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
 }
 
 /// Give every function of this package its `panics`; a unit `proved_as`
-/// names is proved as that parse (ADR-prover-loops-v1 D17).
+/// names is proved as that parse (ADR-prover-loops-v1 D17), checked against
+/// `typed`, the ledger with the error sets `throws` gives (#3091).
 pub fn infer(
     ledger: &mut Ledger,
+    typed: &Ledger,
     units: &[&Parsed],
     proved_as: &[Option<&Parsed>],
     library: &Ledger,
@@ -123,7 +125,7 @@ pub fn infer(
         if let Some(tested) = proved_as.get(at).copied().flatten() {
             let tests = nikaia_std::compiler::modules::modules_test_count(&units[at].program.items);
             let (with_tests, _) =
-                crate::sysroot::with_test_contracts(tested, own, library, tests as usize);
+                crate::sysroot::with_test_contracts(tested, typed, library, tests as usize);
             return crate::proofs::in_unit(at, || {
                 let facts = crate::check::check_for_the_ledger(
                     tested,

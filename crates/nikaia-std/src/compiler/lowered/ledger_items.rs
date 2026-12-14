@@ -500,10 +500,18 @@ pub trait LedgerInferHost {
     fn infer_maps(&self, ledger: &mut Ledger);
     fn infer_locks(&self, ledger: &mut Ledger);
     fn infer_tether(&self, ledger: &mut Ledger);
-    fn infer_panics(&self, ledger: &mut Ledger);
+    fn infer_panics(&self, ledger: &mut Ledger, typed: &Ledger);
     fn preconditions(&self, ats: &[i64], ledger: &Ledger) -> Vec<UnitPreconditions>;
     fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String>;
     fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String>;
+}
+
+pub(crate) fn ledger_error_sets_named(typed: &Ledger, ledger: &Ledger) -> bool {
+    for (name, contract) in typed.functions.iter() {
+        let before = match *nikaia_std::index::get(&ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if contract.fails_with != before.fails_with { return true; }
+    }
+    typed.code_throws != ledger.code_throws
 }
 
 pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
@@ -516,7 +524,10 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_sync(ledger);
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
-    host.infer_panics(ledger);
+    let mut typed = ledger.clone();
+    host.infer_throws(&mut typed);
+    if ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
+    host.infer_panics(ledger, &typed);
     host.infer_throws(ledger);
     host.infer_touch(ledger);
     ledger_result_sources(ledger, units.len() as i64, host);
