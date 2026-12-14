@@ -195,7 +195,7 @@ impl CheckState {
     pub(crate) fn an_outer_binding_changed(&self, from: i64, floor: i64) -> Option<String> {
         let mut at = from;
         while at < self.flow.changes_bound.len() as i64 {
-            let (name, bound) = (*nikaia_std::index::get(&self.flow.changes_bound, nikaia_std::index::at(at))).clone();
+            let (name, bound) = (*(&self.flow.changes_bound[nikaia_std::index::at(at)])).clone();
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if bound < 0 || bound > floor { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };

@@ -259,13 +259,13 @@ pub struct ProjectMembersMember {
 }
 
 pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember]) -> Vec<i64> {
-    let at_of: collections::HashMap<fs::Path, i64> = (nikaia_std::range::span(0, members.len() as i64)).map(|at| { (nikaia_std::fs::path::clone(&(nikaia_std::index::get(&members, nikaia_std::index::at(at)).root)), at) }).collect();
+    let at_of: collections::HashMap<fs::Path, i64> = (nikaia_std::range::span(0, members.len() as i64)).map(|at| { (nikaia_std::fs::path::clone(&((&members[nikaia_std::index::at(at)]).root)), at) }).collect();
     let needs: Vec<collections::BTreeSet<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |m| {
         let wanted: collections::BTreeSet<i64> = m.dependencies.iter().filter_map(|d| { at_of.get(&project_members_canonical(&d.root)).copied() }).collect();
         wanted
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut left: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match needs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |n| { n.len() as i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *nikaia_std::index::get(&left, nikaia_std::index::at(at)) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut ready: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { *(&left[nikaia_std::index::at(at)]) == 0 }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<i64> = vec![];
     while !ready.is_empty() {
         let at = ready.remove(0);
@@ -273,7 +273,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         for other in 0..needs.len() as i64 {
             if (*unsafe { nikaia_std::proven::read(&needs, (other) as usize) }).contains(&at) {
                 left[nikaia_std::index::at(other)] -= 1;
-                if *nikaia_std::index::get(&left, nikaia_std::index::at(other)) == 0 { ready.push(other); }
+                if *(&left[nikaia_std::index::at(other)]) == 0 { ready.push(other); }
             }
         }
     }

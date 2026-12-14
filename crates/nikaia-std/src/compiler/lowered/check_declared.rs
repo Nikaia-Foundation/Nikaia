@@ -99,7 +99,7 @@ pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], here_at: 
             let (owner, parts) = site_split(units, &package, key, &__keep_5100);
             let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
             let place: Option<(i64, Span)> = if parts.len() == 1 { site_function(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) } else if parts.len() == 2 { site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 0) } else { None };
-            site_named(place, nikaia_std::index::get(&parts, nikaia_std::index::at(last)))
+            site_named(place, (&parts[nikaia_std::index::at(last)]))
         },
         CheckDeclared::Field(ref ty, ref field) => site_named(site_typed(units, &package, ty, field, 1), field),
         CheckDeclared::Type(ref ty) => {

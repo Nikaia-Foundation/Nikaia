@@ -93,7 +93,7 @@ impl CheckState {
         for contract in candidates.iter() {
             if contract.mutates { return false; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-            if !signature.takes_a_receiver() || !nikaia_std::index::get(&signature.params, 0).1.is_a_view() { return false; }
+            if !signature.takes_a_receiver() || !(&signature.params[0]).1.is_a_view() { return false; }
         }
         true
     }

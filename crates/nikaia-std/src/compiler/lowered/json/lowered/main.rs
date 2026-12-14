@@ -76,13 +76,13 @@ pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message
 pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.bs.len() as i64 }
 
 pub(crate) fn peek(r: &Reader<'_>) -> u8 {
-    if r.pos < r.bs.len() as i64 { return *nikaia_std::index::get(&r.bs, nikaia_std::index::at(r.pos)); }
+    if r.pos < r.bs.len() as i64 { return *(&r.bs[nikaia_std::index::at(r.pos)]); }
     b'\x00'
 }
 
 pub(crate) fn blanks(r: &mut Reader<'_>) {
     while r.pos < r.bs.len() as i64 {
-        let c = *nikaia_std::index::get(&r.bs, nikaia_std::index::at(r.pos));
+        let c = *(&r.bs[nikaia_std::index::at(r.pos)]);
         if c == b' ' || c == b'\x0a' || c == b'\x09' || c == b'\x0d' { r.pos = unsafe { nikaia_std::proven::add::<i64>(r.pos, 1) }; } else { return; }
     }
 }

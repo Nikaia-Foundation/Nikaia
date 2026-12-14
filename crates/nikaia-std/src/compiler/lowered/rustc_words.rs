@@ -76,7 +76,7 @@ pub(crate) fn shared_names(message: &str) -> String {
             }
         }
         if !taken {
-            out.push(*nikaia_std::index::get(&c, nikaia_std::index::at(at)));
+            out.push(*(&c[nikaia_std::index::at(at)]));
             last = *unsafe { nikaia_std::proven::read(&c, (at) as usize) };
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
@@ -88,7 +88,7 @@ pub(crate) fn shared_names(message: &str) -> String {
 pub(crate) fn closing_angle(c: &[scalar], from: i64) -> i64 {
     let mut depth = 1;
     for at in from..c.len() as i64 {
-        if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) == '<' { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '>' {
+        if *(&c[nikaia_std::index::at(at)]) == '<' { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '>' {
             depth -= 1;
             if depth == 0 { return at; }
         }
@@ -100,7 +100,7 @@ pub(crate) fn closing_angle(c: &[scalar], from: i64) -> i64 {
 pub(crate) fn begins_at(c: &[scalar], at: i64, word: &str) -> bool {
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     if (at + w.len() as i64) > c.len() as i64 { return false; }
-    for k in 0..w.len() as i64 { if *nikaia_std::index::get(&c, nikaia_std::index::at(at + k)) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { return false; } }
+    for k in 0..w.len() as i64 { if *(&c[nikaia_std::index::at(at + k)]) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { return false; } }
     true
 }
 
@@ -153,7 +153,7 @@ pub(crate) fn word_in(line: &str, column: i64, word: &str) -> (i64, i64) {
     for start in [from, 0] {
         let mut at = find_text(&c, start, word);
         while at >= 0 {
-            let free_before = !starts_wordy || at == 0 || !a_wordy_char(*nikaia_std::index::get(&c, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })));
+            let free_before = !starts_wordy || at == 0 || !a_wordy_char(*(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })]));
             let after = at + w.len() as i64;
             let free_after = !ends_wordy || after >= c.len() as i64 || !a_wordy_char(*unsafe { nikaia_std::proven::read(&c, (after) as usize) });
             if free_before && free_after { return (at + 1, w.len() as i64); }

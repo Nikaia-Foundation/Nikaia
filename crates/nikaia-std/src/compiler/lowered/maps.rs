@@ -52,8 +52,8 @@ pub(crate) fn mp_structs(held: &MpHeld<'_, '_>) -> collections::BTreeMap<String,
                 Item::Struct { name, fields, .. } => {
                     let name = *name;
                     let mut own: Vec<MpField> = vec![];
-                    own.reserve(fields.iter().size_hint().0); for f in fields.iter() { own.push(MpField { name: nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (u) as usize)).resolve(f.name).to_string()), ty: f.ty.clone() }); }
-                    by_name.insert(nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (u) as usize)).resolve(name).to_string()), MpStruct { unit: u, fields: own });
+                    own.reserve(fields.iter().size_hint().0); for f in fields.iter() { own.push(MpField { name: nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(f.name).to_string()), ty: f.ty.clone() }); }
+                    by_name.insert(nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(name).to_string()), MpStruct { unit: u, fields: own });
                 },
                 _ => { },
             }
@@ -80,7 +80,7 @@ pub(crate) struct MpAt {
 
 pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
     if at.within < 0 { return None; }
-    let n = *nikaia_std::index::get(&g.counters, nikaia_std::index::at(at.within));
+    let n = *(&g.counters[nikaia_std::index::at(at.within)]);
     { let __nikaia_stored = n + 1; unsafe { nikaia_std::proven::write(&mut g.counters, (at.within) as usize, __nikaia_stored) }; }
     Some(n)
 }
@@ -88,7 +88,7 @@ pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut dyn FnMut(i64, &Type) -> String, arity: &mut dyn FnMut(&str) -> i64, unit: i64, ty: &Type, at: &MpAt, out: &mut Vec<MpPosition>, depth: i64) {
     if (*ty.code).is_some() || depth > 6 { return; }
-    let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(unit))).resolve(ty.name).to_string());
+    let name = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(unit)])).resolve(ty.name).to_string());
     if !ty.is_tuple && mp_is_map(&name) {
         let seed = key(unit, ty);
         let within = mp_ordinal(g, at);
@@ -185,7 +185,7 @@ pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
 impl<'a> MpBody<'a, 'a, 'a, 'a> {
     pub(crate) fn find(&mut self, start: i64) -> i64 {
         let mut at = start;
-        while *nikaia_std::index::get(&self.parent, nikaia_std::index::at(at)) != at {
+        while *(&self.parent[nikaia_std::index::at(at)]) != at {
             let up = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
             { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.parent, (up) as usize) }; unsafe { nikaia_std::proven::write(&mut self.parent, (at) as usize, __nikaia_stored) }; }
             at = *unsafe { nikaia_std::proven::read(&self.parent, (at) as usize) };
@@ -206,7 +206,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     }
     pub(crate) fn doubt(&mut self) { self.all_keyed = true; }
     pub(crate) fn add(&mut self, root: i64, dep: &MpDep) {
-        let joined = mp_join(nikaia_std::index::get(&self.adds, nikaia_std::index::at(root)), dep);
+        let joined = mp_join((&self.adds[nikaia_std::index::at(root)]), dep);
         { let __nikaia_stored = joined; unsafe { nikaia_std::proven::write(&mut self.adds, (root) as usize, __nikaia_stored) }; }
     }
     pub(crate) fn locate(&mut self, e: &'a Expr) -> Option<(String, String)> {
@@ -536,7 +536,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
         if walked.is_some() {
             let root = nikaia_std::index::or(walked, || 0);
-            let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&self.root_name, nikaia_std::index::at(root))).to_string());
+            let name = nikaia_std::block::Text::from((*(&self.root_name[nikaia_std::index::at(root)])).to_string());
             if !name.is_empty() { return mp_named(name); }
             return mp_unknown();
         }
@@ -690,7 +690,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         let from = known.shape.start + known.shape.of_params;
         if from >= known.paths.len() as i64 { return None; }
         let mut out: Vec<String> = vec![];
-        for at in from..known.paths.len() as i64 { out.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&known.paths, nikaia_std::index::at(at))).to_string())); }
+        for at in from..known.paths.len() as i64 { out.push(nikaia_std::block::Text::from((*(&known.paths[nikaia_std::index::at(at)])).to_string())); }
         Some(out)
     }
     #[inline(always)]
@@ -714,7 +714,9 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         let groups = known.shape.groups.copy_owned();
         let mut links: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
         for j in 0..own.len() as i64 {
-            let g = *nikaia_std::index::get(&groups, (j) as usize);
+            let made = self.callee_adds(&known, j, args);
+            self.add(*unsafe { nikaia_std::proven::read(&own, (j) as usize) }, &made);
+            let g = *(&groups[nikaia_std::index::at(j)]);
             match (*nikaia_std::index::get(&links, &g)).copied() {
                 Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
                 None => { links.insert(g, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
@@ -740,7 +742,9 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 continue;
             }
             for j in 0..n {
-                let g = *nikaia_std::index::get(&groups, nikaia_std::index::at(at + j));
+                let made = self.callee_adds(&known, at + j, args);
+                self.add(*unsafe { nikaia_std::proven::read(&roots, (j) as usize) }, &made);
+                let g = *(&groups[nikaia_std::index::at(at + j)]);
                 match (*nikaia_std::index::get(&links, &g)).copied() {
                     Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
                     None => { links.insert(g, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
@@ -756,7 +760,9 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     return true;
                 }
                 for j in 0..targets.len() as i64 {
-                    let g = *nikaia_std::index::get(&groups, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(result_at, j) }));
+                    let made = self.callee_adds(&known, unsafe { nikaia_std::proven::add::<i64>(result_at, j) }, args);
+                    self.add(*unsafe { nikaia_std::proven::read(&targets, (j) as usize) }, &made);
+                    let g = *(&groups[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(result_at, j) })]);
                     match (*nikaia_std::index::get(&links, &g)).copied() {
                         Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
                         None => { links.insert(g, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
@@ -766,6 +772,22 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             None => { },
         }
         true
+    }
+    pub(crate) fn callee_adds(&self, known: &MpFnMaps, at: i64, args: &[Expr]) -> MpDep {
+        if at >= known.adds.len() as i64 { return mp_unknown(); }
+        let names = match (&known.adds[nikaia_std::index::at(at)]).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return mp_unknown() };
+        let mut all = mp_nothing();
+        for n in names.iter() {
+            let mut found = false;
+            for i in 0..known.params.len() as i64 {
+                if *unsafe { nikaia_std::proven::read(&known.params, (i) as usize) } == *n && ((i) as usize) < args.len() {
+                    all = mp_join(&all, &self.deps(unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+                    found = true;
+                }
+            }
+            if !found { return mp_unknown(); }
+        }
+        all
     }
     pub(crate) fn flows_in(&mut self, v: Option<&'a Expr>, under: &str) { self.flows(match v { Some(__nikaia_value) => __nikaia_value, None => return }, under); }
     pub(crate) fn flow_from(&mut self, e: &'a Expr, targets: &[i64]) {
@@ -1039,6 +1061,8 @@ pub struct MpFnMaps {
     pub shape: MpShape,
     pub counts: Vec<i64>,
     pub paths: Vec<String>,
+    pub adds: Vec<Option<Vec<String>>>,
+    pub params: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1058,7 +1082,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     let mut target_name: String = String::from("");
     if target.is_some() {
         let t = match target { Some(__nikaia_value) => __nikaia_value, None => return None };
-        target_name = mp_short((*nikaia_std::index::get(&held.words, (unit) as usize)).resolve(t.name));
+        target_name = mp_short((*(&held.words[(unit) as usize])).resolve(t.name));
     }
     let mut g = MpGather { target: nikaia_std::block::Text::from(target_name.to_string()), nested: false, counters: vec![] };
     let mut positions: Vec<MpPosition> = vec![];
@@ -1081,7 +1105,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     if positions.is_empty() { return None; }
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() { names.insert(nikaia_std::block::Text::from(p.name.to_string())); }
-    let mut b = MpBody { words: *nikaia_std::index::get(&held.words, (unit) as usize), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: false, locals: collections::BTreeMap::new(), result: vec![], callees, pending, literals: collections::BTreeMap::new(), inner_of: collections::BTreeMap::new() };
+    let mut b = MpBody { words: *(&held.words[(unit) as usize]), params: names, roots: collections::BTreeMap::new(), root_name: vec![], parent: vec![], adds: vec![], all_keyed: false, locals: collections::BTreeMap::new(), result: vec![], callees, pending, literals: collections::BTreeMap::new(), inner_of: collections::BTreeMap::new() };
     for p in positions.iter() {
         if p.owner == mp_result() {
             let id = b.new_root(String::from(""));
@@ -1111,7 +1135,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     let mut how: collections::BTreeMap<i64, MpHow> = collections::BTreeMap::new();
     for id in 0..b.parent.len() as i64 {
         let class = b.find(id);
-        let seen = b.resolve(nikaia_std::index::get(&b.adds, nikaia_std::index::at(id)));
+        let seen = b.resolve((&b.adds[nikaia_std::index::at(id)]));
         let before = nikaia_std::index::or(match *nikaia_std::index::get(&how, &class) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1144,17 +1168,21 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if !b.all_keyed && entry.is_some() {
-            let h = nikaia_std::index::or(entry, || MpHow { known: false, names: collections::BTreeSet::new() });
-            if h.known {
-                let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                from.reserve_in(h.names.iter().size_hint().0, nikaia_std::block::place::Turn); for n in h.names.iter() { from.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Turn); }
-                said = format!("from({})", nikaia_std::block::Text::from(from.join(", ")));
-            }
-        }
+        let made = mp_made_of(b.all_keyed, (entry).as_ref());
+        if made.is_some() { said = format!("from({})", nikaia_std::block::Text::from(nikaia_std::index::or(made, || vec![].into()).join(", "))); }
         out.push(format!("{}: {}", nikaia_std::block::Text::from(distinct.join(" | ")), said));
     }
     out.sort();
+    let mut adds: Vec<Option<Vec<String>>> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    for at in 0..positions.len() as i64 {
+        let class = b.find(at);
+        adds.push(mp_made_of(b.all_keyed, (match *nikaia_std::index::get(&how, &class) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }).as_ref()));
+    }
+    #[allow(unused_mut)] let mut param_names: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    for p in params.iter() { if p.name != mp_self() { param_names.push(nikaia_std::block::Text::from(p.name.to_string())); } }
     #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..positions.len() as i64 { if exact { keys.push_in(format!("{}", b.find(at)), nikaia_std::block::place::Block); } else { keys.push_in(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.group.to_string()), nikaia_std::block::place::Block); } }
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
@@ -1177,17 +1205,27 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     }
     let mut result_groups: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for at in start + of_params..groups.len() as i64 { result_groups.insert(*unsafe { nikaia_std::proven::read(&groups, (at) as usize) }); }
-    let mut paths: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    let mut paths: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut param_names = param_names;
     paths.reserve(positions.iter().size_hint().0); for p in positions.iter() { paths.push(nikaia_std::block::Text::from(p.path.to_string())); }
     let mut into_result: Vec<i64> = vec![];
     let mut at: i64 = start;
     for i in 0..counts.len() as i64 {
         let mut joined = false;
-        for j in 0..*unsafe { nikaia_std::proven::read(&counts, (i) as usize) } { if result_groups.contains(nikaia_std::index::get(&groups, nikaia_std::index::at(at + j))) { joined = true; } }
+        for j in 0..*unsafe { nikaia_std::proven::read(&counts, (i) as usize) } { if result_groups.contains((&groups[nikaia_std::index::at(at + j)])) { joined = true; } }
         if joined { into_result.push(i as i64); }
         at += *unsafe { nikaia_std::proven::read(&counts, (i) as usize) };
     }
-    Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict, into_result }, counts, paths })
+    Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict, into_result }, counts, paths, adds, params: param_names })
+}
+
+#[inline(always)]
+pub(crate) fn mp_made_of(all_keyed: bool, entry: Option<&MpHow>) -> Option<Vec<String>> {
+    if all_keyed { return None; }
+    let h = match entry { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !h.known { return None; }
+    let mut from: Vec<String> = vec![];
+    from.reserve(h.names.iter().size_hint().0); for n in h.names.iter() { from.push(nikaia_std::block::Text::from(n.to_string())); }
+    Some(from)
 }
 
 pub fn mp_analyse(held: &MpHeld<'_, '_>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
@@ -1196,9 +1234,12 @@ pub fn mp_analyse(held: &MpHeld<'_, '_>, reached: &collections::BTreeSet<String>
     for u in 0..held.units.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.items.iter() {
             match &item.node {
-                Item::Fn { name, receiver, .. } => {
-                    let name = *name;
-                    if receiver.is_none() { pending.insert(nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, (u) as usize)).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); }
+                Item::Fn { name, receiver, is_public, .. } => {
+                    let is_public = *is_public; let name = *name;
+                    if receiver.is_none() {
+                        let fname = nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                        if is_public || reached.contains(nikaia_std::index::as_text(&fname)) { pending.insert(fname); }
+                    }
                 },
                 _ => { },
             }
@@ -1230,7 +1271,7 @@ pub(crate) fn mp_pass(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<Str
                 Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
                     let is_public = *is_public; let name = *name;
                     if receiver.is_some() || name.is_none() { continue; }
-                    let fname = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(u))).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                    let fname = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                     if !is_public && !reached.contains(nikaia_std::index::as_text(&fname)) { continue; }
                     let mut params: Vec<MpParam> = vec![];
                     params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&held.words, (u) as usize) }).resolve(a.name).to_string()), ty: a.ty.clone() }); }
@@ -1239,7 +1280,7 @@ pub(crate) fn mp_pass(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<Str
                 },
                 Item::Impl { target, methods, trait_name, .. } => {
                     let trait_name = *trait_name;
-                    let target_name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(u))).resolve(target.name).to_string());
+                    let target_name = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {

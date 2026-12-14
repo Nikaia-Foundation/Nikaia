@@ -130,7 +130,7 @@ impl EmitState {
         let mut base = rests;
         let mut i: i64 = 0;
         for index in emit_async_moved_order(&walk, body, written) {
-            let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
+            let stmt = (&body.stmts[nikaia_std::index::at(index)]);
             out.push(&inner_pad);
             let here = tail.at(i, last);
             let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node) && !emit_a_never_statement(&self.facts, &stmt.node);

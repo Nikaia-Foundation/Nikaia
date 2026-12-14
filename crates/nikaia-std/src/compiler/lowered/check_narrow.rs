@@ -195,7 +195,7 @@ pub(crate) fn check_narrow_proved(state: &CheckState, name: &str, here: i64) -> 
     let mut from = narrow.written_from;
     if from > state.written_at.len() as i64 { from = state.written_at.len() as i64; }
     while from < state.written_at.len() as i64 {
-        let written = nikaia_std::index::get(&state.written_at, nikaia_std::index::at(from));
+        let written = (&state.written_at[nikaia_std::index::at(from)]);
         if check_narrow_ends(name, &written.0) && written.1 != here { return CheckProved::Lost(CheckLost { name: nikaia_std::block::Text::from(name.to_string()), at: written.1, written: nikaia_std::block::Text::from(written.0.to_string()), handed: false }); }
         from = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
     }
@@ -205,7 +205,7 @@ pub(crate) fn check_narrow_proved(state: &CheckState, name: &str, here: i64) -> 
         let mut handed_from = narrow.handed_from;
         if handed_from > state.narrowing.handed_at.len() as i64 { handed_from = state.narrowing.handed_at.len() as i64; }
         while handed_from < state.narrowing.handed_at.len() as i64 {
-            let handed = nikaia_std::index::get(&state.narrowing.handed_at, nikaia_std::index::at(handed_from));
+            let handed = (&state.narrowing.handed_at[nikaia_std::index::at(handed_from)]);
             if check_narrow_ends(name, &handed.0) && handed.1 != here { return CheckProved::Lost(CheckLost { name: nikaia_std::block::Text::from(name.to_string()), at: handed.1, written: nikaia_std::block::Text::from(handed.0.to_string()), handed: true }); }
             handed_from = unsafe { nikaia_std::proven::add::<i64>(handed_from, 1) };
         }
@@ -384,19 +384,19 @@ pub(crate) fn check_narrow_turn_ends(state: &mut CheckState) {
     let turn: CheckNarrowTurn = match state.narrowing.turns.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut at = turn.reads;
     while at < state.narrowing.path_reads.len() as i64 {
-        let read: CheckPathRead = (*nikaia_std::index::get(&state.narrowing.path_reads, nikaia_std::index::at(at))).clone();
+        let read: CheckPathRead = (*(&state.narrowing.path_reads[nikaia_std::index::at(at)])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if read.frame >= turn.frame { continue; }
         let mut lost: Option<CheckLost> = None;
         let mut w = turn.written;
         while w < state.written_at.len() as i64 && lost.is_none() {
-            let written = nikaia_std::index::get(&state.written_at, nikaia_std::index::at(w));
+            let written = (&state.written_at[nikaia_std::index::at(w)]);
             if written.1 >= i64::from(read.span.start) && check_narrow_ends(&read.path, &written.0) { lost = Some(CheckLost { name: nikaia_std::block::Text::from(read.path.to_string()), at: written.1, written: nikaia_std::block::Text::from(written.0.to_string()), handed: false }); }
             w = unsafe { nikaia_std::proven::add::<i64>(w, 1) };
         }
         let mut h = turn.handed;
         while h < state.narrowing.handed_at.len() as i64 && lost.is_none() {
-            let handed = nikaia_std::index::get(&state.narrowing.handed_at, nikaia_std::index::at(h));
+            let handed = (&state.narrowing.handed_at[nikaia_std::index::at(h)]);
             if handed.1 >= i64::from(read.span.start) && check_narrow_ends(&read.path, &handed.0) { lost = Some(CheckLost { name: nikaia_std::block::Text::from(read.path.to_string()), at: handed.1, written: nikaia_std::block::Text::from(handed.0.to_string()), handed: true }); }
             h = unsafe { nikaia_std::proven::add::<i64>(h, 1) };
         }

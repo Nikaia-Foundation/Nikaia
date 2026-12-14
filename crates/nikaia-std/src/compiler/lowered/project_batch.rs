@@ -8,7 +8,7 @@ pub(crate) fn project_batch_module(k: i64, rust: &str) -> Option<String> {
     Some(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("pub mod p{} ", k), "{\n")), rust)), "\n}\n")))
 }
 
-pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("#![allow(hidden_glob_reexports, unused_unsafe, private_interfaces, private_bounds)]\n", EMIT_PROGRAM_RECURSION_LIMIT)), "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n")) }
+pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("#![allow(hidden_glob_reexports, unused_unsafe, unused_parens, private_interfaces, private_bounds)]\n", EMIT_PROGRAM_RECURSION_LIMIT)), "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n")) }
 
 pub(crate) fn project_batch_ranges(names: &[String], modules: &[String]) -> String {
     let mut first = project_batch_header().lines().count() as i64 + 1;
@@ -74,7 +74,7 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, made) = __nikaia_item; 
         if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
         let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let entry = nikaia_std::fs::path::clone(&(*nikaia_std::index::get(&entries, nikaia_std::index::at(k))));
+        let entry = nikaia_std::fs::path::clone(&(*(&entries[nikaia_std::index::at(k)])));
         match fs::write(&project_batch_warned(&entry), &fs::Root::Anywhere, warnings, false, true).await {
             Ok(_) => {},
             Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("writing the warnings of {}: {}", nikaia_std::fs::path::display(&(entry)), error)), &"project_batch_lowered")); },

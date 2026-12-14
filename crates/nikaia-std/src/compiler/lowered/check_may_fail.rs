@@ -38,7 +38,7 @@ impl CheckState {
         if !world.raw_sinks_warn || self.flow.guarded.is_none() { return; }
         let (error, given) = match raw_sink_error(func, args.len() as i64, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut parted = false;
-        for k in 0..given { parted = parted || check_raw_sink_has_a_part(host, nikaia_std::index::get(&args, (k) as usize)); }
+        for k in 0..given { parted = parted || check_raw_sink_has_a_part(host, (&args[(k) as usize])); }
         if !parted { return; }
         let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

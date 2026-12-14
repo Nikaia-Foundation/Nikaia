@@ -41,11 +41,11 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (field, holds) in other.code_locks.iter() {
         let holds = *holds;
         let parts: Vec<&str> = field.splitn(2, '.').collect::<Vec<_>>();
-        if qualified && declared.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&parts, 0)))) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds.clone()); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds.clone()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&(*(&parts[0])))) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds.clone()); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds.clone()); }
     }
     for (field, set) in other.code_throws.iter() {
         let parts: Vec<&str> = field.splitn(2, '.').collect::<Vec<_>>();
-        if qualified && declared.contains(nikaia_std::index::as_text(&(*nikaia_std::index::get(&parts, 0)))) { ledger.code_throws.insert(format!("{}::{}", prefix, field), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&(*(&parts[0])))) { ledger.code_throws.insert(format!("{}::{}", prefix, field), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
     }
     let mut kept: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (from, to) in renames.iter() { if !qualified || *from != prefix { kept.insert(nikaia_std::block::Text::from(from.to_string()), nikaia_std::block::Text::from(to.to_string())); } }

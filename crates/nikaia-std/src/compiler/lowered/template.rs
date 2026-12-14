@@ -113,7 +113,7 @@ impl Splitter {
                 }
                 return Ok(segments);
             }
-            if self.here("<for") && unsafe { nikaia_std::proven::add::<i64>(self.at, 4) } < self.c.len() as i64 && blank(*nikaia_std::index::get(&self.c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 4) }))) {
+            if self.here("<for") && unsafe { nikaia_std::proven::add::<i64>(self.at, 4) } < self.c.len() as i64 && blank(*(&self.c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 4) })])) {
                 let (binding, collection) = self.loop_header()?;
                 if !text.is_empty() {
                     segments.push(Segment::Text(text));
@@ -123,12 +123,12 @@ impl Splitter {
                 segments.push(Segment::For { binding, collection, body });
                 continue;
             }
-            let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
+            let c = *(&self.c[nikaia_std::index::at(self.at)]);
             let next = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) } < self.c.len() as i64;
-            if c == '{' && next && *nikaia_std::index::get(&self.c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })) == '{' {
+            if c == '{' && next && *(&self.c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })]) == '{' {
                 text.push('{');
                 self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 2) };
-            } else if c == '}' && next && *nikaia_std::index::get(&self.c, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })) == '}' {
+            } else if c == '}' && next && *(&self.c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })]) == '}' {
                 text.push('}');
                 self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 2) };
             } else if c == '{' {
@@ -163,7 +163,7 @@ impl Splitter {
     pub(crate) fn here(&self, word: &str) -> bool {
         let mut k = self.at;
         for w in word.chars() {
-            if k >= self.c.len() as i64 || *nikaia_std::index::get(&self.c, nikaia_std::index::at(k)) != w { return false; }
+            if k >= self.c.len() as i64 || *(&self.c[nikaia_std::index::at(k)]) != w { return false; }
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         true
@@ -171,10 +171,10 @@ impl Splitter {
     #[inline(always)]
     pub(crate) fn loop_header(&mut self) -> Result<(String, String), nikaia_std::error::Thrown<Refused>> {
         let mut close = self.at;
-        while close < self.c.len() as i64 && *nikaia_std::index::get(&self.c, nikaia_std::index::at(close)) != '>' { close = unsafe { nikaia_std::proven::add::<i64>(close, 1) }; }
+        while close < self.c.len() as i64 && *(&self.c[nikaia_std::index::at(close)]) != '>' { close = unsafe { nikaia_std::proven::add::<i64>(close, 1) }; }
         if close == self.c.len() as i64 { return Err(nikaia_std::error::throwing(Refused::Because(String::from("`<for` in the template is never closed with `>`")), &"loop_header")); }
         let mut header: String = String::from("");
-        for k in self.at + 4..close { header.push(*nikaia_std::index::get(&self.c, nikaia_std::index::at(k))); }
+        for k in self.at + 4..close { header.push(*(&self.c[nikaia_std::index::at(k)])); }
         self.at = close + 1;
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for word in header.split_whitespace() { words.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block); }

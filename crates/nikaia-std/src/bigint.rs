@@ -339,20 +339,20 @@ fn magnitude_div_digit(a: &[u64], d: u64) -> (Vec<u64>, u64) {
 fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     let n = b.len() as i64;
     let m = unsafe { nikaia_std::proven::sub::<i64>(a.len() as i64, n) };
-    let by = (*nikaia_std::index::get(&b, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) }))).leading_zeros();
+    let by = (*(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) })])).leading_zeros();
     let v = trimmed(shifted_up(&b, by));
     let mut u = shifted_up(&a, by);
-    let top = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) }));
-    let next = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 2) }));
+    let top = *(&v[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) })]);
+    let next = *(&v[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 2) })]);
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(m, 1) }));
     for _ in 0..unsafe { nikaia_std::proven::add::<i64>(m, 1) } { { let __nikaia_pushed = 0u64; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
     let mut j = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
     while j > 0 {
         j = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
         let mut qhat: u64 = 18446744073709551615u64;
-        let mut rhat = *nikaia_std::index::get(&u, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(j, n), 1) }));
+        let mut rhat = *(&u[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(j, n), 1) })]);
         let mut rhat_fits = true;
-        if *nikaia_std::index::get(&u, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, n) })) < top {
+        if *(&u[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(j, n) })]) < top {
             let (q, r) = match { let __wide = (((*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }) as u128) << 64) | ((*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(j, n), 1)) as usize) }) as u128); let __by = (top) as u128; match (__wide.checked_div(__by), __wide.checked_rem(__by)) { (Some(__q), Some(__r)) => u64::try_from(__q).ok().map(|__q| (__q, __r as u64)), _ => None } } { Some(__nikaia_value) => __nikaia_value, None => return (vec![], vec![]) };
             qhat = q;
             rhat = r;
@@ -397,7 +397,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
         { let __nikaia_stored = qhat; nikaia_std::index::set(&mut quotient, nikaia_std::index::at(j), __nikaia_stored); }
     }
     let mut low_part: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(n));
-    for i in 0..n { { let __nikaia_pushed = *nikaia_std::index::get(&u, (i) as usize); unsafe { nikaia_std::proven::push(&mut low_part, __nikaia_pushed) } }; }
+    for i in 0..n { { let __nikaia_pushed = *(&u[(i) as usize]); unsafe { nikaia_std::proven::push(&mut low_part, __nikaia_pushed) } }; }
     (trimmed(quotient), shifted_down(&low_part, by))
 }
 
@@ -507,7 +507,7 @@ impl BigInt {
         let mut text = if self.sign < 0 { String::from("-") } else { String::from("") };
         let mut at = chunks.len() as i64;
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("{}", *nikaia_std::index::get(&chunks, nikaia_std::index::at(at)))));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("{}", *(&chunks[nikaia_std::index::at(at)]))));
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("{:019}", *unsafe { nikaia_std::proven::read(&chunks, (at) as usize) })));

@@ -248,7 +248,7 @@ pub(crate) fn const_field_type(declared: Option<&Vec<FieldContract>>, field: &st
 }
 
 pub(crate) fn nth_type(declared: &[Ty], at: i64) -> Option<Ty> {
-    if at < declared.len() as i64 { return Some((*nikaia_std::index::get(&declared, nikaia_std::index::at(at))).clone()); }
+    if at < declared.len() as i64 { return Some((*(&declared[nikaia_std::index::at(at)])).clone()); }
     None
 }
 
@@ -426,7 +426,7 @@ impl CheckState {
         let mut written_values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values; #[allow(unused_mut, clippy::redundant_locals)] let mut disps = disps; #[allow(unused_mut, clippy::redundant_locals)] let mut written_keys = written_keys;
         written_values.reserve_in(table.order.iter().size_hint().0, nikaia_std::block::place::Block); for place in table.order.iter() {
             let place = nikaia_std::num::value(place);
-            written_values.push_in(nikaia_std::block::Text::from((*nikaia_std::index::get(&values, nikaia_std::index::at(place))).to_string()), nikaia_std::block::place::Block);
+            written_values.push_in(nikaia_std::block::Text::from((*(&values[nikaia_std::index::at(place)])).to_string()), nikaia_std::block::place::Block);
         }
         CheckTable { found: true, below: format!("Fixed<{}>", value_below), written: format!("Fixed::new({}, &[{}], &[{}], &[{}])", table.seed, nikaia_std::block::Text::from(disps.join(", ")), nikaia_std::block::Text::from(written_keys.join(", ")), nikaia_std::block::Text::from(written_values.join(", "))), said: false }
     }

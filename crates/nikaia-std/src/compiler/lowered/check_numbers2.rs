@@ -241,7 +241,7 @@ impl CheckState {
         let mut agreed: Option<Ty> = None;
         for item in items.iter() {
             let item = *item;
-            let inner = self.array_literal(world, &held, nikaia_std::index::get(&wanted, 0), item, span);
+            let inner = self.array_literal(world, &held, (&wanted[0]), item, span);
             if agreed.is_none() && inner.is_some() { agreed = std::convert::identity(inner); }
         }
         let element = nikaia_std::index::or(agreed.as_ref(), || &held).clone();
