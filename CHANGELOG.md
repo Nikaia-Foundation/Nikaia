@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1768] — 2026-12-14
+
+**benches/yaml: load appends each node to its output as the Rust programs do; every input below saphyr's (#3340)**
+- benches/yaml: the load bench appends each node to its output as the Rust programs do; yaml events and load now count fewer instructions than saphyr on every input (small 0.97 and 0.95, suite 0.91 and 0.84)
+
 ## [0.0.1767] — 2026-12-14
 
 **task-block: Text and List keep their length first, in a buffer of their own (#3821)**

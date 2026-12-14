@@ -5,7 +5,9 @@
 (owner's decision, [#3494](https://github.com/Nikaia-Foundation/Nikaia/issues/3494));
 D3.4, D3.5 and D5.5 changed December 13, 2026 (owner's decision,
 [#3759](https://github.com/Nikaia-Foundation/Nikaia/issues/3759)): the order a
-task's end gives, no registry of the threads' buffers
+task's end gives, no registry of the threads' buffers; D5.1's buffer 64 KiB,
+December 14, 2026
+([#3496](https://github.com/Nikaia-Foundation/Nikaia/issues/3496))
 **Answers:** when text written to standard output leaves the process, and how
 a program chooses otherwise
 **Supersedes / Related:**
@@ -172,10 +174,11 @@ line-end test and an atomic per line: 48.7 M instructions for 100,000 lines
 into `/dev/null`, against 39.1 M for the Rust reference at the same
 optimisation and 36.1 M at its best.*
 
-1. **One buffer per runtime thread**, 8 KiB; its size is not part of the
-   contract. `print` and `println` format straight into it, with no lock and
-   no copy of a finished text. A text of about 4 KiB or more is not copied:
-   the buffer and the text go out together in one `writev` during the call.
+1. **One buffer per runtime thread**, 64 KiB; its size is not part of the
+   contract, and no program sets it. `print` and `println` format straight
+   into it, with no lock and no copy of a finished text. A text of about
+   4 KiB or more is not copied: the buffer and the text go out together in
+   one `writev` during the call.
    A `print` inside a `Display` that another `print` is formatting is staged
    and comes before the outer call's text, as it did; a depth kept per thread
    finds it.
@@ -253,6 +256,14 @@ Weighed and refused:
   order a `join` implies ([#3759](https://github.com/Nikaia-Foundation/Nikaia/issues/3759)).
   A task's end and suspension give that order, and the program's structure
   ([ADR-async-v7](adr-async-v7.md) D2) leaves nothing for a registry to do.
+* **A buffer size the program sets** (December 14, 2026,
+  [#3496](https://github.com/Nikaia-Foundation/Nikaia/issues/3496)): 64 KiB
+  is what a program writing gigabytes asks for. 10 M lines of 64 bytes
+  (640 MB) cost the producer 0.036 s user and 0.135 s system time into a
+  file, against 0.023 s and 0.141 s for Rust with a 64 KiB `BufWriter` and
+  0.066 s and 0.223 s with the 8 KiB buffer before; more than 64 KiB saves
+  no system call a pipe would take whole. A larger buffer is `std`'s to
+  choose when a measurement shows it, not a control.
 * **Emptying at every channel send and `SharedMut` release** as well: a test
   on every send and release of every program for an order
   [ADR-races-v1](adr-races-v1.md) D1 leaves open; a program that needs it
@@ -281,7 +292,7 @@ ends. Such a program calls `flush()` or sets `Line`. A platform primitive in
 
 ## 5. Consequences
 
-* A program writing into a pipe or a file writes once per 8 KiB instead of
+* A program writing into a pipe or a file writes once per 64 KiB instead of
   once per line, without a line of its own; the cost a program printing its
   input pays in system calls falls to the cost of formatting into its
   thread's buffer, with no lock per call (D5).
