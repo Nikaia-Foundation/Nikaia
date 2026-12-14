@@ -36,6 +36,7 @@ impl<T> Spanned<T> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub items: Vec<Spanned<Item>>,
+    pub set_aside: Vec<Spanned<Item>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

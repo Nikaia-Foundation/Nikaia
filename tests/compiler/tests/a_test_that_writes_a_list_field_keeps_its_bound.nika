@@ -1,0 +1,41 @@
+/// A list field's bound holds only where no code can break it, a `test`
+/// block included (ADR-prover-loops-v1 D18, ADR-369 D2): every
+/// write of `ds` keeps each digit below ten, but the test below writes `ds`
+/// itself, so `first_name`'s read of `table` at a digit keeps its check. A
+/// build leaves the test out and still proves with it.
+struct Digits {
+	ds: Vec[i64],
+}
+
+impl Digits {
+	fn add(ref mut self, x: i64) {
+		if x >= 0 {
+			self.ds.push(x % 10)
+		}
+	}
+
+	fn first_name(ref self, table: ref Vec[String]) -> String {
+		if self.ds.is_empty() || table.len() != 10 {
+			return ""
+		}
+		return table[self.ds[0]].clone()
+	}
+}
+
+fn digits() -> Digits {
+	return Digits { ds: [] }
+}
+
+fn main() throws {
+	let mut d = digits()
+	d.add(123)
+	let table = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+	println(d.first_name(table))
+}
+
+test "writes a digit past nine" {
+	let mut d = digits()
+	d.ds = [1]
+	let table = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+	assert(d.first_name(table) == "1")
+}

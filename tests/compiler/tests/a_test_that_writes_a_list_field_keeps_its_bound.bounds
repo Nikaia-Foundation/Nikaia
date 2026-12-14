@@ -1,0 +1,4 @@
+bounds in tests/a_test_that_writes_a_list_field_keeps_its_bound.nika: 2 indexes, 1 proved; 0 operations, 0 proved
+    21  table[self.ds[0]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    21  self.ds[0]         proved
+  derived  add: 0 <= x, proved at the calls on lines 31
