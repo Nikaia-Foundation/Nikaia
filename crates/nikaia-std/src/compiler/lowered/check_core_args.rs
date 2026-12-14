@@ -129,7 +129,7 @@ pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: 
     let mut at = changed_from;
     let mut changes: Vec<String> = vec![];
     while at < state.changed.len() as i64 {
-        let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.changed, nikaia_std::index::at(at))).to_string());
+        let name = nikaia_std::block::Text::from((*(&state.changed[nikaia_std::index::at(at)])).to_string());
         if state.binding(&name).is_some() && !nikaia_std::list::contains(&changes, &name) { changes.push(name); }
         at += 1;
     }
@@ -140,7 +140,7 @@ pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: 
     let mut ran: Vec<String> = vec![];
     at = runs_from;
     while at < state.run_calls.len() as i64 {
-        let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&state.run_calls, nikaia_std::index::at(at))).to_string());
+        let name = nikaia_std::block::Text::from((*(&state.run_calls[nikaia_std::index::at(at)])).to_string());
         if !nikaia_std::list::contains(&ran, &name) { ran.push(name); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -335,7 +335,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.facts.kept_args.insert(id_of(arg) as i64);
         if wants_pausing_fn && !found_sync { state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity); }
     }
-    if wants_fn && found_fn && !runs { check_core_a_kept_lambda(state, world, host, nikaia_std::index::get(&expected, (at) as usize), arg, span); }
+    if wants_fn && found_fn && !runs { check_core_a_kept_lambda(state, world, host, (&expected[(at) as usize]), arg, span); }
     if found_fn && at < expected.len() as i64 && check_core_args_optional_code(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }) { check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
     found
 }
@@ -364,7 +364,7 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
     let mut at: i64 = 0;
     for arg in args.iter() {
         if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, expected, at) {
-            let wanted = if declared_here && !bound.is_empty() { substitute(nikaia_std::index::get(&expected, nikaia_std::index::at(at)), &bound) } else { (*nikaia_std::index::get(&expected, nikaia_std::index::at(at))).clone() };
+            let wanted = if declared_here && !bound.is_empty() { substitute((&expected[nikaia_std::index::at(at)]), &bound) } else { (*(&expected[nikaia_std::index::at(at)])).clone() };
             out.push(check_core_args_lambda(state, world, host, arg, &wanted, declared_here, callee, at, false, span));
         } else {
             if at < expected.len() as i64 { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
@@ -383,7 +383,7 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, nikaia_std::index::get(&expected, nikaia_std::index::at(at)), false, None, at, true, span)); } else {
+        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[nikaia_std::index::at(at)]), false, None, at, true, span)); } else {
             let found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
             if at < expected.len() as i64 { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
             out.push(found);
@@ -437,7 +437,7 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, nikaia_std::index::get(&expected, nikaia_std::index::at(at)), declared_here, callee, at, false, span)); } else {
+        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[nikaia_std::index::at(at)]), declared_here, callee, at, false, span)); } else {
             if at < expected.len() as i64 { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             out.push(check_core_args_other(state, world, host, arg, &expected, declared_here, callee, at, false, span));
             state.flow.lambda_expected = None;

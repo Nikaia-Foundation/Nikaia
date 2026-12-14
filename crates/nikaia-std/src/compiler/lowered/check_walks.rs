@@ -758,7 +758,7 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Span, beside: &Span, rows: &[CheckRace], from: i64, out: &mut Vec<CheckFinding>) {
     let mut at = from;
     while at < rows.len() as i64 {
-        let row = (*nikaia_std::index::get(&rows, nikaia_std::index::at(at))).clone();
+        let row = (*(&rows[nikaia_std::index::at(at)])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if !row.status.starts_with("allowed") { continue; }
         let mut key = nikaia_std::block::Text::from(row.kind.to_string());
@@ -822,7 +822,7 @@ pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names:
     if end == span.end as i64 {
         let mut at = from;
         while at < to {
-            let (_, bound) = (*nikaia_std::index::get(&state.flow.changes_bound, nikaia_std::index::at(at))).clone();
+            let (_, bound) = (*(&state.flow.changes_bound[nikaia_std::index::at(at)])).clone();
             at += 1;
             for (name, named) in names.iter() {
                 let named = nikaia_std::num::value(named);
@@ -920,7 +920,7 @@ impl CheckState {
         let mut names: Vec<(String, i64)> = vec![];
         let mut at = from;
         while at < self.reads_on_paths.len() as i64 {
-            let bound = nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).binding, || -1);
+            let bound = nikaia_std::index::or((&self.reads_on_paths[nikaia_std::index::at(at)]).binding, || -1);
             let name = a_root_segment(&unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.path);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if bound < 0 || bound > floor || seen.contains(&bound) { continue; }
@@ -942,7 +942,7 @@ impl CheckState {
             let mut again = false;
             let mut at = from;
             while at < self.reads_on_paths.len() as i64 {
-                if moved.contains(&nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at)).binding, || -1)) { again = true; }
+                if moved.contains(&nikaia_std::index::or((&self.reads_on_paths[nikaia_std::index::at(at)]).binding, || -1)) { again = true; }
                 at += 1;
             }
             let mut each: i64 = 0;

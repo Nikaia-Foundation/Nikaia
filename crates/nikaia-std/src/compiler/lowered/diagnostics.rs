@@ -88,10 +88,10 @@ pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<Dia
             let line = diagnostics_line_of(unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }, at);
             placed.located = true;
             placed.line = line + 1;
-            placed.column = at - *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }, nikaia_std::index::at(line)) + 1;
+            placed.column = at - *(&unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }[nikaia_std::index::at(line)]) + 1;
             placed.span = one.span.clone();
             placed.unit = one.unit;
-            placed.about_the_program = one.code.is_none() && diagnostics_in_a_grammar(unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }, *nikaia_std::index::get(&sources, nikaia_std::index::at(one.unit)), at);
+            placed.about_the_program = one.code.is_none() && diagnostics_in_a_grammar(unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }, *(&sources[nikaia_std::index::at(one.unit)]), at);
         }
         out.push(placed);
     }

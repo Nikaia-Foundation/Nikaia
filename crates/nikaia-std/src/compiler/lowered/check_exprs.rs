@@ -64,7 +64,7 @@ impl CheckState {
         let found = width_dependent(world, value, into);
         if found.is_empty() { return false; }
         let what = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).to_string());
-        let before = nikaia_std::block::Text::from((*nikaia_std::index::get(&found, 1)).to_string());
+        let before = nikaia_std::block::Text::from((*(&found[1])).to_string());
         let whole = written_expression(world.words, value);
         let message = format!("This {} is computed in a narrower type than the `{}` it is put into.", what, into);
         let note = format!("The result of {} depends on the width, so widening before it and after it give different numbers.", what);

@@ -205,7 +205,7 @@ impl EmitState {
     pub(crate) fn kind_subject(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, side: &Expr) -> String {
         match side {
             Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::index::or(self.reflected_field_type(world, walk, base, name, "ty::kind"), || "".into()) },
-            Expr::Path(segments, _) => self.type_named(world, walk, &emit_text(world, *nikaia_std::index::get(&segments, 0))),
+            Expr::Path(segments, _) => self.type_named(world, walk, &emit_text(world, *(&segments[0]))),
             _ => String::from(""),
         }
     }
@@ -223,8 +223,8 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if segments.len() == 3 { return emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (2) as usize) }); }
-                let ty = self.type_named(world, walk, &emit_text(world, *nikaia_std::index::get(&segments, 0)));
-                if emit_text(world, *nikaia_std::index::get(&segments, 1)) == "access" { return emit_access_of(&ty); }
+                let ty = self.type_named(world, walk, &emit_text(world, *(&segments[0])));
+                if emit_text(world, *(&segments[1])) == "access" { return emit_access_of(&ty); }
                 return nikaia_std::block::Text::from(nikaia_std::index::or(match self.facts.type_kinds.get(nikaia_std::index::as_text(&ty)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -251,7 +251,7 @@ impl EmitState {
     pub(crate) fn unrolled_owner(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, on: &str, iter: &Expr) -> String {
         match iter {
             Expr::Field { base, name: member, .. } => { let base = nikaia_std::boxed::open(base); let member = *member; nikaia_std::index::or(self.reflected_field_type(world, walk, base, member, "ty::fields"), || "".into()) },
-            Expr::Path(segments, _) => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(*nikaia_std::index::get(&segments, 0))))) {
+            Expr::Path(segments, _) => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(*(&segments[0]))))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || nikaia_std::block::Text::from(on.to_string()).into()),
@@ -329,7 +329,7 @@ impl EmitState {
         }
     }
     pub(crate) fn binding_if_named(&self, world: &EmitWorld<'_, '_, '_, '_>, one: &[winnow_grammar::Symbol]) -> Vec<String> {
-        let name = nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&one, 0)).to_string());
+        let name = nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string());
         if name == "_" { return vec![]; }
         vec![escaped_name(&name)]
     }

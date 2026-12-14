@@ -1096,7 +1096,7 @@ pub(crate) fn owner_of(key: &str) -> Option<String> {
 }
 
 pub(crate) fn find(c: &[scalar], from: i64, target: scalar) -> i64 {
-    for at in from..c.len() as i64 { if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) == target { return at; } }
+    for at in from..c.len() as i64 { if *(&c[nikaia_std::index::at(at)]) == target { return at; } }
     -1
 }
 
@@ -1111,7 +1111,7 @@ pub(crate) fn find_text(c: &[scalar], from: i64, word: &str) -> i64 {
     if w.is_empty() || (c.len() as i64) < w.len() as i64 { return -1; }
     for at in from..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(c.len() as i64, w.len() as i64), 1) } {
         let mut same = true;
-        for k in 0..w.len() as i64 { if same && *nikaia_std::index::get(&c, nikaia_std::index::at(at + k)) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { same = false; } }
+        for k in 0..w.len() as i64 { if same && *(&c[nikaia_std::index::at(at + k)]) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { same = false; } }
         if same { return at; }
     }
     -1
@@ -1119,7 +1119,7 @@ pub(crate) fn find_text(c: &[scalar], from: i64, word: &str) -> i64 {
 
 pub(crate) fn slice(c: &[scalar], from: i64, to: i64) -> String {
     let mut out: String = String::from("");
-    for k in from..to { out.push(*nikaia_std::index::get(&c, nikaia_std::index::at(k))); }
+    for k in from..to { out.push(*(&c[nikaia_std::index::at(k)])); }
     out
 }
 
@@ -1294,7 +1294,7 @@ pub(crate) fn is_named(part: &str) -> bool {
 pub(crate) fn matching(c: &[scalar], from: i64, open: scalar, close: scalar) -> i64 {
     let mut depth = 0;
     for at in from..c.len() as i64 {
-        if *nikaia_std::index::get(&c, nikaia_std::index::at(at)) == open { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == close {
+        if *(&c[nikaia_std::index::at(at)]) == open { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == close {
             if depth == 0 { return at; }
             depth -= 1;
         }

@@ -64,7 +64,7 @@ impl EmitState {
                                 return Ok(());
                             }
                             out.push("(");
-                            self.emit_pattern(world, walk, out, host, nikaia_std::index::get(&args, 0))?;
+                            self.emit_pattern(world, walk, out, host, (&args[0]))?;
                             out.push(&format!(") @ {}", escaped_name(&emit_text(world, name))));
                         },
                         _ => { },
@@ -174,7 +174,7 @@ impl EmitState {
                             for i in 0..walk.grammar_value_names.len() as i64 {
                                 let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_names, (i) as usize) }).to_string());
                                 if name != x && emit_mentions(world, cond, &name) {
-                                    if (*nikaia_std::index::get(&walk.grammar_value_params, (i) as usize)).contains('\'') { return Ok(false); }
+                                    if (*(&walk.grammar_value_params[(i) as usize])).contains('\'') { return Ok(false); }
                                     params.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_params, (i) as usize) }).to_string()), nikaia_std::block::place::Block);
                                     handed.push_in(format!("{} = {}", name, name), nikaia_std::block::place::Block);
                                 }
@@ -568,7 +568,7 @@ pub(crate) fn emit_text_edge(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk,
 
 pub(crate) fn emit_text_edge_of(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, name: &str, parts: &[Spanned<Pattern>], at: &str) -> String {
     let k = if at == "from" { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } };
-    match &nikaia_std::index::get(&parts, nikaia_std::index::at(k)).node {
+    match &(&parts[nikaia_std::index::at(k)]).node {
         Pattern::Bind { name: inner, pat: grouped } => {
             let grouped = nikaia_std::boxed::open(grouped); let inner = *inner;
             let pat = emit_ungrouped(grouped);

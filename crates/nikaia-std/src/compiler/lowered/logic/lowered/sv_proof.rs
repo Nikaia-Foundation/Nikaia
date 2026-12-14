@@ -109,13 +109,13 @@ impl SvAssumes {
         let mut queue: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
-            if *nikaia_std::index::get(&multipliers, (i) as usize) != 0 {
+            if *(&multipliers[(i) as usize]) != 0 {
                 match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
                     SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
                     SvSrc::Fact(id) => {
                         let at = id as i64;
                         if at >= self.seen.len() as i64 { return None; }
-                        if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
+                        if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
                             { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                             queue.push_in(id, nikaia_std::block::place::Block);
                         }
@@ -126,20 +126,20 @@ impl SvAssumes {
         }
         let mut next: i64 = 0;
         while ((next) as usize) < queue.len() {
-            let step = *nikaia_std::index::get(&self.made_by, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)) as i64;
+            let step = *(&self.made_by[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)]) as i64;
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             if step >= steps.len() as i64 { return None; }
-            match nikaia_std::index::get(&steps, nikaia_std::index::at(step)) {
+            match (&steps[nikaia_std::index::at(step)]) {
                 SvStep::Combine(srcs, ms) => {
                     let mut j: i64 = 0;
                     while ((j) as usize) < srcs.len() {
-                        if *nikaia_std::index::get(&ms, (j) as usize) != 0 {
+                        if *(&ms[(j) as usize]) != 0 {
                             match *unsafe { nikaia_std::proven::read(&srcs, (j) as usize) } {
                                 SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
-                                    if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
+                                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
                                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                                         queue.push_in(id, nikaia_std::block::place::Block);
                                     }
@@ -153,7 +153,7 @@ impl SvAssumes {
                     let id = *id;
                     let at = id as i64;
                     if at >= self.seen.len() as i64 { return None; }
-                    if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
+                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                         queue.push_in(id, nikaia_std::block::place::Block);
                     }
@@ -338,7 +338,7 @@ impl SvBook {
         let mut strict = false;
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
-            let m = *nikaia_std::index::get(&multipliers, (i) as usize);
+            let m = *(&multipliers[(i) as usize]);
             let rel = match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
                 SvSrc::Fact(id) => {
                     let b = match self.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -365,7 +365,7 @@ impl SvBook {
     }
     pub(crate) fn combine(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> Option<u32> {
         let b = match self.sum(&sources, &multipliers) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if sources.len() == 1 && *nikaia_std::index::get(&multipliers, 0) == 1 {
+        if sources.len() == 1 && *(&multipliers[0]) == 1 {
             match *unsafe { nikaia_std::proven::read(&sources, (0) as usize) } {
                 SvSrc::Fact(id) => {
                     let had = match self.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };

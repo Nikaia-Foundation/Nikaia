@@ -75,11 +75,11 @@ grammar! {
 
         rule SubKey(open: &str) -> nikaia_std::either_text::EitherText<'a> =
             SP h:peek(Header) if(toml_parent(&h) == open)
-            -> { let __wg_either = { nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
+            -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
           | SP h:peek(Header) if(h.len() >= 2 && toml_grand(&h) == open) "["
-            -> { let __wg_either = { nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 2) }))).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
+            -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 2) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
           | SP h:peek(Tables) if(toml_parent(&h) == open)
-            -> { let __wg_either = { nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
+            -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
           | k:LineKey
             -> { let __wg_either = { k }; ::nikaia_std::either_text::either(__wg_either) }
 
@@ -368,7 +368,7 @@ grammar! {
 
         rule MapFirst__TomlDep -> (String, TomlDep) =
             h:peek(Path) v:TableAt__TomlDep
-            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), v.clone()) }
+            -> { (nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()), v.clone()) }
 
         rule Value__collections__BTreeMap_String_Vec_String__ -> collections::BTreeMap<String, Vec<String>> =
             "{" es:__nikaia_list<(String, Vec<String>)>(item = InlineEntry__Vec_String_, sep = (AS ",")) AS "}"
@@ -387,7 +387,7 @@ grammar! {
 
         rule MapFirst__Vec_String_ -> (String, Vec<String>) =
             h:peek(Path) v:TableAt__Vec_String_
-            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), v.copy_owned()) }
+            -> { (nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()), v.copy_owned()) }
 
         rule Value__collections__BTreeMap_String_String_ -> collections::BTreeMap<String, String> =
             "{" es:__nikaia_list<(String, String)>(item = InlineEntry__String, sep = (AS ",")) AS "}"
@@ -406,7 +406,7 @@ grammar! {
 
         rule MapFirst__String -> (String, String) =
             h:peek(Path) v:TableAt__String
-            -> { (nikaia_std::block::Text::from((*nikaia_std::index::get(&h, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) }))).to_string()), nikaia_std::block::Text::from(v.to_string())) }
+            -> { (nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()), nikaia_std::block::Text::from(v.to_string())) }
 
         rule Item__TomlLockPackage -> TomlLockPackage =
             AS v:Value__TomlLockPackage AS

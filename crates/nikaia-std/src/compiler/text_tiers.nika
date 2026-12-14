@@ -1179,6 +1179,10 @@ struct TierWalk {
 	/// (`a_taking_text_walk`) binds text of its own, as over `.drain()`.
 	last_walks: collections::BTreeMap[i64, CheckLastWalk],
 	written_keeps: collections::BTreeMap[String, Vec[String]],
+	/// The parameters each function of the file keeps, written or by
+	/// inference (`kept_params_of`, #3793): an element handed to one is
+	/// handed on whole.
+	kept_params: collections::BTreeMap[String, Vec[i64]],
 	/// The names the function grows (`grown_text_of`): a cut bound `mut` to
 	/// one is given its source's text, so it is text of its own
 	/// (ADR-text-representation-v2 D32, #1589).
@@ -2592,6 +2596,7 @@ fn a_taking_text_walk_here(
 	return a_taking_text_walk(
 		ask.names,
 		walk.written_keeps,
+		walk.kept_params,
 		walk.result ?? "",
 		list,
 		bindings,
@@ -10894,6 +10899,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		local_walks: false,
 		last_walks: collections::BTreeMap(),
 		written_keeps: written_keeps_of(ask.names, program.items),
+		kept_params: kept_params_of(ask.names, program.items),
 		grown: collections::BTreeSet(),
 		grown_texts: collections::BTreeSet(),
 	}

@@ -30,7 +30,7 @@ impl CheckState {
             let mut at = (*unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }).len() as i64;
             while at > 0 {
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-                if nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at)).name == name { return Some(nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at))); }
+                if (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).name == name { return Some((&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)])); }
             }
         }
         None

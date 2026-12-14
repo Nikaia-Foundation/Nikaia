@@ -260,7 +260,7 @@ pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerCo
     for arg in args.iter() { names.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
     let mut nodes: Vec<logic::SolverTerm> = vec![];
     let term = match lin_term(value, words, &mut |candidate| { names.contains(nikaia_std::index::as_text(&candidate)) }, &mut |name| { nothing_pinned(name) }, &mut nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let text = logic::term_ledger_text(term, &mut |at| { (*nikaia_std::index::get(&nodes, nikaia_std::index::at(at))).clone() });
+    let text = logic::term_ledger_text(term, &mut |at| { (*(&nodes[nikaia_std::index::at(at)])).clone() });
     let condition = format!("result == {}", text);
     let mut readable = names.copy_owned();
     readable.insert(String::from("result"));
@@ -386,7 +386,7 @@ pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64
         Item::Fn { config, .. } => config,
         _ => return,
     };
-    for at in computed_options(function) { into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text(nikaia_std::index::get(&config, nikaia_std::index::at(at)).name), field: false }); }
+    for at in computed_options(function) { into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text((&config[nikaia_std::index::at(at)]).name), field: false }); }
 }
 
 pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) {
@@ -571,7 +571,7 @@ pub(crate) fn ledger_requires<H: LedgerInferHost>(ledger: &mut Ledger, count: i6
         let found = host.preconditions(&ats, &ledger);
         let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
         for (at, unit) in ats.iter().copied().zip(found.iter()) {
-            for key in (*nikaia_std::index::get(&mine, nikaia_std::index::at(at))).iter() { if !unit.published.contains_key(nikaia_std::index::as_text(&key)) && ledger_requires_set(ledger, key, vec![], vec![]) { changed.insert(nikaia_std::block::Text::from(key.to_string())); } }
+            for key in (*(&mine[nikaia_std::index::at(at)])).iter() { if !unit.published.contains_key(nikaia_std::index::as_text(&key)) && ledger_requires_set(ledger, key, vec![], vec![]) { changed.insert(nikaia_std::block::Text::from(key.to_string())); } }
             let keys: collections::BTreeSet<String> = unit.published.keys().cloned().collect();
             { let __nikaia_stored = keys; unsafe { nikaia_std::proven::write(&mut mine, (at) as usize, __nikaia_stored) }; }
             { let __nikaia_stored = unit.asked.copy_owned(); unsafe { nikaia_std::proven::write(&mut asked, (at) as usize, __nikaia_stored) }; }
@@ -618,7 +618,7 @@ pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, 
                 },
             }
         }
-        let text = match ledger_computed_default(nikaia_std::index::get(&units, nikaia_std::index::at(computed.unit)), computed, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let text = match ledger_computed_default((&units[nikaia_std::index::at(computed.unit)]), computed, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
         set_default(ledger, &computed.key, computed.at, computed.field, text);
     }
 }
