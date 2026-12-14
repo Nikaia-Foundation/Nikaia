@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1764] — 2026-12-14
+
+**A loop catch opens a step's sum of errors, and io::bytes(within:) is Nikaia (#3828)**
+- A loop's catch over an iterator whose step throws two errors takes each by its type; io::bytes(within:) is written in Nikaia
+
 ## [0.0.1763] — 2026-12-14
 
 **keeps: a struct over a local bound to the bytes of a text parameter lends it (#3831)**
