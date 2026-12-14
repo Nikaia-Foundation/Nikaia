@@ -1,0 +1,977 @@
+QUEUED #3526 async
+QUEUED #3532 async
+QUEUED #3537 async
+QUEUED-FLAG +#3526
+QUEUED-FLAG +#3532
+QUEUED-FLAG +#3537
+MERGE skipped before the next issue: develop red at cbb143de
+BINS cbb143dedacc made
+builder done cbb143de report /home/user/Nikaia/docs/briefs/async/issue-3526.md.report.md cost 0.42211019999999994 turns 10
+COMMENT #3526 issue-3526
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 56516 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at cbb143de
+ESCALATE CUT issue-3526.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika de66110d3)
+WAKE CUT read=docs/briefs/async/issue-3526.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3526.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika de66110d3)
+MERGE skipped before the next issue: develop red at cbb143de
+builder done c70bb3d3 report /home/user/Nikaia/docs/briefs/async/issue-3532.md.report.md cost 8.311869199999999 turns 182
+FOUND issue-3532: Found: `use std::channel` / `fn main() throws { let (tx, rx) = channel::bounded[i64](2); let w = async(detached) fn { tx.send(1); tx.send(2)...
+FOUND issue-3532: Found: ADR-wait-order-v1 D5/D9 and Part II 12.5 call `try_send` the way out of a crawler feeding its own queue and of a ring, but D2 still r...
+FILED #3701 issue-3532
+FILED #3702 issue-3532
+COMMENT #3532 issue-3532
+CLEANUP after the ledgers freed 2234 MB, 50211 MB free: target/ledger-target/fast/incremental 2375 MB, 0 stale sandboxes
+MERGE timing build 43s, old lower-std 213s, round 1 build 180s, lower-std 216s, round 2 build 0s, lower-std 0s, badges 1s, ledgers 338s, total 995s
+MERGE 0648ba8c re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 0648ba8c pulled 21 commits
+RESTART drive: the merge brought scripts/check-adr-refs.nika scripts/drive.nika scripts/ownership_matrix.nika scripts/prover_fuzz.nika
+CLEANUP after the ledgers freed 1095 MB, 49994 MB free: target/ledger-target/fast/incremental 1234 MB, 0 stale sandboxes
+MERGE timing build 252s, round 1 build 0s, lower-std 0s, badges 1s, ledgers 323s, total 577s
+MERGE 1778e720 regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE 1778e720 pulled 1 commits
+BINS 1778e720b4a9 made
+builder done c3f99a11 report /home/user/Nikaia/docs/briefs/async/issue-3537.md.report.md cost 4.682400999999997 turns 113
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1078 MB, 51146 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 398 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1095 MB, 50879 MB free: target/ledger-target/fast/incremental 1234 MB, 0 stale sandboxes
+MERGE timing build 54s, old lower-std 219s, round 1 build 246s, lower-std 213s, badges 1s, ledgers 326s, total 1061s
+MERGE 80c4fdaa re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 80c4fdaa pulled 20 commits
+CLEANUP after the ledgers freed 1095 MB, 50827 MB free: target/ledger-target/fast/incremental 1234 MB, 0 stale sandboxes
+MERGE 80c4fdaa short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1156 MB, 49477 MB free: target/release/incremental 1298 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_std_trait_answers_its_methods a_channel_of_requests_holding_a_sender_is_refused a_channel_received_by_its_sender_is_refused a_channel_that_carries_a_channel_end_is_refused a_closure_crosses_with_its_own_size a_crawler_feeding_its_own_queue_is_refused a_diamond_of_two_channels_is_refused a_generic_handed_to_a_weighing_std_method_is_deep_sized a_generic_value_handed_to_a_send_moves a_parameter_handed_to_a_send_moves a_pausing_par_iter_step_starts_as_its_admission_says a_producer_and_collector_in_one_task_is_refused a_race_with_no_ordered_arm_is_refused a_race_with_one_ordered_arm_is_accepted a_receiver_a_value_does_not_fit_crashes a_returned_tree_one_caller_sends_is_built_outside a_strategy_sees_tasks_start_and_halt_first a_tree_sent_on_a_channel_is_built_outside a_wait_cycle_between_two_tasks_is_refused adaptive_admits_in_stages admission_strategy_sees_tasks_end an_item_received_before_the_send_that_types_its_channel_builds async_a_loop_of_ten_thousand_tasks_holds_a_bounded_queue async_a_task_waiting_for_a_later_sibling_ends_at_one_worker async_admission_tiny_descriptor_ceiling_waits async_sends_on_two_senders_run async_strategy_without_options async_two_sends_on_one_sender_meet channel_a_capacity_of_nothing_stops_the_program channel_a_value_sent_is_received_in_order_until_no_sender_is_left channel_programs_with_an_order_of_waits_are_accepted channel_send_of_a_text_literal_local channel_send_text_literal generic_literal_string mutually_recursive_builders_are_placed_as_a_fixed_point the_default_strategy_shares_the_reported_memory try_send_after_the_receiver_is_gone try_send_and_a_reply_slot try_send_in_a_sync_body
+KNOWN timing 17 s
+CLEANUP after the ledgers freed 1095 MB, 49153 MB free: target/ledger-target/fast/incremental 1235 MB, 0 stale sandboxes
+MERGE timing build 47s, old lower-std 202s, round 1 build 233s, lower-std 199s, round 2 build 0s, lower-std 0s, badges 1s, ledgers 289s, total 974s
+MERGE d26882d1 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE d26882d1 pulled 6 commits
+MERGE d26882d1 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (275)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1095 MB, 48637 MB free: target/release/incremental 1235 MB, 1 stale sandboxes
+LOCAL tests a_let_mut_of_a_call_is_read_through_its_fields a_rule_claimed_before_a_call_inside_an_operand_is_proved a_whole_number_handed_to_a_call_has_no_length an_element_write_keeps_a_length_invariant an_inner_loop_that_returns_keeps_the_outer_interval
+SUITE d26882d1 short checks green, develop pending at 6c3c8f04: pushed
+MERGE b638e354 round 1
+MERGE b638e354 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 48606 MB free: target/release/incremental 1 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_std_trait_answers_its_methods a_channel_of_requests_holding_a_sender_is_refused a_channel_received_by_its_sender_is_refused a_channel_that_carries_a_channel_end_is_refused a_closure_crosses_with_its_own_size a_crawler_feeding_its_own_queue_is_refused a_diamond_of_two_channels_is_refused a_generic_handed_to_a_weighing_std_method_is_deep_sized a_generic_value_handed_to_a_send_moves a_parameter_handed_to_a_send_moves a_pausing_par_iter_step_starts_as_its_admission_says a_producer_and_collector_in_one_task_is_refused a_race_with_no_ordered_arm_is_refused a_race_with_one_ordered_arm_is_accepted a_receiver_a_value_does_not_fit_crashes a_returned_tree_one_caller_sends_is_built_outside a_strategy_sees_tasks_start_and_halt_first a_tree_sent_on_a_channel_is_built_outside a_wait_cycle_between_two_tasks_is_refused adaptive_admits_in_stages admission_strategy_sees_tasks_end an_item_received_before_the_send_that_types_its_channel_builds async_a_loop_of_ten_thousand_tasks_holds_a_bounded_queue async_a_task_waiting_for_a_later_sibling_ends_at_one_worker async_admission_tiny_descriptor_ceiling_waits async_sends_on_two_senders_run async_strategy_without_options async_two_sends_on_one_sender_meet channel_a_capacity_of_nothing_stops_the_program channel_a_value_sent_is_received_in_order_until_no_sender_is_left channel_programs_with_an_order_of_waits_are_accepted channel_send_of_a_text_literal_local channel_send_text_literal generic_literal_string mutually_recursive_builders_are_placed_as_a_fixed_point the_default_strategy_shares_the_reported_memory try_send_after_the_receiver_is_gone try_send_and_a_reply_slot try_send_in_a_sync_body
+CLOSED #3537 on develop
+CLOSED #3532 on develop
+RELEASE CI b638e354 in_progress
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE BUMP 0.0.1731: 2 entries, #3532 #3537
+PUSHED b638e354, release BUMP 0.0.1731: 2 entries, #3532 #3537
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED b638e354, release BUMP 0.0.1731: 2 entries, #3532 #3537
+PROVED fd8255fd measuring beside the next batch, with the ledger step's compiler
+SUITE fd8255fd on develop, its CI run followed
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48516 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 504 MiB in entries, limit 2.0 GiB, 0 removed
+SUITE fd8255fd waiting
+PROVED 0.0.1731 fd8255fd: indexes 4100/5140 79.77 %, operations 1954/2918 66.96 %, left 2356 (first measurement in /home/user/Nikaia/docs/briefs/async/proved.log)
+SUITE fd8255fd red on develop suite_arm64_/_test_(it-0): the red lane's
+ESCALATE CUT issue-3537.md: Deviation: own_admits and queues_admitted (gate.rs) still pass elapsed 0 to their strategy; admission_first and the gate's asks fill it. Th...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 1f7e09d2a)
+WAKE CUT read=docs/briefs/async/issue-3537.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3537.md: Deviation: own_admits and queues_admitted (gate.rs) still pass elapsed 0 to their strategy; admission_first and the gate's asks fill it. Th...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 1f7e09d2a)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+QUEUED #3533 async
+QUEUED #3709 async
+QUEUED #3710 async
+QUEUED-FLAG +#3533
+QUEUED-FLAG +#3709
+QUEUED-FLAG +#3710
+MERGE skipped before the next issue: develop red at fd8255fd
+BINS fd8255fd60da made
+builder done eafb6f53 report /home/user/Nikaia/docs/briefs/async/issue-3533.md.report.md cost 0.6876961999999999 turns 10
+MERGE fd5190a1 pulled 1 commits
+BINS fd5190a17d52 made
+builder done 353939c0 report /home/user/Nikaia/docs/briefs/async/issue-3709.md.report.md cost 0.9419502 turns 34
+FOUND issue-3709: Found: A user struct named `Seen` is taken for std's `Seen[T]` (the guard `SharedMut.get()` returns): `struct Seen {\n\ta: SharedMut[i64],\n...
+FILED #3712 issue-3709
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1078 MB, 49762 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 504 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1095 MB, 49586 MB free: target/ledger-target/fast/incremental 1235 MB, 0 stale sandboxes
+MERGE 353939c0 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1095 MB, 49303 MB free: target/release/incremental 1235 MB, 1 stale sandboxes
+LOCAL tests a_set_built_in_a_task_counts_against_its_budget_under_run an_own_strategy_under_a_gate_sees_time_pass
+KNOWN timing 19 s
+ESCALATE drive: merging origin/develop before the push, merge conflicted in tests/compiler/tests/a_set_built_in_a_task_counts_against_its_budget_under_run.nika, merge aborted (drive.nika 1f7e09d2a)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in tests/compiler/tests/a_set_built_in_a_task_counts_against_its_budget_under_run.nika, merge aborted (drive.nika 1f7e09d2a)
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49168 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 504 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 0 MB, 49168 MB free: target/ledger-target/fast/incremental 1 MB, 0 stale sandboxes
+MERGE 07f1ac8e short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 49168 MB free: target/release/incremental 1 MB, 1 stale sandboxes
+LOCAL tests an_own_strategy_under_a_gate_sees_time_pass
+KNOWN timing 9 s
+SUITE 07f1ac8e short checks green, develop pending at 0b2b469b: pushed
+CLOSED #3709 on develop
+CLOSED #3533 on develop
+RELEASE CI 07f1ac8e queued
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE BUMP 0.0.1732: 1 entries, #3709
+PUSHED 07f1ac8e, release BUMP 0.0.1732: 1 entries, #3709
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED 07f1ac8e, release BUMP 0.0.1732: 1 entries, #3709
+PROVED a6d3091a measuring beside the next batch, with the ledger step's compiler
+SUITE a6d3091a on develop, its CI run followed
+BINS a6d3091af2fc made
+builder done 6a82fb47 report /home/user/Nikaia/docs/briefs/async/issue-3710.md.report.md cost 2.9250575999999993 turns 16
+PROVED 0.0.1732 a6d3091a: indexes 4100/5140 79.77 % (+0.00), operations 1954/2918 66.96 % (+0.00), left 2356; since 0.0.1731 fd8255fd
+SUITE a6d3091a green on develop
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46550 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 504 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1095 MB, 46445 MB free: target/ledger-target/fast/incremental 1235 MB, 0 stale sandboxes
+MERGE 6a82fb47 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1099 MB, 46325 MB free: target/release/incremental 1235 MB, 1 stale sandboxes
+LOCAL tests a_strategy_that_starts_nothing_is_asked_again_after_its_beat
+KNOWN timing 9 s
+BLAME develop red at dfb16734 run 49099633410 by Claude https://claude.ai/code/session_01UVxJDvbkNUUMs8HdjJ8ixV
+CLEANUP after the ledgers freed 1096 MB, 46265 MB free: target/ledger-target/fast/incremental 1235 MB, 0 stale sandboxes
+MERGE timing build 245s, round 1 build 0s, lower-std 220s, badges 1s, ledgers 338s, total 804s
+MERGE a3155380 regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_core_pilot.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/emit_text.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/project_check.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/prover_loops.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/paths.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE a3155380 pulled 23 commits
+MERGE a3155380 short checks
+LOCAL tests agent analysis_cost analysis drive facts_collect facts gate pre_push solver
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1096 MB, 47524 MB free: target/release/incremental 1235 MB, 1 stale sandboxes
+LOCAL tests an_optional_map_field_of_a_let_over_a_place_is_copied_with_a_question_mark drive_cleanup following_the_copy_help_on_an_optional_map_field_compiles fs_size_and_free_space process_id_find_program_and_utc_text
+SUITE a3155380 short checks green, develop red at dfb16734: pushed
+CLEANUP after the ledgers freed 1105 MB, 47384 MB free: target/ledger-target/fast/incremental 1245 MB, 0 stale sandboxes
+MERGE timing build 290s, round 1 build 0s, lower-std 243s, badges 1s, ledgers 349s, total 884s
+MERGE 3337b520 regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_core_pilot.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/emit_text.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/project_check.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/prover_loops.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/paths.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE 3337b520 round 1
+MERGE 3337b520 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1105 MB, 47297 MB free: target/release/incremental 1245 MB, 1 stale sandboxes
+LOCAL tests a_strategy_that_starts_nothing_is_asked_again_after_its_beat a_text_pushed_wide_characters_into_growth_keeps_its_length
+CLEANUP after the ledgers freed 1098 MB, 47230 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE timing build 255s, round 1 build 0s, lower-std 220s, badges 1s, ledgers 337s, total 814s
+MERGE 61bdb76d re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 61bdb76d round 2
+MERGE 61bdb76d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (276)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1101 MB, 46611 MB free: target/release/incremental 1241 MB, 1 stale sandboxes
+LOCAL tests a_body_with_a_loop_one_call_below_a_loop_is_inlined a_simd_mask_position_inline_is_below_its_lane_count a_strategy_that_starts_nothing_is_asked_again_after_its_beat
+CLOSED #3710 on develop
+RELEASE CI 61bdb76d queued
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE BUMP 0.0.1735: 1 entries, #3710
+PUSHED 61bdb76d, release BUMP 0.0.1735: 1 entries, #3710
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED 61bdb76d, release BUMP 0.0.1735: 1 entries, #3710
+PROVED af94832a measuring beside the next batch, with the ledger step's compiler
+SUITE af94832a on develop, its CI run followed
+SUITE af94832a waiting
+PROVED 0.0.1735 af94832a: indexes 4100/5140 79.77 % (+0.00), operations 1954/2918 66.96 % (+0.00), left 2356; since 0.0.1732 a6d3091a
+SUITE af94832a red on develop suite_/_test_(heavy-sysroot-pair): the red lane's
+RESTART drive: scripts/drive.nika changed
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46485 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 495 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE 2bd7584b pulled 2 commits
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika f0f6c1dab)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika f0f6c1dab)
+QUEUED #3725 async
+QUEUED-FLAG +#3725
+MERGE timing generated from theirs, badges 1s, total 1s
+MERGE 5d99e91a took generated from theirs nothing changed
+MERGE 5d99e91a pulled 14 commits
+BINS 5d99e91a34e3 made
+builder done f0679b06 report /home/user/Nikaia/docs/briefs/async/issue-3725.md.report.md cost 8.387753800000002 turns 8
+FOUND issue-3725: Found: A catch handler whose match arm yields T for a call returning T? is not wrapped in Some: `use std::io` / `fn main() throws { let name...
+FOUND issue-3725: Found: A boxed catch whose else arm does 'throw error' into a function whose channel is Thrown<io::IoError> does not compile: `use std::io` ...
+FILED #3726 issue-3725
+FILED #3727 issue-3725
+COMMENT #3725 issue-3725
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1081 MB, 48094 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 495 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at dcbd1e43
+CLEANUP after the ledgers freed 1099 MB, 48030 MB free: target/ledger-target/fast/incremental 1236 MB, 0 stale sandboxes
+MERGE f0679b06 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1100 MB, 47902 MB free: target/release/incremental 1237 MB, 1 stale sandboxes
+LOCAL tests a_child_wait_gives_up_and_the_child_can_be_killed a_connect_gives_up_after_its_deadline a_read_of_standard_input_gives_up_after_its_deadline a_within_form_is_found_for_any_contract_entry a_write_that_runs_out_closes_its_connection an_accept_gives_up_and_the_listener_still_listens
+KNOWN timing 20 s
+CLEANUP after the ledgers freed 2074 MB, 47669 MB free: target/ledger-target/fast/incremental 2468 MB, 0 stale sandboxes
+MERGE timing build 255s, round 1 build 0s, lower-std 225s, round 2 build 52s, lower-std 223s, badges 1s, ledgers 336s, total 1096s
+MERGE 8b87c972 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs
+MERGE 8b87c972 pulled 37 commits
+MERGE 8b87c972 short checks
+LOCAL tests bench_history bench
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (276)
+LOCAL page examples
+LOCAL tests a_call_given_a_raw_pointer_and_a_view_of_its_place_is_refused a_failed_test_program_shows_its_output_against_its_stdout a_raw_pointer_taken_again_after_its_list_changed_runs a_raw_pointer_used_after_its_list_changed_is_refused a_raw_pointer_used_after_its_list_got_a_new_value_is_refused a_raw_pointer_used_after_its_list_moved_is_refused a_raw_pointer_used_after_its_list_was_handed_over_is_refused a_view_used_after_a_write_through_a_raw_pointer_is_refused a_walk_of_numbers_is_lent_and_read_through_a_deref_for_kani an_extend_with_a_copy_of_a_lent_list_runs an_extend_with_a_lent_list_is_refused bench_history_marks bench_history_page
+SUITE 8b87c972 short checks green, develop pending at 9ad025fb: pushed
+CLEANUP after the ledgers freed 1099 MB, 47619 MB free: target/ledger-target/fast/incremental 1237 MB, 1 stale sandboxes
+MERGE timing build 261s, round 1 build 0s, lower-std 224s, badges 1s, ledgers 332s, total 821s
+MERGE 35666822 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 35666822 round 1
+MERGE 35666822 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1107 MB, 47405 MB free: target/release/incremental 1244 MB, 1 stale sandboxes
+LOCAL tests a_child_wait_gives_up_and_the_child_can_be_killed a_connect_gives_up_after_its_deadline a_read_of_standard_input_gives_up_after_its_deadline a_within_form_is_found_for_any_contract_entry a_write_that_runs_out_closes_its_connection an_accept_gives_up_and_the_listener_still_listens comptime_copy_is_changed_in_place comptime_has_no_place_to_change
+CLEANUP after the ledgers freed 1099 MB, 47397 MB free: target/ledger-target/fast/incremental 1237 MB, 0 stale sandboxes
+MERGE timing build 255s, round 1 build 0s, lower-std 216s, badges 1s, ledgers 318s, total 791s
+MERGE 7f557bff re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 7f557bff round 2
+MERGE 7f557bff short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1099 MB, 47489 MB free: target/release/incremental 1237 MB, 1 stale sandboxes
+LOCAL tests a_child_wait_gives_up_and_the_child_can_be_killed a_connect_gives_up_after_its_deadline a_read_of_standard_input_gives_up_after_its_deadline a_within_form_is_found_for_any_contract_entry a_write_that_runs_out_closes_its_connection an_accept_gives_up_and_the_listener_still_listens an_optional_text_narrowed_by_a_null_test_is_handed_on
+RELEASE CI 89d3c1ad success
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE STOP issue-3725.md.report.md: Result: partial
+RELEASE NO BUMP: no changelog line
+PUSHED 7f557bff, release NO BUMP: no changelog line
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED 7f557bff, release NO BUMP: no changelog line
+PROVED 7f557bff measuring beside the next batch, with the ledger step's compiler
+SUITE 7f557bff on develop, its CI run followed
+SUITE 7f557bff waiting
+PROVED 0.0.1738 7f557bff: indexes 4129/5169 79.88 % (+0.11), operations 1962/2926 67.05 % (+0.09), left 2356; since 0.0.1735 af94832a
+SUITE 7f557bff green on develop
+ESCALATE CUT issue-3725.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f0f6c1dab)
+WAKE CUT read=docs/briefs/async/issue-3725.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3725.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f0f6c1dab)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+QUEUED #3727 async
+QUEUED #3726 async
+QUEUED-FLAG +#3727
+QUEUED-FLAG +#3726
+MERGE 91c3bb50 pulled 1 commits
+BINS 91c3bb506445 made
+builder done 1c51d72e report /home/user/Nikaia/docs/briefs/async/issue-3727.md.report.md cost 1.9894204000000009 turns 7
+FOUND issue-3727: Found: An uncaught `io::read_line(within:)` leaves `task::TimedOut` out of the function's channel: `use std::io` `use std::time` / `fn main(...
+FILED #3745 issue-3727
+CLEANUP after the ledgers freed 2069 MB, 47271 MB free: target/ledger-target/fast/incremental 2468 MB, 0 stale sandboxes
+MERGE timing build 261s, round 1 build 0s, lower-std 228s, round 2 build 45s, lower-std 238s, badges 1s, ledgers 353s, total 1131s
+MERGE aa29580a re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE aa29580a pulled 14 commits
+BINS aa29580a49e5 made
+builder done bd8b0e76 report /home/user/Nikaia/docs/briefs/async/issue-3726.md.report.md cost 2.6221769999999984 turns 7
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 509 MB, 48244 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 497 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1100 MB, 48015 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE timing build 296s, round 1 build 1s, lower-std 256s, badges 1s, ledgers 416s, total 973s
+MERGE 03fc0ee8 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 03fc0ee8 pulled 9 commits
+CLEANUP after the ledgers freed 1099 MB, 47913 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE 03fc0ee8 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_bare_path_of_a_variant_with_parts_is_refused a_boxed_catch_passes_its_rest_into_a_typed_channel a_catch_handler_hands_some_beside_a_nullable_call an_integer_handler_beside_text_is_refused
+KNOWN timing 21 s
+BLAME develop red at a322a89b run 49143872193 by https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
+CLEANUP after the ledgers freed 2070 MB, 47526 MB free: target/ledger-target/fast/incremental 2470 MB, 1 stale sandboxes
+MERGE timing build 278s, round 1 build 0s, lower-std 237s, round 2 build 46s, lower-std 238s, badges 1s, ledgers 380s, total 1183s
+MERGE 14d61f0d re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 14d61f0d pulled 5 commits
+MERGE 14d61f0d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_call_inside_throw_keeps_into_its_frame a_copyable_value_read_from_a_map_is_returned a_function_with_two_references_throws_a_struct_of_static_text a_map_or_set_in_a_pub_signature_is_lowered_alike a_ref_match_of_a_copyable_enum_hands_out_copies a_result_that_is_its_parameter_outlives_an_f_string_argument a_text_read_from_a_map_compares_with_a_view a_thrown_struct_of_views_owns_its_text_in_the_box an_optional_number_bound_from_a_ref_pattern_is_a_value
+SUITE 14d61f0d short checks green, develop red at a322a89b: pushed
+CLEANUP after the ledgers freed 2078 MB, 47386 MB free: target/ledger-target/fast/incremental 2470 MB, 1 stale sandboxes
+MERGE timing build 277s, round 1 build 0s, lower-std 242s, round 2 build 58s, lower-std 256s, badges 1s, ledgers 410s, total 1248s
+MERGE df313b99 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE df313b99 round 1
+MERGE df313b99 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1101 MB, 47011 MB free: target/release/incremental 1238 MB, 1 stale sandboxes
+LOCAL tests a_bare_path_of_a_variant_with_parts_is_refused a_boxed_catch_passes_its_rest_into_a_typed_channel a_catch_handler_hands_some_beside_a_nullable_call a_view_an_arm_binds_beside_its_root_lent_mut_is_refused a_view_handed_beside_its_root_lent_mut_is_refused an_integer_handler_beside_text_is_refused let_moved_ref_parameter let_over_a_lent_part
+CLEANUP after the ledgers freed 1100 MB, 47000 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE timing build 283s, round 1 build 0s, lower-std 0s, badges 1s, ledgers 342s, total 628s
+MERGE c6f4bb56 regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_basic.rs crates/nikaia-std/src/compiler/lowered/bounds_body.rs crates/nikaia-std/src/compiler/lowered/bounds_derived.rs crates/nikaia-std/src/compiler/lowered/bounds_matched.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/buffers.rs crates/nikaia-std/src/compiler/lowered/build_eval.rs crates/nikaia-std/src/compiler/lowered/cexport.rs crates/nikaia-std/src/compiler/lowered/cexport_java.rs crates/nikaia-std/src/compiler/lowered/check_arith.rs crates/nikaia-std/src/compiler/lowered/check_arm_leaves.rs crates/nikaia-std/src/compiler/lowered/check_attributes.rs crates/nikaia-std/src/compiler/lowered/check_collect.rs crates/nikaia-std/src/compiler/lowered/check_collect_reread.rs crates/nikaia-std/src/compiler/lowered/check_compare.rs crates/nikaia-std/src/compiler/lowered/check_consts.rs crates/nikaia-std/src/compiler/lowered/check_core_args.rs crates/nikaia-std/src/compiler/lowered/check_core_call.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_core_comptime.rs crates/nikaia-std/src/compiler/lowered/check_core_flow.rs crates/nikaia-std/src/compiler/lowered/check_core_method.rs crates/nikaia-std/src/compiler/lowered/check_core_pilot.rs crates/nikaia-std/src/compiler/lowered/check_core_places.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_decls.rs crates/nikaia-std/src/compiler/lowered/check_defaults.rs crates/nikaia-std/src/compiler/lowered/check_expect.rs crates/nikaia-std/src/compiler/lowered/check_extern.rs crates/nikaia-std/src/compiler/lowered/check_facts.rs crates/nikaia-std/src/compiler/lowered/check_function.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_handed.rs crates/nikaia-std/src/compiler/lowered/check_items.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_lookups.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_members.rs crates/nikaia-std/src/compiler/lowered/check_narrow.rs crates/nikaia-std/src/compiler/lowered/check_numbers2.rs crates/nikaia-std/src/compiler/lowered/check_numbers4.rs crates/nikaia-std/src/compiler/lowered/check_patterns.rs crates/nikaia-std/src/compiler/lowered/check_reports.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_shapes.rs crates/nikaia-std/src/compiler/lowered/check_simd.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/check_texts.rs crates/nikaia-std/src/compiler/lowered/check_types.rs crates/nikaia-std/src/compiler/lowered/check_visit.rs crates/nikaia-std/src/compiler/lowered/check_walk.rs crates/nikaia-std/src/compiler/lowered/check_walks.rs crates/nikaia-std/src/compiler/lowered/comptime_tree.rs crates/nikaia-std/src/compiler/lowered/crossing.rs crates/nikaia-std/src/compiler/lowered/declared.rs crates/nikaia-std/src/compiler/lowered/describe.rs crates/nikaia-std/src/compiler/lowered/diagnostics.rs crates/nikaia-std/src/compiler/lowered/dump.rs crates/nikaia-std/src/compiler/lowered/emit_below.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_args.rs crates/nikaia-std/src/compiler/lowered/emit_core_below.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_core_flow.rs crates/nikaia-std/src/compiler/lowered/emit_core_leaves.rs crates/nikaia-std/src/compiler/lowered/emit_core_match.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/emit_expr.rs crates/nikaia-std/src/compiler/lowered/emit_function.rs crates/nikaia-std/src/compiler/lowered/emit_grammar.rs crates/nikaia-std/src/compiler/lowered/emit_holes.rs crates/nikaia-std/src/compiler/lowered/emit_item.rs crates/nikaia-std/src/compiler/lowered/emit_keeps.rs crates/nikaia-std/src/compiler/lowered/emit_seeds.rs crates/nikaia-std/src/compiler/lowered/emit_state.rs crates/nikaia-std/src/compiler/lowered/emit_stmt.rs crates/nikaia-std/src/compiler/lowered/emit_sums.rs crates/nikaia-std/src/compiler/lowered/emit_tables.rs crates/nikaia-std/src/compiler/lowered/emit_text.rs crates/nikaia-std/src/compiler/lowered/emit_types.rs crates/nikaia-std/src/compiler/lowered/escapes.rs crates/nikaia-std/src/compiler/lowered/fmt.rs crates/nikaia-std/src/compiler/lowered/fold_bound.rs crates/nikaia-std/src/compiler/lowered/foreign.rs crates/nikaia-std/src/compiler/lowered/grammar_decode.rs crates/nikaia-std/src/compiler/lowered/grammar_types.rs crates/nikaia-std/src/compiler/lowered/json/lowered.rs crates/nikaia-std/src/compiler/lowered/json/lowered/main.rs crates/nikaia-std/src/compiler/lowered/keep.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/ledger.rs crates/nikaia-std/src/compiler/lowered/ledger_defaults.rs crates/nikaia-std/src/compiler/lowered/ledger_text.rs crates/nikaia-std/src/compiler/lowered/lends.rs crates/nikaia-std/src/compiler/lowered/locks.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_lia.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_search.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_ask.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_check.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_nl.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_num.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_proof.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_row.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_sat.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_simplex.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_strategy.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_trim.rs crates/nikaia-std/src/compiler/lowered/lsp.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/maps.rs crates/nikaia-std/src/compiler/lowered/migrate_print_throws.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/node_numbers.rs crates/nikaia-std/src/compiler/lowered/order.rs crates/nikaia-std/src/compiler/lowered/panics.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/project_batch.rs crates/nikaia-std/src/compiler/lowered/project_check.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_features.rs crates/nikaia-std/src/compiler/lowered/project_git.rs crates/nikaia-std/src/compiler/lowered/project_members.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/prove_run.rs crates/nikaia-std/src/compiler/lowered/prove_text.rs crates/nikaia-std/src/compiler/lowered/prover_calls.rs crates/nikaia-std/src/compiler/lowered/prover_loops.rs crates/nikaia-std/src/compiler/lowered/prover_state.rs crates/nikaia-std/src/compiler/lowered/prover_walk.rs crates/nikaia-std/src/compiler/lowered/render.rs crates/nikaia-std/src/compiler/lowered/sharing.rs crates/nikaia-std/src/compiler/lowered/sysroot_cache.rs crates/nikaia-std/src/compiler/lowered/tether.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs crates/nikaia-std/src/compiler/lowered/throws.rs crates/nikaia-std/src/compiler/lowered/tree_build.rs crates/nikaia-std/src/compiler/lowered/trust.rs crates/nikaia-std/src/compiler/lowered/ty.rs crates/nikaia-std/src/compiler/lowered/type_rules.rs crates/nikaia-std/src/compiler/lowered/types.rs crates/nikaia-std/src/compiler/lowered/view_changes.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/lowered/wait_order.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/paths.rs crates/nikaia-std/src/runtime/lowered/text_float.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE c6f4bb56 round 2
+MERGE c6f4bb56 short checks
+LOCAL tests bench_history bench
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_bare_path_of_a_variant_with_parts_is_refused a_boxed_catch_passes_its_rest_into_a_typed_channel a_catch_handler_hands_some_beside_a_nullable_call an_integer_handler_beside_text_is_refused bench_history_marks bench_history_page
+CLOSED #3726 on develop
+CLOSED #3727 on develop
+RELEASE CI c6f4bb56 in_progress
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE STOP issue-3726.md.step1.report.md: Result: partial
+RELEASE BUMP 0.0.1741: 3 entries, #3726 #3727
+PUSHED c6f4bb56, release BUMP 0.0.1741: 3 entries, #3726 #3727
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED c6f4bb56, release BUMP 0.0.1741: 3 entries, #3726 #3727
+PROVED a5bd1bab measuring beside the next batch, with the ledger step's compiler
+SUITE a5bd1bab on develop, its CI run followed
+QUEUED #3748 async
+QUEUED-FLAG +#3748
+BINS a5bd1bab04f8 made
+SUITE before escalating: ESCALATE claude exited with code 1
+PROVED 0.0.1741 a5bd1bab: indexes 4145/5190 79.87 % (-0.01), operations 1968/2934 67.08 % (+0.03), left 2363; since 0.0.1738 7f557bff
+SUITE a5bd1bab green on develop
+ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika f0f6c1dab)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika f0f6c1dab)
+MERGE timing generated from theirs, badges 1s, total 2s
+MERGE 64c320d4 took generated from theirs nothing changed
+MERGE autostash conflicted in generated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs, took HEAD's copy, stash e308af304 keeps theirs
+MERGE 64c320d4 pulled 22 commits
+BINS 64c320d4a6dc made
+builder done 4db57fec report /home/user/Nikaia/docs/briefs/async/issue-3748.md.report.md cost 2.9117554000000014 turns 84
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1219 MB, 46344 MB free: target/debug, target/nikaia-example-tests, 3 stale sandboxes, target/nikaia-project-tests: 497 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 2068 MB, 46080 MB free: target/ledger-target/fast/incremental 2474 MB, 0 stale sandboxes
+MERGE timing build 201s, old lower-std 248s, round 1 build 163s, lower-std 233s, round 2 build 22s, lower-std 0s, badges 1s, ledgers 369s, total 1240s
+MERGE 34ee711d re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 34ee711d pulled 15 commits
+CLEANUP after the ledgers freed 1103 MB, 45975 MB free: target/ledger-target/fast/incremental 1241 MB, 0 stale sandboxes
+MERGE 34ee711d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1103 MB, 45571 MB free: target/release/incremental 1241 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 20 s
+CLEANUP after the ledgers freed 1846 MB, 46267 MB free: target/ledger-target/fast/incremental 2116 MB, 0 stale sandboxes
+MERGE timing build 193s, old lower-std 270s, round 1 build 168s, lower-std 220s, badges 1s, ledgers 328s, total 1183s
+MERGE c2b16e7d re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE c2b16e7d pulled 14 commits
+MERGE c2b16e7d short checks
+LOCAL tests bench_history bench
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (276)
+LOCAL page examples
+LOCAL tests a_view_cut_from_text_a_method_made_holds_it bench_game_time_rows bench_history_time grammar_until_long_field
+SUITE c2b16e7d short checks green, develop pending at cefdbf0f: pushed
+error[E0432]: unresolved import `nikaia_std::compiler::emit_build::TaskView`
+  --> crates/nikaia/src/emit/mod.rs:67:9
+   |
+67 | pub use nikaia_std::compiler::emit_build::TaskView;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `TaskView` in `compiler::emit_build`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `nikaia` (lib) due to 1 previous error
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/compiler: 0 of 281 files from the cache
+Error: error[NK2302]: `MapTable::slot` keeps `slots`, but `slots` is not marked `keep`.
+    --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/table.nika:199:3
+     |
+ 199 | 		unsafe {
+     |   ^^^^^^^^
+     |
+     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+     = help: Write `keep slots` in the signature of `MapTable::slot`.
+
+error[NK1102]: `raw::PointerMut::write` expects `v` to be a `T` of its own here, but you're passing a view of a `T`.
+    --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/table.nika:338:4
+     |
+ 338 | 			self.slot(slots, index).write(value)
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: This is a view: it points into a `T` that something else owns.
+     = note: `raw::PointerMut::write` keeps its `v` after the call returns, so it needs a `T` of its own.
+     = help: Write `.clone()` to copy it here.
+
+2 refusals in /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/table.nika
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 2157 MB, 45279 MB free: target/ledger-target/fast/incremental 2520 MB, 1 stale sandboxes
+MERGE timing build 180s, old lower-std 183s, ours, build 212s, round 1 build 0s, lower-std 191s, round 2 build 134s, lower-std 189s, badges 1s, ledgers 302s, total 1396s
+MERGE 221d988f re-lowered from ours crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE 221d988f round 1
+MERGE 221d988f short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1104 MB, 45136 MB free: target/release/incremental 1242 MB, 1 stale sandboxes
+LOCAL tests a_map_drained_and_iterated_by_value_drops_each_pair_once a_map_grows_shrinks_and_rehashes_in_place a_mut_method_through_optional_chaining_changes_the_entry a_value_written_through_a_pointer_is_kept task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 2151 MB, 44864 MB free: target/ledger-target/fast/incremental 2500 MB, 0 stale sandboxes
+MERGE timing build 184s, old lower-std 184s, round 1 build 192s, lower-std 183s, round 2 build 116s, lower-std 183s, badges 1s, ledgers 301s, total 1346s
+MERGE d52f0563 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE d52f0563 round 2
+MERGE d52f0563 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (276)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1106 MB, 44568 MB free: target/release/incremental 1244 MB, 1 stale sandboxes
+LOCAL tests a_binding_named_like_a_function_keeps_its_derived_claim a_block_arm_lends_an_optional_part_inside_its_option a_bytes_parameter_and_a_counter_one_below_it_are_derived a_call_found_at_least_its_argument_is_proved a_call_of_code_takes_what_fits_its_type a_call_summed_to_zero_on_a_short_list_proves_the_index a_call_that_leaves_an_unwritten_check_open_builds a_call_whose_arguments_break_an_unwritten_check_is_refused a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition a_callees_return_found_in_a_later_round_reaches_its_caller a_capped_list_field_holds_across_a_backjump_truncate a_capped_list_field_holds_across_a_loop_that_backjumps_through_a_method a_capped_list_field_keeps_its_bound_through_a_loop_that_grows_the_other a_capped_list_field_shrunk_below_its_elements_keeps_the_check a_change_after_a_sort_owes_the_order_again a_changed_value_whose_views_a_function_pushes_into_a_list_borrows_only_what_it_views a_check_behind_a_short_circuit_guard_builds a_check_carried_through_a_call_is_refused_where_the_arguments_break_it a_check_past_three_loops_reads_each_invariant a_clone_of_a_lent_tuple_is_kept a_clone_of_an_array_parameter_is_a_list a_cloned_get_over_either_map_gives_the_value a_coalesce_over_a_map_of_package_copies_falls_back_on_a_call a_coalesce_return_over_a_list_of_options_binds_a_view_of_the_element a_code_parameter_handed_to_two_std_methods a_comptime_table_reaches_described_rust a_condition_bound_by_a_let_bounds_a_read a_copy_bound_under_a_match_on_a_part_of_a_mut_parameter a_copy_or_a_scalar_handed_to_a_mut_self_method_is_accepted a_counter_a_parameter_starts_and_a_literals_characters_are_proved a_counter_bounded_by_one_conjunct_of_the_guard_is_proved a_counter_field_below_its_limit_field_is_a_found_rule a_counter_over_find_all_is_bounded_by_the_bytes a_counter_projected_out_of_a_flag_fact a_counter_raised_under_an_if_keeps_its_turn_bound a_counter_reason_names_only_a_loop_that_raises_the_binding_the_site_reads a_counter_returned_past_a_conjunct_lies_within_its_list a_counter_set_to_an_if_value_keeps_its_bounds a_counter_started_at_a_min_is_proved a_counter_stepped_by_eight_proves_the_reads_of_its_block a_counter_stepped_by_four_past_a_length_no_multiple_keeps_its_check a_cut_up_to_a_min_is_proved a_dependency_types_rule_is_kept_by_its_consumer_and_a_fact_in_its_package a_dsl_hole_is_a_colon_and_a_name a_failing_step_over_a_failing_walk_hands_on_both a_failing_walk_ends_at_its_first_failure a_field_named_alone_takes_the_wrap_of_a_nullable_number a_field_of_mut_self_bound_and_given_back_is_taken a_flag_set_in_a_loop_carries_a_precondition a_flag_under_a_counter_that_falls_proves_nothing a_for_element_is_lent_to_a_parameter_that_only_reads a_for_element_is_refused_to_a_parameter_that_keeps a_for_mut_element_handed_to_a_keeper_is_refused a_for_over_a_call_handing_back_a_view_reads_numbers a_for_over_a_view_a_call_or_a_fallback_hands_lends_text a_found_length_rule_survives_a_method_holding_more_facts_than_the_cap a_found_minus_one_or_a_position_is_an_index_past_a_guard a_found_minus_one_or_a_position_is_an_index_past_each_guard a_found_rule_holds_while_derived_claims_grow_over_many_methods a_found_rules_check_keeps_what_a_call_on_self_read_of_the_owner a_found_rules_check_reads_a_pending_return_as_absent_but_where_asked a_free_function_named_like_a_method_leaves_its_calls_alone a_function_type_with_two_views a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact a_get_past_a_block_that_jumps_is_a_view a_got_view_compared_with_a_lent_list_builds a_kept_callback_is_handed_on a_kept_list_map_of_a_map_runs_element_by_element a_kept_text_is_a_lookup_key a_key_that_does_not_hash_is_refused a_key_with_its_own_eq_needs_impl_hash a_lambda_beside_return_null_hands_back_some a_lambda_handed_round_a_cycle_runs a_lambda_keeps_the_owned_text_it_returns a_lambda_that_returns_a_view_where_text_is_owned_is_refused a_length_guard_carries_past_the_loop_only_while_the_list_holds a_length_guard_proves_nothing_when_the_list_shrinks a_lent_option_element_coalesced_with_a_made_value a_lent_pair_of_u32_pushed_is_copied a_lent_tuple_kept_by_a_push_is_refused a_lent_tuple_of_copies_is_kept_by_value a_let_declared_a_view_of_a_run_lends_a_whole_list a_let_mut_of_a_mut_maps_entry_is_a_mutable_view a_let_mut_of_a_mut_views_option_field_is_a_mutable_view a_let_of_an_if_or_match_value_is_proved a_list_a_map_and_a_walk_have_what_converted_code_calls a_list_collected_and_used_otherwise_is_not_warned_as_reread a_list_field_filled_from_a_function_of_literals_stays_owned a_list_filled_under_a_length_test_proves_the_length a_list_filled_with_views_ends_before_its_source_changes a_list_grown_in_a_loop_carries_what_held_where_it_grew a_list_grown_without_a_guard_proves_nothing a_list_handed_to_a_call_keeps_what_a_result_lies_within a_list_made_with_room_ahead_starts_empty_for_the_bounds a_list_not_empty_is_derived a_list_of_handles_is_one_class a_list_of_literals_lent_to_a_list_parameter_owns_its_texts a_list_of_tuples_with_text_literals_takes_the_parameters_type a_list_of_views_is_dropped_as_a_vec a_list_pair_built_and_handed_back_inside_another_literal_is_proved a_list_pair_built_by_a_wrong_list_or_a_loop_after_a_length_test_stays_checked a_list_pair_built_by_an_empty_list_or_a_loop_after_a_length_test_is_proved a_list_pair_built_from_clones_of_another_rows_fields_is_proved a_list_pair_built_from_clones_of_two_rows_fields_stays_checked a_list_pair_built_from_locals_after_a_length_guard_is_proved a_list_pair_built_from_locals_without_a_length_guard_stays_checked a_list_pair_emptied_in_one_branch_beside_a_wrong_list_stays_checked a_list_pair_emptied_in_one_branch_is_proved a_list_pair_handed_back_by_its_name_alone_unequal_stays_checked a_list_pair_handed_back_inside_another_literal_unequal_stays_checked a_list_pair_pushed_apart_under_an_if_in_a_for_stays_checked a_list_pair_pushed_together_under_an_if_in_a_for_is_proved a_list_pattern_in_a_tuple_over_a_lent_field a_literal_reassigned_then_changed a_literal_tail_beside_made_text_is_kept a_loop_calling_a_method_keeps_the_found_rules a_loop_inside_an_if_keeps_its_facts_past_the_join a_loop_over_copies_binds_the_value a_map_field_read_by_an_outside_key_is_no_index a_map_or_list_element_past_a_jump_compares_with_a_value a_map_read_past_a_jump_is_handed_to_a_ref_parameter_as_it_is a_map_that_drops_entries_takes_owned_text_beside_views a_mask_answers_its_last_position a_mask_first_taken_by_a_fallback_is_below_64 a_match_bound_optional_is_lent_to_a_ref_optional a_match_into_a_mixed_option_wraps_each_arm a_match_into_a_mixed_result_wraps_each_arm a_match_on_a_list_element_binds_its_parts_as_views a_method_hands_back_a_nullable_field_of_self a_method_hands_its_callback_to_a_function a_method_has_a_result_summary a_method_name_two_types_share_keeps_bytes_only_where_one_keeps a_method_summed_to_zero_on_a_short_list_proves_the_index a_mixed_ref_parameter_with_an_owned_result_is_not_borrowed a_move_in_a_loop_a_return_may_end_is_refused a_mut_parameters_field_handed_to_a_keeper_is_given_back a_named_property_goes_where_any_argument_changes a_named_property_of_two_arguments_is_proved_by_name a_named_property_over_a_ref_list_is_a_precondition_checked_at_the_call a_narrowed_field_in_an_or_pattern a_nested_match_on_a_generic_element_got_past_a_jump_binds_by_reference a_nested_match_on_a_lent_field_binds_by_reference a_never_negative_number_divided_by_a_literal_keeps_its_quotient a_new_source_beside_the_others_is_built a_null_arm_beside_an_element_view_is_an_optional_view a_parameter_below_a_multiple_of_a_length_is_derived a_parameter_handed_back_and_stored_into_another_outlives_it a_part_a_taking_arm_takes_out_is_lent_to_a_ref_parameter a_path_field_reached_through_a_chain_is_lent a_path_of_fields_narrows_in_each_test_place a_pattern_handed_to_strip_in_a_loop_is_only_read a_pausing_catch_handler_reads_the_boxed_error_in_a_pooled_task a_pausing_cleanup_of_a_value_lent_to_a_call_in_a_sync_function_is_nk2202 a_pausing_cleanup_of_a_value_lent_to_a_method_in_a_sync_function_is_nk2202 a_pausing_par_iter_step_polls_the_tasks_that_are_due a_pausing_par_iter_step_starts_as_its_admission_says a_pausing_two_view_field a_perfect_hash_table_build_keeps_its_proofs a_position_of_a_list_the_callee_never_sees_is_derived_below_the_most_length a_position_on_a_path_of_fields_is_derived a_proved_check_at_off_is_the_language_check a_proved_check_is_dropped_by_default a_proved_read_in_a_proved_index_is_one_unsafe a_pub_field_handed_to_a_mut_parameter_keeps_a_dependency_types_rule a_pub_function_hands_back_the_view_arm_of_a_let a_pub_list_field_shrunk_by_a_mut_parameter_keeps_a_dependency_types_rule a_pub_type_rule_is_published_and_a_change_warns a_range_name_looked_for_in_a_list_of_numbers_is_lent a_range_over_a_for_elements_field_proves_its_index_on_outside_data a_read_of_an_element_its_callers_compare_is_derived a_recursive_function_hands_a_new_lambda_to_itself a_ref_field_leaves_its_owned_siblings_owned a_ref_field_lent_a_local_of_its_own_name a_ref_nullable_narrowed a_ref_parameter_whose_result_views_only_its_view_fields_is_not_borrowed a_ref_struct_handed_whole_to_a_mixed_callee_builds_into_a_returned_struct a_ref_struct_with_mixed_text_read_into_a_result_without_it a_refuted_entry_keeps_its_model_as_bits a_rejected_loop_guess_leaves_no_entry a_replaced_text_is_its_own a_result_summary_with_a_list_argument_proves_a_precondition a_run_of_an_array_is_walked_with_iter a_run_time_table_to_described_rust_is_refused a_safe_field_after_a_find_over_iter_is_lent_not_moved a_safe_field_after_a_maps_get_is_lent_not_moved a_search_after_a_sort_owes_nothing a_second_match_under_a_view_writes_no_ref a_shadowing_lambda_is_lent a_shared_is_indexed_like_its_value a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds a_simd_load_proved_within_a_list_is_unchecked a_std_precondition_over_a_list_length_needs_a_guard a_std_precondition_over_a_mut_list_length_is_proved_by_a_guard a_step_that_cannot_overflow_is_derived a_struct_holding_a_handle_has_no_clone a_struct_literal_given_to_a_task_keeps_what_its_view_field_lends a_struct_literal_stored_keeps_what_its_view_field_lends a_struct_of_views_viewing_none_of_two_ref_parameters_is_static a_struct_results_field_carries_the_callees_found_facts a_struct_rule_over_a_bytes_field_holds_at_its_literal_and_in_a_loop a_summary_over_a_list_length_carries_to_the_caller a_summary_reaches_a_method_on_any_receiver a_summary_that_leaves_an_empty_list_open_keeps_the_check a_summary_with_an_unread_exit_proves_nothing_past_it a_sync_function_calls_a_generic_by_brackets a_task_whose_index_a_private_summary_proves_needs_no_throws a_terms_type_is_its_range_for_a_field_counter_and_a_quotient a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent a_text_field_is_asked_of_a_list_of_text a_text_field_of_a_lent_let_is_bound_as_a_view a_text_field_of_ref_self_is_lent_to_a_reader a_text_from_a_method_call_viewed_and_returned_is_owned a_text_key_is_found_by_a_literal_a_view_and_an_f_string a_text_plus_of_a_lent_field a_text_read_off_a_lent_map_with_a_literal_fallback_is_handed_back_as_a_view a_text_s_bytes_handed_to_a_ref_bytes_slot_stays_a_view a_text_walked_through_iter_compares_with_owned_text a_traced_walk_is_adopted_and_loses_no_proof a_trait_column_does_not_depend_on_item_order a_trait_method_callback_borrows_when_no_impl_keeps a_trait_method_callback_is_handed_on a_trait_method_gives_the_index_no_summary a_trait_method_relayed_between_impls_runs a_trait_method_takes_a_lambda_that_changes_a_capture a_trait_method_with_no_impl_runs a_tuple_a_lending_walk_hands_is_only_borrowed a_tuple_let_part_of_a_lent_tuple_kept_is_refused a_tuple_let_part_of_a_lent_tuple_reads_as_a_view a_tuple_part_bound_without_a_type_is_a_number_of_the_walk a_tuple_results_part_carries_the_callees_found_facts a_turn_that_ends_on_a_break_test_keeps_its_negation_at_the_head a_u32_field_cast_to_i64_fits_a_subtraction a_value_beside_a_view_of_an_option_is_lent_with_it a_value_scaled_by_itself_keeps_its_check a_variant_fallback_beside_a_borrowed_option_of_a_word_is_a_value a_variant_s_part_handed_to_a_helper_that_lends_its_own_text_borrows_the_parameter a_vec_field_of_a_local_moves_into_a_keeping_method a_view_and_text_of_its_own_meet_as_text_in_a_let a_view_kept_in_a_mut_list_parameter_points_into_what_the_lent_struct_views a_view_of_a_call_field_kept_by_an_assignment_lives_in_the_frame_keep a_view_of_a_call_kept_by_an_assignment_lives_in_the_frame_keep a_view_of_a_call_kept_past_its_block_lives_in_the_frame_keep a_view_of_a_lent_element_pushed_into_a_local_list_is_kept a_view_of_a_value_with_a_pausing_cleanup_is_a_view_of_its_wrapper a_view_of_an_element_as_a_tuple_part a_view_of_an_element_pushed_into_a_vec_of_views a_view_of_an_indexed_or_caught_call_result_is_held a_view_of_joined_text_is_kept a_view_pushed_into_a_local_vec_is_not_kept a_view_result_of_two_ref_parameters a_while_local_that_takes_only_the_counters_values_follows_it a_window_loop_from_a_parameter_takes_its_bound_from_the_callers a_with_over_a_clone_takes_a_list_of_literals a_word_by_its_kind_read_past_a_jump_is_the_word a_word_read_out_of_a_map_past_a_jump_is_a_value an_arm_that_takes_parts_of_a_mut_parameter_writes_the_whole_back an_assumed_property_is_known_past_its_unsafe an_element_read_given_to_a_ref_field_is_a_view_of_it an_enum_is_passed_by_value_from_a_view_and_an_owner an_exported_function_with_a_precondition_is_refused an_if_into_a_mixed_option_wraps_each_branch an_impl_bounds_its_parameter an_impl_hash_keys_by_what_eq_compares an_impl_hash_that_adds_a_float_is_refused an_index_after_a_loop_that_grew_a_list_is_proved an_index_or_divisor_shown_to_fail_is_refused an_index_reads_a_call_results_fields_and_a_loop_elements_length an_inferred_unsigned_value_in_a_loop_step_is_not_negative an_is_empty_guard_proves_the_first_index an_option_opened_past_a_jump_is_not_borrowed_again an_optional_get_past_a_jump_copies_the_number an_optional_parameter_and_a_match_of_text_run an_optional_text_read_through_a_default_is_lent an_or_pattern_binds_the_type_its_alternatives_agree_on an_or_pattern_types_a_name_its_narrowed_alternatives_agree_on an_outer_loop_steps_past_an_inner_scan_and_a_shift an_owned_local_lent_through_arms an_unchanged_build_starts_no_cargo an_undecided_index_or_divisor_builds an_unsigned_value_in_a_loop_step_is_not_negative assign_view_of_a_copy async_conflict_tasks_that_only_read_run async_race_recursive_method_through_a_match_arm_is_boxed binary_search_finds_and_misses binary_search_needs_the_order bounds_counter_inner_length bounds_loops_in_a_row_walk_once boxed_named_field_pattern boxed_part_guard_name_not_unused boxed_part_looked_into_in_an_alternative boxed_part_with_an_alternative_inside by_value_enum_beside_a_view bytes_a_kept_cut_of_a_parameter_keeps_the_file_mapped bytes_option_param bytes_text_lossy_replaces_what_is_not_utf8 call_result_views_its_struct_argument catch_dropped_unit_call coalesce_jump_lends coalesce_ref_optional_argument code_value_owned_text_moved collect_into_optional_list compare_kept_and_owned comptime_default_beside_refused_stream fallback_at_an_index filter_after_map_contains_key first_last_past_a_jump_matched for_element_struct_fields_have_lengths for_lends_where_the_list_is_read_later for_over_a_cut_of_a_field for_takes_at_last_use format_compared_contains_is_checked_in_place format_compared_ends_with_is_checked_in_place format_compared_equal_is_checked_in_place format_compared_starts_with_is_checked_in_place found_facts_through_a_nullable_result grammar_a_guard_hands_an_optional_label_by_value grammar_a_view_field_read_from_a_bound_struct_stays_a_view grammar_an_entry_takes_a_parameter_of_its_caller grammar_yaml_block_structure_by_indentation group_scope_keeps_two_failures keep_moved_after_cut kept_text_compared_with_owned kind_test_called_by_a_generic kind_test_in_a_program lambda_hands_back_a_lent_part lend_field_view_to_mut_self_method length_of_zero_size_elements lent_option_owned_fallback lent_option_param lent_text_option_param let_field_of_call_result list_contains_an_indexed_view list_element_clone_viewed_back list_literal_of_views_handed_back loop_assert_is_invariant_proved many_lists_grown_together_keep_their_length_rules_through_a_recursive_method map_entries_drain_and_colliding_keys map_get_lent_to_nullable_ref map_key_got_past_a_jump map_read_in_an_arm_is_copied_out match_arms_owned_text_result match_moves_a_field_of_a_let_bound_to_an_owned_parameter match_moves_a_field_of_an_owned_parameter match_on_a_kind_narrows_bytes match_on_a_kind_narrows_the_value match_on_a_part_of_a_lent_parameter match_ref_map_key match_tuple_part_lent_to_code method_result_views_its_struct_argument mixed_text_key_lookup mut_parameter_assigned narrowed_enum_field_compared narrowing_div_rem_proves_an_index_by_its_rest nikaia_lock_pins_the_crates one_function_two_representations par_iter_lambda_that_starts_to_pause_warns par_iter_within_handed_on par_iter_within_handed_on_unhandled parameter_pushed_into_a_local_list_of_views places_in_the_arms_of_a_choice_are_lent_to_a_ref_parameter precondition_carried_proved precondition_carried_unproved precondition_unread_argument print_bytes_writes_them_unchanged project_fresh_roots project_target_dir_choice project_target_dir_env prove_a_builders_lengths prove_a_checked_read_bounds_its_position prove_a_checked_read_of_a_typed_list prove_a_counter_bounded_through_a_second_counter prove_a_flag_a_search_loop_sets_bounds_the_stretch_after prove_a_found_bound_is_a_length prove_a_found_result_bounds_a_read prove_a_match_arm_keeps_the_facts prove_a_throw_in_a_loop_is_an_exit prove_a_value_scaled_in_a_counted_loop prove_a_whole_number_a_for_binds_is_tested prove_an_unread_whole_let_in_a_loop_is_a_name prove_argument_lengths prove_argument_lengths_refused prove_check_after_loop prove_derived_precondition prove_derived_precondition_asserts prove_derived_precondition_call_sites prove_derived_precondition_one_caller_over prove_element_bound_end prove_element_bound_field prove_element_bound_field_over prove_element_bound_one_caller_over prove_element_bound_parameter prove_element_bound_popped prove_element_bound_pub_field prove_for_counts_its_turns prove_in_loop_assert_bounds prove_loop_counter_bounds prove_loop_monotone_closed_form prove_loop_past_a_join prove_outer_counter_over_inner_loop prove_struct_rule_parallel_and_arena prove_the_values_a_call_returns_bound_a_read prove_turn_indexed_intervals_cover_sixteen_turns prove_turn_indexed_intervals_of_a_for_range prove_turn_indexed_intervals_of_a_while_counter prove_turn_indexed_intervals_reach_the_caller prove_turn_indexed_intervals_stop_at_sixteen_turns prove_turn_indexed_intervals_through_a_throw prove_while_counter_relative prove_while_name_only_falls proved_head_bracket prover_outer_loop_past_an_inner_break prover_whole_number_handed_to_a_reading_method pub_hands_back_view_arm ref_field_from_local regex_split rust_lends_a_list_without_a_copy rust_owner_of_a_pub_parameter_is_nk2506 rust_owns_a_list_where_it_was_built shared_lent_to_a_plain_parameter split_by_a_string_value std_compiled_once std_read_from_a_seed_being_written std_read_from_the_seed_cache task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no task_with_a_proved_index_adds_no_failure temp_arg_returned test_variants_built_once tethers_name_a_stream_loop_inside_a_task tethers_name_each_counting_step text_given_to_a_ref_string_field_is_lent the_bounds_report_is_unchanged_by_the_query_key the_bounds_report_takes_the_kept_proof the_parts_an_arm_takes_out_are_changed_in_place the_tools_package_allows_what_valid_nikaia_trips to_string_of_a_lent_parameter_stored to_string_of_a_view_fills_a_string to_string_of_view_owned two_byte_views_compare_by_their_bytes two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length two_tasks_on_two_locks_through_one_function_run view_field_of_a_lent_struct_handed_on view_field_of_a_payload_handed_on view_fields_of_for_elements_handed_on view_fields_of_payload_elements_handed_on view_list_ends_at_last_use view_list_moved_at_last_use view_list_rebound_after_what_it_views views_a_mixed_field_of_a_lent_struct_handed_back views_a_number_stored_does_not_tie_its_source views_trait_from_lifetime_shared_by_its_sources wide_add_narrowed_keeps_the_range_of_its_sum wide_narrow_gives_a_bounded_value wide_narrowed_past_its_range_stays_checked wide_of_narrowed_keeps_the_range_of_its_value wide_product_narrowed_keeps_its_interval
+CLEANUP after the ledgers freed 2200 MB, 46586 MB free: target/ledger-target/fast/incremental 2513 MB, 0 stale sandboxes
+MERGE timing build 57s, old lower-std 206s, round 1 build 282s, lower-std 522s, round 2 build 213s, lower-std 501s, badges 1s, ledgers 314s, total 2099s
+MERGE 882420b4 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_state.rs
+MERGE 882420b4 round 3
+MERGE 882420b4 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (276)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1108 MB, 45486 MB free: target/release/incremental 1249 MB, 1 stale sandboxes
+LOCAL tests a_map_parameter_stored_in_a_private_struct_is_keyed a_returned_map_handed_to_a_private_function_has_one_hasher a_seeded_call_returned_by_a_seeded_function_takes_its_hasher a_seeded_call_stored_in_a_returned_struct_takes_its_hasher task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+SUITE c2b16e7d green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 1108 MB, 45330 MB free: target/ledger-target/fast/incremental 1249 MB, 0 stale sandboxes
+MERGE 882420b4 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 45339 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 10 s
+CLEANUP after the ledgers freed 1855 MB, 45195 MB free: target/ledger-target/fast/incremental 2122 MB, 0 stale sandboxes
+MERGE timing build 174s, old lower-std 411s, round 1 build 149s, lower-std 496s, badges 0s, ledgers 286s, total 1519s
+MERGE d0017099 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE d0017099 pulled 24 commits
+MERGE d0017099 short checks
+LOCAL tests bench_history bench
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_lent_fixed_array_is_lowered_as_a_reference a_lent_optional_part_beside_a_null_arm_is_the_option_of_a_view a_proven_read_of_a_lent_fixed_array_reads_through_its_reference bench_history_page
+SUITE d0017099 short checks green, develop pending at 57d488f9: pushed
+CLEANUP after the ledgers freed 1855 MB, 44949 MB free: target/ledger-target/fast/incremental 2122 MB, 1 stale sandboxes
+MERGE timing build 173s, old lower-std 409s, round 1 build 144s, lower-std 494s, badges 1s, ledgers 295s, total 1518s
+MERGE 10b8691f re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 10b8691f round 1
+MERGE 10b8691f short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1108 MB, 44963 MB free: target/release/incremental 1249 MB, 1 stale sandboxes
+LOCAL tests a_choice_of_fields_of_self_is_a_view_of_self a_written_ref_at_a_way_out_is_refused own_text_where_a_from_result_is_declared task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+error[E0432]: unresolved import `nikaia_std::compiler::emit_build::TaskView`
+  --> crates/nikaia/src/emit/mod.rs:67:9
+   |
+67 | pub use nikaia_std::compiler::emit_build::TaskView;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `TaskView` in `compiler::emit_build`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `nikaia` (lib) due to 1 previous error
+Error: /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/compiler/tree_build.nika: Expected type here, but found `)`. (line 115, column 2)
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 1864 MB, 44878 MB free: target/ledger-target/fast/incremental 2124 MB, 0 stale sandboxes
+MERGE timing build 167s, old lower-std 1s, ours, build 151s, round 1 build 0s, lower-std 416s, badges 0s, ledgers 283s, total 1022s
+MERGE dd0fe564 re-lowered from ours crates/nikaia-std/src/compiler/lowered.rs
+MERGE dd0fe564 round 2
+MERGE dd0fe564 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1110 MB, 44723 MB free: target/release/incremental 1251 MB, 1 stale sandboxes
+LOCAL tests a_lambda_parameter_of_another_type_than_its_place_is_refused a_lambda_parameter_takes_its_written_type a_plain_lambda_changing_a_capture_inside_a_kept_lambda a_tuple_type_written_over_lines_ends_in_a_comma task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1109 MB, 44592 MB free: target/ledger-target/fast/incremental 1251 MB, 0 stale sandboxes
+MERGE timing build 53s, old lower-std 330s, round 1 build 254s, lower-std 420s, badges 1s, ledgers 285s, total 1345s
+MERGE deeca408 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_state.rs
+MERGE deeca408 round 3
+MERGE deeca408 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1110 MB, 44675 MB free: target/release/incremental 1251 MB, 1 stale sandboxes
+LOCAL tests a_private_function_keeps_two_maps_of_one_type_apart a_private_struct_of_new_maps_in_a_seeded_body_is_inferred a_seeded_call_handed_on_into_the_result_takes_its_hasher task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+SUITE d0017099 green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 1110 MB, 44628 MB free: target/ledger-target/fast/incremental 1251 MB, 0 stale sandboxes
+MERGE deeca408 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 44637 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 9 s
+CLEANUP after the ledgers freed 1867 MB, 44057 MB free: target/ledger-target/fast/incremental 2128 MB, 0 stale sandboxes
+MERGE timing build 170s, old lower-std 84s, round 1 build 149s, lower-std 416s, badges 1s, ledgers 292s, total 1116s
+MERGE b749c270 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE b749c270 pulled 15 commits
+MERGE b749c270 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 41318 MB free: target/release/incremental 1253 MB, 1 stale sandboxes
+LOCAL tests a_crossing_word_counts_sets_after_and_survives_a_panic a_list_of_handles_is_one_class a_manifest_naming_user_parallelism_is_refused a_pausing_catch_handler_reads_the_boxed_error_in_a_pooled_task a_program_checking_text_binds_no_thread_start a_program_with_no_task_links_no_thread_start a_set_after_raced_by_two_tasks_lets_one_through a_stream_reader_of_a_non_send_item_is_refused a_supervised_value_is_rebuilt_until_its_policy_gives_up async_group_a_crash_is_thrown_at_its_end_at_each_setting corpus_crossings_and_counters_are_the_toolchains locks_a_door_re_entered_through_a_parameter_stops_the_task locks_the_doors_of_one_and_of_two_values one_function_two_representations one_std_build_for_programs_with_and_without_tasks poison_a_poisoned_value_refuses_get_and_set rt_a_body_on_the_pool_is_waited_for_at_one_user_thread rt_a_pool_task_shares_a_lock rt_one_worker_runs_on_the_programs_thread rt_the_runtime_config_is_read_and_its_mistakes_named rt_the_runtime_starts_on_first_need runtime_parts_a_program_reaches
+SUITE b749c270 short checks green, develop pending at 35dcd093: pushed
+CLEANUP after the ledgers freed 2175 MB, 42323 MB free: target/ledger-target/fast/incremental 2533 MB, 0 stale sandboxes
+MERGE timing build 167s, old lower-std 423s, round 1 build 208s, lower-std 413s, round 2 build 106s, lower-std 413s, badges 1s, ledgers 279s, total 2013s
+MERGE 1d9afd4b re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE 1d9afd4b round 1
+MERGE 1d9afd4b short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (277)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1110 MB, 39497 MB free: target/release/incremental 1251 MB, 1 stale sandboxes
+LOCAL tests a_divisor_is_listed_proved_or_checked a_found_relation_bounds_a_result_below_twice_a_length a_locked_build_with_missing_entries_searches_nothing a_parameter_every_caller_keeps_never_negative_divides_unsigned a_remainder_by_a_known_divisor_bounds_what_it_multiplies a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds a_terms_type_is_its_range_for_a_field_counter_and_a_quotient an_index_after_a_loop_that_grew_a_list_is_proved drive_backup drive_push_rounds task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1855 MB, 41709 MB free: target/ledger-target/fast/incremental 2126 MB, 0 stale sandboxes
+MERGE timing build 168s, old lower-std 425s, round 1 build 139s, lower-std 419s, badges 1s, ledgers 305s, total 1461s
+MERGE 671d20ff re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 671d20ff round 2
+MERGE 671d20ff short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (277)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1111 MB, 41020 MB free: target/release/incremental 1252 MB, 1 stale sandboxes
+LOCAL tests a_call_of_code_keeps_the_rule_of_self a_call_of_mut_code_drops_the_rule_of_self task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1110 MB, 40793 MB free: target/ledger-target/fast/incremental 1252 MB, 0 stale sandboxes
+MERGE timing build 258s, round 1 build 0s, lower-std 0s, badges 1s, ledgers 288s, total 549s
+MERGE 04a0e543 regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/ast.rs crates/nikaia-std/src/compiler/lowered/bounds_basic.rs crates/nikaia-std/src/compiler/lowered/bounds_body.rs crates/nikaia-std/src/compiler/lowered/bounds_derived.rs crates/nikaia-std/src/compiler/lowered/bounds_frame.rs crates/nikaia-std/src/compiler/lowered/bounds_matched.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/buffers.rs crates/nikaia-std/src/compiler/lowered/build_eval.rs crates/nikaia-std/src/compiler/lowered/cexport.rs crates/nikaia-std/src/compiler/lowered/cexport_java.rs crates/nikaia-std/src/compiler/lowered/check_arguments.rs crates/nikaia-std/src/compiler/lowered/check_arith.rs crates/nikaia-std/src/compiler/lowered/check_arm_leaves.rs crates/nikaia-std/src/compiler/lowered/check_attributes.rs crates/nikaia-std/src/compiler/lowered/check_collect.rs crates/nikaia-std/src/compiler/lowered/check_collect_reread.rs crates/nikaia-std/src/compiler/lowered/check_compare.rs crates/nikaia-std/src/compiler/lowered/check_consts.rs crates/nikaia-std/src/compiler/lowered/check_core_args.rs crates/nikaia-std/src/compiler/lowered/check_core_call.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_core_comptime.rs crates/nikaia-std/src/compiler/lowered/check_core_expr.rs crates/nikaia-std/src/compiler/lowered/check_core_flow.rs crates/nikaia-std/src/compiler/lowered/check_core_leaves.rs crates/nikaia-std/src/compiler/lowered/check_core_method.rs crates/nikaia-std/src/compiler/lowered/check_core_ops.rs crates/nikaia-std/src/compiler/lowered/check_core_pilot.rs crates/nikaia-std/src/compiler/lowered/check_core_places.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_decls.rs crates/nikaia-std/src/compiler/lowered/check_defaults.rs crates/nikaia-std/src/compiler/lowered/check_expect.rs crates/nikaia-std/src/compiler/lowered/check_extern.rs crates/nikaia-std/src/compiler/lowered/check_facts.rs crates/nikaia-std/src/compiler/lowered/check_flow.rs crates/nikaia-std/src/compiler/lowered/check_function.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_handed.rs crates/nikaia-std/src/compiler/lowered/check_items.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_kinds.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_lookups.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_members.rs crates/nikaia-std/src/compiler/lowered/check_narrow.rs crates/nikaia-std/src/compiler/lowered/check_numbers2.rs crates/nikaia-std/src/compiler/lowered/check_numbers4.rs crates/nikaia-std/src/compiler/lowered/check_patterns.rs crates/nikaia-std/src/compiler/lowered/check_refusals.rs crates/nikaia-std/src/compiler/lowered/check_reports.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_shapes.rs crates/nikaia-std/src/compiler/lowered/check_simd.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/check_texts.rs crates/nikaia-std/src/compiler/lowered/check_types.rs crates/nikaia-std/src/compiler/lowered/check_visit.rs crates/nikaia-std/src/compiler/lowered/check_walk.rs crates/nikaia-std/src/compiler/lowered/check_walks.rs crates/nikaia-std/src/compiler/lowered/comptime_tree.rs crates/nikaia-std/src/compiler/lowered/crossing.rs crates/nikaia-std/src/compiler/lowered/declared.rs crates/nikaia-std/src/compiler/lowered/describe.rs crates/nikaia-std/src/compiler/lowered/diagnostics.rs crates/nikaia-std/src/compiler/lowered/dump.rs crates/nikaia-std/src/compiler/lowered/emit_below.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_args.rs crates/nikaia-std/src/compiler/lowered/emit_core_below.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_core_flow.rs crates/nikaia-std/src/compiler/lowered/emit_core_leaves.rs crates/nikaia-std/src/compiler/lowered/emit_core_match.rs crates/nikaia-std/src/compiler/lowered/emit_core_places.rs crates/nikaia-std/src/compiler/lowered/emit_core_reads.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/emit_expr.rs crates/nikaia-std/src/compiler/lowered/emit_exprs.rs crates/nikaia-std/src/compiler/lowered/emit_function.rs crates/nikaia-std/src/compiler/lowered/emit_grammar.rs crates/nikaia-std/src/compiler/lowered/emit_holes.rs crates/nikaia-std/src/compiler/lowered/emit_host.rs crates/nikaia-std/src/compiler/lowered/emit_item.rs crates/nikaia-std/src/compiler/lowered/emit_keeps.rs crates/nikaia-std/src/compiler/lowered/emit_locals.rs crates/nikaia-std/src/compiler/lowered/emit_program.rs crates/nikaia-std/src/compiler/lowered/emit_seeds.rs crates/nikaia-std/src/compiler/lowered/emit_state.rs crates/nikaia-std/src/compiler/lowered/emit_stmt.rs crates/nikaia-std/src/compiler/lowered/emit_sums.rs crates/nikaia-std/src/compiler/lowered/emit_tables.rs crates/nikaia-std/src/compiler/lowered/emit_text.rs crates/nikaia-std/src/compiler/lowered/emit_types.rs crates/nikaia-std/src/compiler/lowered/escapes.rs crates/nikaia-std/src/compiler/lowered/fmt.rs crates/nikaia-std/src/compiler/lowered/fold_bound.rs crates/nikaia-std/src/compiler/lowered/foreign.rs crates/nikaia-std/src/compiler/lowered/grammar_decode.rs crates/nikaia-std/src/compiler/lowered/grammar_types.rs crates/nikaia-std/src/compiler/lowered/json/lowered.rs crates/nikaia-std/src/compiler/lowered/json/lowered/main.rs crates/nikaia-std/src/compiler/lowered/keep.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/ledger.rs crates/nikaia-std/src/compiler/lowered/ledger_defaults.rs crates/nikaia-std/src/compiler/lowered/ledger_text.rs crates/nikaia-std/src/compiler/lowered/lends.rs crates/nikaia-std/src/compiler/lowered/locks.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_alethe.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_lia.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_search.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_ask.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_check.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_cnf.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_nl.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_num.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_proof.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_row.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_sat.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_simplex.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_strategy.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_trim.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_walk.rs crates/nikaia-std/src/compiler/lowered/lsp.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/maps.rs crates/nikaia-std/src/compiler/lowered/migrate_print_throws.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/node_numbers.rs crates/nikaia-std/src/compiler/lowered/order.rs crates/nikaia-std/src/compiler/lowered/panics.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/parse_numbers.rs crates/nikaia-std/src/compiler/lowered/paths.rs crates/nikaia-std/src/compiler/lowered/project_batch.rs crates/nikaia-std/src/compiler/lowered/project_check.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_features.rs crates/nikaia-std/src/compiler/lowered/project_git.rs crates/nikaia-std/src/compiler/lowered/project_members.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/prove_run.rs crates/nikaia-std/src/compiler/lowered/prove_text.rs crates/nikaia-std/src/compiler/lowered/prover_calls.rs crates/nikaia-std/src/compiler/lowered/prover_claims.rs crates/nikaia-std/src/compiler/lowered/prover_loops.rs crates/nikaia-std/src/compiler/lowered/prover_state.rs crates/nikaia-std/src/compiler/lowered/prover_walk.rs crates/nikaia-std/src/compiler/lowered/render.rs crates/nikaia-std/src/compiler/lowered/sharing.rs crates/nikaia-std/src/compiler/lowered/sysroot_cache.rs crates/nikaia-std/src/compiler/lowered/tasks_view.rs crates/nikaia-std/src/compiler/lowered/tether.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs crates/nikaia-std/src/compiler/lowered/throws.rs crates/nikaia-std/src/compiler/lowered/touch.rs crates/nikaia-std/src/compiler/lowered/tree_build.rs crates/nikaia-std/src/compiler/lowered/trust.rs crates/nikaia-std/src/compiler/lowered/ty.rs crates/nikaia-std/src/compiler/lowered/type_rules.rs crates/nikaia-std/src/compiler/lowered/types.rs crates/nikaia-std/src/compiler/lowered/view_changes.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/lowered/wait_order.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/hash.rs crates/nikaia-std/src/runtime/lowered/paths.rs crates/nikaia-std/src/runtime/lowered/table.rs crates/nikaia-std/src/runtime/lowered/task_view.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE 04a0e543 round 3
+MERGE 04a0e543 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1111 MB, 40661 MB free: target/release/incremental 1252 MB, 1 stale sandboxes
+LOCAL tests a_program_with_no_task_links_no_thread_start task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+SUITE b749c270 green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 0 MB, 40586 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 04a0e543 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 40603 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 9 s
+CLEANUP after the ledgers freed 2145 MB, 40422 MB free: target/ledger-target/fast/incremental 2505 MB, 0 stale sandboxes
+MERGE timing build 172s, old lower-std 348s, round 1 build 177s, lower-std 419s, round 2 build 88s, lower-std 499s, badges 1s, ledgers 279s, total 1987s
+MERGE c7822d97 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs
+MERGE c7822d97 pulled 6 commits
+MERGE c7822d97 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (277)
+LOCAL tests a_list_of_text_in_an_optional_chain_is_searched_for_a_view a_variant_part_built_from_a_walked_element_holds_a_view_of_it for_takes_text_at_last_use lent_element_into_tuple ownership_matrix_owned_kept_for
+SUITE c7822d97 short checks green, develop pending at a3dccf12: pushed
+BLAME develop red at bee8ec24 run 49214445173 by Claude https://claude.ai/code/session_01JCXBR6czTQ6zGvP8DbqM7M
+error[E0596]: cannot borrow `to` as mutable, as it is not declared as mutable
+   --> crates/nikaia-std/src/runtime/lowered/table.rs:799:223
+    |
+799 | ... }) as usize; unsafe { nikaia_std::proven::copy(&mut to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+    |                                                    ^^^^^^^ cannot borrow as mutable
+    |
+note: the binding is already a mutable borrow
+   --> crates/nikaia-std/src/runtime/lowered/table.rs:798:17
+    |
+798 | ...   let to = &mut (*{ let __nikaia_base = (into.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_...
+    |           ^^
+help: if there is only one mutable reborrow, remove the `&mut`
+    |
+799 -             { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize; unsafe { nikaia_std::proven::copy(&mut to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+799 +             { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize; unsafe { nikaia_std::proven::copy(to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+    |
+
+For more information about this error, try `rustc --explain E0596`.
+error: could not compile `nikaia-std` (lib) due to 1 previous error
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+error[E0596]: cannot borrow `to` as mutable, as it is not declared as mutable
+   --> crates/nikaia-std/src/runtime/lowered/table.rs:799:223
+    |
+799 | ... }) as usize; unsafe { nikaia_std::proven::copy(&mut to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+    |                                                    ^^^^^^^ cannot borrow as mutable
+    |
+note: the binding is already a mutable borrow
+   --> crates/nikaia-std/src/runtime/lowered/table.rs:798:17
+    |
+798 | ...   let to = &mut (*{ let __nikaia_base = (into.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_...
+    |           ^^
+help: if there is only one mutable reborrow, remove the `&mut`
+    |
+799 -             { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize; unsafe { nikaia_std::proven::copy(&mut to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+799 +             { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize; unsafe { nikaia_std::proven::copy(to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+    |
+
+For more information about this error, try `rustc --explain E0596`.
+error: could not compile `nikaia-std` (lib) due to 1 previous error
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+CLEANUP after the ledgers freed 2216 MB, 41031 MB free: target/ledger-target/fast/incremental 2550 MB, 1 stale sandboxes
+MERGE timing build 169s, old lower-std 71s, round 1 build 34s, ours, build 207s, round 1 build 0s, lower-std 1s, round 2 build 13s, their emitter, their build 218s, their lower-std 418s, round 1 build 215s, lower-std 413s, badges 2s, ledgers 284s, total 2047s
+MERGE c3f95406 re-lowered with their emitter crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE c3f95406 round 1
+MERGE c3f95406 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1111 MB, 40817 MB free: target/release/incremental 1252 MB, 1 stale sandboxes
+LOCAL tests a_proved_cut_copy_into_a_mut_raw_cut_is_lent_on task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1883 MB, 41706 MB free: target/ledger-target/fast/incremental 2130 MB, 0 stale sandboxes
+MERGE timing build 167s, old lower-std 420s, round 1 build 166s, lower-std 433s, badges 1s, ledgers 305s, total 1495s
+MERGE 71b2d9d7 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 71b2d9d7 round 2
+MERGE 71b2d9d7 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 41073 MB free: target/release/incremental 1254 MB, 1 stale sandboxes
+LOCAL tests a_map_handed_to_a_call_whose_result_does_not_hold_it a_method_call_on_a_map_holder_follows_its_shape a_method_result_stored_into_a_map_field_takes_its_seed a_name_bound_to_a_seeded_result_holds_its_maps a_seeded_call_assigned_to_a_returned_map_joins_it a_set_held_in_a_map_keeps_apart_from_a_set_beside_it task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1883 MB, 40882 MB free: target/ledger-target/fast/incremental 2131 MB, 0 stale sandboxes
+MERGE timing build 172s, old lower-std 347s, round 1 build 168s, lower-std 442s, badges 1s, ledgers 284s, total 1415s
+MERGE 0e0be9d4 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs
+MERGE 0e0be9d4 round 3
+MERGE 0e0be9d4 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40868 MB free: target/release/incremental 1254 MB, 1 stale sandboxes
+LOCAL tests a_dependency_function_failing_in_two_errors_is_caught a_pub_parameter_at_a_raw_sink_is_from_outside fmt_keeps_a_broken_heads_block_at_its_level task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+SUITE c7822d97 green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 1113 MB, 40786 MB free: target/ledger-target/fast/incremental 1254 MB, 0 stale sandboxes
+MERGE 0e0be9d4 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 40794 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 10 s
+BLAME develop red at 4e7c00dc run 49228712027 by Claude https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz https://claude.ai/code/session_01UVxJDx9Wc6qsxoFp3VVcFG
+CLEANUP after the ledgers freed 1880 MB, 40647 MB free: target/ledger-target/fast/incremental 2131 MB, 0 stale sandboxes
+MERGE timing build 177s, old lower-std 365s, round 1 build 169s, lower-std 436s, badges 1s, ledgers 277s, total 1428s
+MERGE 50e253da re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 50e253da pulled 8 commits
+MERGE 50e253da short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_variant_of_an_enum_declared_beside_is_built_not_kept for_takes_text_kept_by_inference
+SUITE 50e253da short checks green, develop red at 4e7c00dc: pushed
+BLAME develop red at 376895ac run 49232331310 by Claude https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+CLEANUP after the ledgers freed 2228 MB, 40370 MB free: target/ledger-target/fast/incremental 2561 MB, 1 stale sandboxes
+MERGE timing build 169s, old lower-std 69s, round 1 build 227s, lower-std 428s, round 2 build 169s, lower-std 441s, badges 1s, ledgers 297s, total 1804s
+MERGE b954a116 re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE b954a116 round 1
+MERGE b954a116 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (277)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1122 MB, 40647 MB free: target/release/incremental 1264 MB, 1 stale sandboxes
+LOCAL tests a_list_read_is_rusts_own_index a_proved_check_at_off_is_the_language_check a_wrong_proof_at_off_stops_naming_the_compiler lower_std_tested_file_proved_once task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 1888 MB, 41394 MB free: target/ledger-target/fast/incremental 2132 MB, 0 stale sandboxes
+MERGE timing build 172s, old lower-std 433s, round 1 build 170s, lower-std 437s, badges 1s, ledgers 308s, total 1523s
+MERGE 298af94f re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 298af94f round 2
+MERGE 298af94f short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1112 MB, 40923 MB free: target/release/incremental 1254 MB, 1 stale sandboxes
+LOCAL tests a_private_callee_s_key_adds_reach_the_pub_ledger task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLEANUP after the ledgers freed 2096 MB, 40680 MB free: target/ledger-target/fast/incremental 2500 MB, 0 stale sandboxes
+MERGE timing build 173s, old lower-std 366s, round 1 build 145s, lower-std 452s, round 2 build 52s, lower-std 441s, badges 1s, ledgers 292s, total 1927s
+MERGE 94ac41bb re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 94ac41bb round 3
+MERGE 94ac41bb short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40665 MB free: target/release/incremental 1254 MB, 1 stale sandboxes
+LOCAL tests a_body_ending_in_a_match_that_throws_in_every_arm_ends_there a_let_over_a_field_of_self_is_a_view a_match_on_a_boxed_field_has_no_brackets_around_its_subject task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+SUITE 50e253da green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 1113 MB, 40605 MB free: target/ledger-target/fast/incremental 1254 MB, 0 stale sandboxes
+MERGE 94ac41bb short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 40614 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+KNOWN timing 10 s
+BLAME develop red at b74bb3ff run 49252488195 by Claude https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+CLEANUP after the ledgers freed 1889 MB, 40345 MB free: target/ledger-target/fast/incremental 2133 MB, 0 stale sandboxes
+MERGE timing build 176s, old lower-std 354s, round 1 build 175s, lower-std 458s, badges 1s, ledgers 290s, total 1457s
+MERGE 3887cfea re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 3887cfea pulled 14 commits
+MERGE 3887cfea short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40177 MB free: target/release/incremental 1255 MB, 1 stale sandboxes
+LOCAL tests a_caught_error_field_is_proved_once a_coalesce_over_optional_text_of_either_kind_is_a_view a_lookup_key_is_not_kept_for_the_result a_mixed_published_parameter_takes_either_kind_from_another_package a_result_view_path_is_written_from_its_sources null_into_a_published_optional_text_of_both_kinds_is_typed views_trait_mut_parameter_from_receives_views_of_its_source views_trait_mut_parameter_without_from_receives_no_views
+SUITE 3887cfea short checks green, develop red at b74bb3ff: pushed
+CLEANUP after the ledgers freed 1889 MB, 40094 MB free: target/ledger-target/fast/incremental 2133 MB, 0 stale sandboxes
+MERGE timing build 169s, old lower-std 85s, round 1 build 169s, lower-std 529s, badges 1s, ledgers 297s, total 1252s
+MERGE f9a5dca7 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE f9a5dca7 round 1
+MERGE f9a5dca7 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40233 MB free: target/release/incremental 1255 MB, 1 stale sandboxes
+LOCAL tests a_part_of_a_for_binding_is_stored_as_a_view task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+error[E0432]: unresolved import `nikaia_std::compiler::emit_build::TaskView`
+  --> crates/nikaia/src/emit/mod.rs:67:9
+   |
+67 | pub use nikaia_std::compiler::emit_build::TaskView;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `TaskView` in `compiler::emit_build`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `nikaia` (lib) due to 1 previous error
+Error: error[NK1102]: `collections::BTreeSet::insert` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/compiler/prover_walk.nika:9256:32
+      |
+ 9256 | 		walk.state.mut_proved.insert(name)
+      |                                ^^^^
+      |
+      = note: This is a view: it points into text that something else owns.
+      = note: `collections::BTreeSet::insert` keeps its `value` after the call returns, so it needs text of its own.
+      = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+      = help: Write `.clone()` to copy it here.
+
+1 refusal in /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/compiler/prover_walk.nika
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 2095 MB, 40118 MB free: target/ledger-target/fast/incremental 2501 MB, 0 stale sandboxes
+MERGE timing build 167s, old lower-std 513s, ours, build 139s, round 1 build 1s, lower-std 82s, round 2 build 39s, lower-std 426s, badges 1s, ledgers 279s, total 1650s
+MERGE d4bc4f77 re-lowered from ours crates/nikaia-std/src/compiler/lowered.rs
+MERGE d4bc4f77 round 2
+MERGE d4bc4f77 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (277)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40668 MB free: target/release/incremental 1255 MB, 1 stale sandboxes
+LOCAL tests for_takes_beside_a_list_pushed_alike task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no
+CLOSED #3748 on develop
+RELEASE CI d4bc4f77 in_progress
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE STOP issue-3726.md.step1.report.md: Result: partial
+RELEASE BUMP 0.0.1758: 2 entries, #3748
+PUSHED d4bc4f77, release BUMP 0.0.1758: 2 entries, #3748
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED d4bc4f77, release BUMP 0.0.1758: 2 entries, #3748
+PROVED 5df52615 measuring beside the next batch, with the ledger step's compiler
+SUITE 5df52615 on develop, its CI run followed
+SUITE 5df52615 waiting
+PROVED 0.0.1758 5df52615: indexes 4211/5285 79.68 % (-0.19), operations 1992/2978 66.89 % (-0.19), left 2412; since 0.0.1741 a5bd1bab
+SUITE 5df52615 red on develop suite_arm64_/_perf: the red lane's
+ESCALATE CUT issue-3748.md: Deviation: the hash test compares a build with no key against one with task-view = "no" rather than against a pre-issue binary; `nikaia tas...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+WAKE CUT read=docs/briefs/async/issue-3748.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3748.md: Deviation: the hash test compares a build with no key against one with task-view = "no" rather than against a pre-issue binary; `nikaia tas...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+BACKUP 5df52615 and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41087 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE d2fe068c pulled 2 commits
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+RESUME 5df52615 from drive-backup/async: 0 commits, 0 lane files
+BACKUP d2fe068c and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41086 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+RESUME d2fe068c from drive-backup/async: 0 commits, 1 lane files
+BACKUP d2fe068c and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41074 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+RESUME d2fe068c from drive-backup/async: 0 commits, 2 lane files
+BACKUP d2fe068c and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41074 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+RESUME d2fe068c from drive-backup/async: 0 commits, 2 lane files
+BACKUP d2fe068c and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41073 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e2a207d87)
+RESUME d2fe068c from drive-backup/async: 0 commits, 0 lane files
+BACKUP d2fe068c and docs/briefs/async pushed to drive-backup/async
+QUEUED-FLAG +#3725
+BINS d2fe068c49ef made
+builder done a3ef9bce report /home/user/Nikaia/docs/briefs/async/issue-3725.md.report.md cost 5.573222399999998 turns 6
+BACKUP a3ef9bce and docs/briefs/async pushed to drive-backup/async
+BACKUP a3ef9bce and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1091 MB, 41242 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 707 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1113 MB, 40998 MB free: target/ledger-target/fast/incremental 1255 MB, 0 stale sandboxes
+MERGE timing build 264s, round 1 build 0s, lower-std 474s, badges 1s, ledgers 318s, total 1059s
+MERGE 2d4cbd1b re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 2d4cbd1b pulled 30 commits
+CLEANUP after the ledgers freed 1113 MB, 40897 MB free: target/ledger-target/fast/incremental 1255 MB, 0 stale sandboxes
+MERGE 2d4cbd1b short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1113 MB, 40460 MB free: target/release/incremental 1255 MB, 1 stale sandboxes
+LOCAL tests a_walk_of_standard_input_resumes_after_a_step_times_out
+KNOWN timing 20 s
+MERGE 9d992bcf pulled 1 commits
+MERGE 9d992bcf short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 9d992bcf short checks green, develop pending at cd8db2ce: pushed
+CLOSED #3725 on develop
+RELEASE CI 9d992bcf queued
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE STOP issue-3726.md.step1.report.md: Result: partial
+RELEASE BUMP 0.0.1760: 1 entries,
+PUSHED 9d992bcf, release BUMP 0.0.1760: 1 entries,
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED 9d992bcf, release BUMP 0.0.1760: 1 entries,
+PROVED 06746f4c measuring beside the next batch, with the ledger step's compiler
+SUITE 06746f4c on develop, its CI run followed
+SUITE 06746f4c waiting
+PROVED 0.0.1760 06746f4c: indexes 4213/5285 79.72 % (+0.04), operations 1993/2979 66.90 % (+0.01), left 2410; since 0.0.1758 5df52615
+SUITE 06746f4c red on develop suite_arm64_/_perf: the red lane's
+ESCALATE CUT issue-3725.md: Deviation: within: is three (within) entries found by form, not an option `within: Duration? = null` on the plain walks: listing TimedOut i...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+WAKE CUT read=docs/briefs/async/issue-3725.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3725.md: Deviation: within: is three (within) entries found by form, not an option `within: Duration? = null` on the plain walks: listing TimedOut i...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+RESUME a3ef9bce from drive-backup/async: 0 commits, 0 lane files
+BACKUP 06746f4c and docs/briefs/async pushed to drive-backup/async
+QUEUED #3828 async
+QUEUED-FLAG +#3828
+MERGE skipped before the next issue: develop red at 06746f4c
+BINS 06746f4c2df1 made
+builder done 4a9b444b report /home/user/Nikaia/docs/briefs/async/issue-3828.md.report.md cost 5.2098248 turns 9
+BACKUP 4a9b444b and docs/briefs/async pushed to drive-backup/async
+BACKUP 4a9b444b and docs/briefs/async pushed to drive-backup/async
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 39027 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 719 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1114 MB, 38881 MB free: target/ledger-target/fast/incremental 1256 MB, 0 stale sandboxes
+MERGE timing build 252s, round 1 build 0s, lower-std 455s, badges 1s, ledgers 291s, total 1003s
+MERGE 0ad6aed7 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 0ad6aed7 pulled 4 commits
+CLEANUP after the ledgers freed 1114 MB, 38831 MB free: target/ledger-target/fast/incremental 1256 MB, 0 stale sandboxes
+MERGE 0ad6aed7 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1114 MB, 38785 MB free: target/release/incremental 1256 MB, 1 stale sandboxes
+LOCAL tests a_loop_catch_opens_a_step_that_throws_two_errors
+KNOWN timing 9 s
+BLAME develop red at bb948947 run 49306987436 by https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz Claude https://claude.ai/code/session_01UVxJDxDSEpAaZwCNj4PLhD https://claude.ai/code/session_01UVxJDx9Wc6qsxoFp3VVcFG
+CLEANUP after the ledgers freed 1115 MB, 38664 MB free: target/ledger-target/fast/incremental 1256 MB, 0 stale sandboxes
+MERGE timing build 250s, round 1 build 0s, lower-std 455s, badges 1s, ledgers 296s, total 1005s
+MERGE e92db659 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE e92db659 pulled 8 commits
+MERGE e92db659 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_struct_over_a_bytes_view_of_a_lent_parameter_does_not_keep_it a_struct_over_the_bytes_of_a_text_parameter_that_leaves_lends_it drive_backup
+SUITE e92db659 short checks green, develop red at bb948947: pushed
+BLAME develop red at c1e32bca run 49313050873 by Claude https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+CLEANUP after the ledgers freed 2100 MB, 38576 MB free: target/ledger-target/fast/incremental 2507 MB, 1 stale sandboxes
+MERGE timing build 274s, round 1 build 0s, lower-std 490s, round 2 build 44s, lower-std 482s, badges 1s, ledgers 312s, total 1609s
+MERGE 40003c1d re-lowered crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE 40003c1d round 1
+MERGE 40003c1d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (279)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1115 MB, 38141 MB free: target/release/incremental 1257 MB, 1 stale sandboxes
+LOCAL tests a_lent_loop_binding_is_read_out_with_a_star a_list_write_is_rusts_own_index a_loop_catch_opens_a_step_that_throws_two_errors stdout_a_task_text_goes_out_before_its_end stdout_per_thread_buffers_keep_each_call_whole
+CLEANUP after the ledgers freed 1115 MB, 38028 MB free: target/ledger-target/fast/incremental 1257 MB, 0 stale sandboxes
+MERGE timing build 263s, round 1 build 0s, lower-std 469s, badges 0s, ledgers 290s, total 1027s
+MERGE b469b51b re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE b469b51b round 2 cheap: short checks skipped after 2 rejected pushes
+CLEANUP after the ledgers freed 1116 MB, 37976 MB free: target/ledger-target/fast/incremental 1257 MB, 0 stale sandboxes
+MERGE timing build 261s, round 1 build 0s, lower-std 463s, badges 1s, ledgers 285s, total 1013s
+MERGE 2c934915 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE 2c934915 round 3 cheap: short checks skipped after 3 rejected pushes
+SUITE e92db659 green, push rejected after 3 merge rounds: the next suite pushes
+CLEANUP after the ledgers freed 1115 MB, 37975 MB free: target/ledger-target/fast/incremental 1257 MB, 0 stale sandboxes
+MERGE 2c934915 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1116 MB, 37995 MB free: target/release/incremental 1257 MB, 1 stale sandboxes
+LOCAL tests a_loop_catch_opens_a_step_that_throws_two_errors
+KNOWN timing 9 s
+CLEANUP after the ledgers freed 0 MB, 37928 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE timing build 1s, round 1 build 0s, lower-std 463s, badges 1s, ledgers 288s, total 755s
+MERGE 35bd6b9d regenerated crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/ast.rs crates/nikaia-std/src/compiler/lowered/boundaries.rs crates/nikaia-std/src/compiler/lowered/bounds_basic.rs crates/nikaia-std/src/compiler/lowered/bounds_body.rs crates/nikaia-std/src/compiler/lowered/bounds_derived.rs crates/nikaia-std/src/compiler/lowered/bounds_frame.rs crates/nikaia-std/src/compiler/lowered/bounds_interval.rs crates/nikaia-std/src/compiler/lowered/bounds_matched.rs crates/nikaia-std/src/compiler/lowered/bounds_proven.rs crates/nikaia-std/src/compiler/lowered/bounds_reasons.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/buffers.rs crates/nikaia-std/src/compiler/lowered/build_eval.rs crates/nikaia-std/src/compiler/lowered/cexport.rs crates/nikaia-std/src/compiler/lowered/cexport_java.rs crates/nikaia-std/src/compiler/lowered/cexport_mirror.rs crates/nikaia-std/src/compiler/lowered/cexport_model.rs crates/nikaia-std/src/compiler/lowered/cexport_node.rs crates/nikaia-std/src/compiler/lowered/cexport_python.rs crates/nikaia-std/src/compiler/lowered/check_access.rs crates/nikaia-std/src/compiler/lowered/check_arguments.rs crates/nikaia-std/src/compiler/lowered/check_arith.rs crates/nikaia-std/src/compiler/lowered/check_arm_leaves.rs crates/nikaia-std/src/compiler/lowered/check_attributes.rs crates/nikaia-std/src/compiler/lowered/check_binds.rs crates/nikaia-std/src/compiler/lowered/check_boundary.rs crates/nikaia-std/src/compiler/lowered/check_claims.rs crates/nikaia-std/src/compiler/lowered/check_collect.rs crates/nikaia-std/src/compiler/lowered/check_collect_reread.rs crates/nikaia-std/src/compiler/lowered/check_compare.rs crates/nikaia-std/src/compiler/lowered/check_consts.rs crates/nikaia-std/src/compiler/lowered/check_core_args.rs crates/nikaia-std/src/compiler/lowered/check_core_call.rs crates/nikaia-std/src/compiler/lowered/check_core_call_on.rs crates/nikaia-std/src/compiler/lowered/check_core_comptime.rs crates/nikaia-std/src/compiler/lowered/check_core_expr.rs crates/nikaia-std/src/compiler/lowered/check_core_flow.rs crates/nikaia-std/src/compiler/lowered/check_core_leaves.rs crates/nikaia-std/src/compiler/lowered/check_core_method.rs crates/nikaia-std/src/compiler/lowered/check_core_ops.rs crates/nikaia-std/src/compiler/lowered/check_core_pilot.rs crates/nikaia-std/src/compiler/lowered/check_core_places.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_crossings.rs crates/nikaia-std/src/compiler/lowered/check_declared.rs crates/nikaia-std/src/compiler/lowered/check_decls.rs crates/nikaia-std/src/compiler/lowered/check_defaults.rs crates/nikaia-std/src/compiler/lowered/check_expect.rs crates/nikaia-std/src/compiler/lowered/check_exprs.rs crates/nikaia-std/src/compiler/lowered/check_extern.rs crates/nikaia-std/src/compiler/lowered/check_facts.rs crates/nikaia-std/src/compiler/lowered/check_fallible.rs crates/nikaia-std/src/compiler/lowered/check_fields.rs crates/nikaia-std/src/compiler/lowered/check_flow.rs crates/nikaia-std/src/compiler/lowered/check_function.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_handed.rs crates/nikaia-std/src/compiler/lowered/check_host.rs crates/nikaia-std/src/compiler/lowered/check_items.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_kinds.rs crates/nikaia-std/src/compiler/lowered/check_lambdas.rs crates/nikaia-std/src/compiler/lowered/check_lookups.rs crates/nikaia-std/src/compiler/lowered/check_main.rs crates/nikaia-std/src/compiler/lowered/check_may_fail.rs crates/nikaia-std/src/compiler/lowered/check_members.rs crates/nikaia-std/src/compiler/lowered/check_narrow.rs crates/nikaia-std/src/compiler/lowered/check_notes.rs crates/nikaia-std/src/compiler/lowered/check_numbers2.rs crates/nikaia-std/src/compiler/lowered/check_numbers3.rs crates/nikaia-std/src/compiler/lowered/check_numbers4.rs crates/nikaia-std/src/compiler/lowered/check_numbers5.rs crates/nikaia-std/src/compiler/lowered/check_overflow.rs crates/nikaia-std/src/compiler/lowered/check_parts.rs crates/nikaia-std/src/compiler/lowered/check_patterns.rs crates/nikaia-std/src/compiler/lowered/check_program.rs crates/nikaia-std/src/compiler/lowered/check_reads.rs crates/nikaia-std/src/compiler/lowered/check_references.rs crates/nikaia-std/src/compiler/lowered/check_refusals.rs crates/nikaia-std/src/compiler/lowered/check_reports.rs crates/nikaia-std/src/compiler/lowered/check_result_from.rs crates/nikaia-std/src/compiler/lowered/check_room_ahead.rs crates/nikaia-std/src/compiler/lowered/check_scope.rs crates/nikaia-std/src/compiler/lowered/check_shapes.rs crates/nikaia-std/src/compiler/lowered/check_simd.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs crates/nikaia-std/src/compiler/lowered/check_texts.rs crates/nikaia-std/src/compiler/lowered/check_types.rs crates/nikaia-std/src/compiler/lowered/check_values.rs crates/nikaia-std/src/compiler/lowered/check_visit.rs crates/nikaia-std/src/compiler/lowered/check_walk.rs crates/nikaia-std/src/compiler/lowered/check_walked.rs crates/nikaia-std/src/compiler/lowered/check_walks.rs crates/nikaia-std/src/compiler/lowered/check_widen.rs crates/nikaia-std/src/compiler/lowered/check_words.rs crates/nikaia-std/src/compiler/lowered/comptime_driver.rs crates/nikaia-std/src/compiler/lowered/comptime_tree.rs crates/nikaia-std/src/compiler/lowered/constructs.rs crates/nikaia-std/src/compiler/lowered/crossing.rs crates/nikaia-std/src/compiler/lowered/declared.rs crates/nikaia-std/src/compiler/lowered/describe.rs crates/nikaia-std/src/compiler/lowered/diagnostics.rs crates/nikaia-std/src/compiler/lowered/diffs.rs crates/nikaia-std/src/compiler/lowered/dump.rs crates/nikaia-std/src/compiler/lowered/emit_below.rs crates/nikaia-std/src/compiler/lowered/emit_build.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_args.rs crates/nikaia-std/src/compiler/lowered/emit_core_below.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_core_flow.rs crates/nikaia-std/src/compiler/lowered/emit_core_leaves.rs crates/nikaia-std/src/compiler/lowered/emit_core_match.rs crates/nikaia-std/src/compiler/lowered/emit_core_places.rs crates/nikaia-std/src/compiler/lowered/emit_core_reads.rs crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered/emit_expr.rs crates/nikaia-std/src/compiler/lowered/emit_exprs.rs crates/nikaia-std/src/compiler/lowered/emit_function.rs crates/nikaia-std/src/compiler/lowered/emit_function_body.rs crates/nikaia-std/src/compiler/lowered/emit_grammar.rs crates/nikaia-std/src/compiler/lowered/emit_holes.rs crates/nikaia-std/src/compiler/lowered/emit_host.rs crates/nikaia-std/src/compiler/lowered/emit_item.rs crates/nikaia-std/src/compiler/lowered/emit_keeps.rs crates/nikaia-std/src/compiler/lowered/emit_locals.rs crates/nikaia-std/src/compiler/lowered/emit_misc.rs crates/nikaia-std/src/compiler/lowered/emit_needs.rs crates/nikaia-std/src/compiler/lowered/emit_out.rs crates/nikaia-std/src/compiler/lowered/emit_pattern.rs crates/nikaia-std/src/compiler/lowered/emit_program.rs crates/nikaia-std/src/compiler/lowered/emit_seeds.rs crates/nikaia-std/src/compiler/lowered/emit_state.rs crates/nikaia-std/src/compiler/lowered/emit_stmt.rs crates/nikaia-std/src/compiler/lowered/emit_sums.rs crates/nikaia-std/src/compiler/lowered/emit_tables.rs crates/nikaia-std/src/compiler/lowered/emit_text.rs crates/nikaia-std/src/compiler/lowered/emit_types.rs crates/nikaia-std/src/compiler/lowered/escapes.rs crates/nikaia-std/src/compiler/lowered/findings.rs crates/nikaia-std/src/compiler/lowered/fix.rs crates/nikaia-std/src/compiler/lowered/fixed.rs crates/nikaia-std/src/compiler/lowered/fmt.rs crates/nikaia-std/src/compiler/lowered/fold_bound.rs crates/nikaia-std/src/compiler/lowered/foreign.rs crates/nikaia-std/src/compiler/lowered/grammar_decode.rs crates/nikaia-std/src/compiler/lowered/grammar_types.rs crates/nikaia-std/src/compiler/lowered/json/lowered.rs crates/nikaia-std/src/compiler/lowered/json/lowered/main.rs crates/nikaia-std/src/compiler/lowered/keep.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/ledger.rs crates/nikaia-std/src/compiler/lowered/ledger_defaults.rs crates/nikaia-std/src/compiler/lowered/ledger_items.rs crates/nikaia-std/src/compiler/lowered/ledger_ops.rs crates/nikaia-std/src/compiler/lowered/ledger_text.rs crates/nikaia-std/src/compiler/lowered/lends.rs crates/nikaia-std/src/compiler/lowered/locks.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_alethe.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_horn.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_lia.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_normal.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_search.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/logic_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/prover_arena.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_ask.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_check.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_cnf.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_elim.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_fast.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_nl.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_num.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_pre.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_proof.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_row.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_sat.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_simplex.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smt.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smtlib.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_strategy.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_theory.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_trim.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_walk.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/term_text.rs crates/nikaia-std/src/compiler/lowered/lsp.rs crates/nikaia-std/src/compiler/lowered/manifest.rs crates/nikaia-std/src/compiler/lowered/maps.rs crates/nikaia-std/src/compiler/lowered/migrate_print_throws.rs crates/nikaia-std/src/compiler/lowered/migrate_views3.rs crates/nikaia-std/src/compiler/lowered/modules.rs crates/nikaia-std/src/compiler/lowered/names.rs crates/nikaia-std/src/compiler/lowered/node_numbers.rs crates/nikaia-std/src/compiler/lowered/order.rs crates/nikaia-std/src/compiler/lowered/panics.rs crates/nikaia-std/src/compiler/lowered/parse_errors.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/parse_numbers.rs crates/nikaia-std/src/compiler/lowered/parser_leaves.rs crates/nikaia-std/src/compiler/lowered/paths.rs crates/nikaia-std/src/compiler/lowered/project_batch.rs crates/nikaia-std/src/compiler/lowered/project_check.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/project_features.rs crates/nikaia-std/src/compiler/lowered/project_git.rs crates/nikaia-std/src/compiler/lowered/project_lower.rs crates/nikaia-std/src/compiler/lowered/project_members.rs crates/nikaia-std/src/compiler/lowered/project_settings.rs crates/nikaia-std/src/compiler/lowered/project_tests.rs crates/nikaia-std/src/compiler/lowered/proofs_answers.rs crates/nikaia-std/src/compiler/lowered/prove_run.rs crates/nikaia-std/src/compiler/lowered/prove_terms.rs crates/nikaia-std/src/compiler/lowered/prove_text.rs crates/nikaia-std/src/compiler/lowered/prover_calls.rs crates/nikaia-std/src/compiler/lowered/prover_claims.rs crates/nikaia-std/src/compiler/lowered/prover_loops.rs crates/nikaia-std/src/compiler/lowered/prover_passes.rs crates/nikaia-std/src/compiler/lowered/prover_scope.rs crates/nikaia-std/src/compiler/lowered/prover_solver.rs crates/nikaia-std/src/compiler/lowered/prover_state.rs crates/nikaia-std/src/compiler/lowered/prover_walk.rs crates/nikaia-std/src/compiler/lowered/render.rs crates/nikaia-std/src/compiler/lowered/rustc_words.rs crates/nikaia-std/src/compiler/lowered/sharing.rs crates/nikaia-std/src/compiler/lowered/signature.rs crates/nikaia-std/src/compiler/lowered/spelling.rs crates/nikaia-std/src/compiler/lowered/sync.rs crates/nikaia-std/src/compiler/lowered/sysroot_cache.rs crates/nikaia-std/src/compiler/lowered/sysroot_package.rs crates/nikaia-std/src/compiler/lowered/tasks_view.rs crates/nikaia-std/src/compiler/lowered/template.rs crates/nikaia-std/src/compiler/lowered/tether.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs crates/nikaia-std/src/compiler/lowered/threads.rs crates/nikaia-std/src/compiler/lowered/throws.rs crates/nikaia-std/src/compiler/lowered/toml.rs crates/nikaia-std/src/compiler/lowered/touch.rs crates/nikaia-std/src/compiler/lowered/tree_build.rs crates/nikaia-std/src/compiler/lowered/trust.rs crates/nikaia-std/src/compiler/lowered/ty.rs crates/nikaia-std/src/compiler/lowered/type_rules.rs crates/nikaia-std/src/compiler/lowered/types.rs crates/nikaia-std/src/compiler/lowered/view_changes.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/lowered/wait_order.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/bytes.rs crates/nikaia-std/src/runtime/lowered/hash.rs crates/nikaia-std/src/runtime/lowered/paths.rs crates/nikaia-std/src/runtime/lowered/table.rs crates/nikaia-std/src/runtime/lowered/task_view.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE 35bd6b9d pulled 3 commits
+SUITE 35bd6b9d cheap: short checks of the merge skipped after 4 rejected pushes
+SUITE 35bd6b9d short checks green, develop pending at bc60f523: pushed
+CLOSED #3828 on develop
+RELEASE CI bc60f523 queued
+RELEASE STOP issue-3526.md.report.md: Deviation: none
+RELEASE STOP issue-3726.md.step1.report.md: Result: partial
+RELEASE BUMP 0.0.1764: 1 entries, #3828
+PUSHED 35bd6b9d, release BUMP 0.0.1764: 1 entries, #3828
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED 35bd6b9d, release BUMP 0.0.1764: 1 entries, #3828
+PROVED 55920f9e measuring beside the next batch, with the ledger step's compiler
+SUITE 55920f9e on develop, its CI run followed
+SUITE 55920f9e waiting
+PROVED 0.0.1764 55920f9e: indexes 4213/5285 79.72 % (+0.00), operations 1993/2979 66.90 % (+0.00), left 2410; since 0.0.1760 06746f4c
+SUITE 55920f9e red on develop suite_arm64_/_perf: the red lane's
+ESCALATE CUT issue-3828.md: Deviation: the new test's user iterator cannot declare resumes (impl Iterator ... resumes(X) is a parse error in user code), so its arms en...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+WAKE CUT read=docs/briefs/async/issue-3828.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3828.md: Deviation: the new test's user iterator cannot declare resumes (impl Iterator ... resumes(X) is a parse error in user code), so its arms en...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika e2a207d87)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+RESUME 4a9b444b from drive-backup/async: 0 commits, 0 lane files
