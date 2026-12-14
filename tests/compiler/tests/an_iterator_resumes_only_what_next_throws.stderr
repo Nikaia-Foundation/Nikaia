@@ -1,0 +1,34 @@
+error[NK1130]: `resumes(Other::Gone)` after `impl Iterator for Ticks` names an error `Ticks::next` cannot throw.
+   --> tests/an_iterator_resumes_only_what_next_throws.nika:30:1
+    |
+ 30 | impl Iterator for Ticks resumes(Other::Gone, Hiccup::Later) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Ticks::next` can throw `Hiccup`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9).
+    = help: Leave `Other::Gone` out of `resumes(…)`, or name an error `next` throws.
+error[NK1130]: `resumes(Hiccup::Later)` after `impl Iterator for Ticks` names an error `Ticks::next` cannot throw.
+   --> tests/an_iterator_resumes_only_what_next_throws.nika:30:1
+    |
+ 30 | impl Iterator for Ticks resumes(Other::Gone, Hiccup::Later) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Ticks::next` can throw `Hiccup`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9).
+    = help: Leave `Hiccup::Later` out of `resumes(…)`, or name an error `next` throws.
+error[NK1130]: `impl Iterator for Calm` says `resumes`, but `Calm::next` cannot throw.
+   --> tests/an_iterator_resumes_only_what_next_throws.nika:47:1
+    |
+ 47 | impl Iterator for Calm resumes(Hiccup) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `resumes` names errors after which the sequence can be asked again, and this `next` throws none (ADR-iterator-v2 D9).
+    = help: Leave `resumes(…)` out.
+error[NK2707]: This `catch` can't say whether the loop goes on: some errors of the step let the sequence read on, others end it.
+   --> tests/an_iterator_resumes_only_what_next_throws.nika:83:2
+    |
+ 83 | 	for s in steps {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: After `Hiccup::Again` the sequence reads on; after any other error of `Hiccup` it has ended.
+    = note: A `catch` without arms would mean both, so each kind gets an arm.
+    = help: Write an arm for each kind: `Hiccup::Again(…) => …` reads on, `else => …` leaves the loop.
+3 type errors, 1 other error

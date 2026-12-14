@@ -636,7 +636,7 @@ signature = "(text: ?)"
 # **How standard output is buffered** (Part III 17, ADR-output-buffering-v1
 # D1, #3056): `Auto`, by line at a terminal and by block elsewhere, decided at
 # the first write; `Line`, emptied at every line end; `Block`, emptied when its
-# 8 KiB are full and at every point of D3. Written in Nikaia,
+# 64 KiB are full and at every point of D3. Written in Nikaia,
 # `src/runtime/stdout.nika`.
 [type."io::Buffering"]
 pub = true
