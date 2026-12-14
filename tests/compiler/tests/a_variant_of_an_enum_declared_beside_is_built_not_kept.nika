@@ -1,0 +1,19 @@
+use compiler_tests
+
+/// A variant of an enum another file of the package declares is a value
+/// built, not a call that keeps views of its arguments (#3780):
+/// `src/variant_beside_parse.nika` moves the text `ident` hands back into
+/// `VariantBesidePattern::Bound` inside a loop, which drew a frame keep and
+/// a `&String` where the variant wants a `String`.
+fn shown(p: compiler_tests::VariantBesidePattern) -> String {
+	return match p {
+		compiler_tests::VariantBesidePattern::Cut => "cut"
+		compiler_tests::VariantBesidePattern::Repeat(inner) => f"({shown(inner)})*"
+		compiler_tests::VariantBesidePattern::Bound(inner, id) => f"{shown(inner)}@{id}"
+	}
+}
+
+fn main() throws {
+	let mut s = compiler_tests::VariantBesideStream { words: ["*", "@", "x", "{", "@", "y"], pos: 0 }
+	println(shown(compiler_tests::variant_beside_parse(s)))
+}

@@ -3412,7 +3412,7 @@ pub mod check_state {
 }
 pub mod check_takes {
     #[allow(unused_imports)]
-    pub use super::{CheckUse, CheckLastWalk, written_keeps_of, a_taking_text_walk, a_walked_name_handed_whole};
+    pub use super::{CheckUse, CheckLastWalk, written_keeps_of, a_taking_text_walk, kept_params_of, a_walked_name_handed_whole};
 }
 pub mod check_task_pauses {}
 pub mod check_texts {}
@@ -4058,4 +4058,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "24f253efd63267fed9de08521be11dc02b5f5581fcfb26dfdaac8bf2357bf3c6";
+pub const LOWERED_DIGEST: &str = "3f814ee27b8d9b613103c94829618890b7951f75f26f2f0f7d143a48711110e5";
