@@ -13,8 +13,8 @@ pub(crate) fn float_digits_stop(b: &[u8], at: i64) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn is_float_word(b: &[u8], at: i64, word: &str) -> bool {
     let w = word.as_bytes();
-    if unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, at) } != w.len() as i64 { return false; }
-    for i in 0..w.len() as i64 { if *unsafe { nikaia_std::proven::read(&b, (nikaia_std::proven::add::<i64>(at, i)) as usize) } | 32 != *unsafe { nikaia_std::proven::read(&w, (i) as usize) } { return false; } }
+    if b.len() as i64 - at != w.len() as i64 { return false; }
+    for i in 0..w.len() as i64 { if *(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, i) })]) | 32 != *unsafe { nikaia_std::proven::read(&w, (i) as usize) } { return false; } }
     true
 }
 

@@ -188,7 +188,7 @@ pub(crate) fn hash_of(bytes: &[u8]) -> u64 { fx_finish(fx_add(0u64, hash_bytes(&
 // this was written - see `contracts::sync`.
 pub(crate) fn key_of(len: i64, step: i64, plus: i64) -> Bytes {
     let mut v: Vec<u8> = vec![];
-    for i in 0..len { v.push(u8::try_from(((i * step) as u64 % 251).cast_signed() + plus).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
+    for i in 0..len { v.push(u8::try_from(i * step % 251 + plus).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
     Bytes(v)
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     for len in 0..40 {
         let key = key_of(len, 1, 1);
         let (class, first, last) = text_words(&key);
-        let longer = key_of(unsafe { nikaia_std::proven::add::<i64>(len, 1) }, 1, 1);
+        let longer = key_of(len + 1, 1, 1);
         if len > 16 {
             if !(class == TEXT_LONG) { nikaia_std::abort::assertion_failed("assert(class == TEXT_LONG)", None, &[("class", (&&nikaia_std::abort::Operand(&(class))).shown()), ("TEXT_LONG", (&&nikaia_std::abort::Operand(&(TEXT_LONG))).shown()), ]) };
             if !(hash_bytes(&key) == hash_long(&key)) { nikaia_std::abort::assertion_failed("assert(hash_bytes(key) == hash_long(key))", None, &[("hash_bytes(key)", (&&nikaia_std::abort::Operand(&(hash_bytes(&key)))).shown()), ("hash_long(key)", (&&nikaia_std::abort::Operand(&(hash_long(&key)))).shown()), ]) };
@@ -280,9 +280,9 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let words: Vec<u64> = nikaia_std::block::List::from_array_in([13552182361643986041u64, 13552182361643986040u64, 8720980428560979891u64, 15943463919513189350u64, 3602169621868155024u64, 8051753181644104093u64, 1133336279549358043u64, 1054198507191646062u64, 425125224765751966u64, 11958934662458840459u64, 11951584621460047258u64], nikaia_std::block::place::Block);
     for k in 0..lengths.len() as i64 {
         let mut v: Vec<u8> = vec![];
-        for i in 0..*unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } { v.push(u8::try_from(i * 37 % 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
+        for i in 0..*(&lengths[(k) as usize]) { v.push(u8::try_from(i * 37 % 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
         let got = hash_bytes(&Bytes(v));
-        if !(got == *unsafe { nikaia_std::proven::read(&words, (k) as usize) }) { nikaia_std::abort::assertion_failed("assert(got == words[k])", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("words[k]", (&&nikaia_std::abort::Operand(&(*unsafe { nikaia_std::proven::read(&words, (k) as usize) }))).shown()), ]) };
+        if !(got == *(&words[(k) as usize])) { nikaia_std::abort::assertion_failed("assert(got == words[k])", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("words[k]", (&&nikaia_std::abort::Operand(&(*(&words[(k) as usize])))).shown()), ]) };
     }
     Ok(())
 }
@@ -291,10 +291,10 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut times: collections::HashSet<u64> = collections::HashSet::new();
     let mut shifted: collections::HashSet<u64> = collections::HashSet::new();
     for i in 0..4096 {
-        let n = i as u64;
-        let a = fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }));
+        let n = u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
+        let a = fx_finish(fx_add(0u64, n * 1024u64));
         let b = fx_finish(fx_add(0u64, n << 32));
-        if !(a == fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }))) { nikaia_std::abort::assertion_failed("assert(a == fx_finish(fx_add(0, n * 1024)))", None, &[("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ("fx_finish(fx_add(0, n * 1024))", (&&nikaia_std::abort::Operand(&(fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }))))).shown()), ]) };
+        if !(a == fx_finish(fx_add(0u64, n * 1024u64))) { nikaia_std::abort::assertion_failed("assert(a == fx_finish(fx_add(0, n * 1024)))", None, &[("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ("fx_finish(fx_add(0, n * 1024))", (&&nikaia_std::abort::Operand(&(fx_finish(fx_add(0u64, n * 1024u64))))).shown()), ]) };
         if !(b == fx_finish(fx_add(0u64, n << 32))) { nikaia_std::abort::assertion_failed("assert(b == fx_finish(fx_add(0, n << 32)))", None, &[("b", (&&nikaia_std::abort::Operand(&(b))).shown()), ("fx_finish(fx_add(0, n << 32))", (&&nikaia_std::abort::Operand(&(fx_finish(fx_add(0u64, n << 32))))).shown()), ]) };
         times.insert(a & 4095u64);
         shifted.insert(b & 4095u64);
@@ -355,7 +355,7 @@ pub(crate) fn sha256_be32(data: &[u8], p: i64) -> u32 {
 }
 
 pub(crate) fn sha256_compress(h: &mut Vec<u32>, data: &[u8], off: i64, hardware: bool) {
-    if h.len() != 8 || off < 0 || ((unsafe { nikaia_std::proven::add::<i64>(off, 64) }) as usize) > data.len() { return; }
+    if h.len() != 8 || off < 0 || unsafe { nikaia_std::proven::add::<i64>(off, 64) } > data.len() as i64 { return; }
     if hardware {
         hash::sha256_block_hardware(h, data, off);
         return;
