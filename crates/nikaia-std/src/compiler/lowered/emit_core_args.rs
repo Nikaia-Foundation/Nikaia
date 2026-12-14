@@ -592,6 +592,10 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(arg)), || "").to_string()));
             return Ok(());
         }
+        if emit_arg_is_null(arg) && method_callee.is_none() && self.takes_either_by_impl(world, callee, i) {
+            out.push("None::<&str>");
+            return Ok(());
+        }
         let boxed_here = i < boxed_mask.len() as i64 && *nikaia_std::index::get(&boxed_mask, nikaia_std::index::at(i));
         if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);

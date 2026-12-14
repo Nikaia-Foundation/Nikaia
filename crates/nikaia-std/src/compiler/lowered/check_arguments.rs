@@ -487,7 +487,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             continue;
         }
-        if views_into_text(&found_here, &want) && either_param(&world.here, key, at) {
+        if views_into_text(&found_here, &want) && (either_param(&world.here, key, at) || nikaia_std::list::contains(&contract.mixed, &name)) {
             if argument.arm && at < given.len() as i64 && check_arguments_a_choice(nikaia_std::index::get(&given, nikaia_std::index::at(at))) && given_here.is_some() { state.note_mixed(world, nikaia_std::index::get(&given, nikaia_std::index::at(at)), check_arguments_nullable(&want)); } else if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor);
