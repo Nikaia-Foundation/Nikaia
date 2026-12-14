@@ -1258,6 +1258,8 @@ fn prover_stmt(
 							let bits = prover_bit_range(walk, value, scope, words)
 							if bits != null {
 								scope.bounded_bits(walk.arena, n, bits ?? return false)
+							} else {
+								prover_and_of_terms(walk, n, value, scope, words)
 							}
 						}
 					}
@@ -2160,9 +2162,11 @@ fn prover_let(
 	// **A mask's or a shift's value is bounded** (#776), a `let mut`'s too.
 	if names.len() == 1 && value_lin == null && !tainted {
 		let bits = prover_bit_range(walk, value, scope, words)
+		let bound = words.resolve(names[0]).clone()
 		if bits != null {
-			let bound = words.resolve(names[0]).clone()
 			scope.bounded_bits(walk.arena, bound, bits ?? return)
+		} else {
+			prover_and_of_terms(walk, bound, value, scope, words)
 		}
 	}
 	// **A `let mut` of a call knows what the call ensures** (#1009), as a
@@ -12284,6 +12288,8 @@ fn prover_path_written(
 		let bits = prover_bit_range(walk, value, scope, words)
 		if bits != null {
 			scope.bounded_bits(walk.arena, n, bits ?? return)
+		} else {
+			prover_and_of_terms(walk, n, value, scope, words)
 		}
 	}
 }
@@ -15705,6 +15711,57 @@ fn prover_bit_range(
 		else => {},
 	}
 	return null
+}
+
+/// **`name = a & m` of two terms** (#3754), as a loop's is (#3682):
+/// `0 <= name <= m` where `m` is not negative, as `and_facts` says of each
+/// side the terms read, so
+/// `let index = hash & self.mask` is within the table's buckets. A mask by a
+/// constant is `prover_bit_range`'s.
+fn prover_and_of_terms(
+	mut walk: ProverWalk,
+	name: ref String,
+	value: ref Expr,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) {
+	match value {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::BitAnd {
+				return
+			}
+			// Each side the terms read bounds it on its own: the other may
+			// be any number, `(pos + bit) & mask` too.
+			let mut sides: Vec[i64] = []
+			for side in [lhs, rhs] {
+				let term = lin_term(
+					side,
+					words,
+					fn(n) { scope.ints.contains(n) },
+					fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+					walk.arena.nodes,
+				)
+				if term != null {
+					sides.push(term ?? 0)
+				}
+			}
+			if sides.is_empty() {
+				return
+			}
+			scope.ints.insert(name.clone())
+			scope.loose.insert(name.clone())
+			let result = walk.arena.var(name)
+			let zero = walk.arena.int(0)
+			for side in sides {
+				let negative = walk.arena.lt(side, zero)
+				let low = walk.arena.le(zero, result)
+				let high = walk.arena.le(result, side)
+				let inside = walk.arena.and([low, high])
+				scope.facts.push(walk.arena.or([negative, inside]))
+			}
+		},
+		else => {},
+	}
 }
 
 /// The value of `expr` where it reads only numbers the build knows.

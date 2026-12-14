@@ -5414,10 +5414,20 @@ fn bounding_lin(
 				}
 				// **`x & m` of a term `m` lies in `0..=m` where `m` is not
 				// negative** (#3637), as `i & self.mask` of a table's mask.
-				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
-				let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+				// Each side read bounds it on its own: the other may be any
+				// number, a call's result too (#3754).
+				let a = bounding_lin(walk, lhs, facts, context, program, words)
+				let b = bounding_lin(walk, rhs, facts, context, program, words)
+				if a == null && b == null {
+					return null
+				}
 				let (name, v) = bounding_defined(walk, "masked")
-				walk.defining.insert(name, and_facts(walk.arena, v, a, b))
+				if a != null && b != null {
+					walk.defining.insert(name, and_facts(walk.arena, v, a ?? 0, b ?? 0))
+				} else {
+					let side = a ?? b ?? 0
+					walk.defining.insert(name, and_facts(walk.arena, v, side, side))
+				}
 				return v
 			}
 			if op == BinaryOp::Shl {
