@@ -1108,7 +1108,15 @@ fn out_ended_call(mine: &Mine, buf: &mut Buf, formatted: std::fmt::Result) -> Re
         buf.bytes.inserted(at, &text);
     }
     let wrote = match (formatted, failed) {
-        (_, Some(error)) => Err(error),
+        // The call threw (D6): its text goes with it, so a later point or the
+        // program's end does not write it again and throw a failure the
+        // program already caught (ADR-392 D1).
+        (_, Some(error)) => {
+            if !buf.holding() {
+                buf.bytes.truncate(buf.call_start);
+            }
+            Err(error)
+        }
         (Err(_), None) => {
             if !buf.holding() {
                 buf.bytes.truncate(buf.call_start);
