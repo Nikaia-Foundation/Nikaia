@@ -910,7 +910,7 @@ impl EmitState {
                 }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
                 for each in args.iter() {
-                    match &(*each.ty.code) {
+                    match &*each.ty.code {
                         Some(code) => { if !code.is_sync { awaited.push(each.name); } },
                         None => { },
                     }

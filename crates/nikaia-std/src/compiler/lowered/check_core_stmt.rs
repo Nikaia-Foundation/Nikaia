@@ -1021,6 +1021,10 @@ pub(crate) fn check_core_stmt_holds_code(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_rooted_at_self(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool { nikaia_std::index::or(state.rooted_at(world, value), || "".into()) == "self" }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], deep: bool, ty: Option<&Type>, value: &Expr, span: &Span) -> Ty {
@@ -1031,7 +1035,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     state.flow.let_lambda_use = None;
     let typed_by_use = ty.is_none() && by_use.is_some();
     let over_part = check_core_stmt_over_a_changing_part(&state, world, names, shape, mutable, ty, value);
-    if over_part == 0 { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
+    let a_view_of_self = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && !is_a_choice(value) && check_core_stmt_rooted_at_self(&state, world, value) && state.a_place_of_a_lent_parameter(world, value);
+    if over_part == 0 && !a_view_of_self { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
     check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound");
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
