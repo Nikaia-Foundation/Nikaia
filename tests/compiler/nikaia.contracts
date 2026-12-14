@@ -562,10 +562,10 @@ signature = "(g: ViewsBesideGrammar, mut m: ViewsBesideMachine, idx: i64)"
 [fn."views_beside_run"]
 pub = true
 sync = "inferred"
-keeps = ["text"]
 panics = true
 touches = []
-signature = "(keep text: String) -> Vec[String]"
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[String]"
 
 [trait."PackageTraitNamed"]
 
