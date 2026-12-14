@@ -1077,7 +1077,8 @@ fn test_command(
         (Vec::new(), Vec::new(), project::known_tests(&project.root)?)
     } else {
         (
-            nikaia::modules::Program::tests_of(&project.entry(), &project.packages()?, true)?,
+            nikaia::modules::Program::read_for_tests(&project.entry(), &project.packages()?, true)?
+                .tests,
             project::output_tests(&project.root)?,
             project::program_tests(&project.root)?,
         )
