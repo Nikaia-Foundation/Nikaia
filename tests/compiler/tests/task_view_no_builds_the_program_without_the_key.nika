@@ -1,0 +1,45 @@
+// A program built with `task-view = "no"` is the program built without the
+// key, byte for byte (ADR-tasks-view-v1 D1): the option off emits nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The project in `tmp` built with `build` as its `[build]` table, and the
+/// hash of the program it makes.
+fn built(nikaia: String, tmp: ref fs::Root, build: String) -> String throws {
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\n{build}",
+	)
+	let out = process::run(
+		nikaia,
+		["build"]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	if !out.ok {
+		println(out.stderr)
+	}
+	let program = process::run("sha256sum", ["target/nikaia/bin/p"]; dir: tmp.path().to_text())
+	return program.stdout
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::time\n\nfn main() throws {\n    let a = async time::sleep(10.millis())\n    println(\"hi\")\n}\n",
+	)
+	let without = built(nikaia, tmp, "")
+	let off = built(nikaia, tmp, "task-view = \"no\"\n")
+	println(f"the same program: {without == off}")
+}

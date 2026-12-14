@@ -180,7 +180,7 @@ impl EmitState {
                 passing.push(String::from("{}"));
             }
         }
-        let entry = self.entry_point(world, host.overlaps_user_code(), &channel, &types, &passing);
+        let entry = self.entry_point(world, host.overlaps_user_code(), host.task_view(), &channel, &types, &passing);
         if entry.is_empty() { return; }
         out.push(&entry);
         if self.as_a_module() { return; }
