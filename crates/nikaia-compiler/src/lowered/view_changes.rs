@@ -126,7 +126,7 @@ pub(crate) fn vc_mut_viewed(facts: &CheckFacts) -> collections::BTreeSet<i64> {
 
 pub(crate) fn vc_owns(contract: &FnContract, index: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if index < 0 || ((index) as usize) >= signature.params.len() { return false; }
+    if index < 0 || index >= signature.params.len() as i64 { return false; }
     let param = &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0;
     if param == "self" { return false; }
     nikaia_std::list::contains(&contract.keeps, &param) && !unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.1.is_a_view() || nikaia_std::list::contains(&signature.mutable, &param)
@@ -439,7 +439,7 @@ pub(crate) fn vc_changes_argument(callee: Option<&str>, index: i64, ask: &VcAsk<
     let name = match callee { Some(__nikaia_value) => __nikaia_value, None => return true };
     let contract = match *nikaia_std::index::get(&ask.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return true } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if ((index) as usize) >= signature.params.len() { return true; }
+    if index >= signature.params.len() as i64 { return true; }
     nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
@@ -484,7 +484,7 @@ pub(crate) fn vc_lent_mut(callee: Option<&str>, index: i64, ask: &VcAsk<'_, '_, 
     let name = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match *nikaia_std::index::get(&ask.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if ((index) as usize) >= signature.params.len() { return false; }
+    if index >= signature.params.len() as i64 { return false; }
     nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
@@ -818,7 +818,7 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
 }
 
 pub(crate) fn vc_stores_its_elements(signature: &Signature, held_at: i64, source_at: i64) -> bool {
-    let source = (&signature.params[(source_at) as usize]);
+    let source = (&signature.params[nikaia_std::index::at(source_at)]);
     if nikaia_std::list::contains(&signature.mutable, &source.0) { return false; }
     match &source.1 {
         Ty::Named { name, args, view } => {
@@ -834,7 +834,7 @@ pub(crate) fn vc_stores_its_elements(signature: &Signature, held_at: i64, source
         },
         _ => { return false; },
     }
-    match &(&signature.params[(held_at) as usize]).1 {
+    match &(&signature.params[nikaia_std::index::at(held_at)]).1 {
         Ty::Named { name, args, .. } => {
             if name != "Vec" || args.len() != 1 { return false; }
             return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {

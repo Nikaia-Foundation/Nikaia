@@ -107,7 +107,7 @@ pub(crate) fn lg_inserted(rest: &[LgPart], at: i64, part: LgPart) -> Vec<LgPart>
 
 #[inline(always)]
 pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgClause, at: i64) -> Option<Vec<LgClause>> {
-    let id = (&clause.parts[(at) as usize]).id;
+    let id = (&clause.parts[nikaia_std::index::at(at)]).id;
     let positive = unsafe { nikaia_std::proven::read(&clause.parts, (at) as usize) }.positive;
     let mut rest: Vec<LgPart> = vec![];
     let mut index: i64 = 0;
@@ -439,7 +439,7 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
     if search.work > LG_CHOICES { return None; }
     let refuted = lg_choice(&mut search.arena, &mut search.proof, &chosen);
     if refuted.is_some() { return std::convert::identity(refuted); }
-    if ((depth) as usize) >= search.clauses.len() { return None; }
+    if depth >= search.clauses.len() as i64 { return None; }
     let clause = LgClause { step: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.step.to_string()), parts: unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.parts.copy_owned() };
     #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut all_lits: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;

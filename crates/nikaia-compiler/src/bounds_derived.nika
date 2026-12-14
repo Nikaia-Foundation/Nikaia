@@ -211,6 +211,9 @@ fn derived_of(
 			else => derived_item_names(item.node, words, everywhere.values),
 		}
 	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, everywhere.values)
+	}
 	let own_values = everywhere.values.clone()
 	for other in beside {
 		for name in other.names {

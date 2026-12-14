@@ -349,6 +349,7 @@ pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::Int
 pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext) -> BoundsBeside {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() { derived_item_names(&item.node, words, &mut names); }
+    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut names); }
     let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words) };
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new();
     let has_main = fields_declared(program, words, false, &mut scan, &mut reached);
@@ -356,9 +357,27 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for (name, _) in scan.live.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
     let mut ignored: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for item in program.items.iter() { fields_item(item, words, &mut scan, &mut ignored); }
+    for item in program.set_aside.iter() { fields_item(item, words, &mut scan, &mut ignored); }
     let mut constructors: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     bounds_constructors(program, words, &mut constructors);
     BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
+}
+
+pub fn bounds_tests_changed(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words) };
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { fields_block(body, words, &mut scan); },
+            _ => { },
+        }
+    }
+    for item in program.set_aside.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { fields_block(body, words, &mut scan); },
+            _ => { },
+        }
+    }
+    scan.changed
 }
 
 pub(crate) fn fields_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
@@ -552,6 +571,7 @@ pub(crate) fn fields_seen(program: &Program, beside: &[&BoundsBeside], words: &w
     if !a_program { for name in reached.iter() { fields_lose(name, &mut scan); } }
     let mut writers: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for item in program.items.iter() { fields_item(item, words, &mut scan, &mut writers); }
+    for item in program.set_aside.iter() { fields_item(item, words, &mut scan, &mut writers); }
     for other in beside.iter() {
         let other = *other;
         for name in other.lost.iter() { fields_lose(name, &mut scan); }

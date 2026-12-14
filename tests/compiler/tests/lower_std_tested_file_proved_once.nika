@@ -1,10 +1,10 @@
-// A file with `test` blocks is proved once, with its tests, and the
-// lowering takes that proof (ADR-prover-loops-v1 D17, #3303). A test can call a private
-// function, whose derived preconditions are what all its callers prove
-// (ADR-prover-found-facts-v1 D11): `a_at`'s callers all bound its index, so
-// its read is written without a check; the test reads `a_peek` at an index
-// it cannot bound, so `a_peek` keeps its check, in the proof the ledger
-// made and the lowering took alike.
+// A file with `test` blocks is proved once, with its tests left in, and the
+// lowering of the file with its tests as functions takes that proof
+// (ADR-prover-loops-v1 D18, #3756). A test can call a private function, whose
+// derived preconditions are what all its callers prove
+// (ADR-prover-found-facts-v1 D11): a function a test names derives nothing, so
+// `a_at` and `a_peek`, which the test calls, keep their checks, in the proof
+// the ledger made and the lowering took alike, and the build proves the same.
 use std::env
 use std::fs
 use std::process

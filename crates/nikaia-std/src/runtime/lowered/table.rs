@@ -11,7 +11,7 @@ pub(crate) fn tag_of(hash: u64) -> u8 { (hash >> 57) as u8 }
 #[inline(always)]
 pub(crate) fn capacity_of(mask: i64) -> i64 {
     if mask < 8 { return mask; }
-    unsafe { nikaia_std::proven::mul::<i64>(((nikaia_std::proven::add::<i64>(mask, 1)) as u64 / 8).cast_signed(), 7) }
+    unsafe { nikaia_std::proven::mul::<i64>((nikaia_std::proven::add::<i64>(mask, 1)) / 8, 7) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -25,7 +25,7 @@ pub(crate) fn buckets_for(cap: i64, size: i64) -> i64 {
         return 16;
     }
     if cap > 137438953472i64 { return 0; }
-    let wanted = ((unsafe { nikaia_std::proven::mul::<i64>(cap, 8) }) as u64 / 7).cast_signed();
+    let wanted = unsafe { nikaia_std::proven::mul::<i64>(cap, 8) } / 7;
     let mut buckets: i64 = 1;
     while buckets < wanted { buckets = unsafe { nikaia_std::proven::mul::<i64>(buckets, 2) }; }
     buckets

@@ -1867,6 +1867,14 @@ pub fn fb_uses[H: FbHost](host: ref H, ix: ref FbIndex, source: ref FbSource) ->
 			else => {},
 		}
 	}
+	// A test a build leaves out uses what it names as one it compiles would
+	// (ADR-prover-loops-v1 D18).
+	for item in source.program.set_aside {
+		match item.node {
+			Item::Test { body, .. } => uses.block(host, ix, body, -1),
+			else => {},
+		}
+	}
 	return uses
 }
 

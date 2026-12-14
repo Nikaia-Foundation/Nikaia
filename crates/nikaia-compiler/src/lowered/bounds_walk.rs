@@ -1585,7 +1585,7 @@ pub(crate) fn bounding_known<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S
 
 pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &BoundsFacts, asked: i64, most: i64) -> Vec<i64> {
     let mut all: Vec<i64> = vec![];
-    if facts.facts.len() <= ((most) as usize) { all = facts.facts.copy_owned(); } else {
+    if (facts.facts.len() as i64) <= most { all = facts.facts.copy_owned(); } else {
         let asking = bounding_nearest(walk, facts, asked, most);
         for k in 0..facts.facts.len() as i64 { if *(&asking[(k) as usize]) { all.push(*unsafe { nikaia_std::proven::read(&facts.facts, (k) as usize) }); } }
     }
@@ -7942,6 +7942,8 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
             let mut changed = nothing_changed();
             let mut ends: Vec<BoundsFacts> = vec![];
             let mut bound: Vec<Vec<String>> = vec![];
+            let mut seen_true = false;
+            let mut seen_false = false;
             for arm in arms.iter() {
                 let mut inner = facts.clone();
                 let mut hidden: Vec<String> = vec![];
@@ -7949,6 +7951,15 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
                 for name in hidden.iter() {
                     bounding_forget(walk, &mut inner, name);
                     inner.ints.remove(nikaia_std::index::as_text(&name));
+                }
+                match &arm.pattern {
+                    MatchPattern::Literal(Expr::LitBool(taken, _)) => {
+                        let taken = *taken;
+                        if taken { bounding_assume(walk, &mut inner, value, context, program, words); } else { bounding_assume_not(walk, &mut inner, value, context, program, words); }
+                        if arm.guard.is_none() { if taken { seen_true = true; } else { seen_false = true; } }
+                    },
+                    MatchPattern::Otherwise => { if seen_true && !seen_false { bounding_assume_not(walk, &mut inner, value, context, program, words); } else if seen_false && !seen_true { bounding_assume(walk, &mut inner, value, context, program, words); } },
+                    _ => { },
                 }
                 match &arm.pattern {
                     MatchPattern::Path(segments) => {

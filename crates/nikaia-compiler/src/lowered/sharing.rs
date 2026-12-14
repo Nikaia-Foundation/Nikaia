@@ -1559,7 +1559,7 @@ pub(crate) fn a_lambda_handed_on(described: Option<&Described>, at: i64, arg: &E
     }
 }
 
-pub(crate) fn a_kept_position(known: &Described, at: i64) -> bool { ((at) as usize) < known.params.len() && known.keeps.contains(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0) }
+pub(crate) fn a_kept_position(known: &Described, at: i64) -> bool { at < known.params.len() as i64 && known.keeps.contains(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0) }
 
 #[inline(always)]
 pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: Option<&Described>, at: i64, arg: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
@@ -1569,7 +1569,7 @@ pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: 
         return;
     }
     let known = match described { Some(__nikaia_value) => __nikaia_value, None => return };
-    if ((at) as usize) >= known.params.len() { return; }
+    if at >= known.params.len() as i64 { return; }
     let param = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0.to_string());
     if !by_value_shared(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1) { return; }
     let source = slot_of(arg, asked, walk);

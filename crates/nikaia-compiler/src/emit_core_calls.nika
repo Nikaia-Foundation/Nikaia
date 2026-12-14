@@ -1603,6 +1603,15 @@ impl EmitState {
 		if self.emit_call_assert(world, walk, out, host, func, args, config, depth, flow, scope) {
 			return
 		}
+		// **`intern(s)` in a grammar's action** (ADR-grammar-syntax-v1 D22):
+		// into the table of the action's context `_state`, the one the
+		// element `intern(p)` interns into.
+		if args.len() == 1 && self.facts.action_interns.contains(node_key(func)) {
+			out.push("_state.intern(::core::convert::AsRef::<str>::as_ref(&(")
+			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(")))")
+			return
+		}
 		if self.emit_wide_call(
 			world,
 			walk,

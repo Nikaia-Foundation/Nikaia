@@ -461,11 +461,11 @@ pub(crate) fn sv_elim_test_both(name: &str, source: &str) -> String {
 pub(crate) fn sv_elim_test_sum(n: i64) -> String {
     let mut text: String = String::from("(set-logic QF_LIA)\n");
     let mut terms: String = String::from("");
-    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } {
+    for i in 1..n + 1 {
         text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const x{} Int)\n", i)));
         terms = nikaia_std::block::Text::from(nikaia_std::concat::plus(terms, format!(" x{}", i)));
     }
-    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} (- 1)) (= x{} 1)))\n", i, i))); }
+    for i in 1..n + 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} (- 1)) (= x{} 1)))\n", i, i))); }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (= (+{}) 1))\n(check-sat)\n", terms)))
 }
 
@@ -712,7 +712,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(os != s) { nikaia_std::abort::assertion_failed("assert(os != s)", None, &[("os", (&&nikaia_std::abort::Operand(&(os))).shown()), ("s", (&&nikaia_std::abort::Operand(&(s))).shown()), ]) };
     let held = vec![SvHeld { row: r.clone(), src: SvSrc::Lit(0) }, SvHeld { row: SvRow { cols: vec![1, 5, 40], ks: vec![1, 2, 1], constant: 0 }, src: SvSrc::Lit(1) }];
     let uses = sv_column_uses(&held, &SvRow { cols: vec![1, 5], ks: vec![1, 1], constant: 0 });
-    if !(uses.len() == 6 && *unsafe { nikaia_std::proven::read(&uses, (1) as usize) } == 1 && *unsafe { nikaia_std::proven::read(&uses, (5) as usize) } == 2 && *unsafe { nikaia_std::proven::read(&uses, (2) as usize) } == 1) { nikaia_std::abort::assertion_failed("assert(uses.len() == 6 && uses[1] == 1 && uses[5] == 2 && uses[2] == 1)", None, &[]) };
+    if !(uses.len() == 6 && *(&uses[1]) == 1 && *(&uses[5]) == 2 && *(&uses[2]) == 1) { nikaia_std::abort::assertion_failed("assert(uses.len() == 6 && uses[1] == 1 && uses[5] == 2 && uses[2] == 1)", None, &[]) };
     if !(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32) == 5u32) { nikaia_std::abort::assertion_failed("assert((sv_unit_column(r, sv_column_uses(held, r)) ?? 0) == 5)", None, &[("sv_unit_column(r, sv_column_uses(held, r)) ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32)))).shown()), ]) };
     if !(sv_has_unit(&r) && !sv_has_unit(&SvRow { cols: vec![1], ks: vec![2], constant: 0 })) { nikaia_std::abort::assertion_failed("assert(sv_has_unit(r) && !sv_has_unit(…))", None, &[]) };
     Ok(())
@@ -720,7 +720,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut held = vec![SvHeld { row: SvRow { cols: vec![1], ks: vec![1], constant: 0 }, src: SvSrc::Lit(0) }, SvHeld { row: sv_dead_row(), src: SvSrc::Lit(1) }, SvHeld { row: SvRow { cols: vec![2], ks: vec![1], constant: -1 }, src: SvSrc::Lit(2) }, SvHeld { row: SvRow { cols: vec![], ks: vec![], constant: -3 }, src: SvSrc::Lit(3) }, SvHeld { row: SvRow { cols: vec![3], ks: vec![2], constant: 0 }, src: SvSrc::Lit(4) }];
-    if !(sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (1) as usize) }.row) && !sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (3) as usize) }.row)) { nikaia_std::abort::assertion_failed("assert(sv_is_dead(held[1].row) && !sv_is_dead(held[3].row))", None, &[]) };
+    if !(sv_is_dead(&(&held[1]).row) && !sv_is_dead(&(&held[3]).row)) { nikaia_std::abort::assertion_failed("assert(sv_is_dead(held[1].row) && !sv_is_dead(held[3].row))", None, &[]) };
     if !(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3]) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3])))).shown()), ]) };
     sv_compact(&mut held);
     if !(held.len() == 4) { nikaia_std::abort::assertion_failed("assert(held.len() == 4)", None, &[("held.len()", (&&nikaia_std::abort::Operand(&(held.len() as i64))).shown()), ]) };

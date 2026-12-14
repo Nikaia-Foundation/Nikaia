@@ -385,6 +385,10 @@ lowering proof, which keeps two answers to one question.
 
 ### D17 — A file lowered with its tests is proved once, with its tests.
 
+> **Replaced by D18 (2026-12-14, #3756):** the tests stay in the one proof, but
+> as `test` blocks the walks read conservatively, not as functions. The text
+> below keeps the decision as it stood.
+
 ([#3303](https://github.com/Nikaia-Foundation/Nikaia/issues/3303). It changes
 what is proved, never what a program means.) D16 has the lowering take the
 ledger's proof of a unit. A file with `test` blocks is lowered with its tests
@@ -405,6 +409,41 @@ Rejected: taking the no-tests proof for the file's functions, which D11 and
 ADR-369 make unsound once a test calls or writes; proving the test functions as
 a unit of their own beside the file, which leaves the same question for the
 callees they reach.
+
+### D18 — A file is proved once, with its `test` blocks left in; its lowering with the tests as functions takes that proof.
+
+([#3756](https://github.com/Nikaia-Foundation/Nikaia/issues/3756). It changes
+what is proved, never what a program means.) D17 proved a file with tests as
+the lowering lowers it, each test a free function. That proof is not the one
+`nikaia build` makes, so the walks found nothing of it in the package's
+`nikaia.proofs` and searched the file a second time: logic's `ledger panics`
+in `lower-std` went from 43 s to 94 s with one test in `sv_simplex.nika`.
+
+So a file is proved with its `test` blocks left in, not compiled, by every
+command. `nikaia build` and `nikaia check` still neither check nor emit a test
+(ADR-269 D1): they set it aside (`Program.set_aside`), where only the walks
+read it. The walks read a test as code that may change what the file's
+functions rely on, and give up each fact it could break:
+
+* a list field's bound, where a test writes or hands on the field (ADR-369
+  D2, `fields_item`);
+* a rule found between private list fields, where a test of the file writes,
+  grows, empties or reorders one of them, or hands it on, as a file beside
+  does (ADR-369 D4, `bounds_tests_changed`);
+* a derived precondition of a function a test names (ADR-prover-found-facts-v1
+  D11, `derived_item_names`).
+
+The lowering of the same source parsed again with its tests as functions takes
+that proof (`bounds::hand_over`): both parses read the same bytes, so their
+nodes have the same ids and their bodies stand at the same places. The test
+functions hold no node the proof holds, so every check in them stays.
+Criterion: no second walk of a file with tests in the callgrind of `nikaia
+lower-std` on `packages/logic`, and the lowered library proves at least what
+D17 proved, but for the facts a test breaks.
+Rejected: proving each test against the proof without tests and asking again
+only where it conflicts, which needs a record of every fact a walk read; a
+check at the test's call, which can refuse a correct test or hide a defect in
+the library (decision paper `docs/decision-3756-tests-and-proofs.md`).
 
 ## 5. Reasons
 
