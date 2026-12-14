@@ -2776,6 +2776,10 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
             raw_sink_options(walk, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, &format!(", through `{}`", callee), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             continue;
         }
+        if sink.kind == "element" {
+            raw_sink_element_through(walk, callee, &sink, &shown, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            continue;
+        }
         if sink.kind == "option" {
             let first = match raw_sink_option_judged(walk, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !nikaia_std::index::or(function.texts.get(nikaia_std::count::of(sink.index)).copied(), || false) {
@@ -2807,10 +2811,29 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
                 continue;
             }
             match raw_sink_carried_param(walk, &sink.guard, &sink.kind, part, scope, at, program, words, library, &mut *holes_of, &mut *ask) {
-                Some((from, from_index)) => { walk.raw_relays.push(RawCarriedRelay { from, from_index, to: nikaia_std::block::Text::from(callee.to_string()), to_index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()) }); },
+                Some((from, from_index, _)) => { walk.raw_relays.push(RawCarriedRelay { from, from_index, to: nikaia_std::block::Text::from(callee.to_string()), to_index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()) }); },
                 None => { },
             }
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn raw_sink_element_through(walk: &mut ProverWalk, callee: &str, sink: &ParamSink, shown: &str, arg: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+    let first = match raw_sink_option_judged(walk, arg, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let before = walk.findings.len() as i64;
+    raw_sink_part(walk, sink, shown, &first, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+    if walk.state.collecting { return; }
+    let mut drawn: Vec<i64> = vec![];
+    for k in before..walk.findings.len() as i64 { if (&walk.findings[nikaia_std::index::at(k)]).code == "NK1308" { drawn.push(k); } }
+    if !drawn.is_empty() {
+        walk.raw_calls.push(RawCarriedCall { function: nikaia_std::block::Text::from(callee.to_string()), index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), findings: drawn });
+        return;
+    }
+    match raw_sink_carried_param(walk, &sink.guard, &sink.kind, &first, scope, at, program, words, library, &mut *holes_of, &mut *ask) {
+        Some((from, from_index, _)) => { walk.raw_relays.push(RawCarriedRelay { from, from_index, to: nikaia_std::block::Text::from(callee.to_string()), to_index: sink.index, kind: nikaia_std::block::Text::from(sink.kind.to_string()) }); },
+        None => { },
     }
 }
 
@@ -2890,7 +2913,7 @@ pub(crate) fn raw_sink_checked_part(walk: &mut ProverWalk, sink: &ParamSink, sho
     if !helps.is_empty() { walk.raw_paths.insert(node_key(whole), RawPathCheck { root: check, helps }); }
     if !walk.state.collecting && !at.public {
         match raw_sink_carried_param(walk, &sink.guard, &sink.kind, part, scope, at, program, words, library, &mut *holes_of, &mut *ask) {
-            Some((function, index)) => { walk.raw_sites.push(RawCarriedSite { function, index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), part: node_key(whole), check, checked }); },
+            Some((function, index, kind)) => { walk.raw_sites.push(RawCarriedSite { function, index, kind, part: node_key(whole), check, checked }); },
             None => { },
         }
     }
@@ -2899,8 +2922,7 @@ pub(crate) fn raw_sink_checked_part(walk: &mut ProverWalk, sink: &ParamSink, sho
 pub(crate) fn raw_sink_option_checked(walk: &ProverWalk, at: &ProverWhere) -> bool { (at.throws_out || walk.state.caught > 0) && !at.lambda }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
-pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &str, part: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<(String, i64)> {
+pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &str, part: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<(String, i64, String)> {
     if !at.free || raw_sink_worded(part, scope, program, words) || raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) { return None; }
     match part {
         Expr::Variable(name, _) => {
@@ -2916,8 +2938,8 @@ pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
         if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) {
-            if raw_sink_picked_element(kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part, scope, words) { return None; }
-            return Some((owner, k));
+            if raw_sink_picked_element(kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part, scope, words) { return Some((owner, k, String::from("element"))); }
+            return Some((owner, k, nikaia_std::block::Text::from(kind.to_string())));
         }
     } } } }
     None
@@ -2960,7 +2982,7 @@ pub(crate) fn raw_sink_stated_findings(walk: &mut ProverWalk, before: i64, calle
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
-    if raw_sink_worded(part, scope, program, words) || sink.kind == "options" && raw_sink_proved_list(&walk, part, words) { return; }
+    if raw_sink_worded(part, scope, program, words) || (sink.kind == "options" || sink.kind == "element") && raw_sink_proved_list(&walk, part, words) { return; }
     if raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) {
         if walk.state.collecting || raw_sink_passes(walk, &sink.guard, part, scope, words, &mut *ask) { return; }
         raw_sink_finding(walk, sink, shown, part, span, scope, words, library, &mut *holes_of, &mut *written_of);
@@ -3000,8 +3022,13 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
         if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) && index < 0 { index = k; }
     } } } }
     if index < 0 { return; }
-    if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part, scope, words) { return; }
-    let carried = ParamSink { index, kind: nikaia_std::block::Text::from(sink.kind.to_string()), sink: nikaia_std::block::Text::from(sink.sink.to_string()), operation: nikaia_std::block::Text::from(sink.operation.to_string()), root_part: sink.root_part, guard: nikaia_std::block::Text::from(sink.guard.to_string()), stated };
+    let mut kind = nikaia_std::block::Text::from(sink.kind.to_string());
+    let mut shown = nikaia_std::block::Text::from(sink.sink.to_string());
+    if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part, scope, words) {
+        kind = String::from("element");
+        shown = String::from("`process::run` through the elements of it that start an argument, which the program may read as an option");
+    }
+    let carried = ParamSink { index, kind, sink: shown, operation: nikaia_std::block::Text::from(sink.operation.to_string()), root_part: sink.root_part, guard: nikaia_std::block::Text::from(sink.guard.to_string()), stated };
     let mut found = nikaia_std::index::or(walk.state.sinks.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
     let mut known = false;
     for one in found.iter() { if one.same(&carried) { known = true; } }
@@ -3104,7 +3131,7 @@ pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &
     } else if sink.kind == "option" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` before it ends only the `-` options."));
         help = format!("Check it where it arrives: `if !process::is_operand({}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {}` or as the path of a root it is joined under (`dir.join({}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, first, first);
-    } else if sink.kind == "options" {
+    } else if sink.kind == "options" || sink.kind == "element" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options."));
         help = format!("Push into `{}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first);
     } else {
