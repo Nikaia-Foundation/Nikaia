@@ -1,0 +1,20 @@
+Result: partial (built: text::Pos, a regex match's start/end, s.start()/s.end(), before/after/between, NK1191 on Pos arithmetic, text::Cursor; left: find/rfind -> text::Match with from: Pos and split_at(Pos) together with the migration of every text find and cut (item 1 rest, 7: about 420 find sites, 203 in benches/lowering/source.nika, 100 in tests/compiler, 69 in the compiler, 37 in scripts), removing text [..] (item 2), forward/back and NK1285 (item 3, needs item 4: a Pos is one word, so a move gets its text from the tracked source), tracking a Pos's text with NK1214 and NK1284, plus D8's unchecked cuts (item 4), grammars over text (item 6), most of item 8's tests)
+Files: see the step reports issue-743.md.step1.report.md and issue-743.md.step2.report.md
+Body: Commit 1: text::Pos is a Rust newtype over usize (repr transparent, Ord) in nikaia_std::text (text_pos.rs). Only std makes one. regex's text::Match gets pub start/end. Cuts come through the prelude trait TextPositions. Until item 4 tracks a position's text, a cut keeps Rust's boundary check: sound, but D8 is not met yet. The checker refused + on a std type nowhere, so + on a text::Pos reached rustc as NK1343. Now it is NK1191 (check_arith/check_core_ops/check_core_stmt), and the spec's NK1191 row names text::Pos. Commit 2: text::Cursor(t) with at/go/until/rest/text (D6), and TextNeedle gains byte_len.
+Pushed: local a2427536
+Tests: new tests/compiler/tests/text_pos_cuts_at_a_match, text_pos_takes_no_arithmetic (.stderr) and text_cursor_until_walks_rows pass with --both-settings. On $S/old/nikaia all three fail: NK1171 (no start/before/until), and NK1171 in place of NK1191. Touched tests pass: --filter text_ (151, both settings), regex (10), find (11), replace (7), the 5 NK1191 programs. lower-std fixpoint holds. clippy, fmt and pre-push are green.
+Gate: green
+Deviation: item 9 was measured with the Cursor.until row loop, since text find gives no Match yet. Callgrind, release project, opt-level 3, 100000 rows of 13 bytes, minus a base that only builds the text: Cursor 142 instructions a row against 175 for t.bytes[k..<e].text(). memchr costs both 105; the loop body is 37 against 70. The figure is in no commit message: the commits came before the measurement.
+Found: none
+Needs: none
+Changelog: A text is cut by name at its own positions (ADR-374): text::Pos from s.start(), s.end() and a regex match's start/end; s.before(p), s.after(p), s.between(p, q) (q before p stops the program); text::Cursor(t) with until/rest/at/go/text for scanners that keep their place; + on a text::Pos is NK1191.
+Issue: broke I8: the issue is far over one run (9 items, about 420 find sites and every text cut to migrate, a new source-tracking analysis) and names no order of slices; rules-gap: items 3 and 4 depend on each other (a move needs the tracked text, since a Pos is one machine word), which the To build order hides
+Comment: #743 Built (commits "A text position is a text::Pos..." and "A scanner keeps its place in a text::Cursor..."): text::Pos, a regex match's start/end, s.start()/s.end(), before/after/between with Rust's boundary check kept until tracking, NK1191 on Pos arithmetic, text::Cursor. Left, as separate runs: (a) find/rfind -> Match plus split_at(Pos) and the migration of about 420 find sites, perhaps with a migrate tool; (b) tracking a Pos's text (D5: NK1214, NK1284, then D8 drops the check) and forward/back with NK1285 on top of it; (c) grammars over text (D7). Measured: Cursor.until loop 142 instructions a row against 175 for bytes[k..<e].text().
+Comment: #2410 A text::Match from a regex now carries start/end, and s.before/after/between cut at them (ADR-374 D1-D3); a text find giving a Match, and Pos from a grammar over text, are still open in #743.
+Owner: none
+Friction: none
+Disk freed: target/nikaia-project-tests 4.1G (under the 3 GB rule's threshold of free space: 6.8G free); no large new cache entries
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+Supervisor: 2026-11-20: auto-accepted (Result/Deviation as written)

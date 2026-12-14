@@ -1,0 +1,74 @@
+warning[NK1350]: This `.clone()` is the last use of `line`: it copies `line` only to drop it.
+     --> scripts/drive.nika:1015:31
+      |
+ 1015 | 		for n in drive_hash_numbers(line.clone()) {
+      |                               ^^^^^^^^^^^^
+      |
+      = note: Nothing reads `line` after it, so it can be handed over itself.
+      = help: Hand `line` itself: write `line` for `line.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `file`: it copies `file` only to drop it.
+     --> scripts/drive.nika:2812:33
+      |
+ 2812 | 		for raw in fs::read_to_string(file.clone(), at).split("\n") {
+      |                                 ^^^^^^^^^^^^
+      |
+      = note: Nothing reads `file` after it, so it can be handed over itself.
+      = help: Hand `file` itself: write `file` for `file.clone()`.
+warning[NK1350]: `name` is a copy of a part of `names` that is only read: nothing changes `names` while `name` is in use.
+     --> scripts/drive.nika:3490:14
+      |
+ 3490 | 		let name = names[names.len() - 1].clone()
+      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: A `let` over a field or an element is a view of it (ADR-094 D4), so it can read the place itself.
+      = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: This `.clone()` is the last use of `blocked`: it copies `blocked` only to drop it.
+     --> scripts/drive.nika:4927:13
+      |
+ 4927 | 	for tag in blocked.clone() { gone.push(tag) }
+      |             ^^^^^^^^^^^^^^^
+      |
+      = note: Nothing reads `blocked` after it, so it can be handed over itself.
+      = help: Hand `blocked` itself: write `blocked` for `blocked.clone()`.
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:1831:2
+      |
+ 1831 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:1839:2
+      |
+ 1839 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Function `drive_improve_existing` is never used.
+     --> scripts/drive.nika:4121:1
+      |
+ 4121 | fn drive_improve_existing() -> String throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Function `drive_improve_file` is never used.
+     --> scripts/drive.nika:4330:1
+      |
+ 4330 | fn drive_improve_file(dir: String, brief: String) throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Function `drive_improve_comment` is never used.
+     --> scripts/drive.nika:4392:1
+      |
+ 4392 | fn drive_improve_comment(dir: String, name: String, issue: String, target: String, points: Vec[String]) throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+MERGE timing build 200s, round 1 build 1s, lower-std 327s, badges 1s, ledgers 109s, total 641s
+MERGE ef20ed27 re-lowered crates/nikaia-std/src/compiler/lowered.rs
+MERGE ef20ed27 pulled 22 commits
+DISK 2036 MB free, under 6 GB: cleanup
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 12750 MB, 14785 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 80 removed, target/*/incremental, 566 old deps variants
+BINS ef20ed27854f made
+builder done 642a07ad report /home/user/Nikaia/docs/briefs/yaml/issue-2708.md.report.md cost 8.313327399999999 turns 153
+COMMENT #2708 issue-2708
+DROPPED #2703 waits for #2714, #2715, #2716
+STOP drive: time limit after 91 min (28 min left of 120, a builder of docs/briefs/yaml takes 80 min)
+WAKE STOP read=- do=restart the driver: STOP drive: time limit after 91 min (28 min left of 120, a builder of docs/briefs/yaml takes 80 min)
