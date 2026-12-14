@@ -42,4 +42,4 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "variant_beside.nika" = "96d9ea1294da06a25d4f021e6474cd221f3e6e2231f85c179f12e7ef72790ccd"
 "variant_beside_parse.nika" = "f89d2f95b472ecb5fa1d9aa2888c8b740aa9d7f3f70eedc0e732cac11e01d886"
 "views_beside.nika" = "bd619e90501872eaa825a49e03c4db7919cee0bb90d4483e6cd3219c7067bf86"
-"views_beside_machine.nika" = "7af734d4a2e7c1a4d8b00023ea92a6560e571193ea7409c9e6a6872e24a9cc29"
+"views_beside_machine.nika" = "32c418d10adfe343ed59408906c65a2122c8133b809662848823ea6bdab85d83"
