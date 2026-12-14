@@ -1,0 +1,40 @@
+use std::raw
+
+// A copy into a `mut` cut of a `raw` run, whose range the walk proves, is
+// written into the cut the binding already lends (`&mut *to`), as the
+// proved element write is: `&mut to` was refused by rustc (#3754).
+struct Run {
+	mask: i64,
+	assert(mask >= 0 && mask < 1000; message: "a small run"),
+}
+
+impl Run {
+	fn copy(ref self, src: raw::PointerMut[u8], dst: raw::PointerMut[u8]) {
+		unsafe {
+			let from = src[0..<self.mask + 17]
+			let mut to = dst[0..<self.mask + 17]
+			to[0..<self.mask + 17] = from
+		}
+	}
+}
+
+fn main() throws {
+	let run = Run { mask: 3 }
+	let from_bytes: raw::PointerMut[u8]? = unsafe { raw::alloc(20) }
+	let into_bytes: raw::PointerMut[u8]? = unsafe { raw::alloc(20) }
+	let src = from_bytes ?? return
+	let dst = into_bytes ?? return
+	let mut sum = 0
+	unsafe {
+		let mut fill = src[0..<20]
+		fill.fill(7)
+		run.copy(src, dst)
+		let back = dst[0..<20]
+		for b in back {
+			sum += b as i64
+		}
+		raw::free(src)
+		raw::free(dst)
+	}
+	println(f"{sum}")
+}
