@@ -251,6 +251,20 @@ one or more) and uses it where docs may stand. Its `WS` skips `//` and not
 follows, as `rustc` does ([ADR-135](adr-135.md) D3), and it no longer ignores
 one.
 
+### D22 — An action interns text it built with `intern(s)`.
+
+*(Supervisor, December 14, 2026, on #557 step 4c: the compiler's own grammar
+names a path `std::Foo` as one symbol, a number type argument `0x3` by its
+value `3`, a tuple type `tuple`; none of these is the matched text.)*
+
+`intern(p)` interns the text `p` matched. In an action, `intern(s)` with `s` a
+`String` interns `s` into the same table and gives the same `Symbol` type:
+`a:text(ident) "::" b:text(ident) -> { intern(f"{a}::{b}") }`. Two spellings
+interned either way are one symbol where they are equal. It is the action-side
+twin of the element, not a new element, so D8 stands. Outside a grammar's
+action `intern` is no function (`NK1117`), and a grammar entered without an
+interner table is refused where an action interns, as one using `intern(p)` is.
+
 ### D20 — Hardware instructions leave the language core.
 
 `unsafe asm`, its register-constraint table and `clobber` are removed.
