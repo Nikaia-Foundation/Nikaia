@@ -49,6 +49,36 @@ pub fn nonnegative_locals(body: ref Block) -> Vec[winnow_grammar::Symbol] {
 	return out
 }
 
+/// **The names `body` binds or assigns** (#3634): each `let` and `for`
+/// binding, each lambda's parameter, and each name assigned to; a parameter
+/// of one of these names may stand for something else where it is read.
+pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[winnow_grammar::Symbol] {
+	let mut state = NnState {
+		declared: collections::BTreeMap(),
+		candidates: collections::BTreeMap(),
+		symbols: [],
+		spoiled: collections::BTreeSet(),
+		seen: collections::BTreeSet(),
+	}
+	let visited = visited_in_block(body)
+	nn_every(body, visited, state)
+	let mut out: collections::BTreeSet[winnow_grammar::Symbol] = state.spoiled.clone()
+	for (name, _) in state.declared {
+		out.insert(name)
+	}
+	for expr in visited {
+		match expr {
+			Expr::Closure { params, .. } => {
+				for p in params {
+					out.insert(p)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
 /// Whether every declaration of the name is one that is never negative.
 fn nn_every_declaration(state: ref NnState, name: winnow_grammar::Symbol) -> bool {
 	let declared = state.declared.get(name) ?? 0

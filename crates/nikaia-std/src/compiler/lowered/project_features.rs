@@ -117,7 +117,7 @@ pub(crate) fn features_chosen_checked(features: &[ManifestFeature], chosen: &[St
 #[inline(always)]
 pub(crate) fn features_hashes_follow(c: &[scalar], at: i64, hashes: i64) -> bool {
     if hashes <= 0 { return true; }
-    for k in 0..hashes { if at + k >= c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, k)) as usize) } != '#' { return false; } }
+    for k in 0..hashes { if ((at + k) as usize) >= c.len() || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, k)) as usize) } != '#' { return false; } }
     true
 }
 

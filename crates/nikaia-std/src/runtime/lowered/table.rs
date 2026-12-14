@@ -25,7 +25,7 @@ pub(crate) fn buckets_for(cap: i64, size: i64) -> i64 {
         return 16;
     }
     if cap > 137438953472i64 { return 0; }
-    let wanted = unsafe { nikaia_std::proven::mul::<i64>(cap, 8) } / 7;
+    let wanted = ((unsafe { nikaia_std::proven::mul::<i64>(cap, 8) }) as u64 / 7).cast_signed();
     let mut buckets: i64 = 1;
     while buckets < wanted { buckets = unsafe { nikaia_std::proven::mul::<i64>(buckets, 2) }; }
     buckets
