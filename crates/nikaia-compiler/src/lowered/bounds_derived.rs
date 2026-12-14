@@ -101,6 +101,7 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
             _ => { derived_item_names(&item.node, words, &mut everywhere.values); },
         }
     }
+    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut everywhere.values); }
     let own_values = everywhere.values.copy_owned();
     for other in beside.iter() {
         let other = *other;
@@ -230,7 +231,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(passed.iter().size_hint().0, nikaia_std::block::place::Block); for claim in passed.iter() { written.push_in(derived_written(claim), nikaia_std::block::place::Block); }
     let now = nikaia_std::block::Text::from(written.join(", "));
-    if now == *(&was[nikaia_std::index::at(position)]) { return false; }
+    if now == *(&was[(position) as usize]) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
     let text = match item {
         Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },

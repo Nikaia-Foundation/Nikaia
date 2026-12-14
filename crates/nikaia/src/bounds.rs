@@ -447,13 +447,22 @@ pub fn proven_asked(
             let Some(key) = body_key(body) else { return };
             let known: HashSet<String> =
                 symbols.iter().map(|s| parsed.text(*s).to_text()).collect();
-            // Two bodies that start with the same statement keep only what
-            // both know (`{ { … } }`).
+            let at = std::ptr::from_ref(body) as usize;
+            // The same body told again (its parameters found floored after
+            // the first walk, a walk over again) says what holds now; two
+            // bodies that start with the same statement keep only what both
+            // know (`{ { … } }`).
             counters
                 .borrow_mut()
                 .entry(key)
-                .and_modify(|held: &mut HashSet<String>| held.retain(|n| known.contains(n)))
-                .or_insert(known);
+                .and_modify(|(held_at, held): &mut (usize, HashSet<String>)| {
+                    if *held_at == at {
+                        held.clone_from(&known);
+                    } else {
+                        held.retain(|n| known.contains(n));
+                    }
+                })
+                .or_insert((at, known));
         },
         &mut || crate::fold_bound::proven_counters(parsed, &facts.arithmetic),
     );
@@ -464,7 +473,11 @@ pub fn proven_asked(
         negations: all.negations.into_iter().collect(),
         conversions: all.conversions.into_iter().collect(),
         appends_open: all.appends_open.into_iter().collect(),
-        nonnegative_locals: counters.into_inner(),
+        nonnegative_locals: counters
+            .into_inner()
+            .into_iter()
+            .map(|(key, (_, known))| (key, known))
+            .collect(),
         calls: all.calls,
         derived: all.derived,
         gates: all.gates,

@@ -425,7 +425,7 @@ pub(crate) fn fb_kept_by(ix: &FbIndex<'_, '_, '_>, callees: &[i64], i: i64) -> b
     for at in callees.iter() {
         let at = *at;
         let fun = match ix.fns.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if i >= fun.args.len() as i64 { return false; }
+        if ((i) as usize) >= fun.args.len() { return false; }
         if unsafe { nikaia_std::proven::read(&fun.args, (i) as usize) }.mutable { return false; }
     }
     true
@@ -1233,6 +1233,12 @@ pub fn fb_uses<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, source: &FbSource<
                     }
                 }
             },
+            _ => { },
+        }
+    }
+    for item in source.program.set_aside.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { uses.block(host, ix, body, -1); },
             _ => { },
         }
     }

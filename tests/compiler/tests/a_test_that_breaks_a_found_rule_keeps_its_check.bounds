@@ -1,0 +1,2 @@
+bounds in tests/a_test_that_breaks_a_found_rule_keeps_its_check.nika: 1 indexes, 0 proved; 0 operations, 0 proved
+    22  self.b[i]  checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)

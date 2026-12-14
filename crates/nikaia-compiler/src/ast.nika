@@ -95,6 +95,11 @@ impl Spanned[T] {
 /// Ein Nikaia-Programm ist eine Liste von Top-Level Items.
 pub struct Program {
 	pub items: Vec[Spanned[Item]],
+	/// **The `test` blocks a build leaves out** (ADR-269 D1): neither checked
+	/// nor emitted, read only by the walks, which give up each fact a test
+	/// could break (ADR-prover-loops-v1 D18), so a build proves what
+	/// `lower-std` and `nikaia test` prove.
+	pub set_aside: Vec[Spanned[Item]],
 }
 
 /// Top-Level Konstrukte (außerhalb von Funktionen)
