@@ -19,6 +19,7 @@ use std::process::Command;
 /// A client and a server in one program, which is what makes the test need no
 /// second process and no fixed port.
 const BOTH_ENDS: &str = "\
+use std::io
 use std::net
 
 fn talk(address: String) throws {
@@ -38,6 +39,9 @@ fn main() throws {
     let mut connection = listener.accept()
     let asked = connection.read()
     println(f\"server read {asked.len()}\")
+    // A socket write is no point of ADR-output-buffering-v1 D3: the line is
+    // written before the client can read the answer and print (D5.5, D7).
+    io::stdout().flush()
     connection.write(\"pong\")
     asking.join()
 }
