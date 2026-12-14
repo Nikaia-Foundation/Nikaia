@@ -1026,6 +1026,15 @@ impl EmitState {
 			for source in method.ret_from {
 				from_names.push(emit_text(world, source).clone())
 			}
+			// **What a `mut` parameter receives views the parameter its `from`
+			// names** (ADR-views-v5 D32): `mut out: Vec[E] from n` shares the
+			// lifetime with `n` as a result's `from` does.
+			for arg in method.args {
+				if arg.mutable {
+					let source = arg.from_param ?? continue
+					from_names.push(emit_text(world, source).clone())
+				}
+			}
 		}
 		let mut shares_a_lifetime = false
 		let mut params: Vec[String] = []
@@ -1059,6 +1068,10 @@ impl EmitState {
 					EmitLifetimes::Shared,
 				))
 				shares_a_lifetime = true
+			} else if arg.mutable && arg.from_param != null && !foreign {
+				// The views it receives live as long as their source (D32).
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Shared)
+				shares_a_lifetime = shares_a_lifetime || written.contains("'r")
 			} else if foreign {
 				written = self.emit_foreign_ty(world, walk, host, arg.ty)
 			} else if arg.ty.code != null && !arg.mutable && !arg.ty.is_view {

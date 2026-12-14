@@ -313,6 +313,7 @@ pub(crate) struct FnDecl {
     published: bool,
     pub(crate) beside: bool,
     pub(crate) of_a_trait: bool,
+    pub(crate) fed: Vec<i64>,
     pub(crate) changes_self: bool,
     pub(crate) makes_its_text: bool,
 }
@@ -334,6 +335,7 @@ pub(crate) struct TextDeclared {
 
 pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerContext, beside_calls: &collections::BTreeSet<String>) -> TextDeclared {
     let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names) };
+    let traits_fed = hb_traits_fed(&program.items, names);
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name, fields, is_public, .. } => {
@@ -366,11 +368,25 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                     }
                 }
             },
-            Item::Fn { .. } => { declare_function(&item.node, None, names, &mut declared, false, beside_calls); },
+            Item::Fn { .. } => { declare_function(&item.node, None, names, &mut declared, false, beside_calls, &vec![]); },
             Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                for method in methods.iter() { declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), names, &mut declared, trait_name.is_some(), beside_calls); }
+                let of = match trait_name {
+                    None => "",
+                    Some(t) => names.resolve(t),
+                };
+                for method in methods.iter() {
+                    let called = match &method.node {
+                        Item::Fn { name, .. } => { let name = *name; own_name((name).as_ref(), names) },
+                        _ => String::from(""),
+                    };
+                    let sources = nikaia_std::index::or(match *nikaia_std::index::get(&traits_fed, &(format!("{}::{}", of, called))) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), names, &mut declared, trait_name.is_some(), beside_calls, &sources);
+                }
             },
             Item::Grammar(def) => { declare_rules(def, names, &mut declared); },
             Item::Comptime { name, ty, .. } => {
@@ -397,12 +413,12 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
         declared.fns.insert(key, FnDecl { params: vec![], changes: vec![], keeps: vec![], options: vec![], text_options: collections::BTreeSet::new(), result: match rule.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, published: def.public && rule.is_entry, beside: true, of_a_trait: false, changes_self: false, makes_its_text: false });
+        }, published: def.public && rule.is_entry, beside: true, of_a_trait: false, fed: vec![], changes_self: false, makes_its_text: false });
     }
 }
 
 #[inline(always)]
-pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>) {
+pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>, trait_fed: &[i64]) {
     let (name, receiver, args, config, ret_type, is_public) = match item {
         Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, receiver, args, config, ret_type, is_public) },
         _ => return,
@@ -414,6 +430,12 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     let mut params: Vec<Type> = vec![];
     let mut changes: Vec<bool> = vec![];
     let mut keeps: Vec<bool> = vec![];
+    let mut fed: Vec<i64> = trait_fed.copy_owned();
+    let written = hb_fed_names(args, names);
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+        if nikaia_std::list::contains(&written, &names.resolve(arg.name)) && !fed.contains(&(at as i64)) { fed.push(at as i64); }
+    } } } }
     for arg in args.iter() {
         params.push(arg.ty.clone());
         changes.push(arg.mutable);
@@ -426,7 +448,7 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, changes_self, makes_its_text: late_makes_its_text(item, names) });
+    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, fed, changes_self, makes_its_text: late_makes_its_text(item, names) });
 }
 
 pub(crate) fn own_name(name: Option<&winnow_grammar::Symbol>, names: &winnow_grammar::InternerContext) -> String {
@@ -2846,7 +2868,7 @@ pub(crate) fn lendable_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_,
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if function.of_a_trait || at >= function.params.len() as i64 || *nikaia_std::index::get(&function.changes, nikaia_std::index::at(at)) { return None; }
+    if function.of_a_trait && !function.fed.contains(&at) || at >= function.params.len() as i64 || *nikaia_std::index::get(&function.changes, nikaia_std::index::at(at)) { return None; }
     if at < function.keeps.len() as i64 && *nikaia_std::index::get(&function.keeps, nikaia_std::index::at(at)) { return None; }
     let ty = (*nikaia_std::index::get(&function.params, nikaia_std::index::at(at))).clone();
     if !plain_string(ask.names, &ty) || ty.is_view { return None; }
@@ -6146,7 +6168,19 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     let of_a_trait = nikaia_std::index::or((*nikaia_std::index::get(&walk.declared.fns, &key)).as_ref().map(|__nikaia_it| __nikaia_it.of_a_trait), || false);
     let held = walk_lists_of_views(&key, args.len() as i64, walk);
     let free: Option<String> = if target.is_none() { Some(nikaia_std::block::Text::from(key.to_string())) } else { None };
-    let lent_fields: collections::BTreeSet<String> = if of_a_trait { collections::BTreeSet::new() } else { hb_text_field_roots(item, ask.names, &walk.declared.private_structs, &walk.declared.private_fields, (free).as_deref(), &held) };
+    let lent_fields: collections::BTreeSet<String> = if of_a_trait {
+        let mut fed: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        match *nikaia_std::index::get(&walk.declared.fns, &key) {
+            None => { },
+            Some(found) => { fed = found.fed.copy_owned(); },
+        }
+        let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+            if fed.contains(&(at as i64)) && !arg.keep && !arg.mutable && (*arg.ty.code).is_none() { lent.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
+        } } } }
+        lent
+    } else { hb_text_field_roots(item, ask.names, &walk.declared.private_structs, &walk.declared.private_fields, (free).as_deref(), &held) };
     let mut at = 0;
     for arg in args.iter() {
         let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
@@ -7247,9 +7281,10 @@ pub fn tier_hand_back(program: &mut Program, words: &winnow_grammar::InternerCon
     let fields = hb_private_fields(&program.items, words);
     let mut views: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     let mut made: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let fed = hb_traits_fed(&program.items, words);
     loop {
         let before = views.len() as i64;
-        for item in program.items.iter_mut() { hb_item(&mut (*item).node, words, &plain, &private, &fields, &held, &mut views, &mut made); }
+        for item in program.items.iter_mut() { hb_item(&mut (*item).node, words, &plain, &private, &fields, &held, &mut views, &mut made, &fed); }
         if (views.len() as i64) == before { break; }
     }
     sf_slice_fields(program, words, package);
@@ -7579,14 +7614,25 @@ pub(crate) fn sv_through_an_index(expr: &Expr) -> bool {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, made: &mut collections::BTreeSet<String>) {
+pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, made: &mut collections::BTreeSet<String>, fed: &collections::BTreeMap<String, Vec<i64>>) {
     match item {
         Item::Fn { .. } => { hb_fn(item, words, plain, private, fields, held, views, true); },
         Item::Impl { trait_name, target, methods, .. } => {
             let trait_name = *trait_name;
             if trait_name.is_none() { for method in methods.iter_mut() { hb_fn(&mut (*method).node, words, plain, private, fields, held, views, false); } } else {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
-                for method in methods.iter_mut() { hb_trait_from(&mut (*method).node, words, plain, &owner, made); }
+                let of = nikaia_std::block::Text::from(words.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
+                for method in methods.iter_mut() {
+                    let called = match &(*method).node {
+                        Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()) },
+                        _ => continue,
+                    };
+                    let sources = nikaia_std::index::or(match *nikaia_std::index::get(&fed, &(format!("{}::{}", of, called))) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    hb_trait_from(&mut (*method).node, words, plain, &owner, made, &sources);
+                }
             }
         },
         _ => { },
@@ -7594,22 +7640,24 @@ pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, 
 }
 
 #[inline(always)]
-pub(crate) fn hb_trait_from(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, owner: &str, made: &mut collections::BTreeSet<String>) {
+pub(crate) fn hb_trait_from(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, owner: &str, made: &mut collections::BTreeSet<String>, sources: &[i64]) {
     match item {
         Item::Fn { name, args, ret_type, is_extern, ret_from, .. } => {
             let is_extern = *is_extern; let name = *name;
-            if is_extern || ret_from.is_empty() { return; }
+            let fed = hb_fed_names(&args, words);
+            if is_extern || ret_from.is_empty() && fed.is_empty() && sources.is_empty() { return; }
             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-            let key = format!("{}::{}", owner, words.resolve(symbol));
-            let mut at = 0;
+            let key = format!("{}::{}", owner, words.resolve(symbol)); #[allow(clippy::redundant_locals)] let fed = fed;
+            let mut at: i64 = 0;
             for arg in args.iter_mut() {
-                let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let named = sources.contains(&at) || nikaia_std::list::contains(&fed, &words.resolve((*arg).name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 if named && !(*arg).keep && !(*arg).mutable && hb_plain_text(&(*arg).ty, words) {
                     hb_set(&mut (*arg).ty);
                     made.insert(format!("param {} {}", key, at));
                 } else if named && !(*arg).keep && !(*arg).mutable && !(*arg).ty.is_view && hb_type_may_be_a_view(&(*arg).ty, words, plain) { hb_set(&mut (*arg).ty); }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
+            if ret_from.is_empty() { return; }
             let text_result = match ret_type {
                 Some(t) => hb_plain_text(t, words),
                 None => false,
@@ -7621,6 +7669,40 @@ pub(crate) fn hb_trait_from(item: &mut Item, words: &winnow_grammar::InternerCon
         },
         _ => { },
     }
+}
+
+pub(crate) fn hb_fed_names(args: &[FnArg], words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for arg in args.iter() {
+        if arg.mutable {
+            let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+            out.push(nikaia_std::block::Text::from(words.resolve(source).to_string()));
+        }
+    }
+    out
+}
+
+pub(crate) fn hb_traits_fed(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<i64>> {
+    let mut out: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Trait { name, methods, .. } => {
+                let name = *name;
+                for method in methods.iter() {
+                    let fed = hb_fed_names(&method.node.args, words);
+                    if fed.is_empty() { continue; }
+                    let mut at: Vec<i64> = vec![];
+                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method.node.args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (position, arg) = __nikaia_item; 
+                        if nikaia_std::list::contains(&fed, &words.resolve(arg.name)) { at.push(position as i64); }
+                    } } } }
+                    out.insert(format!("{}::{}", words.resolve(name), words.resolve(method.node.name)), at);
+                }
+            },
+            _ => { },
+        }
+    }
+    out
 }
 
 pub(crate) fn hb_plain_text(t: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(t.name) == "String" && t.generics.is_empty() && !t.is_view && !t.is_nullable && !t.is_mut && !t.is_slice && (*t.code).is_none() }
