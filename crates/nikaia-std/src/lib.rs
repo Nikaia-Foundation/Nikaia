@@ -278,7 +278,10 @@ pub mod meta {
     clippy::int_plus_one,
     clippy::len_without_is_empty,
     clippy::needless_return,
-    clippy::precedence
+    clippy::precedence,
+    // A literal of a type with rules (ADR-369) is bound to the type's name,
+    // its first letter small, which a failure shows (`mapTable`).
+    non_snake_case
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");
