@@ -1,0 +1,208 @@
+CI run https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49232331310: failure (cancelled at the first failed job)
+
+What failed in the job lint, from anywhere in its log:
+
+
+Last 200 lines of the job lint (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49232331310/job/151459265716):
+2026-12-14T07:06:40.1295117Z 376895acd30434bb2c1ded5fea12935d8de7a27f
+2026-12-14T07:06:40.1514123Z ##[group]Run rustup show
+2026-12-14T07:06:40.1514611Z [36;1mrustup show[0m
+2026-12-14T07:06:40.1544462Z shell: /usr/bin/bash -e {0}
+2026-12-14T07:06:40.1544960Z env:
+2026-12-14T07:06:40.1545272Z   CARGO_TERM_COLOR: always
+2026-12-14T07:06:40.1545633Z ##[endgroup]
+2026-12-14T07:06:40.2078578Z Default host: x86_64-unknown-linux-gnu
+2026-12-14T07:06:40.2079602Z rustup home:  /home/runner/.rustup
+2026-12-14T07:06:40.2079920Z 
+2026-12-14T07:06:40.2391546Z installed toolchains
+2026-12-14T07:06:40.2392407Z --------------------
+2026-12-14T07:06:40.2393013Z stable-x86_64-unknown-linux-gnu (active, default)
+2026-12-14T07:06:40.2393442Z 
+2026-12-14T07:06:40.2393669Z active toolchain
+2026-12-14T07:06:40.2394107Z ----------------
+2026-12-14T07:06:40.2394621Z name: stable-x86_64-unknown-linux-gnu
+2026-12-14T07:06:40.2395384Z active because: overridden by '/home/runner/work/Nikaia/Nikaia/rust-toolchain.toml'
+2026-12-14T07:06:40.2396147Z installed targets:
+2026-12-14T07:06:40.2544643Z   x86_64-unknown-linux-gnu
+2026-12-14T07:06:41.3093877Z ##[group]Run actions/cache@v4
+2026-12-14T07:06:41.3094256Z with:
+2026-12-14T07:06:41.3094609Z   path: ~/.cargo/registry
+~/.cargo/git
+target
+
+2026-12-14T07:06:41.3095212Z   key: Linux-cargo-clippy-54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93
+2026-12-14T07:06:41.3095852Z   restore-keys: Linux-cargo-clippy-
+2026-12-14T07:06:41.3096247Z   enableCrossOsArchive: false
+2026-12-14T07:06:41.3096607Z   fail-on-cache-miss: false
+2026-12-14T07:06:41.3096960Z   lookup-only: false
+2026-12-14T07:06:41.3097436Z   save-always: false
+2026-12-14T07:06:41.3097850Z env:
+2026-12-14T07:06:41.3098243Z   CARGO_TERM_COLOR: always
+2026-12-14T07:06:41.3098558Z ##[endgroup]
+2026-12-14T07:06:41.4149263Z (node:2899) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T07:06:41.4150056Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T07:06:41.6705024Z Cache hit for: Linux-cargo-clippy-54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93
+2026-12-14T07:06:41.6852467Z (node:2899) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-14T07:06:42.9572672Z Received 33554432 of 95611910 (35.1%), 31.9 MBs/sec
+2026-12-14T07:06:43.3341517Z Received 95611910 of 95611910 (100.0%), 66.2 MBs/sec
+2026-12-14T07:06:43.3342616Z Cache Size: ~91 MB (95611910 B)
+2026-12-14T07:06:43.3417066Z [command]/usr/bin/tar -xf /home/runner/work/_temp/224c099f-231a-40ba-9d7c-9d68318bc8a6/cache.tzst -P -C /home/runner/work/Nikaia/Nikaia --use-compress-program unzstd
+2026-12-14T07:06:43.9379534Z Cache restored successfully
+2026-12-14T07:06:43.9599428Z Cache restored from key: Linux-cargo-clippy-54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93
+2026-12-14T07:06:43.9736612Z ##[group]Run cargo fmt --all --check
+2026-12-14T07:06:43.9737080Z [36;1mcargo fmt --all --check[0m
+2026-12-14T07:06:43.9759870Z shell: /usr/bin/bash -e {0}
+2026-12-14T07:06:43.9760377Z env:
+2026-12-14T07:06:43.9760710Z   CARGO_TERM_COLOR: always
+2026-12-14T07:06:43.9761082Z ##[endgroup]
+2026-12-14T07:06:46.2886271Z ##[group]Run python3 scripts/badges.py --check
+2026-12-14T07:06:46.2887034Z [36;1mpython3 scripts/badges.py --check[0m
+2026-12-14T07:06:46.2917970Z shell: /usr/bin/bash -e {0}
+2026-12-14T07:06:46.2918632Z env:
+2026-12-14T07:06:46.2919168Z   CARGO_TERM_COLOR: always
+2026-12-14T07:06:46.2919635Z ##[endgroup]
+2026-12-14T07:06:46.3916143Z ##[group]Run cargo clippy --all-targets -- -D warnings
+2026-12-14T07:06:46.3916675Z [36;1mcargo clippy --all-targets -- -D warnings[0m
+2026-12-14T07:06:46.3939695Z shell: /usr/bin/bash -e {0}
+2026-12-14T07:06:46.3940065Z env:
+2026-12-14T07:06:46.3940499Z   CARGO_TERM_COLOR: always
+2026-12-14T07:06:46.3940878Z ##[endgroup]
+2026-12-14T07:06:46.5017621Z [1m[33mwarning[0m[1m: unused workspace dependency `clap`[0m
+2026-12-14T07:06:46.5018636Z   [1m[94m--> [0mCargo.toml:38:1
+2026-12-14T07:06:46.5019201Z    [1m[94m|[0m
+2026-12-14T07:06:46.5020004Z [1m[94m38[0m [1m[94m|[0m clap = { version = "4.5", features = ["derive"] }
+2026-12-14T07:06:46.5020745Z    [1m[94m|[0m [1m[33m^^^^[0m
+2026-12-14T07:06:46.5021676Z    [1m[94m|[0m
+2026-12-14T07:06:46.5028255Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-14T07:06:46.5029392Z [1m[96mhelp[0m: consider removing the workspace dependency `clap`
+2026-12-14T07:06:46.5030543Z [1m[33mwarning[0m[1m: unused workspace dependency `serde`[0m
+2026-12-14T07:06:46.5031323Z   [1m[94m--> [0mCargo.toml:36:1
+2026-12-14T07:06:46.5031925Z    [1m[94m|[0m
+2026-12-14T07:06:46.5032655Z [1m[94m36[0m [1m[94m|[0m serde = { version = "1.0", features = ["derive"] }
+2026-12-14T07:06:46.5033404Z    [1m[94m|[0m [1m[33m^^^^^[0m
+2026-12-14T07:06:46.5034000Z    [1m[94m|[0m
+2026-12-14T07:06:46.5034672Z [1m[96mhelp[0m: consider removing the workspace dependency `serde`
+2026-12-14T07:06:46.5035661Z [1m[33mwarning[0m[1m: unused workspace dependency `serde_json`[0m
+2026-12-14T07:06:46.5036380Z   [1m[94m--> [0mCargo.toml:37:1
+2026-12-14T07:06:46.5036919Z    [1m[94m|[0m
+2026-12-14T07:06:46.5037704Z [1m[94m37[0m [1m[94m|[0m serde_json = "1.0"
+2026-12-14T07:06:46.5038378Z    [1m[94m|[0m [1m[33m^^^^^^^^^^[0m
+2026-12-14T07:06:46.5038973Z    [1m[94m|[0m
+2026-12-14T07:06:46.5039664Z [1m[96mhelp[0m: consider removing the workspace dependency `serde_json`
+2026-12-14T07:06:46.5040582Z [1m[33mwarning[0m[1m: unused workspace dependency `thiserror`[0m
+2026-12-14T07:06:46.5041402Z   [1m[94m--> [0mCargo.toml:39:1
+2026-12-14T07:06:46.5041920Z    [1m[94m|[0m
+2026-12-14T07:06:46.5042527Z [1m[94m39[0m [1m[94m|[0m thiserror = "1.0"
+2026-12-14T07:06:46.5043160Z    [1m[94m|[0m [1m[33m^^^^^^^^^[0m
+2026-12-14T07:06:46.5043793Z    [1m[94m|[0m
+2026-12-14T07:06:46.5044526Z [1m[96mhelp[0m: consider removing the workspace dependency `thiserror`
+2026-12-14T07:06:46.5045929Z [1m[33mwarning[0m: workspace (manifest) generated 4 warnings
+2026-12-14T07:06:46.7517036Z [1m[92m    Checking[0m text-key v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/text-key)
+2026-12-14T07:06:46.7518395Z [1m[92m    Checking[0m proven-index v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/proven-index)
+2026-12-14T07:06:46.7519808Z [1m[92m    Checking[0m checked-text v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/checked-text)
+2026-12-14T07:06:46.7557885Z [1m[92m    Checking[0m polled v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/polled)
+2026-12-14T07:06:46.9402869Z [1m[92m    Checking[0m tether v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/tether)
+2026-12-14T07:06:46.9568614Z [1m[92m    Checking[0m file-ring v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/file-ring)
+2026-12-14T07:06:47.0037719Z [1m[92m    Checking[0m child-usage v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/child-usage)
+2026-12-14T07:06:47.0142246Z [1m[92m    Checking[0m byte-blocks v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/byte-blocks)
+2026-12-14T07:06:47.0750146Z [1m[92m    Checking[0m privileged-start v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/privileged-start)
+2026-12-14T07:06:47.0953304Z [1m[92m    Checking[0m c-boundary v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/c-boundary)
+2026-12-14T07:06:47.1169678Z [1m[92m    Checking[0m c-text v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/c-text)
+2026-12-14T07:06:47.1177854Z [1m[92m    Checking[0m ref-or-box v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/ref-or-box)
+2026-12-14T07:06:47.1402952Z [1m[92m    Checking[0m sha256-ni v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/sha256-ni)
+2026-12-14T07:06:47.1587817Z [1m[92m    Checking[0m joined-borrow v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/joined-borrow)
+2026-12-14T07:06:47.1623169Z [1m[92m    Checking[0m shared-bytes v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/shared-bytes)
+2026-12-14T07:06:47.1750593Z [1m[92m    Checking[0m low-bits v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/low-bits)
+2026-12-14T07:06:47.1846166Z [1m[92m    Checking[0m task-block v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/task-block)
+2026-12-14T07:06:47.1928132Z [1m[92m    Checking[0m crc32c v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/crc32c)
+2026-12-14T07:06:47.2078797Z [1m[92m    Checking[0m moved-task v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/unsafe/moved-task)
+2026-12-14T07:06:47.2126923Z [1m[92m   Compiling[0m nikaia v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/nikaia)
+2026-12-14T07:06:47.2218171Z [1m[92m    Checking[0m orchestrator v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/orchestrator)
+2026-12-14T07:06:47.5368910Z [1m[92m    Checking[0m nikaia-std v0.1.0 (/home/runner/work/Nikaia/Nikaia/crates/nikaia-std)
+2026-12-14T07:06:48.1788252Z [1m[92m    Checking[0m sendfile-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/sendfile)
+2026-12-14T07:06:48.4589425Z [1m[92m    Checking[0m par-map-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/par-map)
+2026-12-14T07:06:48.5379074Z [1m[92m    Checking[0m brc-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/brc)
+2026-12-14T07:06:48.7549135Z [1m[92m    Checking[0m refcount-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/refcount)
+2026-12-14T07:06:48.7939245Z [1m[92m    Checking[0m lockfloor-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/lockfloor)
+2026-12-14T07:06:48.8269328Z [1m[92m    Checking[0m taskblock-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/taskblock)
+2026-12-14T07:06:49.0248719Z [1m[92m    Checking[0m wide-ops-bench v0.0.0 (/home/runner/work/Nikaia/Nikaia/benches/wide-ops)
+2026-12-14T07:07:32.8004404Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T07:07:32.8006099Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:191:16
+2026-12-14T07:07:32.8007069Z     [1m[94m|[0m
+2026-12-14T07:07:32.8008564Z [1m[94m191[0m [1m[94m|[0m             if *(&ctrl[nikaia_std::index::at(index)]) < 128 {
+2026-12-14T07:07:32.8009961Z     [1m[94m|[0m                [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `ctrl[nikaia_std::index::at(index)]`[0m
+2026-12-14T07:07:32.8010922Z     [1m[94m|[0m
+2026-12-14T07:07:32.8012192Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T07:07:32.8013658Z     [1m[94m= [0m[1mnote[0m: `-D clippy::deref-addrof` implied by `-D warnings`
+2026-12-14T07:07:32.8015159Z     [1m[94m= [0m[1mhelp[0m: to override `-D warnings` add `#[allow(clippy::deref_addrof)]`
+2026-12-14T07:07:32.8015964Z 
+2026-12-14T07:07:32.8016448Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T07:07:32.8017730Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:322:28
+2026-12-14T07:07:32.8018573Z     [1m[94m|[0m
+2026-12-14T07:07:32.8020619Z [1m[94m322[0m [1m[94m|[0m [1m[94m...[0m { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
+2026-12-14T07:07:32.8025336Z     [1m[94m|[0m       [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]`[0m
+2026-12-14T07:07:32.8027943Z     [1m[94m|[0m
+2026-12-14T07:07:32.8029091Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T07:07:32.8029995Z 
+2026-12-14T07:07:32.8030497Z [1m[91merror[0m[1m: immediately dereferencing a reference[0m
+2026-12-14T07:07:32.8031757Z    [1m[94m--> [0mcrates/nikaia-std/src/runtime/lowered/table.rs:565:45
+2026-12-14T07:07:32.8032539Z     [1m[94m|[0m
+2026-12-14T07:07:32.8034663Z [1m[94m565[0m [1m[94m|[0m [1m[94m...[0m { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
+2026-12-14T07:07:32.8038864Z     [1m[94m|[0m       [1m[91m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [1m[91mhelp: try: `{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]`[0m
+2026-12-14T07:07:32.8041380Z     [1m[94m|[0m
+2026-12-14T07:07:32.8042605Z     [1m[94m= [0m[1mhelp[0m: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#deref_addrof
+2026-12-14T07:07:32.8043563Z 
+2026-12-14T07:07:36.4939540Z [1m[91merror[0m: could not compile `nikaia-std` (lib) due to 3 previous errors
+2026-12-14T07:07:36.4940852Z [1m[33mwarning[0m: build failed, waiting for other jobs to finish...
+2026-12-14T07:07:36.5020694Z [1m[91merror[0m: could not compile `nikaia-std` (lib test) due to 3 previous errors
+2026-12-14T07:07:36.5021659Z [1m[33mwarning[0m[1m: unused dependency `crc32c`[0m
+2026-12-14T07:07:36.5024211Z   [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:99:1
+2026-12-14T07:07:36.5024953Z    [1m[94m|[0m
+2026-12-14T07:07:36.5025510Z [1m[94m99[0m [1m[94m|[0m crc32c = { path = "../unsafe/crc32c" }
+2026-12-14T07:07:36.5026083Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T07:07:36.5026578Z    [1m[94m|[0m
+2026-12-14T07:07:36.5027505Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+2026-12-14T07:07:36.5028390Z [1m[96mhelp[0m: consider removing the dependency on `crc32c`
+2026-12-14T07:07:36.5029143Z [1m[33mwarning[0m[1m: unused dependency `low-bits`[0m
+2026-12-14T07:07:36.5029755Z   [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:96:1
+2026-12-14T07:07:36.5030184Z    [1m[94m|[0m
+2026-12-14T07:07:36.5030648Z [1m[94m96[0m [1m[94m|[0m low-bits = { path = "../unsafe/low-bits" }
+2026-12-14T07:07:36.5031233Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T07:07:36.5031678Z    [1m[94m|[0m
+2026-12-14T07:07:36.5032114Z [1m[96mhelp[0m: consider removing the dependency on `low-bits`
+2026-12-14T07:07:36.5032673Z [1m[33mwarning[0m[1m: unused dependency `sha256-ni`[0m
+2026-12-14T07:07:36.5033245Z    [1m[94m--> [0mcrates/nikaia-std/Cargo.toml:101:1
+2026-12-14T07:07:36.5033664Z     [1m[94m|[0m
+2026-12-14T07:07:36.5034132Z [1m[94m101[0m [1m[94m|[0m sha256-ni = { path = "../unsafe/sha256-ni" }
+2026-12-14T07:07:36.5035010Z     [1m[94m|[0m [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+2026-12-14T07:07:36.5035536Z     [1m[94m|[0m
+2026-12-14T07:07:36.5035981Z [1m[96mhelp[0m: consider removing the dependency on `sha256-ni`
+2026-12-14T07:07:36.5036543Z [1m[33mwarning[0m: `nikaia-std` (manifest) generated 3 warnings
+2026-12-14T07:07:36.5037069Z [1m[33mwarning[0m[1m: unused dependency `which`[0m
+2026-12-14T07:07:36.5037745Z   [1m[94m--> [0mcrates/orchestrator/Cargo.toml:16:1
+2026-12-14T07:07:36.5038217Z    [1m[94m|[0m
+2026-12-14T07:07:36.5038591Z [1m[94m16[0m [1m[94m|[0m which = "6.0"
+2026-12-14T07:07:36.5039020Z    [1m[94m|[0m [1m[33m^^^^^^^^^^^^^[0m
+2026-12-14T07:07:36.5039451Z    [1m[94m|[0m
+2026-12-14T07:07:36.5039984Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_dependencies` is set to `warn` by default
+2026-12-14T07:07:36.5040736Z [1m[96mhelp[0m: consider removing the dependency on `which`
+2026-12-14T07:07:36.5041313Z [1m[33mwarning[0m: `orchestrator` (manifest) generated 1 warning
+2026-12-14T07:07:36.5159770Z ##[error]Process completed with exit code 101.
+2026-12-14T07:07:36.5313458Z Post job cleanup.
+2026-12-14T07:07:36.6152715Z [command]/usr/bin/git version
+2026-12-14T07:07:36.6192696Z git version 2.56.1
+2026-12-14T07:07:36.6229450Z Temporarily overriding HOME='/home/runner/work/_temp/76676740-8572-4d79-96f7-1be921fd0cad' before making global git config changes
+2026-12-14T07:07:36.6231369Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T07:07:36.6233600Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-14T07:07:36.6271215Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T07:07:36.6304708Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T07:07:36.6582395Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T07:07:36.6612256Z http.https://github.com/.extraheader
+2026-12-14T07:07:36.6624641Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T07:07:36.6663175Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T07:07:36.6983715Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T07:07:36.7019898Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T07:07:36.7453252Z Cleaning up orphan processes
+2026-12-14T07:07:36.7788327Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+Gate: red lint
