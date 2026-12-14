@@ -700,6 +700,9 @@ pub fn bounds_beside(
 	for item in program.items {
 		derived_item_names(item.node, words, names)
 	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, names)
+	}
 	let mut scan = FieldsScan {
 		live: collections::BTreeMap(),
 		walked: false,
@@ -722,6 +725,9 @@ pub fn bounds_beside(
 	}
 	let mut ignored: collections::BTreeSet[i64] = collections::BTreeSet()
 	for item in program.items {
+		fields_item(item, words, scan, ignored)
+	}
+	for item in program.set_aside {
 		fields_item(item, words, scan, ignored)
 	}
 	let mut constructors: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
@@ -763,6 +769,12 @@ pub fn bounds_tests_changed(
 		field_types: fields_types(program, words),
 	}
 	for item in program.items {
+		match item.node {
+			Item::Test { body, .. } => fields_block(body, words, scan),
+			else => {},
+		}
+	}
+	for item in program.set_aside {
 		match item.node {
 			Item::Test { body, .. } => fields_block(body, words, scan),
 			else => {},
@@ -1062,6 +1074,9 @@ fn fields_seen(
 	}
 	let mut writers: collections::BTreeSet[i64] = collections::BTreeSet()
 	for item in program.items {
+		fields_item(item, words, scan, writers)
+	}
+	for item in program.set_aside {
 		fields_item(item, words, scan, writers)
 	}
 	// A write or a mention beside takes the field out (`fields_write` and

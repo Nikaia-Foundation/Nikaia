@@ -342,3 +342,29 @@ The risk, named: option 2 is as sound as its conservative reading of the
 tests. §3 lists what a test can break, and a probe confirms each row in the
 same file and in another; a fact §3 missed would be missed here too.
 Before it ships, those probes become tests in `tests/compiler/tests/`.
+
+## 8. Built (2026-12-14)
+
+Option 2 is built as ADR-prover-loops-v1 D18, which replaces D17:
+
+* The found rules drop a field a file's own `test` block changes
+  (`bounds_tests_changed`, step 1).
+* `nikaia build` and `check` set the `test` blocks aside
+  (`Program.set_aside`): neither checked nor emitted, read by the walks
+  (step 2).
+* `lower-std` proves a file with tests as the package proves it and hands
+  that proof to the lowering of the parse with the tests as functions
+  (`bounds::hand_over`); the counters a walk found never negative are kept by
+  where the body stands, not by its address (step 3 for `lower-std`).
+* Tests: `a_test_that_breaks_a_found_rule_keeps_its_check`,
+  `a_test_that_writes_a_list_field_keeps_its_bound`,
+  `a_function_a_test_calls_derives_no_precondition`, each proved without
+  its test block and checked with it.
+
+**Measured** (cold `lower-std`, `NIKAIA_LOWER_TIMES=1`, `target/fast`, one
+machine, 4 cores): logic's `ledger panics` 143 s with the build's old book,
+46 s once `nikaia build` in `packages/logic` wrote the book with the tests set
+aside. The lowered library is the same in both runs. Against D17 the lowered
+library proves 25 accesses more in `sv_sat`, 5 fewer in `sv_simplex`, 2 fewer
+each in `sv_elim`, `sv_smt` and the runtime's `text_float`; every test function
+keeps all its checks.
