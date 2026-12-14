@@ -87,6 +87,9 @@ struct KeepsWalk {
 	view_lists: collections::BTreeSet[String],
 	/// The `for`s over a name at its last use (`check_last_walks`).
 	last_walks: collections::BTreeMap[i64, CheckLastWalk],
+	/// **The struct a local was bound to a literal of** (#3822): `let l = L
+	/// { .. }` makes `l.first()` `L::first`, not every `first` there is.
+	literals: collections::BTreeMap[String, String],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -107,6 +110,7 @@ pub fn uses_in(
 		declared_views: collections::BTreeSet(),
 		view_lists: collections::BTreeSet(),
 		last_walks: check_last_walks(interner, body),
+		literals: collections::BTreeMap(),
 	}
 	keeps_block(body, interner, holes_of, context, own, library, walk)
 	// **The value a body ends in leaves the call**, as a `return` does.
@@ -210,6 +214,18 @@ fn keeps_statement(
 			}
 			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
 			for bound in names {
+				walk.literals.remove(interner.resolve(bound))
+				match value {
+					Expr::StructLit { name, .. } => {
+						if names.len() == 1 {
+							walk.literals.insert(
+								interner.resolve(bound).clone(),
+								interner.resolve(name).clone(),
+							)
+						}
+					},
+					else => {},
+				}
 				if names.len() == 1 && keeps_a_list_of_views(ty, interner) {
 					walk.view_lists.insert(interner.resolve(bound).clone())
 				} else {
@@ -246,8 +262,8 @@ fn keeps_statement(
 						source => {
 							if context.parameters.contains(source)
 								&& !context.lent.contains(source) {
-									walk.uses.kept.insert(source.clone())
-								}
+								walk.uses.kept.insert(source.clone())
+							}
 						},
 						null => {},
 					}
@@ -448,8 +464,8 @@ fn keeps_lent_into_declared(
 				|| ty.is_tuple
 				|| ty.generics.len() == 0
 				|| (base != "Array" && base != "Vec") {
-					return
-				}
+				return
+			}
 			for item in items {
 				keeps_lent_into_declared(item, ty.generics[0], interner, context, marked)
 			}
@@ -674,8 +690,8 @@ fn reached_of(
 			let parameter = parameter_named(base, interner, context) ?? return found
 			if parameter != "self"
 				&& !a_field_that_copies(parameter, interner.resolve(name), context) {
-					found.insert(parameter)
-				}
+				found.insert(parameter)
+			}
 		}
 		Expr::Call { func, args, .. } => {
 			if through_calls {
@@ -956,10 +972,10 @@ fn keeps_expression(
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			if a_read_option(receiver, interner, context)
 				&& a_method_that_lends(interner.resolve(method), context, own, library) {
-					keeps_read_option(receiver, interner, holes_of, context, own, library, walk)
-				} else {
-					keeps_expression(receiver, interner, holes_of, context, own, library, walk)
-				}
+				keeps_read_option(receiver, interner, holes_of, context, own, library, walk)
+			} else {
+				keeps_expression(receiver, interner, holes_of, context, own, library, walk)
+			}
 			keeps_expressions(args, interner, holes_of, context, own, library, walk)
 			for setting in config {
 				keeps_expression(setting.value, interner, holes_of, context, own, library, walk)
@@ -1291,13 +1307,21 @@ fn classify(
 					if context.parameters.contains(named)
 						&& !keeps_a_lent_text(named, context)
 						&& !lent_here {
-							walk.uses.kept.insert(named)
-						}
+						walk.uses.kept.insert(named)
+					}
 				} else {
 					let value = field.value ?? continue
 					let lent = parameter_named(value, interner, context)
-					let lent_here = viewing
-						&& keeps_lendable(keeps_place_root(value, interner) ?? "", context)
+					let lent_here = (viewing
+							&& keeps_lendable(keeps_place_root(value, interner) ?? "", context))
+						|| keeps_bytes_of_text(
+							of,
+							interner.resolve(field.name),
+							value,
+							interner,
+							context,
+							own,
+						)
 					if !lent_here && (lent == null || !keeps_a_lent_text(lent ?? "", context)) {
 						keep_part(field.value, interner, context, own, library, walk)
 					}
@@ -1360,13 +1384,13 @@ fn classify(
 		Expr::SafeField { base, name, .. } => {
 			if ["bytes", "scalars", "graphemes"].contains(interner.resolve(name))
 				&& keeps_a_text_parameter(base, interner, context) {
-					return
-				}
+				return
+			}
 			let parameter = parameter_named(base, interner, context)
 			if parameter == null
 				|| !a_field_that_copies(parameter ?? "", interner.resolve(name), context) {
-					keep_named(base, interner, context, own, library, walk)
-				}
+				keep_named(base, interner, context, own, library, walk)
+			}
 		},
 		Expr::Try(value, _) => keep_named(value, interner, context, own, library, walk),
 		Expr::Async(value, _, _, _, _) => keep_named(value, interner, context, own, library, walk),
@@ -1394,8 +1418,8 @@ fn classify(
 			if parameter_named(value, interner, context) == null {
 				if part_of_a_parameter(value, interner, context) != null
 					&& an_arm_hands_on_what_it_binds(arms, interner) {
-						keep_part(value, interner, context, own, library, walk)
-					}
+					keep_part(value, interner, context, own, library, walk)
+				}
 				// **What an arm binds of a part of a parameter is a part of
 				// the parameter** (#2417), as it is for the whole one below:
 				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
@@ -1626,6 +1650,8 @@ fn keep_receiver(
 		return
 	}
 	let mut names: Vec[String] = []
+	let mut viewed: Vec[String] = []
+	let mut literal: String? = null
 	match receiver {
 		Expr::Variable(ident, _) => {
 			if method == "clone" && context.cloned_keeps.contains(interner.resolve(ident)) {
@@ -1633,9 +1659,11 @@ fn keep_receiver(
 			}
 			if context.parameters.contains(interner.resolve(ident)) {
 				names.push(interner.resolve(ident).clone())
+			} else {
+				literal = walk.literals[interner.resolve(ident)]?.clone()
 			}
 			for one in keeps_viewed_of(receiver, interner, context, own, library, walk) {
-				names.push(one)
+				viewed.push(one)
 			}
 		}
 		Expr::Field { .. } => {
@@ -1657,10 +1685,12 @@ fn keep_receiver(
 		}
 		else => {}
 	}
-	if names.len() == 0 {
+	if names.len() == 0 && viewed.len() == 0 {
 		return
 	}
-	let owner = keeps_owner_of(receiver, method, interner, context, own, library)
+	let by_literal = keeps_literal_owner(literal, method, own)
+	let a_literal = by_literal != null
+	let owner = keeps_owner_of(receiver, method, interner, context, own, library) ?? by_literal
 	let ours = receiver_taken_in(own, context.own_methods, method, owner)
 	let theirs = receiver_taken_in(library, context.library_methods, method, owner)
 	// **`.clone()` reads its receiver and makes a copy** (Part I 2.3;
@@ -1672,6 +1702,27 @@ fn keep_receiver(
 	if fails_closed || ours.hit || theirs.hit {
 		walk.uses.kept.extend(names.clone())
 	}
+	// **What a struct literal's local views leaves only with the local**
+	// (Part I 6.6, #3822): `l.first()` of `let mut l = L { .. }`, where this
+	// file declares `L::first(mut self)`, changes `l` in place and nothing of
+	// the parameter `l` views; what the method keeps of its arguments
+	// `keep_method_arguments` asks. One that takes `l` whole may hand it on.
+	// Any other receiver changed in place (`ts.push(v)` of a list) keeps what
+	// it views.
+	let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit }
+	if fails_closed || taken {
+		walk.uses.kept.extend(viewed.clone())
+	}
+}
+
+// The struct a local was bound to a literal of, where this file declares
+// `method` on it.
+fn keeps_literal_owner(literal: ref String?, method: ref String, own: ref Ledger) -> String? {
+	let of = literal ?? return null
+	if own.functions.contains_key(f"{of}::{method}") {
+		return of.clone()
+	}
+	return null
 }
 
 /// **A view of a text is borrowed from it** (ADR-320 D3, D11): a method that
@@ -1743,9 +1794,11 @@ fn keeps_field_root(
 }
 
 fn takes_its_receiver(contract: ref FnContract) -> bool {
-	if contract.mutates {
-		return true
-	}
+	return contract.mutates || takes_its_receiver_whole(contract)
+}
+
+// `takes_its_receiver` without the one that only changes it in place.
+fn takes_its_receiver_whole(contract: ref FnContract) -> bool {
 	let signature = contract.signature ?? return true
 	if !signature.takes_a_receiver() {
 		return true
@@ -1862,6 +1915,8 @@ fn candidate_keys(
 struct CandidatesSay {
 	any: bool,
 	hit: bool,
+	/// A candidate takes its receiver whole, not only changes it.
+	whole: bool,
 }
 
 fn receiver_taken_in(
@@ -1870,12 +1925,13 @@ fn receiver_taken_in(
 	method: ref String,
 	owner: ref String?,
 ) -> CandidatesSay {
-	let mut asked = CandidatesSay { any: false, hit: false }
+	let mut asked = CandidatesSay { any: false, hit: false, whole: false }
 	for key in method_keys_of(methods, method, owner) {
 		let contract = ledger.functions[key] ?? continue
 		if takes_self(contract) {
 			asked.any = true
 			asked.hit = asked.hit || takes_its_receiver(contract)
+			asked.whole = asked.whole || takes_its_receiver_whole(contract)
 		}
 	}
 	return asked
@@ -1891,7 +1947,7 @@ fn keeps_at_in(
 	at: i64,
 	owner: ref String?,
 ) -> CandidatesSay {
-	let mut asked = CandidatesSay { any: false, hit: false }
+	let mut asked = CandidatesSay { any: false, hit: false, whole: false }
 	for key in method_keys_of(methods, method, owner) {
 		let contract = ledger.functions[key] ?? continue
 		if takes_self(contract) && has_position(contract, at) {
@@ -1929,8 +1985,8 @@ fn keeps_owner_of(
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
 					|| library.functions.contains_key(by_bound) {
-						return bound.clone()
-					}
+					return bound.clone()
+				}
 			}
 			return null
 		}
@@ -2172,6 +2228,47 @@ fn keeps_a_view_field(of: ref String, field: ref String, own: ref Ledger) -> boo
 	return false
 }
 
+// **A `Bytes` field given the bytes of a text parameter** (Part I 6.6,
+// #3822): `L { bs: t.bytes }` puts a view of `t` into the literal, as
+// `L { s: t }` into a `String` field does, so it lends `t` while the struct
+// stays in the function, and `keeps_viewed_of` carries `t` along where the
+// struct leaves.
+fn keeps_bytes_of_text(
+	of: ref String,
+	field: ref String,
+	value: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+) -> bool {
+	let text = match value {
+		Expr::Field { base, name, .. } => {
+			if interner.resolve(name) != "bytes" {
+				return false
+			}
+			parameter_named(base, interner, context) ?? return false
+		},
+		else => return false,
+	}
+	if text == "self" || context.options.contains(text) {
+		return false
+	}
+	let ty = context.types[text] ?? return false
+	if ty != "String" && ty != "str" {
+		return false
+	}
+	let found = own.types[of] ?? return false
+	for each in found.fields {
+		if each.name == field {
+			return match each.ty {
+				Ty::Named { name, args, view } => !view && args.len() == 0 && name == "Bytes",
+				else => false,
+			}
+		}
+	}
+	return false
+}
+
 // **A name a view field of a literal may lend**: a parameter the author
 // lent, or any other but the receiver, which the tiers lend where the struct
 // stays in the function (ADR-views-v5 D5, #1225).
@@ -2193,7 +2290,12 @@ fn keeps_lent_into_views(
 		Expr::StructLit { name, fields, .. } => {
 			let of = interner.resolve(name)
 			for field in fields {
-				if !keeps_a_view_field(of, interner.resolve(field.name), own) {
+				let at = interner.resolve(field.name)
+				let bytes = match field.value {
+					value => keeps_bytes_of_text(of, at, value, interner, context, own),
+					null => false,
+				}
+				if !bytes && !keeps_a_view_field(of, at, own) {
 					continue
 				}
 				let mut root = interner.resolve(field.name).clone()
@@ -2645,9 +2747,9 @@ fn hands_on_a_bound_name(
 			bound,
 		)
 			|| match else_branch {
-				null => false,
-				other => hands_on_a_bound_tail(other, interner, bound),
-			},
+			null => false,
+			other => hands_on_a_bound_tail(other, interner, bound),
+		},
 		else => false,
 	}
 }
@@ -2847,8 +2949,8 @@ fn keeps_copied_field(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> 
 				&& args.len() == 1
 				&& copies.contains(KEEPS_STD_WIDE)
 				&& keeps_a_copied_scalar(args[0]) {
-					return true
-				}
+				return true
+			}
 		},
 		else => {},
 	}
@@ -3852,8 +3954,8 @@ fn keeps_uses_of(
 				// stores a copy, so no caller is asked to hand it over.
 				if by_value(a)
 					&& keeps_a_copied_scalar(written_ty(view.words, view.aliases, a.ty)) {
-						unkept.insert(view.text(a.name))
-					}
+					unkept.insert(view.text(a.name))
+				}
 			}
 			for c in config {
 				if c.ty.is_view {
@@ -3978,13 +4080,13 @@ fn keeps_uses_of(
 					&& a.ty.code == null
 					&& a.ty.generics.len() == 0
 					&& view.text(a.ty.name) == "Bytes" {
-						if a.ty.is_view {
-							cloned_keeps.insert(view.text(a.name))
-						} else if !a.mutable {
-							cloned_keeps.insert(view.text(a.name))
-							plain_bytes.insert(view.text(a.name))
-						}
+					if a.ty.is_view {
+						cloned_keeps.insert(view.text(a.name))
+					} else if !a.mutable {
+						cloned_keeps.insert(view.text(a.name))
+						plain_bytes.insert(view.text(a.name))
 					}
+				}
 			}
 			// **The options** (ADR-views-v5 D2, #1254), text among them (#1346):
 			// `let f = p ?? return ".."` over a `p: String?` reads `p`.
@@ -4049,8 +4151,8 @@ fn keeps_uses_of(
 					if uses.kept.contains(name)
 						&& !whole.kept.contains(name)
 						&& !unkept.contains(name) {
-							counted.push(name.clone())
-						}
+						counted.push(name.clone())
+					}
 				}
 			}
 			// **A receiver the author wrote `ref` is not kept** (issue #173),

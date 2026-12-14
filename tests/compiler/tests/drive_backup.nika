@@ -74,5 +74,5 @@ fn main() throws {
     let vm3 = f"{base}/vm3"
     sh(vm3, f"{id}; printf 'target/\\n{lane}/\\n' >> .git/info/exclude; mkdir -p {lane}; echo kept > {lane}/unpushed.txt")
     println(drive(nikaia, repo, vm3, ours, ["--resume", lane.clone(), "true", "true", "true"]))
-    println(sh(vm3, f"git log --format=%s -4 | sed 's/[0-9a-f]\\{{40\\}}/SHA/' | sort; cat {lane}/unpushed.txt; ls {lane}; git status --porcelain"))
+    println(sh(vm3, f"git log --format=%s | sed 's/[0-9a-f]\\{{40\\}}/SHA/' | sort; cat {lane}/unpushed.txt; ls {lane}; git status --porcelain"))
 }
