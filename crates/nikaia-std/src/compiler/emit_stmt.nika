@@ -739,6 +739,18 @@ impl EmitState {
 						}
 					}
 			},
+			// **A seeded call assigned to a name the function hands back**
+			// (#3781): filled from that name, as its `let` is.
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Variable(n, _) => {
+						if walk.unpinned && walk.returned_names.contains(emit_text(world, n)) {
+							self.emit_stmt_open_calls(world, value, out)
+						}
+					},
+					else => {},
+				}
+			},
 			Stmt::Return(value) => {
 				if walk.unpinned {
 					let v = value ?? return out
