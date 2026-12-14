@@ -1,0 +1,208 @@
+CI run https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49214445173: failure (cancelled at the first failed job)
+
+What failed in the job suite_arm64 / perf, from anywhere in its log:
+
+
+Last 200 lines of the job suite_arm64 / perf (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/49214445173/job/151403171990):
+2026-12-14T04:49:38.8045534Z branch 'develop' set up to track 'origin/develop'.
+2026-12-14T04:49:38.8105403Z ##[endgroup]
+2026-12-14T04:49:38.8108655Z [command]/usr/bin/git log -1 --format=%H
+2026-12-14T04:49:38.8134643Z bee8ec2439cdcd6e6f70444bb059d87e1f8033f3
+2026-12-14T04:49:38.8381054Z ##[group]Run rustup update stable --no-self-update
+2026-12-14T04:49:38.8381965Z [36;1mrustup update stable --no-self-update[0m
+2026-12-14T04:49:38.8382441Z [36;1mrustup show[0m
+2026-12-14T04:49:38.8454168Z shell: /usr/bin/bash -e {0}
+2026-12-14T04:49:38.8454649Z env:
+2026-12-14T04:49:38.8455094Z   CARGO_TERM_COLOR: always
+2026-12-14T04:49:38.8455442Z ##[endgroup]
+2026-12-14T04:49:39.1255993Z info: syncing channel updates for stable-aarch64-unknown-linux-gnu
+2026-12-14T04:49:39.2764342Z 
+2026-12-14T04:49:39.2851477Z   stable-aarch64-unknown-linux-gnu unchanged - rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-12-14T04:49:39.2852220Z 
+2026-12-14T04:49:39.2909665Z Default host: aarch64-unknown-linux-gnu
+2026-12-14T04:49:39.2910165Z rustup home:  /home/runner/.rustup
+2026-12-14T04:49:39.3121480Z 
+2026-12-14T04:49:39.3122049Z installed toolchains
+2026-12-14T04:49:39.3122560Z --------------------
+2026-12-14T04:49:39.3123142Z stable-aarch64-unknown-linux-gnu (active, default)
+2026-12-14T04:49:39.3123566Z 
+2026-12-14T04:49:39.3123687Z active toolchain
+2026-12-14T04:49:39.3124067Z ----------------
+2026-12-14T04:49:39.3124429Z name: stable-aarch64-unknown-linux-gnu
+2026-12-14T04:49:39.3124971Z active because: overridden by '/home/runner/work/Nikaia/Nikaia/rust-toolchain.toml'
+2026-12-14T04:49:39.3125522Z installed targets:
+2026-12-14T04:49:39.3248015Z   aarch64-unknown-linux-gnu
+2026-12-14T04:49:39.3321970Z ##[group]Run echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+2026-12-14T04:49:39.3322744Z [36;1mecho "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"[0m
+2026-12-14T04:49:39.3352660Z shell: /usr/bin/bash -e {0}
+2026-12-14T04:49:39.3353838Z env:
+2026-12-14T04:49:39.3354145Z   CARGO_TERM_COLOR: always
+2026-12-14T04:49:39.3354429Z ##[endgroup]
+2026-12-14T04:49:41.7713077Z ##[group]Run actions/cache/restore@v4
+2026-12-14T04:49:41.7713520Z with:
+2026-12-14T04:49:41.7714003Z   path: ~/.cargo/registry
+~/.cargo/git
+target/*
+!target/nikaia-project-tests
+!target/solver-rod
+!target/shards
+
+2026-12-14T04:49:41.7715193Z   key: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93-bee8ec2439cdcd6e6f70444bb059d87e1f8033f3
+2026-12-14T04:49:41.7716977Z   restore-keys: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93-
+Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--
+
+2026-12-14T04:49:41.7717978Z   enableCrossOsArchive: false
+2026-12-14T04:49:41.7718270Z   fail-on-cache-miss: false
+2026-12-14T04:49:41.7718539Z   lookup-only: false
+2026-12-14T04:49:41.7718833Z env:
+2026-12-14T04:49:41.7719112Z   CARGO_TERM_COLOR: always
+2026-12-14T04:49:41.7719400Z ##[endgroup]
+2026-12-14T04:49:41.8677082Z (node:2357) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T04:49:41.8678058Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T04:49:42.0096544Z Cache hit for: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93-bee8ec2439cdcd6e6f70444bb059d87e1f8033f3
+2026-12-14T04:49:42.0184713Z (node:2357) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-14T04:49:43.1570209Z Received 130023424 of 2523141505 (5.2%), 123.9 MBs/sec
+2026-12-14T04:49:44.1573501Z Received 289406976 of 2523141505 (11.5%), 137.7 MBs/sec
+2026-12-14T04:49:45.1642412Z Received 494927872 of 2523141505 (19.6%), 156.8 MBs/sec
+2026-12-14T04:49:46.1672298Z Received 696254464 of 2523141505 (27.6%), 165.5 MBs/sec
+2026-12-14T04:49:47.1679307Z Received 905969664 of 2523141505 (35.9%), 172.3 MBs/sec
+2026-12-14T04:49:48.1729872Z Received 1103101952 of 2523141505 (43.7%), 174.8 MBs/sec
+2026-12-14T04:49:49.1767419Z Received 1317011456 of 2523141505 (52.2%), 178.9 MBs/sec
+2026-12-14T04:49:50.1752974Z Received 1476395008 of 2523141505 (58.5%), 175.5 MBs/sec
+2026-12-14T04:49:51.1754901Z Received 1694498816 of 2523141505 (67.2%), 179.1 MBs/sec
+2026-12-14T04:49:52.1781827Z Received 1874853888 of 2523141505 (74.3%), 178.4 MBs/sec
+2026-12-14T04:49:53.1763892Z Received 2038431744 of 2523141505 (80.8%), 176.4 MBs/sec
+2026-12-14T04:49:54.1767571Z Received 2218786816 of 2523141505 (87.9%), 176.0 MBs/sec
+2026-12-14T04:49:55.2093283Z Received 2415919104 of 2523141505 (95.8%), 176.5 MBs/sec
+2026-12-14T04:49:55.8300975Z Received 2523141505 of 2523141505 (100.0%), 175.9 MBs/sec
+2026-12-14T04:49:55.8302764Z Cache Size: ~2406 MB (2523141505 B)
+2026-12-14T04:49:55.8448031Z [command]/usr/bin/tar -xf /home/runner/work/_temp/be27415f-ef6d-4bc6-86d3-7eecc046a5fa/cache.tzst -P -C /home/runner/work/Nikaia/Nikaia --use-compress-program unzstd
+2026-12-14T04:50:24.1397092Z Cache restored successfully
+2026-12-14T04:50:24.2415843Z Cache restored from key: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93-bee8ec2439cdcd6e6f70444bb059d87e1f8033f3
+2026-12-14T04:50:24.3105076Z ##[group]Run base=${KEY##*-}
+2026-12-14T04:50:24.3105977Z [36;1mbase=${KEY##*-}[0m
+2026-12-14T04:50:24.3106394Z [36;1mif ! [[ $base =~ ^[0-9a-f]{40}$ ]]; then[0m
+2026-12-14T04:50:24.3106833Z [36;1m  echo "no commit in the matched key $KEY: nothing dated"; exit 0[0m
+2026-12-14T04:50:24.3107328Z [36;1mfi[0m
+2026-12-14T04:50:24.3107699Z [36;1mif [ "$base" != "$GITHUB_SHA" ] && ! git fetch -q --depth=1 origin "$base"; then[0m
+2026-12-14T04:50:24.3108305Z [36;1m  echo "commit $base of the cache is gone: nothing dated, all rebuilt"; exit 0[0m
+2026-12-14T04:50:24.3108931Z [36;1mfi[0m
+2026-12-14T04:50:24.3109329Z [36;1mgit diff --name-only --no-renames "$base" "$GITHUB_SHA" >"$RUNNER_TEMP/changed"[0m
+2026-12-14T04:50:24.3110027Z [36;1mecho "changed since the cached commit $base: $(wc -l <"$RUNNER_TEMP/changed") files"[0m
+2026-12-14T04:50:24.3110579Z [36;1mgit ls-files -z | grep -zvxFf "$RUNNER_TEMP/changed" |[0m
+2026-12-14T04:50:24.3111178Z [36;1m  xargs -0 -r touch -d '2000-01-01 00:00:00 UTC'[0m
+2026-12-14T04:50:24.3141379Z shell: /usr/bin/bash -e {0}
+2026-12-14T04:50:24.3141732Z env:
+2026-12-14T04:50:24.3142100Z   CARGO_TERM_COLOR: always
+2026-12-14T04:50:24.3142957Z   KEY: Linux-ARM64-cargo-incr-rustc-1.100.1--20ddd0171-2026-11-25--54fe79f613692e59bba8cebec5353e5d0b3c4c3a094f32075465340b759b5a93-bee8ec2439cdcd6e6f70444bb059d87e1f8033f3
+2026-12-14T04:50:24.3143835Z ##[endgroup]
+2026-12-14T04:50:24.3406964Z changed since the cached commit bee8ec2439cdcd6e6f70444bb059d87e1f8033f3: 0 files
+2026-12-14T04:50:24.5783995Z ##[group]Run sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+2026-12-14T04:50:24.5785014Z [36;1msudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"[0m
+2026-12-14T04:50:24.5785641Z [36;1msudo sysctl -w kernel.perf_event_paranoid=1[0m
+2026-12-14T04:50:24.5786293Z [36;1mperf stat -x, -e instructions:u true[0m
+2026-12-14T04:50:24.5817375Z shell: /usr/bin/bash -e {0}
+2026-12-14T04:50:24.5817874Z env:
+2026-12-14T04:50:24.5818122Z   CARGO_TERM_COLOR: always
+2026-12-14T04:50:24.5818392Z ##[endgroup]
+2026-12-14T04:50:24.9840556Z Get:1 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease [3600 B]
+2026-12-14T04:50:25.0959185Z Get:2 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+2026-12-14T04:50:25.1514694Z Get:3 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [942 kB]
+2026-12-14T04:50:25.1872080Z Get:4 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [865 kB]
+2026-12-14T04:50:25.3902168Z Hit:5 http://ports.ubuntu.com/ubuntu-ports noble InRelease
+2026-12-14T04:50:25.5116979Z Get:6 http://ports.ubuntu.com/ubuntu-ports noble-updates InRelease [126 kB]
+2026-12-14T04:50:26.0496475Z Get:7 http://ports.ubuntu.com/ubuntu-ports noble-backports InRelease [126 kB]
+2026-12-14T04:50:26.2820990Z Get:8 http://ports.ubuntu.com/ubuntu-ports noble-security InRelease [126 kB]
+2026-12-14T04:50:26.5318233Z Get:9 http://ports.ubuntu.com/ubuntu-ports noble-updates/main arm64 Packages [1620 kB]
+2026-12-14T04:50:27.1229220Z Get:10 http://ports.ubuntu.com/ubuntu-ports noble-updates/main Translation-en [329 kB]
+2026-12-14T04:50:27.2839222Z Get:11 http://ports.ubuntu.com/ubuntu-ports noble-updates/universe arm64 Packages [1824 kB]
+2026-12-14T04:50:27.5028079Z Get:12 http://ports.ubuntu.com/ubuntu-ports noble-updates/universe Translation-en [363 kB]
+2026-12-14T04:50:27.6727902Z Get:13 http://ports.ubuntu.com/ubuntu-ports noble-updates/multiverse arm64 Packages [95.0 kB]
+2026-12-14T04:50:27.8027466Z Get:14 http://ports.ubuntu.com/ubuntu-ports noble-updates/multiverse Translation-en [14.9 kB]
+2026-12-14T04:50:27.9324146Z Get:15 http://ports.ubuntu.com/ubuntu-ports noble-backports/universe arm64 Packages [31.3 kB]
+2026-12-14T04:50:28.0636563Z Get:16 http://ports.ubuntu.com/ubuntu-ports noble-security/main arm64 Packages [1390 kB]
+2026-12-14T04:50:28.2431816Z Get:17 http://ports.ubuntu.com/ubuntu-ports noble-security/main Translation-en [259 kB]
+2026-12-14T04:50:28.4011882Z Get:18 http://ports.ubuntu.com/ubuntu-ports noble-security/universe arm64 Packages [1393 kB]
+2026-12-14T04:50:28.7655194Z Get:19 http://ports.ubuntu.com/ubuntu-ports noble-security/universe Translation-en [273 kB]
+2026-12-14T04:50:28.9230543Z Get:20 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 Packages [3001 kB]
+2026-12-14T04:50:29.2131030Z Get:21 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted Translation-en [451 kB]
+2026-12-14T04:50:29.3837811Z Get:22 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 Packages [99.6 kB]
+2026-12-14T04:50:29.5308150Z Get:23 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse Translation-en [13.5 kB]
+2026-12-14T04:50:33.9859176Z Fetched 13.4 MB in 5s (2860 kB/s)
+2026-12-14T04:50:36.0752572Z Reading package lists...
+2026-12-14T04:50:36.1122944Z Reading package lists...
+2026-12-14T04:50:36.5241925Z Building dependency tree...
+2026-12-14T04:50:36.5249004Z Reading state information...
+2026-12-14T04:50:36.8414797Z linux-tools-common is already the newest version (6.8.0-155.155).
+2026-12-14T04:50:36.8415381Z linux-tools-common set to manually installed.
+2026-12-14T04:50:36.8416111Z linux-tools-7.0.0-1020-azure is already the newest version (7.0.0-1020.21~24.04.2).
+2026-12-14T04:50:36.8416748Z linux-tools-7.0.0-1020-azure set to manually installed.
+2026-12-14T04:50:36.8417236Z 0 upgraded, 0 newly installed, 0 to remove and 88 not upgraded.
+2026-12-14T04:50:36.8492572Z kernel.perf_event_paranoid = 1
+2026-12-14T04:50:39.3084285Z 154169,,instructions:u,372680,100.00,,
+2026-12-14T04:50:39.4480502Z ##[group]Run CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
+2026-12-14T04:50:39.4481436Z [36;1mCARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia[0m
+2026-12-14T04:50:39.4482012Z [36;1mtarget/release/nikaia run scripts/perfgate.nika[0m
+2026-12-14T04:50:39.4516059Z shell: /usr/bin/bash -e {0}
+2026-12-14T04:50:39.4516400Z env:
+2026-12-14T04:50:39.4516793Z   CARGO_TERM_COLOR: always
+2026-12-14T04:50:39.4517175Z   PERFGATE_METHOD: perf
+2026-12-14T04:50:39.4517477Z ##[endgroup]
+2026-12-14T04:50:40.3196882Z [1m[33mwarning[0m[1m: unused workspace dependency `clap`[0m
+2026-12-14T04:50:40.3197657Z   [1m[94m--> [0mCargo.toml:38:1
+2026-12-14T04:50:40.3198014Z    [1m[94m|[0m
+2026-12-14T04:50:40.3198640Z [1m[94m38[0m [1m[94m|[0m clap = { version = "4.5", features = ["derive"] }
+2026-12-14T04:50:40.3199165Z    [1m[94m|[0m [1m[33m^^^^[0m
+2026-12-14T04:50:40.3199598Z    [1m[94m|[0m
+2026-12-14T04:50:40.3206221Z    [1m[94m= [0m[1mnote[0m: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-14T04:50:40.3207810Z [1m[96mhelp[0m: consider removing the workspace dependency `clap`
+2026-12-14T04:50:40.3208429Z [1m[33mwarning[0m[1m: unused workspace dependency `serde`[0m
+2026-12-14T04:50:40.3208907Z   [1m[94m--> [0mCargo.toml:36:1
+2026-12-14T04:50:40.3209341Z    [1m[94m|[0m
+2026-12-14T04:50:40.3209877Z [1m[94m36[0m [1m[94m|[0m serde = { version = "1.0", features = ["derive"] }
+2026-12-14T04:50:40.3210448Z    [1m[94m|[0m [1m[33m^^^^^[0m
+2026-12-14T04:50:40.3210824Z    [1m[94m|[0m
+2026-12-14T04:50:40.3211268Z [1m[96mhelp[0m: consider removing the workspace dependency `serde`
+2026-12-14T04:50:40.3212000Z [1m[33mwarning[0m[1m: unused workspace dependency `serde_json`[0m
+2026-12-14T04:50:40.3212542Z   [1m[94m--> [0mCargo.toml:37:1
+2026-12-14T04:50:40.3212958Z    [1m[94m|[0m
+2026-12-14T04:50:40.3213348Z [1m[94m37[0m [1m[94m|[0m serde_json = "1.0"
+2026-12-14T04:50:40.3213857Z    [1m[94m|[0m [1m[33m^^^^^^^^^^[0m
+2026-12-14T04:50:40.3214261Z    [1m[94m|[0m
+2026-12-14T04:50:40.3214764Z [1m[96mhelp[0m: consider removing the workspace dependency `serde_json`
+2026-12-14T04:50:40.3215423Z [1m[33mwarning[0m[1m: unused workspace dependency `thiserror`[0m
+2026-12-14T04:50:40.3216401Z   [1m[94m--> [0mCargo.toml:39:1
+2026-12-14T04:50:40.3216825Z    [1m[94m|[0m
+2026-12-14T04:50:40.3217234Z [1m[94m39[0m [1m[94m|[0m thiserror = "1.0"
+2026-12-14T04:50:40.3217722Z    [1m[94m|[0m [1m[33m^^^^^^^^^[0m
+2026-12-14T04:50:40.3218282Z    [1m[94m|[0m
+2026-12-14T04:50:40.3218767Z [1m[96mhelp[0m: consider removing the workspace dependency `thiserror`
+2026-12-14T04:51:09.8370633Z Perf: basis perf-aarch64
+2026-12-14T04:52:02.6558601Z PERF check.drive 25094457568 24174679575 +3.80 output de3c4c8a98155ded, recorded 46c565e8994da174
+2026-12-14T04:52:02.8296907Z PERF check.gate 865476350 878423148 -1.47
+2026-12-14T04:52:02.8630302Z PERF brc.nikaia 16967374 16926364 +0.24
+2026-12-14T04:52:02.9063220Z PERF n-body.nikaia 65066930 65089974 -0.04
+2026-12-14T04:52:02.9437665Z PERF spectral-norm.nikaia 57975833 58003286 -0.05
+2026-12-14T04:52:02.9858245Z PERF fannkuch-redux.nikaia 41217580 41237954 -0.05
+2026-12-14T04:52:03.0375880Z PERF binary-trees.nikaia 250494655 250514480 -0.01
+2026-12-14T04:52:03.1610874Z PERF kernels.nikaia 846265980 900390229 -6.01
+2026-12-14T04:52:03.1611294Z Perf: red check.drive
+2026-12-14T04:52:03.1634215Z ##[error]Process completed with exit code 1.
+2026-12-14T04:52:03.1803455Z Post job cleanup.
+2026-12-14T04:52:03.2614188Z [command]/usr/bin/git version
+2026-12-14T04:52:03.2659287Z git version 2.56.1
+2026-12-14T04:52:03.2696607Z Temporarily overriding HOME='/home/runner/work/_temp/663829e9-29f9-430e-bddf-e4ce30a17127' before making global git config changes
+2026-12-14T04:52:03.2698860Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T04:52:03.2703693Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-14T04:52:03.2750822Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T04:52:03.2790797Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T04:52:03.3093267Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T04:52:03.3123434Z http.https://github.com/.extraheader
+2026-12-14T04:52:03.3147929Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T04:52:03.3196229Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T04:52:03.3454503Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T04:52:03.3494035Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T04:52:03.3930962Z Cleaning up orphan processes
+2026-12-14T04:52:03.4364550Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+Gate: red suite_arm64_/_perf
