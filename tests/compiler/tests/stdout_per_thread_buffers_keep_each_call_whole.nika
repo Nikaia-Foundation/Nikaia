@@ -5,7 +5,7 @@
 // out at the program's end (D3.5); a task that prints and panics has its text
 // out before the panic message (D5.6); in `Line` a call without a line end is
 // out at its end, before standard error (D5.4). Into a pipe, two threads'
-// calls arrive whole, one over the buffer's 8 KiB (D5.2): counted as a
+// calls arrive whole, one over the buffer's 64 KiB (D5.2): counted as a
 // multiset, since their order stays open (ADR-races-v1 D1).
 use std::env
 use std::fs
@@ -45,7 +45,7 @@ fn order() throws {
 }
 
 fn whole() throws {
-	let long = "a".repeat(10000)
+	let long = "a".repeat(70000)
 	async {
 		async fn {
 			for _ in 0..<200 { println("short line from the first task") catch { } }
