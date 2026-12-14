@@ -455,7 +455,20 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     let mut first: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut divided: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut measured: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
+    let mut given: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     for e in visited_in_block(body) {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        match e {
+            Expr::StructLit { fields, .. } => {
+                let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                for field in fields.iter() {
+                    let n = match rules_named_list((field.value).as_ref(), words.resolve(field.name), words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if nikaia_std::list::contains(&lists, &n) && !n.starts_with("self.") && !nikaia_std::list::contains(&named, &n) { named.push_in(n, nikaia_std::block::place::Turn); }
+                }
+                for a in named.iter() { for b in named.iter() { if a != b { given.push_in((nikaia_std::block::Text::from(a.to_string()), nikaia_std::block::Text::from(b.to_string())), nikaia_std::block::place::Block); } } }
+            },
+            _ => { },
+        }
         match e {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -595,6 +608,14 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
             claims.push(DerivedClaim { left: nikaia_std::block::Text::from(a.to_string()), strict: false, right: nikaia_std::block::Text::from(b.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false, measured: true });
             pairs = unsafe { nikaia_std::proven::add::<i64>(pairs, 1) };
         }
+    }
+    claims.reserve(given.iter().size_hint().0); for (a, b) in given.iter() {
+        if pairs >= most_pairs() { break; }
+        let claim = DerivedClaim { left: nikaia_std::block::Text::from(a.to_string()), strict: false, right: nikaia_std::block::Text::from(b.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false, measured: true };
+        let written = derived_written(&claim);
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        claims.push(claim);
+        pairs = unsafe { nikaia_std::proven::add::<i64>(pairs, 1) };
     }
     for claim in derived_room_claims(args, body, &ints, counted, words) {
         if !claim.room {

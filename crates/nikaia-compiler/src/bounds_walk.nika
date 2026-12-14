@@ -10787,7 +10787,8 @@ fn bounding_steps_block(
 }
 
 /// **`xs.push(v)` of a list a turn counts** (ADR-prover-found-facts-v1 D4): one more for
-/// `xs.len()`, and what `v` changes is no counter. False where the
+/// `xs.len()`, and what `v` changes is no counter; `xs.insert(at, v)` as well,
+/// and what `at` changes is no counter either (#3262). False where the
 /// statement is no such push: a jump in `v` may end the turn before it.
 /// **`xs.extend(...)` of a count the turn always appends** counts it too
 /// (ADR-prover-checks-v2 D13, as #3086 grows the length by it): the items
@@ -10802,11 +10803,14 @@ fn bounding_steps_push(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	if args.len() != 1 {
+	// `xs.insert(at, v)` grows it by one as a push does (#3262).
+	let named = words.resolve(method)
+	if args.len() != (if named == "insert" { 2 } else { 1 }) {
 		return false
 	}
-	let by = match words.resolve(method) {
+	let by = match named {
 		"push" => 1,
+		"insert" => 1,
 		"extend" => bounding_steps_extended(args[0], context) ?? return false,
 		else => return false,
 	}
@@ -10820,14 +10824,16 @@ fn bounding_steps_push(
 	if k >= state.names.len() || turn_jumps(one, words) > 0 {
 		return false
 	}
-	let changed = bounding_changed_in_expr(args[0], context, words)
-	for name in state.names {
-		if bounding_changes_name(changed, name) {
+	for arg in args {
+		let changed = bounding_changed_in_expr(arg, context, words)
+		for name in state.names {
+			if bounding_changes_name(changed, name) {
+				bad.insert(name.clone())
+			}
+		}
+		for name in assigned_in_expr(arg, words) {
 			bad.insert(name.clone())
 		}
-	}
-	for name in assigned_in_expr(args[0], words) {
-		bad.insert(name.clone())
 	}
 	bounding_steps_add(state, k, by)
 	return true
@@ -16045,12 +16051,27 @@ fn bounds_returns(
 				let each = kind ?? false
 				let mut below: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
+				// **A struct parameter's list fields, past the last argument**
+				// (ADR-prover-found-facts-v1 D8 with D9's fields, #3262): `find(x, v)
+				// < x.cols.len()` as `x.find(v) < x.cols.len()`, of a parameter
+				// not taken `mut`, as `<k>.<field>` (`bounding_field_in_body`).
+				let mut arg_fields: Vec[String] = []
 				if kind != null || !projections.is_empty() {
 					for k in 0..<args.len() {
 						if bounding_is_list_type(args[k].ty, words) {
 							below.insert(k)
 						} else if !each && args[k].ty.generics.is_empty() && is_whole_number(words.resolve(args[k].ty.name)) {
 							at_least.insert(k)
+						}
+					}
+					for k in 0..<args.len() {
+						if args[k].mutable || !args[k].ty.generics.is_empty() {
+							continue
+						}
+						let lists = list_fields.get(words.resolve(args[k].ty.name)) ?? continue
+						for field in lists {
+							below.insert(args.len() + arg_fields.len())
+							arg_fields.push(f"{k}.{field}")
 						}
 					}
 				}
@@ -16075,7 +16096,7 @@ fn bounds_returns(
 						scaled: if scale >= 2 { within.clone() } else { collections::BTreeSet() },
 						at_most: at_least.clone(),
 						wholes: [],
-						fields: [],
+						fields: arg_fields.clone(),
 						plain: kind != null,
 						measures: [],
 						lengths: collections::BTreeMap(),
@@ -16117,7 +16138,7 @@ fn bounds_returns(
 						scaled: if scale >= 2 { within.clone() } else { collections::BTreeSet() },
 						at_most: at_least.clone(),
 						wholes: [],
-						fields: [],
+						fields: arg_fields.clone(),
 						plain: true,
 						measures: [],
 						lengths: collections::BTreeMap(),
@@ -16513,7 +16534,9 @@ fn bounding_returns_round(
 				}
 				for field in wanted.fields {
 					let k = walk.return_params.len()
-					walk.return_params.push(if wanted.below.contains(k) { f"self.{field}" } else {
+					walk.return_params.push(if wanted.below.contains(k) {
+						bounding_field_in_body(field, args, body, words)
+					} else {
 						""
 					})
 				}
@@ -16560,12 +16583,12 @@ fn bounding_returns_round(
 					walk.return_tops.push("")
 					walk.return_scalars.push("")
 					walk.return_lens.push(if wanted.within.contains(k) && !taken_mut {
-						f"self.{field}"
+						bounding_field_in_body(field, args, body, words)
 					} else {
 						""
 					})
 					walk.return_scaled_lens.push(if wanted.scaled.contains(k) {
-						f"self.{field}"
+						bounding_field_in_body(field, args, body, words)
 					} else {
 						""
 					})
@@ -17652,6 +17675,28 @@ fn bounding_found_options(value: ref Expr) -> bool {
 	}
 }
 
+/// **The path a found callee's field position names in its own body**
+/// (ADR-prover-found-facts-v1 D9, #3262): `self.f` of a method's field `f`,
+/// `x.f` of a struct parameter's `<k>.f` (its `k`-th argument `x`); empty
+/// where the body binds that parameter again.
+fn bounding_field_in_body(
+	field: ref String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let (head, rest) = field.split_once(".") ?? return f"self.{field}"
+	let k = text::parse_i64(head) ?? return ""
+	if k < 0 || k >= args.len() {
+		return ""
+	}
+	let param = words.resolve(args[k].name).clone()
+	if seek_block(body, Seek::Rebound(param.clone()), words) {
+		return ""
+	}
+	return f"{param}.{rest}"
+}
+
 /// **The path a found callee's position `k` names at a call**: the
 /// argument there, or past the last argument, the receiver's field
 /// (`BoundsReturns.fields`, ADR-prover-found-facts-v1 D9).
@@ -17663,6 +17708,16 @@ fn bounding_found_path(
 ) -> String? {
 	return match value {
 		Expr::Call { args, .. } => {
+			if k >= args.len() && k < args.len() + found.fields.len() {
+				// A struct argument's list field (#3262): `<k>.<field>`.
+				let (head, field) = found.fields[k - args.len()].split_once(".") ?? return null
+				let at = text::parse_i64(head) ?? return null
+				if at < 0 || at >= args.len() {
+					return null
+				}
+				let on = bounding_argument_path(args[at], words) ?? return null
+				return f"{on}.{field}"
+			}
 			if k < 0 || k >= args.len() {
 				return null
 			}

@@ -1,0 +1,81 @@
+// #3299: the bounds of `top`, held since `let top = self.heap[0]`, are asked with the goal
+// although eight equal-length lists give many nearer length equations (fixed by 73e19c879).
+pub struct H {
+	heap: Vec[u32],
+	place: Vec[i64],
+	l1: Vec[i64],
+	l2: Vec[i64],
+	l3: Vec[i64],
+	l4: Vec[i64],
+	l5: Vec[i64],
+	l6: Vec[i64],
+	l7: Vec[i64],
+	l8: Vec[i64],
+}
+
+impl H {
+	pub fn grow(ref mut self) {
+		self.place.push(-1)
+		self.l1.push(0)
+		self.l2.push(0)
+		self.l3.push(0)
+		self.l4.push(0)
+		self.l5.push(0)
+		self.l6.push(0)
+		self.l7.push(0)
+		self.l8.push(0)
+	}
+
+	pub fn touch(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() {
+			self.l1[v] = 1
+			self.l2[v] = 1
+			self.l3[v] = 1
+			self.l4[v] = 1
+			self.l5[v] = 1
+			self.l6[v] = 1
+			self.l7[v] = 1
+			self.l8[v] = 1
+		}
+	}
+
+	pub fn insert(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() {
+			self.place[v] = self.heap.len()
+			self.heap.push(v as u32)
+		}
+	}
+
+	pub fn pop(ref mut self) -> u32 {
+		if self.heap.len() == 0 {
+			return 0
+		}
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		return top
+	}
+}
+
+fn main() throws {
+	let mut h = H {
+		heap: [],
+		place: [],
+		l1: [],
+		l2: [],
+		l3: [],
+		l4: [],
+		l5: [],
+		l6: [],
+		l7: [],
+		l8: [],
+	}
+	h.grow()
+	h.insert(0)
+	h.touch(0)
+	println(f"{h.pop()} {h.pop()} {h.place[0]}")
+}

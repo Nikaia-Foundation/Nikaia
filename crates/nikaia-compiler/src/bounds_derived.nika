@@ -863,7 +863,31 @@ fn derived_claims(
 	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
 	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
+	// **Two list parameters a literal gives fields by name** (#3262): `Row {
+	// cols: cols, ks: ks }`, of which a found `length` rule of `Row` asks
+	// `cols.len() == ks.len()` where the literal stands (`rules_literal_holds`).
+	let mut given: Vec[(String, String)] = []
 	for e in visited_in_block(body) {
+		match e {
+			Expr::StructLit { fields, .. } => {
+				let mut named: Vec[String] = []
+				for field in fields {
+					let n = rules_named_list(field.value, words.resolve(field.name), words)
+						?? continue
+					if lists.contains(n) && !n.starts_with("self.") && !named.contains(n) {
+						named.push(n)
+					}
+				}
+				for a in named {
+					for b in named {
+						if a != b {
+							given.push((a.clone(), b.clone()))
+						}
+					}
+				}
+			},
+			else => {},
+		}
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
 				if (op == BinaryOp::Div || op == BinaryOp::Rem) && derived_positive_literal(rhs) {
@@ -1162,6 +1186,34 @@ fn derived_claims(
 			})
 			pairs += 1
 		}
+	}
+	// Each way of two lists a literal gives fields (#3262): both claims
+	// together are `a.len() == b.len()`.
+	for (a, b) in given {
+		if pairs >= most_pairs() {
+			break
+		}
+		let claim = DerivedClaim {
+			left: a.clone(),
+			strict: false,
+			right: b.clone(),
+			length: true,
+			each: false,
+			fixed: null,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+			at: "",
+			flipped: false,
+			measured: true,
+		}
+		let written = derived_written(claim)
+		if claims.iter().any(fn(was) { derived_written(was) == written }) {
+			continue
+		}
+		claims.push(claim)
+		pairs += 1
 	}
 	// The room shapes come last, on a budget of their own (#3126).
 	// A count's `0 <= n` (#3126) is asked once, where the claims above do

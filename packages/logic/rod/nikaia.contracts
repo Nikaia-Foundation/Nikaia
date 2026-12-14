@@ -6404,8 +6404,7 @@ equates = true
 hashes = true
 
 [type."logic::SvBigMade"]
-pub = true
-fields = ["pub row: logic::SvBigRow", "pub work: i64"]
+fields = ["row: logic::SvBigRow", "work: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6418,8 +6417,7 @@ equates = true
 hashes = true
 
 [type."logic::SvBigRow"]
-pub = true
-fields = ["pub cols: Vec[i64]", "pub ks: Vec[bigint::BigInt]"]
+fields = ["cols: Vec[i64]", "ks: Vec[bigint::BigInt]"]
 compares = true
 equates = true
 hashes = true
