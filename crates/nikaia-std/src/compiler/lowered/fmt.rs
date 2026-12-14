@@ -492,6 +492,7 @@ pub(crate) struct FmtPrinter {
     pub(crate) hanging: bool,
     pub(crate) tail: String,
     pub(crate) tail_kind: FmtKind,
+    pub(crate) head: bool,
 }
 
 impl FmtPrinter {
@@ -574,11 +575,21 @@ impl FmtPrinter {
     #[inline(always)]
     pub(crate) fn emit(&mut self, line: &FmtLine, indent: i64) {
         let shape = fmt_shape(&line.toks);
+        let base = self.inner();
+        let continues = indent > base && nikaia_std::index::get(&line.toks, 0).kind != FmtKind::Close;
+        let mut head = false;
+        for k in 0..line.toks.len() as i64 {
+            let t = (*unsafe { nikaia_std::proven::read(&line.toks, (k) as usize) }).clone();
+            if *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 && t.kind == FmtKind::Word && (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match") { head = true; }
+        }
+        self.head = head || continues && self.head;
         for k in 0..line.toks.len() as i64 {
             let t = (*unsafe { nikaia_std::proven::read(&line.toks, (k) as usize) }).clone();
             if t.kind == FmtKind::Open {
                 let rules = t.text == "{" && k == fmt_last_code(&line.toks) && fmt_opens_grammar(&line.toks);
-                self.frames.push(FmtFrame { open: t.text, inner: indent + 1, commas: 0, rules });
+                let mut inner = indent + 1;
+                if t.text == "{" && continues && self.head && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == 0 && !self.in_grammar() { inner = base + 1; }
+                self.frames.push(FmtFrame { open: t.text, inner, commas: 0, rules });
             } else if t.kind == FmtKind::Close { self.frames.pop(); } else if t.kind == FmtKind::Punct && t.text == "," && !*nikaia_std::index::get(&shape.barred, nikaia_std::index::at(k)) && !self.frames.is_empty() {
                 let n = self.frames.len() as i64;
                 (*unsafe { nikaia_std::proven::slot(&mut self.frames, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }).commas += 1;
@@ -823,7 +834,7 @@ pub fn fmt_source(source: &str, starts: Vec<i64>, ends: Vec<i64>) -> Result<Stri
         k = unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
         work.push((*unsafe { nikaia_std::proven::read(&lines, (k) as usize) }).clone());
     }
-    let mut printer = FmtPrinter { frames: vec![], work, held: vec![], out: String::from(""), hanging: false, tail: String::from(""), tail_kind: FmtKind::Open };
+    let mut printer = FmtPrinter { frames: vec![], work, held: vec![], out: String::from(""), hanging: false, tail: String::from(""), tail_kind: FmtKind::Open, head: false };
     printer.print();
     Ok(printer.out)
 }
