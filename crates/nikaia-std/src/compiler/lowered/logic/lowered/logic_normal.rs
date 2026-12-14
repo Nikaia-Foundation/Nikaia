@@ -21,7 +21,7 @@ pub(crate) struct LgOrdered {
 pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
     let mut ordered: Vec<LgOrdered> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let shape = lg_written(arena, fact, true, true);
         let named = lg_written(arena, fact, false, true);
         let mut seen = false;
@@ -140,7 +140,7 @@ pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape:
     out.push_str(" ");
     let mut first = true;
     for part in parts.iter() {
-        let part = nikaia_std::num::value(part);
+        let part = *part;
         if !first { out.push_str(" "); }
         first = false;
         lg_write(arena, part, shape, turn, out);
@@ -172,7 +172,7 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
             SolverTerm::And(parts) => {
                 let mut made: Vec<i64> = vec![];
                 made.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     made.push(lg_copy(normal, from, part, renamed, true));
                 }
                 return normal.arena.and(made);
@@ -180,7 +180,7 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
             SolverTerm::Or(parts) => {
                 let mut made: Vec<i64> = vec![];
                 made.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     made.push(lg_copy(normal, from, part, renamed, true));
                 }
                 return normal.arena.or(made);
@@ -279,7 +279,7 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
         SolverTerm::And(parts) => {
             let mut made: Vec<i64> = vec![];
             made.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 made.push(lg_copy(normal, from, part, renamed, false));
             }
             normal.arena.and(made)
@@ -287,7 +287,7 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
         SolverTerm::Or(parts) => {
             let mut made: Vec<i64> = vec![];
             made.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 made.push(lg_copy(normal, from, part, renamed, false));
             }
             normal.arena.or(made)
@@ -301,7 +301,7 @@ impl LgNormal {
     pub fn text(&self) -> String {
         let mut out = String::with_capacity(nikaia_std::count::of(256 * (unsafe { nikaia_std::proven::add::<i64>(self.facts.len() as i64, 1) })));
         for fact in self.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
+            let fact = *fact;
             lg_write(&self.arena, fact, false, false, &mut out);
             out.push_str("\n");
         }
@@ -314,7 +314,7 @@ impl LgNormal {
     pub fn named(&self, model: &LgModel) -> LgModel {
         let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for (name, value) in model.values.iter() {
-            let value = nikaia_std::num::value(value);
+            let value = *value;
             values.insert(self.original(name), value);
         }
         LgModel { values }
@@ -431,7 +431,7 @@ pub fn lg_model_text(model: &LgModel) -> String {
     if model.values.is_empty() { return String::from("-"); }
     let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     values.reserve_in(model.values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in model.values.iter() {
-        let value = nikaia_std::num::value(value);
+        let value = *value;
         values.push_in(format!("{}={}", name, value), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(values.join(","))

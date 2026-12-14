@@ -243,7 +243,7 @@ impl EmitWalk {
     pub(crate) fn buffers_held_at(&self, i: i64) -> Option<Vec<i64>> {
         let all = match self.hold_args.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         for (key, buffers) in all.iter() {
-            let key = nikaia_std::num::value(key);
+            let key = *key;
             if key == i { return Some(buffers.copy_owned()); }
         }
         None
@@ -843,7 +843,7 @@ impl EmitState {
             let held_buffers: Vec<i64> = nikaia_std::index::or(buffers, || vec![].into());
             let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             keeps.reserve_in(held_buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in held_buffers.iter() {
-                let b = nikaia_std::num::value(b);
+                let b = *b;
                 keeps.push_in(self.keep_clone(&walk, &scope.function, b), nikaia_std::block::place::Block);
             }
             let joined = nikaia_std::block::Text::from(keeps.join(", "));
@@ -1083,7 +1083,7 @@ pub(crate) fn emit_async_wait(gates: &[i64]) -> String {
     if gates.is_empty() { return String::from(""); }
     let mut out: String = String::from("");
     for group in gates.iter() {
-        let group = nikaia_std::num::value(group);
+        let group = *group;
         out = format!("{}{}_gate.room(); ", out, emit_async_group_name(group));
     }
     out
@@ -1166,7 +1166,7 @@ pub(crate) fn emit_async_on_bound(value: &Expr) -> bool {
 pub(crate) fn emit_async_occupy(gates: &[i64]) -> String {
     let mut out: String = String::from("");
     for group in gates.iter() {
-        let group = nikaia_std::num::value(group);
+        let group = *group;
         let gate = emit_async_group_name(group);
         out = format!("{}let {}_place = {}_gate.occupy(); ", out, gate, gate);
     }
@@ -2196,7 +2196,7 @@ impl EmitState {
         }
         let mut index: i64 = 0;
         for id in ids.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             let mut joined = nikaia_std::block::Text::from((*(&joins[nikaia_std::index::at(index)])).to_string());
             if pauses {
                 let mut later: String = String::from("");
@@ -2213,7 +2213,7 @@ impl EmitState {
         }
         self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
         for id in ids.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             walk.async_joining.remove(&id);
         }
         out.push(" }");

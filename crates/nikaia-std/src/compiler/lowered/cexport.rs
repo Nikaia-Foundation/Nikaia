@@ -108,7 +108,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         if owner.is_some() {
             let name = match owner { Some(__nikaia_value) => __nikaia_value, None => continue };
             let at = cx_handle_named(&handles, &name);
-            if at.is_some() { { let __nikaia_stored = true; nikaia_std::index::set(&mut held, nikaia_std::index::at(nikaia_std::index::or(at, || 0)), __nikaia_stored); } } else if !cx_record_named(&records, &name) { return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&entry.written(), "type, which is no `pub struct` of the entry file,")), &"cx_export")); }
+            if at.is_some() { { let __nikaia_stored = true; (held)[nikaia_std::index::at(nikaia_std::index::or(at, || 0))] = __nikaia_stored; } } else if !cx_record_named(&records, &name) { return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&entry.written(), "type, which is no `pub struct` of the entry file,")), &"cx_export")); }
         }
         let mut types: Vec<Type> = entry.arg_types.copy_owned();
         let ret = match entry.ret_type.as_ref() {
@@ -118,7 +118,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         if ret.is_some() { types.push(match ret { Some(__nikaia_value) => __nikaia_value, None => continue }.clone()); }
         for ty in types.iter() {
             let at = cx_handle_of(words, &handles, ty);
-            if at.is_some() { { let __nikaia_stored = true; nikaia_std::index::set(&mut held, nikaia_std::index::at(nikaia_std::index::or(at, || 0)), __nikaia_stored); } }
+            if at.is_some() { { let __nikaia_stored = true; (held)[nikaia_std::index::at(nikaia_std::index::or(at, || 0))] = __nikaia_stored; } }
         }
     }
     let mut all: Vec<CxEntry> = found.copy_owned();
@@ -151,7 +151,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     for record in records.iter() {
         for part in record.parts() {
             match part {
-                CxPart::Choice(at) => { { let __nikaia_stored = true; nikaia_std::index::set(&mut crossing, nikaia_std::index::at(at), __nikaia_stored); } },
+                CxPart::Choice(at) => { { let __nikaia_stored = true; (crossing)[nikaia_std::index::at(at)] = __nikaia_stored; } },
                 _ => { },
             }
         }
@@ -607,7 +607,7 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
         },
         CxOut::Choice(at) => {
             let at = *at;
-            { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, nikaia_std::index::at(at), __nikaia_stored); }
+            { let __nikaia_stored = true; (crossing)[nikaia_std::index::at(at)] = __nikaia_stored; }
             rust_params.push(String::from("out: *mut std::ffi::c_int"));
             c_params.push(format!("{}_{} *out", prefix, (&ctx.plains[nikaia_std::index::at(at)]).name));
         },
@@ -677,7 +677,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         CxIn::Choice(at) => {
             let at = *at;
             let plain = (&ctx.plains[(at) as usize]);
-            { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, (at) as usize, __nikaia_stored); }
+            { let __nikaia_stored = true; (crossing)[(at) as usize] = __nikaia_stored; }
             params.rust_params.push(format!("{}: std::ffi::c_int", local));
             params.c_params.push(format!("{}_{} {}", prefix, plain.name, param));
             let arms = cx_choice_arms_in(plain);
@@ -707,7 +707,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
                     CxLent::Choice(which) => {
                         let which = *which;
                         let plain = (&ctx.plains[nikaia_std::index::at(which)]);
-                        { let __nikaia_stored = true; nikaia_std::index::set(&mut *crossing, nikaia_std::index::at(which), __nikaia_stored); }
+                        { let __nikaia_stored = true; (crossing)[nikaia_std::index::at(which)] = __nikaia_stored; }
                         rust_args.push_in(String::from("std::ffi::c_int"), nikaia_std::block::place::Block);
                         c_args.push_in(format!("{}_{}", prefix, plain.name), nikaia_std::block::place::Block);
                         closure_params.push_in(format!("{}: &{}", name, plain.name), nikaia_std::block::place::Block);

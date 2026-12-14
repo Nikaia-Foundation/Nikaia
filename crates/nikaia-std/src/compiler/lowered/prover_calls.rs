@@ -208,7 +208,7 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
                     None => None,
                 }, || collections::BTreeSet::new().into());
                 for at in led.iter() {
-                    let at = nikaia_std::num::value(at);
+                    let at = *at;
                     if at < args.len() as i64 && from_outside((&args[nikaia_std::index::at(at)]), tainted, words, library, state, &mut &mut *holes_of) { return true; }
                 }
                 return false;
@@ -857,7 +857,7 @@ pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key
                 None => None,
             }, || collections::BTreeSet::new().into());
             for at in leads.iter() {
-                let at = nikaia_std::num::value(at);
+                let at = *at;
                 known.insert(at);
             }
             found.leads.insert(nikaia_std::block::Text::from(key.to_string()), known);
@@ -1397,7 +1397,7 @@ impl OutsideProof {
                 if self.clean.contains(nikaia_std::index::as_text(&name)) { return true; }
                 let carried = match self.joined.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 for at in carried.iter() {
-                    let at = nikaia_std::num::value(at);
+                    let at = *at;
                     leads.insert(at);
                 }
                 return true;
@@ -1415,7 +1415,7 @@ impl OutsideProof {
                 None => { },
                 Some(carried) => {
                     for at in carried.iter() {
-                        let at = nikaia_std::num::value(at);
+                        let at = *at;
                         leads.insert(at);
                     }
                     continue;

@@ -39,7 +39,7 @@ impl CheckState {
         if self.flow.open_numbers.is_empty() { return; }
         let mut groups: collections::BTreeMap<i64, Vec<(i64, CheckOpenNumber)>> = collections::BTreeMap::new();
         for (at, number) in self.flow.open_numbers.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             let head = self.open_root(at);
             let mut members: Vec<(i64, CheckOpenNumber)> = vec![];
             if groups.contains_key(&head) {
@@ -53,7 +53,7 @@ impl CheckState {
         }
         let mut sums: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
         for (receiver, number) in self.flow.open_sums.iter() {
-            let receiver = nikaia_std::num::value(receiver);let number = nikaia_std::num::value(number);
+            let receiver = *receiver;let number = *number;
             let head = self.open_root(number);
             let mut receivers: Vec<i64> = nikaia_std::index::or(match *nikaia_std::index::get(&sums, &head) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -65,7 +65,7 @@ impl CheckState {
         self.flow.open_sums.clear();
         let mut wides: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
         for (call, number) in self.flow.open_wides.iter() {
-            let call = nikaia_std::num::value(call);let number = nikaia_std::num::value(number);
+            let call = *call;let number = *number;
             let head = self.open_root(number);
             let mut calls: Vec<i64> = nikaia_std::index::or(match *nikaia_std::index::get(&wides, &head) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -77,7 +77,7 @@ impl CheckState {
         self.flow.open_wides.clear();
         self.flow.open_numbers.clear();
         for (head_at, members) in groups.iter() {
-            let _nikaia_turn = nikaia_std::block::Turn::start(); let head_at = nikaia_std::num::value(head_at);
+            let _nikaia_turn = nikaia_std::block::Turn::start(); let head_at = *head_at;
             let mut head = (&members[0]).1.clone();
             for member in members.iter() { if member.0 == head_at { head = member.1.clone(); } }
             let mut beside: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -210,7 +210,7 @@ impl CheckState {
                     let in_place = self.flow.open_literal_lists.contains(&member.0);
                     if !self.flow.open_map_parts.contains_key(&member.0) && !in_place { self.facts.number_lets.insert(member.1.at.start as i64, written); }
                     for site in member.1.sites.iter() {
-                        let site = nikaia_std::num::value(site);
+                        let site = *site;
                         self.facts.arithmetic.insert(site, nikaia_std::block::Text::from(ty.to_string()));
                     }
                     for put in member.1.written.iter() {

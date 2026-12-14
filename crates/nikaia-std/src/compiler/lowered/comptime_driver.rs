@@ -125,7 +125,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     let mut placed: collections::BTreeMap<i64, CrRow> = collections::BTreeMap::new();
     let moved = cr_lines(&main) - cr_lines(&nikaia_std::block::Text::from({ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(opened.start, close.end); unsafe { nikaia_std::proven::text_cut(&rust, __nikaia_start, __nikaia_end) } }.to_string()));
     for (generated, at, unit) in rows.iter() {
-        let generated = nikaia_std::num::value(generated);let at = nikaia_std::num::value(at);let unit = nikaia_std::num::value(unit);
+        let generated = *generated;let at = *at;let unit = *unit;
         if generated >= start && generated < end || at == 0 || unit < 0 { continue; }
         let mut low: i64 = 0;
         let mut high = starts.len() as i64;
@@ -146,7 +146,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     for unit in 0..units { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("\"{}{}\", ", stopped_at, unit)); }; }
     table.push_str("],\nsites: &[\n");
     for (line, row) in placed.iter() {
-        let line = nikaia_std::num::value(line);let row = *row;
+        let line = *line;let row = *row;
         { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("    ({}, {}, {}),\n", line, row.unit, row.byte)); };
     }
     table.push_str("],\nproofs: \"\",\nproved: &[],\nbeside: &[],\n};\n");

@@ -209,7 +209,7 @@ pub fn articles(text: &str) -> String {
         at = close;
     }
     for ch in before.iter() {
-        let ch = nikaia_std::num::value(ch);
+        let ch = *ch;
         out.push(ch);
     }
     out

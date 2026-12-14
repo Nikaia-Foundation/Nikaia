@@ -40,7 +40,7 @@ pub(crate) fn sv_cnf(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWh
 pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, why: &mut LgWhy) -> Option<SvCnf> {
     let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned() };
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         match t.assert(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
     match t.assert(arena, goal, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -84,7 +84,7 @@ impl SvTseitin {
     pub(crate) fn real(&self, row: &SvRow) -> bool {
         if self.real_names.is_empty() { return false; }
         for c in row.cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if self.real_names.contains(nikaia_std::index::as_text(&(*(&self.vars.names[nikaia_std::index::at(c as i64)])))) { return true; }
         }
         false
@@ -155,7 +155,7 @@ impl SvTseitin {
     pub(crate) fn lits(&mut self, arena: &TermArena, items: &[i64], why: &mut LgWhy) -> Option<Vec<i64>> {
         let mut out: Vec<i64> = vec![];
         out.reserve(items.iter().size_hint().0); for item in items.iter() {
-            let item = nikaia_std::num::value(item);
+            let item = *item;
             out.push(match self.lit(arena, item, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
         }
         Some(out)
@@ -180,7 +180,7 @@ impl SvTseitin {
     pub(crate) fn junction(&mut self, parts: &SvParts) -> Option<i64> {
         let mut lits: Vec<i64> = vec![];
         lits.reserve(parts.lits.iter().size_hint().0); for l in parts.lits.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             lits.push(if parts.conjunction { sv_cnf_not(l) } else { l });
         }
         let clause = sv_cnf_clause(&lits);
@@ -201,7 +201,7 @@ impl SvTseitin {
         long.sort();
         self.clauses.push(long);
         for e in either.iter() {
-            let e = nikaia_std::num::value(e);
+            let e = *e;
             let mut short = vec![d, e ^ 1u32];
             short.sort();
             self.clauses.push(short);
@@ -219,7 +219,7 @@ impl SvTseitin {
             SolverTerm::And(ref items) => {
                 if holds {
                     for item in items.iter() {
-                        let item = nikaia_std::num::value(item);
+                        let item = *item;
                         match self.assert(arena, item, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     }
                     return Some(true);
@@ -228,7 +228,7 @@ impl SvTseitin {
             SolverTerm::Or(ref items) => {
                 if !holds {
                     for item in items.iter() {
-                        let item = nikaia_std::num::value(item);
+                        let item = *item;
                         match self.assert(arena, item, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     }
                     return Some(true);
@@ -243,12 +243,12 @@ impl SvTseitin {
     pub(crate) fn add(&mut self, parts: &SvParts, holds: bool) {
         let mut lits: Vec<i64> = vec![];
         lits.reserve(parts.lits.iter().size_hint().0); for l in parts.lits.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             lits.push(if holds { l } else { sv_cnf_not(l) });
         }
         if parts.conjunction == holds {
             for l in lits.iter() {
-                let l = nikaia_std::num::value(l);
+                let l = *l;
                 self.unit(l);
             }
             return;
@@ -300,14 +300,14 @@ impl SvTseitin {
 pub(crate) fn sv_cnf_clause(lits: &[i64]) -> Option<Vec<u32>> {
     let mut out: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for l in lits.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if l == -1 { return None; }
         if l >= 0 { out.push_in(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Block); }
     }
     out.sort();
     let mut kept: Vec<u32> = vec![];
     kept.reserve(out.iter().size_hint().0); for l in out.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         let n = kept.len() as i64;
         if n > 0 && *unsafe { nikaia_std::proven::read(&kept, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) } == l { continue; }
         if n > 0 && *unsafe { nikaia_std::proven::read(&kept, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) } == l ^ 1u32 { return None; }
@@ -351,7 +351,7 @@ pub(crate) fn sv_cnf_test_bool(arena: &TermArena, id: i64, env: &collections::BT
         SolverTerm::And(ref items) => {
             let mut all = true;
             for item in items.iter() {
-                let item = nikaia_std::num::value(item);
+                let item = *item;
                 all = all && sv_cnf_test_bool(arena, item, env);
             }
             all
@@ -359,7 +359,7 @@ pub(crate) fn sv_cnf_test_bool(arena: &TermArena, id: i64, env: &collections::BT
         SolverTerm::Or(ref items) => {
             let mut any = false;
             for item in items.iter() {
-                let item = nikaia_std::num::value(item);
+                let item = *item;
                 any = any || sv_cnf_test_bool(arena, item, env);
             }
             any
@@ -419,7 +419,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
     for clause in cnf.query.clauses.iter() {
         let mut ok = false;
         for l in clause.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let t = *(&truth[nikaia_std::index::at((l / 2u32) as i64)]);
             let positive = l % 2u32 == 0u32;
             if positive == t { ok = true; }
@@ -433,7 +433,7 @@ pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i6
     if ((at) as usize) == free.len() {
         let mut defs = 0;
         for d in cnf.definition.iter() {
-            let d = nikaia_std::num::value(d);
+            let d = *d;
             if d { defs += 1; }
         }
         let mut bits: i64 = 0;
@@ -445,7 +445,7 @@ pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i6
     }
     let mut v: i64 = -3;
     while v <= 3 {
-        { let __nikaia_stored = v; nikaia_std::index::set(&mut *values, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&free, (at) as usize) }), __nikaia_stored); }
+        { let __nikaia_stored = v; (values)[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&free, (at) as usize) })] = __nikaia_stored; }
         if sv_cnf_test_extends(cnf, values, free, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { return true; }
         v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
     }
@@ -482,7 +482,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         parts.reserve_in(clause.iter().size_hint().0, nikaia_std::block::place::Turn); for l in clause.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             parts.push_in(sv_cnf_test_lit(l), nikaia_std::block::place::Turn);
         }
         texts.push_in(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))), nikaia_std::block::place::Block);
@@ -507,14 +507,14 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         let mut env: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         let mut rest: i64 = code;
         for v in vars.iter() {
-            let v = nikaia_std::num::value(v);
+            let v = *v;
             { let __nikaia_stored = unsafe { nikaia_std::proven::sub::<i64>(rest % 5, 2) }; unsafe { nikaia_std::proven::write(&mut values, (v) as usize, __nikaia_stored) }; }
             env.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&cnf.names, (v) as usize) }).to_string()), unsafe { nikaia_std::proven::sub::<i64>(rest % 5, 2) });
             rest = rest / 5;
         }
         let mut formula = !sv_cnf_test_bool(arena, goal, &env);
         for f in facts.iter() {
-            let f = nikaia_std::num::value(f);
+            let f = *f;
             formula = formula && sv_cnf_test_bool(arena, f, &env);
         }
         if formula { models += 1; }

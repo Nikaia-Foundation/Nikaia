@@ -456,11 +456,11 @@ pub(crate) fn tm_join(a: &KeyDeps, b: &KeyDeps) -> KeyDeps {
     if !b.known { return KeyDeps { known: false, ids: vec![], why: nikaia_std::block::Text::from(b.why.to_string()) }; }
     let mut ids: Vec<i64> = vec![];
     ids.reserve(a.ids.iter().size_hint().0); for id in a.ids.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         ids.push(id);
     }
     ids.reserve(b.ids.iter().size_hint().0); for id in b.ids.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         ids.push(id);
     }
     KeyDeps { known: true, ids, why: String::from("") }
@@ -630,7 +630,7 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     plan.escaped.extend(classes.escaped.iter().cloned());
     plan.returned.extend(classes.returned.iter().cloned());
     for at in classes.lets.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let node = format!("l:{}", at);
         if !bad.contains(nikaia_std::index::as_text(&(mc_find(&classes, &node)))) { plan.lets.insert(at); }
     }
@@ -686,7 +686,7 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     for kept in walk.kept.iter() {
         let mut keys_trusted = kept.deps.known;
         for dep in kept.deps.ids.iter() {
-            let dep = nikaia_std::num::value(dep);
+            let dep = *dep;
             if !trusted.contains(&dep) { keys_trusted = false; }
         }
         if !keys_trusted { mc_poison(classes, (&walk.nodes[nikaia_std::index::at(kept.id)])); }
@@ -694,13 +694,13 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
     for (field, deps) in walk.field_kept.iter() {
         let mut keys_trusted = deps.known;
         for dep in deps.ids.iter() {
-            let dep = nikaia_std::num::value(dep);
+            let dep = *dep;
             if !trusted.contains(&dep) { keys_trusted = false; }
         }
         if !keys_trusted { mc_poison(classes, field); }
     }
     for id in walk.escapes.iter() {
-        let id = nikaia_std::num::value(id);
+        let id = *id;
         mc_poison(classes, (&walk.nodes[nikaia_std::index::at(id)]));
     }
     for made in walk.made.iter() {
@@ -729,12 +729,12 @@ pub(crate) fn tm_trusted_bindings(given: &[Vec<KeyDeps>]) -> collections::BTreeS
         now.extend(trusted);
         let mut next: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for id in now.iter() {
-            let id = nikaia_std::num::value(id);
+            let id = *id;
             let mut holds = true;
             for one in (*(&given[nikaia_std::index::at(id)])).iter() {
                 if !one.known { holds = false; }
                 for dep in one.ids.iter() {
-                    let dep = nikaia_std::num::value(dep);
+                    let dep = *dep;
                     if !now.contains(&dep) { holds = false; }
                 }
             }
@@ -1261,7 +1261,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_gram
         let mut untrusted = !one.deps.known;
         let mut why = nikaia_std::block::Text::from(one.deps.why.to_string());
         for dep in one.deps.ids.iter() {
-            let dep = nikaia_std::num::value(dep);
+            let dep = *dep;
             if !trusted.contains(&dep) {
                 untrusted = true;
                 if why.is_empty() {
@@ -1286,7 +1286,7 @@ pub(crate) fn es_why(id: i64, given: &[Vec<KeyDeps>], trusted: &collections::BTr
     for one in (*(&given[nikaia_std::index::at(id)])).iter() {
         if !one.why.is_empty() { return nikaia_std::block::Text::from(one.why.to_string()); }
         for dep in one.ids.iter() {
-            let dep = nikaia_std::num::value(dep);
+            let dep = *dep;
             if !trusted.contains(&dep) {
                 let found = es_why(dep, given, trusted, seen);
                 if !found.is_empty() { return found; }

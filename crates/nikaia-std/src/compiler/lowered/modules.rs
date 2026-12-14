@@ -894,7 +894,7 @@ pub(crate) fn modules_reach_test_file(items: &[(&'static str, bool, Vec<&'static
     let mut tests: Vec<bool> = vec![];
     let mut calls: Vec<collections::BTreeSet<String>> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     for (name, is_test, called) in items.iter() {
-        let is_test = nikaia_std::num::value(is_test);let name = *name;
+        let is_test = *is_test;let name = *name;
         names.push(nikaia_std::block::Text::from(name.to_string()));
         tests.push(is_test);
         let mut set: collections::BTreeSet<String> = collections::BTreeSet::new();

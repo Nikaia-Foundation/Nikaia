@@ -1787,7 +1787,7 @@ pub(crate) fn keeps_named_among(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, e
         }
     }
     for (key, count) in seen.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         if count > 0 && ledger.functions.contains_key(nikaia_std::index::as_text(&key)) { named.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
 }

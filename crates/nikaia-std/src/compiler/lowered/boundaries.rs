@@ -56,7 +56,7 @@ pub(crate) fn the_boundary(on_the_line: Option<&str>, source: &str, boundaries: 
         if source.contains(AsRef::<str>::as_ref(&called)) { in_the_file.push_in(at, nikaia_std::block::place::Block); }
     }
     for at in in_the_file.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if !unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) }.moved.is_empty() { return at; }
     }
     if in_the_file.len() == 1 { return *unsafe { nikaia_std::proven::read(&in_the_file, (0) as usize) }; }

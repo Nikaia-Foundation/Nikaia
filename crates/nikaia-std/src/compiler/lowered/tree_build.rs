@@ -52,7 +52,7 @@ pub fn lambda(params: &[(bool, winnow_grammar::Symbol, Option<((Vec<winnow_gramm
     let mut types: Vec<Option<Type>> = vec![];
     let mut unpacks: Vec<(winnow_grammar::Symbol, Vec<winnow_grammar::Symbol>, Vec<i64>, Span)> = vec![];
     for (mutable, name, pattern, ty) in params.iter() {
-        let mutable = nikaia_std::num::value(mutable);let name = *name;
+        let mutable = *mutable;let name = *name;
         plain.push((mutable, name));
         types.push(match ty {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),

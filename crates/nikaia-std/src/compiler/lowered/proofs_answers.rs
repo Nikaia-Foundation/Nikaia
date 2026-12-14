@@ -153,7 +153,7 @@ pub fn proofs_shown(place: &(Option<String>, Option<i64>, Option<String>), root:
 pub fn proofs_written(arena: &logic::TermArena, facts: &[i64], goal: i64) -> String {
     let mut out = String::with_capacity(nikaia_std::count::of(128 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         proofs_write_term(arena, fact, &mut out);
         out.push_str(";");
     }
@@ -165,7 +165,7 @@ pub fn proofs_written(arena: &logic::TermArena, facts: &[i64], goal: i64) -> Str
 pub fn proofs_written_with(arena: &logic::TermArena, facts: &[i64], goal: i64, terms: &mut Vec<String>) -> String {
     let mut out = String::with_capacity(nikaia_std::count::of(128 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         proofs_write_held(arena, fact, terms, &mut out);
         out.push_str(";");
     }
@@ -252,7 +252,7 @@ pub(crate) fn proofs_write_all(tag: &str, arena: &logic::TermArena, parts: &[i64
     logic::lg_write_int(parts.len() as i64, out);
     out.push_str(",");
     for part in parts.iter() {
-        let part = nikaia_std::num::value(part);
+        let part = *part;
         proofs_write_term(arena, part, out);
     }
 }
@@ -548,7 +548,7 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
     if !bits {
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         words.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for value in values.iter() {
-            let value = nikaia_std::num::value(value);
+            let value = *value;
             words.push_in(format!("{}", value), nikaia_std::block::place::Block);
         }
         return format!("d{}", nikaia_std::block::Text::from(words.join(",")));
