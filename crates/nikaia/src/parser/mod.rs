@@ -1299,10 +1299,22 @@ grammar! {
         // the three is reserved: a word means something only where a rule
         // asks for it, as `opaque`'s words do. Which `impl` may write them,
         // and each at most once, is the checker's (`NK1130`).
+        // `resumes(…)` (D9) lists the errors after which the sequence can be
+        // asked again, variants or whole types; it is kept as one word,
+        // `resumes(A::B, C)`, its names as written.
         rule impl_word -> String =
             "replays" not(ident) -> { "replays".to_text() }
           | "ends" not(ident) -> { "ends".to_text() }
           | "sized" not(ident) -> { "sized".to_text() }
+          | "resumes" not(ident) "(" head:type_name tail:impl_resumed_tail* ","? ")" -> {
+                let mut names = vec![_state.interner.resolve(head).to_text()];
+                for name in tail {
+                    names.push(_state.interner.resolve(name).to_text());
+                }
+                format!("resumes({})", names.join(", "))
+            }
+
+        rule impl_resumed_tail -> Symbol = "," n:type_name -> { n }
 
         // Kap 4.7: `trait Summarize { fn summary(&self) -> String }`.
         //
