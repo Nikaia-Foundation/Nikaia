@@ -1,0 +1,9 @@
+/home/user/Nikaia/docs/briefs/views/issue-3692.md 2034035 8 2021277 8142 4600
+/home/user/Nikaia/docs/briefs/views/issue-1254.md 155951 1 154393 1443 113
+/home/user/Nikaia/docs/briefs/views/issue-1484.md 427469 5 416793 7514 3152
+/home/user/Nikaia/docs/briefs/views/issue-1524.md 277063 5 270944 4003 2106
+/home/user/Nikaia/docs/briefs/views/issue-1564.md 779655 5 772784 5225 1636
+/home/user/Nikaia/docs/briefs/views/issue-3769.md 22820678 170 22516062 213478 90806
+/home/user/Nikaia/docs/briefs/views/issue-3793.md 668425 8 656882 8213 3314
+/home/user/Nikaia/docs/briefs/views/issue-3800.md 2066679 22 2035174 19566 11897
+/home/user/Nikaia/docs/briefs/views/issue-3811.md 458867 5 451031 4867 2959
