@@ -3338,6 +3338,7 @@ pub fn written_keeps_of(
 pub fn a_taking_text_walk(
 	words: ref winnow_grammar::InternerContext,
 	keeps: ref collections::BTreeMap[String, Vec[String]],
+	kept: ref collections::BTreeMap[String, Vec[i64]],
 	function: ref String,
 	list: ref String,
 	bindings: ref Vec[winnow_grammar::Symbol],
@@ -3358,19 +3359,78 @@ pub fn a_taking_text_walk(
 	if !owned {
 		return false
 	}
+	return a_walked_name_handed_whole(words, kept, bindings, body)
+}
+
+/// **The parameters each function of the file keeps, by their positions**
+/// (ADR-views-v5 D2, D34, #3793): the ones written `keep`, and a by-value
+/// parameter its body hands on whole as a taking walk hands an element
+/// (`a_name_handed_on`): to a parameter kept so, to a method that puts its
+/// argument, into a literal, or assigned, to a fixpoint over the file. The
+/// tier pass runs before the keep inference, so it and the checker read
+/// this one test of the written words, and a `for` over text takes its
+/// elements where the callee keeps one by inference as where it writes
+/// `keep`. A keep this misses leaves the loop lending, as before.
+pub fn kept_params_of(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeMap[String, Vec[i64]] {
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
-	for (name, params) in keeps {
-		let mut at: Vec[i64] = []
-		for (position, param) in params.iter().enumerate() {
-			if param != "" {
-				at.push(position as i64)
-			}
-		}
-		if !at.is_empty() {
-			kept.insert(name.clone(), at)
+	for item in items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				let named = name ?? continue
+				if receiver != null {
+					continue
+				}
+				let mut at: Vec[i64] = []
+				for (position, arg) in args.iter().enumerate() {
+					if arg.keep {
+						at.push(position as i64)
+					}
+				}
+				kept.insert(words.resolve(named).clone(), at)
+			},
+			else => {},
 		}
 	}
-	return a_walked_name_handed_whole(words, kept, bindings, body)
+	let mut changed = true
+	while changed {
+		changed = false
+		for item in items {
+			match item.node {
+				Item::Fn { name, receiver, args, body, .. } => {
+					let named = name ?? continue
+					if receiver != null {
+						continue
+					}
+					let callee = words.resolve(named).clone()
+					let mut found: Vec[i64] = []
+					for (position, arg) in args.iter().enumerate() {
+						let at = position as i64
+						if arg.mutable
+							|| arg.ty.is_view
+							|| (kept.get(callee)?.contains(at) ?? true) {
+								continue
+							}
+						if a_name_handed_on(words, kept, [arg.name], body, false) {
+							found.push(at)
+						}
+					}
+					if !found.is_empty() {
+						let mut now = kept.get(callee)?.clone() ?? []
+						for at in found {
+							now.push(at)
+						}
+						kept.insert(callee, now)
+						changed = true
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return kept
 }
 
 /// **Whether the body hands one of the loop's names on whole to something
@@ -3385,6 +3445,19 @@ pub fn a_walked_name_handed_whole(
 	kept: ref collections::BTreeMap[String, Vec[i64]],
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
+) -> bool {
+	return a_name_handed_on(words, kept, bindings, body, true)
+}
+
+/// `a_walked_name_handed_whole`, where `returns` says whether a `return`
+/// of a name hands it on: a loop's element returned leaves the function, a
+/// text parameter returned is a view of the argument (ADR-views-v5 D12).
+fn a_name_handed_on(
+	words: ref winnow_grammar::InternerContext,
+	kept: ref collections::BTreeMap[String, Vec[i64]],
+	bindings: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	returns: bool,
 ) -> bool {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for b in bindings {
@@ -3421,7 +3494,7 @@ pub fn a_walked_name_handed_whole(
 			return true
 		}
 	}
-	return walked_assigns_a_name(words, body, names)
+	return walked_assigns_a_name(words, body, names, returns)
 }
 
 /// Whether `expr` is one of `names`.
@@ -3442,11 +3515,12 @@ fn walked_assigns_a_name(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	names: ref collections::BTreeSet[String],
+	returns: bool,
 ) -> bool {
 	for stmt in block.stmts {
 		let whole = match stmt.node {
 			Stmt::Assign { value, .. } => walked_one_of(words, value, names),
-			Stmt::Return(value) => match value {
+			Stmt::Return(value) => returns && match value {
 				null => false,
 				given => walked_one_of(words, given, names),
 			},
@@ -3456,7 +3530,7 @@ fn walked_assigns_a_name(
 			return true
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			if walked_assigns_a_name(words, inner, names) {
+			if walked_assigns_a_name(words, inner, names, returns) {
 				return true
 			}
 		}
