@@ -19,6 +19,9 @@ pub struct KeepContext {
 	pub borrowing: collections::BTreeSet[String],
 	/// Every struct, by its name.
 	pub structs: collections::BTreeMap[String, DeclaredStruct],
+	/// **Every variant of an enum, as `Enum::Variant`** (#3780): a call to
+	/// one builds a value, whichever unit of the package declares the enum.
+	pub variants: collections::BTreeSet[String],
 }
 
 /// One struct as a unit declares it: whether it has type parameters, and its
@@ -35,8 +38,14 @@ impl KeepContext {
 		items: ref Vec[Spanned[Item]],
 	) -> KeepContext {
 		let mut structs: collections::BTreeMap[String, DeclaredStruct] = collections::BTreeMap()
+		let mut variants: collections::BTreeSet[String] = collections::BTreeSet()
 		for item in items {
 			match item.node {
+				Item::Enum { name, variants: declared, .. } => {
+					for one in declared {
+						variants.insert(f"{names.resolve(name)}::{names.resolve(one.name)}")
+					}
+				}
 				Item::Struct { name, generics, fields, .. } => {
 					let mut written: Vec[(String, Type)] = []
 					for field in fields {
@@ -50,7 +59,11 @@ impl KeepContext {
 				else => {}
 			}
 		}
-		return KeepContext { borrowing: borrowing_types(names, items), structs: structs }
+		return KeepContext {
+			borrowing: borrowing_types(names, items),
+			structs: structs,
+			variants: variants,
+		}
 	}
 
 	/// Why a value of this type **cannot** be carried into a handle, or
