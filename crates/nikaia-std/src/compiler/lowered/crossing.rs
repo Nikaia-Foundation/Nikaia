@@ -91,7 +91,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
     let mut next: i64 = 0;
     while ((next) as usize) < queue.len() {
         let at = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&queue, (next) as usize) }).to_string());
-        let how = (*nikaia_std::index::get(&ways, (next) as usize)).copy_owned();
+        let how = (*(&ways[(next) as usize])).copy_owned();
         next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         for call in nikaia_std::index::or(match *nikaia_std::index::get(&calls, &at) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -159,7 +159,7 @@ pub(crate) fn thread_lines(name: &str, bound: &[String], way: Option<&Vec<String
     }
     if way.is_some() {
         let steps = nikaia_std::index::or(way, || &[][..]);
-        let sink = nikaia_std::index::get(&steps, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) }));
+        let sink = (&steps[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) })]);
         if steps.len() == 1 { out.push(format!("`{}`: calls `{}`.", name, sink)); } else {
             let mut through: String = String::from("");
             for at in 0..unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) } {

@@ -154,7 +154,7 @@ pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg]
     let copying: Vec<&Ledger> = vec![library];
     let shift: i64 = if has_receiver { 1 } else { 0 };
     let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter(nikaia_std::index::get(&args, nikaia_std::index::at(at)), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *nikaia_std::index::get(&params, nikaia_std::index::at(at)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, at + shift, &copying) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*nikaia_std::index::get(&params, nikaia_std::index::at(at))).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter((&args[nikaia_std::index::at(at)]), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *(&params[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, at + shift, &copying) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*(&params[nikaia_std::index::at(at)])).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if lent.is_empty() { return held; }
     let mut out: Vec<Held> = held.iter().filter(|&h| { h.position == "self" }).cloned().collect::<Vec<_>>();
     for name in params.iter() {
@@ -481,11 +481,11 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in [4i64, 3i64, 2i64, 1i64, 0i64] {
-        let key = nikaia_std::block::Text::from(words.resolve(match &nikaia_std::index::get(&items, nikaia_std::index::at(at)).node {
+        let key = nikaia_std::block::Text::from(words.resolve(match &(&items[nikaia_std::index::at(at)]).node {
             Item::Fn { name, .. } => { let name = *name; match name { Some(__nikaia_value) => __nikaia_value, None => continue } },
             _ => continue,
         }).to_string());
-        let alone = tether_of_function(&nikaia_std::index::get(&items, nikaia_std::index::at(at)).node, None, &key, &words, &borrowing, &own, &Ledger::blank());
+        let alone = tether_of_function(&(&items[nikaia_std::index::at(at)]).node, None, &key, &words, &borrowing, &own, &Ledger::blank());
         let written = nikaia_std::index::or(match (*nikaia_std::index::get(&whole.functions, &key)).as_ref().map(|__nikaia_it| &__nikaia_it.views) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,

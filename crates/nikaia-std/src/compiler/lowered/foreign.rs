@@ -426,8 +426,8 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
         if !stale {
             stale = true;
             let which = match own.moved.len() as i64 {
-                1 => format!("`{}`", *nikaia_std::index::get(&own.moved, 0)),
-                n => format!("{} files, among them `{}`", n, *nikaia_std::index::get(&own.moved, 0)),
+                1 => format!("`{}`", *(&own.moved[0])),
+                n => format!("{} files, among them `{}`", n, *(&own.moved[0])),
             };
             let notes: Vec<String> = vec![format!("`contracts/crate.contracts` describes an older version of the package's Rust: {} changed since.", which), String::from("A description is written by a person, so it has to be reviewed again, not just regenerated.")];
             out.push(check_refusal("NK2505", &span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));

@@ -85,7 +85,7 @@ pub(crate) fn hands_a_run(found: &Ty, want: &Ty) -> bool {
     };
     if !wanted { return false; }
     let item = match want {
-        Ty::Named { args, .. } => (*nikaia_std::index::get(&args, 0)).clone(),
+        Ty::Named { args, .. } => (*(&args[0])).clone(),
         _ => Ty::Unknown,
     };
     match found {

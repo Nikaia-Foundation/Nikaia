@@ -585,7 +585,7 @@ pub(crate) fn fields_declared(program: &Program, words: &winnow_grammar::Interne
                     let map = (map_name == "BTreeMap" || map_name == "HashMap") && ty.generics.len() == 2;
                     fits = fits && ((list == "Vec" || list == "List") && ty.generics.len() == 1 || map);
                     if fits {
-                        let inner = nikaia_std::index::get(&ty.generics, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(ty.generics.len() as i64, 1) }));
+                        let inner = (&ty.generics[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(ty.generics.len() as i64, 1) })]);
                         fits = inner.generics.is_empty() && is_whole_number(words.resolve(inner.name));
                     }
                     let was = nikaia_std::index::or(scan.live.get(nikaia_std::index::as_text(&name)), || true);

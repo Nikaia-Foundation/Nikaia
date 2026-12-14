@@ -77,7 +77,7 @@ pub fn tr_a_rule(words: &winnow_grammar::InternerContext, rule: &Expr, span: Spa
                 if words.resolve(option.name) != "message" { return None; }
                 message = Some(option.value.clone());
             }
-            return Some(TrRule { claim: (*nikaia_std::index::get(&args, 0)).clone(), message, span });
+            return Some(TrRule { claim: (*(&args[0])).clone(), message, span });
         },
         _ => return None,
     }
@@ -193,7 +193,7 @@ pub(crate) fn tr_asserts(words: &winnow_grammar::InternerContext, intern: &mut i
 pub(crate) fn tr_part(ruled: &TrRuled, taken: &[bool]) -> TrRuled {
     let mut rules: Vec<TrRule> = vec![];
     for at in 0..ruled.rules.len() as i64 {
-        if *nikaia_std::index::get(&taken, (at) as usize) {
+        if *(&taken[(at) as usize]) {
             let rule = unsafe { nikaia_std::proven::read(&ruled.rules, (at) as usize) };
             rules.push(TrRule { claim: rule.claim.clone(), message: match rule.message.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

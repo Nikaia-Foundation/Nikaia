@@ -334,21 +334,21 @@ pub(crate) fn lg_head(items: &[LgSexp]) -> String {
 }
 
 pub(crate) fn lg_atom_at(items: &[LgSexp], at: i64) -> String {
-    match (*nikaia_std::index::get(&items, nikaia_std::index::at(at))).clone() {
+    match (*(&items[nikaia_std::index::at(at)])).clone() {
         LgSexp::Atom(a) => a,
         LgSexp::List(_) => String::from(""),
     }
 }
 
 pub(crate) fn lg_is_atom(items: &[LgSexp], at: i64) -> bool {
-    match (*nikaia_std::index::get(&items, nikaia_std::index::at(at))).clone() {
+    match (*(&items[nikaia_std::index::at(at)])).clone() {
         LgSexp::Atom(_) => true,
         LgSexp::List(_) => false,
     }
 }
 
 pub(crate) fn lg_is_empty_list(items: &[LgSexp], at: i64) -> bool {
-    match (*nikaia_std::index::get(&items, nikaia_std::index::at(at))).clone() {
+    match (*(&items[nikaia_std::index::at(at)])).clone() {
         LgSexp::Atom(_) => false,
         LgSexp::List(ref inside) => inside.is_empty(),
     }

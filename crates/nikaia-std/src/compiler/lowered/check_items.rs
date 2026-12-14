@@ -618,7 +618,7 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
     if !member.generics.is_empty() { return; }
     for k in 0..generic.params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&generic.params, (k) as usize) } == name {
-            item_held_inline(at, nikaia_std::index::get(&arguments, (k) as usize), generics, out);
+            item_held_inline(at, (&arguments[(k) as usize]), generics, out);
             return;
         }
     }
