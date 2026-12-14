@@ -1836,7 +1836,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
         _ => vec![],
     };
     if !(params.len() == 1) { nikaia_std::abort::assertion_failed("assert(params.len() == 1)", None, &[("params.len()", (&&nikaia_std::abort::Operand(&(params.len() as i64))).shown()), ]) };
-    if !(*unsafe { nikaia_std::proven::read(&params, (0) as usize) } == ty_test_view(String::from("Stats"))) { nikaia_std::abort::assertion_failed("assert(params[0] == ty_test_view(\"Stats\"))", None, &[("params[0]", (&&nikaia_std::abort::Operand(&(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }))).shown()), ("ty_test_view(\"Stats\")", (&&nikaia_std::abort::Operand(&(ty_test_view(String::from("Stats"))))).shown()), ]) };
+    if !(*(&params[0]) == ty_test_view(String::from("Stats"))) { nikaia_std::abort::assertion_failed("assert(params[0] == ty_test_view(\"Stats\"))", None, &[("params[0]", (&&nikaia_std::abort::Operand(&(*(&params[0])))).shown()), ("ty_test_view(\"Stats\")", (&&nikaia_std::abort::Operand(&(ty_test_view(String::from("Stats"))))).shown()), ]) };
     Ok(())
 }
 

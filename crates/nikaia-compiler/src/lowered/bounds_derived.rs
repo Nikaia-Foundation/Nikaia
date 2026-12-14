@@ -230,7 +230,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(passed.iter().size_hint().0, nikaia_std::block::place::Block); for claim in passed.iter() { written.push_in(derived_written(claim), nikaia_std::block::place::Block); }
     let now = nikaia_std::block::Text::from(written.join(", "));
-    if now == *(&was[(position) as usize]) { return false; }
+    if now == *(&was[nikaia_std::index::at(position)]) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
     let text = match item {
         Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },

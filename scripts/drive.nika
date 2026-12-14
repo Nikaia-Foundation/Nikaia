@@ -1,7 +1,10 @@
 // One driver for a whole batch: the builders of the briefs the supervisor
 // writes, until an escalation.
 //
-//     nikaia run scripts/drive.nika -- DIR [--max N] [--no-bump] [--ignore-ci-red] [--dry-run] [--lines FILE]
+//     nikaia run scripts/drive.nika -- DIR [--max N] [--no-bump] [--ignore-ci-red] [--integrate] [--dry-run] [--lines FILE]
+//     nikaia run scripts/drive.nika -- --queue-list
+//     nikaia run scripts/drive.nika -- --queue-merge DIR LANE...
+//     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //
 // `--focus` (owner, 2026-11-01) rotates through the areas of
@@ -116,6 +119,23 @@
 // stop the driver; NEXT and BATCH DONE go on as if CI were green, and a BUMP
 // still waits for green CI (the red lane, which repairs a red develop, and a
 // lane whose pushes its own suite gates; the main lane runs without it).
+//
+// **The queue (#3826; owner, 2026-12-14): only the integrator pushes
+// develop.** A lane's driver lands as below, but in step 3 pushes its HEAD to
+// its own ref `queue/<lane>` instead of develop (drive_queue_push: with the
+// builder reports due for it on `queue-reports/<lane>`, both force-pushed in
+// one atomic push, which no other lane's push can reject), releases nothing
+// and follows no CI run; a later landing brings only what is past the queued
+// commit (DIR/queued.txt, drive_unlanded). The red lane's driver runs with
+// `--integrate`: it lands and releases on develop as below. The red session
+// is the integrator, a model and not an automatism: it decides what lands,
+// in which order, and what to do when something is red, with three tools:
+// `--queue-list` (each queue ref ahead of develop, its size, its reports and
+// how it merges onto develop), `--queue-merge DIR LANE...` (a lane's ref
+// merged into HEAD and regenerated, as a pull is, its due reports written
+// into DIR as `queue-<lane>-<name>` for the release) and `--land DIR` (HEAD
+// landed as the integrating driver lands it: short checks, push, release,
+// issues closed, the CI run followed).
 //
 // **Builders commit, the driver checks and pushes straight to develop**
 // (owner, 2026-12-01; before, from 2026-11-01, the whole suite ran on a
@@ -360,7 +380,7 @@ fn drive_log_path() -> String throws {
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
 	if args.len() < 2 { return "" }
-	let flags = ["--dry-run", "--ignore-ci-red", "--focus", "--no-bump", "--max", "--lines"]
+	let flags = ["--dry-run", "--ignore-ci-red", "--focus", "--no-bump", "--integrate", "--max", "--lines"]
 	let mut known = false
 	for f in flags { if args[1] == f { known = true } }
 	if args[1].starts_with("--") && !known { return "" }
@@ -524,6 +544,8 @@ fn drive_restart_arg(arg: String) -> String throws {
 		"--ignore-ci-red" => "--ignore-ci-red",
 		"--focus" => "--focus",
 		"--no-bump" => "--no-bump",
+		"--integrate" => "--integrate",
+		"--land" => "--land",
 		"--max" => "--max",
 		"--lines" => "--lines",
 		else => "",
@@ -1053,7 +1075,13 @@ fn drive_say(dry: bool, line: String) throws {
 // 2026-12-02 and 2026-12-05); unknown (drive_landable): nothing merged, "none", and the
 // landing is held (drive_land).
 fn drive_push(dir: String, sha: String) -> String throws {
-	let before = drive_operand(process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone())
+	// A lane hands its work to the red lane's integration (#3826).
+	if !drive_integrates() {
+		let queued = drive_queue_push(dir, sha)
+		if queued == "queued" { drive_release(dir, sha) }
+		return queued
+	}
+	let before =drive_operand(process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone())
 	let first = process::run("git", ["push", "origin", f"{sha}:develop"])
 	let mut pushed = sha.clone()
 	let mut head = "sha"
@@ -1088,6 +1116,213 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	if note.contains("PUSH REJECTED") { drive_escalate("the release's push was rejected") }
 	drive_proved_start(dir, pushed)
 	return head
+}
+
+// Whether this driver integrates (#3826; owner, 2026-12-14): the red lane's
+// (its DIR `docs/briefs/red`, or started with `--integrate`), or the
+// `--land` job. It alone pushes `develop` and releases; every other lane
+// pushes its queue ref (drive_queue_push).
+fn drive_integrates() -> bool throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() > 1 && args[1] == "--land" { return true }
+	for a in args {
+		if a == "--integrate" || a.trim_end_matches("/").ends_with("docs/briefs/red") { return true }
+	}
+	return false
+}
+
+// The name of lane DIR's queue ref, `queue/<name>`: DIR's last name
+// (docs/briefs/bugs: bugs), `main` for docs/briefs itself.
+fn drive_queue_lane(dir: String) -> String {
+	let parts: Vec[String] = dir.trim_end_matches("/").split("/").collect()
+	let last = parts[parts.len() - 1].clone()
+	if last == "briefs" { return "main" }
+	return last
+}
+
+// The file noting the commit lane DIR last queued.
+fn drive_queued_file(dir: String) -> String {
+	return f"{dir}/queued.txt"
+}
+
+// The commits HEAD holds that are neither on `origin/develop` nor, outside
+// the integrator, in the commit lane DIR last queued: what a landing brings.
+fn drive_unlanded(dir: String) -> String throws {
+	let mut args: Vec[String] = ["rev-list", "--count", "HEAD", "^origin/develop"]
+	let queued = drive_read(drive_queued_file(dir)).trim().clone()
+	if !drive_integrates() && queued != "" && process::is_operand(queued) {
+		if process::run("git", ["cat-file", "-e", queued + "^{commit}"]).ok { args.push("^" + queued) }
+	}
+	return process::run("git", args).stdout.trim().clone()
+}
+
+// Whether the report TEXT is due for the changelog of the commit TIP: its
+// `Pushed:` commit (`Pushed: local <sha> ...`) is in TIP and not yet on
+// `origin/develop`, whose release took it already.
+fn drive_queue_report_due(text: String, tip: String) -> bool throws {
+	let mut sha: String = ""
+	for l in text.split("\n") {
+		let line = l.trim()
+		if !line.starts_with("Pushed:") { continue }
+		for w in (line.strip_prefix("Pushed:") ?? "").split(" ") {
+			if sha == "" && w != "" && w != "local" { sha = w.clone() }
+		}
+	}
+	if sha == "" || !process::is_operand(sha) { return false }
+	if !process::run("git", ["merge-base", "--is-ancestor", sha.clone(), tip]).ok { return false }
+	return !process::run("git", ["merge-base", "--is-ancestor", sha, "origin/develop"]).ok
+}
+
+// A lane's landing without `--integrate` (#3826): SHA, short-checked, is
+// pushed to the lane's own ref `queue/<lane>` (drive_queue_lane), replacing
+// the one before, which it holds; with it, in the same atomic push,
+// `queue-reports/<lane>`, a commit outside the history whose files are the
+// builder reports of DIR due for SHA (drive_queue_report_due), for the
+// integrator's changelog. Neither push can lose a race: both refs are the
+// lane's. SHA goes to DIR/queued.txt and `QUEUED <sha8> on queue/<lane>, <n>
+// reports` to the log: "queued". A failed push logs `QUEUE failed` and
+// returns "none" (the landing is held and tried again).
+fn drive_queue_push(dir: String, sha: String) -> String throws {
+	let lane = drive_queue_lane(dir)
+	let index = drive_abs(f"{dir}/queue-index")
+	process::run("rm", ["-f", index.clone()])
+	let mut n: i64 = 0
+	for entry in fs::read_dir(".", drive_here().join(dir)) {
+		let name = entry.to_text()
+		if !name.ends_with(".report.md") || name.starts_with("qa-") || name.starts_with("architect-") || name.starts_with("queue-") { continue }
+		if !drive_queue_report_due(drive_read(f"{dir}/{name}"), sha.clone()) { continue }
+		let blob = process::run("git", ["hash-object", "-w", "--", f"{dir}/{name}"]).stdout.trim().clone()
+		process::run("git", ["update-index", "--add", "--cacheinfo", f"100644,{blob},{name}"]; env: [("GIT_INDEX_FILE", index.clone())])
+		n += 1
+	}
+	let tree = drive_operand(process::run("git", ["write-tree"]; env: [("GIT_INDEX_FILE", index.clone())]).stdout.trim().clone())
+	process::run("rm", ["-f", index])
+	let short = drive_short(sha.clone())
+	let reports = drive_operand(process::run("git", ["commit-tree", tree, "-m", f"queue reports of {lane} at {short}"]).stdout.trim().clone())
+	let pushed = process::run(
+		"git",
+		["push", "-q", "--atomic", "--force", "origin", f"{sha}:refs/heads/queue/{lane}", f"{reports}:refs/heads/queue-reports/{lane}"],
+	)
+	if reports == "" || !pushed.ok {
+		drive_log(f"QUEUE failed for {short} on queue/{lane}: {(pushed.stderr + pushed.stdout).trim()}")
+		return "none"
+	}
+	fs::write(drive_queued_file(dir), drive_here(), sha + "\n")
+	drive_log(f"QUEUED {short} on queue/{lane}, {n} reports")
+	return "queued"
+}
+
+// The integrator's view of the queue (#3826), `--queue-list`: the queue refs
+// fetched (`origin/queue/*`, `origin/queue-reports/*`, pruned), and for each
+// one line: `<lane> landed` when `origin/develop` holds it, else `<lane>
+// <sha8> <n> commits, <m> files, <k> reports: ` and how it merges onto
+// `origin/develop` (git merge-tree): `merges clean`, `conflicts only in
+// generated files: <paths>` (regenerated by --queue-merge) or `conflicts in
+// <paths>`. Decides nothing: the red session does.
+fn drive_queue_list() throws {
+	process::run(
+		"git",
+		[
+			"fetch",
+			"-q",
+			"--prune",
+			"origin",
+			"+refs/heads/develop:refs/remotes/origin/develop",
+			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
+			"+refs/heads/queue-reports/*:refs/remotes/origin/queue-reports/*",
+		],
+	)
+	let refs = process::run("git", ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/queue/"]).stdout.trim().clone()
+	if refs == "" {
+		println("queue empty")
+		return
+	}
+	for r in refs.split("\n") {
+		let name = drive_operand(r.trim().clone())
+		let lane = (name.strip_prefix("origin/queue/") ?? "").clone()
+		let ahead = process::run("git", ["rev-list", "--count", f"origin/develop..{name}"]).stdout.trim().clone()
+		if ahead == "0" {
+			println(f"{lane} landed")
+			continue
+		}
+		let sha = drive_short(process::run("git", ["rev-parse", name.clone()]).stdout.trim().clone())
+		let files = process::run("git", ["diff", "--name-only", f"origin/develop...{name}"]).stdout.trim().split("\n").count()
+		let listed = process::run("git", ["ls-tree", "--name-only", f"origin/queue-reports/{lane}"]).stdout.trim().clone()
+		let reports = if listed == "" { 0 } else { listed.split("\n").count() }
+		let merged = process::run("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", "origin/develop", name])
+		let mut how = "merges clean"
+		if !merged.ok {
+			let mut sources: Vec[String] = []
+			let mut generated: Vec[String] = []
+			let lines: Vec[String] = merged.stdout.trim().split("\n").collect()
+			for k in 1..<lines.len() {
+				let p = lines[k].trim().clone()
+				if p == "" { continue }
+				if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
+			}
+			if sources.len() > 0 {
+				how = "conflicts in " + sources.join(" ")
+			} else {
+				how = "conflicts only in generated files: " + generated.join(" ")
+			}
+		}
+		println(f"{lane} {sha} {ahead} commits, {files} files, {reports} reports: {how}")
+	}
+}
+
+// The integrator's merge of LANE's queue ref into HEAD (#3826,
+// `--queue-merge DIR LANE...`): `origin/queue/<lane>` fetched and merged
+// under the merge lock as a pull is (drive_merge_fetched with LOWER, BUILD
+// and BADGES: the generated files regenerated from the merged tree, a
+// conflict only in lowered files re-lowered, any other aborted and
+// escalated, the checkout as before). Then the reports of
+// `origin/queue-reports/<lane>` still due for HEAD (drive_queue_report_due)
+// are written into DIR as `queue-<lane>-<name>`, so the integrator's release
+// (release.nika DIR) takes their changelog lines. Prints `QUEUE-MERGED
+// <lane> <sha8>[ (already in HEAD)]: HEAD <sha8>, <n> reports`. Pushes nothing: the red session lands HEAD (`--land DIR`).
+fn drive_queue_merge(dir: String, lane: String, lower: String, build: String, badges: String) throws {
+	for c in lane.scalars {
+		if !c.is_ascii_digit() && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '-' && c != '_' {
+			println(f"refused: {lane} is no lane name (letters, digits, - and _)")
+			process::exit(2)
+		}
+	}
+	process::run(
+		"git",
+		[
+			"fetch",
+			"-q",
+			"origin",
+			"+refs/heads/develop:refs/remotes/origin/develop",
+			f"+refs/heads/queue-reports/{lane}:refs/remotes/origin/queue-reports/{lane}",
+		],
+	)
+	let fetched = process::run("git", ["fetch", "-q", "origin", f"+refs/heads/queue/{lane}:refs/remotes/origin/queue/{lane}"])
+	if !fetched.ok {
+		println(f"refused: queue/{lane} not fetched: {fetched.stderr.trim()}")
+		process::exit(2)
+	}
+	let tip = drive_operand(process::run("git", ["rev-parse", "FETCH_HEAD"]).stdout.trim().clone())
+	let mut said = ""
+	if process::run("git", ["merge-base", "--is-ancestor", tip.clone(), "HEAD"]).ok {
+		said = " (already in HEAD)"
+	} else {
+		drive_merge_fetched(f"merging queue/{lane}", lower, build, badges)
+	}
+	process::run("mkdir", ["-p", drive_abs(dir.clone())])
+	let mut n: i64 = 0
+	let listed = process::run("git", ["ls-tree", "--name-only", f"origin/queue-reports/{lane}"]).stdout.trim().clone()
+	for l in listed.split("\n") {
+		let name = l.trim().clone()
+		if name == "" || !name.ends_with(".report.md") || !process::is_operand(name) { continue }
+		let text = process::run("git", ["show", f"origin/queue-reports/{lane}:{name}"]).stdout
+		if !drive_queue_report_due(text, "HEAD") { continue }
+		fs::write(f"{dir}/queue-{lane}-{name}", drive_here(), text)
+		n += 1
+	}
+	let head = drive_short(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	println(f"QUEUE-MERGED {lane} {drive_short(tip)}{said}: HEAD {head}, {n} reports")
 }
 
 // After a push (owner, 2026-11-21): an issue closes once the commit that
@@ -1295,12 +1530,13 @@ fn drive_release(dir: String, pushed: String) -> String throws {
 	return f"release {last}"
 }
 
-// Whether this run was started with `--no-bump`.
+// Whether this run was started with `--no-bump`, or releases nothing as a
+// lane that queues its work (#3826: the integrator releases).
 fn drive_no_bump() -> bool throws {
 	for a in cli::args() {
 		if a == "--no-bump" { return true }
 	}
-	return false
+	return !drive_integrates()
 }
 
 // The proof figure after each push (#1823): the share of index and
@@ -2817,6 +3053,15 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 		fs::write(drive_lock_dir() + "/testing", drive_here(), f"{push} {covered} held\n")
 		return
 	}
+	// Queued for the red lane's integration (#3826): no CI run to follow; the
+	// integrator's push to develop is the suite, and a red one is its own.
+	if how == "queued" {
+		fs::write(f"{dir}/unpushed.txt", drive_here(), "")
+		process::run("rm", ["-f", drive_lock_dir() + "/testing"])
+		drive_unlock()
+		drive_log(f"SUITE {drive_short(push)} queued for the integration")
+		return
+	}
 	fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 	let watched = drive_develop_record(dir)
 	let log = drive_abs(dir.clone()) + "/suite.log"
@@ -3972,11 +4217,7 @@ fn drive_compiler_lost(out: String) -> bool {
 // released, true.
 fn drive_nothing_new(dir: String) -> bool throws {
 	process::run("git", ["fetch", "--quiet", "origin", "develop"])
-	let count = process::run(
-		"git",
-		["rev-list", "--count", "origin/develop..HEAD"],
-	).stdout.trim().clone()
-	if count != "0" { return false }
+	if drive_unlanded(dir) != "0" { return false }
 	fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 	drive_unlock()
 	drive_log("SUITE nothing new after the lock")
@@ -4006,6 +4247,12 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 		dry,
 		"short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))",
 	)
+	if !drive_integrates() {
+		drive_say(
+			dry,
+			f"queued, not pushed to develop (#3826): an origin/develop HEAD lacks merged in and short-checked, git push --atomic --force origin HEAD:refs/heads/queue/<lane> <reports commit>:refs/heads/queue-reports/<lane> (QUEUED <sha8> on queue/<lane>, <n> reports), empty {dir}/unpushed.txt, HEAD noted in {drive_queued_file(dir)}; no release and no CI run followed: the red lane integrates the queue (--integrate)",
+		)
+	}
 	drive_say(
 		dry,
 		f"develop green, pending or red: an origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty {dir}/unpushed.txt, then unless --no-bump {exe} run scripts/release.nika -- {dir} (RELEASE lines) and WAKE PUSHED; the new develop head noted in {drive_develop_pushed(dir)}",
@@ -4026,11 +4273,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	drive_settle(exe, dir)
 	drive_pull_or_restart(exe, "before the suite")
 	process::run("git", ["fetch", "--quiet", "origin", "develop"])
-	let count = process::run(
-		"git",
-		["rev-list", "--count", "origin/develop..HEAD"],
-	).stdout.trim().clone()
-	if count == "0" {
+	if drive_unlanded(dir) == "0" {
 		fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 		return
 	}
@@ -5109,9 +5352,9 @@ fn drive_improve_points(text: String) -> Vec[String] {
 //                  `scripts/`, `.claude/`) the run's own commit changed
 //                  (`Files:`, `Partial:`);
 //   `dup #M`       the point matches the title or a `## Reported` line of
-//                  improvement issue M in EXISTING (drive_improve_existing,
-//                  drive_improve_dup): it is added there as a comment;
-//   `file`         a new point: filed (drive_improve_file).
+//                  improvement issue M in EXISTING (the open improvement
+//                  issues, drive_improve_dup): it is added there as a comment;
+//   `file`         a new point: the supervisor files it (`--improve-issue`).
 // ISSUE is the run's issue, "" for a brief without one (its `broke` answers
 // are then filed, having no issue to go to).
 fn drive_improve_sorted(text: String, issue: String, existing: String) -> Vec[String] {
@@ -5297,7 +5540,7 @@ fn drive_improve_alike(a: String, b: String) -> bool {
 	return shared >= 4 && shared * 10 >= fewer * 6
 }
 
-// The improvement issue in EXISTING (drive_improve_existing: `#M<TAB>title`
+// The improvement issue in EXISTING (`#M<TAB>title`
 // lines, each followed by `<TAB>- <field>: <text>` lines of its `##
 // Reported`) whose title or a reported line says POINT
 // (drive_improve_alike), compared without the `<field>: ` and `After #N: `
@@ -5327,24 +5570,6 @@ fn drive_improve_unheaded(point: String) -> String {
 	let colon = point.find(": ") ?? return point
 	if point.before(colon.start).len() > "Comment (no issue number)".len() { return point }
 	return f"{point.after(colon.end)}"
-}
-
-// The open improvement issues and those closed in the last 14 days, as
-// drive_improve_dup reads them (`gh api`, the pull requests left out); ""
-// when the calls fail, so every point is then filed.
-fn drive_improve_existing() -> String throws {
-	let since = process::run("date", ["-u", "-d", "14 days ago", "+%Y-%m-%dT%H:%M:%SZ"]).stdout.trim().clone()
-	let jq = ".[] | select(.pull_request == null) | select(.state == \"open\" or .closed_at >= \"" + since + "\") | (\"#\" + (.number | tostring) + \"\\t\" + .title), ((.body // \"\") | (split(\"## Reported\")[1] // \"\") | split(\"\\n## \")[0] | split(\"\\n\")[] | select(startswith(\"- \")) | \"\\t\" + .)"
-	let repo = drive_repo()
-	let mut out: String = ""
-	for query in ["state=open", f"state=closed&since={since}"] {
-		let got = process::run(
-			"gh",
-			["api", "--paginate", f"repos/{repo}/issues?labels=improve&per_page=100&{query}", "--jq", jq.clone()],
-		)
-		if got.ok { out = out + got.stdout + "\n" }
-	}
-	return out
 }
 
 // The answers of a report's `Issue:` VALUE (joined with `;`) that are still
@@ -5532,57 +5757,6 @@ fn drive_improve_title(name: String, issue: String, item: String) -> String {
 	return drive_found_title(f"After {from}: {text}")
 }
 
-// Files what a report says went badly as drive_improve_sorted sorts it
-// (#1818): the `file` points as one issue labelled `ready` and `improve` for
-// the improvement lane (owner, 2026-11-15; `<brief>: improve #N` goes into
-// DIR/found.txt, a report with that line is not filed again, and `IMPROVE #N
-// <brief>` is printed), the points for an issue as one comment there
-// (drive_improve_comment: `IMPROVE-BROKE #N` on the run's issue,
-// `IMPROVE-DUP #M` on an improvement issue that has the point), a dropped
-// point as `IMPROVE-DROP <brief> <why>: <point>`. The existing improvement
-// issues are read only when a point is left to file.
-fn drive_improve_file(dir: String, brief: String) throws {
-	let report = drive_report_of(brief)
-	if report == "" { return }
-	let text = drive_read(report)
-	let name = drive_stem(brief)
-	let issue = drive_issue(brief)
-	let mut sorted = drive_improve_sorted(text, issue, "")
-	if drive_improve_items(text, issue, "").len() > 0 {
-		sorted = drive_improve_sorted(text, issue, drive_improve_existing())
-	}
-	let mut targets: Vec[String] = []
-	for line in sorted {
-		let place = drive_improve_place(line)
-		if place.starts_with("drop") { drive_log(f"IMPROVE-DROP {name} {place.strip_prefix("drop ") ?? ""}: {drive_improve_point(line)}") }
-		if (place.starts_with("comment #") || place.starts_with("dup #")) && !targets.contains(place.clone()) { targets.push(place) }
-	}
-	for target in targets {
-		let mut points: Vec[String] = []
-		for line in sorted {
-			if drive_improve_place(line) == target { points.push(f"{drive_improve_point(line)}") }
-		}
-		drive_improve_comment(dir, name, issue, target, points)
-	}
-	let mut items: Vec[String] = []
-	for line in sorted {
-		if drive_improve_place(line) == "file" { items.push(f"{drive_improve_point(line)}") }
-	}
-	if items.len() == 0 { return }
-	if drive_read(f"{dir}/found.txt").contains(f"{name}: improve #") { return }
-	let title = drive_improve_title(name, issue, items[0])
-	let numbers = drive_filed_numbers(dir, name, drive_founds(text).len())
-	let founds = drive_improve_founds(text, numbers)
-	let body = drive_improve_body(name, issue, items, founds + drive_improve_source(report, text))
-	let number = drive_issue_new(title, body, ["ready", "improve"])
-	if number == "" {
-		drive_log(f"improve file failed for {name}")
-		return
-	}
-	drive_append(f"{dir}/found.txt", f"{name}: improve #{number}")
-	drive_log(f"IMPROVE #{number} {name}")
-}
-
 // The body of the comment for POINTS of the run of NAME (issue ISSUE) that go
 // to an issue (drive_improve_sorted's TARGET): on the run's own issue
 // (`comment #N`), the rules the run found it broke, which its author fixes
@@ -5597,22 +5771,6 @@ fn drive_improve_comment_body(name: String, issue: String, target: String, point
 	}
 	for p in points { body = body + f"- {p}\n" }
 	return body + drive_footer()
-}
-
-// Posts POINTS on the issue drive_improve_sorted's TARGET names
-// (drive_improve_comment_body); `<name>: improve-comment #N` goes into
-// DIR/found.txt (not posted again) and `IMPROVE-BROKE #N <name>` (the run's
-// issue) or `IMPROVE-DUP #M <name>` is printed.
-fn drive_improve_comment(dir: String, name: String, issue: String, target: String, points: Vec[String]) throws {
-	let n = target.split("#").collect()[1].clone()
-	if drive_read(f"{dir}/found.txt").contains(f"{name}: improve-comment #{n}\n") { return }
-	if !drive_comment(n, drive_improve_comment_body(name, issue, target, points)) {
-		drive_log(f"comment failed for {name} on #{n}")
-		return
-	}
-	drive_append(f"{dir}/found.txt", f"{name}: improve-comment #{n}")
-	let kind = if target.starts_with("dup") { "IMPROVE-DUP" } else { "IMPROVE-BROKE" }
-	drive_log(f"{kind} #{n} {name}")
 }
 
 // A report's `Found:` (a defect outside the builder's step) does not stop the
@@ -7021,6 +7179,8 @@ fn main() throws {
 			focus = true
 		} else if args[i] == "--no-bump" {
 			no_bump = true
+		} else if args[i] == "--integrate" {
+			// drive_integrates reads it.
 		} else if args[i] == "--max" && i + 1 < args.len() {
 			max = text::parse_i64(args[i + 1]) ?? 8
 			i += 1
@@ -7141,6 +7301,54 @@ fn main() throws {
 			process::exit(2)
 		}
 		println(f"commits {drive_known(command)}")
+		return
+	}
+	// The integrator's tools (#3826): the queue, a lane's queue ref merged
+	// into HEAD with its reports into DIR, and HEAD landed on develop as the
+	// red lane's driver lands it, its CI run followed. `--queue-push DIR`
+	// queues HEAD as a lane's landing does, without its checks (for tests);
+	// `--queue-merge-using LOWER BUILD BADGES DIR LANE...` merges with those
+	// commands (for tests).
+	if args.len() == 2 && args[1] == "--queue-list" {
+		drive_queue_list()
+		return
+	}
+	if (args.len() >= 4 && args[1] == "--queue-merge") || (args.len() >= 7 && args[1] == "--queue-merge-using") || (args.len() == 3 && (args[1] == "--land" || args[1] == "--queue-push")) {
+		let using = args[1] == "--queue-merge-using"
+		// Past the command: [LOWER BUILD BADGES] DIR LANE...
+		let mut rest: Vec[String] = []
+		let mut k = 0
+		for a in args.iter() {
+			if k >= 2 { rest.push(a.clone()) }
+			k += 1
+		}
+		let mut commands: Vec[String] = []
+		if using {
+			for _ in 0..<3 { commands.push(rest.remove(0)) }
+		}
+		let lane = rest.remove(0)
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		if args[1] == "--land" {
+			let exe = drive_exe()
+			drive_suite(exe, false, lane)
+			drive_settle(exe, lane)
+			return
+		}
+		if args[1] == "--queue-push" {
+			let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+			println(drive_queue_push(lane, head))
+			return
+		}
+		for name in rest {
+			if using {
+				drive_queue_merge(lane, name, commands[0].clone(), commands[1].clone(), commands[2].clone())
+			} else {
+				drive_queue_merge(lane, name, drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
+			}
+		}
 		return
 	}
 	if args.len() == 5 && args[1] == "--merge-fetched" {
@@ -7307,8 +7515,8 @@ fn main() throws {
 	}
 	// Where each point of the report REPORT of run NAME (issue N) goes
 	// (drive_improve_sorted, #1818), EXISTING a file of improvement issues
-	// as drive_improve_existing gives them: one `<where>\t<point>` line per
-	// point, then the body of each comment drive_improve_file would post.
+	// (`#M<TAB>title` lines): one `<where>\t<point>` line per point, then
+	// the body of each comment such a point would get.
 	if args.len() == 6 && args[1] == "--improve-plan" {
 		let sorted = drive_improve_sorted(drive_read(args[4]), args[3].clone(), drive_read(args[5]))
 		if sorted.len() == 0 { println("none") }
@@ -7588,7 +7796,7 @@ fn main() throws {
 		let mut lines: Vec[String] = []
 		for l in cyc.trim().split("\n") {
 			if l.trim() != ""
-				&& !(no_bump && l.trim().starts_with("BUMP")) { lines.push(l.trim().clone()) }
+				&& !((no_bump || !drive_integrates()) && l.trim().starts_with("BUMP")) { lines.push(l.trim().clone()) }
 		}
 		if lines.len() == 0 { drive_escalate("cycle.nika printed nothing") }
 		let action = drive_action(lines, ignore_red)

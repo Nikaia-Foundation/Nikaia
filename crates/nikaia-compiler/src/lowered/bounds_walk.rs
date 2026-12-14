@@ -1585,7 +1585,7 @@ pub(crate) fn bounding_known<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S
 
 pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &BoundsFacts, asked: i64, most: i64) -> Vec<i64> {
     let mut all: Vec<i64> = vec![];
-    if facts.facts.len() <= ((most) as usize) { all = facts.facts.copy_owned(); } else {
+    if (facts.facts.len() as i64) <= most { all = facts.facts.copy_owned(); } else {
         let asking = bounding_nearest(walk, facts, asked, most);
         for k in 0..facts.facts.len() as i64 { if *(&asking[(k) as usize]) { all.push(*unsafe { nikaia_std::proven::read(&facts.facts, (k) as usize) }); } }
     }
