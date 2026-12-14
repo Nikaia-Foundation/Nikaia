@@ -437,3 +437,58 @@ and 0.73 mispredicts a row; pre-sized to 262,144 buckets it still counts
 for `std` pre-sized to 100,000. So the table wins on neither size, and the
 type (`HashMap[ref Bytes, Stats]` in both) cannot tell them apart: item 2 of
 #3549 is not built.
+
+## The table's rules written, the switch measured again (2026-12-14, #3754)
+
+With "The prover drops every field of `self` after a call of a function
+parameter" (#3764) fixed, `runtime/table.nika` states the reference's rules
+(`0 <= mask < 2^40`, `0 <= items <= mask + 1`). Two changes let them stand:
+`copy` builds its result as one literal, since a write to a field of a table
+other than `self` takes the rules out of every method's entry facts (ADR-369
+D3, `tr_changed_outside`); and `shrink_to` with no items goes through
+`resize`, which leaves the same fresh table hashbrown's `with_capacity` does.
+`nikaia check --asserts` proves all 222 claims; `--bounds` proves 18 of the
+table's 24 indexes (9 before; the reference 15 of 21) and 184 of 205
+operations. Still checked: `ctrl[i]` in `set_ctrl` and `ctrl[index]` in
+`fixed` (parameters no caller bounds), the two cuts indexed by a method's
+result (#385), `simd::load(ctrl, index)` in `remove_at` (a `pub` function's
+parameter) and the cursor's `simd::load(ctrl, self.at)`.
+
+`map.rs` over the table (the patch kept in #3754) against hashbrown, both
+built by the same compiler (develop bbee7646 with the emitter fix of this
+round, dd57b861), `std` before as a `git archive` of HEAD through `NIKAIA_SYSROOT`.
+Each program is built as a project with `opt-level = 3`, `codegen-units = 1`,
+`incremental = false`, `optimization = "skip-free-at-exit:on"` and the proven
+checks removed. It runs with `user-pool = 1` and `io-method = "blocking"`,
+counted by callgrind. `std_map.nika` has its workload set in the source,
+so no `cli::args()` makes the maps keyed. 1brc and naive read 1,000,000 rows
+(`target/brc-bench/measurements-1000000.txt`), k-nucleotide reads
+`target/game-bench/out/k-nucleotide.input`, and binary-trees runs at 16. The
+outputs are the same, byte for byte.
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,979,621 | 161,337,306 | +7.6 % |
+| `std_map.nika` churn | 16,149,978 | 18,067,301 | +11.9 % |
+| `std_map.nika` brc | 297,736,921 | 311,636,748 | +4.7 % |
+| `examples/1brc.nika` | 149,500,018 | 155,562,680 | +4.1 % |
+| `benches/brc/naive.nika` | 372,153,485 | 419,980,969 | +12.9 % |
+| game k-nucleotide (whole run) | 1,169,055,860 | 1,181,778,486 | +1.1 % |
+| game binary-trees 16 (whole run) | 1,172,321,348 | 1,172,321,338 | 0 |
+
+The rules take knuc from +30 % to +7.6 % and churn from +30.5 % to +11.9 %;
+three workloads are still past the 5 % line, so `map.rs` stays on hashbrown.
+Where the rest goes (callgrind by source line, `debug = "line-tables-only"`):
+
+* knuc: the table's lines, inlined into `main`, count 32.8 M. Conditional
+  branches go up 3.9 M (13.2 M to 17.1 M): the checked `ctrl[index]` of `fixed`
+  (0.76 M branches), `insert_at`'s guard `items > mask || index < 0 || index >
+  mask`, which hashbrown does not have (3.3 M Ir), and `insert_index` out of
+  line on each new key (6.1 M Ir, 300,000 calls).
+* churn: `insert_index` out of line (0.94 M Ir) and 1.0 M more in `main`.
+* naive: the table's own lines count 13.9 M against hashbrown's `raw.rs`'s
+  12.2 M. The rest of the +47.8 M lies in the code around the map: the
+  program's split (`str/pattern.rs` 29.0 M against 16.0 M, `str/iter.rs`
+  15.0 M new), `runtime/hash.nika` (25.6 M against 19.7 M) and a `memcmp`
+  call (10.1 M) that hashbrown's build inlined. The loop with the Nikaia
+  probe in it inlines less.
