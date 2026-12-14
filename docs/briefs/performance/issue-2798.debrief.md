@@ -1,0 +1,15 @@
+1. **Most cost:** setting up the before/after measurement by hand. `nikaia build` has no `--release` flag, and I found the opt-level only through `[build.x86_64-linux]` in the tooling spec. Counting reallocs from callgrind took two tries: string compression hid the callee names. Next came the prover detour, after the first lower-std showed that `Vec(capacity:)` lost three bigint proofs. Then the cycle re-proved std after the `bounds_walk.nika` change.
+2. **Looked up:** where a list's length fact comes from (`bounding_built` in `bounds_walk.nika`). How `Vec(capacity:)` lowers (`emit_call_room`, config args). That `[]` lowers to a task-block list while `Vec(capacity:)` does not. How to build a scratch program optimized.
+3. **Checks:** old-binary bless of both tests (useful: it was the reference and the fails-before run), three lower-std/build cycles (all needed: first lowering, prover fix, fixpoint), 11 touched tests, the spigot before and after under callgrind, fmt, clippy and pre-push. Clippy was likely wasted: only lowered Rust changed.
+4. **One change:** the brief's *Measure* step should name a ready command. It would build a `tests/compiler` program at opt-level 3 and count Ir and realloc calls (a `scripts/` tool), so no builder rebuilds that by hand.
+5. **Issue:**
+   - `rules-gap`: the issue did not warn that swapping `[]` for a constructor can change what the prover proves and where a list is placed (task block vs heap). Checking the diff of the lowered `.rs` should be a *Done when* item for any std edit.
+   - `wrong I7`: the issue gave the shift bounds as `a.len + by/64 + 1` and `a.len - by/64`. In the code both shifts take `by` below 64, so the bounds are `a.len + 1` and `a.len`.
+   - `knowledge: Measuring | a scratch project gets opt-level 3 from `[build.x86_64-linux] opt-level = 3` in its nikaia.toml, since `nikaia build` has no release flag.`
+6. Traps for the next builder:
+   - `Fact: Ledger and bounds proofs | after an edit to a std .nika, diff its lowered .rs for `proven::read` turning into `index::get`: a changed constructor can drop proofs silently, with no test failing.`
+   - `Fact: Lowering | `[]` for a list that stays in its function lowers to `block::list(Place::Block)`, but `Vec(capacity: n)` lowers to a heap `Vec::with_capacity`, so sizing a local list can move it out of the task block.`
+   - `Fact: Measuring | count reallocs with `valgrind --tool=callgrind --compress-strings=no`, then sum the `calls=` lines under `cfn=__rustc::__rust_realloc`; with compressed strings, later references carry no name.`
+7. For this work area:
+   - `Fact: Measuring | perf_bigint_spigot (300 digits, opt-level 3, no LTO, io-method blocking), 2026-11-23: 68,278,874 Ir and 56,384 __rust_realloc calls at 2e9cce29; 32,870,591 Ir and 13 calls at a7f95797.`
+   - `Fact: Ledger and bounds proofs | the length a `let` gives a list is set in `bounding_built` (crates/nikaia-std/src/compiler/bounds_walk.nika); an edit there re-proves std and takes about 10+ minutes per lower-std.`

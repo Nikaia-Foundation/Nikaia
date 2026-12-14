@@ -1,0 +1,15 @@
+Result: blocked
+Pushed: none
+Tests: traced by hand, nothing committed: a temporary env-gated trace of each returns round in lowered `bounds_walk.rs` (restored by name, binary rebuilt), then `NIKAIA_CACHE_DIR=X NIKAIA_LOWER_TIMES=1 nikaia lower-std --sysroot COPY/crates` on a `git archive HEAD` copy (376895acd), with and without the test; logic `ledger panics` 99.9 s with the test, 53.7 s without (2026-12-14, 4 cores)
+Gate: green
+Deviation: none
+Found: A file of a dependency that has `test` blocks is walked again with search on every cold `lower-std`, because its book never holds the walk of the tested parse. Under ADR-prover-loops-v1 D17, `lower-std` proves `packages/logic/src/sv_simplex.nika` with its tests as functions (`contracts/panics.rs` `infer`, `proved_as`). The test's writes `sx.basic = [0, 3, 4]` and `sx.big_rows = [...]` change the type's rules, so the pre-walk's questions change (`bp_pre_walks`, `bounds_proven.nika`). `packages/logic/nikaia.proofs` is written only by `nikaia build` (`scripts/ledgers.nika --refresh`), which drops `test` items (`modules.rs` 737, ADR-269 D1). `lower-std` reads a dependency's book but never writes it (`sysroot.rs` `lower_package`, `writes` false, ADR-270 D23). Probe (traced): with the test, `bounds_returns` runs twice. The book-alone walk finds 1126 bounds (5 rounds); its trace is not in the book, so the searching walk runs too, 1199 bounds (5 rounds). Without the test it runs once, book-alone adopted, 1199 bounds (5 rounds). Logic `ledger panics`: 99.9 s with the test against 53.7 s without. The fix needs a decision, since both obvious fixes break a rule. Writing the tested walks into logic's book makes `nikaia build --locked` refuse it with "it holds entries no question asked" (`project_write.nika` `project_write_locked_refusal`, ADR-270 D22). Keeping them in the consumer's book (D23: "a query asked while building the consumer is the consumer's") needs two books per unit. Having `nikaia build` also prove D17's tested parse costs every package build. No decision yet.
+Needs: supervisor decision: which book holds the walks of a dependency file proved with its tests (ADR-prover-loops-v1 D17 against ADR-270 D22/D23), so a cold `lower-std` adopts them instead of searching
+Changelog: none
+Issue: wrong I7: the rounds are not added: the returns fixpoint of logic takes 5 rounds with the test and 5 without. With the test, a whole second `bounds_returns` (the searching walk of `bp_pre_walks`) runs after the book-alone walk, which finds 1126 bounds instead of 1199 and whose trace logic's `nikaia.proofs` does not hold. That is the doubling: 30 settles against 16, about 15 rounds against 6.
+Friction: `nikaia check --bounds` on the package shows no difference with or without the test (no book, tests dropped), so only a `lower-std` on a sysroot copy (8 minutes cold) reproduces it
+Disk freed: scratch lower cache 332 MB and the HEAD copy deleted; target/nikaia-project-tests 1.3G; / has 7.3G free
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Needs: #3805
