@@ -40,11 +40,10 @@ pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
 }
 
 /// Give every function of this package its `panics`; a unit `proved_as`
-/// names is proved as that parse (ADR-prover-loops-v1 D17), checked against
-/// `typed`, the ledger with the error sets `throws` gives (#3091).
+/// names is lowered as that parse, which takes the unit's proof
+/// (ADR-prover-loops-v1 D18).
 pub fn infer(
     ledger: &mut Ledger,
-    typed: &Ledger,
     units: &[&Parsed],
     proved_as: &[Option<&Parsed>],
     library: &Ledger,
@@ -117,40 +116,23 @@ pub fn infer(
             .filter(|(other, _)| *other != at)
             .map(|(_, other)| *other)
             .collect();
-        // **A file lowered with its tests is proved with them** (ADR-prover-loops-v1
-        // D17), as its lowering asks: checked as the ledger checks, against
-        // the ledger with the tests' entries the lowering adds. The parse is
-        // the file's own read again, so its nodes have the same ids and the
-        // walk below reads the proof as the unit's.
-        if let Some(tested) = proved_as.get(at).copied().flatten() {
-            let tests = nikaia_compiler::modules::modules_test_count(&units[at].program.items);
-            let (with_tests, _) =
-                crate::sysroot::with_test_contracts(tested, typed, library, tests as usize);
-            return crate::proofs::in_unit(at, || {
-                let facts = crate::check::check_for_the_ledger(
-                    tested,
-                    &beside,
-                    &with_tests,
-                    library,
-                    &crate::assets::Reads::none(),
-                )
-                .facts;
-                let published =
-                    nikaia_compiler::prove_run::prove_with_published(&with_tests, &facts.published);
-                let summed = with_summaries(tested, &facts, &with_tests, library);
-                crate::bounds::proven_for_lowering(tested, &beside, &summed, &[&published, library])
-            });
-        }
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
         // **Through loops, with the unit's published contracts, as its
         // lowering asks** (ADR-prover-loops-v1 D16): the lowering takes this proof
         // rather than proving the unit a second time.
         let published = nikaia_compiler::prove_run::prove_with_published(own, &facts.published);
-        crate::proofs::in_unit(at, || {
+        let proven = crate::proofs::in_unit(at, || {
             let summed = with_summaries(units[at], facts, own, library);
             crate::bounds::proven_for_lowering(units[at], &beside, &summed, &[&published, library])
-        })
+        });
+        // **A file lowered with its tests takes this proof** (ADR-prover-loops-v1
+        // D18, #3756): proved once with its `test` blocks left in, the parse
+        // with the tests as functions is the same source read again.
+        if let Some(tested) = proved_as.get(at).copied().flatten() {
+            crate::bounds::hand_over(units[at], tested);
+        }
+        proven
     };
     // The largest first, so no core is left with a long file at the end; the
     // answers come back in the units' order either way.
