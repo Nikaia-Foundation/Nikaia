@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1769] — 2026-12-14
+
+**`resumes(…)` in the head of a user `impl Iterator` (ADR-iterator-v2 D9) (#3832)**
+- added | `impl Iterator for X resumes(E::V, F)`: a loop's `catch` asks `next` again after a named error and ends after any other; NK1130 refuses a name `next` cannot throw.
+
 ## [0.0.1768] — 2026-12-14
 
 **benches/yaml: load appends each node to its output as the Rust programs do; every input below saphyr's (#3340)**
