@@ -1,0 +1,25 @@
+Result: partial
+Files: benches/yaml/README.md
+Commit: yaml bench: the table after the edge-tracking fix and the Blanks scan, the causes left on deep
+Body: Step 0 baseline at 46045b3a (events.off vs saphyr-parser, millions, checks off): large 5887.1 (1.94x), deep 185.7 (2.29x), scalars 220.2 (1.42x), suite 15.1 (2.84x); load large 1.33x, deep 1.53x, scalars 1.46x; from_str 1.28x serde_yaml. The edge-tracking fix (#2281) did most of it. b346065e: Blanks scans a line's spaces once (it scanned them three times, Blank then LastBlank's two alternatives), fold hands back raw text with nothing to fold: deep 185.7 -> 164.1, large 5887 -> 5754. 6a21c8f5: the bench's events program appends to its output as events_saphyr.rs does, not a String per event via f-strings: large 5754 -> 4495, deep 164.1 -> 140.6. Now: events large 1.48x, deep 1.74x, scalars 1.35x, suite 2.53x; load 1.28/1.34/1.46x; from_str 1.25x. Outputs byte-identical at every step on small, deep, scalars, large; the bench checks every program against the first. Tried and dropped: parsing valid UTF-8 input as text (NK1187, `here` over text waits for #743); a FlowItem alternative without the key's text (deep 129.0, 1.59x) parses FlowAny twice on a failure and goes exponential (limits_depth_and_size timed out), so not committed. README names the causes left.
+Part: #1548
+Tests: nikaia test in packages/yaml 35/35 at b346065e (yaml_test_suite pass list included; bounds.stdout re-blessed, line numbers only); bench.nika full run green (same output checks); no compiler change, so no fails-before run
+Gate: green
+Deviation: To-build item 4 not built: the streaming yaml::Yaml::events still counts 40,279M on deep against 140.6M through documents+events (Stream::attempt re-parses the prefix, 99 %), so the bench keeps documents and events
+Deviation: To-build item 4's `text()` without from_utf8 not built: the cut by text positions it needs (ADR-374 D3/D4/D8) is not built, see the Found line
+Found: a grammar's `bytes(p)` binds no name inside `p`, unlike `text(p)`, so a rule cannot keep a node and check its bytes unchecked; probe `grammar G { rule WS = "" -> { } entry rule top -> i64 = b:bytes(v:Num) -> { v } rule Num -> i64 = d:digit -> { 7 } } fn main() throws { let x = G::top(Bytes([49])) catch { 0 } println(f"{x}") }` gives `error[NK1117]: \`v\` isn't declared anywhere.`; the same with `text(v:Num)` prints `7`; Part II 10's grammar table binds names only inside `text(..)` and a labelled `span(..)`; yaml's FlowItem/Key take text only to check a key stays on one line, 8 % of benches/yaml deep (deep 1.74x -> 1.59x without it); suspected emitter `__nikaia_covered` path in crates/nikaia-std/src/compiler/emit_pattern.nika; no decision yet
+Found: ADR-374 D3/D4 text cuts are not built: `fn main() throws { let mut s = String() s.push_str("ab\ncd") let m = s.find("\n") ?? return println(s.before(m.start)) println(s.after(m.end)) }` gives `error[NK1171]: String has no method called after` (and `before`; `s.start()`, `s.end()`, `between`, `forward(bytes:)` the same), it should print `ab` and `cd` (ADR-374 D3); packages/yaml fold and block cut slices with `bs[a..<b].text()` and pay from_utf8 (about 5 % of benches/yaml large with the grammar's captures), which a cut at positions skips (D8); cause: not built, std text methods
+Found: packages/yaml counts each line's indentation twice: `Blanks` (in `Eol Blanks`) scans the spaces of the next content line and fails, then `Block` counts them again with `m:count(" ")` (up to its three alternatives): parse_Blanks_inner self 9.2M of 140.6M on benches/yaml deep (6.6 %); handing the count from Blanks to Block touches every rule that reads `Eol Blanks v:Block`; traced (callgrind self cost, packages/yaml/src/main.nika rules Blanks and Block)
+Needs: none
+Changelog: none
+Issue: wrong I7: the causes list was outdated, the largest gap since 0.0.1424 was the @stream edge tracking (#2281, fixed) and the bench program's String per event (a fifth of large), neither named; broke I4: #1518 is named as a wait in a comment while the body says its edit model is not part of the issue
+Comment: #1548 Re-measured at 6a21c8f5 (events.off vs saphyr-parser, checks off): large 1.48x, deep 1.74x, scalars 1.35x, suite 2.53x; load 1.28x/1.34x/1.46x/2.27x; from_str 1.25x serde_yaml. Baseline at 46045b3a before this run: 1.94x/2.29x/1.42x/2.84x. Deep stays above 1.5x: flow-entry text checks (8 %), indentation counted twice (7 %), the engine's alternatives (15 %); the streaming entry still costs 40,279M on deep. Table and causes in benches/yaml/README.md.
+Owner: none
+Friction: none
+Disk freed: 11M of scratch builds; target/nikaia-project-tests 993M (new entry yaml-facade/debug 993M); / 15G free
+Reviewed: a8ff0b9759cdae6422837f11b29b4c5e22ccb6fd1e748c3ed3eea77a61dd8233
+Pushed: local 67e097b92a543ec8607a47dd2c007cac26667a5e
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+Supervisor: 2026-11-20: auto-accepted (Result/Deviation as written)
