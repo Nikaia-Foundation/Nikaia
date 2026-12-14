@@ -1,0 +1,50 @@
+// #3262 (ADR-prover-found-facts-v1 D4, D8 with D9's fields): a free
+// function's search over a field of a struct parameter, `find(x, v) <
+// x.cols.len()`, is found as a method's over `self.cols` is; with the type's
+// found rule `x.cols.len() == x.ks.len()`, the position it finds reads `ks`
+// unchecked too (`sv_big_coef` in packages/logic/src/sv_simplex.nika).
+pub struct Row {
+	pub cols: Vec[i64],
+	pub ks: Vec[i64],
+}
+
+fn find(x: ref Row, v: i64) -> i64 {
+	let mut lo = 0
+	let mut hi = x.cols.len()
+	while lo < hi {
+		let mid = (lo + hi) / 2
+		if x.cols[mid] < v {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < x.cols.len() && x.cols[lo] == v {
+		return lo
+	}
+	return -1
+}
+
+pub fn col_at(x: ref Row, v: i64) -> i64 sync {
+	let at = find(x, v)
+	if at < 0 {
+		return 0
+	}
+	return x.cols[at]
+}
+
+pub fn coef(x: ref Row, v: i64) -> i64 sync {
+	let at = find(x, v)
+	if at < 0 {
+		return 0
+	}
+	return x.ks[at]
+}
+
+fn main() throws {
+	let r = Row { cols: [1, 4, 9], ks: [3, 5, 7] }
+	let c = coef(r, 4)
+	let d = col_at(r, 9)
+	let e = coef(r, 2)
+	println(f"{c} {d} {e}")
+}
