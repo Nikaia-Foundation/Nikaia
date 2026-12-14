@@ -1,0 +1,51 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/solver/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+error: encountered diff marker
+    --> crates/nikaia-std/src/compiler/lowered.rs:4061:1
+     |
+4061 | <<<<<<< HEAD
+     | ^^^^^^^ between this marker and `=======` is the code that you are merging into
+4062 | pub const LOWERED_DIGEST: &str = "37ffe289038768bc17ab47507fd63b31d24f3357a389950e7f5519c456c1ae56";
+4063 | =======
+     | ------- between this marker and `>>>>>>>` is the incoming code
+4064 | pub const LOWERED_DIGEST: &str = "8582ac50e0df25de0b08e4c04f9a6e35a72df691c236b1e83f71188612adc54e";
+4065 | >>>>>>> 29acc88939287bf92714f561b86b5457ebdcaf00
+     | ^^^^^^^ this marker concludes the conflict region
+     |
+     = note: conflict markers indicate that a merge was started but could not be completed due to merge conflicts
+             to resolve a conflict, keep only the code you want and then delete the lines containing conflict markers
+     = help: if you are in a merge, the top section is the code you already had checked out and the bottom section is the new code
+             if you are in a rebase, the top section is the code being rebased onto and the bottom section is the code you had checked out which is being rebased
+     = note: for an explanation on these markers from the `git` documentation, visit <https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_checking_out_conflicts>
+
+error: could not compile `nikaia-std` (lib) due to 1 previous error
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+b32988e81 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+40c3575d6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+858ff443f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+912573017 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0c1582fc9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+76d211233 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+be44128f1 drive: push without the short checks after two rejected pushes
+288ad5900 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0e1cac047 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3975285ce Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+33d9b0a12 drive: keep the last proof measurement's whole summary in DIR/proved-last.txt
+0a30d7846 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dac077935 bounds: a callee's found relation of its result may end at a multiple of a length (ADR-prover-found-facts-v1 D8 with D15's end)
+37cd31d53 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ed28849c1 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b6fa87653 A private function's parameter every caller keeps at or above zero is never negative in its body
+
+Briefs and reports of this batch (docs/briefs/solver/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/solver/issue-3634.md
+/home/user/Nikaia/docs/briefs/solver/issue-3634.md.report.md
+/home/user/Nikaia/docs/briefs/solver/issue-3413.md
+/home/user/Nikaia/docs/briefs/solver/issue-3413.md.report.md
