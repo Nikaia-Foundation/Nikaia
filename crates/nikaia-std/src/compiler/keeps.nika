@@ -246,8 +246,8 @@ fn keeps_statement(
 						source => {
 							if context.parameters.contains(source)
 								&& !context.lent.contains(source) {
-									walk.uses.kept.insert(source.clone())
-								}
+								walk.uses.kept.insert(source.clone())
+							}
 						},
 						null => {},
 					}
@@ -448,8 +448,8 @@ fn keeps_lent_into_declared(
 				|| ty.is_tuple
 				|| ty.generics.len() == 0
 				|| (base != "Array" && base != "Vec") {
-					return
-				}
+				return
+			}
 			for item in items {
 				keeps_lent_into_declared(item, ty.generics[0], interner, context, marked)
 			}
@@ -674,8 +674,8 @@ fn reached_of(
 			let parameter = parameter_named(base, interner, context) ?? return found
 			if parameter != "self"
 				&& !a_field_that_copies(parameter, interner.resolve(name), context) {
-					found.insert(parameter)
-				}
+				found.insert(parameter)
+			}
 		}
 		Expr::Call { func, args, .. } => {
 			if through_calls {
@@ -956,10 +956,10 @@ fn keeps_expression(
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			if a_read_option(receiver, interner, context)
 				&& a_method_that_lends(interner.resolve(method), context, own, library) {
-					keeps_read_option(receiver, interner, holes_of, context, own, library, walk)
-				} else {
-					keeps_expression(receiver, interner, holes_of, context, own, library, walk)
-				}
+				keeps_read_option(receiver, interner, holes_of, context, own, library, walk)
+			} else {
+				keeps_expression(receiver, interner, holes_of, context, own, library, walk)
+			}
 			keeps_expressions(args, interner, holes_of, context, own, library, walk)
 			for setting in config {
 				keeps_expression(setting.value, interner, holes_of, context, own, library, walk)
@@ -1291,8 +1291,8 @@ fn classify(
 					if context.parameters.contains(named)
 						&& !keeps_a_lent_text(named, context)
 						&& !lent_here {
-							walk.uses.kept.insert(named)
-						}
+						walk.uses.kept.insert(named)
+					}
 				} else {
 					let value = field.value ?? continue
 					let lent = parameter_named(value, interner, context)
@@ -1360,13 +1360,13 @@ fn classify(
 		Expr::SafeField { base, name, .. } => {
 			if ["bytes", "scalars", "graphemes"].contains(interner.resolve(name))
 				&& keeps_a_text_parameter(base, interner, context) {
-					return
-				}
+				return
+			}
 			let parameter = parameter_named(base, interner, context)
 			if parameter == null
 				|| !a_field_that_copies(parameter ?? "", interner.resolve(name), context) {
-					keep_named(base, interner, context, own, library, walk)
-				}
+				keep_named(base, interner, context, own, library, walk)
+			}
 		},
 		Expr::Try(value, _) => keep_named(value, interner, context, own, library, walk),
 		Expr::Async(value, _, _, _, _) => keep_named(value, interner, context, own, library, walk),
@@ -1394,8 +1394,8 @@ fn classify(
 			if parameter_named(value, interner, context) == null {
 				if part_of_a_parameter(value, interner, context) != null
 					&& an_arm_hands_on_what_it_binds(arms, interner) {
-						keep_part(value, interner, context, own, library, walk)
-					}
+					keep_part(value, interner, context, own, library, walk)
+				}
 				// **What an arm binds of a part of a parameter is a part of
 				// the parameter** (#2417), as it is for the whole one below:
 				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
@@ -1929,8 +1929,8 @@ fn keeps_owner_of(
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
 					|| library.functions.contains_key(by_bound) {
-						return bound.clone()
-					}
+					return bound.clone()
+				}
 			}
 			return null
 		}
@@ -2645,9 +2645,9 @@ fn hands_on_a_bound_name(
 			bound,
 		)
 			|| match else_branch {
-				null => false,
-				other => hands_on_a_bound_tail(other, interner, bound),
-			},
+			null => false,
+			other => hands_on_a_bound_tail(other, interner, bound),
+		},
 		else => false,
 	}
 }
@@ -2847,8 +2847,8 @@ fn keeps_copied_field(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> 
 				&& args.len() == 1
 				&& copies.contains(KEEPS_STD_WIDE)
 				&& keeps_a_copied_scalar(args[0]) {
-					return true
-				}
+				return true
+			}
 		},
 		else => {},
 	}
@@ -3852,8 +3852,8 @@ fn keeps_uses_of(
 				// stores a copy, so no caller is asked to hand it over.
 				if by_value(a)
 					&& keeps_a_copied_scalar(written_ty(view.words, view.aliases, a.ty)) {
-						unkept.insert(view.text(a.name))
-					}
+					unkept.insert(view.text(a.name))
+				}
 			}
 			for c in config {
 				if c.ty.is_view {
@@ -3978,13 +3978,13 @@ fn keeps_uses_of(
 					&& a.ty.code == null
 					&& a.ty.generics.len() == 0
 					&& view.text(a.ty.name) == "Bytes" {
-						if a.ty.is_view {
-							cloned_keeps.insert(view.text(a.name))
-						} else if !a.mutable {
-							cloned_keeps.insert(view.text(a.name))
-							plain_bytes.insert(view.text(a.name))
-						}
+					if a.ty.is_view {
+						cloned_keeps.insert(view.text(a.name))
+					} else if !a.mutable {
+						cloned_keeps.insert(view.text(a.name))
+						plain_bytes.insert(view.text(a.name))
 					}
+				}
 			}
 			// **The options** (ADR-views-v5 D2, #1254), text among them (#1346):
 			// `let f = p ?? return ".."` over a `p: String?` reads `p`.
@@ -4049,8 +4049,8 @@ fn keeps_uses_of(
 					if uses.kept.contains(name)
 						&& !whole.kept.contains(name)
 						&& !unkept.contains(name) {
-							counted.push(name.clone())
-						}
+						counted.push(name.clone())
+					}
 				}
 			}
 			// **A receiver the author wrote `ref` is not kept** (issue #173),
