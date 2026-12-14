@@ -428,8 +428,45 @@ impl Parsed {
     /// (`tools/bounds_frame.nika`'s `bounds_beside`), read once.
     pub fn bounds_beside(&self) -> &nikaia_compiler::bounds_frame::BoundsBeside {
         self.bounds_beside.get_or_init(|| {
-            nikaia_compiler::bounds_frame::bounds_beside(&self.program, &self.interner)
+            let built = self.as_built();
+            let program = built.as_ref().unwrap_or(&self.program);
+            nikaia_compiler::bounds_frame::bounds_beside(program, &self.interner)
         })
+    }
+
+    /// **The file as a build proves it, where `nikaia test` made its `test`
+    /// blocks functions** (ADR-prover-loops-v1 D18): each function
+    /// `modules_tests_as_functions` wrote (`test_function(k)`) set aside again
+    /// as the test it was, so the walks read the file as `nikaia build` and
+    /// `lower-std` read it, take the same walks from the book, and give the
+    /// test functions no proof. `None` where the file has none.
+    pub fn as_built(&self) -> Option<ast::Program> {
+        let prefix = nikaia_compiler::modules::test_function(0);
+        let prefix = prefix.trim_end_matches('0');
+        let is_test = |item: &ast::Spanned<ast::Item>| {
+            matches!(&item.node, ast::Item::Fn { name: Some(name), .. }
+                if self.text(*name).starts_with(prefix))
+        };
+        if !self.program.items.iter().any(is_test) {
+            return None;
+        }
+        let mut items = Vec::new();
+        let mut set_aside = self.program.set_aside.clone();
+        for item in &self.program.items {
+            match &item.node {
+                ast::Item::Fn { body, .. } if is_test(item) => set_aside.push(ast::Spanned {
+                    node: ast::Item::Test {
+                        name: Default::default(),
+                        body: body.clone(),
+                    },
+                    span: item.span,
+                    doc: item.doc.clone(),
+                    attributes: item.attributes.clone(),
+                }),
+                _ => items.push(item.clone()),
+            }
+        }
+        Some(ast::Program { items, set_aside })
     }
 
     /// Where the expression `id` was written, if the parser made it.

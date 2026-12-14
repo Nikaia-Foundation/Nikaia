@@ -2076,7 +2076,7 @@ pub(crate) fn drained_list(chain: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn mixed_part(going: &TierGoing, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
-    if (going.ty.generics.len() as i64) <= at { return false; }
+    if going.ty.generics.len() <= ((at) as usize) { return false; }
     if !plain_string(ask.names, unsafe { nikaia_std::proven::read(&going.ty.generics, (at) as usize) }) { return false; }
     let mut path = going.path.copy_owned();
     path.push(at);
@@ -6655,9 +6655,9 @@ pub(crate) fn viewed_param_arms(flows: &Flows, before: &collections::BTreeSet<i6
 }
 
 pub(crate) fn a_keeping_target(function: &FnDecl, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
-    if function.published || function.of_a_trait || at >= function.params.len() as i64 { return false; }
-    if at < function.changes.len() as i64 && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { return false; }
-    if at < function.keeps.len() as i64 && *unsafe { nikaia_std::proven::read(&function.keeps, (at) as usize) } { return false; }
+    if function.published || function.of_a_trait || ((at) as usize) >= function.params.len() { return false; }
+    if ((at) as usize) < function.changes.len() && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { return false; }
+    if ((at) as usize) < function.keeps.len() && *unsafe { nikaia_std::proven::read(&function.keeps, (at) as usize) } { return false; }
     let ty = (*unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }).clone();
     plain_string(ask.names, &ty) && !ty.is_nullable && !ty.is_view
 }
@@ -6930,7 +6930,7 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
 }
 
 pub(crate) fn tw_mark(ty: &mut Type, path: &[i64], from: i64, tier: &Tier) {
-    if from >= path.len() as i64 {
+    if ((from) as usize) >= path.len() {
         match tier {
             Tier::Owned => { },
             Tier::View => { ty.is_view = true; },
