@@ -675,11 +675,11 @@ pub = true
 sync = true
 throws = ["Error"]
 returns = "anchor: from input, directives: from input, raw: from input, style: from input, value: from input"
-keeps = ["input", "limits"]
+keeps = ["limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."load_error"]
 sync = true
@@ -711,6 +711,7 @@ throws = ["Error"]
 returns = "anchor: from node, raw: from node, style: from node, tag: from node, value: from node"
 keeps = ["node"]
 panics = true
+places = true
 touches = []
 views = ["node: borrowed", "input: borrowed", "<result>: borrowed"]
 signature = "(keep node: Node, input: ref Bytes) -> Node"
@@ -731,6 +732,7 @@ throws = ["Error"]
 returns = "key: from entries, value: from entries"
 keeps = ["entries"]
 panics = true
+places = true
 touches = []
 views = ["entries: borrowed", "input: borrowed", "<result>: borrowed"]
 signature = "(keep entries: Vec[Entry], input: ref Bytes) -> Vec[Entry]"
@@ -741,6 +743,7 @@ throws = ["Error"]
 returns = "from m"
 keeps = ["m"]
 panics = true
+places = true
 touches = []
 views = ["m: borrowed", "input: borrowed", "<result>: borrowed"]
 signature = "(keep m: Node, input: ref Bytes) -> Vec[Entry]"
@@ -841,11 +844,11 @@ pub = true
 sync = true
 throws = ["Error"]
 returns = "from input"
-keeps = ["input", "limits"]
+keeps = ["limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."parsed"]
 sync = true
