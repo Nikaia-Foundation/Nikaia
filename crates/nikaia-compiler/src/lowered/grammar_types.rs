@@ -423,7 +423,7 @@ pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol,
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
     let called = words.resolve(value);
-    out.reserve(fields.iter().size_hint().0); for field in fields.iter() {
+    for field in fields {
         let fty = grammar_types_put(&field.ty, &inner, words);
         let types: Vec<Type> = vec![fty.clone()];
         let mut rule = value;

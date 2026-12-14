@@ -587,6 +587,7 @@ dependencies = [
  "polled",
  "privileged-start",
  "proven-index",
+ "quit-signal",
  "rayon",
  "ref-or-box",
  "regex-automata",
@@ -713,6 +714,13 @@ dependencies = [
 [[package]]
 name = "proven-index"
 version = "0.1.0"
+
+[[package]]
+name = "quit-signal"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "quote"

@@ -215,6 +215,10 @@ impl EmitHost for Emitter<'_> {
         self.build.skip_free_at_exit
     }
 
+    fn task_view(&self) -> bool {
+        self.build.task_view.is_on()
+    }
+
     fn counts_heap(&self) -> bool {
         self.build.counts_heap
     }

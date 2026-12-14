@@ -21,6 +21,10 @@ test = false
 [features]
 default = ["reentrancy-check", "async-io"]
 reentrancy-check = []
+# **A program's view of its tasks** (ADR-tasks-view-v1 D2-D4): the task
+# records, the place before each pause and the SIGQUIT handler. On only where
+# the program's `[build] task-view` is `yes`.
+task-view = ["dep:quit-signal"]
 # The `grammar!` expansion in `src/rust.rs` checks this feature, so it has to
 # exist here as it does on the compiler - a `cfg` naming a feature no manifest
 # declares is a warning about a generated file, which Part III C.1 makes a
@@ -117,6 +121,9 @@ child-usage = { path = "../unsafe/child-usage" }
 # setgid, file capabilities), which ends it before `main` unless its build
 # takes the environment as data from outside (ADR-397 D3, D4).
 privileged-start = { path = "../unsafe/privileged-start" }
+# SIGQUIT wakes the thread that writes the task dump (ADR-tasks-view-v1 D4);
+# only where `[build] task-view` is `yes`.
+quit-signal = { path = "../unsafe/quit-signal", optional = true }
 # The parser backend every generated program runs on. Declared here, on the
 # runtime, so that a program's `std` and its parser are one dependency - and
 # so that the tests can find the parser's rlib by reading this crate's

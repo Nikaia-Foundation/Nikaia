@@ -63,6 +63,8 @@ pub fn default_target() -> Target {
 
 /// Whether the program carries the re-entrancy check: `tools/emit_build.nika`.
 pub use nikaia_compiler::emit_build::ReentrancyCheck;
+/// Whether the program keeps a view of its tasks: `emit_build.nika`.
+pub use nikaia_compiler::emit_build::TaskView;
 
 /// The build switches together (ADR-037, [ADR-281](../../docs/specification/adr/adr-281.md) D36).
 ///
@@ -72,6 +74,9 @@ pub use nikaia_compiler::emit_build::ReentrancyCheck;
 pub struct Build {
     pub target: Target,
     pub reentrancy_check: ReentrancyCheck,
+    /// `[build] task-view` ([ADR-tasks-view-v1](../../docs/specification/adr/adr-tasks-view-v1.md)
+    /// D1): the place before each pause, the task records and the handler.
+    pub task_view: TaskView,
     /// `--checks=proven-bounds-checks:remove`
     /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
@@ -137,6 +142,7 @@ impl Default for Build {
         Build {
             target: default_target(),
             reentrancy_check: ReentrancyCheck::Yes,
+            task_view: TaskView::No,
             bounds: crate::bounds::BoundsChecks::Kept,
             overflow: crate::bounds::OverflowChecks::Kept,
             skip_free_at_exit: false,
@@ -163,6 +169,7 @@ impl Build {
         Ok(Build {
             target: Target::parse(target).map_err(switch)?,
             reentrancy_check: ReentrancyCheck::parse(reentrancy_check).map_err(switch)?,
+            task_view: TaskView::No,
             bounds: crate::bounds::BoundsChecks::Kept,
             overflow: crate::bounds::OverflowChecks::Kept,
             skip_free_at_exit: false,
@@ -764,12 +771,16 @@ impl<'p> Emitter<'p> {
         // `units` starts with the file itself, so it is never empty (#3254).
         .expect("the units start with the file being emitted");
         let nonnegative_bodies = host.nonnegative_locals.take();
+        let task_view = build.task_view.is_on();
         Self {
             parsed,
             build,
             s: made.state,
             give_ups: made.give_ups,
-            w: std::cell::RefCell::new(Some(EmitWalk::fresh())),
+            w: std::cell::RefCell::new(Some(EmitWalk {
+                task_view,
+                ..EmitWalk::fresh()
+            })),
             failed: std::cell::RefCell::new(None),
             world: EmitWorld {
                 words: &parsed.interner,

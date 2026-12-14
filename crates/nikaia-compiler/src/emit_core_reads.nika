@@ -1194,10 +1194,20 @@ impl EmitState {
 		if plain {
 			out.push("(&")
 			self.check_index(out, base, "index")
+			// **A `T?` proved not `null` is put in brackets** (#3558): its
+			// narrowed read takes a `&` before it as its own and writes
+			// `as_ref()` for it, where this `&` is the element's.
+			let narrowed = self.facts.narrowed_reads.contains_key(node_key(base))
+			if narrowed {
+				out.push("(")
+			}
 			if nested {
 				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
 			} else {
 				self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+			}
+			if narrowed {
+				out.push(")")
 			}
 			out.push("[")
 			if only_literals(index) {

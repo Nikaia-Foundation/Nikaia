@@ -401,6 +401,8 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A Python or text-splice insert of a new method just above an existing `fn` takes over that fn's `///` doc comment, so insert above the doc block. (issue-3452)
 * a new std.contracts entry used by a runtime .nika needs a two-phase bootstrap, because the contracts are embedded in the compiler binary. (issue-3056)
 * A grammar `@stream` over stdin runs the grammar's bytes copy (`<Name>OverBytes`), so an engine speed-up must cover `rt/bytes.rs` too. (issue-3468)
+* A pausing task with no borrowed arguments is emitted as `nikaia_std::task::moved(...)` and polled on a pool thread, where the starter's thread-locals (the task record `CURRENT`) are not set: anything per task travels in `Polled` (`task/moved.rs`). (issue-3748)
+* A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
 
 ### Grammar
 

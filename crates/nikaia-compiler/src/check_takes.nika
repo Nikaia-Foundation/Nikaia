@@ -3040,7 +3040,7 @@ fn a_list_filled_by(
 ) {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_statement(stmt, words, named)
-	if !named.contains(list) {
+	if !named.contains(list) || a_list_only_pushed_to(words, stmt, list) {
 		return
 	}
 	match stmt {
@@ -3064,6 +3064,36 @@ fn a_list_filled_by(
 		}
 	}
 	filled.remove(list)
+}
+
+/// **Whether a statement names `list` only as the receiver of a `push`**
+/// (ADR-views-v5 D34, #3800): it adds to the list and takes nothing out, so
+/// the other lists it pushes into (`proved.push(name)` beside
+/// `starts.push((name, 1))`) are not filled from it.
+fn a_list_only_pushed_to(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	list: ref String,
+) -> bool {
+	let mut mentions = 0
+	let mut pushed = 0
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::Variable(word, _) => if words.resolve(word) == list {
+				mentions += 1
+			},
+			Expr::MethodCall { receiver, method, .. } => if words.resolve(method) == "push" {
+				match receiver {
+					Expr::Variable(word, _) => if words.resolve(word) == list {
+						pushed += 1
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	return pushed > 0 && mentions == pushed
 }
 
 /// A `for` nothing reads the name of again.
@@ -3437,7 +3467,9 @@ pub fn kept_params_of(
 /// that keeps it** (ADR-views-v5 D34, #3692): a parameter the callee keeps
 /// (`kept`, the positions by callee), a method that puts its argument
 /// (`push`), a field's or an item's value, or a value assigned or returned.
-/// A body that only reads its elements, or lends them (`p.age`, `show(p)`,
+/// A field of a name handed on so counts as the name (`roots.push(d.root)`,
+/// #3811): the loop takes the element and gives away that part of it. A body
+/// that only reads its elements, or lends them (`p.age`, `show(p)`,
 /// `p == q`), is as well served lent, and what it builds from them may view
 /// the list.
 pub fn a_walked_name_handed_whole(
@@ -3452,6 +3484,8 @@ pub fn a_walked_name_handed_whole(
 /// `a_walked_name_handed_whole`, where `returns` says whether a `return`
 /// of a name hands it on: a loop's element returned leaves the function, a
 /// text parameter returned is a view of the argument (ADR-views-v5 D12).
+/// A walk (`returns`) also counts a field of a name; a parameter handing on
+/// a field is not kept whole by it.
 fn a_name_handed_on(
 	words: ref winnow_grammar::InternerContext,
 	kept: ref collections::BTreeMap[String, Vec[i64]],
@@ -3469,23 +3503,24 @@ fn a_name_handed_on(
 				Expr::Variable(callee, _) => {
 					let positions = kept.get(words.resolve(callee))?.clone() ?? []
 					args.iter().enumerate().any(fn(pair) {
-						positions.contains(pair.0 as i64) && walked_one_of(words, pair.1, names)
+						positions.contains(pair.0 as i64)
+							&& walked_one_of(words, pair.1, names, returns)
 					})
 				},
 				else => false,
 			},
 			Expr::MethodCall { method, args, .. } => puts_its_argument(words.resolve(method))
-				&& args.iter().any(fn(arg) { walked_one_of(words, arg, names) }),
+				&& args.iter().any(fn(arg) { walked_one_of(words, arg, names, returns) }),
 			Expr::ListLit { items, .. } => items.iter().any(fn(item) {
-				walked_one_of(words, item, names)
+				walked_one_of(words, item, names, returns)
 			}),
 			Expr::Tuple(items, _) => items.iter().any(fn(item) {
-				walked_one_of(words, item, names)
+				walked_one_of(words, item, names, returns)
 			}),
 			Expr::StructLit { fields, .. } => fields.iter().any(fn(field) {
 				match field.value {
 					null => names.contains(words.resolve(field.name)),
-					value => walked_one_of(words, value, names),
+					value => walked_one_of(words, value, names, returns),
 				}
 			}),
 			else => false,
@@ -3497,14 +3532,17 @@ fn a_name_handed_on(
 	return walked_assigns_a_name(words, body, names, returns)
 }
 
-/// Whether `expr` is one of `names`.
+/// Whether `expr` is one of `names`, or with `fields` a field of one of
+/// them, at any depth (`d.root`, `d.root.text`).
 fn walked_one_of(
 	words: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
 	names: ref collections::BTreeSet[String],
+	fields: bool,
 ) -> bool {
 	return match expr {
 		Expr::Variable(word, _) => names.contains(words.resolve(word)),
+		Expr::Field { base, .. } => fields && walked_one_of(words, base, names, fields),
 		else => false,
 	}
 }
@@ -3519,10 +3557,10 @@ fn walked_assigns_a_name(
 ) -> bool {
 	for stmt in block.stmts {
 		let whole = match stmt.node {
-			Stmt::Assign { value, .. } => walked_one_of(words, value, names),
+			Stmt::Assign { value, .. } => walked_one_of(words, value, names, returns),
 			Stmt::Return(value) => returns && match value {
 				null => false,
-				given => walked_one_of(words, given, names),
+				given => walked_one_of(words, given, names, returns),
 			},
 			else => false,
 		}

@@ -415,6 +415,14 @@ pub enum Command {
         #[arg(long, value_name = "CODE")]
         only: Vec<std::string::String>,
     },
+    /// Print the tasks of a running program built with `[build] task-view =
+    /// "yes"`: each task under its starter, running or where it waits
+    /// (ADR-tasks-view-v1 D5). The program is sent `SIGQUIT` and keeps running.
+    Tasks {
+        /// The process number of the program.
+        #[arg(value_name = "PID")]
+        pid: i64,
+    },
     /// Run one `.nika` file in the interpreter; nothing is written and
     /// nothing is compiled.
     ///
@@ -937,6 +945,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         | Command::Lsp
         | Command::Migrate { .. }
         | Command::Fix { .. }
+        | Command::Tasks { .. }
         | Command::Interpret { .. }
         | Command::Explain { .. } => {
             unreachable!("the single-file verbs are dispatched by `run`")
@@ -1449,6 +1458,15 @@ fn run() -> Result<()> {
             ))
             .map_err(|error| anyhow::anyhow!("{error}"))?;
             std::process::exit(code as i32);
+        }
+        Command::Tasks { pid } => {
+            // The signal, the wait and the read are `tasks_view_show`
+            // (`compiler/tasks_view.nika`).
+            let dump =
+                nikaia_std::rt::exec::block_on(nikaia_compiler::tasks_view::tasks_view_show(*pid))
+                    .map_err(|error| anyhow::anyhow!("{error}"))?;
+            print!("{dump}");
+            Ok(())
         }
         Command::Interpret { file } => single_file(&args, file, Verb::Interpret),
         Command::Explain { file } => single_file(&args, file, Verb::Explain),

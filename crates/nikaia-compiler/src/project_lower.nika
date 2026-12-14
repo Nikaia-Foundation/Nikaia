@@ -450,7 +450,7 @@ fn project_lower_published(
 		contract.ensures = found.ensures.clone()
 		contract.from = found.from.clone()
 		contract.inferred = found.inferred.clone()
-		for (ensures, from) in kept.drain() {
+		for (ensures, from) in kept {
 			contract.ensures.push(ensures)
 			contract.from.push(from)
 		}
