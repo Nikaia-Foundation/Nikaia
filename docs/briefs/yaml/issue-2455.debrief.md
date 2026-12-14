@@ -1,0 +1,12 @@
+1. **Most time:** waiting on the build cycle. A change to a `bounds_*.nika` file re-proves std, which took about 10+ minutes. Finding the cause took only about 8 turns, because `--bounds-trace LINE` on the outer loop showed `i >= 0` offered but never kept.
+2. **Looked up:** how `--bounds-trace` works and what its rows mean (`loop: offered … held where reached`). I also had to find out that a test's `.bounds` expectation is checked only when a `.bounds` file already exists. Running `--bless` without one writes nothing, so I created an empty file first.
+3. **Checks run:** the probe on old and new binaries, the new test with fails-before, `check --bounds` old vs new on all 162 `.bounds` tests (44 s), yaml's `check --bounds` diff, clippy, pre-push, and the commit dry run. None was wasted. The clippy run was cheap because only generated Rust changed. One breach: I waited on the cycle with two `until …; sleep 20` loops, which the rules forbid. The background task's wake-up would have been enough.
+4. **Change that would save the most:** have builder.md say that a prover issue starts with `--bounds-trace` on the open line and on the enclosing loop's line. That one tool found the cause.
+5. **What the issue lacked:**
+   - `wrong I7`: the suspected cause (`bounding_while_proposals` / `loop_record`) was false. The outer loop did offer `i >= 0`; `bounding_missed`'s `tied` set followed only one step, so `bounding_loop_invariant` dropped the candidate as not useful. My report wrongly says `Issue: complete`; it should have said this.
+   - `rules-gap`: no rule asks a prover issue to include `--bounds-trace` output for the open goal.
+   - `knowledge: Probes | a test's .bounds expectation is recorded by --bless only when an empty .bounds file already exists.`
+6. **Traps:**
+   - `Fact: Probes | to see why a bounds goal stays open through a loop, run check --bounds --bounds-trace on the loop's own line: "offered" vs "held where reached" shows whether a candidate was dropped as not useful (not wanted) or because it does not hold where the loop is reached.`
+   - `Fact: Probes | a new tests/compiler bounds test needs an empty NAME.bounds before nikaia test --filter NAME --bless, or no expectation is written.`
+   - `Fact: Core | before committing a prover change, compare check --bounds output from the old and new binaries on every tests/compiler/tests/*.bounds file (about 45 s): it shows which expectations move, without the suite.`

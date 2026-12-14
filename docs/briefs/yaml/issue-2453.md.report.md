@@ -1,0 +1,22 @@
+Result: partial: block cut at text positions; fold left on bs[a..<b].text(), since without its slices the bounds prover leaves 7 of fold's sites checked (Found)
+Files: packages/yaml/src/main.nika packages/yaml/tests/bounds.stdout packages/yaml/nikaia.contracts packages/yaml/nikaia.derived packages/yaml/nikaia.lock packages/yaml/nikaia.proofs
+Commit: yaml: block scalars cut their lines at text positions, without a second UTF-8 check
+Body: `block` copies each line past its indentation through a new `push_between(out, t, a, b)`: `t.between(t.start().forward(bytes: a), ...forward(bytes: b))` (ADR-374 D3/D4), a boundary test per end instead of `from_utf8` over the slice. callgrind, events.off (overflow checks off, lto, 10 MB bench inputs): large 4,350,917,769 -> 4,343,108,667 Ir (-0.18 %), scalars 125,006,164 -> 122,457,886 (-2.04 %), deep 121,448,586 -> 121,448,736 (no block scalars). Outputs byte-identical on all three. bounds.stdout re-recorded: one slice site fewer (66 of 66 indexes proved) and moved lines only. Before: from_utf8 2.45 % of large, of which block 0.20 %, fold none; 1.55 % under parse_Plain_inner (the grammar's text captures over Bytes, checked on purpose by ADR-grammar-input-v1 D2).
+Part: #2453
+Pushed: local 24e8e3661c1d1f6ea1983134e741234674248196
+Tests: packages/yaml `nikaia test` 36 passed (yaml_test_suite and bounds included); bench outputs cmp-identical before/after on large, deep and scalars; pre-push green. No compiler change, so no build or lower-std.
+Gate: green
+Deviation: the readers get no Pos from the grammar (D7): they take a scalar's raw String from an event field, where a Pos cannot be kept (ADR-374 D6), so they make positions with D4 `forward(bytes:)` on that String; benches/yaml/README.md table not re-run (bench.nika), left for the run that finishes fold.
+Found: bounds prover leaves an inner scan's index checked when the outer `while` counter is set from the inner counter: `fn f(raw: String) -> i64 sync {\n\tlet bs = raw.bytes\n\tlet n = bs.len() as i64\n\tlet mut c = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\tlet start = i\n\t\tlet mut j = i\n\t\twhile j < n && bs[j] != 10 {\n\t\t\tj += 1\n\t\t}\n\t\tc = j\n\t\ti = j + 1\n\t}\n\treturn c\n}` with a `fn main() throws { println(f("a\nb")) }`, `target/fast/nikaia check --bounds s4.nika` (HEAD 0980a015) prints `9  bs[j]   checked: a counter the loop on line 9 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)`; with `i += 1` in place of `i = j + 1` it prints `1 indexes, 1 proved`, and the inner loop alone with `start` a parameter after `if start < 0 { return 0 }` is proved too, so it should be proved: 0 <= i holds, as j only grows from i; packages/yaml `fold` has this shape and is proved today only through the facts its `bs[start..<j]` slices leave; cause suspected: bounding_while_proposals / loop_record in crates/nikaia-std/src/compiler/bounds_walk.nika give the outer loop no candidate 0 <= i, as its record cannot follow `i = j + 1` past the inner while (check: print loop_candidates for the outer loop of the probe)
+Needs: the Found prover fix (outer `while` counter set from an inner loop's counter proved), then fold moves to push_between the way block did; or a supervisor decision to accept fold's 7 checked sites in packages/yaml/tests/bounds.stdout
+Changelog: yaml block scalars (literal and folded) copy their lines at text positions instead of checking each line's bytes as UTF-8 again: 2 % fewer instructions on scalar-heavy input
+Issue: wrong I7: from_utf8 is 2.45 % of events.off on large, not 5 % under fold and the block readers: block 0.20 %, fold none on large (it returns raw.clone()), 1.55 % under the grammar's parse_Plain_inner (text captures over Bytes, ADR-grammar-input-v1 D2); broke I7: the Done when asks fold to drop from_utf8 without checking that the yaml bounds test (no index stays checked) still holds without fold's slices
+Owner: none
+Comment: none
+Friction: none
+Disk freed: scratch bench builds removed; target/nikaia-project-tests 2.5G, / 14G free; new entry over 100 MB: yaml-facade/debug 1073 MB (built by the yaml package tests)
+Reviewed: c130f633aeb9ea9c8fd07d3c53f6afd764f225ae0267da4acb9a5eb43422b8ba
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+Supervisor: 2026-11-21: accepted (partial); the Found is #2455 (decided: fix the prover), queued before `#2453 run2`

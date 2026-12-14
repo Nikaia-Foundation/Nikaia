@@ -1,0 +1,20 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_places.nika crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/check_state.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_core_places.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia/src/check/core.rs crates/nikaia/tests/it/text_positions.rs tests/compiler/tests/text_bracket_cut_is_refused.nika tests/compiler/tests/text_bracket_cut_is_refused.stderr docs/specification/30-nikaia-tooling.md tests/language/src/sequence_shapes.nika packages/logic/src/sv_rod_line.nika packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.lock crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_rod_line.rs scripts/solver.nika scripts/drive.nika
+Commit: A text takes no brackets: every t[a..<b] is NK1214 naming before, after and between, the last bracket cuts migrated, and the number trail of ADR-320 D5 is gone (ADR-374 D3)
+Fixes: #2521
+Pushed: local 17bb973626324a5cee78e43d7e67be71127ace61
+Reviewed: 4cdb42116e0bfedaad9f8fe8cf17de74414533eea53407dfb7afd2066e2da920
+Body: Brackets on a String/str are now always NK1214 (check_core_places_text_cut keeps only the refusal, help names before/after/between and the bytes/graphemes views); check_core_places_text_position, either/block_position, literal_bytes, CheckTextPosition and CheckState.text_positions are gone (with the let tracking in check_core_stmt and the Rust init in check/core.rs). Migrated sites found by `nikaia check` of every candidate file with the new checker: packages/logic sv_status and scripts/solver.nika solver_status (`line["x".len()..]` -> `line.strip_prefix("x") ?? ""`), scripts/drive.nika drive_improve_dup, tests/language sequence_shapes (`t.before(t.start().forward(scalars: 1) ?? return)`); std had none. Two Rust tests of the removed acceptance (the_ends_moved_by_a_literal_cut, a_cut_inside_a_scalar_stops_the_program) were deleted, the module doc updated; spec NK1214 row names the bracket refusal. One commit, since lowered.rs's digest covers the checker and the logic package together.
+Tests: text_bracket_cut_is_refused new, FAILED on $NIKAIA_OLD (all three cuts accepted), passes now; it text_positions:: 9 passed; tests/compiler text_pos_* solver_* drive_improve_plan drive_issue_check drive_wip drive_scripts_only a_bounded_i64_add_asks_no_constant_goal the_compiler_dumps_its_questions_as_smtlib 21 passed; tests/language 404 passed; lower-std fixpoint clean; cargo fmt, clippy -D warnings, pre-push green
+Gate: green
+Deviation: benches/lowering/source.nika (frozen lowering corpus, the former rs2nika converter) still holds ~330 bracket cuts on text, left as it is: the old binary already refuses it with ~800 errors (NK1353 chars(), NK1191 + on text::Match, old NK1214, ...), it is only lowered with --no-cache for the Ir count, and rewriting it would move the bench's baseline figure
+Found: none
+Needs: none
+Changelog: A text takes no brackets: `t[a..<b]`, its ends and a literal's length included, is NK1214 and the help names `before`, `after` and `between`; the ADR-320 D5 number trail is removed (ADR-374 D3)
+Issue: broke I4: "After #743" names the parent issue this one is a part of, which cannot close before it, so the dependency rule would block it for ever; broke I4b: the item 2 test `t[..]` does not parse (`Expected expression here, but found ]`), built with `t[0..<t.len()]`, `t["ab".len()..]` and `t[..<t.len() - "d".len()]` instead; indexing.nika was already migrated
+Friction: none
+Disk freed: none; target/nikaia-project-tests 1.3G, / 12G free; new cache entry over 100 MB: rlib/df8bcfe6 379 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwSpspVvrTQMgwWNUS
+Supervisor: 2026-11-22: auto-accepted (Result/Deviation as written)
