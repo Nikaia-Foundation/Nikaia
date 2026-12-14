@@ -3480,6 +3480,10 @@ fn check_core_a_safe_call[H: CheckHost](
 			written,
 			span,
 		)
+		// **A list of text asked for a view of text** through `?.`, as
+		// without (#3769).
+		let resolved: String? = state.flow.last_resolved?.clone()
+		check_core_method_text_searched(state, world, inner, receiver, given, resolved)
 		// **A `Wide[T]`'s method** (Part I 2.2, #2936): recorded for the
 		// emitter as the plain call's is, with the types the ledger leaves
 		// open.

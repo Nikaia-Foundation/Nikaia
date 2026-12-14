@@ -7,6 +7,9 @@
 // (on its own thread, ADR-263 D1); a program with a task installs the parts
 // and imports the thread start. Both build against the same `nikaia-std`: no
 // feature tells them apart. Before, every program imported all three.
+// The drain waits and joins only where something could leave the thread
+// (#3705): the file reader imports no `pthread_join` and no `clock_nanosleep`
+// either, which it did while the drain linked them unconditionally.
 use std::env
 use std::fs
 use std::process
@@ -37,7 +40,7 @@ fn main() throws {
         }
         let ran = process::run(f"{dir}/{name}/target/nikaia/bin/{name}", []; dir: f"{dir}/{name}")
         print(f"{name}: {ran.stdout}")
-        for symbol in ["pthread_create", "eventfd", "opendir"] {
+        for symbol in ["pthread_create", "eventfd", "opendir", "pthread_join", "clock_nanosleep"] {
             println(f"{name} imports {symbol}: {imported(dir, name, symbol)}")
         }
     }
