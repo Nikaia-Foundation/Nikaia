@@ -187,7 +187,7 @@ fn build_nikaia(nikaia: String, work: String, units: String, b: Build) throws {
 }
 
 // How many threads run a program is no build setting but `user-pool` in its
-// runtime configuration (ADR-threads-v2 D1, D2). A program counted on one
+// runtime configuration (ADR-threads-v3 D1, D2). A program counted on one
 // core runs with this file; without it the pool takes every core, and
 // `fast.nika` cuts the file into pieces whose number depends on how the
 // threads were scheduled, each with a table of its own to fill and merge

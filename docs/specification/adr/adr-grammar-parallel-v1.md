@@ -1,6 +1,6 @@
 # ADR-grammar-parallel-v1: A Parse Is Cut in Parallel Only Where a Checked `@frame` Says It May, and Folded by a Written `par_fold` Whose Lambdas Are Ordinary Code
 
-> **Note (ADR-threads-v2, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v2](adr-threads-v2.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. The text below keeps the switch as it stood.
+> **Note (ADR-threads-v3, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v3](adr-threads-v3.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. The text below keeps the switch as it stood.
 
 **Status:** Accepted
 **Date:** November 19, 2026 (the consolidation, #904; the decisions themselves October 3 to October 19, 2026)

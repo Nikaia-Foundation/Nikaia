@@ -3,7 +3,7 @@
 //! [ADR-005](../../../docs/specification/adr/adr-005.md) §1 Group B decides it:
 //! "`Send`-ness checked **structurally in the frontend** at *every* setting", so
 //! a library cannot turn out un-compilable where it runs on more threads; one
-//! build serves every `user-pool` now (ADR-threads-v2 D1).
+//! build serves every `user-pool` now (ADR-threads-v3 D1).
 //! [ADR-037](../../../docs/specification/adr/adr-037.md) §3 and
 //! [ADR-303](../../../docs/specification/adr/adr-303.md) D7 both rely on it, and
 //! the experiment in `docs/history/foreign-runtime.md` is what found it missing.
@@ -109,7 +109,7 @@ fn describing(crosses: &str) -> String {
 }
 
 /// What `project::check` does with a program: `NK25xx` is an error at every
-/// build (ADR-threads-v2 D1).
+/// build (ADR-threads-v3 D1).
 fn refused(source: &str) -> Option<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
@@ -392,7 +392,7 @@ fn a_call_this_compiler_can_see_is_not_a_crossing() {
 // --- the asymmetry Group B exists to prevent --------------------------------
 
 /// **One verdict for every pool**, which is the property ADR-037 §5 asks this
-/// file to assert: one build runs at every `user-pool` (ADR-threads-v2 D1), so
+/// file to assert: one build runs at every `user-pool` (ADR-threads-v3 D1), so
 /// the programs that are accepted are accepted everywhere, and the ones that
 /// are refused are refused everywhere.
 #[test]

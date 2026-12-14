@@ -190,7 +190,7 @@ impl Workers {
     /// Queue one operation. `false` if the workers have already stopped, which
     /// is what a caller after shutdown sees.
     pub(super) fn send(&self, op: Op) -> bool {
-        // **No I/O thread was installed** (ADR-threads-v2 D9): nothing else
+        // **No I/O thread was installed** (ADR-threads-v3 D9): nothing else
         // is ever in flight, so the operation runs here, as ADR-263 D1 runs a
         // file operation on an idle runtime; after the drain it is refused,
         // as a queued one is.
@@ -289,13 +289,13 @@ impl Workers {
 }
 
 /// **How the I/O threads start, where the program installed them**
-/// (ADR-threads-v2 D9): set by [`install`], which the generated `main` calls
+/// (ADR-threads-v3 D9): set by [`install`], which the generated `main` calls
 /// only where the program can have something else in flight. Reached through
 /// this pointer alone, so a program that never installs it links no thread
 /// start.
 static THREADS: std::sync::OnceLock<fn(&Workers)> = std::sync::OnceLock::new();
 
-/// Install the I/O threads (ADR-threads-v2 D9).
+/// Install the I/O threads (ADR-threads-v3 D9).
 pub(super) fn install() {
     let _ = THREADS.set(Workers::start_threads);
 }

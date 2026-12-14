@@ -5,7 +5,7 @@
 //! here is the half those cannot see: that the resolved value actually reaches
 //! the emitter, so a committed key is a property of the project and not a
 //! comment in a file nothing reads. How many threads run the program's code is
-//! no key of it: `user-pool`, where the program runs (ADR-threads-v2 D1, D2).
+//! no key of it: `user-pool`, where the program runs (ADR-threads-v3 D1, D2).
 //!
 //! **There are two switches again** ([ADR-292](../../../docs/specification/adr/adr-292.md)
 //! D7): `ordering` went with the reordering it turned off, and Part I 1.2's
@@ -18,7 +18,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// What the emitted Rust says on a target with threads (ADR-threads-v2 D1).
+/// What the emitted Rust says on a target with threads (ADR-threads-v3 D1).
 ///
 /// [ADR-303](../../../docs/specification/adr/adr-303.md) D4: the generated
 /// `fn main` starts the runtime and tells it what this build allows, one word
@@ -71,7 +71,7 @@ fn lower(dir: &Path, flags: &[&str]) -> String {
 }
 
 /// One build for every pool: a project with no `[build]` table can start the
-/// pool, whose size the runtime configuration sets (ADR-threads-v2 D1, D2).
+/// pool, whose size the runtime configuration sets (ADR-threads-v3 D1, D2).
 #[test]
 fn the_default_build_can_start_the_pool() {
     let plain = project("manifest-absent", "");

@@ -3,7 +3,7 @@
 // over two, which take the two locks in one order whichever is written
 // first, so two tasks moving amounts both ways keep the total and never
 // wait for each other for ever. The values cross to `spawn`s, so in the
-// one build (ADR-threads-v2 D1) they are the crossing shape, at every
+// one build (ADR-threads-v3 D1) they are the crossing shape, at every
 // pool size; four tasks adding to one list lose no step.
 fn move_left(a: SharedMut[i64], b: SharedMut[i64]) -> i64 {
 	for _ in 0..<400 {
