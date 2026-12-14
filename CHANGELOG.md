@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1753] — 2026-12-14
+
+**A proved copy into a mut cut is lent on, not borrowed again**
+- A copy into a `mut` cut of a list or a `raw` run whose range is proved no longer fails to compile (rustc E0596 on `&mut to`)
+
 ## [0.0.1752] — 2026-12-14
 
 **tiers: a variant's String part built from an element a `for` walks of a lent list is a view of it, as a field is (ADR-views-v5 D5, #1564)**

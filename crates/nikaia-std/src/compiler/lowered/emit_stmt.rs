@@ -386,6 +386,15 @@ impl EmitState {
                     }
                 }
             },
+            Stmt::Assign { target, value, .. } => {
+                match target {
+                    Expr::Variable(n, _) => {
+                        let n = *n;
+                        if walk.unpinned && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, n)))) { self.emit_stmt_open_calls(world, value, &mut out); }
+                    },
+                    _ => { },
+                }
+            },
             Stmt::Return(value) => {
                 if walk.unpinned {
                     let v = match value { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -1008,11 +1017,11 @@ impl EmitState {
             if copies { out.push(".copy_from_slice(__nikaia_stored); }"); } else { out.push(".clone_from_slice(__nikaia_stored); }"); }
             return Ok(());
         }
-        let mut lent_on = false;
+        let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
         match base {
             Expr::Variable(name, _) => {
                 let name = *name;
-                lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+                lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
             },
             _ => { },
         }
