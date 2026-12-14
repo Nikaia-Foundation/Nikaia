@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1759] — 2026-12-14
+
+**A `for` at a list's last use takes the elements where its body hands on a field of one (ADR-views-v5 D34) (#3811)**
+- A `for` over a list at its last use takes the elements also where its body hands on a field of one (`roots.push(d.root)`), so that field needs no `.clone()` or `.drain()`.
+
 ## [0.0.1758] — 2026-12-14
 
 **Builders' changes (#3748)**

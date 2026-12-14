@@ -909,9 +909,9 @@ impl EmitState {
                     pending = Some("}");
                 }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
-                for each in args.iter() {
-                    match &*each.ty.code {
-                        Some(code) => { if !code.is_sync { awaited.push(each.name); } },
+                for each in args {
+                    match *each.ty.code {
+                        Some(ref code) => { if !code.is_sync { awaited.push(each.name); } },
                         None => { },
                     }
                 }
