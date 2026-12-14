@@ -250,12 +250,34 @@ fn grammar_entry_interns(
 			for r in definition.rules {
 				if words.resolve(r.name) == at {
 					for alt in r.alts {
-						if grammar_pattern_interns(words, alt.pattern.node, rules, todo) {
-							return true
-						}
+						if grammar_pattern_interns(words, alt.pattern.node, rules, todo)
+							|| grammar_action_interns(words, alt.action) {
+								return true
+							}
 					}
 				}
 			}
+		}
+	}
+	return false
+}
+
+/// **Whether an action interns text it built**, `intern(s)` (ADR-grammar-syntax-v1
+/// D22): into the same table as `intern(p)`, so the entry that reaches it
+/// takes `words:` as one reaching `intern(p)` does.
+fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: ref Block?) -> bool {
+	for expr in visited_in_maybe_block(action) {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				let named = match func {
+					Expr::Variable(name, _) => words.resolve(name) == "intern",
+					else => false,
+				}
+				if named && args.len() == 1 {
+					return true
+				}
+			},
+			else => {},
 		}
 	}
 	return false
@@ -307,6 +329,7 @@ fn grammar_pattern_interns(
 		Pattern::Choose { arms, .. } => return arms.iter().any(fn(arm) {
 			arm.alts.iter().any(fn(alt) {
 				grammar_pattern_interns(words, alt.pattern.node, rules, todo)
+					|| grammar_action_interns(words, alt.action)
 			})
 		}),
 		Pattern::Members { key, value, sep, fields, .. } => {
