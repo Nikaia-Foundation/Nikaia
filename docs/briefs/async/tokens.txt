@@ -1,0 +1,14 @@
+/home/user/Nikaia/docs/briefs/async/issue-3526.md 418201 10 381071 33032 4078
+/home/user/Nikaia/docs/briefs/async/issue-3532.md 12972878 182 12509440 326965 136135
+/home/user/Nikaia/docs/briefs/async/issue-3537.md 7936189 113 7670932 193062 71977
+/home/user/Nikaia/docs/briefs/async/issue-3533.md 537221 10 521176 11496 4529
+/home/user/Nikaia/docs/briefs/async/issue-3709.md 1654807 34 1594571 48383 11785
+/home/user/Nikaia/docs/briefs/async/issue-3710.md 1267793 16 1242763 20393 4607
+/home/user/Nikaia/docs/briefs/async/issue-3725.md 473483 8 449007 20129 4333
+/home/user/Nikaia/docs/briefs/async/issue-3727.md 652179 7 641808 6678 3679
+/home/user/Nikaia/docs/briefs/async/issue-3726.md 781667 7 771011 6737 3905
+/home/user/Nikaia/docs/briefs/async/issue-3748.md 15018647 201 14594404 326533 97310
+/home/user/Nikaia/docs/briefs/async/issue-3748.md 5952181 84 5794258 127995 29766
+/home/user/Nikaia/docs/briefs/async/issue-3725.md 278247 6 270729 5058 2448
+/home/user/Nikaia/docs/briefs/async/issue-3828.md 462003 9 438256 20631 3102
+/home/user/Nikaia/docs/briefs/async/issue-3832.md 624153 9 613219 7614 3302
