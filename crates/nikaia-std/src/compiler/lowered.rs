@@ -3830,7 +3830,7 @@ pub mod project_write {
 }
 pub mod proofs_answers {
     #[allow(unused_imports)]
-    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
+    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_UNRECORDED, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
 }
 pub mod proofs_book {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "897778fcc82db6b8e9bbfab337fe917c1d78365805a925cafe2a6624111e6c40";
+pub const LOWERED_DIGEST: &str = "e634d956554dd4b6c85984b136dc480e1df97ad41856c17b2dc72ae63a67376a";
