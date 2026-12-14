@@ -220,8 +220,10 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         if self.asked.asked.load(std::sync::atomic::Ordering::Acquire) {
             // **The teardown is the drop**, and it happens here rather than in
             // `cancel` because this is the task's own thread and its pause
-            // point.
+            // point. What it printed, its cleanups too, goes out before it
+            // ends (ADR-output-buffering-v1 D3.6).
             self.drop_body();
+            crate::io::out_point();
             return std::task::Poll::Ready(());
         }
         let Some(body) = self.body.as_mut() else {
@@ -240,6 +242,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
             Ok(polled) => polled,
             Err(payload) => {
                 self.drop_body();
+                crate::io::out_point();
                 self.slot.fail(Crashed::of(payload));
                 return std::task::Poll::Ready(());
             }
@@ -251,6 +254,9 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
                 // value's** (ADR-327 D9): it leaves the task's account here,
                 // with the block in place, and the joiner takes it.
                 let size = crate::block::leftover();
+                // **What it printed goes out before its result is published**
+                // (ADR-output-buffering-v1 D3.6): whoever joins it prints after.
+                crate::io::out_point();
                 self.slot.fill_sized(value, size);
                 std::task::Poll::Ready(())
             }
@@ -2783,6 +2789,9 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
         locked(&landing).value = Some(value);
         return OnPool { landing };
     }
+    // The starter's text goes out first, so the body's follows it
+    // (ADR-output-buffering-v1 D3.4, as for a child process).
+    crate::io::out_point();
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
     let flight = InFlight::started();
@@ -2830,9 +2839,13 @@ fn pooled<T>(budget: Option<usize>, body: impl FnOnce() -> T) -> Result<(T, usiz
     let block = budget.map(crate::block::Block::with_budget);
     let _block = block.as_ref().map(crate::block::enter);
     let _task = InATask::enter();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
         .map(|value| (value, crate::block::leftover()))
-        .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())))
+        .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
+    // **What it printed goes out before its value lands** (ADR-output-
+    // buffering-v1 D3.6): the group prints after it on another thread.
+    crate::io::out_point();
+    ended
 }
 
 /// Where a task of [`on_pool`] leaves its value, and who to wake for it.
@@ -2900,6 +2913,9 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
         drop(held);
         return OnPoolLent { lent };
     }
+    // The starter's text goes out first, so the body's follows it
+    // (ADR-output-buffering-v1 D3.4, as for a child process).
+    crate::io::out_point();
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
     let flight = InFlight::started();

@@ -149,7 +149,11 @@ impl<F: Future> Future for Polled<F> {
         let _frame = super::gate::Entered::enter(&mut this.frame);
         let _task = InATask::enter();
         let future = this.future.as_mut();
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx))) {
+        let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx)));
+        // **Its end or a pause it may resume from on another worker**: what
+        // it printed goes out first (ADR-output-buffering-v1 D3.6, D3.7).
+        crate::io::out_point();
+        match polled {
             Ok(Poll::Ready(value)) => Poll::Ready(Ended(Ok((value, crate::block::leftover())))),
             Ok(Poll::Pending) => Poll::Pending,
             Err(crash) => Poll::Ready(Ended(Err((crash, SITE.with(|held| held.borrow().clone()))))),
