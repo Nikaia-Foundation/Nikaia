@@ -1,0 +1,5 @@
+bounds in tests/a_counter_set_to_a_calls_linear_result_keeps_growing.nika: 1 indexes, 1 proved; 2 operations, 2 proved
+     8  at + 1  proved
+    15  xs[j]   proved
+    19  j += 1  proved
+  derived  closing: 0 <= at, at < xs.len(), at < 1152921504606846976, proved at the calls on lines 17

@@ -1,0 +1,25 @@
+// Known defect: A struct holding a `Bytes` view of a lent parameter makes the function keep it; a `String` field does not (#3822)
+struct L {
+	bs: Bytes,
+	pos: i64,
+}
+
+impl L {
+	fn first(mut self) -> u8 {
+		self.pos += 1
+		return self.bs[0]
+	}
+}
+
+// Builds a struct over a view of its parameter and drops it before returning.
+fn f(t: String) -> u8 {
+	let mut l = L { bs: t.bytes, pos: 0 }
+	return l.first()
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("abc")
+	println(f"{f(s)}")
+	println(f"{f(s)}")
+}
