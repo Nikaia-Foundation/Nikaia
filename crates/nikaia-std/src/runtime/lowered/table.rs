@@ -188,7 +188,7 @@ impl<T> MapTable<T> {
         ();
         unsafe {
             let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            if *(&ctrl[nikaia_std::index::at(index)]) < 128 {
+            if *(&ctrl[(index) as usize]) < 128 {
                 let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (0) as usize) });
                 return nikaia_std::index::or(group.ge(simd::splat(128u8)).first(), || 0);
             }
