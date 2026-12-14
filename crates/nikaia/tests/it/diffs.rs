@@ -2,9 +2,9 @@
 //! of a ledger a `--locked` build finds different, and the difference an
 //! output test prints between what it expected and what it produced.
 
+use nikaia_compiler::diffs::{changed_lines, differing_lines};
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use nikaia_std::compiler::diffs::{changed_lines, differing_lines};
 
 /// A changed line is named under its entry, once; a new entry names itself.
 #[test]

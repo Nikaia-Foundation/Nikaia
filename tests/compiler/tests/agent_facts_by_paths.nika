@@ -39,9 +39,9 @@ fn main() throws {
     process::run("mkdir", [f"{tmp.path().to_text()}/docs"])
     fs::write("docs/builder-facts.md", tmp, "# Builder facts\n\n## Core\n\n* a core fact\n\n## Traps\n\n### Lowering and lower-std\n\nPaths: `lowered/`, `lower-std`, `sysroot`\n\n* a lowering trap\n\n### Grammar\n\nPaths: `grammar`, `parser`\n\n* a grammar trap\n\n### Prover\n\nPaths: `sv_`, prover, `--bounds`\n\n* a prover trap\n\n### Scripts\n\nPaths: `scripts/`\n\n* a scripts trap\n\n### Probes\n\n* a probe trap, no paths\n")
     // An issue's files name a lowered file: the Lowering section, beside Core.
-    fs::write("lowered.md", tmp, "Brief.\n\n## Files and limits\n\n`crates/nikaia-std/src/compiler/lowered/emit_item.rs`\n")
+    fs::write("lowered.md", tmp, "Brief.\n\n## Files and limits\n\n`crates/nikaia-compiler/src/lowered/emit_item.rs`\n")
     // A `Facts:` line wins over the paths.
-    fs::write("named.md", tmp, "Facts: Grammar\nTouches crates/nikaia-std/src/compiler/lowered/x.rs\n")
+    fs::write("named.md", tmp, "Facts: Grammar\nTouches crates/nikaia-compiler/src/lowered/x.rs\n")
     // Four sections match: three, the one with most fragments found first.
     fs::write("many.md", tmp, "Brief: scripts/x.nika, the Parser's grammar block, lowered/a.rs, sv_cut.nika.\n")
     // Nothing matches: Core alone.

@@ -59,8 +59,8 @@ use super::tether::{RESULT, State};
 /// What a whole unit says about views, which types hold one and what the
 /// structs among them are made of, with the questions asked of a type, a
 /// method's name and a ledger: `tools/keep.nika` (ADR-294, #125).
-use nikaia_std::compiler::keep::KeepContext as Context;
-pub use nikaia_std::compiler::keep::takes_a_keep;
+use nikaia_compiler::keep::KeepContext as Context;
+pub use nikaia_compiler::keep::takes_a_keep;
 
 /// A source, by the statement it stands in and - for a call - the callee:
 /// what the emitter has in hand where it writes either.
@@ -318,9 +318,9 @@ pub(crate) fn buffer_plans(
     beside: Option<&Context>,
     ledger: &Ledger,
     library: &Ledger,
-) -> Vec<nikaia_std::compiler::buffers::BufferPlan> {
-    let own_methods = nikaia_std::compiler::ty::method_index(ledger);
-    let library_methods = nikaia_std::compiler::ty::method_index(library);
+) -> Vec<nikaia_compiler::buffers::BufferPlan> {
+    let own_methods = nikaia_compiler::ty::method_index(ledger);
+    let library_methods = nikaia_compiler::ty::method_index(library);
     buffer_plans_indexed(
         parsed,
         beside,
@@ -339,10 +339,10 @@ pub(crate) fn buffer_plans_indexed(
     beside: Option<&Context>,
     ledger: &Ledger,
     library: &Ledger,
-    own_methods: &nikaia_std::compiler::ty::MethodIndex,
-    library_methods: &nikaia_std::compiler::ty::MethodIndex,
-) -> Vec<nikaia_std::compiler::buffers::BufferPlan> {
-    use nikaia_std::compiler::buffers::{self as nika, BufferAsk};
+    own_methods: &nikaia_compiler::ty::MethodIndex,
+    library_methods: &nikaia_compiler::ty::MethodIndex,
+) -> Vec<nikaia_compiler::buffers::BufferPlan> {
+    use nikaia_compiler::buffers::{self as nika, BufferAsk};
     let mut context = Context::of(&parsed.interner, &parsed.program.items);
     if let Some(theirs) = beside {
         context.borrowing.extend(theirs.borrowing.iter().cloned());
@@ -398,8 +398,8 @@ fn place(at: i64) -> usize {
     at as usize
 }
 
-fn keep_from(keep: nikaia_std::compiler::buffers::KeepAt) -> KeepAt {
-    use nikaia_std::compiler::buffers::KeepAt as Nika;
+fn keep_from(keep: nikaia_compiler::buffers::KeepAt) -> KeepAt {
+    use nikaia_compiler::buffers::KeepAt as Nika;
     match keep {
         Nika::Param => KeepAt::Param,
         Nika::Frame => KeepAt::Frame,
@@ -409,8 +409,8 @@ fn keep_from(keep: nikaia_std::compiler::buffers::KeepAt) -> KeepAt {
     }
 }
 
-fn source_from(source: nikaia_std::compiler::buffers::Source) -> Source {
-    use nikaia_std::compiler::buffers::Source as Nika;
+fn source_from(source: nikaia_compiler::buffers::Source) -> Source {
+    use nikaia_compiler::buffers::Source as Nika;
     match source {
         Nika::Buffer { at, name, ty, span } => Source::Buffer {
             at: place(at),
@@ -442,8 +442,8 @@ fn source_from(source: nikaia_std::compiler::buffers::Source) -> Source {
     }
 }
 
-fn escape_from(escape: nikaia_std::compiler::buffers::Escape) -> Escape {
-    use nikaia_std::compiler::buffers::Escape as Nika;
+fn escape_from(escape: nikaia_compiler::buffers::Escape) -> Escape {
+    use nikaia_compiler::buffers::Escape as Nika;
     match escape {
         Nika::Returned => Escape::Result,
         Nika::Param(name) => Escape::Param(name),
@@ -452,7 +452,7 @@ fn escape_from(escape: nikaia_std::compiler::buffers::Escape) -> Escape {
     }
 }
 
-pub(crate) fn from_nikaia(plan: nikaia_std::compiler::buffers::BufferPlan) -> Plan {
+pub(crate) fn from_nikaia(plan: nikaia_compiler::buffers::BufferPlan) -> Plan {
     Plan {
         key: plan.key,
         first: (plan.first >= 0).then(|| place(plan.first)),
@@ -517,12 +517,12 @@ pub(crate) fn from_nikaia(plan: nikaia_std::compiler::buffers::BufferPlan) -> Pl
 
 /// The name a call's callee is written as.
 pub fn callee_name(parsed: &Parsed, func: &Expr) -> Option<String> {
-    nikaia_std::compiler::keep::written_callee(&parsed.interner, func, &mut |path: &str| {
+    nikaia_compiler::keep::written_callee(&parsed.interner, func, &mut |path: &str| {
         parsed.unaliased(path)
     })
 }
 
 /// The local an expression is rooted in: `xs`, `self.items`, `m[k]`.
 pub fn root_of(parsed: &Parsed, expr: &Expr) -> Option<String> {
-    nikaia_std::compiler::keep::root_of(&parsed.interner, expr)
+    nikaia_compiler::keep::root_of(&parsed.interner, expr)
 }

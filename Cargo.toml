@@ -4,6 +4,7 @@ members = [
     "crates/orchestrator",
     "crates/nikaia",
     "crates/nikaia-std",
+    "crates/nikaia-compiler",
     "benches/overlap",
     "benches/refcount",
     "benches/lockfloor",

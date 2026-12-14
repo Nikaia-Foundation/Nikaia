@@ -54,7 +54,7 @@ fn main() throws {
     let nikaia = toolchain()
     let work = tmp.join("work")
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
-    let tool = "crates/nikaia-std/src/compiler/fmt.nika"
+    let tool = "crates/nikaia-compiler/src/fmt.nika"
     // The temp repository borrows this checkout's objects and reads HEAD's
     // tree into its index; only the files the test changes are written out.
     // pre-push copies the index itself, so a checked-out tree would only be

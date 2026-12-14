@@ -247,9 +247,10 @@ pub fn sha256_block_hardware(state: &mut [u32], data: &[u8], off: i64) {
 /// v0.5, the `base85n` crate as a platform primitive until its Nikaia port is
 /// ready, over [`sha256`]: ADR-270 D19 as amended on #2941, ADR-platform-layer-v1): the key of
 /// a `nikaia.proofs` entry, at most 40 characters for the 64 of hex. The
-/// compiler's alone (`compiler/described.contracts`), so a program's `std`
-/// does not depend on the crate.
-#[cfg(feature = "compiler")]
+/// compiler reads it (`crates/nikaia-compiler/src/described.contracts`); no
+/// program does, since `std.contracts` does not name it, and a program's
+/// `std` is built without the feature `base85n`.
+#[cfg(feature = "base85n")]
 pub fn sha256_base85n(data: &[u8]) -> crate::block::Text {
     let digest = sha256(data);
     crate::block::Text::from(base85n::encode(&digest))
@@ -258,7 +259,7 @@ pub fn sha256_base85n(data: &[u8]) -> crate::block::Text {
 /// **A Base85N text's bytes in lowercase hex**, null where it does not
 /// decode: the name of a side file of `nikaia.proofs`, which Base85N's
 /// alphabet cannot give on every file system (ADR-270 D19 as amended).
-#[cfg(feature = "compiler")]
+#[cfg(feature = "base85n")]
 pub fn base85n_hex(text: &str) -> Option<crate::block::Text> {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let bytes = base85n::decode(text).ok()?;

@@ -55,7 +55,7 @@ fn sh(dir: String, script: String) -> String throws {
 // both sides changed a generator input, so the merge regenerates.
 fn setup(tmp: ref fs::Root, name: String) -> String throws {
     let base = f"{tmp.path().to_text()}/{name}"
-    let low = "crates/nikaia-std/src/compiler/lowered"
+    let low = "crates/nikaia-compiler/src/lowered"
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
     let work = f"{base}/work"
@@ -72,7 +72,7 @@ fn setup(tmp: ref fs::Root, name: String) -> String throws {
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, before: String, step: String, wait: String, build: String) throws {
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""))
     if before != "" { sh(work.clone(), before) }
-    let low = "crates/nikaia-std/src/compiler/lowered"
+    let low = "crates/nikaia-compiler/src/lowered"
     let lower = f"cat crates/src/*.nika > {low}/a.rs"
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", wait), ("NIKAIA_DRIVE_MERGE_STEP", step)])

@@ -4,7 +4,7 @@
 Stage 1 of ADR-001 D4 is Nikaia compiling Nikaia, and ADR-294 reaches it a
 module at a time. This counts where the road stands: the lines of the
 toolchain that are Rust (`crates/nikaia/src`), the lines that are Nikaia (the
-`.nika` files under `crates/nikaia-std/src/compiler/` the toolchain calls), and the
+`.nika` files under `crates/nikaia-compiler/src/` the toolchain calls), and the
 share of the second in both.
 
 A line is one that says something: blank lines and lines that are only a
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST = ROOT / "crates" / "nikaia" / "src"
-TOOLS = ROOT / "crates" / "nikaia-std" / "src" / "compiler"
+TOOLS = ROOT / "crates" / "nikaia-compiler" / "src"
 # The logic layer and the solvers the compiler depends on (ADR-270 D1, #2020).
 LOGIC = ROOT / "packages" / "logic" / "src"
 

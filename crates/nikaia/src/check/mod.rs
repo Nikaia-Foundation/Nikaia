@@ -38,15 +38,15 @@ use crate::contracts::ty::TyOps;
 use crate::contracts::{FieldContract, Ledger, ty::Ty};
 use crate::fold::Constant;
 use crate::parser::Parsed;
-use nikaia_std::compiler::check_flow::{CheckConstant, CheckFlow};
-use nikaia_std::compiler::check_items;
-pub use nikaia_std::compiler::check_state::{
+use nikaia_compiler::check_flow::{CheckConstant, CheckFlow};
+use nikaia_compiler::check_items;
+pub use nikaia_compiler::check_state::{
     CheckFinding as Finding, CheckLabel as Label, CheckSeverity as Severity,
 };
-use nikaia_std::compiler::check_state::{CheckState, CheckWorld};
-use nikaia_std::compiler::check_walked;
-use nikaia_std::compiler::check_widen::{self};
-use nikaia_std::compiler::parsed_view::ParsedView;
+use nikaia_compiler::check_state::{CheckState, CheckWorld};
+use nikaia_compiler::check_walked;
+use nikaia_compiler::check_widen::{self};
+use nikaia_compiler::parsed_view::ParsedView;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
 /// compare: each code is kept once for the life of the process.
@@ -95,11 +95,11 @@ impl Default for Checked {
     }
 }
 
-pub use nikaia_std::compiler::check_facts::{
+pub use nikaia_compiler::check_facts::{
     CheckFacts, FactClaim as Claim, FactKeyForm as KeyForm, FactNarrowing as Narrowing,
     FactPausing as PausingEntry, FactViewed as Viewed, FactWrap as Wrap,
 };
-pub use nikaia_std::compiler::check_state::{
+pub use nikaia_compiler::check_state::{
     CheckCallsInATask as CallsInATask, CheckMethodCalls as MethodCalls,
     CheckStoredCode as StoredCode,
 };
@@ -229,11 +229,11 @@ pub fn check_against<'a>(
 /// file makes it once and hands it to each ([`check_against_in`]); without
 /// it each check works them out where it needs them.
 pub struct PackageFacts {
-    pub(crate) results: nikaia_std::compiler::views::ResultPackage,
-    pub(crate) check: nikaia_std::compiler::check_state::CheckPackage,
-    pub(crate) keep: nikaia_std::compiler::keep::KeepContext,
-    pub(crate) own_methods: nikaia_std::compiler::ty::MethodIndex,
-    pub(crate) library_methods: nikaia_std::compiler::ty::MethodIndex,
+    pub(crate) results: nikaia_compiler::views::ResultPackage,
+    pub(crate) check: nikaia_compiler::check_state::CheckPackage,
+    pub(crate) keep: nikaia_compiler::keep::KeepContext,
+    pub(crate) own_methods: nikaia_compiler::ty::MethodIndex,
+    pub(crate) library_methods: nikaia_compiler::ty::MethodIndex,
 }
 
 impl PackageFacts {
@@ -248,10 +248,10 @@ impl PackageFacts {
         Some(PackageFacts {
             // From the ledgers alone: the names it is asked under are not read.
             results: crate::views::result_package(first, own, library),
-            check: nikaia_std::compiler::check_program::check_program_package(&views),
+            check: nikaia_compiler::check_program::check_program_package(&views),
             keep: crate::contracts::keep::beside(units),
-            own_methods: nikaia_std::compiler::ty::method_index(own),
-            library_methods: nikaia_std::compiler::ty::method_index(library),
+            own_methods: nikaia_compiler::ty::method_index(own),
+            library_methods: nikaia_compiler::ty::method_index(library),
         })
     }
 }
@@ -313,7 +313,7 @@ fn dump_accepted(parsed: &Parsed, checked: &Checked) {
         .and_then(|exe| exe.file_stem().map(|s| s.to_string_lossy().to_text()))
         .unwrap_or_default();
     // The name, cargo's hash trimmed, or none (`tools/check_glue.nika`).
-    let Some(name) = nikaia_std::compiler::check_glue::check_accepted_dump_name(
+    let Some(name) = nikaia_compiler::check_glue::check_accepted_dump_name(
         binary,
         source,
         parsed.package.is_some(),
@@ -409,8 +409,8 @@ fn walked<'a>(
         .iter()
         .position(|other| std::ptr::eq(*other, parsed))
         .map_or(-1, |at| at as i64);
-    let own_methods = nikaia_std::compiler::ty::method_index(own);
-    let library_methods = nikaia_std::compiler::ty::method_index(library);
+    let own_methods = nikaia_compiler::ty::method_index(own);
+    let library_methods = nikaia_compiler::ty::method_index(library);
     let world = CheckWorld {
         words: &parsed.interner,
         own,
@@ -418,7 +418,7 @@ fn walked<'a>(
         own_methods: &own_methods,
         library_methods: &library_methods,
         here: parsed_view_of(parsed),
-        parts_beside: nikaia_std::compiler::check_copies::check_parts_beside(&views, here_at),
+        parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
         here_at,
         fields_by_base: check_items::fields_by_base(own, library),
@@ -737,14 +737,14 @@ pub const HULLS: [&str; 3] = [SHARED, SHARED_MUT, LOCKED];
 
 /// The two doors that take **several** locks at once (ADR-281):
 /// `tools/check_walked.nika`.
-pub use nikaia_std::compiler::check_walked::CheckMultiLock as MultiLock;
+pub use nikaia_compiler::check_walked::CheckMultiLock as MultiLock;
 
 /// **A `'…'` as the language below writes it** (ADR-320 D8): as written
 /// where it is one scalar, and the one scalar NFC composes it to, as
 /// `'\u{…}'`, where it is several - the checker has said `NK1213` there, and
 /// refused (`NK1212`) every literal of several that composes to more than one.
 pub fn char_literal(written: &str) -> String {
-    nikaia_std::compiler::check_glue::check_char_literal(written)
+    nikaia_compiler::check_glue::check_char_literal(written)
 }
 
 pub fn value_node(expr: &Expr) -> i64 {
@@ -799,7 +799,7 @@ pub fn claims_report(
         library,
         through_loops,
     );
-    nikaia_std::compiler::check_facts::check_claims_report(
+    nikaia_compiler::check_facts::check_claims_report(
         &checked.facts.claims,
         source,
         path,
@@ -814,7 +814,7 @@ pub fn claims_report(
 /// **A claim the compiler did not prove is refused** (`NK1300`, ADR-380 D1):
 /// `tools/check_claims.nika`.
 pub fn refuse_unproved_claims(checked: &mut Checked) {
-    let unproved = nikaia_std::compiler::check_claims::check_claims_unproved(
+    let unproved = nikaia_compiler::check_claims::check_claims_unproved(
         &checked.findings,
         &checked.facts.claims,
     );
@@ -833,14 +833,14 @@ pub fn check_keep_marks(
 ) {
     let view = parsed_view_of(parsed);
     let others: Vec<_> = beside.iter().map(|other| parsed_view_of(other)).collect();
-    let own_methods = nikaia_std::compiler::ty::method_index(own);
-    let library_methods = nikaia_std::compiler::ty::method_index(library);
-    let found = nikaia_std::compiler::check_keep_marks::keep_marks_check(
+    let own_methods = nikaia_compiler::ty::method_index(own);
+    let library_methods = nikaia_compiler::ty::method_index(library);
+    let found = nikaia_compiler::check_keep_marks::keep_marks_check(
         &view,
         &others,
         own,
         library,
-        &nikaia_std::compiler::keeps::KeepsIndexes {
+        &nikaia_compiler::keeps::KeepsIndexes {
             own: &own_methods,
             library: &library_methods,
         },
@@ -857,14 +857,14 @@ pub fn check_keep_marks(
     }
     units.extend(beside.iter().copied());
     let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
-    nikaia_std::compiler::check_keep_marks::keep_marks_sites(
+    nikaia_compiler::check_keep_marks::keep_marks_sites(
         &mut checked.findings,
         &checked.facts.kept_by_calls,
         &views,
         here_at.map_or(0, |at| at as i64),
         own,
         library,
-        &nikaia_std::compiler::keeps::KeepsIndexes {
+        &nikaia_compiler::keeps::KeepsIndexes {
             own: &own_methods,
             library: &library_methods,
         },
@@ -880,7 +880,7 @@ pub fn check_result_from(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
-    results: Option<&nikaia_std::compiler::views::ResultPackage>,
+    results: Option<&nikaia_compiler::views::ResultPackage>,
     checked: &mut Checked,
 ) {
     let view = parsed_view_of(parsed);
@@ -900,19 +900,17 @@ pub fn check_result_from(
             &checked.facts.let_types,
         ),
     };
-    let found = nikaia_std::compiler::check_result_from::result_from_check(&view, &inferred);
+    let found = nikaia_compiler::check_result_from::result_from_check(&view, &inferred);
     checked.findings.extend(found);
 }
 
 /// **`std` assumes nothing** (`NK1295`, ADR-376 D3): `tools/check_claims.nika`.
 pub fn refuse_assumes_in_std(checked: &mut Checked) {
-    let refused =
-        nikaia_std::compiler::check_claims::check_claims_assumes_in_std(&checked.facts.claims);
+    let refused = nikaia_compiler::check_claims::check_claims_assumes_in_std(&checked.facts.claims);
     checked.findings.extend(refused);
     // **A `pub` generic of `std` is no shape walk** (`NK1389`,
     // ADR-type-kinds-v1 D11): `tools/check_claims.nika`.
-    let walks =
-        nikaia_std::compiler::check_claims::check_function_shape_walks_in_std(&checked.facts);
+    let walks = nikaia_compiler::check_claims::check_function_shape_walks_in_std(&checked.facts);
     checked.findings.extend(walks);
 }
 
@@ -920,19 +918,19 @@ pub fn refuse_assumes_in_std(checked: &mut Checked) {
 /// `tools/check_access.nika`; and its `NK1308` are warnings, the default
 /// `raw-sinks` (`project_check_raw_sinks_in_std`).
 pub fn allow_std_helpers_in_std(checked: &mut Checked) {
-    checked.findings = nikaia_std::compiler::check_access::check_access_inside_std(
+    checked.findings = nikaia_compiler::check_access::check_access_inside_std(
         &checked.findings,
         &checked.facts.std_helpers_reached,
     );
     // Built at the default `raw-sinks = "warn"` (ADR-raw-sinks-1 D3).
     checked.findings =
-        nikaia_std::compiler::project_check::project_check_raw_sinks_in_std(&checked.findings);
+        nikaia_compiler::project_check::project_check_raw_sinks_in_std(&checked.findings);
 }
 
 /// **A package's own test programs see its private names** (`NK1110`,
 /// ADR-403 D1): `tools/check_access.nika`.
 pub fn allow_privates_in_own_tests(checked: &mut Checked, tested: &BTreeSet<String>) {
-    checked.findings = nikaia_std::compiler::check_access::check_access_in_own_tests(
+    checked.findings = nikaia_compiler::check_access::check_access_in_own_tests(
         &checked.findings,
         &checked.facts.privates_reached,
         tested,
@@ -941,5 +939,5 @@ pub fn allow_privates_in_own_tests(checked: &mut Checked, tested: &BTreeSet<Stri
 
 /// In Nikaia (`tools/written.nika`, ADR-294, #125).
 pub fn written(parsed: &Parsed, expr: &Expr) -> String {
-    nikaia_std::compiler::written::written_expression(&parsed.interner, expr)
+    nikaia_compiler::written::written_expression(&parsed.interner, expr)
 }

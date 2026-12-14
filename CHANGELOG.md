@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1765] — 2026-12-14
+
+**Builders' changes (#3243, #3660)**
+- yaml: a plain scalar's word end is decided by the byte after it and a line's indentation is read once; events large 2,144 -> 2,064 M instructions, deep 59.06 -> 58.63, Plain on large 499 -> 419 M (saphyr-parser's fetch_plain_scalar 426)
+- The compiler's Nikaia is a crate of its own, crates/nikaia-compiler (nikaia_compiler::), depending on nikaia-std; std has no compiler module or feature, so publishing std no longer ships the compiler's 28 MB.
+
 ## [0.0.1764] — 2026-12-14
 
 **A loop catch opens a step's sum of errors, and io::bytes(within:) is Nikaia (#3828)**
