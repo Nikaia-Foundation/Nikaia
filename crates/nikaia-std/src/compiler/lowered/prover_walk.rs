@@ -2987,7 +2987,7 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
         if (walk.findings.len() as i64) > before {
             let mut said = match walk.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
             let function = nikaia_std::index::or(carrying_function((at.function).as_deref()), || "this function".into());
-            { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); nikaia_std::index::set(&mut said.notes, 0usize, __nikaia_stored); }
+            { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); (said.notes)[0usize] = __nikaia_stored; }
             walk.findings.push(said);
         }
         return;
@@ -3498,7 +3498,7 @@ pub(crate) fn raw_sink_mut_starts(walk: &mut ProverWalk, key: &str, body: &Block
             walk.state.mut_params_built = true;
         }
         let plan = mut_plan_of(key, body, args, config, &walk.state.mut_params, words, &mut *written_of);
-        if at < walk.state.mut_plans.len() as i64 { { let __nikaia_stored = plan; nikaia_std::index::set(&mut walk.state.mut_plans, nikaia_std::index::at(at), __nikaia_stored); } } else { walk.state.mut_plans.push(plan); }
+        if at < walk.state.mut_plans.len() as i64 { { let __nikaia_stored = plan; (walk.state.mut_plans)[nikaia_std::index::at(at)] = __nikaia_stored; } } else { walk.state.mut_plans.push(plan); }
     }
     if !(&walk.state.mut_plans[nikaia_std::index::at(at)]).names.is_empty() { walk.state.mut_judge_at = at; }
 }

@@ -1,0 +1,16 @@
+lowered: exit 0
+pub fn put(xs: &mut Vec<i64>, i: i64) { { let __nikaia_stored = 7; (xs)[nikaia_std::index::at(i)] = __nikaia_stored; } }
+pub fn put_run(xs: &mut [i64], i: i64) { { let __nikaia_stored = 3; (xs)[nikaia_std::index::at(i)] = __nikaia_stored; } }
+pub fn put_first(xs: &mut Vec<i64>) { { let __nikaia_stored = 1; (xs)[0usize] = __nikaia_stored; } }
+pub fn put_cell(grid: &mut Vec<Vec<i64>>, i: i64, j: i64) { { let __nikaia_stored = 9; (grid[nikaia_std::index::at(i)])[nikaia_std::index::at(j)] = __nikaia_stored; } }
+pub fn put_name(names: &mut Vec<String>, i: i64) { { let __nikaia_stored = String::from("c"); (names)[nikaia_std::index::at(i)] = __nikaia_stored; } }
+pub fn put_field(b: &mut Box, i: i64) { { let __nikaia_stored = 8; (b.xs)[nikaia_std::index::at(i)] = __nikaia_stored; } }
+{ let __nikaia_stored = 4; (maybe.as_mut().unwrap())[nikaia_std::index::at(i)] = __nikaia_stored; }
+{ let __nikaia_stored = 2; (h.b.as_mut().unwrap().xs)[nikaia_std::index::at(i)] = __nikaia_stored; }
+pub fn put_fixed(a: &mut [i64; 3], i: i64) { { let __nikaia_stored = 5; nikaia_std::index::set(&mut *a, nikaia_std::index::at(i), __nikaia_stored); } }
+pub fn put_key(m: &mut collections::BTreeMap<String, i64>) { { let __nikaia_stored = 1; nikaia_std::index::set(&mut *m, String::from("x"), __nikaia_stored); } }
+ran: exit 0
+1 3 0 9 c 8 2 1 5 1
+4, 2 / 2
+past the end: exit 101
+TMP/past.nika:4: the program stopped: index out of bounds: the len is 3 but the index is 5

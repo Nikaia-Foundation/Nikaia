@@ -131,7 +131,7 @@ impl SvReplay {
         let unit = sv_unit_chain(&self.entries, &mut self.value, lits, hints, &mut touched);
         for l in touched.iter() {
             let l = nikaia_std::num::value(l);
-            { let __nikaia_stored = 0; nikaia_std::index::set(&mut self.value, nikaia_std::index::at((l / 2u32) as i64), __nikaia_stored); }
+            { let __nikaia_stored = 0; (self.value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
         }
         if unit != "" { return unit; }
         self.add_clause(lits.copy_owned())
@@ -367,7 +367,7 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
 
 pub(crate) fn sv_assign(value: &mut Vec<i64>, l: u32) {
     let at = (l / 2u32) as i64;
-    { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; nikaia_std::index::set(&mut *value, nikaia_std::index::at(at), __nikaia_stored); }
+    { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; (value)[nikaia_std::index::at(at)] = __nikaia_stored; }
 }
 
 pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {

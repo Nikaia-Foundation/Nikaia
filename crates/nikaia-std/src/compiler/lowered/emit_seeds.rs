@@ -695,7 +695,7 @@ pub(crate) fn emit_seeds_declare_fn(place: &mut EmitSeedsPlace, base: i64, group
     }
     for at in 0..within.len() as i64 {
         let j = *unsafe { nikaia_std::proven::read(&within, (at) as usize) };
-        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); nikaia_std::index::set(&mut names, nikaia_std::index::at(*(&groups[(at) as usize])), __nikaia_stored); } }
+        if j >= 0 { { let __nikaia_stored = format!("__S{}", j); (names)[nikaia_std::index::at(*(&groups[(at) as usize]))] = __nikaia_stored; } }
     }
     place.has_shape = true;
     place.groups = groups.copy_owned();

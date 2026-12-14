@@ -1147,6 +1147,32 @@ impl EmitState {
         }
         out.push("; ");
         if self.map_key(index, true).is_none() { self.check_index(out, base, "index"); }
+        let plain = self.map_key(index, true).is_none() && self.facts.list_indices.contains(&node_key(base)) && !self.facts.array_lengths.contains_key(&node_key(base));
+        if plain {
+            out.push("(");
+            self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
+            out.push(")[");
+            match index {
+                Expr::LitInt { value: number, negative, .. } => {
+                    let negative = *negative; let number = *number;
+                    if !negative {
+                        out.push(&format!("{}usize] = __nikaia_stored; }}", number));
+                        return Ok(());
+                    }
+                },
+                _ => { },
+            }
+            if walk.never_negative(world, &scope.function, index) {
+                out.push("(");
+                self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                out.push(") as usize] = __nikaia_stored; }");
+                return Ok(());
+            }
+            out.push("nikaia_std::index::at(");
+            self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+            out.push(")] = __nikaia_stored; }");
+            return Ok(());
+        }
         if lent_on { out.push("nikaia_std::index::set(&mut *"); } else { out.push("nikaia_std::index::set(&mut "); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         let form = self.map_key(index, true);

@@ -83,7 +83,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                     { let __nikaia_stored = (d1, d2); unsafe { nikaia_std::proven::write(&mut disps, (bucket) as usize, __nikaia_stored) }; }
                     for (slot, at) in taken.iter() {
                         let slot = nikaia_std::num::value(slot);let at = nikaia_std::num::value(at);
-                        { let __nikaia_stored = at; nikaia_std::index::set(&mut slots, nikaia_std::index::at(slot), __nikaia_stored); }
+                        { let __nikaia_stored = at; (slots)[nikaia_std::index::at(slot)] = __nikaia_stored; }
                     }
                     placed = true;
                 }

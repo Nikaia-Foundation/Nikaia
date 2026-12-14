@@ -196,7 +196,7 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             for h in hints.iter() {
                 let h = nikaia_std::num::value(h);
                 if (h as i64) >= made { return false; }
-                { let __nikaia_stored = true; nikaia_std::index::set(&mut *need, nikaia_std::index::at(h as i64), __nikaia_stored); }
+                { let __nikaia_stored = true; (need)[nikaia_std::index::at(h as i64)] = __nikaia_stored; }
             }
         },
         SvStep::Farkas(lits, srcs, _, _) => {
@@ -211,7 +211,7 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
         SvStep::Round(id, _) => {
             let id = *id;
             if (id as i64) >= made { return false; }
-            { let __nikaia_stored = true; nikaia_std::index::set(&mut *need, nikaia_std::index::at(id as i64), __nikaia_stored); }
+            { let __nikaia_stored = true; (need)[nikaia_std::index::at(id as i64)] = __nikaia_stored; }
         },
         SvStep::Split(le, ge) => { return sv_trim_mark_row(le, column_need) && sv_trim_mark_row(ge, column_need); },
         SvStep::Extend(l, _, _) => { return sv_trim_mark_row(l, column_need); },
@@ -237,11 +237,11 @@ pub(crate) fn sv_trim_mark_srcs(srcs: &[SvSrc], need: &mut Vec<bool>, atom_need:
             SvSrc::Lit(l) => {
                 let a = (l / 2u32) as i64;
                 if a >= atom_need.len() as i64 { return false; }
-                { let __nikaia_stored = true; nikaia_std::index::set(&mut *atom_need, nikaia_std::index::at(a), __nikaia_stored); }
+                { let __nikaia_stored = true; (atom_need)[nikaia_std::index::at(a)] = __nikaia_stored; }
             },
             SvSrc::Fact(id) => {
                 if (id as i64) >= made { return false; }
-                { let __nikaia_stored = true; nikaia_std::index::set(&mut *need, nikaia_std::index::at(id as i64), __nikaia_stored); }
+                { let __nikaia_stored = true; (need)[nikaia_std::index::at(id as i64)] = __nikaia_stored; }
             },
         }
     }

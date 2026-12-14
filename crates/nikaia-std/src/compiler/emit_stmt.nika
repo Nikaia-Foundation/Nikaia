@@ -2395,6 +2395,40 @@ impl EmitState {
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, "index")
 		}
+		// **A list's element is written as Rust's own `xs[i] = v`** (#3807,
+		// docs/generated-code.md), on the fact its read takes the plain form
+		// on: `index::set` is the same `self[key] = value` behind a call, 14
+		// to 16 instructions a write at `opt-level=0`. A map's key and a
+		// fixed array (whose constant index past the end rustc refuses to
+		// build) keep the call. The base is bracketed: it may be a `*p` or a
+		// narrowed `x.as_mut().unwrap()`.
+		let plain = self.map_key(index, true) == null
+			&& self.facts.list_indices.contains(node_key(base))
+			&& !self.facts.array_lengths.contains_key(node_key(base))
+		if plain {
+			out.push("(")
+			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
+			out.push(")[")
+			match index {
+				Expr::LitInt { value: number, negative, .. } => {
+					if !negative {
+						out.push(f"{number}usize] = __nikaia_stored; }}")
+						return
+					}
+				},
+				else => {},
+			}
+			if walk.never_negative(world, scope.function, index) {
+				out.push("(")
+				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+				out.push(") as usize] = __nikaia_stored; }")
+				return
+			}
+			out.push("nikaia_std::index::at(")
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+			out.push(")] = __nikaia_stored; }")
+			return
+		}
 		if lent_on {
 			out.push("nikaia_std::index::set(&mut *")
 		} else {

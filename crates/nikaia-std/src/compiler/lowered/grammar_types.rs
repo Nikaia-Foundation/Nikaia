@@ -883,7 +883,7 @@ pub(crate) fn grammar_types_put_in(expr: &mut Expr, words: &winnow_grammar::Inte
         Expr::Path(segments, id) => {
             let id = *id;
             let mut put = segments.copy_owned();
-            { let __nikaia_stored = to; nikaia_std::index::set(&mut put, 0usize, __nikaia_stored); }
+            { let __nikaia_stored = to; (put)[0usize] = __nikaia_stored; }
             *expr = Expr::Path(put, id);
         },
         _ => { },

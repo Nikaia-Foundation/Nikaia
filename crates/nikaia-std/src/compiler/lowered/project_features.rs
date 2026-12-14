@@ -597,7 +597,7 @@ pub(crate) fn features_reader_path(name: &str) -> Option<String> {
 
 #[inline(always)]
 pub(crate) fn features_reader_blanked(lines: &mut Vec<String>, item: &FeatureItem) {
-    for i in item.first..item.last + 1 { { let __nikaia_stored = String::from(""); nikaia_std::index::set(&mut *lines, nikaia_std::index::at(i), __nikaia_stored); } }
+    for i in item.first..item.last + 1 { { let __nikaia_stored = String::from(""); (lines)[nikaia_std::index::at(i)] = __nikaia_stored; } }
     let taken = format!("pub use super::{} as ", item.name);
     for i in 0..lines.len() as i64 { if (*unsafe { nikaia_std::proven::read(&lines, (i) as usize) }).trim().starts_with(&*taken) { { let __nikaia_stored = String::from(""); unsafe { nikaia_std::proven::write(&mut *lines, (i) as usize, __nikaia_stored) }; } } }
 }

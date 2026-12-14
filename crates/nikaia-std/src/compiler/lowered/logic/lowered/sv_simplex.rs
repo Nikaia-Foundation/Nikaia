@@ -448,7 +448,7 @@ impl SvSimplex {
             self.overflows += 1;
             return if self.big_enter() { Some(s) } else { None };
         }
-        { let __nikaia_stored = match value { Some(__nikaia_value) => __nikaia_value, None => return None }; nikaia_std::index::set(&mut self.values, nikaia_std::index::at(s), __nikaia_stored); }
+        { let __nikaia_stored = match value { Some(__nikaia_value) => __nikaia_value, None => return None }; (self.values)[nikaia_std::index::at(s)] = __nikaia_stored; }
         Some(s)
     }
     #[inline(always)]
@@ -519,10 +519,10 @@ impl SvSimplex {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             let a = if *(&self.row_mark[nikaia_std::index::at(r)]) == round { 0 } else { sv_row_coef((&self.rows[nikaia_std::index::at(r)]), col) };
             if a != 0 {
-                { let __nikaia_stored = round; nikaia_std::index::set(&mut self.row_mark, nikaia_std::index::at(r), __nikaia_stored); }
+                { let __nikaia_stored = round; (self.row_mark)[nikaia_std::index::at(r)] = __nikaia_stored; }
                 let b = *(&self.basic[nikaia_std::index::at(r)]);
                 let stepped = self.row_step(r, b, a, (moved).as_ref());
-                if stepped.is_some() { { let __nikaia_stored = match stepped { Some(__nikaia_value) => __nikaia_value, None => return false }; nikaia_std::index::set(&mut self.values, nikaia_std::index::at(b), __nikaia_stored); } } else { { let __nikaia_stored = match self.row_value(r) { Some(__nikaia_value) => __nikaia_value, None => match self.row_value_wide(r) { Some(__nikaia_value) => __nikaia_value, None => return false } }; nikaia_std::index::set(&mut self.values, nikaia_std::index::at(b), __nikaia_stored); } }
+                if stepped.is_some() { { let __nikaia_stored = match stepped { Some(__nikaia_value) => __nikaia_value, None => return false }; (self.values)[nikaia_std::index::at(b)] = __nikaia_stored; } } else { { let __nikaia_stored = match self.row_value(r) { Some(__nikaia_value) => __nikaia_value, None => match self.row_value_wide(r) { Some(__nikaia_value) => __nikaia_value, None => return false } }; (self.values)[nikaia_std::index::at(b)] = __nikaia_stored; } }
             }
         }
         true
@@ -693,7 +693,7 @@ impl SvSimplex {
             let t = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (j) as usize) }[(k) as usize]);
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if t != r && *(&self.row_mark[nikaia_std::index::at(t)]) != round && sv_row_coef((&self.rows[nikaia_std::index::at(t)]), col) != 0 {
-                { let __nikaia_stored = round; nikaia_std::index::set(&mut self.row_mark, nikaia_std::index::at(t), __nikaia_stored); }
+                { let __nikaia_stored = round; (self.row_mark)[nikaia_std::index::at(t)] = __nikaia_stored; }
                 let spare = nikaia_std::index::or(self.spare.pop(), || sv_row_constant(0).into());
                 let row = sv_row_eliminate_into(spare, (&self.rows[nikaia_std::index::at(t)]), unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }, col, exact, &mut came, &mut left);
                 made.push_in(match row { Some(__nikaia_value) => __nikaia_value, None => return false }, nikaia_std::block::place::Block);
@@ -705,7 +705,7 @@ impl SvSimplex {
         if turn { { let __nikaia_stored = match sv_row_scale(unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }, -1) { Some(__nikaia_value) => __nikaia_value, None => return false }; unsafe { nikaia_std::proven::write(&mut self.rows, (r) as usize, __nikaia_stored) }; } }
         self.mark_dirty(r);
         self.stamp += 1;
-        { let __nikaia_stored = self.stamp; nikaia_std::index::set(&mut self.row_at, nikaia_std::index::at(r), __nikaia_stored); }
+        { let __nikaia_stored = self.stamp; (self.row_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
         self.gcd_row(r);
         let mut i = changed.len() as i64;
         while i > 0 {
@@ -736,12 +736,12 @@ impl SvSimplex {
                 self.compact(c);
             }
             self.mark_dirty(t);
-            { let __nikaia_stored = self.stamp; nikaia_std::index::set(&mut self.row_at, nikaia_std::index::at(t), __nikaia_stored); }
+            { let __nikaia_stored = self.stamp; (self.row_at)[nikaia_std::index::at(t)] = __nikaia_stored; }
             self.gcd_row(t);
         }
         { let __nikaia_stored = vec![r]; unsafe { nikaia_std::proven::write(&mut self.col_rows, (j) as usize, __nikaia_stored) }; }
         let old = *(&self.basic[nikaia_std::index::at(r)]);
-        { let __nikaia_stored = -1; nikaia_std::index::set(&mut self.row_of, nikaia_std::index::at(old), __nikaia_stored); }
+        { let __nikaia_stored = -1; (self.row_of)[nikaia_std::index::at(old)] = __nikaia_stored; }
         { let __nikaia_stored = j; unsafe { nikaia_std::proven::write(&mut self.basic, (r) as usize, __nikaia_stored) }; }
         { let __nikaia_stored = r; unsafe { nikaia_std::proven::write(&mut self.row_of, (j) as usize, __nikaia_stored) }; }
         true
@@ -776,7 +776,7 @@ impl SvSimplex {
             let t = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (c) as usize) }[(i) as usize]);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if *(&self.row_mark[nikaia_std::index::at(t)]) != round && sv_row_coef((&self.rows[nikaia_std::index::at(t)]), col) != 0 {
-                { let __nikaia_stored = round; nikaia_std::index::set(&mut self.row_mark, nikaia_std::index::at(t), __nikaia_stored); }
+                { let __nikaia_stored = round; (self.row_mark)[nikaia_std::index::at(t)] = __nikaia_stored; }
                 kept.push(t);
             }
         }
@@ -1163,7 +1163,7 @@ impl SvSimplex {
         r = 0;
         while r < n {
             let b = *unsafe { nikaia_std::proven::read(&self.basic, (r) as usize) };
-            { let __nikaia_stored = self.big_row_value(r); nikaia_std::index::set(&mut self.big_values, nikaia_std::index::at(b), __nikaia_stored); }
+            { let __nikaia_stored = self.big_row_value(r); (self.big_values)[nikaia_std::index::at(b)] = __nikaia_stored; }
             r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
         }
         true
@@ -1215,7 +1215,7 @@ impl SvSimplex {
                 self.col_rows[nikaia_std::index::at(c as i64)].push(r);
             }
             self.mark_dirty(r);
-            { let __nikaia_stored = self.stamp; nikaia_std::index::set(&mut self.row_at, nikaia_std::index::at(r), __nikaia_stored); }
+            { let __nikaia_stored = self.stamp; (self.row_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
             self.gcd_row(r);
             r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
         }
@@ -1253,7 +1253,7 @@ impl SvSimplex {
             }
         }
         self.big_rows.push(row);
-        { let __nikaia_stored = self.big_row_value(unsafe { nikaia_std::proven::sub::<i64>(self.big_rows.len() as i64, 1) }); nikaia_std::index::set(&mut self.big_values, (s) as usize, __nikaia_stored); }
+        { let __nikaia_stored = self.big_row_value(unsafe { nikaia_std::proven::sub::<i64>(self.big_rows.len() as i64, 1) }); (self.big_values)[(s) as usize] = __nikaia_stored; }
     }
     #[inline(always)]
     pub(crate) fn big_move(&mut self, v: i64, to: SvBigDelta) {
@@ -1341,8 +1341,8 @@ impl SvSimplex {
         }
         let b = *(&self.basic[(r) as usize]);
         { let __nikaia_stored = j; unsafe { nikaia_std::proven::write(&mut self.basic, (r) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = r; nikaia_std::index::set(&mut self.row_of, (j) as usize, __nikaia_stored); }
-        { let __nikaia_stored = -1; nikaia_std::index::set(&mut self.row_of, nikaia_std::index::at(b), __nikaia_stored); }
+        { let __nikaia_stored = r; (self.row_of)[(j) as usize] = __nikaia_stored; }
+        { let __nikaia_stored = -1; (self.row_of)[nikaia_std::index::at(b)] = __nikaia_stored; }
         self.big_work += 1;
         self.big_fresh = false;
     }
@@ -1640,7 +1640,7 @@ impl SvTh for SvSimplex {
                     let r = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (v) as usize) }[(k) as usize]);
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                     if *(&self.exam_at[nikaia_std::index::at(r)]) != call && sv_row_coef((&self.rows[nikaia_std::index::at(r)]), col) != 0 {
-                        { let __nikaia_stored = call; nikaia_std::index::set(&mut self.exam_at, nikaia_std::index::at(r), __nikaia_stored); }
+                        { let __nikaia_stored = call; (self.exam_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
                         exam.push_in(r, nikaia_std::block::place::Block);
                     }
                 }
@@ -1675,7 +1675,7 @@ impl SvTh for SvSimplex {
         }
         for a in self.redo.iter() {
             let a = nikaia_std::num::value(a);
-            { let __nikaia_stored = false; nikaia_std::index::set(&mut self.redo_in, nikaia_std::index::at(a as i64), __nikaia_stored); }
+            { let __nikaia_stored = false; (self.redo_in)[nikaia_std::index::at(a as i64)] = __nikaia_stored; }
         }
         self.redo.clear();
         let mut a = old_atoms;
@@ -1686,12 +1686,12 @@ impl SvTh for SvSimplex {
         self.seen_atoms = count;
         for v in self.touched_list.iter() {
             let v = nikaia_std::num::value(v);
-            { let __nikaia_stored = false; nikaia_std::index::set(&mut self.touched, nikaia_std::index::at(v), __nikaia_stored); }
+            { let __nikaia_stored = false; (self.touched)[nikaia_std::index::at(v)] = __nikaia_stored; }
         }
         self.touched_list.clear();
         for r in self.dirty_list.iter() {
             let r = nikaia_std::num::value(r);
-            { let __nikaia_stored = false; nikaia_std::index::set(&mut self.row_dirty, nikaia_std::index::at(r), __nikaia_stored); }
+            { let __nikaia_stored = false; (self.row_dirty)[nikaia_std::index::at(r)] = __nikaia_stored; }
         }
         self.dirty_list.clear();
         out
@@ -1722,9 +1722,9 @@ impl SvTh for SvSimplex {
         while (self.undo.len() as i64) > keep {
             let u = match self.undo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             self.stamp += 1;
-            { let __nikaia_stored = self.stamp; nikaia_std::index::set(&mut self.bound_at, nikaia_std::index::at(u.var), __nikaia_stored); }
+            { let __nikaia_stored = self.stamp; (self.bound_at)[nikaia_std::index::at(u.var)] = __nikaia_stored; }
             self.gcd_var(u.var);
-            if u.upper { { let __nikaia_stored = u.old; nikaia_std::index::set(&mut self.upper, nikaia_std::index::at(u.var), __nikaia_stored); } } else { { let __nikaia_stored = u.old; nikaia_std::index::set(&mut self.lower, nikaia_std::index::at(u.var), __nikaia_stored); } }
+            if u.upper { { let __nikaia_stored = u.old; (self.upper)[nikaia_std::index::at(u.var)] = __nikaia_stored; } } else { { let __nikaia_stored = u.old; (self.lower)[nikaia_std::index::at(u.var)] = __nikaia_stored; } }
         }
         while (self.trail.len() as i64) > *(&self.marks[nikaia_std::index::at(level)]) {
             let l = match self.trail.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -1840,7 +1840,7 @@ impl SvSimplex {
         self.gcd_vars = vec![];
         for v in vars.iter() {
             let v = nikaia_std::num::value(v);
-            { let __nikaia_stored = false; nikaia_std::index::set(&mut self.gcd_var_in, nikaia_std::index::at(v), __nikaia_stored); }
+            { let __nikaia_stored = false; (self.gcd_var_in)[nikaia_std::index::at(v)] = __nikaia_stored; }
             let col = nikaia_std::index::or(u32::try_from(v).ok(), || 0u32);
             let mut i: i64 = 0;
             while ((i) as usize) < (*(&self.col_rows[nikaia_std::index::at(v)])).len() {
@@ -1860,9 +1860,9 @@ impl SvSimplex {
                     self.gcd_rows = nikaia_std::index::get(&marked, nikaia_std::index::at(at..)).copy_owned();
                     return std::convert::identity(got);
                 }
-                { let __nikaia_stored = self.stamp; nikaia_std::index::set(&mut self.gcd_at, nikaia_std::index::at(r), __nikaia_stored); }
+                { let __nikaia_stored = self.stamp; (self.gcd_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
             }
-            { let __nikaia_stored = false; nikaia_std::index::set(&mut self.gcd_row_in, nikaia_std::index::at(r), __nikaia_stored); }
+            { let __nikaia_stored = false; (self.gcd_row_in)[nikaia_std::index::at(r)] = __nikaia_stored; }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         self.gcd_rows = vec![];

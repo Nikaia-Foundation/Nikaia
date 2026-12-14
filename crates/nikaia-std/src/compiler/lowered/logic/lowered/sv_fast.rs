@@ -188,8 +188,8 @@ impl SvDist for SvDistWide {
     fn dist(&self, node: i64) -> i64 { *(&self.dists[nikaia_std::index::at(node)]) }
     fn pred(&self, node: i64) -> i64 { *(&self.preds[nikaia_std::index::at(node)]) }
     fn lower(&mut self, node: i64, d: i64, unit: i64) {
-        { let __nikaia_stored = d; nikaia_std::index::set(&mut self.dists, nikaia_std::index::at(node), __nikaia_stored); }
-        { let __nikaia_stored = unit; nikaia_std::index::set(&mut self.preds, nikaia_std::index::at(node), __nikaia_stored); }
+        { let __nikaia_stored = d; (self.dists)[nikaia_std::index::at(node)] = __nikaia_stored; }
+        { let __nikaia_stored = unit; (self.preds)[nikaia_std::index::at(node)] = __nikaia_stored; }
     }
 }
 

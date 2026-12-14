@@ -196,7 +196,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
     for h in held.iter() {
         for c in h.row.cols.iter() {
             let c = nikaia_std::num::value(c);
-            { let __nikaia_stored = 0; nikaia_std::index::set(&mut place, nikaia_std::index::at(c as i64), __nikaia_stored); }
+            { let __nikaia_stored = 0; (place)[nikaia_std::index::at(c as i64)] = __nikaia_stored; }
         }
     }
     let mut cols: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);

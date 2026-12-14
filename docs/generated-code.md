@@ -17,7 +17,7 @@ inlines them and merges several with the plain form into one function. At
 `opt-level=0`, the default of `nikaia run` and `nikaia test`, a helper that is
 a call where Rust has an operator costs 8 to 30 instructions a use. The one
 that matters is `index::get` on a list, 30 a read; it is now Rust's own
-`&xs[i]`. Three more want a type the emitter is not given (§4).
+`&xs[i]`, and a list's write Rust's own `xs[i] = v` (#3807). Three more want a type the emitter is not given (§4).
 
 ---
 
@@ -56,7 +56,7 @@ Lowered `tests/compiler` and `benches/` together, the ten most frequent first.
 | `index::as_text` | 134 | `&s[..]` / `s.as_str()` |
 | `count::of` | 129 | `n as usize` after a check for a negative |
 | `proven::text_cut` | 87 | `&s[a..b]` |
-| `index::set` | 52 | `xs[i] = v` |
+| `index::set` | 5 (114 before #3807: a map's key, a fixed array) | `xs[i] = v` |
 | `proven::text_from`, `push`, `slot` | 48, 43, 40 | `&s[a..]`, `xs.push(v)`, `&mut xs[i]` |
 | `index::or_maybe` | 30 | `o.or_else(f)` |
 | `proven::array`, `cut`, `extend` | 20, 16, 11 | `&xs[a..b]` as an array, as a run, `extend_from_slice` |
@@ -82,8 +82,8 @@ glue of each `main`), which carry a site or a platform call. The casts
 | :--- | ---: | ---: | ---: |
 | `index::get` on a `Vec` | 10 / 58 | 10 / 50 (`xs[at(i)]`) | +8 |
 | `index::get` on a `List` | 10 / 89 | 10 / 59 (`&l[at(i)]`) | **+30** |
-| `index::set` on a `Vec` | 10 / 67 | 10 / 51 | +16 |
-| `index::set` on a `List` | 10 / 74 | 10 / 60 | +14 |
+| `index::set` on a `Vec` | 10 / 67 | 10 / 51; emitted since #3807, recounted 52 at 0, 3 unchanged | +16, **replaced** |
+| `index::set` on a `List` | 10 / 74 | 10 / 60; emitted since #3807, recounted 58 at 0, 3 unchanged | +14, **replaced** |
 | `index::or` on `Option<i64>` | 7 / 46.3 | 7 / 36.7 | +10 |
 | `index::or` to a view | 9 / 98 | 9 / 82 | +16 |
 | `num::value` | 1.75 / 53 | 1.75 / 41 | +12 |
@@ -124,7 +124,8 @@ index, and the cuts and copies half of the checked form.
 | :--- | :--- | :--- |
 | `index::get`, a list's read | **replaced** | `(&xs[i])` (3b5445b1), -30 `Ir` a read at 0, the same at 3; the checker names the base (`list_indices`) |
 | `index::get`, a map's key, a cut, a fixed array | keep | a map answers `T?`; a cut goes through `at(a..)`; a fixed array's constant index past the end is a rustc build error (`unconditional_panic`), the language's is a stop at run time |
-| `index::set` | **replace**, filed | +14 to +16 at 0; `BASE[IDX] = v` where the base is a list, as the read |
+| `index::set`, a list's write | **replaced** | `(xs)[i] = v` (#3807, "An indexed write to a list is Rust's own `xs[i] = v`"), -16 / -17 `Ir` a write at 0 (68 to 52 on a `Vec`, 75 to 58 on a `List`, 2026-12-14), the same at 3; on the read's fact (`list_indices`) |
+| `index::set`, a map's key, a fixed array | keep | as the read's |
 | `index::or` | **replace**, filed | +10 to +16 at 0; a `match` needs the option's type (owned, `&T` copied, a view), which the emitter is not given |
 | `num::value` | **replace**, filed | +12 at 0; `x` or `*x` needs to know whether `x` is a reference |
 | `index::as_text` | **replace**, filed | +8 at 0; the plain form needs the text's Rust type |

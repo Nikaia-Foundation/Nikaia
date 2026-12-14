@@ -469,7 +469,7 @@ impl EmitState {
                     }
                     if (found.len() as i64) == wanted.len() as i64 { several_at = found; }
                 }
-                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); nikaia_std::index::set(&mut params, 0usize, __nikaia_stored); } }
+                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); (params)[0usize] = __nikaia_stored; } }
                 let mut source_option: Option<i64> = None;
                 if has_borrows && plain_signature && named.len() == 1 && source_at.is_none() { for k in 0..config.len() as i64 { if source_option.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&config, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } && (self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&config, (k) as usize) }.ty) || self.emit_fn_lent_option(&key, k)) { source_option = Some(k); } } }
                 let mut source_nested = false;
