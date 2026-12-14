@@ -80,12 +80,12 @@ impl CheckState {
         if !exits { return; }
         let mut at = from.0;
         while at < self.walked.len() as i64 {
-            if nikaia_std::index::get(&self.walked, nikaia_std::index::at(at)).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.walked, (at) as usize) }).until = Some(span.end as i64); }
+            if (&self.walked[nikaia_std::index::at(at)]).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.walked, (at) as usize) }).until = Some(span.end as i64); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         at = from.1;
         while at < self.handed.len() as i64 {
-            if nikaia_std::index::get(&self.handed, nikaia_std::index::at(at)).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (at) as usize) }).until = Some(span.end as i64); }
+            if (&self.handed[nikaia_std::index::at(at)]).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (at) as usize) }).until = Some(span.end as i64); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
@@ -286,9 +286,9 @@ impl CheckState {
             let mut at = (*unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }).len() as i64;
             while at > 0 {
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-                if nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at)).name == name {
-                    if found < 0 { id = nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at)).id; }
-                    if nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at)).id != id { return found; }
+                if (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).name == name {
+                    if found < 0 { id = (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).id; }
+                    if (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).id != id { return found; }
                     found = frame_at as i64;
                 }
             }
@@ -354,7 +354,7 @@ impl CheckState {
             self.held_in_a_loop(bound, path, ty, to, span);
             return;
         }
-        let what = nikaia_std::block::Text::from(nikaia_std::index::get(&self.repeats, nikaia_std::index::at(around)).what.to_string());
+        let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
         self.handed_over_again(&what, path, ty, to, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -376,7 +376,7 @@ impl CheckState {
             self.held_in_a_loop(bound, name, ty, &to, span);
             return;
         }
-        let what = nikaia_std::block::Text::from(nikaia_std::index::get(&self.repeats, nikaia_std::index::at(around)).what.to_string());
+        let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
         self.handed_over_again(&what, name, ty, &to, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -426,7 +426,7 @@ impl CheckState {
     pub(crate) fn a_turn_follows(&self, ending: i64, taking: &CheckHeldTaking) -> bool {
         let mut at = taking.from;
         while at < self.ways_out.len() as i64 {
-            let way = (*nikaia_std::index::get(&self.ways_out, nikaia_std::index::at(at))).clone();
+            let way = (*(&self.ways_out[nikaia_std::index::at(at)])).clone();
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if choices_apart(&taking.choices, &way.choices) { continue; }
             if way.how == "continue" && way.in_loop == ending { return true; }
@@ -496,7 +496,7 @@ impl CheckState {
             self.facts.lent_concatenated.insert(node);
             return;
         }
-        let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(nikaia_std::index::or(found, || 0)))).clone();
+        let read = (*(&self.reads_on_paths[nikaia_std::index::at(nikaia_std::index::or(found, || 0))])).clone();
         let taken = self.taken(nikaia_std::block::Text::from(read.path.to_string()), ty.clone(), read.seq, "", span);
         self.flow.pending_concatenations.push(CheckPendingConcat { node, taken });
     }
@@ -517,7 +517,7 @@ impl CheckState {
         };
         let node = node_key(value);
         let found = match self.flow.read_index.get(&(node, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
-        let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(found))).clone();
+        let read = (*(&self.reads_on_paths[nikaia_std::index::at(found)])).clone();
         let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding };
         self.a_handle_pending(&name, node, "", false, taken);
     }
@@ -619,7 +619,7 @@ impl CheckState {
         if bound < 0 { return; }
         let around = self.around_a_repeat(bound, name);
         if around < 0 { return; }
-        let what = nikaia_std::block::Text::from(nikaia_std::index::get(&self.repeats, nikaia_std::index::at(around)).what.to_string());
+        let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
         let item = an_item_text(ty);
         let mut again: &'static str = "a lambda may run more than once, and the second run would find it used up";
         let mut help: String = format!("Collect it into a list before the lambda and walk the list inside: `let {} = {}.collect()`.", name, name);
@@ -716,7 +716,7 @@ impl CheckState {
             for position in places.iter() {
                 let position = *position;
                 let mut choices: Vec<(i64, i64)> = vec![];
-                if position.2 >= 0 { choices = nikaia_std::index::get(&ways, nikaia_std::index::at(position.2)).choices.copy_owned(); }
+                if position.2 >= 0 { choices = (&ways[nikaia_std::index::at(position.2)]).choices.copy_owned(); }
                 let mut held: Vec<Vec<(i64, i64)>> = vec![];
                 for give in gives.iter() { if give.at >= from && give.at < position.0 && (a_path_revives(&give.path, &out.subject) || give.path == out.part) { held.push(give.choices.copy_owned()); } }
                 let mut base = taking_choices.copy_owned();
@@ -735,13 +735,13 @@ impl CheckState {
     }
     #[inline(always)]
     pub(crate) fn a_part_is_missing(&self, outs: &[CheckPartOut], ways: &[CheckWayOut], report: &CheckMissing) -> CheckFinding {
-        let out = (*nikaia_std::index::get(&outs, nikaia_std::index::at(*nikaia_std::index::get(&report.parts, 0)))).clone();
-        let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(out.handed))).clone();
+        let out = (*(&outs[nikaia_std::index::at(*(&report.parts[0]))])).clone();
+        let taken = (*(&self.handed[nikaia_std::index::at(out.handed)])).clone();
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve_in(report.parts.iter().size_hint().0, nikaia_std::block::place::Block); for index in report.parts.iter() {
             let index = nikaia_std::num::value(index);
-            names.push_in(format!("`{}`", nikaia_std::index::get(&outs, nikaia_std::index::at(index)).part), nikaia_std::block::place::Block);
+            names.push_in(format!("`{}`", (&outs[nikaia_std::index::at(index)]).part), nikaia_std::block::place::Block);
         }
         let mut part: String = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         if names.len() > 1 {
@@ -758,7 +758,7 @@ impl CheckState {
         let mut word: String = String::from("");
         let mut at_the_way = from.clone();
         if some {
-            let way = (*nikaia_std::index::get(&ways, nikaia_std::index::at(report.way))).clone();
+            let way = (*(&ways[nikaia_std::index::at(report.way)])).clone();
             how = nikaia_std::block::Text::from(way.how.to_string());
             word = nikaia_std::block::Text::from(way.word.to_string());
             at_the_way = way.span.clone();
@@ -896,14 +896,14 @@ impl CheckState {
         let found = *nikaia_std::index::get(&self.flow.read_index, &((one.left, one.span.start as i64)));
         if found.is_some() {
             let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
-            let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
+            let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
         }
         if one.fallback < 0 { return; }
         let given = *nikaia_std::index::get(&self.flow.read_index, &((one.fallback, one.span.start as i64)));
         if given.is_some() {
             let at: i64 = match given { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
-            let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
+            let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.fallback_ty, read.seq, "given to `??` as its fallback", &one.span);
         }
     }
@@ -967,7 +967,7 @@ impl CheckState {
         if contract.mutates || !signature.mutable.is_empty() || check_arguments_a_var(want) || clone_of_the_unknown(found) || self.a_clone_that_copies(world, found) { return; }
         let position = if signature.takes_a_receiver() { at + 1 } else { at };
         if position >= signature.params.len() as i64 { return; }
-        let param = nikaia_std::block::Text::from(nikaia_std::index::get(&signature.params, nikaia_std::index::at(position)).0.to_string());
+        let param = nikaia_std::block::Text::from((&signature.params[nikaia_std::index::at(position)]).0.to_string());
         if nikaia_std::list::contains(&contract.borrows, &param) { return; }
         if contract.borrows.is_empty() && match &signature.result {
             None => false,
@@ -1107,7 +1107,7 @@ impl CheckState {
             if last < 0 || unsafe { nikaia_std::proven::read(&self.repeats, (last) as usize) }.leaves { return; }
             let mut at = handed_before;
             while at < self.handed.len() as i64 {
-                let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(at))).clone();
+                let taken = (*(&self.handed[nikaia_std::index::at(at)])).clone();
                 for item in items.iter() {
                     let id: Option<i64> = Some(item.id);
                     if taken.binding == id { return; }
@@ -1134,7 +1134,7 @@ impl CheckState {
     pub(crate) fn a_walked_element_kept(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[CheckLocal], handed_before: i64) -> bool {
         let mut at = handed_before;
         while at < self.handed.len() as i64 {
-            let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(at))).clone();
+            let taken = (*(&self.handed[nikaia_std::index::at(at)])).clone();
             for item in items.iter() {
                 let id: Option<i64> = Some(item.id);
                 if taken.binding == id && self.takes_away(world, &item.ty) { return true; }
@@ -1205,7 +1205,7 @@ impl CheckState {
         let mut at: i64 = 0;
         while at < self.flow.place_clones.len() as i64 {
             let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.flow.place_clones, (at) as usize) }.name.to_string());
-            if named.contains(nikaia_std::index::as_text(&name)) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == nikaia_std::index::get(&self.flow.place_clones, (at) as usize).binding { self.flow.place_clones[nikaia_std::index::at(at)].escaped = true; }
+            if named.contains(nikaia_std::index::as_text(&name)) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == (&self.flow.place_clones[(at) as usize]).binding { self.flow.place_clones[nikaia_std::index::at(at)].escaped = true; }
             at += 1;
         }
     }
@@ -1241,7 +1241,7 @@ impl CheckState {
             if owner >= 0 {
                 let mut each = one.reads;
                 while each < self.reads_on_paths.len() as i64 {
-                    if nikaia_std::index::or(nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(each)).binding, || -2) == owner && unsafe { nikaia_std::proven::read(&self.reads_on_paths, (each) as usize) }.path == one.root { needed = true; }
+                    if nikaia_std::index::or((&self.reads_on_paths[nikaia_std::index::at(each)]).binding, || -2) == owner && unsafe { nikaia_std::proven::read(&self.reads_on_paths, (each) as usize) }.path == one.root { needed = true; }
                     each = unsafe { nikaia_std::proven::add::<i64>(each, 1) };
                 }
             }
@@ -1510,7 +1510,7 @@ pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &
 pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str, filled: &mut collections::BTreeSet<String>) {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, words, &mut named);
-    if !named.contains(nikaia_std::index::as_text(&list)) { return; }
+    if !named.contains(nikaia_std::index::as_text(&list)) || a_list_only_pushed_to(words, stmt, list) { return; }
     match stmt {
         Stmt::Let { names, .. } => {
             for name in names.iter() {
@@ -1531,6 +1531,25 @@ pub(crate) fn a_list_filled_by(words: &winnow_grammar::InternerContext, stmt: &S
         }
     }
     filled.remove(nikaia_std::index::as_text(&list));
+}
+
+#[inline(always)]
+pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stmt: &Stmt, list: &str) -> bool {
+    let mut mentions = 0;
+    let mut pushed = 0;
+    for expr in visited_in_stmt(stmt) {
+        match expr {
+            Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { mentions += 1; }; },
+            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if words.resolve(method) == "push" {
+                match receiver {
+                    Expr::Variable(word, _) => { let word = *word; if words.resolve(word) == list { pushed += 1; }; },
+                    _ => { },
+                }
+            }; },
+            _ => { },
+        }
+    }
+    pushed > 0 && mentions == pushed
 }
 
 pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false } }

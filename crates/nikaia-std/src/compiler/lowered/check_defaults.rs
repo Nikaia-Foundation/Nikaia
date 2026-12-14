@@ -18,7 +18,7 @@ pub(crate) fn check_defaults_as_built(ty: Ty) -> Ty {
 pub(crate) fn check_defaults_errors_since(state: &CheckState, from: i64) -> bool {
     let mut at = from;
     while at < state.findings.len() as i64 {
-        match nikaia_std::index::get(&state.findings, nikaia_std::index::at(at)).severity {
+        match (&state.findings[nikaia_std::index::at(at)]).severity {
             CheckSeverity::Error => { return true; },
             _ => { },
         }

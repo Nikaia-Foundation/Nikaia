@@ -79,10 +79,13 @@ impl EmitState {
 	/// whether user code may run on a pool; `types` are the types of
 	/// `main`'s parameters in the language below, subjects then options, and
 	/// `passing` how each is handed to the body, `{}` standing for the local.
+	/// `task_view`: the program keeps a view of its tasks (ADR-tasks-view-v1),
+	/// `main` its first.
 	fn entry_point(
 		ref self,
 		world: ref EmitWorld,
 		concurrent: bool,
+		task_view: bool,
 		channel: ref String,
 		types: ref Vec[String],
 		passing: ref Vec[String],
@@ -141,7 +144,14 @@ impl EmitState {
 		// `main` runs (`nikaia_std::rt::Started::root`).
 		let enter: String = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); "
 		if call_pauses(self.own_contracts, "main") {
-			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({body}({passed})){closing} }});\n"
+			// **`main` is the first task of the view** (ADR-tasks-view-v1 D2,
+			// D4): its record made and `SIGQUIT`'s handler installed first.
+			let run: String = if task_view {
+				f"nikaia_std::task_view::main(&__NIKAIA_SITES, &nikaia_std::task_view::Place {{ call: \"main\", file: \"\", line: 0 }}, {body}({passed}))"
+			} else {
+				f"{body}({passed})"
+			}
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({run}){closing} }});\n"
 		} else {
 			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}{body}({passed}){closing} }});\n"
 		}

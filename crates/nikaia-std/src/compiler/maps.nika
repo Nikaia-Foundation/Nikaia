@@ -1066,6 +1066,8 @@ impl MpBody {
 		let groups = known.shape.groups.clone()
 		let mut links: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 		for j in 0..<own.len() {
+			let made = self.callee_adds(known, j, args)
+			self.add(own[j], made)
 			let g = groups[j]
 			match links[g] {
 				other => self.union(other, own[j]),
@@ -1095,6 +1097,8 @@ impl MpBody {
 				continue
 			}
 			for j in 0..<n {
+				let made = self.callee_adds(known, at + j, args)
+				self.add(roots[j], made)
 				let g = groups[at + j]
 				match links[g] {
 					other => self.union(other, roots[j]),
@@ -1113,6 +1117,8 @@ impl MpBody {
 					return true
 				}
 				for j in 0..<targets.len() {
+					let made = self.callee_adds(known, result_at + j, args)
+					self.add(targets[j], made)
 					let g = groups[result_at + j]
 					match links[g] {
 						other => self.union(other, targets[j]),
@@ -1125,6 +1131,31 @@ impl MpBody {
 			null => {},
 		}
 		return true
+	}
+
+	/// **What a followed call puts into a position's maps** (#3795), in the
+	/// caller's terms: what the arguments for the callee's parameters are
+	/// made of. A key the callee makes of something else, or of its `self`,
+	/// is not known here.
+	fn callee_adds(ref self, known: ref MpFnMaps, at: i64, args: ref Vec[Expr]) -> MpDep {
+		if at >= known.adds.len() {
+			return mp_unknown()
+		}
+		let names = known.adds[at] ?? return mp_unknown()
+		let mut all = mp_nothing()
+		for n in names {
+			let mut found = false
+			for i in 0..<known.params.len() {
+				if known.params[i] == n && i < args.len() {
+					all = mp_join(all, self.deps(args[i]))
+					found = true
+				}
+			}
+			if !found {
+				return mp_unknown()
+			}
+		}
+		return all
 	}
 
 	fn flows_in(ref mut self, v: ref Expr?, under: String) {
@@ -1524,6 +1555,12 @@ pub struct MpFnMaps {
 	/// The way down to each position from its parameter or the result, in
 	/// position order (#3781): the roots a `let` of a call's result takes.
 	pub paths: Vec[String],
+	/// **What the function puts into each position's maps** (#3795), in
+	/// position order: the parameters the keys are made of, or null where
+	/// they are not known. A call that follows the shape takes these too.
+	pub adds: Vec[Vec[String]?],
+	/// The parameters' names in order, `self` not among them.
+	pub params: Vec[String],
 }
 
 /// What each class of roots adds: the parameters, or null where unknown.
@@ -1671,19 +1708,24 @@ fn mp_lines(
 		}
 		let mut said: String = "keyed"
 		let entry = how[class]?.clone()
-		if !b.all_keyed && entry != null {
-			let h = entry ?? MpHow { known: false, names: collections::BTreeSet() }
-			if h.known {
-				let mut from: Vec[String] = []
-				for n in h.names {
-					from.push(n.clone())
-				}
-				said = f"from({from.join(", ")})"
-			}
+		let made = mp_made_of(b.all_keyed, entry)
+		if made != null {
+			said = f"from({(made ?? []).join(", ")})"
 		}
 		out.push(f"{distinct.join(" | ")}: {said}")
 	}
 	out.sort()
+	let mut adds: Vec[Vec[String]?] = []
+	for at in 0..<positions.len() {
+		let class = b.find(at)
+		adds.push(mp_made_of(b.all_keyed, how[class]?.clone()))
+	}
+	let mut param_names: Vec[String] = []
+	for p in params {
+		if p.name != mp_self() {
+			param_names.push(p.name.clone())
+		}
+	}
 	// The groups the lowering declares: the joins the body makes, or, where it
 	// was not read to its end, the positions of one written type.
 	let mut keys: Vec[String] = []
@@ -1757,7 +1799,25 @@ fn mp_lines(
 		},
 		counts: counts,
 		paths: paths,
+		adds: adds,
+		params: param_names,
 	}
+}
+
+/// The parameters a class's keys are made of, or null where that is not known.
+fn mp_made_of(all_keyed: bool, entry: MpHow?) -> Vec[String]? {
+	if all_keyed {
+		return null
+	}
+	let h = entry ?? return null
+	if !h.known {
+		return null
+	}
+	let mut from: Vec[String] = []
+	for n in h.names {
+		from.push(n.clone())
+	}
+	return from
 }
 
 /// Every `pub` function of the units that has a map position, with the key the
@@ -1778,9 +1838,14 @@ pub fn mp_analyse(
 	for u in 0..<held.units.len() {
 		for item in held.units[u].items {
 			match item.node {
-				Item::Fn { name, receiver, .. } => {
+				Item::Fn { name, receiver, is_public, .. } => {
+					// Only a function `mp_pass` analyses is pending: a call to
+					// one it never reaches doubts, it does not join nothing (#3795).
 					if receiver == null {
-						pending.insert(held.words[u].resolve(name ?? continue).clone())
+						let fname = held.words[u].resolve(name ?? continue).clone()
+						if is_public || reached.contains(fname) {
+							pending.insert(fname)
+						}
 					}
 				},
 				else => {},

@@ -523,13 +523,30 @@ impl Block {
     /// where the block has no room.
     #[inline(always)]
     fn take(&self, size: usize, align: usize) -> Option<*mut u8> {
+        if let Some(cut) = self.take_quick(size, align) {
+            return Some(cut);
+        }
+        if self.start.get().is_null() {
+            return self.first(size, align);
+        }
+        self.take_slow(size, align)
+    }
+
+    /// **The cut from the current page, where it has room** (#3560): no call,
+    /// so a caller that falls back to [`Block::take`] keeps its fast path
+    /// without a frame. `None` where the block has no memory yet or the page
+    /// is too short. The block's start is aligned to a segment, so to every
+    /// `align` up to a page: the cut is aligned by its offset alone.
+    #[inline(always)]
+    fn take_quick(&self, size: usize, align: usize) -> Option<*mut u8> {
+        debug_assert!(align <= PAGE);
         let start = self.start.get();
         if start.is_null() {
-            return self.first(size, align);
+            return None;
         }
         let page = self.current.get();
         let base = page * PAGE;
-        let at = (start.addr() + base + self.offset.get()).next_multiple_of(align) - start.addr();
+        let at = (base + self.offset.get()).next_multiple_of(align);
         if at + size <= base + PAGE {
             self.offset.set(at + size - base);
             self.last.set(at);
@@ -537,7 +554,7 @@ impl Block {
             // SAFETY: `at + size` is inside the block.
             return Some(unsafe { start.add(at) });
         }
-        self.take_slow(size, align)
+        None
     }
 
     /// The task's first allocation in its block: the memory is taken now,
@@ -583,7 +600,8 @@ impl Block {
         self.free.set(free & !(1 << page));
         self.current.set(page);
         let base = page * PAGE;
-        let at = (start.addr() + base).next_multiple_of(align) - start.addr();
+        // A page's start is aligned to every `align` up to a page.
+        let at = base;
         self.offset.set(at + size - base);
         self.last.set(at);
         self.held[page].set(1);
@@ -942,17 +960,30 @@ impl Block {
     /// no turn is open; `None` where the block has no room.
     #[inline(always)]
     fn bump(&self, size: usize, align: usize) -> Option<*mut u8> {
-        let base = self.turn_base.get();
-        let at = (base.addr() + self.turn_at.get()).next_multiple_of(align) - base.addr();
+        if let Some(cut) = self.bump_quick(size, align) {
+            return Some(cut);
+        }
+        self.bump_slow(size, align)
+    }
+
+    /// **The cut from the open turn's space, where it has room** (#3560): no
+    /// call; `None` where no turn is open (its end is 0) or the space is too
+    /// short. The space is aligned to a page at least (the region's own, a
+    /// chunk of segments), so to every `align` a block takes: the cut is
+    /// aligned by its offset alone.
+    #[inline(always)]
+    fn bump_quick(&self, size: usize, align: usize) -> Option<*mut u8> {
+        debug_assert!(align <= PAGE);
+        let at = self.turn_at.get().next_multiple_of(align);
         if at + size <= self.turn_end.get() {
             self.turn_at.set(at + size);
             self.turn_last.set(at);
             self.turn_bytes.set(self.turn_bytes.get() + size);
             // SAFETY: `at + size` is inside the region's space, which is
             // live while its turn is open.
-            return Some(unsafe { base.add(at) });
+            return Some(unsafe { self.turn_base.get().add(at) });
         }
-        self.bump_slow(size, align)
+        None
     }
 
     /// The region is full, or no turn is open.
@@ -1510,6 +1541,37 @@ impl Where {
             Where::Block | Where::Turn => current(),
             Where::Outside => None,
         }
+    }
+
+    /// **A cut of `layout` without a call** (#3560): the running block's
+    /// current page, or the open turn's space, where it has room; `None`
+    /// outside, where no task runs, or where only a slow path serves, which
+    /// the caller then takes through [`Allocator::allocate`]. A caller whose
+    /// fast path makes no call keeps no frame: a box built in a turn is a
+    /// bump and a store, as an arena's.
+    #[inline(always)]
+    pub fn quick(self, layout: Layout) -> Option<NonNull<u8>> {
+        if layout.size() == 0 || layout.align() > PAGE {
+            return None;
+        }
+        let block = self.block()?;
+        let (size, align) = (layout.size(), layout.align());
+        let taken = if self == Where::Turn {
+            // Where no turn is open, a turn cut is the pages' (`bump_slow`).
+            block.bump_quick(size, align).or_else(|| {
+                if block.turn_end.get() == 0 {
+                    block.take_quick(size, align)
+                } else {
+                    None
+                }
+            })
+        } else {
+            block.take_quick(size, align)
+        }?;
+        // A request for memory, met by the block (ADR-400 D1).
+        tally(true, size.cast_signed());
+        // SAFETY: a block's cut is never null.
+        Some(unsafe { NonNull::new_unchecked(taken) })
     }
 
     /// Whether `ptr` is in the running task's block, where this place is.

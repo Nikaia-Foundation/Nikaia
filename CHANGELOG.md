@@ -8,6 +8,32 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1758] — 2026-12-14
+
+**Builders' changes (#3748)**
+- Task view: a program built with `[build] task-view = "yes"` writes each task, as a tree, and where it waits (file, line, kind) to nikaia-tasks-PID.txt on SIGQUIT (Ctrl+Break on Windows) and keeps running; `nikaia tasks PID` asks for it and prints it.
+- task-view: a program built with `[build] task-view = "yes"` writes each task and where it waits (file, line, kind) on SIGQUIT and goes on; `nikaia tasks PID` asks for it.
+
+## [0.0.1757] — 2026-12-14
+
+**Builders' changes (#3800)**
+- Our own compiler, logic and yaml code no longer writes the `.drain()` that a `for` at a list's last use makes redundant.
+- A `for` over a list at its last use takes the elements also where an earlier statement pushed the same values into that list and into another list read after the loop.
+
+## [0.0.1756] — 2026-12-14
+
+**Builders' changes (#2570, #3187)**
+- A trait's method may write what its `mut` parameter receives views of, `fn walk(self, n: Node, mut out: Vec[Event] from n)`: `n` is lent and lowered with one lifetime shared with `out`'s elements, its implementations store views of `n` into `out` without a copy, and an implementation that does so under a trait without that `from` is refused with NK2302 (ADR-views-v5 D32).
+- A published parameter both kinds of text flow into takes either kind from a package that uses it: a view is lent, text of its own moved, nothing copied, with no NK1102 asking for `.clone()`.
+
+## [0.0.1755] — 2026-12-14
+
+**Builders' changes (#3560)**
+- Standard output gets one buffer per runtime thread; println into a pipe costs about 17 % fewer instructions, and each call still arrives whole
+- Faster list reads at opt-level 0: a list's read is Rust's own &xs[i] (89 -> 59 instructions); docs/generated-code.md lists every helper the emitter writes, its count and cost
+- Faster list reads at opt-level 0: a list's read is Rust's own &xs[i] (89 -> 59 instructions per read); generated programs allow unused_parens.
+- Faster boxes in a task's block | A box of a recursive type built in the task's block or a loop turn's region is now a bump and a store inlined where it is built, with no call: binary-trees does 27 % less work a node (76.4 -> 55.9 instructions, 1.29x Rust #5 instead of 1.77x).
+
 ## [0.0.1754] — 2026-12-14
 
 **Builders' changes (#3793)**

@@ -40,12 +40,12 @@ pub(crate) fn sv_fast_bound(book: &SvBook, l: u32) -> Option<SvFastBound> {
     let shift: i64 = if l % 2u32 == 0u32 { 0 } else { 1 };
     let mut b = SvFastBound { width, col0: 0, k0: 0, col1: 0, k1: 0, constant: match sv_mul_add(sign, unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.constant, shift, 1) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if width > 0 {
-        b.col0 = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols, 0);
-        b.k0 = match sv_mul_add(sign, *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks, 0), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        b.col0 = *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols[0]);
+        b.k0 = match sv_mul_add(sign, *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks[0]), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
     if width > 1 {
-        b.col1 = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols, 1);
-        b.k1 = match sv_mul_add(sign, *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks, 1), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        b.col1 = *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols[1]);
+        b.k1 = match sv_mul_add(sign, *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks[1]), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
     Some(b)
 }
@@ -62,7 +62,7 @@ pub(crate) fn sv_fast_choice_free(cnf: &SvCnf) -> bool {
 pub(crate) fn sv_fast_shape(book: &SvBook, cnf: &SvCnf) -> String {
     let mut interval = true;
     for clause in cnf.query.clauses.iter() {
-        let b = match sv_fast_bound(book, *nikaia_std::index::get(&clause, 0)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         if b.width == 2 {
             interval = false;
             if !(b.k0 == 1 && b.k1 == -1 || b.k0 == -1 && b.k1 == 1) { return String::from(""); }
@@ -70,7 +70,7 @@ pub(crate) fn sv_fast_shape(book: &SvBook, cnf: &SvCnf) -> String {
     }
     if interval { return String::from("interval"); }
     for clause in cnf.query.clauses.iter() {
-        let b = match sv_fast_bound(book, *nikaia_std::index::get(&clause, 0)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         if b.width == 1 && b.k0 != 1 && b.k0 != -1 { return String::from(""); }
     }
     String::from("difference")
@@ -81,7 +81,7 @@ pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>
     let mut hints: Vec<u32> = vec![];
     hints.reserve(units.iter().size_hint().0); for u in units.iter() {
         let u = nikaia_std::num::value(u);
-        hints.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(u as i64)));
+        hints.push(*(&ids[nikaia_std::index::at(u as i64)]));
     }
     hints.push(lemma.id);
     book.learn(vec![], hints);
@@ -91,7 +91,7 @@ pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>
 pub(crate) fn sv_fast_constants(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvFastEnd {
     let mut c: u32 = 0u32;
     for clause in cnf.query.clauses.iter() {
-        let l = *nikaia_std::index::get(&clause, 0);
+        let l = *(&clause[0]);
         let b = match sv_fast_bound(&book, l) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
         if b.width == 0 && b.constant > 0 { return sv_fast_refute(book, ids, vec![SvSrc::Lit(l)], vec![1], &vec![c]); }
         c += 1;
@@ -118,7 +118,7 @@ pub(crate) fn sv_fast_interval(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> S
         let mut has_hi = false;
         let mut c: u32 = 0u32;
         for clause in cnf.query.clauses.iter() {
-            let b = match sv_fast_bound(&book, *nikaia_std::index::get(&clause, 0)) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
+            let b = match sv_fast_bound(&book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
             if b.width == 1 && b.col0 == col {
                 let minus_c = match sv_mul_add(-1, b.constant, 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
                 if b.k0 > 0 {
@@ -141,8 +141,8 @@ pub(crate) fn sv_fast_interval(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> S
             c += 1;
         }
         if has_lo && has_hi && lo > hi {
-            let lo_lit = *nikaia_std::index::get(nikaia_std::index::get(&cnf.query.clauses, nikaia_std::index::at(lo_at as i64)), 0);
-            let hi_lit = *nikaia_std::index::get(nikaia_std::index::get(&cnf.query.clauses, nikaia_std::index::at(hi_at as i64)), 0);
+            let lo_lit = *(&(&cnf.query.clauses[nikaia_std::index::at(lo_at as i64)])[0]);
+            let hi_lit = *(&(&cnf.query.clauses[nikaia_std::index::at(hi_at as i64)])[0]);
             let lo_k = match sv_fast_bound(&book, lo_lit) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip }.k0;
             let hi_k = match sv_fast_bound(&book, hi_lit) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip }.k0;
             let lo_src = match sv_fast_rounded(book, lo_lit, lo_k) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
@@ -185,8 +185,8 @@ pub(crate) struct SvDistWide {
 }
 
 impl SvDist for SvDistWide {
-    fn dist(&self, node: i64) -> i64 { *nikaia_std::index::get(&self.dists, nikaia_std::index::at(node)) }
-    fn pred(&self, node: i64) -> i64 { *nikaia_std::index::get(&self.preds, nikaia_std::index::at(node)) }
+    fn dist(&self, node: i64) -> i64 { *(&self.dists[nikaia_std::index::at(node)]) }
+    fn pred(&self, node: i64) -> i64 { *(&self.preds[nikaia_std::index::at(node)]) }
     fn lower(&mut self, node: i64, d: i64, unit: i64) {
         { let __nikaia_stored = d; nikaia_std::index::set(&mut self.dists, nikaia_std::index::at(node), __nikaia_stored); }
         { let __nikaia_stored = unit; nikaia_std::index::set(&mut self.preds, nikaia_std::index::at(node), __nikaia_stored); }
@@ -219,7 +219,7 @@ pub(crate) fn sv_fast_difference<T: SvDist>(book: &mut SvBook, cnf: &SvCnf, ids:
         last = -1;
         let mut c: i64 = 0;
         for clause in cnf.query.clauses.iter() {
-            let b = match sv_fast_bound(&book, *nikaia_std::index::get(&clause, 0)) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
+            let b = match sv_fast_bound(&book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
             if b.width > 0 {
                 let e = match sv_fast_edge(&b, zero) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
                 let via = match d.dist(e.from).checked_add(e.w) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
@@ -246,7 +246,7 @@ pub(crate) fn sv_fast_difference<T: SvDist>(book: &mut SvBook, cnf: &SvCnf, ids:
     for _ in 0..nodes {
         let unit = d.pred(v);
         if unit < 0 { return sv_fast_skip(); }
-        let b = match sv_fast_bound(&book, *nikaia_std::index::get(nikaia_std::index::get(&cnf.query.clauses, nikaia_std::index::at(unit)), 0)) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
+        let b = match sv_fast_bound(&book, *(&(&cnf.query.clauses[nikaia_std::index::at(unit)])[0])) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() };
         v = match sv_fast_edge(&b, zero) { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() }.from;
     }
     let start = v;
@@ -256,7 +256,7 @@ pub(crate) fn sv_fast_difference<T: SvDist>(book: &mut SvBook, cnf: &SvCnf, ids:
     loop {
         let unit = d.pred(v);
         if unit < 0 || (units.len() as i64) > nodes { return sv_fast_skip(); }
-        let l = *nikaia_std::index::get(nikaia_std::index::get(&cnf.query.clauses, nikaia_std::index::at(unit)), 0);
+        let l = *(&(&cnf.query.clauses[nikaia_std::index::at(unit)])[0]);
         sources.push(SvSrc::Lit(l));
         multipliers.push(1);
         units.push(match u32::try_from(unit).ok() { Some(__nikaia_value) => __nikaia_value, None => return sv_fast_skip() });

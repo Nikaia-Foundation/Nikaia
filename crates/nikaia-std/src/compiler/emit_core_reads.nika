@@ -1180,6 +1180,65 @@ impl EmitState {
 		// At `off` a proved index or cut is read as an unproved one is, and
 		// its place, the call Rust's panic names, goes into the table of
 		// sites (ADR-prover-checks-v2 D14).
+		// **A list's read is Rust's own `&xs[i]`** (#3558, docs/generated-code.md):
+		// `index::get` is the same `&self[key]` behind a call, which costs a
+		// program at `opt-level=0` 30 instructions a read and changes nothing at
+		// 3. The checker names the base of each list's read; a map's key,
+		// a cut and a fixed array (whose constant index past the end rustc
+		// refuses to build, where the language stops at run time) keep the call.
+		// The check goes after `(&`, where Rust's panic names the read.
+		let plain = !slicing
+			&& self.map_key(index, false) == null
+			&& self.facts.list_indices.contains(node_key(base))
+			&& !self.facts.array_lengths.contains_key(node_key(base))
+		if plain {
+			out.push("(&")
+			self.check_index(out, base, "index")
+			// **A `T?` proved not `null` is put in brackets** (#3558): its
+			// narrowed read takes a `&` before it as its own and writes
+			// `as_ref()` for it, where this `&` is the element's.
+			let narrowed = self.facts.narrowed_reads.contains_key(node_key(base))
+			if narrowed {
+				out.push("(")
+			}
+			if nested {
+				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
+			} else {
+				self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+			}
+			if narrowed {
+				out.push(")")
+			}
+			out.push("[")
+			if only_literals(index) {
+				self.emit_core_index_expr(
+					world,
+					walk,
+					out,
+					host,
+					index,
+					depth,
+					flow.inferred(),
+					scope,
+				)
+			} else if walk.never_negative(world, scope.function, index) {
+				out.push("(")
+				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+				out.push(") as usize")
+			} else {
+				out.push("nikaia_std::index::at(")
+				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+				out.push(")")
+			}
+			out.push("])")
+			if self.reads_through_handle(world, walk, scope.function, base) {
+				out.push(".get()")
+			}
+			if shares {
+				out.push(".clone()")
+			}
+			return
+		}
 		if self.map_key(index, false) == null {
 			self.check_index(out, base, if slicing { "cut" } else { "index" })
 		}

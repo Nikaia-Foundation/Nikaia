@@ -128,7 +128,7 @@ impl CheckState {
         let message = format!("`{}` always has a value, so `??` has nothing to replace.", shown); #[allow(clippy::redundant_locals)] let pieces = pieces;
         if index {
             let note = "A list read never comes back empty: an index that does not fit stops the program, and `??` only replaces a `null`.";
-            self.findings.push(check_refusal("NK1211", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Check the length first: `if {} < {}.len()`.", *nikaia_std::index::get(&pieces, 1), *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }))));
+            self.findings.push(check_refusal("NK1211", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Check the length first: `if {} < {}.len()`.", *(&pieces[1]), *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }))));
             return false;
         }
         let note = format!("`??` replaces a `null`, and a value of type `{}` is never `null`: only a type written with `?` can be.", seen.shown());
@@ -358,8 +358,8 @@ pub(crate) fn check_fields_map_first_written(state: &mut CheckState, world: &Che
                     let index_key = index_key_type(&state, world, index);
                     check_core_call_on_map_written(state, world, &base_name, index, &index_key, false, value, found, false, span);
                     let now = check_fields_map_parts(&nikaia_std::index::or(state.lookup(&base_name), || Ty::Unknown));
-                    if (*nikaia_std::index::get(&before, 0)).is_unknown() && !(*nikaia_std::index::get(&now, 0)).is_unknown() { state.a_map_key(world, nikaia_std::index::get(&now, 0), &index_key, index, true, span); }
-                    if (*nikaia_std::index::get(&before, 1)).is_unknown() && !(*nikaia_std::index::get(&now, 1)).is_unknown() { state.text_literal(world, nikaia_std::index::get(&now, 1), value, true); }
+                    if (*(&before[0])).is_unknown() && !(*(&now[0])).is_unknown() { state.a_map_key(world, (&now[0]), &index_key, index, true, span); }
+                    if (*(&before[1])).is_unknown() && !(*(&now[1])).is_unknown() { state.text_literal(world, (&now[1]), value, true); }
                 },
                 _ => { },
             }

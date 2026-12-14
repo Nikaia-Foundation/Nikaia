@@ -9256,10 +9256,10 @@ fn raw_sink_mut_judge(
 			}
 		}
 	}
-	for name in proved.drain() {
+	for name in proved {
 		walk.state.mut_proved.insert(name)
 	}
-	for (name, start) in starts.drain() {
+	for (name, start) in starts {
 		walk.state.mut_starts.insert(name, start)
 	}
 }

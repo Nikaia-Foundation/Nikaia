@@ -65,7 +65,7 @@ impl PrTrivia {
         let low = self.before(start);
         let mut around: i64 = -1;
         if low < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (low) as usize) } == start { around = low; } else if low > 0 { around = unsafe { nikaia_std::proven::sub::<i64>(low, 1) }; }
-        if around >= 0 && *nikaia_std::index::get(&self.ends, nikaia_std::index::at(around)) >= end { return; }
+        if around >= 0 && *(&self.ends[nikaia_std::index::at(around)]) >= end { return; }
         while low < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (low) as usize) } < end {
             self.starts.remove(nikaia_std::count::of(low));
             self.ends.remove(nikaia_std::count::of(low));

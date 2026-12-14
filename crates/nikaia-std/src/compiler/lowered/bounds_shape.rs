@@ -321,7 +321,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
 
 pub(crate) fn hands_on(params: Option<&Vec<bool>>, at: i64) -> bool {
     let given = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if at < given.len() as i64 { return *nikaia_std::index::get(&given, nikaia_std::index::at(at)); }
+    if at < given.len() as i64 { return *(&given[nikaia_std::index::at(at)]); }
     true
 }
 

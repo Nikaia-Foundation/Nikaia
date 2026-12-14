@@ -1,0 +1,5 @@
+-- a private fill
+[fn."pass"] maps = ["m: keyed"]
+-- a pub fill
+[fn."fill"] maps = ["m: keyed"]
+[fn."pass"] maps = ["m: keyed"]

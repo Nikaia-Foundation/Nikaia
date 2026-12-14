@@ -43,6 +43,34 @@ impl ReentrancyCheck {
 	}
 }
 
+/// **Whether the program keeps a view of its tasks**
+/// ([ADR-tasks-view-v1](../../docs/specification/adr/adr-tasks-view-v1.md)
+/// D1): with `yes`, each task records where it started and where it waits,
+/// and `SIGQUIT` (Ctrl+Break on Windows) writes them to a file while the
+/// program keeps running. With `no`, the default, nothing of it is emitted.
+pub enum TaskView {
+	/// `yes`: the records, the place before each pause and the handler.
+	Yes,
+	/// `no`, the default: the program is as it is without the key.
+	No,
+}
+
+impl TaskView {
+	pub fn parse(value: String) -> TaskView sync throws {
+		return match value {
+			"yes" => TaskView::Yes,
+			"no" => TaskView::No,
+			// A third word is refused, as `reentrancy-check`'s is.
+			other => throw Refused::Because(f"`task-view` is `yes` or `no`, not `{other}`."),
+		}
+	}
+
+	/// Whether the emitted program keeps the view.
+	pub fn is_on(self) -> bool sync {
+		return (match self { TaskView::Yes => true, else => false })
+	}
+}
+
 /// **How the generated driver is asked to cut the input**: on every core
 /// where the target has threads, `user-pool` deciding how many at run time
 /// (ADR-threads-v3 D1, D2), and `Off` on a target without them, which runs

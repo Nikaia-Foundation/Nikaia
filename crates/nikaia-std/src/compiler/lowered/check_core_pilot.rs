@@ -716,7 +716,7 @@ pub(crate) fn check_reflect_no_case(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn check_reflect_refuse_no_case(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, span: &Span) {
     match side {
-        Expr::Path(segments, _) => { if check_reflect_no_case(world, segments) { state.a_kind_arm_names_no_case(world.words.resolve(*nikaia_std::index::get(&segments, 2)), span); } },
+        Expr::Path(segments, _) => { if check_reflect_no_case(world, segments) { state.a_kind_arm_names_no_case(world.words.resolve(*(&segments[2])), span); } },
         _ => { },
     }
 }
@@ -795,7 +795,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
     if !check_reflect_kind_subject(state, world, value) { return None; }
     state.facts.kind_matches.insert(id_of(value) as i64);
     let subject: String = match value {
-        Expr::Path(segments, _) => format!("{}", world.words.resolve(*nikaia_std::index::get(&segments, 0))),
+        Expr::Path(segments, _) => format!("{}", world.words.resolve(*(&segments[0]))),
         _ => String::from(""),
     };
     let made = format!("$new {}", subject);
@@ -925,8 +925,8 @@ pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty>
         "Enum" => Some(first),
         "List" => Some(check_reflect_type_named("Vec", vec![first])),
         "Maybe" => Some(Ty::Nullable(nikaia_std::block::Boxed::new(first))),
-        "Map" => Some(check_reflect_type_named("HashMap", vec![first, check_reflect_type_named(nikaia_std::index::get(&names, 1), vec![])])),
-        "Array" => Some(check_reflect_type_named("Array", vec![first, check_reflect_type_named(nikaia_std::index::get(&names, 1), vec![])])),
+        "Map" => Some(check_reflect_type_named("HashMap", vec![first, check_reflect_type_named((&names[1]), vec![])])),
+        "Array" => Some(check_reflect_type_named("Array", vec![first, check_reflect_type_named((&names[1]), vec![])])),
         _ => None,
     }
 }

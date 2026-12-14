@@ -154,7 +154,7 @@ impl EmitState {
         let mut k: i64 = 0;
         for receiver in receivers.iter() {
             let receiver = *receiver;
-            let safe = *nikaia_std::index::get(&walked.safe, (k) as usize);
+            let safe = *(&walked.safe[(k) as usize]);
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if !self.facts.held_reaches.contains(&node_key(receiver)) { continue; }
             if !safe || !holdable { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("This `?.` returns a view of a value that's gone at the end of this line. Put the value in a `let` on the line before, and use `?.` on that name."), at: Some(span.start as i64) }, &"emit_core_hold_found")); }
@@ -512,6 +512,29 @@ impl EmitState {
                 _ => { },
             }
         }
+        let plain = !slicing && self.map_key(index, false).is_none() && self.facts.list_indices.contains(&node_key(base)) && !self.facts.array_lengths.contains_key(&node_key(base));
+        if plain {
+            out.push("(&");
+            self.check_index(out, base, "index");
+            let narrowed = self.facts.narrowed_reads.contains_key(&node_key(base));
+            if narrowed { out.push("("); }
+            if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?; }
+            if narrowed { out.push(")"); }
+            out.push("[");
+            if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else if walk.never_negative(world, &scope.function, index) {
+                out.push("(");
+                self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                out.push(") as usize");
+            } else {
+                out.push("nikaia_std::index::at(");
+                self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                out.push(")");
+            }
+            out.push("])");
+            if self.reads_through_handle(world, &walk, &scope.function, base) { out.push(".get()"); }
+            if shares { out.push(".clone()"); }
+            return Ok(());
+        }
         if self.map_key(index, false).is_none() { self.check_index(out, base, if slicing { "cut" } else { "index" }); }
         if nested {
             out.push("nikaia_std::index::get(");
@@ -784,7 +807,7 @@ pub(crate) fn emit_race_first_ends(world: &EmitWorld<'_, '_, '_, '_>, policy: Op
 
 pub(crate) fn emit_race_ordinal(at: i64) -> String {
     let all: Vec<&'static str> = vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-    nikaia_std::block::Text::from((*nikaia_std::index::get(&all, nikaia_std::index::at(at))).to_string())
+    nikaia_std::block::Text::from((*(&all[nikaia_std::index::at(at)])).to_string())
 }
 
 pub(crate) fn emit_race_chunk(count: i64) -> i64 {

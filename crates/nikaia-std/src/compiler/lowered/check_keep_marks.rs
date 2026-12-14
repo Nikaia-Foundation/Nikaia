@@ -15,7 +15,10 @@ pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, beside: &
                     None => { for method in methods.iter() { keep_marks_of_body(view, method, Some(&nikaia_std::block::Text::from(target_name.to_string())), own, library, &indexes, resolved, &mut *holes_of, opted, &mut out); } },
                     Some(t) => {
                         let owner = view.text(t);
-                        for method in methods.iter() { keep_marks_against_trait(view, method, &owner, &traits, &mut out); }
+                        for method in methods.iter() {
+                            keep_marks_against_trait(view, method, &owner, &traits, &mut out);
+                            keep_marks_fed_without_from(view, method, Some(&nikaia_std::block::Text::from(target_name.to_string())), &owner, &traits, own, library, &indexes, resolved, &mut *holes_of, &mut out);
+                        }
                     },
                 }
             },
@@ -118,6 +121,77 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
             }
         },
         _ => { },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+    match &method.node {
+        Item::Fn { name, args, body, is_extern, .. } => {
+            let is_extern = *is_extern; let name = *name;
+            if is_extern || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+            let called = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
+            let at_trait = format!("{}::{}", owner, called);
+            let marks = match *nikaia_std::index::get(&traits, &at_trait) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if (marks.len() as i64) != unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } { return; }
+            let found = match keeps_uses_of(view, &method.node, (match target {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }).as_deref(), own, library, &indexes, resolved, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let contract = match *nikaia_std::index::get(&own.functions, &found.key) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let mut at: i64 = 0;
+            for arg in args.iter() {
+                let parameter = view.text(arg.name);
+                let lent = !*unsafe { nikaia_std::proven::read(&marks, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } && !arg.mutable && !arg.keep;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                if !lent || !nikaia_std::list::contains(&contract.keeps, &parameter) { continue; }
+                if !arg.ty.is_view && keeps_a_copy_type(&written_ty(view.words, view.aliases, &arg.ty), &keeps_copy_types(view)) { continue; }
+                for expr in visited_in_block(body) {
+                    let into = match keep_marks_store_of(view, expr, args, &parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let span = nikaia_std::index::or(keep_marks_keeping_statement(view, method, (match target {
+                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                        None => None,
+                    }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of), || arg.span.clone());
+                    out.push(check_refusal("NK2302", &span, format!("`{}` stores a part of `{}` into `{}`, but `{}` does not say that `{}` receives views of `{}`.", found.key, parameter, into, at_trait, into, parameter), vec![format!("Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `{}`.", parameter)], Some(format!("Write `mut {}: … from {}` in `{}`, or store a copy with `.clone()`.", into, parameter, at_trait))));
+                    break;
+                }
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, args: &[FnArg], parameter: &str) -> Option<String> {
+    match expr {
+        Expr::MethodCall { receiver, method, args: given, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let word = view.text(method);
+            if word != "push" && word != "push_back" && word != "push_front" && word != "insert" { return None; }
+            let root = match hb_place_root(receiver, view.words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && view.text(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |value| { keep_marks_mentions(view, value, parameter) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(root); }
+            return None;
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, parameter: &str) -> bool {
+    match expr {
+        Expr::StructLit { fields, .. } => {
+            for field in fields.iter() {
+                let mentioned = match &field.value {
+                    None => view.text(field.name) == parameter,
+                    Some(value) => keep_marks_mentions(view, value, parameter),
+                };
+                if mentioned { return true; }
+            }
+            return false;
+        },
+        _ => {
+            let root = match hb_place_root(expr, view.words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return root == parameter;
+        },
     }
 }
 

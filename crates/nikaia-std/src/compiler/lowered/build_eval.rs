@@ -98,7 +98,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
         Expr::LitInterpolated { parts, .. } => bt_interpolated(parts, host, units, state)?,
         Expr::Path(path, _) => {
             if path.len() != 2 { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")); }
-            let ty = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
+            let ty = (*(&units[nikaia_std::index::at(state.unit)])).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
             let variant = (*unsafe { nikaia_std::proven::read(&units, (state.unit) as usize) }).text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
             if !bt_variant_of(units, state.unit, &ty, &variant) { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")); }
             BuildValue::Variant { ty, variant, payload: vec![] }
@@ -120,10 +120,10 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
-            let ty = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(name);
+            let ty = (*(&units[nikaia_std::index::at(state.unit)])).text(name);
             let mut held: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
             for field in fields.iter() {
-                let written = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(field.name);
+                let written = (*(&units[nikaia_std::index::at(state.unit)])).text(field.name);
                 let given = match field.value.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -135,7 +135,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; bt_field(base, name, host, units, state)? },
         Expr::MethodCall { method, .. } => {
             let method = *method;
-            return Err(nikaia_std::error::throwing(bt_not_folded(format!(".{}()", (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(method))), &"bt_expr"))
+            return Err(nikaia_std::error::throwing(bt_not_folded(format!(".{}()", (*(&units[nikaia_std::index::at(state.unit)])).text(method))), &"bt_expr"))
         },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); bt_call_expr(func, args, config, host, units, state)? },
         _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) },
@@ -145,7 +145,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
-    let name = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(symbol);
+    let name = (*(&units[nikaia_std::index::at(state.unit)])).text(symbol);
     let known = host.known(&name);
     if known.is_some() { return Ok(nikaia_std::index::or(known, || BuildValue::Bool(false))); }
     Ok(bt_constant_item(&name, host, units, state)?)
@@ -215,7 +215,7 @@ pub(crate) fn bt_element(on: &BuildValue, index_value: &BuildValue) -> Result<Bu
 // this was written - see `contracts::sync`.
 pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let on = bt_expr(base, host, units, state)?;
-    let field = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(name);
+    let field = (*(&units[nikaia_std::index::at(state.unit)])).text(name);
     Ok(match on {
         BuildValue::Struct { ref fields, .. } => {
             let found = fields.get(nikaia_std::index::as_text(&field));
@@ -236,7 +236,7 @@ pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[Conf
     Ok(match func {
         Expr::Path(path, _) => {
             if !config.is_empty() || path.len() != 2 { return Err(nikaia_std::error::throwing(bt_not_folded(String::from("a call")), &"bt_call_expr")); }
-            let parser = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
+            let parser = (*(&units[nikaia_std::index::at(state.unit)])).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
             let rule = (*unsafe { nikaia_std::proven::read(&units, (state.unit) as usize) }).text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
             if bt_variant_of(units, state.unit, &parser, &rule) {
                 let mut payload: Vec<BuildValue> = vec![];
@@ -266,7 +266,7 @@ pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[Conf
         },
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
-            let name = (*nikaia_std::index::get(&units, nikaia_std::index::at(state.unit))).text(symbol);
+            let name = (*(&units[nikaia_std::index::at(state.unit)])).text(symbol);
             if name == BT_ASSET { return Ok(bt_asset(args, host)?); }
             return Err(nikaia_std::error::throwing(bt_not_folded(format!("{}(…)", name)), &"bt_call_expr"))
         },
@@ -404,7 +404,7 @@ pub(crate) fn bt_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i
 
 pub(crate) fn bt_constant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, name: &str) -> Option<(i64, Expr)> {
     for at in bt_reach(units, unit) {
-        let value = match bt_comptime_in(nikaia_std::index::get(&units, nikaia_std::index::at(at)), name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let value = match bt_comptime_in((&units[nikaia_std::index::at(at)]), name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some((at, value));
     }
     None
@@ -424,7 +424,7 @@ pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name
     None
 }
 
-pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant(nikaia_std::index::get(&units, nikaia_std::index::at(at)), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant((&units[nikaia_std::index::at(at)]), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
     for item in file.items.iter() {
@@ -441,7 +441,7 @@ pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
 
 pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit: i64, which: &str, rule: &str) -> Option<(i64, Ty)> {
     for at in bt_reach(units, unit) {
-        let result = match bt_entry_result(nikaia_std::index::get(&units, nikaia_std::index::at(at)), which, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let result = match bt_entry_result((&units[nikaia_std::index::at(at)]), which, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some((at, result));
     }
     None
