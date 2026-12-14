@@ -5,6 +5,7 @@
 pub struct KeepContext {
     pub borrowing: collections::BTreeSet<String>,
     pub structs: collections::BTreeMap<String, DeclaredStruct>,
+    pub variants: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -16,8 +17,13 @@ pub struct DeclaredStruct {
 impl KeepContext {
     pub fn of(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> KeepContext {
         let mut structs: collections::BTreeMap<String, DeclaredStruct> = collections::BTreeMap::new();
+        let mut variants: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in items.iter() {
             match &item.node {
+                Item::Enum { name, variants: declared, .. } => {
+                    let name = *name;
+                    for one in declared.iter() { variants.insert(format!("{}::{}", names.resolve(name), names.resolve(one.name))); }
+                },
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
                     let mut written: Vec<(String, Type)> = vec![];
@@ -27,7 +33,7 @@ impl KeepContext {
                 _ => { },
             }
         }
-        KeepContext { borrowing: borrowing_types(names, items), structs }
+        KeepContext { borrowing: borrowing_types(names, items), structs, variants }
     }
     pub(crate) fn not_held(&self, names: &winnow_grammar::InternerContext, ty: &Type, seen: &mut Vec<String>) -> Option<String> {
         let name = names.resolve(ty.name);

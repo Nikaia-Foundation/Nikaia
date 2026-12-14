@@ -1683,7 +1683,8 @@ pub fn written_keeps_of(words: &winnow_grammar::InternerContext, items: &[Spanne
     out
 }
 
-pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &collections::BTreeMap<String, Vec<String>>, function: &str, list: &str, bindings: &[winnow_grammar::Symbol], body: &Block, last: &CheckLastWalk) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &collections::BTreeMap<String, Vec<String>>, kept: &collections::BTreeMap<String, Vec<i64>>, function: &str, list: &str, bindings: &[winnow_grammar::Symbol], body: &Block, last: &CheckLastWalk) -> bool {
     if last.read || last.viewed { return false; }
     let owned = match &*last.bound {
         "let" => last.made,
@@ -1694,19 +1695,72 @@ pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &colle
         _ => false,
     };
     if !owned { return false; }
-    let mut kept: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
-    for (name, params) in keeps.iter() {
-        let mut at: Vec<i64> = vec![];
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (position, param) = __nikaia_item; 
-            if AsRef::<str>::as_ref(&(param)) != AsRef::<str>::as_ref(&("")) { at.push(position as i64); }
-        } } } }
-        if !at.is_empty() { kept.insert(nikaia_std::block::Text::from(name.to_string()), at); }
-    }
-    a_walked_name_handed_whole(words, &kept, bindings, body)
+    a_walked_name_handed_whole(words, kept, bindings, body)
 }
 
-pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool {
+pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<i64>> {
+    let mut kept: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { name, receiver, args, .. } => {
+                let name = *name;
+                let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if receiver.is_some() { continue; }
+                let mut at: Vec<i64> = vec![];
+                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (position, arg) = __nikaia_item; 
+                    if arg.keep { at.push(position as i64); }
+                } } } }
+                kept.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), at);
+            },
+            _ => { },
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for item in items.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            match &item.node {
+                Item::Fn { name, receiver, args, body, .. } => {
+                    let name = *name;
+                    let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if receiver.is_some() { continue; }
+                    let callee = nikaia_std::block::Text::from(words.resolve(named).to_string());
+                    let mut found: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (position, arg) = __nikaia_item; 
+                        let at = position as i64;
+                        if arg.mutable || arg.ty.is_view || nikaia_std::index::or(match kept.get(nikaia_std::index::as_text(&callee)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.contains(&at)),
+                            None => None,
+                        }, || true) { continue; }
+                        if a_name_handed_on(words, &kept, &vec![arg.name], body, false) { found.push_in(at, nikaia_std::block::place::Turn); }
+                    } } } }
+                    if !found.is_empty() {
+                        let mut now = nikaia_std::index::or(match kept.get(nikaia_std::index::as_text(&callee)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || vec![].into());
+                        now.reserve(found.iter().size_hint().0); for at in found.iter() {
+                            let at = nikaia_std::num::value(at);
+                            now.push(at);
+                        }
+                        kept.insert(callee, now);
+                        changed = true;
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    kept
+}
+
+pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { a_name_handed_on(words, kept, bindings, body, true) }
+
+#[inline(always)]
+pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, returns: bool) -> bool {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for b in bindings.iter() {
         let b = *b;
@@ -1738,7 +1792,7 @@ pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept:
         };
         if handed { return true; }
     }
-    walked_assigns_a_name(words, body, &names)
+    walked_assigns_a_name(words, body, &names, returns)
 }
 
 pub(crate) fn walked_one_of(words: &winnow_grammar::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
@@ -1748,18 +1802,18 @@ pub(crate) fn walked_one_of(words: &winnow_grammar::InternerContext, expr: &Expr
     }
 }
 
-pub(crate) fn walked_assigns_a_name(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn walked_assigns_a_name(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>, returns: bool) -> bool {
     for stmt in block.stmts.iter() {
         let whole = match &stmt.node {
             Stmt::Assign { value, .. } => walked_one_of(words, value, names),
-            Stmt::Return(value) => match value {
+            Stmt::Return(value) => returns && match value {
                 None => false,
                 Some(given) => walked_one_of(words, given, names),
             },
             _ => false,
         };
         if whole { return true; }
-        for inner in check_visit_stmt_blocks(&stmt.node) { if walked_assigns_a_name(words, inner, names) { return true; } }
+        for inner in check_visit_stmt_blocks(&stmt.node) { if walked_assigns_a_name(words, inner, names, returns) { return true; } }
     }
     false
 }
