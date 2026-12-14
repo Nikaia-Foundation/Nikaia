@@ -29,14 +29,14 @@ pub(crate) fn forced_overflow_values(arena: &mut logic::TermArena, facts: &[i64]
     if names.is_empty() { return None; }
     let mut tied: collections::BTreeSet<String> = collections::BTreeSet::new();
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         arena.variables(fact, &mut tied);
     }
     for name in names.iter() { if !tied.contains(nikaia_std::index::as_text(&name)) { return None; } }
     let mut lows: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut highs: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         fact_bounds(&arena, fact, false, &mut lows, &mut highs);
     }
     if facts_range(&arena, term, &lows, &highs).is_some() { return None; }
@@ -45,7 +45,7 @@ pub(crate) fn forced_overflow_values(arena: &mut logic::TermArena, facts: &[i64]
     let values = values_of(names, &found);
     if (values.len() as i64) != names.len() as i64 || arena.int_value(term, &values).is_some() { return None; }
     for (name, value) in values.iter() {
-        let value = nikaia_std::num::value(value);
+        let value = *value;
         let named = arena.var(name);
         let pinned = arena.int(value);
         let forced = arena.equal(named, pinned);
@@ -64,7 +64,7 @@ pub(crate) fn fact_bounds(arena: &logic::TermArena, fact: i64, negated: bool, lo
         logic::SolverTerm::And(ref parts) => {
             if !negated {
                 for part in parts.iter() {
-                    let part = nikaia_std::num::value(part);
+                    let part = *part;
                     fact_bounds(arena, part, false, lows, highs);
                 }
             }

@@ -664,7 +664,7 @@ impl CheckState {
         self.written_at = vec![];
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
         found.reserve_in(moved.iter().size_hint().0, nikaia_std::block::place::Block); for (name, ty, at, who) in moved.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             let mut used: i64 = -1;
             for seen in read.iter() { if seen.0 == *name && seen.1 >= at && (used < 0 || seen.1 < used) { used = seen.1; } }
             if used < 0 { continue; }
@@ -740,7 +740,7 @@ impl CheckState {
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve_in(report.parts.iter().size_hint().0, nikaia_std::block::place::Block); for index in report.parts.iter() {
-            let index = nikaia_std::num::value(index);
+            let index = *index;
             names.push_in(format!("`{}`", (&outs[nikaia_std::index::at(index)]).part), nikaia_std::block::place::Block);
         }
         let mut part: String = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
@@ -1762,7 +1762,7 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
                             None => None,
                         }, || vec![].into());
                         now.reserve(found.iter().size_hint().0); for at in found.iter() {
-                            let at = nikaia_std::num::value(at);
+                            let at = *at;
                             now.push(at);
                         }
                         kept.insert(callee, now);

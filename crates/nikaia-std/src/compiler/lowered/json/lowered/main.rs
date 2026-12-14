@@ -89,7 +89,7 @@ pub(crate) fn blanks(r: &mut Reader<'_>) {
 
 pub(crate) fn expect_word(r: &mut Reader<'_>, word: &str) -> Result<(), nikaia_std::error::Thrown<Error>> {
     for w in word.as_bytes().iter() {
-        let w = nikaia_std::num::value(w);
+        let w = *w;
         if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, format!("expected `{}`", word)), &"expect_word")); }
         let c = peek(&r);
         if c != w { return Err(nikaia_std::error::throwing(fail(&r, format!("expected `{}`", word)), &"expect_word")); }

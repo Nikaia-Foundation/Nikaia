@@ -4,7 +4,7 @@
 pub fn check_claims_unproved(findings: &[CheckFinding], claims: &collections::BTreeMap<(i64, i64), FactClaim>) -> Vec<CheckFinding> {
     let mut unproved: Vec<CheckFinding> = vec![];
     unproved.reserve(claims.iter().size_hint().0); for ((start, _), claim) in claims.iter() {
-        let start = nikaia_std::num::value(start);
+        let start = *start;
         if claim.assumed || check_claims_refuted_at(findings, start) { continue; }
         let held = match match claim.held.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -42,7 +42,7 @@ pub fn check_function_shape_walks_in_std(facts: &CheckFacts) -> Vec<CheckFinding
 pub fn check_claims_assumes_in_std(claims: &collections::BTreeMap<(i64, i64), FactClaim>) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     refused.reserve(claims.iter().size_hint().0); for ((start, _), claim) in claims.iter() {
-        let start = nikaia_std::num::value(start);
+        let start = *start;
         if !claim.assumed { continue; }
         let at = u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
         refused.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: at, end: at + u32::try_from("assume".len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, code: String::from("NK1295"), message: String::from("`std` assumes nothing: an `assume` is refused in `std`'s Nikaia."), notes: vec![String::from("`std`'s `unsafe` lives in the small crates of ADR-218, each listed.")], help: Some(String::from("Prove the claim with `assert`, or move the code into a listed crate.")), labels: vec![], edit: None });

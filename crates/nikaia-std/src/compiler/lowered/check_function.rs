@@ -698,7 +698,7 @@ pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[C
             seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
         }
         for (_, binding) in state.facts.mut_arg_bindings.iter() {
-            let binding = nikaia_std::num::value(binding);
+            let binding = *binding;
             if binding == local.id { changed = true; }
         }
         if changed { state.facts.changed_rule_bindings.insert(format!("{}::{}", key, local.name)); }
@@ -1233,7 +1233,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_channel_items(state: &mut CheckState) {
     for (pair, number) in state.flow.channel_numbers.iter() {
-        let pair = nikaia_std::num::value(pair);let number = nikaia_std::num::value(number);
+        let pair = *pair;let number = *number;
         let decided: String = match match state.facts.number_lets.get(&number) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1241,11 +1241,11 @@ pub(crate) fn check_function_channel_items(state: &mut CheckState) {
         if !state.flow.channel_items.contains_key(&pair) { state.flow.channel_items.insert(pair, Ty::Named { name: decided, args: vec![], view: false }); }
     }
     for (pair, item) in state.flow.channel_items.iter() {
-        let pair = nikaia_std::num::value(pair);
+        let pair = *pair;
         state.facts.channel_items.insert(pair, item.clone());
     }
     for (node, pair) in state.flow.received_prints.iter() {
-        let node = nikaia_std::num::value(node);let pair = nikaia_std::num::value(pair);
+        let node = *node;let pair = *pair;
         let item: &Ty = match state.flow.channel_items.get(&pair) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if check_arguments_text(item) { state.facts.printed_text.insert(node); }
     }

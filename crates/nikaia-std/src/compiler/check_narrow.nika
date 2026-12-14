@@ -667,8 +667,11 @@ fn check_narrow_written_through(mut state: CheckState, expr: ref Expr) sync {
 	if bits >= 0 && bits % 32 < 16 {
 		state.facts.narrowed_reads.insert(node, bits + 16)
 	}
+	// An element written is written through its list (#3807): `xs[i] = v`
+	// and `h.b.xs[i] = v` lend the proved `xs` and `h.b` `mut`.
 	match walked {
 		Expr::Field { base, .. } => check_narrow_written_through(state, base),
+		Expr::Index { base, .. } => check_narrow_written_through(state, base),
 		else => {},
 	}
 }

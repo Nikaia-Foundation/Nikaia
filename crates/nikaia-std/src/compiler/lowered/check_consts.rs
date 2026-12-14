@@ -418,14 +418,14 @@ impl CheckState {
         let table = match build(&keys) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
         #[allow(unused_mut)] let mut disps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         disps.reserve_in(table.disps.iter().size_hint().0, nikaia_std::block::place::Block); for (d1, d2) in table.disps.iter() {
-            let d1 = nikaia_std::num::value(d1);let d2 = nikaia_std::num::value(d2);
+            let d1 = *d1;let d2 = *d2;
             disps.push_in(format!("({}, {})", d1, d2), nikaia_std::block::place::Block);
         }
         #[allow(unused_mut)] let mut written_keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut disps = disps;
         written_keys.reserve_in(table.keys.iter().size_hint().0, nikaia_std::block::place::Block); for key in table.keys.iter() { written_keys.push_in(format!("\"{}\"", as_a_literal(key)), nikaia_std::block::place::Block); }
         let mut written_values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values; #[allow(unused_mut, clippy::redundant_locals)] let mut disps = disps; #[allow(unused_mut, clippy::redundant_locals)] let mut written_keys = written_keys;
         written_values.reserve_in(table.order.iter().size_hint().0, nikaia_std::block::place::Block); for place in table.order.iter() {
-            let place = nikaia_std::num::value(place);
+            let place = *place;
             written_values.push_in(nikaia_std::block::Text::from((*(&values[nikaia_std::index::at(place)])).to_string()), nikaia_std::block::place::Block);
         }
         CheckTable { found: true, below: format!("Fixed<{}>", value_below), written: format!("Fixed::new({}, &[{}], &[{}], &[{}])", table.seed, nikaia_std::block::Text::from(disps.join(", ")), nikaia_std::block::Text::from(written_keys.join(", ")), nikaia_std::block::Text::from(written_values.join(", "))), said: false }

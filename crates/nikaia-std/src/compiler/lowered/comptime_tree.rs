@@ -350,7 +350,7 @@ pub fn comptime_reach_kept(pieces: &[Vec<ComptimePiece>]) -> Vec<Vec<bool>> {
                     true => piece.names.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match piece.names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { reached.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                 };
                 if reaches {
-                    { let __nikaia_stored = true; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut kept, (at) as usize) }), (piece_at) as usize, __nikaia_stored); }
+                    { let __nikaia_stored = true; ((*unsafe { nikaia_std::proven::slot(&mut kept, (at) as usize) }))[(piece_at) as usize] = __nikaia_stored; }
                     grew = true;
                     for name in piece.reads.iter() { reached.insert(nikaia_std::block::Text::from(name.to_string()).into_either()); }
                 }
@@ -1106,7 +1106,7 @@ pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contra
     rust.push_str(&host.preamble());
     rust.push('\n');
     for at in beside.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         rust.push_str(&body);
         rust.push('\n');
@@ -1156,7 +1156,7 @@ pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &co
         rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n");
         rust.push_str(&block_types_import(true));
         for at in theirs.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             let body = match host.emit_unit(at, &theirs, own, false, None) { Some(__nikaia_value) => __nikaia_value, None => return None };
             rust.push_str(&body);
             rust.push('\n');

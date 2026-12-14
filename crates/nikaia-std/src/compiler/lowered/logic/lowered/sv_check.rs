@@ -92,21 +92,21 @@ impl SvReplay {
     }
     pub(crate) fn row_known(&self, row: &SvRow) -> String {
         for c in row.cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if c >= self.columns { return format!("x{} is no column", c); }
         }
         String::from("")
     }
     pub(crate) fn real_in(&self, row: &SvRow) -> String {
         for c in row.cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if self.reals.contains(&c) { return format!("x{} is real, and an integer step may not touch it", c); }
         }
         String::from("")
     }
     pub(crate) fn lits_known(&self, lits: &[u32]) -> String {
         for l in lits.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             if ((l / 2u32) as i64) >= self.atoms.len() as i64 { return format!("literal {} names no atom", l); }
         }
         String::from("")
@@ -130,8 +130,8 @@ impl SvReplay {
         let mut touched: Vec<u32> = vec![];
         let unit = sv_unit_chain(&self.entries, &mut self.value, lits, hints, &mut touched);
         for l in touched.iter() {
-            let l = nikaia_std::num::value(l);
-            { let __nikaia_stored = 0; nikaia_std::index::set(&mut self.value, nikaia_std::index::at((l / 2u32) as i64), __nikaia_stored); }
+            let l = *l;
+            { let __nikaia_stored = 0; (self.value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
         }
         if unit != "" { return unit; }
         self.add_clause(lits.copy_owned())
@@ -212,7 +212,7 @@ impl SvReplay {
         if !contradiction { return format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel)); }
         let assumed = match self.walk.assumed(log, sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
         for l in assumed.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let negation = l ^ 1u32;
             if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
         }
@@ -262,7 +262,7 @@ impl SvReplay {
         }
         let assumed = match self.walk.assumed(log, sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
         for l in assumed.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let negation = l ^ 1u32;
             if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
         }
@@ -338,12 +338,12 @@ impl SvReplay {
 
 pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32], hints: &[u32], touched: &mut Vec<u32>) -> String {
     touched.reserve(lits.iter().size_hint().0); for l in lits.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         sv_assign(value, l ^ 1u32);
         touched.push(l);
     }
     touched.reserve(hints.iter().size_hint().0); for h in hints.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = nikaia_std::num::value(h);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = *h;
         let at = h as i64;
         if at >= entries.len() as i64 { return format!("hint {} is no earlier entry", h); }
         let clause = match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
@@ -352,7 +352,7 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
         };
         let mut open: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for l in clause.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             let v = sv_value(&value, l);
             if v > 0 { return format!("hint {} is already true", h); }
             if v == 0 { open.push_in(l, nikaia_std::block::place::Turn); }
@@ -367,7 +367,7 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
 
 pub(crate) fn sv_assign(value: &mut Vec<i64>, l: u32) {
     let at = (l / 2u32) as i64;
-    { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; nikaia_std::index::set(&mut *value, nikaia_std::index::at(at), __nikaia_stored); }
+    { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; (value)[nikaia_std::index::at(at)] = __nikaia_stored; }
 }
 
 pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {
@@ -387,7 +387,7 @@ pub(crate) fn sv_check_test_row(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: i, k });
         i += 1;
     }

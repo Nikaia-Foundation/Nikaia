@@ -62,7 +62,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
     let mut work = BpWork { walks: 0, asks: 0, worst: String::from("-"), most: 0 };
     let mut used: collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
     for k in order.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let item = *(&bodies[nikaia_std::index::at(k)]);
         match &item.node {
             Item::Fn { name, args, body, .. } => {
@@ -154,7 +154,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, bodies: &[&Spanned<Item>], owners: &[String], order: &[i64], grown: &collections::BTreeSet<i64>, used: &mut collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>>, work: &mut BpWork, out: &mut BoundsAllProven, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl FnMut(&Block, &[winnow_grammar::Symbol])) {
     for k in order.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let mut again = grown.contains(&k);
         let started = nikaia_std::index::or(match used.get(&k) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -355,31 +355,31 @@ pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String,
 
 pub(crate) fn bp_add(out: &mut BoundsAllProven, walked: &BoundsProven) {
     for at in walked.indices.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.indices.insert(at);
     }
     for at in walked.arithmetic.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.arithmetic.insert(at);
     }
     for at in walked.nonnegative.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.nonnegative.insert(at);
     }
     for at in walked.negations.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.negations.insert(at);
     }
     for at in walked.conversions.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.conversions.insert(at);
     }
     for at in walked.appends_open.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.appends_open.insert(at);
     }
     for (at, key) in walked.calls.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         out.calls.insert(at, nikaia_std::block::Text::from(key.to_string()));
     }
     for row in walked.trace.iter() { if !nikaia_std::list::contains(&out.trace, &row) { out.trace.push(nikaia_std::block::Text::from(row.to_string())); } }

@@ -182,7 +182,7 @@ pub(crate) fn sv_smt_assert<T: SvTh>(s: &mut SvSmt<T>) -> SvChecked {
 #[inline(always)]
 pub(crate) fn sv_smt_lemma<T: SvTh>(s: &mut SvSmt<T>, clause: &SvClause) -> bool {
     for l in clause.lits.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if !s.sat.knows(l) { return false; }
     }
     s.lemmas += 1;
@@ -215,7 +215,7 @@ pub(crate) fn sv_smt_propagate<T: SvTh>(s: &mut SvSmt<T>) -> bool {
     let implied = s.th.propagate(&s.sat.book);
     let mut any = false;
     for l in implied.iter() {
-        let l = nikaia_std::num::value(l);
+        let l = *l;
         if !s.sat.knows(l) || !*(&s.theory_atom[nikaia_std::index::at((l / 2u32) as i64)]) || s.sat.lit_value(l) != 0 { continue; }
         let why = match s.th.explain(l, &mut s.sat.book) { Some(__nikaia_value) => __nikaia_value, None => continue };
         s.propagated += 1;
@@ -320,7 +320,7 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
         let clause = unsafe { nikaia_std::proven::read(&cnf.query.clauses, (c) as usize) };
         let mut defined = clause.len() >= 2;
         for l in clause.iter() {
-            let l = nikaia_std::num::value(l);
+            let l = *l;
             if l % 2u32 == 0u32 || !*(&cnf.definition[nikaia_std::index::at((l / 2u32) as i64)]) { defined = false; }
         }
         if defined && !sv_smt_congruence(clause, *(&ids[(c) as usize]), &short_lit, &short_id, book, units, unit_ids, facts) { return false; }
@@ -338,7 +338,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     let mut p_ids: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut n_ids: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for h in clause.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = nikaia_std::num::value(h);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = *h;
         let a = (sv_not(h) / 2u32) as i64;
         let n = (*(&short_lit[nikaia_std::index::at(a)])).len() as i64;
         let mut rows: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -375,7 +375,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     let v0 = *(&values[0]);
     let mut d: i64 = 0;
     for v in values.iter() {
-        let v = nikaia_std::num::value(v);
+        let v = *v;
         d = match sv_gcd(d, match v.checked_sub(v0) { Some(__nikaia_value) => __nikaia_value, None => return true }) { Some(__nikaia_value) => __nikaia_value, None => return true };
     }
     if d < 2 { return true; }
@@ -500,7 +500,7 @@ pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
 pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, known: &[u32], cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
     let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: budget.clone(), checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true };
     for f in known.iter() {
-        let f = nikaia_std::num::value(f);
+        let f = *f;
         match s.th.fact(f, &mut s.sat.book) {
             SvChecked::Consistent => { },
             _ => { return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0); },
@@ -527,7 +527,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, kno
             for c in s.sat.carried() {
                 let mut inside = true;
                 for l in c.iter() {
-                    let l = nikaia_std::num::value(l);
+                    let l = *l;
                     if ((l / 2u32) as i64) >= atoms { inside = false; }
                 }
                 if inside { run.carried.push(c.copy_owned()); }
@@ -587,7 +587,7 @@ pub(crate) fn sv_real_truth(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::And(ref parts) => {
             let mut all = true;
             for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 let x = match sv_real_truth(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 all = all && x;
             }
@@ -596,7 +596,7 @@ pub(crate) fn sv_real_truth(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::Or(ref parts) => {
             let mut any = false;
             for part in parts.iter() {
-                let part = nikaia_std::num::value(part);
+                let part = *part;
                 let x = match sv_real_truth(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 any = any || x;
             }
@@ -620,7 +620,7 @@ pub(crate) fn sv_real_order(arena: &TermArena, a: i64, b: i64, values: &collecti
 
 pub(crate) fn sv_real_model_holds(arena: &TermArena, facts: &[i64], goal: i64, values: &collections::BTreeMap<String, SvRat>) -> bool {
     for fact in facts.iter() {
-        let fact = nikaia_std::num::value(fact);
+        let fact = *fact;
         let held = match sv_real_truth(arena, fact, values) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !held { return false; }
     }

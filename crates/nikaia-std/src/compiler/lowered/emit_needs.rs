@@ -116,7 +116,7 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
     }
     let mut lines: collections::BTreeMap<i64, (i64, i64)> = collections::BTreeMap::new();
     for (generated_at, source_at, unit) in rows.iter() {
-        let generated_at = nikaia_std::num::value(generated_at);let source_at = nikaia_std::num::value(source_at);let unit = nikaia_std::num::value(unit);
+        let generated_at = *generated_at;let source_at = *source_at;let unit = *unit;
         let generated = emit_needs_line_at(&starts, generated_at);
         if unit < 0 || unit >= nika.len() as i64 { continue; }
         let line = emit_needs_line_at(unsafe { nikaia_std::proven::read(&nika, (unit) as usize) }, source_at);
@@ -125,7 +125,7 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
     let mut out: String = String::from("");
     let mut indices: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (generated, (unit, line)) in lines.iter() {
-        let generated = nikaia_std::num::value(generated);let unit = nikaia_std::num::value(unit);let line = nikaia_std::num::value(line);
+        let generated = *generated;let unit = *unit;let line = *line;
         let path = if unit < paths.len() as i64 { nikaia_std::block::Text::from((*(&paths[nikaia_std::index::at(unit)])).to_string()) } else { String::from("<unknown>") };
         let mut index = nikaia_std::index::or(*nikaia_std::index::get(&indices, &path), || -1);
         if index < 0 {
@@ -150,7 +150,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         let from = *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })]);
         let mut column = 1;
         for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::at(from..check.at)).iter() {
-            let b = nikaia_std::num::value(b);
+            let b = *b;
             if b == 9 { column += 4; } else if b < 128 || b >= 192 { column += 1; }
         }
         places.entry((line, column)).or_insert(nikaia_std::block::Text::from(check.what.to_string()));
@@ -158,7 +158,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
     #[allow(unused_mut)] let mut proofs: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut rows: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut proofs = proofs;
     for ((line, column), what) in places.iter() {
-        let line = nikaia_std::num::value(line);let column = nikaia_std::num::value(column);
+        let line = *line;let column = *column;
         let mut index: i64 = -1;
         for at in 0..proofs.len() as i64 { if *unsafe { nikaia_std::proven::read(&proofs, (at) as usize) } == *what { index = at; } }
         if index < 0 {

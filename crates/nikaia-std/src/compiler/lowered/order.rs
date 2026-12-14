@@ -624,7 +624,7 @@ pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: 
     out.push_str(&format!("{}: {} {} an `async` form starts, {} of them started first\n", key, count, noun, first));
     let mut number = 0;
     for (id, site) in walk.sites.iter() {
-        let id = nikaia_std::num::value(id);let site = *site;
+        let id = *id;let site = *site;
         number += 1;
         let row = task_row(lines, site.start);
         if row < 0 { continue; }
@@ -651,7 +651,7 @@ pub(crate) fn task_fields(id: i64, site: &TaskSite, line: i64, lines: &[&str], w
         CheckAsyncWaitAt::BeforeStatement(at) => {
             let mut last = site.end;
             for end in walk.ends.iter() {
-                let end = nikaia_std::num::value(end);
+                let end = *end;
                 if end <= at && end > last { last = end; }
             }
             (task_lines(line, task_last_line(lines, last)), format!("before line {}", task_line_of(lines, at)), ends)

@@ -49,7 +49,7 @@ pub(crate) fn sv_tidy(h: &SvHeld, book: &mut SvBook) -> Option<SvHeld> {
 pub(crate) fn sv_column_uses(held: &[SvHeld], r: &SvRow) -> Vec<i64> {
     let mut uses: Vec<i64> = vec![];
     for c in r.cols.iter() {
-        let c = nikaia_std::num::value(c);
+        let c = *c;
         while (uses.len() as i64) <= c as i64 { uses.push(0); }
     }
     for h in held.iter() {
@@ -66,7 +66,7 @@ pub(crate) fn sv_column_uses(held: &[SvHeld], r: &SvRow) -> Vec<i64> {
 
 pub(crate) fn sv_has_unit(r: &SvRow) -> bool {
     for k in r.ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         if k == 1 || k == -1 { return true; }
     }
     false
@@ -187,7 +187,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
     let mut top: i64 = -1;
     for h in held.iter() {
         for c in h.row.cols.iter() {
-            let c = nikaia_std::num::value(c);
+            let c = *c;
             if (c as i64) > top { top = c as i64; }
         }
     }
@@ -195,8 +195,8 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
     while (place.len() as i64) <= top { place.push_in(-1, nikaia_std::block::place::Block); }
     for h in held.iter() {
         for c in h.row.cols.iter() {
-            let c = nikaia_std::num::value(c);
-            { let __nikaia_stored = 0; nikaia_std::index::set(&mut place, nikaia_std::index::at(c as i64), __nikaia_stored); }
+            let c = *c;
+            { let __nikaia_stored = 0; (place)[nikaia_std::index::at(c as i64)] = __nikaia_stored; }
         }
     }
     let mut cols: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -248,7 +248,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
             z = unsafe { nikaia_std::proven::add::<i64>(z, 1) };
         }
         for at in (*unsafe { nikaia_std::proven::read(&rows_of, (ui) as usize) }).iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             let a = sv_row_coef(&(&held[nikaia_std::index::at(at)]).row, u);
             let mut t: i64 = 0;
             while ((t) as usize) < unsafe { nikaia_std::proven::read(&held, (at) as usize) }.row.cols.len() {
@@ -491,7 +491,7 @@ pub(crate) fn sv_omega_test_row1(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         terms.push(SvTerm { col: i, k });
         i += 1;
     }
@@ -503,7 +503,7 @@ pub(crate) fn sv_omega_test_le(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_
 pub(crate) fn sv_omega_test_eq(atoms: &mut Vec<SvAtom>, ks: &[i64], c: i64) {
     let mut neg: Vec<i64> = vec![];
     neg.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         neg.push(-k);
     }
     atoms.push(sv_omega_test_le(&ks, c));
@@ -621,7 +621,7 @@ pub(crate) fn sv_omega_test_run(title: &str, names: &[String], atoms: &[SvAtom],
         SvChecked::Conflict(ref c) => {
             let mut hints: Vec<u32> = vec![];
             hints.reserve(c.lits.iter().size_hint().0); for l in c.lits.iter() {
-                let l = nikaia_std::num::value(l);
+                let l = *l;
                 hints.push(*(&inputs[nikaia_std::index::at((l / 2u32) as i64)]));
             }
             hints.push(c.id);

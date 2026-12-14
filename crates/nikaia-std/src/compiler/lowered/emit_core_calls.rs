@@ -81,7 +81,7 @@ pub(crate) fn emit_call_bound_checks(names: &[String], hoisted: &[i64], checks: 
     #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
     for k in hoisted.iter() {
-        let k = nikaia_std::num::value(k);
+        let k = *k;
         let at = k + first;
         if at < names.len() as i64 && *(&names[nikaia_std::index::at(at)]) != "self" {
             bound.push_in(nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(at)])).to_string()), nikaia_std::block::place::Block);
@@ -2729,7 +2729,7 @@ impl EmitState {
         }
         let mut at: i64 = 0;
         for receiver in receivers.iter() {
-            let receiver = nikaia_std::num::value(receiver);
+            let receiver = *receiver;
             walk.stream_variants.insert(receiver, at);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
@@ -3087,7 +3087,7 @@ impl EmitState {
         let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&root)), || 1);
         let mut by_arg: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
         for (arg, buffers) in holds.iter() {
-            let arg = nikaia_std::num::value(arg);
+            let arg = *arg;
             let mut keeps: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match buffers.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             while (keeps.len() as i64) < width {
                 let last = *(&keeps[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1) })]);

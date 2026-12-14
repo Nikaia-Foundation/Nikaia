@@ -81,7 +81,7 @@ pub(crate) fn position_word(owner: &TextOwner, path: &[i64]) -> String {
     let mut word = owner_word(owner);
     word.push_str(" @");
     for step in path.iter() {
-        let step = nikaia_std::num::value(step);
+        let step = *step;
         { use ::core::fmt::Write as _; let _ = word.write_fmt(format_args!(" {}", step)); };
     }
     word
@@ -3788,7 +3788,7 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
             let mut one: collections::BTreeSet<i64> = collections::BTreeSet::new();
             if sources_of_a_method(contract, &mut one) {
                 for at in one.iter() {
-                    let at = nikaia_std::num::value(at);
+                    let at = *at;
                     from.insert(at);
                 }
             } else if late_hands_back_an_element(signature) { from.insert(-1); } else { every = false; }
@@ -3808,18 +3808,18 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
     }
     let mut arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for node in late.found.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if !late.kept_parts.contains(&node) { arms.insert(node.clone()); }
     }
     let mut lent: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for node in late.lent.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if !late.kept_parts.contains(&node) { lent.insert(node.clone()); }
     }
     let mut moved: collections::BTreeMap<i64, (String, String)> = collections::BTreeMap::new();
     let mut held: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for (node, position) in late.moved.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if arms.contains(&node) {
             moved.insert(node.clone(), position.clone());
             if late.held_moves.contains(&node) { held.insert(node.clone()); }
@@ -4571,7 +4571,7 @@ pub(crate) fn late_kept_literals(callee: &str, args: &[Expr], ask: &TierAsk<'_, 
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         for node in parts.iter() {
-            let node = nikaia_std::num::value(node);
+            let node = *node;
             late.kept_parts.insert(node);
         }
     }
@@ -5841,18 +5841,18 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     }
     for (word, position) in from.known.iter() { if !into.known.contains_key(nikaia_std::index::as_text(&word)) { into.known.insert(nikaia_std::block::Text::from(word.to_string()), position.clone()); } }
     for (at, kept) in from.literal_lets.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         into.literal_lets.entry(at.clone()).or_insert(collections::BTreeSet::new()).extend(kept.iter().cloned());
     }
     into.owned_lets.extend(from.owned_lets.iter().cloned());
     for (at, hand) in from.wraps.iter() {
-        let at = nikaia_std::num::value(at);let hand = *hand;
+        let at = *at;let hand = *hand;
         into.wraps.insert(at.clone(), hand.clone());
     }
     into.param_into.extend(from.param_into.iter().cloned());
     into.handed_beyond.extend(from.handed_beyond.iter().cloned());
     for (at, wraps) in from.hole_wraps.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         into.hole_wraps.entry(at.clone()).or_insert(vec![]).extend(wraps.iter().cloned());
     }
     into.links.extend(from.links.iter().cloned());
@@ -5860,7 +5860,7 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.viewed.extend(from.viewed.iter().cloned());
     into.still_into.extend(from.still_into.iter().cloned());
     for (at, target) in from.adopted.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         into.adopted.insert(at.clone(), target.clone());
     }
     into.demoted.extend(from.demoted.iter().cloned());
@@ -5876,12 +5876,12 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
         into.lent_kinds.insert(nikaia_std::block::Text::from(word.to_string()), kinds_joined(&before, &kinds));
     }
     for (word, count) in from.uses.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         let before = nikaia_std::index::or(*nikaia_std::index::get(&into.uses, word), || 0);
         into.uses.insert(nikaia_std::block::Text::from(word.to_string()), before + count);
     }
     for (word, count) in from.lent_uses.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         let before = nikaia_std::index::or(*nikaia_std::index::get(&into.lent_uses, word), || 0);
         into.lent_uses.insert(nikaia_std::block::Text::from(word.to_string()), before + count);
     }
@@ -5889,7 +5889,7 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.read_into.extend(from.read_into.iter().cloned());
     into.unlinked.extend(from.unlinked.iter().cloned());
     for (word, count) in from.arg_uses.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         let before = nikaia_std::index::or(*nikaia_std::index::get(&into.arg_uses, word), || 0);
         into.arg_uses.insert(nikaia_std::block::Text::from(word.to_string()), before + count);
     }
@@ -5899,12 +5899,12 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.grown_lets.extend(from.grown_lets.iter().cloned());
     into.kept_through.extend(from.kept_through.iter().cloned());
     for (word, count) in from.arm_uses.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         let before = nikaia_std::index::or(*nikaia_std::index::get(&into.arm_uses, word), || 0);
         into.arm_uses.insert(nikaia_std::block::Text::from(word.to_string()), before + count);
     }
     for (node, word) in from.param_arm_into.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         into.param_arm_into.insert(node.clone(), nikaia_std::block::Text::from(word.to_string()));
     }
     for (word, forced) in from.forced.iter() { if !into.forced.contains_key(nikaia_std::index::as_text(&word)) { into.forced.insert(nikaia_std::block::Text::from(word.to_string()), forced.clone()); } }
@@ -5915,11 +5915,11 @@ pub(crate) fn tier_reads_changed(reads: &TierReads, tiers: &collections::BTreeSe
     for word in tiers.iter() { if reads.tiers.contains(nikaia_std::index::as_text(&word)) { return true; } }
     for word in keeping.iter() { if reads.keeping.contains(nikaia_std::index::as_text(&word)) { return true; } }
     for node in arms.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if reads.arms.contains(&node) { return true; }
     }
     for at in adopted.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if reads.adopted.contains(&at) { return true; }
     }
     false
@@ -5953,11 +5953,11 @@ pub(crate) fn changed_words(a: &collections::BTreeSet<String>, b: &collections::
 pub(crate) fn changed_nodes(a: &collections::BTreeSet<i64>, b: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64> {
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for node in a.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if !b.contains(&node) { out.insert(node.clone()); }
     }
     for node in b.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if !a.contains(&node) { out.insert(node.clone()); }
     }
     out
@@ -5967,7 +5967,7 @@ pub(crate) fn changed_nodes(a: &collections::BTreeSet<i64>, b: &collections::BTr
 pub(crate) fn changed_adopted(a: &collections::BTreeMap<i64, Declaring>, b: &collections::BTreeMap<i64, Declaring>) -> collections::BTreeSet<i64> {
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for (at, target) in a.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if !b.contains_key(&at) {
             out.insert(at.clone());
             continue;
@@ -5976,7 +5976,7 @@ pub(crate) fn changed_adopted(a: &collections::BTreeMap<i64, Declaring>, b: &col
         if owner_word(&target.owner) != owner_word(&other.owner) { out.insert(at.clone()); }
     }
     for (at, _) in b.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if !a.contains_key(&at) { out.insert(at.clone()); }
     }
     out
@@ -6274,7 +6274,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
             }
         }
         for (at, kept) in flows.literal_lets.iter() {
-            let at = nikaia_std::num::value(at);
+            let at = *at;
             let mut owned = flows.owned_lets.contains(&at);
             for word in kept.iter() {
                 let tier = tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, word) {
@@ -6394,7 +6394,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
     }
     for word in flows.viewed.iter() { out.insert(nikaia_std::block::Text::from(word.to_string()), Tier::View); }
     for (word, count) in flows.arm_uses.iter() {
-        let count = nikaia_std::num::value(count);
+        let count = *count;
         if nikaia_std::index::or(*nikaia_std::index::get(&flows.uses, word), || 0) == count && !flows.changed.contains(nikaia_std::index::as_text(&word)) && !a_published_parameter(word, flows, declared) { out.insert(nikaia_std::block::Text::from(word.to_string()), Tier::View); }
     }
     let mut viewing: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -6546,7 +6546,7 @@ pub(crate) fn outlived_by_a_keeper(key: &str, at: i64, args: &[Expr], ask: &Tier
     let source = match tie_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let held = tie_depth(&source, walk);
     for (from, other) in walk.kept_into.iter() {
-        let other = nikaia_std::num::value(other);
+        let other = *other;
         if *from == word && other < args.len() as i64 {
             let root = match tie_root((&args[nikaia_std::index::at(other)]), ask) { Some(__nikaia_value) => __nikaia_value, None => return true };
             let mut depth = tie_depth(&root, walk);
@@ -6582,7 +6582,7 @@ pub(crate) fn kept_through_a_call(key: &str, at: i64, args: &[Expr], ask: &TierA
     let reading = tier_keeping_read(nikaia_std::block::Text::from(word.to_string()), walk);
     let kept = walk.kept_into.copy_owned();
     for (to, other) in kept.iter() {
-        let other = nikaia_std::num::value(other);
+        let other = *other;
         if *to == word && other < args.len() as i64 {
             let index = match own_parameter_index((&args[nikaia_std::index::at(other)]), ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
             walk.flows.kept_through.insert((nikaia_std::block::Text::from(from.to_string()), index));
@@ -6604,11 +6604,11 @@ pub(crate) fn own_parameter_index(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_
 pub(crate) fn changed_keepers(a: &collections::BTreeSet<(String, i64)>, b: &collections::BTreeSet<(String, i64)>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (from, other) in a.iter() {
-        let other = nikaia_std::num::value(other);
+        let other = *other;
         if !b.contains(&(nikaia_std::block::Text::from(from.to_string()), other)) { out.insert(nikaia_std::block::Text::from(from.to_string())); }
     }
     for (from, other) in b.iter() {
-        let other = nikaia_std::num::value(other);
+        let other = *other;
         if !a.contains(&(nikaia_std::block::Text::from(from.to_string()), other)) { out.insert(nikaia_std::block::Text::from(from.to_string())); }
     }
     out
@@ -6646,7 +6646,7 @@ pub(crate) fn viewed_param_arms(flows: &Flows, before: &collections::BTreeSet<i6
         counts.insert(nikaia_std::block::Text::from(word.to_string()), held + 1);
     }
     for (at, word) in flows.param_arm_into.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let named = nikaia_std::index::or(*nikaia_std::index::get(&flows.uses, word), || 0);
         let arms = nikaia_std::index::or(*nikaia_std::index::get(&counts, word), || 0);
         if named == arms { out.insert(at.clone()); }
@@ -6777,7 +6777,7 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
     let mut walk = TierWalk { declared, tiers: collections::BTreeMap::new(), flows: no_flows(), locals: collections::BTreeMap::new(), frames: vec![], result: None, in_hole: false, hole_text: -1, lent_self: false, adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), handed_back: -1, unlent: collections::BTreeSet::new(), read_here: false, tail_back: false, ties: collections::BTreeMap::new(), late: collections::BTreeSet::new(), late_args: collections::BTreeSet::new(), late_params: collections::BTreeSet::new(), late_lent: collections::BTreeSet::new(), late_cuts: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), kept_into: collections::BTreeSet::new(), param_arms: collections::BTreeSet::new(), reads: no_reads(), function: String::from(""), stmt: Span { start: 0, end: 0 }, tuple_items: collections::BTreeMap::new(), closure_owns: false, lambda_lists: collections::BTreeMap::new(), local_walks: false, last_walks: collections::BTreeMap::new(), written_keeps: written_keeps_of(ask.names, &program.items), kept_params: kept_params_of(ask.names, &program.items), grown: collections::BTreeSet::new(), grown_texts: collections::BTreeSet::new() };
     let found = late_arms(program, &walk.declared, ask);
     for cut in found.cuts.iter() {
-        let cut = nikaia_std::num::value(cut);
+        let cut = *cut;
         if !found.args.contains(&cut) { walk.late_cuts.insert(cut.clone()); }
     }
     walk.late = found.arms;
@@ -6846,7 +6846,7 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
     let mut lets: collections::BTreeSet<i64> = collections::BTreeSet::new();
     lets.extend(walk.flows.owned_lets.iter().cloned());
     for (at, kept) in walk.flows.literal_lets.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         for word in kept.iter() {
             if !walk.tiers.contains_key(nikaia_std::index::as_text(&word)) {
                 lets.insert(at.clone());
@@ -6856,13 +6856,13 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
     }
     let mut adopted: collections::BTreeMap<i64, TierAdopted> = collections::BTreeMap::new();
     for (at, target) in walk.flows.adopted.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         adopted.insert(at.clone(), TierAdopted { owner: target.owner.clone(), ty: target.ty.clone() });
     }
     let mut viewed_arms = walk.flows.viewed_arms.copy_owned();
     let mut refused_moves: collections::BTreeMap<i64, TierRefusal> = collections::BTreeMap::new();
     for (node, moved) in found.moved.iter() {
-        let node = nikaia_std::num::value(node);
+        let node = *node;
         if !viewed_arms.contains(&node) { continue; }
         let held = nikaia_std::index::or(match *nikaia_std::index::get(&walk.tiers, &moved.0) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -6884,7 +6884,7 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
 pub(crate) fn same_adopted(a: &collections::BTreeMap<i64, Declaring>, b: &collections::BTreeMap<i64, Declaring>) -> bool {
     if (a.len() as i64) != b.len() as i64 { return false; }
     for (at, target) in a.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         let other = match *nikaia_std::index::get(&b, &at) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if owner_word(&target.owner) != owner_word(&other.owner) { return false; }
     }
@@ -6917,7 +6917,7 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
         tiers.insert(tw_key(&position.owner, &position.path), tier);
     }
     for (at, target) in decided.adopted.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let at = nikaia_std::num::value(at);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let at = *at;
         let owner = tw_key(&target.owner, &no_path());
         let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for (key, tier) in tiers.iter() {
@@ -6974,7 +6974,7 @@ pub(crate) fn tw_declare(ty: &mut Option<Type>, at: i64, job: &TwLets) {
         };
     }
     for (wanted, path, tier) in job.marks.iter() {
-        let wanted = nikaia_std::num::value(wanted);let tier = *tier;
+        let wanted = *wanted;let tier = *tier;
         if wanted == at { tw_mark_maybe(ty, path, &tier); }
     }
 }
@@ -7226,7 +7226,7 @@ pub fn tier_write(program: &mut Program, words: &winnow_grammar::InternerContext
     }
     let mut adopted: collections::BTreeMap<i64, Type> = collections::BTreeMap::new();
     for (at, target) in decided.adopted.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         adopted.insert(at, target.ty.clone());
     }
     let job = TwLets { lets: decided.lets.copy_owned(), text, adopted, marks };
@@ -7399,7 +7399,7 @@ pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> Sli
 
 pub(crate) fn sf_join(own: &mut collections::BTreeMap<String, bool>, other: &collections::BTreeMap<String, bool>) {
     for (key, every) in other.iter() {
-        let every = nikaia_std::num::value(every);
+        let every = *every;
         let before = nikaia_std::index::or(own.get(nikaia_std::index::as_text(&key)), || true);
         own.insert(nikaia_std::block::Text::from(key.to_string()), before && every);
     }
@@ -7861,7 +7861,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
         if binding.is_some() {
             let mut walked = measured.copy_owned();
             for id in iters.iter() {
-                let id = nikaia_std::num::value(id);
+                let id = *id;
                 walked.insert(id);
             }
             only_read = hb_only_field_reads(&root, &visited, &reads, &walked, words) && hb_binding_only_read(nikaia_std::index::or(binding.as_deref(), || ""), &visited, &reads, words);
@@ -8244,7 +8244,7 @@ pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &winnow_grammar::Intern
     let sources = match views.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut out: Vec<&Expr> = vec![];
     for at in sources.iter() {
-        let at = nikaia_std::num::value(at);
+        let at = *at;
         if at < 0 || at >= given.len() as i64 { return None; }
         let argument = unsafe { nikaia_std::proven::read(&given, (at) as usize) };
         if hb_place_root(argument, words).is_some() { out.push(argument); } else { out.extend(match hb_call_sources(argument, words, views) { Some(__nikaia_value) => __nikaia_value, None => return None }); }

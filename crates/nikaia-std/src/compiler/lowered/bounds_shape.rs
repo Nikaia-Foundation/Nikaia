@@ -72,7 +72,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     for (name, times) in seen.bound.iter() {
-        let times = nikaia_std::num::value(times);
+        let times = *times;
         seen.shape.bound.insert(nikaia_std::block::Text::from(name.to_string()));
         if times > 1 { seen.shape.twice.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
