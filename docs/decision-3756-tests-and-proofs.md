@@ -124,13 +124,33 @@ and the probes show each row is real. A scan that does not go through
 that is not a proof. Before any option ships, a test per row and per place
 (the same file, another file) should show the check kept.
 
-**Records for re-proving only where needed** (option 3's full form). The
-walks already record what they read of the first two rows and of the
-returns (`assumed_read`, `used`, `found_read`, #2396). The derived
-preconditions are recorded only for the rules' settle (`held_reads`,
-#3326). They and the walks over fields and returns only **grow** across
-rounds (`derived_settle`, `bp_rules_again`); re-proving after a test broke
-one needs them to **shrink**, which nothing handles today.
+**Records for re-proving only where needed** (option 3's full form). Each
+row was checked for whether a walk records every read of it (2026-12-14):
+
+| Fact | Where a walk reads it | Recorded |
+|---|---|---|
+| A field's bounds | only through `bounding_assumed`; the other reads of `walk.assumed` are of the body's own names, and the direct reads of `context.around.field_bounds` are the walks over fields and `rules_check`, which keys its cache by them | completely: `assumed_read` |
+| A found rule | given at the walk's start (`rules_settle`) for `self` and each parameter of the type, and used from `walk.rules` | completely, and more than used: `used` names every rule given (`rules_used`) |
+| A derived precondition | only a function's **own** entry, at its start (`bounding_derived_entry`, "the one part of `context.around.derived` a walk reads"); a caller reads of its callee the claims to prove and the appends it counts, both read off the callee's source by `derived_of`, never its entry | implicitly: by the body itself (`derived_key`); what each call proved, by `BoundsProven.derived` |
+| What a function returns (D4, D5) | at each call | completely: `found_read`, `found_asked`, `self_read` |
+
+So the records are complete for the three rows and for what follows from
+them, as far as reading shows. Two things are still missing:
+
+* **The records leave the walk only for `rules_check`.** `assumed_read`,
+  `found_read` and `self_read` key that cache and are not handed back with
+  `BoundsProven`. Handing them back changes nothing else.
+* **Nothing can shrink.** Derived preconditions, the held rules and the
+  walks over fields and returns only **grow** across rounds
+  (`derived_settle`, `bp_rules_again`, `bp_pre_walks`). Re-proving after a
+  test broke a fact needs them to **shrink**. The order of the rounds makes
+  the dependencies one-way: the walks over fields and returns run before any
+  derived precondition is set (`bp_pre_walks` comes before the main loop),
+  so a broken precondition never reaches them. A broken field bound or rule
+  does: both walks read them.
+
+`Item::Bench` has branches in the scans but no syntax: the parser makes
+none, so a bench cannot break anything today.
 
 ## 4. Options
 
