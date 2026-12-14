@@ -387,7 +387,7 @@ impl LgIndexed {
             common = kept;
         }
         let mut out: Vec<LgLin> = vec![];
-        for form in common.iter() { if !form.terms.is_empty() { out.push(LgLin { terms: form.terms.copy_owned(), constant: form.constant }); } }
+        for form in common { if !form.terms.is_empty() { out.push(LgLin { terms: form.terms.copy_owned(), constant: form.constant }); } }
         out
     }
     pub(crate) fn items(&mut self, formula: &LgFormula) -> Vec<LgItem> {

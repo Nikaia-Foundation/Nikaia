@@ -675,11 +675,11 @@ pub = true
 sync = true
 throws = ["Error"]
 returns = "anchor: from input, directives: from input, raw: from input, style: from input, value: from input"
-keeps = ["input", "limits"]
+keeps = ["limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."load_error"]
 sync = true
@@ -844,11 +844,11 @@ pub = true
 sync = true
 throws = ["Error"]
 returns = "from input"
-keeps = ["input", "limits"]
+keeps = ["limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
 
 [fn."parsed"]
 sync = true

@@ -274,6 +274,7 @@ pub(crate) enum Seek {
     Mentioned(String),
     ValuesRead(String),
     Unvisited(collections::BTreeSet<i64>),
+    Caught,
 }
 
 pub(crate) fn length_stays(body: &Block, list: &str, words: &winnow_grammar::InternerContext) -> bool { !seek_block(body, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words) }
@@ -424,6 +425,11 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
             Stmt::Return(value) => unseen_return((value).as_ref(), seen),
             _ => false,
         },
+        Seek::Caught => match stmt {
+            Stmt::For { handler, .. } => handler.is_some(),
+            Stmt::Emit(value) => seek_expr(value, seek, words),
+            _ => false,
+        },
     }
 }
 
@@ -462,6 +468,7 @@ pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::
             Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); unseen_return((value).as_ref(), seen) },
             _ => false,
         },
+        Seek::Caught => matches!(expr, Expr::TryCatch { .. }),
     }
 }
 

@@ -514,6 +514,25 @@ pub(crate) fn ledger_error_sets_named(typed: &Ledger, ledger: &Ledger) -> bool {
     typed.code_throws != ledger.code_throws
 }
 
+pub(crate) fn ledger_units_catch(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> bool {
+    for view in units.iter() { for item in view.items.iter() { if item_catches(&item.node, view.words) { return true; } } }
+    false
+}
+
+pub(crate) fn item_catches(item: &Item, words: &winnow_grammar::InternerContext) -> bool {
+    match item {
+        Item::Fn { body, .. } => return seek_block(body, &Seek::Caught, words),
+        Item::Impl { methods, .. } => {
+            for method in methods.iter() { if item_catches(&method.node, words) { return true; } }
+            return false;
+        },
+        Item::Test { body, .. } => return seek_block(body, &Seek::Caught, words),
+        Item::Bench { body, .. } => return seek_block(body, &Seek::Caught, words),
+        Item::Comptime { value, .. } => return seek_expr(value, &Seek::Caught, words),
+        _ => return false,
+    }
+}
+
 pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
     let defaults = declare_items(units, borrowing, ledger);
     host.check_units(&ledger);
@@ -526,7 +545,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_requires(ledger, units.len() as i64, host);
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
-    if ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
+    if ledger_units_catch(units) && ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
     host.infer_panics(ledger, &typed);
     host.infer_throws(ledger);
     host.infer_touch(ledger);
