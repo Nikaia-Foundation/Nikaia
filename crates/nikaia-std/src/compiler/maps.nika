@@ -897,8 +897,25 @@ impl MpBody {
 					}
 				}
 			},
-			// A `match`, a closure, a task, a `catch`, a DSL,
-			// `with`, assembly: names bound some way this does not follow.
+			// **A `match` over a value that holds no map** (#3777): what its
+			// arms bind holds none either, so its arms are read as blocks are.
+			Expr::Match { value, arms, .. } => {
+				let holds_none = match self.classify(value) {
+					MpRes::Not => true,
+					else => false,
+				}
+				if !holds_none || self.place(value) != null {
+					self.doubt()
+					return
+				}
+				self.expr(value)
+				for arm in arms {
+					self.expr_maybe(arm.guard)
+					self.expr(arm.body)
+				}
+			},
+			// A closure, a task, a `catch`, a DSL, `with`, assembly: names
+			// bound some way this does not follow.
 			else => self.doubt(),
 		}
 	}
@@ -1227,6 +1244,7 @@ fn mp_lines(
 /// written type in a unit, `arity` the seeds' count of a type name.
 pub fn mp_analyse(
 	held: ref MpHeld,
+	reached: ref collections::BTreeSet[String],
 	key: fn(i64, ref Type) -> String sync,
 	arity: fn(ref String) -> i64 sync,
 ) -> Vec[MpFnMaps] {
@@ -1236,10 +1254,15 @@ pub fn mp_analyse(
 		for item in held.units[u].items {
 			match item.node {
 				Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
-					if !is_public || receiver != null || name == null {
+					if receiver != null || name == null {
 						continue
 					}
 					let fname = held.words[u].resolve(name ?? continue).clone()
+					// **A private function a `pub` one reaches** has the shape
+					// a `pub` one would (#3777, supervisor decision).
+					if !is_public && !reached.contains(fname) {
+						continue
+					}
 					let mut params: Vec[MpParam] = []
 					for a in args {
 						params.push(MpParam {

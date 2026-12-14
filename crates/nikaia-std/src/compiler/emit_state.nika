@@ -394,9 +394,15 @@ pub struct EmitWalk {
 	/// **The names the function being written hands back** (#3750), where
 	/// its positions are parameters.
 	pub returned_names: collections::BTreeSet[String],
-	/// **The next seeded call is filled by what takes its value** (#3750):
-	/// a `let` that writes its type or is handed back, a `return`.
-	pub fill_open: bool,
+	/// **The seeded calls of a statement filled by what takes their value**
+	/// (#3750, #3778), by their callee's node: a call a `let` that writes
+	/// its type or is handed back binds, one a `return` hands back, and one
+	/// handed on into them as an argument or a literal's field.
+	pub open_fills: collections::BTreeSet[i64],
+	/// **Map values made with the package's hasher in a seeded body**
+	/// (#3779), by node: a field of a literal whose value goes nowhere the
+	/// result is.
+	pub pinned_values: collections::BTreeSet[i64],
 	/// The walk is inside the claim of a believed `assume` (ADR-376 D2).
 	pub believing: bool,
 	/// Where the hidden map parameters of a type being written come from
@@ -652,7 +658,8 @@ impl EmitWalk {
 			trusting: false,
 			unpinned: false,
 			returned_names: collections::BTreeSet(),
-			fill_open: false,
+			open_fills: collections::BTreeSet(),
+			pinned_values: collections::BTreeSet(),
 			believing: false,
 			place: emit_seeds_place(),
 			floor: false,
