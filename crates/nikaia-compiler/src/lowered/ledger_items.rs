@@ -123,7 +123,25 @@ pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, def
         let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if !seen.contains(nikaia_std::index::as_text(&at)) {
             seen.insert(nikaia_std::block::Text::from(at.to_string()));
-            for r in definition.rules.iter() { if words.resolve(r.name) == at { for alt in r.alts.iter() { if grammar_pattern_interns(words, &alt.pattern.node, &rules, &mut todo) { return true; } } } }
+            for r in definition.rules.iter() { if words.resolve(r.name) == at { for alt in r.alts.iter() { if grammar_pattern_interns(words, &alt.pattern.node, &rules, &mut todo) || grammar_action_interns(words, (alt.action).as_ref()) { return true; } } } }
+        }
+    }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn grammar_action_interns(words: &winnow_grammar::InternerContext, action: Option<&Block>) -> bool {
+    for expr in visited_in_maybe_block(action) {
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let named = match func {
+                    Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "intern" },
+                    _ => false,
+                };
+                if named && args.len() == 1 { return true; }
+            },
+            _ => { },
         }
     }
     false
@@ -156,7 +174,7 @@ pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, p
             todo.push(nikaia_std::block::Text::from(words.resolve(spec.rule).to_string()));
             return false;
         },
-        Pattern::Choose { arms, .. } => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arm.alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alt| { grammar_pattern_interns(words, &alt.pattern.node, rules, todo) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Choose { arms, .. } => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arm.alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alt| { grammar_pattern_interns(words, &alt.pattern.node, rules, todo) || grammar_action_interns(words, (alt.action).as_ref()) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Members { key, value, sep, fields, .. } => {
             let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let value = *value;
             todo.push(nikaia_std::block::Text::from(words.resolve(value).to_string()));
