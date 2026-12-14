@@ -1489,6 +1489,7 @@ impl EmitState {
             };
             if host.block_mentions(&block, &named) { name = self.emit_stmt_local(&named); }
             let mut opening: Option<String> = None;
+            let mut enveloped = false;
             let mut inside = scope.clone();
             let timed = self.emit_catch_is_a_timed_read(iter);
             if name != "_" && (timed || self.facts.boxed_step_loops.contains(&at)) {
@@ -1500,8 +1501,14 @@ impl EmitState {
                     opening = Some(format!("let {}: std::boxed::Box<dyn std::error::Error> = {}.into();", name, name));
                     inside = EmitScope { caught_sum: Some(String::from("")), caught_boxed: vec![nikaia_std::block::Text::from(named.to_string())], ..scope.clone() };
                 }
+            } else if name != "_" {
+                let single = nikaia_std::index::or(self.facts.single_step_errors.get(&at), || "");
+                if single != "" && self.declared_errors.contains(nikaia_std::index::as_text(&single)) {
+                    opening = Some(format!("let ({}, __nikaia_site) = {}.split();", name, name));
+                    enveloped = true;
+                }
             }
-            self.emit_stmt_block_opening_with(world, walk, &mut written, host, &block, depth + 2, flow.inside_a_loop(), &inside, &EmitTail::Statement, opening)?;
+            self.emit_stmt_block_opening_with(world, walk, &mut written, host, &block, depth + 2, flow.inside_a_loop().handling(enveloped), &inside, &EmitTail::Statement, opening)?;
             let ends = if self.facts.resuming_loops.contains(&key) { "continue" } else { "break" };
             stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} {} }} }}", name, written.buf, ends));
             handled = "#[allow(unreachable_code)] ";

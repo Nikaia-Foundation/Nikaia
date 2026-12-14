@@ -201,9 +201,10 @@ fn iterator_trait(
 ) -> Vec[Finding] {
 	let mut found: Vec[Finding] = []
 	let mut said: Vec[String] = []
-	for word in words {
+	for written in words {
+		let word: String = if written.starts_with("resumes(") { "resumes" } else { written.clone() }
 		if said.contains(word.clone()) {
-			let notes: Vec[String] = ["Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v2 D3)."]
+			let notes: Vec[String] = ["Each of `replays`, `ends`, `sized` and `resumes` is one claim about the whole sequence, said once (ADR-iterator-v2 D3, D9)."]
 			found.push(refusal(
 				"NK1130",
 				span.clone(),
@@ -212,7 +213,7 @@ fn iterator_trait(
 				f"Write `{word}` once.",
 			))
 		}
-		said.push(word.clone())
+		said.push(word)
 	}
 	let ends = said.contains("ends")
 	let sized = said.contains("sized")
@@ -312,7 +313,89 @@ fn iterator_trait(
 	if !missing.is_empty() {
 		found.push(incomplete("Iterator", target, missing, span.clone()))
 	}
+	if given.contains("next") {
+		for one in resumed_unthrown(own, target, words, span) {
+			found.push(one)
+		}
+	}
 	return found
+}
+
+/// **The names of `resumes(…)` after `impl Iterator for X`** (ADR-iterator-v2
+/// D9), as written: variants (`Hiccup::Again`) or whole error types. The
+/// parser keeps the clause as one word, `resumes(A::B, C)`.
+pub fn iterator_resumed(words: ref Vec[String]) -> Vec[String] sync {
+	let mut names: Vec[String] = []
+	for word in words {
+		let inside = word.strip_prefix("resumes(") ?? continue
+		let listed = inside.strip_suffix(")") ?? continue
+		for name in listed.split(", ") {
+			names.push(name.clone())
+		}
+	}
+	return names
+}
+
+/// **`NK1130` for a name in `resumes(…)` that `next` cannot throw**, and for
+/// `resumes` over a `next` that cannot throw at all (ADR-iterator-v2 D9): a
+/// name is an error type `next` throws, or a variant of one.
+fn resumed_unthrown(
+	own: ref Ledger,
+	target: ref String,
+	words: ref Vec[String],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let names = iterator_resumed(words)
+	if names.is_empty() {
+		return found
+	}
+	let key = f"{target}::next"
+	let thrown: Vec[String] = own.functions[key]?.fails_with?.clone() ?? []
+	if thrown.is_empty() {
+		let notes: Vec[String] = ["`resumes` names errors after which the sequence can be asked again, and this `next` throws none (ADR-iterator-v2 D9)."]
+		found.push(refusal(
+			"NK1130",
+			span.clone(),
+			f"`impl Iterator for {target}` says `resumes`, but `{key}` cannot throw.",
+			notes,
+			"Leave `resumes(…)` out.",
+		))
+		return found
+	}
+	for name in names {
+		if !resumed_is_thrown(own, thrown, name) {
+			let listed = thrown.join("`, `")
+			let notes: Vec[String] = [f"`{key}` can throw `{listed}`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9)."]
+			found.push(refusal(
+				"NK1130",
+				span.clone(),
+				f"`resumes({name})` after `impl Iterator for {target}` names an error `{key}` cannot throw.",
+				notes,
+				f"Leave `{name}` out of `resumes(…)`, or name an error `next` throws.",
+			))
+		}
+	}
+	return found
+}
+
+/// Whether `name` is one of `thrown`, or a variant of one: a variant this
+/// unit's ledger lists where the type is its own.
+fn resumed_is_thrown(own: ref Ledger, thrown: ref Vec[String], name: ref String) -> bool sync {
+	if thrown.contains(name.clone()) {
+		return true
+	}
+	for one in thrown {
+		let variant = name.strip_prefix(f"{one}::") ?? continue
+		let declared = own.types[one] ?? return true
+		for each in declared.variants {
+			if each.name == variant {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 /// **`NK1130` too: `replays`, `ends` or `sized` after an `impl` that is not
