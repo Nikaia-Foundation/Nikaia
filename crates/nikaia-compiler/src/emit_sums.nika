@@ -562,7 +562,16 @@ impl EmitState {
 				}
 			}
 			if io_failed && timed_out {
-				out.push(f"impl{decl} From<nikaia_std::net::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::net::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::net::ReadFailed::Io(e) => e.into(),\n            nikaia_std::net::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				// **And so does a step `std` writes in Nikaia** (#3828): the
+				// step of `io::bytes(within:)` throws `std`'s own sum of the
+				// two, which a sum holding both takes apart, as it takes a
+				// `ReadFailed`. Never on that sum itself.
+				let stepped = "__NikaiaThrows_io_IoError__task_TimedOut"
+				if !(self.is_std && name == stepped) {
+					let from = f"nikaia_std::runtime::{stepped}"
+					out.push(f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n            {from}::io_IoError(e) => e.into(),\n            {from}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				}
 			}
 			if crashed && timed_out {
 				out.push(f"impl{decl} From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")

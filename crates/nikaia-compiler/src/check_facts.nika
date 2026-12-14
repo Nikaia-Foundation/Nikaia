@@ -212,6 +212,10 @@ pub struct CheckFacts {
 	/// A type without them, or without source here, has none.
 	pub docs: collections::BTreeMap[String, String],
 	pub fallible_loops: collections::BTreeSet[i64],
+	/// **The `for`s whose step can throw two errors or more** (ADR-loop-failure-v2
+	/// D8, #3828), by the loop's start: the step hands them as its sum, which
+	/// a `catch` at the loop's end opens as the box.
+	pub boxed_step_loops: collections::BTreeSet[i64],
 	pub pausing_walks: collections::BTreeSet[i64],
 	pub pausing_loops: collections::BTreeSet[i64],
 	/// **The bodies of the loop catch arms after which the walk goes on**
@@ -1449,6 +1453,7 @@ impl CheckFacts {
 			reflected_accesses: collections::BTreeSet(),
 			docs: collections::BTreeMap(),
 			fallible_loops: collections::BTreeSet(),
+			boxed_step_loops: collections::BTreeSet(),
 			pausing_walks: collections::BTreeSet(),
 			pausing_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),

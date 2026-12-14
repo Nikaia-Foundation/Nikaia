@@ -1808,7 +1808,7 @@ impl EmitState {
 		// (ADR-351 D4): its channel varies with the caller, so it is the box,
 		// opened by the type each arm names.
 		// **A call reaching an entry `X(within)` fails in two of `std`'s
-		// ways** (ADR-326 D8, ADR-external-waits-v1 D2): `net::ReadFailed`
+		// ways** (ADR-326 D8, ADR-external-waits-v1 D2): `io::ReadFailed`
 		// crosses in the box, opened by the type each arm names, as
 		// `join(within:)`'s `Late` does. Where the function's own sum holds
 		// both, it is opened as that sum, which `From<ReadFailed>` reaches,
@@ -1897,7 +1897,7 @@ impl EmitState {
 		if opened_as != "" {
 			opening = f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{opened_as}>(error.into()).split();"
 		} else if read_into != "" && !boxed && !named {
-			// `net::ReadFailed` is opened as the function's own sum (#3725).
+			// `io::ReadFailed` is opened as the function's own sum (#3725).
 			opening = f"let error: {read_into} = error.into();"
 		} else if named {
 			opening = "let (error, __nikaia_site) = error.split();"
@@ -2783,7 +2783,7 @@ impl EmitState {
 	}
 
 	/// Whether the sum of that name holds `io::IoError` and `task::TimedOut`,
-	/// which is where `emit_sums` gives it `From<net::ReadFailed>`.
+	/// which is where `emit_sums` gives it `From<io::ReadFailed>`.
 	fn emit_sum_holds_a_read_failed(ref self, sum: ref String) -> bool {
 		let members = self.sum_members(sum) ?? return false
 		let mut io_failed = false
