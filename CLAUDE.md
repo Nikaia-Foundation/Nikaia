@@ -12,8 +12,8 @@ The rules every session and agent needs. What only the main session does
   Nobody pushes to `main`.
 * **Before each commit, the cheap checks**: build, `cargo fmt --all`, the tests the
   change touches, `cargo clippy --all-targets -- -D warnings` (a lint in a
-  lowered file is allowed on the `tools` module in
-  `crates/nikaia-std/src/lib.rs`, not fixed in the file) and
+  lowered file is allowed in the crate-level allow list of
+  `crates/nikaia-compiler/src/lib.rs`, not fixed in the file) and
   `nikaia run scripts/pre-push.nika` (fmt, ADR citations, version and, when
   guide/ or website/ is staged, the pages' examples, on what is staged, not the
   working tree; the badges are the driver's and only shown).
@@ -50,9 +50,9 @@ The rules every session and agent needs. What only the main session does
 ## Written in Nikaia only (owner, 2026-10-25 and 2026-10-31)
 
 * **New features: no new Rust.** A feature of the compiler, `std` or the tools
-  is written as `.nika` (`crates/nikaia-std/src/compiler/*.nika`, a package, a
+  is written as `.nika` (`crates/nikaia-compiler/src/*.nika`, a package, a
   `tools/*.nika`); the `.rs` the lowering writes from it
-  (`crates/nikaia-std/src/compiler/lowered/`) is output. A step that cannot be
+  (`crates/nikaia-compiler/src/lowered/`) is output. A step that cannot be
   done without writing Rust stops before the first line: `Result: blocked`,
   `Found:` the gap in Nikaia, `Needs: supervisor decision`. Briefs that still
   order Rust are read with this rule over them. A defect in existing Rust is

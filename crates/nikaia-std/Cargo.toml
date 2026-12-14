@@ -30,12 +30,12 @@ task-view = ["dep:quit-signal"]
 # declares is a warning about a generated file, which Part III C.1 makes a
 # defect.
 trace = ["winnow-grammar/trace"]
-# **The compiler's Nikaia** (`src/compiler`, ADR-294) is compiled only where this is
-# on, and only `crates/nikaia` turns it on (#723): a program's `std` is built
-# without it, so it neither compiles the 3.5 MB of `compiler/lowered/` nor is
-# rebuilt when a `tools/*.nika` changes. What `std` itself runs is in
-# `src/runtime` and always compiled.
-compiler = ["dep:base85n"]
+# **Every part of the runtime, installed on first use** (ADR-threads-v3 D9):
+# a generated `main` installs the parts its program reaches; a host with no
+# generated `main` - the compiler, `crates/nikaia-compiler` (#3660) - turns
+# this on, and `rt::handle` then installs the I/O workers and the admission
+# gate itself. A program's `std` is built without it.
+parts-on-first-use = []
 # **Sockets, TLS and the asynchronous file ring** (#2152): `net`, its TLS
 # and the readiness poller, and the io_uring path of `fs`. On by default, so a
 # program's `std` is whole; the build-time bundle (ADR-321 D3) is built
@@ -61,7 +61,10 @@ hashbrown = { version = "0.17", default-features = false, features = ["allocator
 memchr = "2"
 # **The key of a `nikaia.proofs` entry in Base85N** (ADR-270 D19 as amended on
 # #2941): the owner's encoding, a platform primitive until its Nikaia port is
-# ready (ADR-platform-layer-v1), and the compiler's alone.
+# ready (ADR-platform-layer-v1), behind `hash::sha256_base85n` and
+# `hash::base85n_hex`. Optional, so a program's `std` does not depend on it:
+# only the compiler reads a book (`crates/nikaia-compiler` turns the
+# feature `base85n` on, #3660).
 base85n = { version = "=0.5.1", optional = true }
 # **A pattern that arrives at run time runs on Rust's automata crates**
 # (ADR-regex-1 D8, `src/regex.rs`): `regex::Regex[regex::Dynamic]` wraps the
@@ -127,7 +130,7 @@ quit-signal = { path = "../unsafe/quit-signal", optional = true }
 # metadata rather than guessing among the copies in the deps directory.
 winnow-grammar = { workspace = true }
 # Named directly because a `grammar` **in this crate** expands to code that
-# writes `winnow::…` (`src/compiler/rust.nika`, ADR-rust-boundary-1 D16). A generated program declares
+# writes `winnow::…` (`src/runtime/http1.nika`, ADR-rust-boundary-1 D16). A generated program declares
 # it for the same reason; until `std` held a grammar of its own, this crate
 # reached it only through `winnow-grammar` and never by name.
 winnow = { workspace = true }
@@ -185,11 +188,6 @@ rustix = { version = "1", default-features = false, features = ["event", "fs", "
 # `toml`, `sha2` and `nikaia` itself among them. The Nikaia half is lowered at
 # release time now and the `.rs` is committed beside the `.nika`, so building
 # `std` needs nothing but `rustc`.
-
-# Reads `tools::rust`, which only the compiler's build has.
-[[test]]
-name = "rust_signatures"
-required-features = ["compiler"]
 
 # Sockets and TLS, which only a `std` with `async-io` has (#2152).
 [[test]]

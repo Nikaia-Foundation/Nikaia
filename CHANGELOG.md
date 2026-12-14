@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1767] — 2026-12-14
+
+**task-block: Text and List keep their length first, in a buffer of their own (#3821)**
+- Text and List keep their length first: `task-block`'s own `#[repr(C)]` buffer (`len`, `ptr`, `cap`) replaces allocator-api2's `Vec`, so a loop appending characters and strings to a text it was handed keeps `len` and `cap` in registers again (escape loop -12 %, yaml events on scalars -2.6 %).
+
+## [0.0.1766] — 2026-12-14
+
+**Builders' changes (#3366, #3368)**
+- Two list parameters every caller hands equally long are found so at a private function's entry (ADR-prover-found-facts-v1 D11): `ups[k]` under `k < present.len()` needs no check.
+- Prover: a loop counter set to a call's result the callee proves at least the counter (`j = closing(xs, j)`) keeps its start and its bound past the `if`, so its index and `+= 1` lose their checks (#3368).
+
+## [0.0.1765] — 2026-12-14
+
+**Builders' changes (#3243, #3660)**
+- yaml: a plain scalar's word end is decided by the byte after it and a line's indentation is read once; events large 2,144 -> 2,064 M instructions, deep 59.06 -> 58.63, Plain on large 499 -> 419 M (saphyr-parser's fetch_plain_scalar 426)
+- The compiler's Nikaia is a crate of its own, crates/nikaia-compiler (nikaia_compiler::), depending on nikaia-std; std has no compiler module or feature, so publishing std no longer ships the compiler's 28 MB.
+
 ## [0.0.1764] — 2026-12-14
 
 **A loop catch opens a step's sum of errors, and io::bytes(within:) is Nikaia (#3828)**

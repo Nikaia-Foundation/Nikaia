@@ -4,5 +4,5 @@ use compiler_tests
 // examples, the benchmarks, the Rust tests' programs and the packages
 // (`compiler_tests::fmt_holds`, `src/fmt_holds_beside.nika`).
 fn main() throws {
-	compiler_tests::fmt_holds(["examples", "benches", "crates/nikaia-std/src", "crates/nikaia/tests", "packages"], ["crates/nikaia-std/src/compiler/"], 0, 1)
+	compiler_tests::fmt_holds(["examples", "benches", "crates/nikaia-std/src", "crates/nikaia/tests", "packages"], ["crates/nikaia-compiler/src/"], 0, 1)
 }

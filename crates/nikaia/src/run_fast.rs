@@ -20,7 +20,7 @@ use std::process::Command;
 use anyhow::{Context, Result};
 
 use crate::comptime_run::{run_bundle, rustc, unique_beside, write_if_changed};
-use nikaia_std::compiler::emit_program::EMIT_PROGRAM_COUNTING_HEAP;
+use nikaia_compiler::emit_program::EMIT_PROGRAM_COUNTING_HEAP;
 
 /// What compiling the program came to.
 pub(crate) struct Built {

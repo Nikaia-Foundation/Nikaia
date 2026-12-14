@@ -20,7 +20,7 @@ fn codes_trusting(source: &str, trust: &[String]) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
     let mut library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia_std::compiler::trust::trust_sources(&mut library, trust);
+    nikaia_compiler::trust::trust_sources(&mut library, trust);
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()

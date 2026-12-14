@@ -26,7 +26,7 @@ badge:
 a.nika c.nika
 == a lowered conflict
 MERGE timing ...
-MERGE SHA took generated from theirs crates/nikaia-std/src/compiler/lowered/a.rs assets/badges/self-hosted.svg
+MERGE SHA took generated from theirs crates/nikaia-compiler/src/lowered/a.rs assets/badges/self-hosted.svg
 exit ok: true
 Merge branch 'develop' of ../origin into develop
 no merge open

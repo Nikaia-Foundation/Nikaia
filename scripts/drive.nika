@@ -236,7 +236,7 @@
 // timing <step> <n>s, ..., total <n>s`), since files generated from both
 // sides were never generated from the combination (develop red on
 // 2026-11-07, 576d862e). A conflict only in the generated
-// `crates/nikaia-std/src/compiler/lowered/*.rs` is re-lowered (#1430,
+// `crates/nikaia-compiler/src/lowered/*.rs` is re-lowered (#1430,
 // drive_merge_relower: their side, `lower-std` and the build until the
 // lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
@@ -1670,13 +1670,13 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 }
 
 // Whether PATHS touch the prover: its compiler files (`bounds*`, `prove*`,
-// `prover*` in crates/nikaia-std/src/compiler/, the lowered ones with them),
+// `prover*` in crates/nikaia-compiler/src/, the lowered ones with them),
 // a test's `.bounds` file or guide/prover.md.
 fn drive_prover_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p == "guide/prover.md" { return true }
 		if p.starts_with("tests/compiler/tests/") && p.ends_with(".bounds") { return true }
-		if !p.starts_with("crates/nikaia-std/src/compiler/") { continue }
+		if !p.starts_with("crates/nikaia-compiler/src/") { continue }
 		let parts = p.split("/").collect()
 		let file = parts[parts.len() - 1]
 		if file.starts_with("bounds") || file.starts_with("prove") { return true }
@@ -1694,12 +1694,13 @@ fn drive_guide_touched(paths: Vec[String]) -> bool throws {
 }
 
 // Whether PATHS touch what the counted programs run on: std's runtime
-// (crates/nikaia-std/src/ outside compiler/) or a Cargo manifest or lock,
+// (crates/nikaia-std/src/; the compiler is crates/nikaia-compiler) or a
+// Cargo manifest or lock,
 // where a grammar pin lives.
 fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p == "Cargo.lock" || p.ends_with("Cargo.toml") { return true }
-		if p.starts_with("crates/nikaia-std/src/") && !p.starts_with("crates/nikaia-std/src/compiler/") { return true }
+		if p.starts_with("crates/nikaia-std/src/") { return true }
 	}
 	return false
 }
@@ -2017,30 +2018,36 @@ fn drive_merge_generates(paths: Vec[String]) -> bool {
 	return false
 }
 
-// The directory whose parts `lower-std` lowers: each `<part>/lowered/` and
-// its index `<part>/lowered.rs` under it is output (`SYSROOT_COMPILER` and
-// `SYSROOT_RUNTIME` in sysroot_cache.nika name the parts today).
-fn drive_lowered_root() -> String {
-	return "crates/nikaia-std/src"
+// The directories whose parts `lower-std` lowers: each `<part>/lowered/` and
+// its index `<part>/lowered.rs` under one of them is output
+// (`SYSROOT_COMPILER` and `SYSROOT_RUNTIME` in sysroot_cache.nika name the
+// parts today: the compiler's crate, #3660, and `std`'s runtime).
+fn drive_lowered_roots() -> Vec[String] {
+	return ["crates", "crates/nikaia-std/src"]
 }
 
 // The lowered directories, read from the tree rather than named (#2256: the
-// runtime's were missed): each part of drive_lowered_root that holds a
-// lowered index `lowered.rs` or a directory `lowered/`, so a third part
-// `lower-std` lowers is not missed either.
+// runtime's were missed): each part directly under a root of
+// drive_lowered_roots, or its `src` (a crate's), that holds a lowered index
+// `lowered.rs` or a directory `lowered/`, so a third part `lower-std` lowers
+// is not missed either.
 fn drive_lowered_dirs() -> Vec[String] throws {
-	let root = drive_lowered_root()
 	let mut parts: Vec[String] = []
-	if !fs::exists(root, drive_here()) { return parts }
-	let at = drive_here().join(root)
-	for entry in fs::read_dir(".", at) {
-		let name = entry.to_text()
-		// Only a part's directory can hold a lowered index or directory; a
-		// file such as `abort.rs` is no part (`abort.rs/lowered.rs` throws
-		// "Not a directory" rather than answering false).
-		if !fs::metadata(name, at).is_dir() { continue }
-		let part = at.join(name)
-		if fs::exists("lowered.rs", part) || fs::exists("lowered", part) { parts.push(f"{root}/{name}/lowered") }
+	for root in drive_lowered_roots() {
+		if !fs::exists(root, drive_here()) { continue }
+		let at = drive_here().join(root)
+		for entry in fs::read_dir(".", at) {
+			let name = entry.to_text()
+			// Only a part's directory can hold a lowered index or directory; a
+			// file such as `abort.rs` is no part (`abort.rs/lowered.rs` throws
+			// "Not a directory" rather than answering false).
+			if !fs::metadata(name, at).is_dir() { continue }
+			for inner in [name.clone(), f"{name}/src"] {
+				if !fs::exists(inner, at) || !fs::metadata(inner, at).is_dir() { continue }
+				let part = at.join(inner)
+				if fs::exists("lowered.rs", part) || fs::exists("lowered", part) { parts.push(f"{root}/{inner}/lowered") }
+			}
+		}
 	}
 	parts.sort()
 	return parts

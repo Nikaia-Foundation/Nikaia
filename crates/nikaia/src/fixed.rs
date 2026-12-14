@@ -21,7 +21,7 @@
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// Where a scan stops being as good as a hash
 /// ([ADR-311](../../../docs/specification/adr/adr-311.md) D10).
-pub const HASHED_FROM: usize = nikaia_std::compiler::fixed::HASHED_FROM as usize;
+pub const HASHED_FROM: usize = nikaia_compiler::fixed::HASHED_FROM as usize;
 
 /// A table, ready to be written into a `const`.
 pub struct Table {
@@ -37,11 +37,11 @@ pub struct Table {
 
 /// Build the table for these keys, in the order they were written - CHD from
 /// twelve keys, the keys as written under that
-/// (`nikaia-std/src/compiler/fixed.nika`, which says how).
+/// (`nikaia-compiler/src/fixed.nika`, which says how).
 ///
 /// `None` where no seed worked, which is reported rather than looped on.
 pub fn build(keys: &[String]) -> Option<Table> {
-    let table = nikaia_std::compiler::fixed::build(keys)?;
+    let table = nikaia_compiler::fixed::build(keys)?;
     Some(Table {
         seed: table.seed,
         disps: table.disps,

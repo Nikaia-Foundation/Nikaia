@@ -34,7 +34,7 @@ use super::{Ledger, UNNAMED_ERROR};
 use crate::ast::Expr;
 use crate::check::MethodCalls;
 use crate::parser::Parsed;
-use nikaia_std::compiler::throws as nika;
+use nikaia_compiler::throws as nika;
 
 /// Give every `throws` function of this package its `fails_with`.
 ///
@@ -82,11 +82,11 @@ pub fn infer(
 fn crashed(
     parsed: &Parsed,
     task: &Expr,
-    facts: &nikaia_std::compiler::panics::PanicFacts,
+    facts: &nikaia_compiler::panics::PanicFacts,
     own: &Ledger,
     library: &Ledger,
-) -> nikaia_std::compiler::throws::Contribution {
-    let can = nikaia_std::compiler::panics::panics_of_task(
+) -> nikaia_compiler::throws::Contribution {
+    let can = nikaia_compiler::panics::panics_of_task(
         task,
         &parsed.program.items,
         &parsed.interner,
@@ -96,7 +96,7 @@ fn crashed(
         library,
     );
     // **A task with a site in its block can run over it** (ADR-327 D13).
-    let places = nikaia_std::compiler::panics::places_of_task(
+    let places = nikaia_compiler::panics::places_of_task(
         task,
         &parsed.program.items,
         &parsed.interner,
@@ -112,7 +112,7 @@ fn crashed(
     if places {
         errors.push("task::OverBudget".to_text());
     }
-    nikaia_std::compiler::throws::Contribution {
+    nikaia_compiler::throws::Contribution {
         call: None,
         given: Vec::new(),
         errors,
@@ -127,7 +127,7 @@ fn contribution(
     own: &Ledger,
     library: &Ledger,
     fatal: &BTreeSet<String>,
-) -> nikaia_std::compiler::throws::Contribution {
+) -> nikaia_compiler::throws::Contribution {
     let mut given = Vec::new();
     let reach = reached(parsed, expr, own, library);
     let callee = match &reach {
@@ -160,7 +160,7 @@ fn contribution(
         .filter(|e| fatal.contains(*e))
         .cloned()
         .collect();
-    nikaia_std::compiler::throws::Contribution {
+    nikaia_compiler::throws::Contribution {
         call,
         given,
         errors,
@@ -176,7 +176,7 @@ fn contribution(
 fn from_given(
     parsed: &Parsed,
     expr: &Expr,
-    contract: &nikaia_std::compiler::ty::FnContract,
+    contract: &nikaia_compiler::ty::FnContract,
     own: &Ledger,
     library: &Ledger,
     given: &mut Vec<String>,
@@ -218,5 +218,5 @@ fn from_given(
 
 /// The type a `throw` raises: `tools/throws.nika` answers it (#125).
 pub(crate) fn error_type(parsed: &Parsed, thrown: &Expr) -> Option<String> {
-    nikaia_std::compiler::throws::error_type(&parsed.interner, thrown)
+    nikaia_compiler::throws::error_type(&parsed.interner, thrown)
 }

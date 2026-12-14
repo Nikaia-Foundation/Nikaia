@@ -73,7 +73,7 @@ yours. The ones that matter most for a pull request:
   `develop`. `main` only moves when CI passes on `develop`.
 * **Nikaia code is preferred.** A change to the compiler, `std` or the tools
   is best written as `.nika`. Files under
-  `crates/nikaia-std/src/compiler/lowered/` are generated; change the `.nika`
+  `crates/nikaia-compiler/src/lowered/` are generated; change the `.nika`
   they come from. Rust is allowed as an exception, for an important bug or
   feature that can only sensibly be done in Rust for now; say in the pull
   request why. A pull request that changes Rust takes longer to review and is
