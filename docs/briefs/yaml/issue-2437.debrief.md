@@ -1,0 +1,11 @@
+1. **What cost the most:** building the "before" binaries took three tries. The first used a relative path, so the binary was not found. The second used the new-pin compiler, which pulled in two versions of winnow-grammar. The third used the old binary against HEAD's std, which refused with NK1127. A fourth try with the old binary and its own sources as sysroot worked. Waiting on background jobs without a `sleep` loop also cost a few calls (`pgrep` found no PID).
+2. **What I looked up:** how a generated program resolves winnow-grammar (through the workspace `Cargo.toml` and the build directory's `Cargo.lock`), and where the bench inputs and the checks-off settings live (`benches/yaml/bench.nika`). I also had to rebuild the two measurement programs from #2433's commit message, since no file holds them.
+3. **Checks:** build, `lower-std`, Miri, clippy, the stream filter, yaml tests and pre-push were all needed. Wasted: the first Miri run (the component was missing) and the two failed "before" builds.
+4. **Change that would have saved the most:** for a dependency bump, the brief should say how to build the "before": the saved old binary, run with `NIKAIA_SYSROOT` on a `git archive` of its own commit.
+5. **What the issue lacked:**
+   - `broke I5`: the stream and in-memory bench programs are not in the repository. The issue quotes one line, and the in-memory program had to be guessed.
+   - `knowledge: Measuring | the compiler links its own winnow-grammar into every program it builds, so an A/B of a winnow-grammar pin needs two compiler binaries, each with its own sources as NIKAIA_SYSROOT`.
+6. **Facts for the next builder:**
+   - `Fact: Measuring | an A/B of a crate the compiler links into programs (winnow-grammar) builds "before" with $S/old/nikaia and NIKAIA_SYSROOT set to a git archive of that binary's commit; the new binary with the old pin fails with "multiple different versions of crate".`
+   - `Fact: Tests and the gate | scripts/check-unsafe-crates.sh needs miri and rust-src on its pinned nightly (rustup component add --toolchain nightly-2026-11-18-x86_64-unknown-linux-gnu miri rust-src), otherwise it fails before Miri runs.`
+   - `Fact: Core | to wait for a background chain, run tail --pid=<PID of the outer shell> -f /dev/null in one call; pgrep on the task id finds nothing.`
