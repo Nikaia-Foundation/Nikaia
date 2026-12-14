@@ -206,7 +206,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.returns.len() > 0 {
 		out.push_str(f"returns = \"{contract.returns}\"\n")
 	} else if contract.borrows.len() > 0 && !borrows_said {
-		out.push_str(f"returns = \"ref({contract.borrows.join(" | ")})\"\n")
+		out.push_str(f"returns = \"from {contract.borrows.join(" | ")}\"\n")
 	}
 	// Beside `returns`, the other thing a caller reads off a signature about
 	// where a value goes (ADR-views-v5 D2).

@@ -250,10 +250,12 @@ impl EmitState {
         if emit_is_inner(&sig.lifetimes) && read_only { return EmitLifetimes::Elided; }
         sig.lifetimes.clone()
     }
+    #[inline(always)]
     pub(crate) fn emit_fn_result_points_into(&self, key: &str, name: &str) -> bool {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if nikaia_std::list::contains(&c.borrows, &name) { return true; }
-        ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })
+        for (_, named) in nikaia_std::index::or(returns_sources(&c.returns), || vec![].into()) { if nikaia_std::list::contains(&named, &name) { return true; } }
+        false
     }
     #[inline(always)]
     pub(crate) fn emit_store_nested(&self, world: &EmitWorld<'_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
@@ -908,7 +910,7 @@ impl EmitState {
                 }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
                 for each in args.iter() {
-                    match &(*each.ty.code) {
+                    match &*each.ty.code {
                         Some(code) => { if !code.is_sync { awaited.push(each.name); } },
                         None => { },
                     }
@@ -966,22 +968,11 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
     if !ty.generics.is_empty() || ty.is_view || returns.is_empty() { return None; }
     let slots = match state.view_slots.get(nikaia_std::index::as_text(&(emit_text(world, ty.name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut of_field: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for entry in returns.split("),") {
-        let colon = match nikaia_std::text::find_first(&entry, &":") { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let path = { let __nikaia_at = (colon.start).byte(); unsafe { nikaia_std::proven::text_cut(&entry, 0, __nikaia_at) } }.trim();
-        let written = { let __nikaia_at = (colon.end).byte(); unsafe { nikaia_std::proven::text_from(&entry, __nikaia_at) } }.trim();
-        let opened = match written.strip_prefix("ref(") { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let mut params: Vec<String> = vec![];
-        for alternative in opened.trim_end_matches(')').split('|') {
-            for part in alternative.split(',') {
-                let param = part.trim();
-                if param.is_empty() { continue; }
-                if emit_split_index(sources, param) < 0 { return None; }
-                params.push(nikaia_std::block::Text::from(param.to_string()));
-            }
-        }
-        if params.is_empty() { return None; }
-        of_field.insert(nikaia_std::block::Text::from(path.to_string()), params);
+    let written = match returns_sources(returns) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for (path, params) in written.iter() {
+        if path.is_empty() { return None; }
+        for param in params.iter() { if emit_split_index(sources, param) < 0 { return None; } }
+        of_field.insert(nikaia_std::block::Text::from(path.to_string()), params.copy_owned());
     }
     let mut group: Vec<i64> = vec![];
     let mut at: i64 = 0;
