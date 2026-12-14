@@ -547,6 +547,8 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 	while i < args.len() {
 		let a = args[i].clone()
 		if a == "--engine" && i + 1 < args.len() {
+			// The engine is the binary's first argument: a name that reads
+			// as an option is refused where it arrives (NK1308).
 			engine = args[i + 1].clone()
 			i += 2
 			continue
@@ -603,6 +605,12 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 		}
 		let head = if budget > 0 { f"{answering}," } else { f"{engine}:" }
 		answering = f"{head}cases={cases}"
+	}
+	// The engine named on the command line is the binary's first argument:
+	// one that reads as an option is refused (NK1308).
+	if !process::is_operand(answering) {
+		println(f"unknown engine {engine}: fm, new, new-fm or new-simplex")
+		process::exit(2)
 	}
 	let files = solver_targets(targets)
 	if files.len() == 0 {
@@ -1312,6 +1320,11 @@ fn solver_tune_rows(
 ) -> Vec[SolverRow] throws {
 	let mut rows: Vec[SolverRow] = []
 	for (group, path) in files {
+		// A path the binary would read as an option is refused (NK1308).
+		if !process::is_operand(path.clone()) {
+			eprintln(f"not a file the solver reads: {path}")
+			process::exit(2)
+		}
 		let (answer, work, shown) = solver_answer(
 			bin,
 			engine.clone(),
