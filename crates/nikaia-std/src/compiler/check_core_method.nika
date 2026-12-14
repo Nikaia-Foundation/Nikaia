@@ -626,19 +626,20 @@ fn check_core_method_from_a_call(expr: ref Expr) -> bool {
 	}
 }
 
-/// What `std` resolved the call to: copies, lists of text, counts.
-fn check_core_method_resolved(
+/// **A list of text asked for a view of text** (#125, #375): `contains`
+/// and `binary_search` compare the elements as text. Also asked of a link of
+/// an optional chain (`m.get(k)?.contains(name)`, #3769), keyed by the
+/// chain's receiver.
+fn check_core_method_text_searched(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	on: ref Ty,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
+	last: ref String?,
 ) sync {
-	let last: String? = state.flow.last_resolved?.clone()
-	state.flow.last_resolved = null
-	// **A list of text asked for a view of text** (#125, #375). The callee
-	// recorded for this receiver: a method called in the argument resolved
-	// after it and took `last_resolved`, `names.contains(g.trim())`.
+	// The callee recorded for this receiver: a method called in the argument
+	// resolved after it and took `last_resolved`, `names.contains(g.trim())`.
 	let callee: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 		?? last?.clone()
 		?? ""
@@ -670,6 +671,19 @@ fn check_core_method_resolved(
 				state.facts.text_in_lists.insert(id_of(receiver) as i64)
 			}
 		}
+}
+
+/// What `std` resolved the call to: copies, lists of text, counts.
+fn check_core_method_resolved(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+) sync {
+	let last: String? = state.flow.last_resolved?.clone()
+	state.flow.last_resolved = null
+	check_core_method_text_searched(state, world, on, receiver, args, last)
 	let key: String = last ?? return
 	// **A copy of `std`'s is a copy whatever the receiver is** (ADR-collections-v4 D34).
 	let library = key.ends_with("::clone")

@@ -398,17 +398,12 @@ pub(crate) fn check_core_method_from_a_call(expr: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
-    let last: Option<String> = match state.flow.last_resolved.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    };
-    state.flow.last_resolved = None;
+pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], last: Option<&str>) {
     let callee: String = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || nikaia_std::index::or(match last.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+    }, || nikaia_std::index::or(match last {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into()).into());
     if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search") && args.len() == 1 {
@@ -426,6 +421,17 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
         };
         if text { state.facts.text_in_lists.insert(id_of(receiver) as i64); }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
+    let last: Option<String> = match state.flow.last_resolved.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.last_resolved = None;
+    check_core_method_text_searched(state, world, on, receiver, args, (last).as_deref());
     let key: String = match last { Some(__nikaia_value) => __nikaia_value, None => return };
     let library = key.ends_with("::clone") && world.library.functions.contains_key(nikaia_std::index::as_text(&key)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if library && args.is_empty() {

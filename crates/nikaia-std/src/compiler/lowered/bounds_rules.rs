@@ -693,7 +693,7 @@ pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeM
         }, || "".into());
         let fields = rules_fields_of(p);
         if !of.is_empty() && fields.len() == 1 && nikaia_std::index::or(match lists.get(nikaia_std::index::as_text(&of)) {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
+            Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
             None => None,
         }, || false) && !p.contains("].") {
             dropped.insert(format!("{}.{}#len", of, *unsafe { nikaia_std::proven::read(&fields, (0) as usize) }));
@@ -708,7 +708,7 @@ pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeM
         }, || "".into());
         let fields = rules_fields_of(p);
         if !of.is_empty() && fields.len() == 1 && nikaia_std::index::or(match lists.get(nikaia_std::index::as_text(&of)) {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
+            Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
             None => None,
         }, || false) && !p.contains("].") { continue; }
         paths.push_in(nikaia_std::block::Text::from(p.to_string()), nikaia_std::block::place::Block);
@@ -721,7 +721,7 @@ pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeM
         }, || "".into());
         let fields = rules_fields_of(&list);
         if !of.is_empty() && fields.len() == 1 && nikaia_std::index::or(match lists.get(nikaia_std::index::as_text(&of)) {
-            Some(__nikaia_it) => Some(__nikaia_it.contains(unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
+            Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
             None => None,
         }, || false) && place.ends_with('|') { continue; }
         paths.push_in(list, nikaia_std::block::place::Block);
@@ -733,7 +733,7 @@ pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeM
             if at == 0 && typed.is_some() {
                 let of = match typed { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if nikaia_std::index::or(match lists.get(nikaia_std::index::as_text(&of)) {
-                    Some(__nikaia_it) => Some(__nikaia_it.contains(field)),
+                    Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &field)),
                     None => None,
                 }, || false) { dropped.insert(format!("{}.{}", of, field)); }
                 continue;
@@ -949,7 +949,7 @@ pub(crate) fn rules_from_self(owner: &str, path: &str, kind: i64, lists: &collec
         return true;
     }
     let own = nikaia_std::index::or(match lists.get(nikaia_std::index::as_text(&owner)) {
-        Some(__nikaia_it) => Some(__nikaia_it.contains(unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
+        Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, unsafe { nikaia_std::proven::read(&fields, (0) as usize) })),
         None => None,
     }, || false);
     if !own {
