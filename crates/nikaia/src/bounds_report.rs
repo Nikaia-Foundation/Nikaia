@@ -24,7 +24,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use crate::bounds::{BoundsChecks, OverflowChecks};
 use crate::contracts::Ledger;
 use crate::parser::Parsed;
-use nikaia_std::compiler::bounds_report::{
+use nikaia_compiler::bounds_report::{
     BoundsReportFacts, bounds_report_checked, bounds_report_trace, bounds_report_trace_rows,
 };
 
@@ -256,7 +256,7 @@ pub fn derived(
         true,
     );
     (
-        nikaia_std::compiler::bounds_report::bounds_report_derived(&proven.derived, source),
+        nikaia_compiler::bounds_report::bounds_report_derived(&proven.derived, source),
         proven.rules,
     )
 }
@@ -297,7 +297,7 @@ pub fn unproved(
         outside: facts.outside_indices.clone(),
         unproved_warn: false,
     };
-    nikaia_std::compiler::bounds_report::bounds_report_unproved(
+    nikaia_compiler::bounds_report::bounds_report_unproved(
         &parsed.program,
         &parsed.interner,
         source,

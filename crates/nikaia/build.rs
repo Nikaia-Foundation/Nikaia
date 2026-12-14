@@ -129,11 +129,12 @@ fn compiler_fingerprint() -> String {
     // their lowered code, so an edit not yet lowered changes nothing it runs,
     // and keyed here it made the next `lower-std` miss every module) nor what
     // `lower-std` wrote from them: the lowered set names itself by
-    // `LOWERED_DIGEST`, compiled into the same crate as its code (#1610).
+    // `LOWERED_DIGEST`, compiled into the same crate as its code (#1610),
+    // `nikaia-compiler` (#3660).
     // Read here, it could be rewritten by a `lower-std` in the same checkout
-    // between this script and nikaia-std's compile, and the binary would be
+    // between this script and nikaia-compiler's compile, and the binary would be
     // named after code it does not hold.
-    let compiler = manifest.join("../nikaia-std/src/compiler");
+    let compiler = manifest.join("../nikaia-compiler/src");
     let mut tools = Vec::new();
     collect(&compiler, &mut tools);
     inputs.extend(tools.into_iter().filter(|path| {

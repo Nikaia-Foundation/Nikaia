@@ -516,7 +516,7 @@ are one.
   tool's risk is bearable.
 * **The route is general.** Pieces of the compiler take D16's route, and
   [ADR-294](adr-294.md) is the road the rest of the compiler takes; the
-  grammar lives under `crates/nikaia-std/src/compiler/`, which `std` does not
+  grammar lives under `crates/nikaia-compiler/src/`, which `std` does not
   publish (Part III `NK1186`). *Corrected on the way:* the archived text named
   `crates/nikaia-std/src/tools/`, the directory's name before #1600.
 * **What it costs:** a review per crate, proportional to what the program

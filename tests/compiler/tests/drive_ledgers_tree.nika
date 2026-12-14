@@ -38,15 +38,15 @@ fn sh(dir: String, script: String) -> String throws {
 // built in, and on `run` rewrites the ledger when it differs.
 fn stub_cargo() -> String {
     let compiler = "#!/bin/sh\\nf=examples/a/nikaia.proofs\\nif [ \"$(cat $f)\" != \"%s\" ]; then echo \"%s\" > $f; echo \"refreshed $f\"; fi\\n"
-    return "#!/bin/sh\nt=$CARGO_TARGET_DIR\n[ -n \"$t\" ] || t=target\nmkdir -p \"$t/fast\"\nb=$(cat crates/nikaia-std/src/compiler/bounds_a.nika)\nprintf '" + compiler + "' \"$b\" \"$b\" > \"$t/fast/nikaia\"\nchmod +x \"$t/fast/nikaia\"\n"
+    return "#!/bin/sh\nt=$CARGO_TARGET_DIR\n[ -n \"$t\" ] || t=target\nmkdir -p \"$t/fast\"\nb=$(cat crates/nikaia-compiler/src/bounds_a.nika)\nprintf '" + compiler + "' \"$b\" \"$b\" > \"$t/fast/nikaia\"\nchmod +x \"$t/fast/nikaia\"\n"
 }
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed: bool) throws {
     let work = f"{tmp.path().to_text()}/{name.replace(" ", "-")}"
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
-    let src = "crates/nikaia-std/src/compiler/bounds_a.nika"
+    let src = "crates/nikaia-compiler/src/bounds_a.nika"
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
-    sh(work.clone(), f"{id}; mkdir -p crates/nikaia-std/src/compiler examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
+    sh(work.clone(), f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
     fs::write(f"{name.replace(" ", "-")}/bin/cargo", tmp, stub_cargo())
     sh(work.clone(), "chmod +x bin/cargo")
     if committed {

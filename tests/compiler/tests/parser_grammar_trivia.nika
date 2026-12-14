@@ -47,7 +47,7 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
-    let tools = fs::Root::Dir(f"{repo}/crates/nikaia-std/src/compiler")
+    let tools = fs::Root::Dir(f"{repo}/crates/nikaia-compiler/src")
     let rules = fs::read_to_string("parser_grammar.nika", tools)
     let numbers = fs::read_to_string("parse_numbers.nika", tools)
     let slice = slice_fn(fs::read_to_string("ledger.nika", tools))

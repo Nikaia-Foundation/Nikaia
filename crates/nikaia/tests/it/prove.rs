@@ -1101,7 +1101,7 @@ fn checked_building_under(source: &str, table: &[&str]) -> nikaia::check::Checke
     let parsed = parse_to_ast(source).expect("the source parses");
     let mut library = Ledger::parse(STD).expect("std's ledger");
     let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
-    nikaia_std::compiler::trust::trust_sources(&mut library, &table);
+    nikaia_compiler::trust::trust_sources(&mut library, &table);
     // The program's own contracts follow the same `[trust]`.
     let own = Ledger::infer_package(&[&parsed], &library);
     nikaia::check::check_against(

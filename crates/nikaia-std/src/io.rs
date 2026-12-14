@@ -318,12 +318,12 @@ fn newlines_in(bytes: &[u8]) -> i64 {
 /// by line at a terminal, by block elsewhere, emptied before the program
 /// waits ([`out_point`]).
 pub fn println(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
-    out_written(args, true)
+    out_written::<true>(args)
 }
 
 /// [`println`] without the line end.
 pub fn print(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
-    out_written(args, false)
+    out_written::<false>(args)
 }
 
 /// [`println`] to standard error, which is not buffered (D4): standard
@@ -387,60 +387,261 @@ pub(crate) fn print_error(error: std::io::Error, what: &str) -> IoError {
     IoError::Other(format!("{what}: {error}"))
 }
 
-/// **Standard output's buffer**
+/// **Standard output's buffers**
 /// ([ADR-output-buffering-v1](../../../docs/specification/adr/adr-output-buffering-v1.md)
-/// D5): one per process, 8 KiB, under the lock that orders the writes. A
-/// process-wide value, so it is the runtime's and not Nikaia's (ADR-281 D32:
-/// the language has no global mutable data); the API over it, `io::stdout()`
-/// and `io::Buffering`, is Nikaia (`runtime/stdout.nika`).
-struct Out {
-    /// What was written and not yet emptied.
-    bytes: Vec<u8>,
-    /// `Some(true)` by line, `Some(false)` by block; `None` is `Auto` not yet
-    /// decided, which the first write decides (D1).
-    line: Option<bool>,
-    /// Standard output's descriptor, a copy of it taken at the first write
-    /// so that a write is one system call and not Rust's line writer's.
-    file: Option<std::fs::File>,
-    /// A failure at a point that is no call of the program, thrown by the
-    /// next `print`, `println` or `flush` (D6).
-    kept: Option<std::io::Error>,
+/// D5): one per runtime thread, 8 KiB, which `print` and `println` format
+/// straight into, with no staging copy, no lock and no atomic per call
+/// (D5.1). Thread-held state of the process, so it is the runtime's and not
+/// Nikaia's (ADR-281 D32: the language has no global mutable data); the API
+/// over it, `io::stdout()` and `io::Buffering`, is Nikaia
+/// (`runtime/stdout.nika`).
+///
+/// Every point empties its own thread's buffer only (D5.5): no registry, no
+/// other thread ever reaches a buffer. The descriptor is under [`FD`], taken
+/// only when a buffer is emptied.
+struct Mine {
+    buf: std::cell::RefCell<Buf>,
+    /// Whether a print nested in the call in progress (a `Display` that
+    /// prints, D5.1) staged text in [`Mine::staged`].
+    nested: std::cell::Cell<bool>,
+    /// The text of the prints nested in the call in progress, which the call
+    /// puts before its own.
+    staged: std::cell::RefCell<Vec<u8>>,
+    /// The failure of the call that just ended, which the call throws
+    /// ([`out_thrown`]): kept off the call's return value, so the common
+    /// return is one byte.
+    thrown: std::cell::Cell<Option<IoError>>,
 }
 
-/// How much the buffer holds before it is emptied (D5: not part of the
+/// **A buffer's memory**: all of it written once, so a print stores the new
+/// length before its copy and the copy is the print's last step; `used` is
+/// what was written and not yet emptied.
+struct Room {
+    mem: Vec<u8>,
+    used: usize,
+}
+
+impl Room {
+    fn len(&self) -> usize {
+        self.used
+    }
+
+    fn is_empty(&self) -> bool {
+        self.used == 0
+    }
+
+    fn capacity(&self) -> usize {
+        self.mem.len()
+    }
+
+    fn text(&self) -> &[u8] {
+        &self.mem[..self.used]
+    }
+
+    fn clear(&mut self) {
+        self.used = 0;
+    }
+
+    fn truncate(&mut self, at: usize) {
+        self.used = self.used.min(at);
+    }
+
+    /// The first `cut` bytes gone, the rest moved to the front.
+    fn dropped_front(&mut self, cut: usize) {
+        self.mem.copy_within(cut..self.used, 0);
+        self.used -= cut;
+    }
+
+    /// At least `size` bytes of memory.
+    fn grown_to(&mut self, size: usize) {
+        if self.mem.len() < size {
+            self.mem.resize(size, 0);
+        }
+    }
+
+    /// The memory back to `size` bytes when it grew past them.
+    fn shrunk_to(&mut self, size: usize) {
+        if self.mem.len() > size && self.used <= size {
+            self.mem.truncate(size);
+            self.mem.shrink_to_fit();
+        }
+    }
+
+    fn extend_from_slice(&mut self, data: &[u8]) {
+        let end = self.used + data.len();
+        if end > self.mem.len() {
+            self.grown_to(end.max(self.mem.len() * 2));
+        }
+        self.mem[self.used..end].copy_from_slice(data);
+        self.used = end;
+    }
+
+    /// `text` put in at `at`, what followed moved after it.
+    fn inserted(&mut self, at: usize, text: &[u8]) {
+        let end = self.used + text.len();
+        self.grown_to(end);
+        self.mem.copy_within(at..self.used, at + text.len());
+        self.mem[at..at + text.len()].copy_from_slice(text);
+        self.used = end;
+    }
+}
+
+/// One thread's buffer and where the unit in progress began (D5.2, D5.3).
+struct Buf {
+    /// What was written and not yet emptied.
+    bytes: Room,
+    /// What sets this buffer off the common call ([`IN_CALL`], [`HOLDING`],
+    /// [`WHOLE`], [`KEPT`]), in one byte: a call that finds it 0 and leaves
+    /// it [`IN_CALL`] takes the short way.
+    state: u8,
+    /// Inside a call, where its text began.
+    call_start: usize,
+    /// How deep in `whole` blocks (D5.3), and where the outermost began.
+    whole: u32,
+    whole_start: usize,
+    /// A failure at a point that is no call of the program, thrown by this
+    /// thread's next `print`, `println` or `flush` (D6).
+    kept: Option<std::io::Error>,
+    /// A failed write while the call in progress spilled, thrown at its end.
+    failed: Option<std::io::Error>,
+}
+
+/// [`Buf::state`]: inside a call; still set when its thread finds it outside
+/// a call, the call panicked ([`Mine::recovered`]).
+const IN_CALL: u8 = 1;
+/// The unit in progress outgrew the buffer and holds the descriptor: it
+/// writes through to its end (D5.2, D5.3).
+const HOLDING: u8 = 2;
+/// Inside a `whole` block ([`Buf::whole`] above 0).
+const WHOLE: u8 = 4;
+/// A failure is kept ([`Buf::kept`]).
+const KEPT: u8 = 8;
+
+/// How much a buffer holds before it is emptied (D5.1: not part of the
 /// contract).
 const OUT_SIZE: usize = 8192;
 
-static OUT: std::sync::Mutex<Out> = std::sync::Mutex::new(Out {
-    bytes: Vec::new(),
-    line: None,
-    file: None,
-    kept: None,
-});
+/// A piece of a call this long is not copied: it goes out with the buffer in
+/// one `writev` (D5.1).
+const OUT_UNCOPIED: usize = 4096;
 
-/// Whether the buffer holds anything: what a point of D3 reads before it
-/// takes the lock, so a point with nothing to empty costs a test.
-static OUT_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// How far a `whole` block grows its buffer before it takes the descriptor
+/// and writes through (D5.3: a bound of `std`'s, not part of the contract).
+const OUT_WHOLE: usize = 1 << 20;
 
-/// The buffer's lock, poison ignored: a print that panicked left bytes, not a
-/// broken invariant.
-fn out_lock() -> std::sync::MutexGuard<'static, Out> {
-    OUT.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+thread_local! {
+    /// This thread's buffer. Its memory is taken at the first print.
+    static MINE: Mine = const {
+        Mine {
+            buf: std::cell::RefCell::new(Buf {
+                bytes: Room {
+                    mem: Vec::new(),
+                    used: 0,
+                },
+                state: 0,
+                call_start: 0,
+                whole: 0,
+                whole_start: 0,
+                kept: None,
+                failed: None,
+            }),
+            nested: std::cell::Cell::new(false),
+            staged: std::cell::RefCell::new(Vec::new()),
+            thrown: std::cell::Cell::new(None),
+        }
+    };
 }
 
-impl Out {
+impl Mine {
+    /// What the descriptor's lock knows this thread's buffer by.
+    fn id(&self) -> usize {
+        std::ptr::from_ref(self) as usize
+    }
+
+    /// The buffer, unless this thread is inside a call of its own (a
+    /// `Display` that prints or writes to standard error); a call that
+    /// panicked is cleared first.
+    fn outside(&self) -> Option<std::cell::RefMut<'_, Buf>> {
+        let mut buf = self.buf.try_borrow_mut().ok()?;
+        if buf.in_call() {
+            self.recovered(&mut buf);
+        }
+        Some(buf)
+    }
+
+    /// **The buffer after a panic of its thread inside a call**: the call's
+    /// text and what was nested in it dropped, a descriptor it held let go,
+    /// the thread out of the call. Only memory of the process, nothing
+    /// written (ADR-348 D2).
+    #[cold]
+    #[inline(never)]
+    fn recovered(&self, buf: &mut Buf) {
+        buf.state &= !IN_CALL;
+        buf.failed = None;
+        self.nested.set(false);
+        if let Ok(mut staged) = self.staged.try_borrow_mut() {
+            staged.clear();
+        }
+        match buf.holding() {
+            true => {
+                buf.state &= !HOLDING;
+                let all = buf.bytes.len();
+                buf.dropped(all);
+                fd_let_go(self.id());
+            }
+            false => {
+                let at = buf.call_start;
+                buf.bytes.truncate(at);
+            }
+        }
+    }
+}
+
+/// The descriptor let go by the buffer `id` if it holds it.
+fn fd_let_go(id: usize) {
+    let mut fd = FD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if fd.holder == id {
+        fd.holder = 0;
+        drop(fd);
+        FD_FREE.notify_all();
+    }
+}
+
+/// **Standard output's descriptor**, a copy taken at the first write so that
+/// a write is one system call; the lock a buffer is emptied under (D5.5: a
+/// pipe write of more than 4096 bytes is not atomic). `holder` is the buffer
+/// whose unit writes through (D5.2, D5.3): the others wait for its end.
+struct Fd {
+    file: Option<std::fs::File>,
+    holder: usize,
+}
+
+static FD: std::sync::Mutex<Fd> = std::sync::Mutex::new(Fd {
+    file: None,
+    holder: 0,
+});
+
+/// Rung when a unit that wrote through lets the descriptor go.
+static FD_FREE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// The descriptor, for the buffer `id`, once no other unit writes through.
+fn fd(id: usize) -> std::sync::MutexGuard<'static, Fd> {
+    let mut fd = FD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    while fd.holder != 0 && fd.holder != id {
+        fd = FD_FREE
+            .wait(fd)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+    fd
+}
+
+impl Fd {
     /// The descriptor, taken at the first write; `Auto` decided then (D1).
     fn file(&mut self) -> std::io::Result<&mut std::fs::File> {
-        use std::io::IsTerminal;
         use std::os::fd::AsFd;
         if self.file.is_none() {
             let out = std::io::stdout();
-            if self.line.is_none() {
-                self.line = Some(crate::runtime::line_buffered(
-                    &crate::runtime::Buffering::Auto,
-                    out.is_terminal(),
-                ));
-            }
+            by_line();
             // Rust's own buffer is emptied first, so what `std`'s Rust wrote
             // with `print!` keeps its place.
             let _ = std::io::Write::flush(&mut out.lock());
@@ -452,169 +653,522 @@ impl Out {
         }
     }
 
-    /// Whether lines are emptied as they end; `Auto` decided where undecided.
-    fn by_line(&mut self) -> bool {
-        match self.line {
-            Some(line) => line,
-            None => {
-                use std::io::IsTerminal;
-                let line = crate::runtime::line_buffered(
-                    &crate::runtime::Buffering::Auto,
-                    std::io::stdout().is_terminal(),
-                );
-                self.line = Some(line);
-                line
+    /// The pieces, in order, in as few `writev` calls as the system takes.
+    fn write(&mut self, pieces: &[&[u8]]) -> std::io::Result<()> {
+        use std::io::Write;
+        let file = self.file()?;
+        let mut slices: Vec<std::io::IoSlice<'_>> = pieces
+            .iter()
+            .filter(|piece| !piece.is_empty())
+            .map(|piece| std::io::IoSlice::new(piece))
+            .collect();
+        let mut left = &mut slices[..];
+        while !left.is_empty() {
+            match file.write_vectored(left) {
+                Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+                Ok(n) => std::io::IoSlice::advance_slices(&mut left, n),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
             }
+        }
+        Ok(())
+    }
+}
+
+/// `MODE`'s values: `Auto` not yet decided, by line, by block (D1).
+const AUTO: u8 = 0;
+const LINE: u8 = 1;
+const BLOCK: u8 = 2;
+
+/// **The buffering mode** (D1), one for the process: `io::stdout().buffering`
+/// sets it, the first write decides `Auto`.
+static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(AUTO);
+
+/// Whether every call is emptied at its end (D1 `Line`, D5.4); `Auto`
+/// decided where undecided, by the Nikaia rule (`runtime/stdout.nika`).
+#[inline]
+fn by_line() -> bool {
+    match MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        LINE => true,
+        BLOCK => false,
+        _ => by_line_decided(),
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn by_line_decided() -> bool {
+    use std::io::IsTerminal;
+    use std::sync::atomic::Ordering;
+    let line = crate::runtime::line_buffered(
+        &crate::runtime::Buffering::Auto,
+        std::io::stdout().is_terminal(),
+    );
+    let mode = if line { LINE } else { BLOCK };
+    let _ = MODE.compare_exchange(AUTO, mode, Ordering::Relaxed, Ordering::Relaxed);
+    MODE.load(Ordering::Relaxed) == LINE
+}
+
+impl Buf {
+    fn in_call(&self) -> bool {
+        self.state & IN_CALL != 0
+    }
+
+    fn holding(&self) -> bool {
+        self.state & HOLDING != 0
+    }
+
+    /// The failure kept (D6), taken.
+    fn kept_taken(&mut self) -> Option<std::io::Error> {
+        self.state &= !KEPT;
+        self.kept.take()
+    }
+
+    /// Where an emptying may cut: before the unit in progress, a call or a
+    /// `whole` block (D5.2, D5.3), or everything once the unit holds the
+    /// descriptor and writes through.
+    fn cut(&self) -> usize {
+        match (self.holding(), self.whole > 0, self.in_call()) {
+            (true, _, _) => self.bytes.len(),
+            (false, true, _) => self.whole_start,
+            (false, false, true) => self.call_start,
+            (false, false, false) => self.bytes.len(),
         }
     }
 
-    /// Everything held, written; empty afterwards whether or not it failed,
-    /// so a failure is thrown once and not again at every point.
-    fn empty(&mut self) -> std::io::Result<()> {
-        if self.bytes.is_empty() {
+    /// What lies before the unit in progress, written in one `write` under
+    /// the descriptor's lock; gone afterwards whether or not it failed, so a
+    /// failure is thrown once and not again at every point.
+    fn empty(&mut self, id: usize) -> std::io::Result<()> {
+        let cut = self.cut();
+        if cut == 0 {
             return Ok(());
         }
-        // Taken out and put back, so the buffer keeps its memory.
-        let mut bytes = std::mem::take(&mut self.bytes);
-        let wrote = match self.file() {
-            Ok(file) => std::io::Write::write_all(file, &bytes),
-            Err(e) => Err(e),
-        };
-        bytes.clear();
-        self.bytes = bytes;
-        OUT_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+        let wrote = fd(id).write(&[&self.bytes.text()[..cut]]);
+        self.dropped(cut);
         wrote
     }
+
+    /// The first `cut` bytes gone, the starts moved with the rest.
+    fn dropped(&mut self, cut: usize) {
+        match cut == self.bytes.len() {
+            true => self.bytes.clear(),
+            false => {
+                self.bytes.dropped_front(cut);
+            }
+        }
+        self.call_start = self.call_start.saturating_sub(cut);
+        self.whole_start = self.whole_start.saturating_sub(cut);
+        // Memory a `whole` block or a nested print's text grew is given back,
+        // so a call's room is [`OUT_SIZE`] again.
+        if self.whole == 0 {
+            self.bytes.shrunk_to(OUT_SIZE);
+        }
+    }
+
+    /// **A piece that does not fit** (D5.2, D5.3): what came before the unit
+    /// is emptied first; then the piece is appended where it fits, a `whole`
+    /// block grows up to [`OUT_WHOLE`]; else the unit takes the descriptor and
+    /// writes through to its end, the buffer and the piece in one `writev`.
+    #[cold]
+    #[inline(never)]
+    fn spill(&mut self, id: usize, data: &[u8]) -> std::io::Result<()> {
+        // The thread's first print: the buffer's memory taken.
+        if self.bytes.capacity() < OUT_SIZE {
+            self.bytes.grown_to(OUT_SIZE);
+            if !self.holding() && self.bytes.len() + data.len() <= OUT_SIZE {
+                self.bytes.extend_from_slice(data);
+                return Ok(());
+            }
+        }
+        if self.holding() {
+            if self.bytes.len() + data.len() <= OUT_SIZE {
+                self.bytes.extend_from_slice(data);
+                return Ok(());
+            }
+            let wrote = fd(id).write(&[self.bytes.text(), data]);
+            let all = self.bytes.len();
+            self.dropped(all);
+            return wrote;
+        }
+        let unit = match self.whole > 0 {
+            true => self.whole_start,
+            false => self.call_start,
+        };
+        if unit > 0 {
+            self.empty(id)?;
+        }
+        let fits = self.bytes.len() + data.len()
+            <= match self.whole > 0 {
+                true => OUT_WHOLE,
+                false => OUT_SIZE,
+            };
+        if fits && data.len() < OUT_UNCOPIED {
+            self.bytes.extend_from_slice(data);
+            return Ok(());
+        }
+        let mut fd = fd(id);
+        fd.holder = id;
+        self.state |= HOLDING;
+        let wrote = fd.write(&[self.bytes.text(), data]);
+        let all = self.bytes.len();
+        self.dropped(all);
+        wrote
+    }
+
+    /// **The end of a unit** (D5.2-D5.4): one that wrote through writes the
+    /// rest and lets the descriptor go; by line, the buffer is emptied.
+    fn unit_ended(&mut self, id: usize) -> std::io::Result<()> {
+        if self.holding() {
+            let mut fd = fd(id);
+            let wrote = fd.write(&[self.bytes.text()]);
+            self.bytes.clear();
+            self.call_start = 0;
+            self.whole_start = 0;
+            self.state &= !HOLDING;
+            fd.holder = 0;
+            drop(fd);
+            FD_FREE.notify_all();
+            return wrote;
+        }
+        match by_line() {
+            true => self.empty(id),
+            false => Ok(()),
+        }
+    }
 }
 
-/// One print to standard output: the text formatted first, outside the lock,
-/// into the thread's staging memory (a `Display` that prints then prints before it,
-/// and the lock is held only for the copy), then appended to the buffer.
-fn out_written(args: std::fmt::Arguments<'_>, newline: bool) -> Result<(), IoError> {
-    // The thread's staging memory is taken out for this print, so a Display
-    // that prints itself takes an empty one, and put back after, emptied: no
-    // memory is cleared or asked for per print once the first has grown it.
-    let mut text = STAGE.try_with(std::cell::Cell::take).unwrap_or_default();
-    text.clear();
-    let formatted = std::fmt::Write::write_fmt(&mut Staged(&mut text), args);
-    let result = match formatted {
-        Ok(()) => out_append(&text, newline),
-        Err(_) => Err(print_error(
+/// **What a print writes into**: the thread's buffer ([`Buffered`]) or, for a
+/// print nested in another, memory of its own ([`Staged`]).
+trait Put: std::fmt::Write {
+    fn put(&mut self, data: &[u8]) -> std::fmt::Result;
+}
+
+/// **What a print writes**: formatted text or bytes as they are.
+trait Fill: Copy {
+    fn fill<W: Put>(self, into: &mut W) -> std::fmt::Result;
+}
+
+impl Fill for std::fmt::Arguments<'_> {
+    #[inline]
+    fn fill<W: Put>(self, into: &mut W) -> std::fmt::Result {
+        std::fmt::write(into, self)
+    }
+}
+
+impl Fill for &[u8] {
+    fn fill<W: Put>(self, into: &mut W) -> std::fmt::Result {
+        into.put(self)
+    }
+}
+
+/// **The formatter's target**: the thread's buffer, appended to in place.
+struct Buffered<'a> {
+    buf: &'a mut Buf,
+    id: usize,
+}
+
+impl Put for Buffered<'_> {
+    #[inline]
+    fn put(&mut self, data: &[u8]) -> std::fmt::Result {
+        // Where it fits, the new length first and the copy last ([`Room`]):
+        // the buffer's memory is [`OUT_SIZE`] outside a `whole` block
+        // ([`Buf::dropped`]).
+        let room = &mut self.buf.bytes;
+        let start = room.used;
+        let end = start.wrapping_add(data.len());
+        if let Some(into) = room.mem.get_mut(start..end) {
+            room.used = end;
+            into.copy_from_slice(data);
+            return Ok(());
+        }
+        put_spilled(self.buf, self.id, data)
+    }
+}
+
+/// [`Buffered::put`] of a piece that does not fit: out of line, so the common
+/// put saves no register.
+#[cold]
+#[inline(never)]
+fn put_spilled(buf: &mut Buf, id: usize, data: &[u8]) -> std::fmt::Result {
+    match buf.spill(id, data) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            buf.failed = Some(error);
+            Err(std::fmt::Error)
+        }
+    }
+}
+
+impl std::fmt::Write for Buffered<'_> {
+    #[inline]
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.put(text.as_bytes())
+    }
+}
+
+/// A nested print's text, staged before it goes in front of the outer call's.
+struct Staged(Vec<u8>);
+
+impl Put for Staged {
+    fn put(&mut self, data: &[u8]) -> std::fmt::Result {
+        self.0.extend_from_slice(data);
+        Ok(())
+    }
+}
+
+impl std::fmt::Write for Staged {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.put(text.as_bytes())
+    }
+}
+
+/// **One print to standard output** (D5.1, D5.2): formatted straight into the
+/// thread's buffer, the line end after it, and at its end the unit's end. A
+/// failure kept from a point (D6) is thrown first.
+#[inline(always)]
+fn out_written<const NEWLINE: bool>(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    out_call::<NEWLINE>(args)
+}
+
+/// [`out_written`] of bytes as they are (`print_bytes`).
+fn out_append(data: &[u8], newline: bool) -> Result<(), IoError> {
+    match newline {
+        true => out_call::<true>(data),
+        false => out_call::<false>(data),
+    }
+}
+
+/// What a call on the thread's buffer came to: written, or thrown, with its
+/// failure in [`Mine::thrown`].
+const WRITTEN: bool = true;
+
+#[inline(always)]
+fn out_call<const NEWLINE: bool>(what: impl Fill) -> Result<(), IoError> {
+    match MINE.try_with(|mine| out_mine::<NEWLINE>(mine, what)) {
+        Ok(WRITTEN) => Ok(()),
+        Ok(_) => Err(out_thrown()),
+        Err(_) => out_unbuffered(what, NEWLINE),
+    }
+}
+
+/// **The failure of the call that just ended**, from [`Mine::thrown`].
+#[cold]
+#[inline(never)]
+fn out_thrown() -> IoError {
+    MINE.try_with(|mine| mine.thrown.take())
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| print_error(std::io::Error::other("lost failure"), STDOUT))
+}
+
+/// A call's failure, kept for [`out_thrown`].
+#[cold]
+#[inline(never)]
+fn out_throws(mine: &Mine, result: Result<(), IoError>) -> bool {
+    match result {
+        Ok(()) => WRITTEN,
+        Err(error) => {
+            mine.thrown.set(Some(error));
+            !WRITTEN
+        }
+    }
+}
+
+/// **A call on its thread's buffer** (D5.1, D5.2). No guard of its own: a
+/// panic in a `Display` leaves the buffer inside the call, and whoever takes
+/// it next drops the call's text ([`Mine::recovered`]).
+#[inline(always)]
+fn out_mine<const NEWLINE: bool>(mine: &Mine, what: impl Fill) -> bool {
+    let Ok(mut buf) = mine.buf.try_borrow_mut() else {
+        return out_throws(mine, out_nested(mine, what, NEWLINE));
+    };
+    if buf.state != 0
+        && let Some(kept) = out_unusual(mine, &mut buf)
+    {
+        return out_throws(mine, Err(kept));
+    }
+    buf.state |= IN_CALL;
+    buf.call_start = buf.bytes.len();
+    let mut into = Buffered {
+        buf: &mut buf,
+        id: mine.id(),
+    };
+    if what.fill(&mut into).is_err() || (NEWLINE && into.put(b"\n").is_err()) {
+        return out_throws(mine, out_ended_call(mine, &mut buf, Err(std::fmt::Error)));
+    }
+    // The common end: by block, nothing nested, outside `whole`, nothing
+    // held or kept.
+    if buf.state == IN_CALL
+        && !mine.nested.get()
+        && MODE.load(std::sync::atomic::Ordering::Relaxed) == BLOCK
+    {
+        buf.state = 0;
+        return WRITTEN;
+    }
+    out_throws(mine, out_ended_call(mine, &mut buf, Ok(())))
+}
+
+/// Before a call, off the common case: a call of this thread that panicked
+/// is cleared, a failure kept from a point is thrown (D6).
+#[cold]
+#[inline(never)]
+fn out_unusual(mine: &Mine, buf: &mut Buf) -> Option<IoError> {
+    if buf.in_call() {
+        mine.recovered(buf);
+    }
+    buf.kept_taken().map(|kept| print_error(kept, STDOUT))
+}
+
+/// **A print after its thread's buffer is gone** (a print from a thread's
+/// end): written at once, as one unit, under the descriptor's lock.
+#[cold]
+#[inline(never)]
+fn out_unbuffered(what: impl Fill, newline: bool) -> Result<(), IoError> {
+    let mut text = Staged(Vec::new());
+    if what.fill(&mut text).is_err() {
+        return Err(print_error(
             std::io::Error::other("formatter error"),
             STDOUT,
-        )),
-    };
-    if text.capacity() <= STAGE_KEPT {
-        let _ = STAGE.try_with(|stage| stage.set(text));
+        ));
     }
-    result
-}
-
-/// The most staging memory a thread keeps between prints; a longer print's is
-/// given back.
-const STAGE_KEPT: usize = 64 * 1024;
-
-thread_local! {
-    /// A print's text, formatted before the buffer's lock is taken; the memory
-    /// stays with the thread between prints.
-    static STAGE: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
-}
-
-/// The staging memory as the formatter's target.
-struct Staged<'a>(&'a mut Vec<u8>);
-
-impl std::fmt::Write for Staged<'_> {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        self.0.extend_from_slice(text.as_bytes());
-        Ok(())
+    if newline {
+        text.0.push(b'\n');
     }
+    fd(usize::MAX)
+        .write(&[&text.0])
+        .map_err(|error| print_error(error, STDOUT))
 }
 
-/// The bytes of one print, then the line end where asked, appended under the
-/// buffer's lock; by line, emptied where a line ended. A failure kept from a
-/// point (D6) is thrown here first. The common case (it fits, the buffer has
-/// its memory) is one copy in this function, no call further down: a dev
-/// build compiles `std` unoptimized (ADR-002), where each call costs.
-fn out_append(data: &[u8], newline: bool) -> Result<(), IoError> {
-    let mut out = out_lock();
-    let held = out.bytes.len() + data.len() + usize::from(newline);
-    let wrote = match out.kept.is_none() && held < OUT_SIZE && out.bytes.capacity() != 0 {
-        true => {
-            out.bytes.extend_from_slice(data);
-            if newline {
-                out.bytes.push(b'\n');
+/// **The call's end** off the common case (D5.2): what a print nested in it
+/// wrote goes before its text, then the unit ends unless a `whole` block goes
+/// on.
+#[cold]
+#[inline(never)]
+fn out_ended_call(mine: &Mine, buf: &mut Buf, formatted: std::fmt::Result) -> Result<(), IoError> {
+    let failed = buf.failed.take();
+    if mine.nested.replace(false) {
+        let text = std::mem::take(&mut *mine.staged.borrow_mut());
+        let at = buf.call_start;
+        buf.bytes.inserted(at, &text);
+    }
+    let wrote = match (formatted, failed) {
+        (_, Some(error)) => Err(error),
+        (Err(_), None) => {
+            if !buf.holding() {
+                buf.bytes.truncate(buf.call_start);
             }
-            Ok(())
+            Err(std::io::Error::other("formatter error"))
         }
-        false => out.append(data, newline),
+        (Ok(()), None) => Ok(()),
     };
-    let wrote = match (wrote, out.line) {
-        (Ok(()), Some(false)) => Ok(()),
-        (Ok(()), _) if out.by_line() && (newline || data.contains(&b'\n')) => out.empty(),
-        (wrote, _) => wrote,
+    buf.state &= !IN_CALL;
+    let ended = match buf.whole {
+        0 => buf.unit_ended(mine.id()),
+        _ => Ok(()),
     };
-    if !out.bytes.is_empty() {
-        OUT_HELD.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    wrote.map_err(|error| print_error(error, STDOUT))
+    wrote.and(ended).map_err(|error| print_error(error, STDOUT))
 }
 
-impl Out {
-    /// [`out_append`] past its common case: a kept failure, a full buffer, the
-    /// first write.
-    fn append(&mut self, data: &[u8], newline: bool) -> std::io::Result<()> {
-        if let Some(kept) = self.kept.take() {
-            return Err(kept);
-        }
-        self.push(data)?;
-        if newline {
-            self.push(b"\n")?;
-        }
-        Ok(())
+/// **A print reached from inside a print on the same thread** (D5.1): a
+/// `Display` that prints. Its text is staged; the outer call puts it before
+/// its own.
+#[cold]
+#[inline(never)]
+fn out_nested(mine: &Mine, what: impl Fill, newline: bool) -> Result<(), IoError> {
+    let mut text = Staged(Vec::new());
+    if what.fill(&mut text).is_err() {
+        return Err(print_error(
+            std::io::Error::other("formatter error"),
+            STDOUT,
+        ));
     }
-
-    /// Bytes into the buffer, emptied when full; a piece as large as the
-    /// buffer goes to the descriptor at once.
-    fn push(&mut self, data: &[u8]) -> std::io::Result<()> {
-        if self.bytes.len() + data.len() > OUT_SIZE {
-            self.empty()?;
-        }
-        if data.len() >= OUT_SIZE {
-            return std::io::Write::write_all(self.file()?, data);
-        }
-        if self.bytes.capacity() == 0 {
-            self.bytes.reserve_exact(OUT_SIZE);
-        }
-        self.bytes.extend_from_slice(data);
-        Ok(())
+    if newline {
+        text.0.push(b'\n');
     }
+    mine.staged.borrow_mut().extend_from_slice(&text.0);
+    mine.nested.set(true);
+    Ok(())
 }
 
-/// **A point of D3 that is no call of the program**: a thread about to park,
-/// a blocking read of standard input, a child about to start, standard error
-/// about to be written, a panic. What is held is written; a failure is kept
-/// for the next `print`, `println` or `flush` (D6). With nothing held it costs
-/// a test.
+/// **A point of D3 that is no call of the program** (D5.5): a thread about
+/// to park, a blocking read of standard input, standard error about to be
+/// written, a child about to start, a task's end or suspension (D3.6, D3.7),
+/// a panic (D5.6). This thread's buffer is emptied up to the unit in
+/// progress; a failure is kept for its next `print`, `println` or `flush`
+/// (D6). With nothing held it costs a test; inside a call of its own (a
+/// `Display` that writes to standard error) the buffer is the call's, and the
+/// call's end empties it where it would.
 pub(crate) fn out_point() {
-    if !OUT_HELD.load(std::sync::atomic::Ordering::Relaxed) {
-        return;
-    }
-    let mut out = out_lock();
-    if let Err(e) = out.empty() {
-        out.kept = Some(e);
+    let _ = MINE.try_with(|mine| {
+        if let Some(mut buf) = mine.outside()
+            && !buf.bytes.is_empty()
+        {
+            kept_on_failure(mine, &mut buf);
+        }
+    });
+}
+
+/// **A panic on this thread** (D5.6), before its message on standard error:
+/// the point of [`out_point`]. Inside a call (a `Display` that panicked) a
+/// descriptor the call holds is let go, since another thread may wait for it
+/// (D5.2); the call's text is dropped when the buffer is next taken.
+pub(crate) fn out_panicked() {
+    let _ = MINE.try_with(|mine| match mine.buf.try_borrow_mut() {
+        Ok(mut buf) => {
+            if buf.in_call() {
+                mine.recovered(&mut buf);
+            }
+            kept_on_failure(mine, &mut buf);
+        }
+        Err(_) => fd_let_go(mine.id()),
+    });
+}
+
+/// The buffer emptied, a failure kept (the first one) for its thread (D6).
+fn kept_on_failure(mine: &Mine, buf: &mut Buf) {
+    if let Err(error) = buf.empty(mine.id())
+        && buf.kept.is_none()
+    {
+        buf.kept = Some(error);
+        buf.state |= KEPT;
     }
 }
 
-/// **`io::stdout().flush()`** (D2): what is held, written now; a failure
-/// kept from a point is thrown first. The platform write under the Nikaia
-/// method (`runtime/stdout.nika`, ADR-platform-layer-v1).
+/// **A runtime thread that ends empties its own buffer** (D5.5), as a step of
+/// its end; a failure is thrown at the program's end ([`out_ended`]), there
+/// being no next call to throw it.
+pub(crate) fn out_thread_ended() {
+    let _ = MINE.try_with(|mine| {
+        let Some(mut buf) = mine.outside() else {
+            return;
+        };
+        buf.whole = 0;
+        buf.state &= !WHOLE;
+        let failed = buf.kept_taken().map_or_else(|| buf.empty(mine.id()), Err);
+        if let Err(error) = failed {
+            ENDED
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get_or_insert(error);
+        }
+    });
+}
+
+/// A failure of a thread that ended, thrown at the program's end (D6).
+static ENDED: std::sync::Mutex<Option<std::io::Error>> = std::sync::Mutex::new(None);
+
+/// **`io::stdout().flush()`** (D2): the calling thread's buffer, written now;
+/// a failure kept from a point is thrown first. The platform write under the
+/// Nikaia method (`runtime/stdout.nika`, ADR-platform-layer-v1).
 pub fn out_flush() -> Result<(), IoError> {
-    let mut out = out_lock();
-    let wrote = match out.kept.take() {
-        Some(kept) => Err(kept),
-        None => out.empty(),
-    };
-    wrote.map_err(|error| print_error(error, STDOUT))
+    let wrote = MINE.try_with(|mine| match mine.outside() {
+        Some(mut buf) => buf.kept_taken().map_or_else(|| buf.empty(mine.id()), Err),
+        None => Ok(()),
+    });
+    wrote
+        .unwrap_or(Ok(()))
+        .map_err(|error| print_error(error, STDOUT))
 }
 
 /// **The mode `io::stdout().buffering(mode)` sets** (D1): `Some(true)` by
@@ -622,21 +1176,71 @@ pub fn out_flush() -> Result<(), IoError> {
 /// decides; stored, nothing more. What a mode means and that the buffer is
 /// emptied first are the Nikaia method's (`runtime/stdout.nika`).
 pub fn out_set(line: Option<bool>) {
-    out_lock().line = line;
+    let mode = match line {
+        None => AUTO,
+        Some(true) => LINE,
+        Some(false) => BLOCK,
+    };
+    MODE.store(mode, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// **The end of the program** (D3.5): what is held, written, as a step of
-/// the runtime's end path (`rt::Started::finish`), not a `Drop` (ADR-348 D2).
-/// A failure there, or one kept and not yet thrown, ends the program as an
-/// `io::IoError` leaving `main` does (D6).
+/// **A `whole` block begins** (D5.3): the calls until its end are one unit.
+pub fn out_whole_begin() {
+    let _ = MINE.try_with(|mine| {
+        if let Some(mut buf) = mine.outside() {
+            if buf.whole == 0 {
+                buf.whole_start = buf.bytes.len();
+            }
+            buf.whole += 1;
+            buf.state |= WHOLE;
+        }
+    });
+}
+
+/// **A `whole` block ends** (D5.3), by its end or by a throw: the unit is
+/// complete; one that wrote through lets the descriptor go, by line it is
+/// emptied (D5.4). A failure there is thrown.
+pub fn out_whole_end() -> Result<(), IoError> {
+    let wrote = MINE.try_with(|mine| match mine.outside() {
+        Some(mut buf) => {
+            buf.whole = buf.whole.saturating_sub(1);
+            if buf.whole == 0 {
+                buf.state &= !WHOLE;
+            }
+            match buf.whole {
+                0 => buf.unit_ended(mine.id()),
+                _ => Ok(()),
+            }
+        }
+        None => Ok(()),
+    });
+    wrote
+        .unwrap_or(Ok(()))
+        .map_err(|error| print_error(error, STDOUT))
+}
+
+/// **The end of the program** (D3.5): the ending thread's buffer written, as
+/// a step of the runtime's end path (`rt::Started::finish`), not a `Drop`
+/// (ADR-348 D2); every other thread emptied its own at its points. A failure
+/// there, one kept and not yet thrown, or one of a thread that ended, ends
+/// the program as an `io::IoError` leaving `main` does (D6).
 pub fn out_ended() {
-    let mut out = out_lock();
-    let wrote = match out.kept.take() {
-        Some(kept) => Err(kept),
-        None => out.empty(),
-    };
-    drop(out);
-    if let Err(error) = wrote {
+    let mut failed = ENDED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    let wrote = MINE.try_with(|mine| match mine.outside() {
+        Some(mut buf) => {
+            buf.whole = 0;
+            buf.state &= !WHOLE;
+            buf.kept_taken().map_or_else(|| buf.empty(mine.id()), Err)
+        }
+        None => Ok(()),
+    });
+    if let Ok(Err(error)) = wrote {
+        failed.get_or_insert(error);
+    }
+    if let Some(error) = failed {
         let thrown = crate::error::Thrown::from(print_error(error, STDOUT));
         eprintln!("Error: {thrown:?}");
         std::process::exit(1);
@@ -735,7 +1339,98 @@ pub async fn lines(numbered: bool) -> Lines {
     Lines {
         _shared: (),
         pool: None,
+        within: None,
+        deadline: None,
+        fails: std::marker::PhantomData,
     }
+}
+
+/// **`io::lines(within: d)`** (ADR-external-waits-v1 D1, D2): [`lines`],
+/// each step waiting at most `d` for its line. A step that waits longer
+/// throws [`crate::task::TimedOut`], which resumes: what the step read stays
+/// in the buffer, and the next step reads on from it.
+#[cfg(feature = "async-io")]
+pub async fn lines_within(
+    within: crate::time::Duration,
+    numbered: bool,
+) -> Lines<std::sync::Arc<crate::tether::Keep>, ReadFailed> {
+    if !numbered {
+        with_held(|held| held.lines = None);
+    }
+    Lines {
+        _shared: (),
+        pool: None,
+        within: Some(within),
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
+}
+
+/// **How a walk of standard input fails a step** (ADR-external-waits-v1 D2):
+/// [`IoError`] for the walks without a deadline, [`ReadFailed`]
+/// for those with one, whose step also runs out of time.
+pub trait StepFails: From<IoError> {
+    /// Whether a step can run out of time: a walk whose step cannot is
+    /// compiled without the wait, its deadline and the clock
+    /// (ADR-external-waits-v1 D3).
+    const TIMED: bool;
+
+    /// The step's failure once its deadline has passed.
+    fn timed_out() -> Self;
+}
+
+impl StepFails for IoError {
+    const TIMED: bool = false;
+
+    /// Never reached: a walk without a deadline does not wait for one.
+    fn timed_out() -> Self {
+        IoError::of(std::io::ErrorKind::TimedOut.into(), STDIN)
+    }
+}
+
+#[cfg(feature = "async-io")]
+impl StepFails for ReadFailed {
+    const TIMED: bool = true;
+
+    fn timed_out() -> Self {
+        ReadFailed::TimedOut(crate::task::TimedOut)
+    }
+}
+
+/// **Whether standard input has something to read before `deadline`**
+/// (ADR-external-waits-v1 D1): always where there is none; else a readiness
+/// registration on its descriptor with the time left on it, so a wait that
+/// runs out reads nothing and leaves the buffer as it was. A descriptor the
+/// poller cannot watch (a file, `/dev/null`) is always ready.
+#[cfg(feature = "async-io")]
+async fn ready_by(deadline: Option<std::time::Instant>) -> bool {
+    let Some(deadline) = deadline else {
+        return true;
+    };
+    out_point();
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    if left.is_zero() {
+        return false;
+    }
+    crate::rt::io::waiting(&std::io::stdin(), crate::rt::Interest::Readable, Some(left))
+        .await
+        .unwrap_or(true)
+}
+
+#[cfg(not(feature = "async-io"))]
+async fn ready_by(_deadline: Option<std::time::Instant>) -> bool {
+    true
+}
+
+/// The wait of a step with a deadline is boxed where it is awaited, so a
+/// step without one carries no room for it in its own state, which is moved
+/// once per line (ADR-external-waits-v1 D3).
+///
+/// When a step that first waits now gives up: `within` from now. A step
+/// that finds its line in the buffer never asks, so a walk without a deadline
+/// reads no clock (ADR-external-waits-v1 D3).
+fn deadline_of(within: crate::time::Duration) -> std::time::Instant {
+    std::time::Instant::now() + within
 }
 
 /// One line of standard input, without its line ending; `null` at the end of
@@ -804,7 +1499,7 @@ pub async fn read_exact(n: i64) -> Result<crate::bytes::Bytes, IoError> {
 #[cfg(feature = "async-io")]
 pub async fn read_line_within(
     within: crate::time::Duration,
-) -> Result<Option<crate::block::Text>, crate::net::ReadFailed> {
+) -> Result<Option<crate::block::Text>, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     loop {
         if let Some(line) = with_held(Held::take_a_line) {
@@ -823,7 +1518,7 @@ pub async fn read_line_within(
 pub async fn read_exact_within(
     n: i64,
     within: crate::time::Duration,
-) -> Result<crate::bytes::Bytes, crate::net::ReadFailed> {
+) -> Result<crate::bytes::Bytes, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     let want = usize::try_from(n).map_err(|_| {
         IoError::of(
@@ -858,7 +1553,7 @@ pub async fn read_exact_within(
 #[cfg(feature = "async-io")]
 pub async fn read_within(
     within: crate::time::Duration,
-) -> Result<crate::block::List<u8>, crate::net::ReadFailed> {
+) -> Result<crate::block::List<u8>, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     while !with_held(|held| held.ended) {
         refill_until(deadline).await?;
@@ -871,7 +1566,7 @@ pub async fn read_within(
 #[cfg(feature = "async-io")]
 pub async fn read_to_string_within(
     within: crate::time::Duration,
-) -> Result<crate::block::Text, crate::net::ReadFailed> {
+) -> Result<crate::block::Text, ReadFailed> {
     let deadline = std::time::Instant::now() + within;
     while !with_held(|held| held.ended) {
         refill_until(deadline).await?;
@@ -900,25 +1595,82 @@ pub async fn read_to_string_within(
 /// (`runtime/byte_lines.nika`); [`Held::take_bytes_line`] is the one
 /// primitive that takes it out of the buffer (ADR-platform-layer-v1 D2).
 pub async fn byte_lines() -> ByteLines {
-    ByteLines { _shared: () }
+    ByteLines {
+        _shared: (),
+        within: None,
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
 }
 
-/// `io::bytes()`, standard input in chunks as they arrive, and the
-/// `ByteStream` it hands back: written in Nikaia over [`Stream::stdin`],
+/// **`io::byte_lines(within: d)`** (ADR-external-waits-v1 D1, D2):
+/// [`byte_lines`], each step waiting at most `d` for its line, and throwing
+/// [`crate::task::TimedOut`] after it, which resumes as in [`lines_within`].
+#[cfg(feature = "async-io")]
+pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<ReadFailed> {
+    ByteLines {
+        _shared: (),
+        within: Some(within),
+        deadline: None,
+        fails: std::marker::PhantomData,
+    }
+}
+
+/// **What `read(within:)` fails with**: the socket's error, or the deadline
+/// that ran out first (ADR-326 D8). Two of `std`'s errors at once, as
+/// [`crate::task::Late`] is for `join(within:)`; a program's sum of both takes
+/// it apart, and a `catch` sees the one inside. Here, not in `net`, since
+/// standard input's timed reads have it where `std` has no sockets (#3828).
+#[derive(Debug)]
+pub enum ReadFailed {
+    Io(IoError),
+    TimedOut(crate::task::TimedOut),
+}
+
+impl From<IoError> for ReadFailed {
+    fn from(error: IoError) -> ReadFailed {
+        ReadFailed::Io(error)
+    }
+}
+
+impl std::fmt::Display for ReadFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ReadFailed::Io(e) => e.fmt(f),
+            ReadFailed::TimedOut(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for ReadFailed {}
+
+/// `io::bytes()` and `io::bytes(within:)`, standard input in chunks as they
+/// arrive, and the `ByteStream` and `TimedByteStream` they hand back: written in Nikaia over [`Stream::stdin`],
 /// `runtime/bytes.nika` (#3457, Part III 17.1).
-pub use crate::runtime::{Buffering, ByteStream, Stdout, bytes, stdout};
+pub use crate::runtime::{
+    Buffering, ByteStream, Stdout, TimedByteStream, bytes, bytes_within, stdout,
+};
 
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
-pub struct ByteLines {
+pub struct ByteLines<E = IoError> {
     _shared: (),
+    /// How long a step waits for its line at most (`io::byte_lines(within:
+    /// d)`, ADR-external-waits-v1 D1); none for as long as it takes.
+    within: Option<crate::time::Duration>,
+    /// When the step under way gives up, from its first wait on.
+    deadline: Option<std::time::Instant>,
+    fails: std::marker::PhantomData<fn() -> E>,
 }
 
-impl ByteLines {
+impl<E: StepFails> ByteLines<E> {
     /// **The next line, as bytes**, pausing while the stream has nothing to
     /// give; `None` at the end of the input. It fails only where the input
     /// cannot be read.
-    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, IoError>> {
+    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         loop {
             if let Some(line) = with_held(Held::take_bytes_line) {
                 return Some(Ok(line.into()));
@@ -926,14 +1678,23 @@ impl ByteLines {
             if with_held(|held| held.ended) {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         }
     }
 
     /// Every line, as a list — `Seq::collect`; the first failure ends it.
-    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, IoError> {
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, E> {
         let mut out = crate::block::List::new();
         while let Some(line) = self.next().await {
             out.push(line?);
@@ -943,7 +1704,7 @@ impl ByteLines {
 
     /// The line at a position, or nothing where the stream is shorter than
     /// that — `Seq::nth`.
-    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, IoError> {
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, E> {
         if at < 0 {
             return Ok(None);
         }
@@ -1007,18 +1768,9 @@ async fn refill() -> Result<(), IoError> {
 /// the buffer as it was. A descriptor the poller cannot watch (a file,
 /// `/dev/null`) is always ready.
 #[cfg(feature = "async-io")]
-async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::ReadFailed> {
-    out_point();
-    let left = deadline.saturating_duration_since(std::time::Instant::now());
-    if left.is_zero() {
-        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
-    }
-    let ready =
-        crate::rt::io::waiting(&std::io::stdin(), crate::rt::Interest::Readable, Some(left))
-            .await
-            .unwrap_or(true);
-    if !ready {
-        return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+async fn refill_until(deadline: std::time::Instant) -> Result<(), ReadFailed> {
+    if !ready_by(Some(deadline)).await {
+        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
     }
     refill().await?;
     Ok(())
@@ -1048,13 +1800,19 @@ async fn refill_until(deadline: std::time::Instant) -> Result<(), crate::net::Re
 /// default, [`Lines::in_pool`]) or one cursor for views that come free in the
 /// order they were made ([`tether::Cursor`](crate::tether::Cursor),
 /// [`Lines::in_ring`]), as the compiler proved.
-pub struct Lines<K: crate::tether::Pooled = std::sync::Arc<crate::tether::Keep>> {
+pub struct Lines<K: crate::tether::Pooled = std::sync::Arc<crate::tether::Keep>, E = IoError> {
     /// The buffer is the process's ([`HELD`]), shared with [`read_line`] and
     /// [`read_exact`]; a `Lines` is only the handle a `for` walks.
     _shared: (),
     /// **The pool a `for` over the lines reads into** ([`Lines::in_pool`]),
     /// where its lines are views; none where the lines are walked as values.
     pool: Option<Pool<K>>,
+    /// How long a step waits for its line at most (`io::lines(within: d)`,
+    /// ADR-external-waits-v1 D1); none for as long as it takes.
+    within: Option<crate::time::Duration>,
+    /// When the step under way gives up, from its first wait on.
+    deadline: Option<std::time::Instant>,
+    fails: std::marker::PhantomData<fn() -> E>,
 }
 
 /// **A fixed pool of stream buffers** (ADR-stream-buffers-v1 D1, D3, D5): at
@@ -1317,14 +2075,14 @@ impl Newlines {
 /// buffer before the read, measured on its own, cost nothing that showed.
 const CHUNK: usize = 64 * 1024;
 
-impl Lines {
+impl<E: StepFails> Lines<std::sync::Arc<crate::tether::Keep>, E> {
     /// **The lines read into a pool of `size` buffers and handed out as
     /// views** (ADR-stream-buffers-v1 D1, D3): what a `for` over the lines is
     /// lowered to, `size` the count `--tethers` names for the loop. What
     /// standard input has brought and not handed out yet is the first
     /// buffer's start, and what the loop leaves unread goes back there when
     /// it ends, so [`read_line`] after it finds the next line.
-    pub fn in_pool(self, size: i64) -> Lines {
+    pub fn in_pool(self, size: i64) -> Self {
         self.pooled(size)
     }
 
@@ -1335,7 +2093,7 @@ impl Lines {
     /// order - a held line takes its place in that order
     /// ([`tether::Cursor::hold`](crate::tether::Cursor::hold)) instead of a
     /// count on its buffer.
-    pub fn in_ring(self, size: i64) -> Lines<crate::tether::Cursor> {
+    pub fn in_ring(self, size: i64) -> Lines<crate::tether::Cursor, E> {
         self.pooled(size)
     }
 
@@ -1343,12 +2101,12 @@ impl Lines {
     /// (ADR-stream-buffers-v1 D5's third step): where the compiler proved
     /// that the lines held past their turn stay on the thread that reads
     /// them, a held line takes a plain count on its buffer.
-    pub fn in_pool_plain(self, size: i64) -> Lines<std::rc::Rc<crate::tether::Keep>> {
+    pub fn in_pool_plain(self, size: i64) -> Lines<std::rc::Rc<crate::tether::Keep>, E> {
         self.pooled(size)
     }
 
     /// The lines read into a pool whose keeps are `K`.
-    fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K> {
+    fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K, E> {
         let size = usize::try_from(size).unwrap_or(2).max(2);
         let (held, ended, start, lines) = with_held(|held| {
             let start = held.start + held.at as u64;
@@ -1385,16 +2143,22 @@ impl Lines {
         Lines {
             _shared: (),
             pool: Some(pool),
+            within: self.within,
+            deadline: None,
+            fails: std::marker::PhantomData,
         }
     }
 }
 
-impl<K: crate::tether::Pooled> Lines<K> {
+impl<K: crate::tether::Pooled, E: StepFails> Lines<K, E> {
     /// **The next line of the pool, as a view** of the chunk it was cut from
     /// ([`Lines::in_pool`]), pausing while the stream has nothing to give.
     /// A line that is not UTF-8 is the step's [`IoError`], as in
     /// [`Lines::next`]; the line endings are the same.
-    pub async fn next_line(&mut self) -> Option<Result<Line<'_, K>, IoError>> {
+    pub async fn next_line(&mut self) -> Option<Result<Line<'_, K>, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         let pool = self.pool.as_mut()?;
         let (from, to) = loop {
             if let Some(found) = pool.cut() {
@@ -1403,8 +2167,17 @@ impl<K: crate::tether::Pooled> Lines<K> {
             if pool.ended {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = pool.refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         };
         // Written only where the pool ran over, which is never in a run
@@ -1442,7 +2215,8 @@ impl<K: crate::tether::Pooled> Lines<K> {
                 to,
                 pool.start,
                 pool.lines,
-            ))),
+            )
+            .into())),
         }
     }
 
@@ -1470,16 +2244,28 @@ impl<K: crate::tether::Pooled> Lines<K> {
     /// for lines again reads on from the next one. That is sound because a
     /// `\n` byte never occurs inside a UTF-8 character, so the newline after
     /// a bad byte is always a character boundary.
-    pub async fn next(&mut self) -> Option<Result<crate::block::Text, IoError>> {
+    pub async fn next(&mut self) -> Option<Result<crate::block::Text, E>> {
+        if E::TIMED {
+            self.deadline = None;
+        }
         loop {
             if let Some(line) = with_held(Held::take_a_line) {
-                return Some(line);
+                return Some(line.map_err(E::from));
             }
             if with_held(|held| held.ended) {
                 return None;
             }
+            if E::TIMED
+                && let Some(within) = self.within
+                && !Box::pin(ready_by(Some(
+                    *self.deadline.get_or_insert_with(|| deadline_of(within)),
+                )))
+                .await
+            {
+                return Some(Err(E::timed_out()));
+            }
             if let Err(e) = refill().await {
-                return Some(Err(e));
+                return Some(Err(e.into()));
             }
         }
     }
@@ -1499,7 +2285,7 @@ impl<K: crate::tether::Pooled> Lines<K> {
     /// class Part I 6.4 refuses by name — and is what this entry did until
     /// D5, when `Lines` was an `Iterator` over `Result` and the ledger said
     /// the result was a list of strings.
-    pub async fn collect(mut self) -> Result<crate::block::List<crate::block::Text>, IoError> {
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::block::Text>, E> {
         let mut out = crate::block::List::new();
         while let Some(line) = self.next().await {
             out.push(line?);
@@ -1509,7 +2295,7 @@ impl<K: crate::tether::Pooled> Lines<K> {
 
     /// The line at a position, or nothing where the stream is shorter than that
     /// — `Seq::nth`. It walks up to that position to answer.
-    pub async fn nth(mut self, at: i64) -> Result<Option<crate::block::Text>, IoError> {
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::block::Text>, E> {
         if at < 0 {
             return Ok(None);
         }
@@ -1769,7 +2555,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
     }
 }
 
-impl<K: crate::tether::Pooled> Drop for Lines<K> {
+impl<K: crate::tether::Pooled, E> Drop for Lines<K, E> {
     /// **What the loop left unread goes back to standard input's buffer**, so
     /// that a [`read_line`] or a second `io::lines()` after it starts where
     /// this one stopped.
@@ -1888,19 +2674,18 @@ impl Stream {
     /// standard input had nothing to read. What the shared buffer holds comes
     /// back at once; the wait is a poll on the descriptor, and the read is
     /// made only once it is ready, so a wait that runs out reads nothing.
-    #[cfg(feature = "async-io")]
     pub fn read_within(
         &mut self,
         into: &mut [u8],
         within: crate::time::Duration,
-    ) -> Result<i64, crate::net::ReadFailed> {
+    ) -> Result<i64, ReadFailed> {
         let waits = self.stdin
             && !into.is_empty()
             && with_held(|held| held.at == held.held.len() && !held.ended);
         if waits {
             out_point();
             if !stdin_ready(within).map_err(|e| IoError::of(e, &self.shown))? {
-                return Err(crate::net::ReadFailed::TimedOut(crate::task::TimedOut));
+                return Err(ReadFailed::TimedOut(crate::task::TimedOut));
             }
         }
         Ok(self.read(into)?)
@@ -1930,6 +2715,12 @@ fn stdin_ready(limit: std::time::Duration) -> std::io::Result<bool> {
             Err(e) => return Err(e),
         }
     }
+}
+
+/// Without a poller standard input is always ready, as [`ready_by`] says.
+#[cfg(not(feature = "async-io"))]
+fn stdin_ready(_limit: std::time::Duration) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 /// The platform read a `@stream` grammar entry reads a stream through

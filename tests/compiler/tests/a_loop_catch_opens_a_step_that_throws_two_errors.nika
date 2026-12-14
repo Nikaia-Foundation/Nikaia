@@ -1,0 +1,73 @@
+// **A `catch` at a loop's end over an iterator whose step throws two errors
+// takes each by its type** (ADR-loop-failure-v2 D8; #3828): the step hands
+// the two as its sum, and an arm naming one matches the error inside it,
+// whichever of the two the step threw. An arm ends the loop, since the step
+// says no `resumes`.
+enum Late {
+	Once,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		return "late"
+	}
+}
+
+enum Broken {
+	Gone,
+}
+
+impl Error for Broken {
+	fn message(ref self) -> String {
+		return "broken"
+	}
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 2 {
+			throw Late::Once
+		}
+		if self.at == 5 {
+			throw Broken::Gone
+		}
+		if self.at > 6 {
+			return null
+		}
+		return self.at
+	}
+}
+
+fn main() throws {
+	let mut late = 0
+	let early = Steps { at: 0 }
+	for n in early {
+		println(f"early {n}")
+	} catch {
+		Late::Once => { late += 1 }
+		else => { println(f"ended: {error}") }
+	}
+	println(f"late {late}")
+	let later = Steps { at: 2 }
+	for n in later {
+		println(f"later {n}")
+	} catch {
+		Late::Once => { late += 1 }
+		else => { println(f"ended: {error}") }
+	}
+	println(f"late {late}")
+	let quiet = Steps { at: 2 }
+	let mut broken = 0
+	for n in quiet {
+		println(f"quiet {n}")
+	} catch {
+		Broken::Gone => { broken += 1 }
+		else => { late += 1 }
+	}
+	println(f"broken {broken}, late {late}")
+}

@@ -45,20 +45,20 @@ use crate::check::MethodCalls;
 use super::Ledger;
 
 /// One call that a `sync` function may not make, declared in Nikaia
-/// (`nikaia-std/src/compiler/sync.nika`): the statement it is in, the caller and
+/// (`nikaia-compiler/src/sync.nika`): the statement it is in, the caller and
 /// what it promised, the callee as the ledger names it, whether a library
 /// answered, whether the callee never pauses and does not promise it
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28), and whether it
 /// is a construct rather than a function
 /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D16).
-pub use nikaia_std::compiler::sync::Violation;
+pub use nikaia_compiler::sync::Violation;
 
 /// Every call a `sync` function makes that the ledgers say can pause.
 ///
 /// **The walk is Nikaia** (`compiler/sync.nika`'s `sync_violations`, #125);
 /// this hands it the unit's view and the holes the emitter reads.
 pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Violation> {
-    nikaia_std::compiler::sync::sync_violations(
+    nikaia_compiler::sync::sync_violations(
         &crate::check::parsed_view_of(parsed),
         own,
         library,
@@ -91,7 +91,7 @@ pub fn infer(
         .iter()
         .map(|parsed| crate::check::parsed_view_of(parsed))
         .collect();
-    let noted = nikaia_std::compiler::sync::sync_infer(
+    let noted = nikaia_compiler::sync::sync_infer(
         ledger,
         &views,
         library,
@@ -136,7 +136,7 @@ impl Default for Noted {
 
 /// **The way from a function to the statement that makes it pause**, in
 /// Nikaia (`tools/modules.nika`, which says it, ADR-294, #125).
-pub use nikaia_std::compiler::modules::ModulesPause as Pause;
+pub use nikaia_compiler::modules::ModulesPause as Pause;
 
 /// What one expression tells either analysis, where it is a call at all.
 ///
@@ -185,7 +185,7 @@ pub(crate) fn reached(
     own: &Ledger,
     library: &Ledger,
 ) -> Option<Reached> {
-    use nikaia_std::compiler::calls::{Callee, callee_of};
+    use nikaia_compiler::calls::{Callee, callee_of};
     Some(
         match callee_of(&parsed.interner, expr, own, library, &parsed.program.items)? {
             Callee::Own(name) => Reached::Own(name),

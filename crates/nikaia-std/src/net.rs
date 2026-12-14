@@ -621,32 +621,9 @@ async fn finished(started: Vec<crate::task::TaskHandle<()>>) {
 /// writes for a kept `fn(net::Connection) throws`.
 pub type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-/// **What `read(within:)` fails with**: the socket's error, or the deadline
-/// that ran out first (ADR-326 D8). Two of `std`'s errors at once, as
-/// [`crate::task::Late`] is for `join(within:)`; a program's sum of both takes
-/// it apart, and a `catch` sees the one inside.
-#[derive(Debug)]
-pub enum ReadFailed {
-    Io(IoError),
-    TimedOut(crate::task::TimedOut),
-}
-
-impl From<IoError> for ReadFailed {
-    fn from(error: IoError) -> ReadFailed {
-        ReadFailed::Io(error)
-    }
-}
-
-impl std::fmt::Display for ReadFailed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ReadFailed::Io(e) => e.fmt(f),
-            ReadFailed::TimedOut(e) => e.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for ReadFailed {}
+/// **What `read(within:)` fails with** (ADR-326 D8): [`crate::io::ReadFailed`],
+/// which standard input's timed reads share without sockets (#3828).
+pub use crate::io::ReadFailed;
 
 /// [`serve`]'s handler at `user-pool = 1`.
 pub type Handler = crate::func::Kept<dyn Fn(Connection) -> crate::func::Boxed<Outcome>>;

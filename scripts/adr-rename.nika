@@ -41,7 +41,7 @@
 // After the list it prints the commands the change needs before it is
 // committed, a comment moved being a change of the source (#2850: c1983549
 // passed pre-push and turned develop red): `then run: nikaia lower-std` when
-// it changed a file under `crates/nikaia-std/src/compiler/` (the lowered set
+// it changed a file under `crates/nikaia-compiler/src/` (the lowered set
 // and its digest), and `then run: cd DIR && nikaia build` for each project
 // whose `src/` it changed and that has a `nikaia.toml` and a `nikaia.derived`
 // (its sources' hashes), DIR as seen from where it runs.
@@ -400,7 +400,7 @@ fn rename_follow_up(base: fs::Root, root: String, changed: Vec[String]) -> Vec[S
 	let mut lower = false
 	let mut projects: Vec[String] = []
 	for file in changed {
-		if file.starts_with("crates/nikaia-std/src/compiler/") { lower = true }
+		if file.starts_with("crates/nikaia-compiler/src/") { lower = true }
 		let parts: Vec[String] = file.split("/src/").map(fn(p) { p.clone() }).collect()
 		let mut k = 1
 		while k < parts.len() {

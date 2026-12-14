@@ -41,7 +41,7 @@ use crate::parser::Parsed;
 
 /// What happens to an index or overflow check the walk proved (ADR-prover-checks-v2
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
-pub use nikaia_std::compiler::emit_build::{BoundsChecks, OverflowChecks};
+pub use nikaia_compiler::emit_build::{BoundsChecks, OverflowChecks};
 
 /// What the walk proved: index nodes ([`crate::check::value_node`] of the
 /// indexed `base`) and arithmetic operators (by the byte their operator
@@ -290,7 +290,7 @@ fn question_of(
 /// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
 /// once), and no ledger before it, which would answer first, names either.
 fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
-    use nikaia_std::compiler::bounds_matched::{bm_names_text, bm_text_twins_agree};
+    use nikaia_compiler::bounds_matched::{bm_names_text, bm_text_twins_agree};
     static STD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let Some((last, before)) = ledgers.split_last() else {
         return true;
@@ -381,7 +381,7 @@ pub fn proven_asked(
     rules: bool,
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
-    let all = nikaia_std::compiler::bounds_proven::bounds_proven(
+    let all = nikaia_compiler::bounds_proven::bounds_proven(
         &parsed.program,
         &parsed.interner,
         // **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that hands the

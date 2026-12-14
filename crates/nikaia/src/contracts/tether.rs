@@ -62,8 +62,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // unit's view over from the Rust `Parsed`, the `--tethers` report and the
 // refusal, both of which read the keep plan.
 
-pub use nikaia_std::compiler::tether::Buffer;
-pub use nikaia_std::compiler::ty::{Held, State};
+pub use nikaia_compiler::tether::Buffer;
+pub use nikaia_compiler::ty::{Held, State};
 
 use crate::contracts::LedgerOps;
 use crate::parser::Parsed;
@@ -85,7 +85,7 @@ pub fn infer(ledger: &mut Ledger, units: &[&Parsed], library: &Ledger) {
         .iter()
         .map(|parsed| crate::check::parsed_view_of(parsed))
         .collect();
-    nikaia_std::compiler::tether::tether_infer(ledger, &views, library);
+    nikaia_compiler::tether::tether_infer(ledger, &views, library);
     super::keep::infer(ledger, units, library);
 }
 
@@ -97,9 +97,9 @@ pub(crate) fn makes_a_buffer(
     own: &Ledger,
     library: &Ledger,
 ) -> Buffer {
-    nikaia_std::compiler::tether::makes_a_buffer(
+    nikaia_compiler::tether::makes_a_buffer(
         expr,
-        &nikaia_std::compiler::views::Asked {
+        &nikaia_compiler::views::Asked {
             names: &parsed.interner,
             own,
             library,
@@ -124,13 +124,13 @@ pub fn report(parsed: &Parsed, ledger: &Ledger) -> String {
     // unit's own inference produced it, and only its item loop writes a key:
     // the keys are read off that loop, not off an inference of the file
     // whole (#3112).
-    let here = nikaia_std::compiler::ledger_items::ledger_declared_functions(
+    let here = nikaia_compiler::ledger_items::ledger_declared_functions(
         &[crate::check::parsed_view_of(parsed)],
         &mut Ledger::empty(),
     );
     let library = crate::contracts::std_ledger();
     let plans = super::keep::buffer_plans(parsed, None, ledger, library);
-    nikaia_std::compiler::tether::tethers_report(&parsed.text_tiers, ledger, &here, &plans, library)
+    nikaia_compiler::tether::tethers_report(&parsed.text_tiers, ledger, &here, &plans, library)
 }
 
 // ---------------------------------------------------------------------------
@@ -164,9 +164,7 @@ pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<crate::chec
 }
 
 /// [`check`]'s refusals, of plans already made.
-pub fn refusals_of(
-    plans: Vec<nikaia_std::compiler::buffers::BufferPlan>,
-) -> Vec<crate::check::Finding> {
+pub fn refusals_of(plans: Vec<nikaia_compiler::buffers::BufferPlan>) -> Vec<crate::check::Finding> {
     plans
         .into_iter()
         .map(super::keep::from_nikaia)

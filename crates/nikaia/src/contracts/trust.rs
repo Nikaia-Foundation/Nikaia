@@ -4,7 +4,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //
 // Where a program's bytes came from (ADR-010).
 //
-// **The adapter of `nikaia-std/src/compiler/trust.nika`** (ADR-294 D1, D2): the
+// **The adapter of `nikaia-compiler/src/trust.nika`** (ADR-294 D1, D2): the
 // module's decisions - which written root is a way around the root check, and
 // what `--trust` says - are Nikaia. What stays here is what it reads, which is
 // the compiler's: the call walk and the ledger, handed over as names, `bool`s
@@ -78,8 +78,8 @@ pub struct Root {
 }
 
 /// Which of the two spellings D4 lists a root is, declared in Nikaia
-/// (`nikaia-std/src/compiler/trust.nika`).
-pub use nikaia_std::compiler::trust::Wrote;
+/// (`nikaia-compiler/src/trust.nika`).
+pub use nikaia_compiler::trust::Wrote;
 
 /// What `--trust` names where a method call could not be resolved, so the
 /// program has no proof of who chose the bytes it read.
@@ -170,10 +170,9 @@ fn join(
             // CGI host fills (ADR-397 D1, D2), with no key to record.
             if let Some(provenance) = contract.provenance {
                 let first = literals.first().and_then(|first| first.as_deref());
-                let covered =
-                    nikaia_std::compiler::trust::covered_by(contract, root_dir.as_deref());
+                let covered = nikaia_compiler::trust::covered_by(contract, root_dir.as_deref());
                 let provenance = if covered.is_some()
-                    || nikaia_std::compiler::trust::read_by_operator(contract, first)
+                    || nikaia_compiler::trust::read_by_operator(contract, first)
                 {
                     Provenance::Trusted
                 } else {
@@ -223,7 +222,7 @@ fn join(
     // not, by the key the checker resolved its receiver to: the walk is
     // Nikaia (`tools/trust.nika`).
     for (file, unit) in package.iter().zip(checked) {
-        let calls = nikaia_std::compiler::trust::source_calls(
+        let calls = nikaia_compiler::trust::source_calls(
             &file.program,
             &file.interner,
             library,
@@ -276,14 +275,15 @@ fn join(
     // ([ADR-399](../../../docs/specification/adr/adr-399.md) D1): a source
     // with no call to see, trusted where `[trust]` says `args = true`, as
     // `cli::args` is (ADR-trust-v1 D1; `tools/trust.nika`).
-    if package.iter().any(|file| {
-        nikaia_std::compiler::trust::takes_the_command_line(&file.program, &file.interner)
-    }) {
+    if package
+        .iter()
+        .any(|file| nikaia_compiler::trust::takes_the_command_line(&file.program, &file.interner))
+    {
         let covered = library
             .lookup("cli::args")
-            .and_then(|(_, contract)| nikaia_std::compiler::trust::covered_by(contract, None));
+            .and_then(|(_, contract)| nikaia_compiler::trust::covered_by(contract, None));
         reasons.push(Reason {
-            source: nikaia_std::compiler::trust::main_parameters_source(),
+            source: nikaia_compiler::trust::main_parameters_source(),
             provenance: if covered.is_some() {
                 Provenance::Trusted
             } else {
@@ -327,7 +327,7 @@ fn join(
 /// *the security review of a program's file access is that list* — which a list
 /// without line numbers is not.
 pub fn render(trust: &Trust, path: &str, source: &str) -> String {
-    use nikaia_std::compiler::trust as nika;
+    use nikaia_compiler::trust as nika;
     let reasons: Vec<nika::Reason> = trust
         .reasons
         .iter()
@@ -370,7 +370,7 @@ pub fn render_with_escapes(
     path: &str,
     source: &str,
 ) -> String {
-    use nikaia_std::compiler::trust as nika;
+    use nikaia_compiler::trust as nika;
     let mut out = render(trust, path, source);
     let plan = if trust.provenance == Provenance::Untrusted {
         nika::escaped_sinks(&parsed.program, &parsed.interner, library)
@@ -403,9 +403,9 @@ pub fn render_with_escapes(
 /// map that gets the keyed hash needlessly is slower; the opposite is an
 /// attack.
 pub fn trusted_maps(parsed: &Parsed, library: &Ledger) -> MapPlan {
-    nikaia_std::compiler::trust::trusted_maps(&parsed.program, &parsed.interner, library)
+    nikaia_compiler::trust::trusted_maps(&parsed.program, &parsed.interner, library)
 }
 
 /// The `let`s, parameters and results that keep the fast hash
-/// (`nikaia-std/src/compiler/trust.nika`).
-pub use nikaia_std::compiler::trust::MapPlan;
+/// (`nikaia-compiler/src/trust.nika`).
+pub use nikaia_compiler::trust::MapPlan;

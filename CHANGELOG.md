@@ -8,6 +8,39 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1765] — 2026-12-14
+
+**Builders' changes (#3243, #3660)**
+- yaml: a plain scalar's word end is decided by the byte after it and a line's indentation is read once; events large 2,144 -> 2,064 M instructions, deep 59.06 -> 58.63, Plain on large 499 -> 419 M (saphyr-parser's fetch_plain_scalar 426)
+- The compiler's Nikaia is a crate of its own, crates/nikaia-compiler (nikaia_compiler::), depending on nikaia-std; std has no compiler module or feature, so publishing std no longer ships the compiler's 28 MB.
+
+## [0.0.1764] — 2026-12-14
+
+**A loop catch opens a step's sum of errors, and io::bytes(within:) is Nikaia (#3828)**
+- A loop's catch over an iterator whose step throws two errors takes each by its type; io::bytes(within:) is written in Nikaia
+
+## [0.0.1763] — 2026-12-14
+
+**keeps: a struct over a local bound to the bytes of a text parameter lends it (#3831)**
+- A struct over a local bound to the bytes of a text parameter (`let bs = t.bytes; L { bs: bs }`) lends the parameter as `L { bs: t.bytes }` does: the caller keeps its value without a `.clone()` (#3831).
+
+## [0.0.1762] — 2026-12-14
+
+**Builders' changes (#3495, #3807, #3808)**
+- println into a pipe or file now counts fewer instructions than tuned Rust with BufWriter: each runtime thread has its own stdout buffer, with no lock per call, and a terminal still sees each call at its end.
+- An indexed write to a list is Rust's own xs[i] = v — at opt-level 0 a write costs 16 to 17 instructions less (68 to 52 on a Vec, 75 to 58 on a List), the same at 3; a write through a narrowed T? now compiles
+- A lent loop binding is read out with Rust's own *x — a for loop over a list, a map or a view no longer calls num::value per turn: 11 instructions a turn fewer at opt-level 0, and an open list's element type (let mut xs = []) now reaches rustc's inference beside an i64 sum.
+
+## [0.0.1761] — 2026-12-14
+
+**keeps: a struct over the bytes of a text parameter lends it, and a struct literal's local changed by its own `mut self` method keeps nothing it views (#3822)**
+- A struct holding the bytes of a text parameter (`L { bs: t.bytes }`) lends the parameter: the caller keeps its value without a `.clone()`, also where a `mut self` method of the struct is called on the way (#3822).
+
+## [0.0.1760] — 2026-12-14
+
+**A deadline on waits on the outside world: within: on stdin reads, connect, accept, write, Stream::read and Child::wait**
+- within: on stdin reads, connect, accept, write and Child::wait | io::read_line, read, read_to_string, read_exact and io::Stream::read, net::connect, Listener::accept, Connection::write, net::Stream::read and process::Child::wait take within: d and throw task::TimedOut when d runs out (ADR-external-waits-v1); a write that runs out closes its connection, a wait that runs out leaves the child to kill.
+
 ## [0.0.1759] — 2026-12-14
 
 **A `for` at a list's last use takes the elements where its body hands on a field of one (ADR-views-v5 D34) (#3811)**

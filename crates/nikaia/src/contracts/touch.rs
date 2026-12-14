@@ -25,13 +25,13 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // failing to buy one. A vocabulary whose *mistakes* are permissions is a
 // vocabulary in the wrong polarity. [`Touch::kind_is_known`] is what says
 // which names mean something (`touch_kind_is_known` in
-// `nikaia-std/src/compiler/touch.nika`, with the list of kinds), and
+// `nikaia-compiler/src/touch.nika`, with the list of kinds), and
 // `contracts::order` answers a `touches` entry naming anything else the way
 // ADR-292 D3 answers every other thing it cannot read: it reaches
 // everything, and stays where it was written.
 
 use anyhow::{Result, anyhow};
-pub use nikaia_std::compiler::ty::Touch;
+pub use nikaia_compiler::ty::Touch;
 
 /// What stays Rust of a [`Touch`]: reading one back and asking whether its
 /// kind is known, as methods for the Rust callers. Both answers are
@@ -44,18 +44,18 @@ pub trait TouchOps: Sized {
 impl TouchOps for Touch {
     /// Read one back from the text a ledger writes.
     fn parse(text: &str) -> Result<Touch> {
-        nikaia_std::compiler::ledger::touch_of(text).map_err(|refusal| anyhow!("{refusal}"))
+        nikaia_compiler::ledger::touch_of(text).map_err(|refusal| anyhow!("{refusal}"))
     }
 
     /// Whether this compiler knows what the named resource *is* (ADR-292 D3).
     fn kind_is_known(&self) -> bool {
-        nikaia_std::compiler::touch::touch_kind_is_known(self)
+        nikaia_compiler::touch::touch_kind_is_known(self)
     }
 }
 
 /// Which resource a *call* reaches, with the parameter filled in, and when
 /// two of them force an order: `tools/touch.nika`'s (#125).
-pub use nikaia_std::compiler::touch::Reached;
+pub use nikaia_compiler::touch::Reached;
 
 // --- what a body reaches (ADR-288 D22) ---------------------------------------
 
@@ -65,7 +65,7 @@ use crate::ast::Expr;
 use crate::check::MethodCalls;
 use crate::contracts::Ledger;
 use crate::parser::Parsed;
-use nikaia_std::compiler::touch as nika;
+use nikaia_compiler::touch as nika;
 
 /// Give every function in the ledger the `touches` its body earns
 /// ([ADR-288](../../../../docs/specification/adr/adr-288.md) D22): the walk,

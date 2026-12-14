@@ -28,7 +28,7 @@ below.
 
 * **(a)** lowers the tools package cold (`nikaia lower-std` with an empty
   `NIKAIA_CACHE_DIR`), prints the phases `NIKAIA_LOWER_TIMES` reports and
-  checks that `crates/nikaia-std/src/compiler/lowered/*.rs` comes out byte for
+  checks that `crates/nikaia-compiler/src/lowered/*.rs` comes out byte for
   byte as committed (`git diff --exit-code`): a change that moves the output
   is not a speed-up. The phases are a clock and only say *where* the time
   goes; they are not quoted as a result.
