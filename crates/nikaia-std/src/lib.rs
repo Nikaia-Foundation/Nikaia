@@ -280,6 +280,9 @@ pub mod meta {
     clippy::len_without_is_empty,
     clippy::needless_return,
     clippy::precedence,
+    // A proved read of a control byte is `*(&ctrl[i])`, the emitter's form
+    // of an element read through a view (the map table, #3754).
+    clippy::deref_addrof,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case
