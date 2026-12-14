@@ -592,6 +592,10 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(arg)), || "").to_string()));
             return Ok(());
         }
+        if emit_arg_is_null(arg) && method_callee.is_none() && self.takes_either_by_impl(world, callee, i) {
+            out.push("None::<&str>");
+            return Ok(());
+        }
         let boxed_here = i < boxed_mask.len() as i64 && *(&boxed_mask[nikaia_std::index::at(i)]);
         if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
@@ -1117,10 +1121,18 @@ pub(crate) fn emit_async_erased(walk: &EmitWalk, line: &str, takes_inner: bool, 
     format!("{{ let __body = {}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}", body)
 }
 
-pub(crate) fn emit_async_pause(walk: &EmitWalk) -> String {
+pub(crate) fn emit_async_pause(walk: &EmitWalk) -> String { emit_async_pause_in(walk, "") }
+
+pub(crate) fn emit_async_pause_in(walk: &EmitWalk, call: &str) -> String {
     let line = emit_async_line(&walk.async_gates);
-    if line == "" { return String::from(".await"); }
-    format!(".on_line(&{}).await", line)
+    let placed = emit_async_wait_place(walk, call);
+    if line == "" { return format!("{}.await", placed); }
+    format!("{}.on_line(&{}).await", placed, line)
+}
+
+pub(crate) fn emit_async_wait_place(walk: &EmitWalk, call: &str) -> String {
+    if !walk.task_view { return String::from(""); }
+    format!(".waits_at(&nikaia_std::task_view::Place {{ call: \"{}\", file: file!(), line: line!() }})", call)
 }
 
 pub(crate) fn emit_async_settle(walk: &EmitWalk) -> String {
@@ -1131,8 +1143,9 @@ pub(crate) fn emit_async_settle(walk: &EmitWalk) -> String {
 
 pub(crate) fn emit_async_child_wait(walk: &EmitWalk) -> String {
     let line = emit_async_line(&walk.async_gates);
-    if line == "" { return String::from(".await"); }
-    format!(".waited_on(&{}).await", line)
+    let placed = emit_async_wait_place(walk, "task::ChildHandle::join");
+    if line == "" { return format!("{}.await", placed); }
+    format!("{}.waited_on(&{}).await", placed, line)
 }
 
 pub(crate) fn emit_async_during(line: &str, wait: &str) -> String {
@@ -1524,6 +1537,15 @@ impl EmitState {
         }
         walk.async_gates = gates.copy_owned();
         walk.async_hold = String::from("");
+        if walk.task_view {
+            let named = match task {
+                Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(emit_written_callee(world, func), || "async".into()) },
+                _ => String::from("async"),
+            };
+            let mut around = EmitOut::empty();
+            around.push_around(&format!("{{ nikaia_std::task_view::named(&nikaia_std::task_view::Place {{ call: \"{}\", file: file!(), line: line!() }}); {} }}", named, mark), &mark, &body);
+            body = around;
+        }
         if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         let bound = deadline != "" && body.buf.contains(".await");
         let site = emit_async_site(scope);

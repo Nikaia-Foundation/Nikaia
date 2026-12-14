@@ -8,6 +8,29 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1759] — 2026-12-14
+
+**A `for` at a list's last use takes the elements where its body hands on a field of one (ADR-views-v5 D34) (#3811)**
+- A `for` over a list at its last use takes the elements also where its body hands on a field of one (`roots.push(d.root)`), so that field needs no `.clone()` or `.drain()`.
+
+## [0.0.1758] — 2026-12-14
+
+**Builders' changes (#3748)**
+- Task view: a program built with `[build] task-view = "yes"` writes each task, as a tree, and where it waits (file, line, kind) to nikaia-tasks-PID.txt on SIGQUIT (Ctrl+Break on Windows) and keeps running; `nikaia tasks PID` asks for it and prints it.
+- task-view: a program built with `[build] task-view = "yes"` writes each task and where it waits (file, line, kind) on SIGQUIT and goes on; `nikaia tasks PID` asks for it.
+
+## [0.0.1757] — 2026-12-14
+
+**Builders' changes (#3800)**
+- Our own compiler, logic and yaml code no longer writes the `.drain()` that a `for` at a list's last use makes redundant.
+- A `for` over a list at its last use takes the elements also where an earlier statement pushed the same values into that list and into another list read after the loop.
+
+## [0.0.1756] — 2026-12-14
+
+**Builders' changes (#2570, #3187)**
+- A trait's method may write what its `mut` parameter receives views of, `fn walk(self, n: Node, mut out: Vec[Event] from n)`: `n` is lent and lowered with one lifetime shared with `out`'s elements, its implementations store views of `n` into `out` without a copy, and an implementation that does so under a trait without that `from` is refused with NK2302 (ADR-views-v5 D32).
+- A published parameter both kinds of text flow into takes either kind from a package that uses it: a view is lent, text of its own moved, nothing copied, with no NK1102 asking for `.clone()`.
+
 ## [0.0.1755] — 2026-12-14
 
 **Builders' changes (#3560)**

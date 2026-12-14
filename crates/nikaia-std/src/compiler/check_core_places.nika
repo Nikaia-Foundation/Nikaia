@@ -2107,7 +2107,9 @@ fn check_pos_written_from(
 ) sync {
 	let mut i: i64 = 0
 	for arg in args {
-		if arg.from_param == null {
+		// A `mut` parameter's `from` is ADR-views-v5 D32's, held by
+		// `check_result_from.nika`.
+		if arg.from_param == null || arg.mutable {
 			i += 1
 			continue
 		}

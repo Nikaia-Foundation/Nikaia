@@ -1,0 +1,13 @@
+-- the program in another package
+5 2 5 2 1 [a b 1] 15
+7
+-- its calls, lowered
+let a = xlib::keep(line);
+let b = xlib::keep(format!("x{}", 2));
+let c = xlib::maybe(Some(line));
+let d = xlib::maybe(Some(format!("y{}", 3)));
+let e = xlib::maybe(None::<&str>);
+let f = xlib::keep(base);
+-- the library's ledger
+[fn."keep"] mixed = ["who"]
+[fn."maybe"] mixed = ["who"]

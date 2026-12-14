@@ -1095,6 +1095,15 @@ impl EmitState {
 			out.push((walk.held.get(node_key(arg)) ?? "").clone())
 			return
 		}
+		// **`null` into a published `String?` both kinds flow into** is typed
+		// (ADR-text-representation-v2 D23): the parameter is an `impl
+		// IntoEitherMaybe`, which a bare `None` gives no type.
+		if emit_arg_is_null(arg)
+			&& method_callee == null
+			&& self.takes_either_by_impl(world, callee, i) {
+				out.push("None::<&str>")
+				return
+			}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
 		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
@@ -2249,11 +2258,28 @@ fn emit_async_erased(
 /// as where it waits for one of them. Inside a task's body no gate is in the
 /// walk: the task's own groups have theirs.
 fn emit_async_pause(walk: ref EmitWalk) -> String {
+	return emit_async_pause_in(walk, "")
+}
+
+/// **A pause in the call `call`** (D37), and where the program keeps a view
+/// of its tasks, its place before it (ADR-tasks-view-v1 D3): the call, the
+/// generated file and line, which the abort table maps to the `.nika` ones.
+fn emit_async_pause_in(walk: ref EmitWalk, call: String) -> String {
 	let line = emit_async_line(walk.async_gates)
+	let placed = emit_async_wait_place(walk, call)
 	if line == "" {
-		return ".await"
+		return f"{placed}.await"
 	}
-	return f".on_line(&{line}).await"
+	return f"{placed}.on_line(&{line}).await"
+}
+
+/// **The place a task waits at** (ADR-tasks-view-v1 D3): `""` without the
+/// view, so a build without it is the same as before.
+fn emit_async_wait_place(walk: ref EmitWalk, call: String) -> String {
+	if !walk.task_view {
+		return ""
+	}
+	return f".waits_at(&nikaia_std::task_view::Place {{ call: \"{call}\", file: file!(), line: line!() }})"
 }
 
 /// **A failure of a paused call on a gated group's main line waits for the
@@ -2276,10 +2302,11 @@ fn emit_async_settle(walk: ref EmitWalk) -> String {
 /// child queued behind its parent's own place never starts.
 fn emit_async_child_wait(walk: ref EmitWalk) -> String {
 	let line = emit_async_line(walk.async_gates)
+	let placed = emit_async_wait_place(walk, "task::ChildHandle::join")
 	if line == "" {
-		return ".await"
+		return f"{placed}.await"
 	}
-	return f".waited_on(&{line}).await"
+	return f"{placed}.waited_on(&{line}).await"
 }
 
 /// **A wait of the main line under a gate** (D37): the group's tasks run
@@ -3118,6 +3145,21 @@ impl EmitState {
 		}
 		walk.async_gates = gates.clone()
 		walk.async_hold = ""
+		// **A task names its function and where it starts**
+		// (ADR-tasks-view-v1 D2), first in its body: its record shows them.
+		if walk.task_view {
+			let named = match task {
+				Expr::Call { func, .. } => emit_written_callee(world, func) ?? "async",
+				else => "async",
+			}
+			let mut around = EmitOut::empty()
+			around.push_around(
+				f"{{ nikaia_std::task_view::named(&nikaia_std::task_view::Place {{ call: \"{named}\", file: file!(), line: line!() }}); {mark} }}",
+				mark,
+				body,
+			)
+			body = around
+		}
 		if !body.buf.contains(f"let __hold = {hold};") {
 			hold = ""
 		}

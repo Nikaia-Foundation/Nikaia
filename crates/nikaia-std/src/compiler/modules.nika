@@ -985,7 +985,7 @@ fn modules_close_over(
 		if added.is_empty() {
 			return
 		}
-		for name in added.drain() {
+		for name in added {
 			names.insert(name)
 		}
 	}

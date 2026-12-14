@@ -426,6 +426,9 @@ enum Seek {
 	ValuesRead(String),
 	/// A `return` whose value is not among these nodes (ADR-prover-found-facts-v1 D4).
 	Unvisited(collections::BTreeSet[i64]),
+	/// A `catch` (Part I 7.1, #3817): on an expression, or at a loop's end
+	/// (ADR-loop-failure-v2 D8).
+	Caught,
 }
 
 /// **Nothing in `body` can change `list`'s length.**
@@ -687,6 +690,11 @@ fn statement_says(
 			Stmt::Return(value) => unseen_return(value, seen),
 			else => false,
 		},
+		Seek::Caught => match stmt {
+			Stmt::For { handler, .. } => handler != null,
+			Stmt::Emit(value) => seek_expr(value, seek, words),
+			else => false,
+		},
 	}
 }
 
@@ -752,6 +760,10 @@ fn expression_says(
 		},
 		Seek::Unvisited(seen) => match expr {
 			Expr::Return(value, _) => unseen_return(value, seen),
+			else => false,
+		},
+		Seek::Caught => match expr {
+			Expr::TryCatch { .. } => true,
 			else => false,
 		},
 	}

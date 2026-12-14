@@ -1,0 +1,34 @@
+// Without `from`, a trait's `mut` parameter receives nothing that views
+// another parameter (ADR-views-v5 D32): an implementation that stores a part
+// of the lent `n` into `out` is refused, and the help writes the `from`.
+
+struct Node {
+    raw: String,
+}
+
+struct Event {
+    value: String,
+}
+
+trait Walker {
+    fn walk(self, n: Node, mut out: Vec[Event])
+}
+
+struct W {
+    k: i64,
+}
+
+impl Walker for W {
+    fn walk(self, n: Node, mut out: Vec[Event]) {
+        out.push(Event { value: n.raw })
+    }
+}
+
+fn main() throws {
+    let mut raw = String()
+    raw.push_str("hi")
+    let n = Node { raw: raw }
+    let mut out: Vec[Event] = []
+    W { k: 1 }.walk(n, out)
+    println(out[0].value)
+}

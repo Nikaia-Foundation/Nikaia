@@ -83,6 +83,9 @@ pub trait EmitHost {
 
 	/// Whether the program leaves the memory of what dies to the system.
 	fn skip_free_at_exit(ref self) -> bool sync
+	/// Whether the program keeps a view of its tasks: a place before each
+	/// pause (ADR-tasks-view-v1 D1, D3).
+	fn task_view(ref self) -> bool sync
 	/// Whether this unit is the program's own crate, the one that counts
 	/// each task's heap (ADR-327 D9): a package a program test links is not.
 	fn counts_heap(ref self) -> bool sync

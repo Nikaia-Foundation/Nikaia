@@ -56,13 +56,17 @@ Weights of ADR-258.
 
 ## 4. Decision
 
-**D1. The option.** The `[build]` key `task-view` takes `"yes"` or `"no"`
+### D1. The option.
+
+The `[build]` key `task-view` takes `"yes"` or `"no"`
 (the default `"no"`), spelled as `reentrancy-check`; any other word is refused,
 not guessed at. With `"no"` the program carries nothing of this ADR: no
 record, no handler, no thread, no bytes in the binary. It is a dimension of
 the build's cache key.
 
-**D2. What is recorded, with the option.** For each task: its number, the
+### D2. What is recorded, with the option.
+
+For each task: its number, the
 function it runs and the place it was started (file and line), the task that
 started it (the tree of ADR-async-v7), and when it started. At every point
 where a task pauses, the compiler writes one static place number into the
@@ -72,24 +76,32 @@ until when), I/O (and on what), a channel, a join, a lock. The wait's start
 time is written beside it. The cost is one store per pause and one per wait's
 start; the place table is static data.
 
-**D3. Who writes, who reads.** A task writes only its own record, with
+### D3. Who writes, who reads.
+
+A task writes only its own record, with
 relaxed atomic stores; the dump reads the records without stopping a worker.
 A dump may show a task one pause late; it never shows a place the task never
 was.
 
-**D4. The signal.** On `SIGQUIT` (Windows: Ctrl+Break) the program writes the
+### D4. The signal.
+
+On `SIGQUIT` (Windows: Ctrl+Break) the program writes the
 dump and keeps running. It does not exit, unlike Go. `nikaia tasks PID` sends
 the signal and prints the dump. Without the option `SIGQUIT` keeps the
 platform's meaning.
 
-**D5. The dump.** One entry per task, as a tree under the task that started
+### D5. The dump.
+
+One entry per task, as a tree under the task that started
 it: number, function and start place, how long it has run, and either
 "running" or where it waits (place, kind, what on, for how long). The dump is
 written to a file in the temporary directory named after the process
 (`nikaia-tasks-PID.txt`, replaced by the next dump), and one line on standard
 error names the file. `nikaia tasks PID` reads that file.
 
-**D6. Where the code lives.** The signal handler is a platform primitive
+### D6. Where the code lives.
+
+The signal handler is a platform primitive
 (ADR-platform-layer-v1): it sets a flag and wakes one dump thread through a
 pipe, with no decision in it. The dump thread, the walk over the records and
 the text of the dump are Nikaia. The place numbers are written by the

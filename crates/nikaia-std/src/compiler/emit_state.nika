@@ -533,6 +533,9 @@ pub struct EmitWalk {
 	/// The groups around with a gate, `limit:` or `admission:` (ADR-async-v7
 	/// D15, D18, #986), outer first: every task waits for a place in each.
 	pub async_gates: Vec[i64],
+	/// The program keeps a view of its tasks (ADR-tasks-view-v1 D3): each
+	/// pause writes its place before it.
+	pub task_view: bool,
 	/// **The slots the statement being written asked for** (#1256), declared
 	/// before it once it is written: `let mut __nikaia_slot_N = None;`, which
 	/// the fallback of a `??` over a view fills only on `null`.
@@ -685,6 +688,7 @@ impl EmitWalk {
 			async_fell: "",
 			async_deadlines: [],
 			async_gates: [],
+			task_view: false,
 			slots: [],
 			slot_count: 0,
 			statements_open: 0,

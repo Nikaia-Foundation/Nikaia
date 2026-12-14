@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1755 (Draft)
+**Version:** 0.0.1759 (Draft)
 **Date:** 2026-12-14
 
 ---
@@ -1400,3 +1400,11 @@ fn main() throws {
 **When, a policy decides** (`policy:`): a value implementing `supervisor::Restart`, whose `decide` gets the history of failures - how long the last attempt ran, how many failures this cycle has had, how long since its first - and answers `Immediate`, `Delay(d)` or `Escalate`. A child that ends with a **fatal** error (Part I 7.1) is not restarted and no policy is asked: the supervisor stops every child and throws that error itself, which ends the program as it would have: an `Exit`'s code, `1` for any other. `run` can fail with `supervisor::Escalated` and the fatal members of its children's error sets, which each child carries as a function value does (Part I 7.1); a `catch` takes one by naming its type ([ADR-351](adr/adr-351.md) D5). A child that wants a restart catches the type by name. `std`'s default restarts the first failure at once, then after a delay that grows, with jitter, up to a ceiling, starts a new cycle after an attempt that ran long enough, and gives up when a cycle lasts too long. The policy of the child that crashed decides for the siblings it takes along. `SharedMut::supervised` is rebuilt by the same policy; a door to it during a delay panics, and a value whose policy gives up stays poisoned (Part I 6.3).
 
 **A child keeps no changeable state across a restart.** Its function is called again for every attempt. A binding it captures without `mut` is lent to every attempt, and a `Shared` handle is duplicated. A captured `mut` binding, or a value an attempt would keep, hand on or use up, is refused with `NK1229`; what must be fresh is built inside the function.
+
+### 12.9. The Tasks of a Running Program (`task-view`)
+
+**A program built with `task-view = "yes"` shows its tasks on a signal from outside** ([ADR-tasks-view-v1](adr/adr-tasks-view-v1.md), Part III 13.3). Built so, each task keeps a record: its number, the function it runs and the place it was started, the task that started it, and when (D2). Before each pause the program writes the place it waits at: the file and line, the call it waits in and that call's kind, timer, channel, task, lock, I/O or another call, and when the wait began (D3). The task writes its own record, and nothing waits for a lock to do so.
+
+**`SIGQUIT` asks for the tasks** (D4; Ctrl+Break on Windows). The signal wakes one thread of the program, which writes the tasks as a tree, each under the task that started it, `main` at its root: each task running or waiting, and where it waits, in which call, of which kind, for how long (D5). The tree goes to `nikaia-tasks-PID.txt` in the temporary directory, and one line on standard error names the file. The program keeps running. `nikaia tasks PID` (Part III 13.2) sends the signal and prints the file.
+
+**Built without it, a program carries nothing of it** (D1): `task-view = "no"`, the default, emits nothing for it, and the program is the one built without the key. `SIGQUIT` then does what the platform does with it.

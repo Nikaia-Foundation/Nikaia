@@ -427,7 +427,7 @@ pub fn sysroot_package_assemble(
 		rust.push_str(one)
 	}
 	let mut package: Vec[(String, String)] = [(SYSROOT_COMPILER_PACKAGE.clone(), rust)]
-	for entry in files.drain() {
+	for entry in files {
 		package.push(entry)
 	}
 	return package

@@ -2769,7 +2769,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return };
     let all = arguments_in_order(&function, args, config, words);
-    for sink in sinks.iter() {
+    for sink in sinks {
         if sink.index < 0 || sink.index >= all.len() as i64 { continue; }
         let shown = format!("{}, through `{}`", sink.sink, callee);
         if sink.kind == "options" {
@@ -2779,14 +2779,14 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         if sink.kind == "option" {
             let first = match raw_sink_option_judged(walk, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !nikaia_std::index::or(function.texts.get(nikaia_std::count::of(sink.index)).copied(), || false) {
-                ({ let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
+                ({ let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
                 continue;
             }
-            ({ let __nikaia_arg5 = raw_check_option(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
+            ({ let __nikaia_arg5 = raw_check_option(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
             continue;
         }
         if sink.root_part {
-            raw_sink_root_through(walk, sink, &shown, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            raw_sink_root_through(walk, &sink, &shown, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             continue;
         }
         let mut parts: Vec<Expr> = vec![];
@@ -2794,7 +2794,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         let judged = !walk.state.collecting && !sink.stated && (sink.kind == "markup" || sink.kind == "sql");
         for part in parts.iter() {
             let before = walk.findings.len() as i64;
-            raw_sink_part(walk, sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            raw_sink_part(walk, &sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             if sink.stated {
                 raw_sink_stated_findings(walk, before, callee, nikaia_std::index::or(function.params.get(nikaia_std::count::of(sink.index)), || ""), &sink.guard);
                 continue;
@@ -3508,8 +3508,8 @@ pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::
     let at = walk.state.mut_judge_at;
     if at < 0 { return; }
     walk.state.mut_judge_at = -1;
-    #[allow(unused_mut)] let mut proved: Vec<String> = vec![];
-    let mut starts: Vec<(String, Expr)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved;
+    #[allow(unused_mut)] let mut proved: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut starts: Vec<(String, Expr)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved;
     let count = (&walk.state.mut_plans[nikaia_std::index::at(at)]).names.len() as i64;
     for i in 0..count {
         let name = nikaia_std::block::Text::from((*(&unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.names[(i) as usize])).to_string());
@@ -3520,10 +3520,10 @@ pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::
         for value in given.iter() { if written_of(value) == "\"\"" { walk.state.mut_empty.insert(nikaia_std::block::Text::from(name.to_string())); } }
         let mut visiting: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut carried: Vec<Expr> = vec![];
-        if mut_starts_judged(&walk, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.scan, &name, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.params, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.taken, &mut visiting, &mut carried, words, &mut *written_of) { if carried.is_empty() { proved.push(name); } else if carried.len() == 1 { starts.push((name, (*unsafe { nikaia_std::proven::read(&carried, (0) as usize) }).clone())); } }
+        if mut_starts_judged(&walk, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.scan, &name, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.params, &unsafe { nikaia_std::proven::read(&walk.state.mut_plans, (at) as usize) }.taken, &mut visiting, &mut carried, words, &mut *written_of) { if carried.is_empty() { proved.push_in(name, nikaia_std::block::place::Block); } else if carried.len() == 1 { starts.push_in((name, (*unsafe { nikaia_std::proven::read(&carried, (0) as usize) }).clone()), nikaia_std::block::place::Block); } }
     }
-    for name in proved.into_iter() { walk.state.mut_proved.insert(name); }
-    for (name, start) in starts.into_iter() { walk.state.mut_starts.insert(name, start); }
+    for name in proved { walk.state.mut_proved.insert(name); }
+    for (name, start) in starts { walk.state.mut_starts.insert(name, start); }
 }
 
 pub(crate) fn mut_plan_of(key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], mut_params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> MutPlan {
