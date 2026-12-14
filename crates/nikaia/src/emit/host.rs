@@ -19,12 +19,12 @@
 //! same `Refused` the Rust side raises, with its position.
 
 use anyhow::Result;
+use nikaia_compiler::emit_host::EmitHost;
+use nikaia_compiler::emit_kinds::EmitRefused;
+use nikaia_compiler::emit_seeds::EmitSeedsShape;
+use nikaia_compiler::emit_state::EmitWalk;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use nikaia_std::compiler::emit_host::EmitHost;
-use nikaia_std::compiler::emit_kinds::EmitRefused;
-use nikaia_std::compiler::emit_seeds::EmitSeedsShape;
-use nikaia_std::compiler::emit_state::EmitWalk;
 
 use super::Emitter;
 use crate::ast::{Block, Expr};
@@ -123,11 +123,7 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn order_of(&self, block: &Block) -> Vec<i64> {
-        nikaia_std::compiler::emit_order::emit_order(
-            block,
-            &self.order_proofs,
-            &self.parsed.interner,
-        )
+        nikaia_compiler::emit_order::emit_order(block, &self.order_proofs, &self.parsed.interner)
     }
 
     fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr {

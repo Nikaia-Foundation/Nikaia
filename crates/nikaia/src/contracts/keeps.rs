@@ -76,18 +76,18 @@ pub fn lends(contract: &super::FnContract, at: usize) -> bool {
 ///
 /// The rule is `tools/lends.nika`'s (ADR-294, #125), with the three below.
 pub fn lends_in(contract: &super::FnContract, at: usize, copying: &[&super::Ledger]) -> bool {
-    nikaia_std::compiler::lends::lends_in(contract, at as i64, copying)
+    nikaia_compiler::lends::lends_in(contract, at as i64, copying)
 }
 
 /// [`lends_in`] for a contract of this program's own: a method's function
 /// value is lent too.
 pub fn lends_in_own(contract: &super::FnContract, at: usize, copying: &[&super::Ledger]) -> bool {
-    nikaia_std::compiler::lends::lends_in_own(contract, at as i64, copying)
+    nikaia_compiler::lends::lends_in_own(contract, at as i64, copying)
 }
 
 /// Whether a ledger says values of `ty` are copies.
 pub fn a_ledger_copies(ty: &super::ty::Ty, copying: &[&super::Ledger]) -> bool {
-    nikaia_std::compiler::lends::a_ledger_copies(ty, copying)
+    nikaia_compiler::lends::a_ledger_copies(ty, copying)
 }
 
 /// Whether a value of this type is **moved** when it is handed on, rather than
@@ -97,11 +97,11 @@ pub fn a_ledger_copies(ty: &super::ty::Ty, copying: &[&super::Ledger]) -> bool {
 /// ([ADR-312](../../../docs/specification/adr/adr-312.md) D1, ADR-c-boundary-v1 D6,
 /// ADR-150 D1, ADR-152 D2, ADR-277 D6).
 pub fn moves(ty: &super::ty::Ty) -> bool {
-    nikaia_std::compiler::lends::moves(ty)
+    nikaia_compiler::lends::moves(ty)
 }
 
-use nikaia_std::compiler::keeps::KeepsHost;
-pub use nikaia_std::compiler::keeps::{KeepsColumn as Column, KeepsKeeper as Keeper};
+use nikaia_compiler::keeps::KeepsHost;
+pub use nikaia_compiler::keeps::{KeepsColumn as Column, KeepsKeeper as Keeper};
 
 /// Give every function in the ledger the `keeps` its body earns: the walk, the
 /// trait edges, the least fixpoint and the method indexes are Nikaia
@@ -117,7 +117,7 @@ pub fn infer(
         .iter()
         .map(|parsed| crate::check::parsed_view_of(parsed))
         .collect();
-    nikaia_std::compiler::keeps::keeps_infer(ledger, &views, library, resolved, &Host { units })
+    nikaia_compiler::keeps::keeps_infer(ledger, &views, library, resolved, &Host { units })
 }
 
 /// What the Nikaia walk asks of the compiler: a literal's holes, which are

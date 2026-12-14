@@ -14,7 +14,7 @@
 //! it exactly the subset of expressions that can be answered without looking
 //! anything up.
 //!
-//! **The fold is Nikaia** (`nikaia-std/src/compiler/fold.nika`,
+//! **The fold is Nikaia** (`nikaia-compiler/src/fold.nika`,
 //! [ADR-294](../../../docs/specification/adr/adr-294.md) D11): a magnitude and
 //! a sign, 65 bits, held at every step to the type a declared operand pinned.
 //! This module is its adapter: the checker keeps a constant as the same
@@ -33,8 +33,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use winnow_grammar::Symbol;
 
 use crate::ast::Expr;
-use nikaia_std::compiler::fold as nika;
-use nikaia_std::compiler::integers::{Integer, integer};
+use nikaia_compiler::fold as nika;
+use nikaia_compiler::integers::{Integer, integer};
 
 /// What a constant integer expression came to, and the type an operand's
 /// declaration pinned.

@@ -548,10 +548,20 @@ dependencies = [
  "anyhow",
  "child-usage",
  "clap",
+ "nikaia-compiler",
  "nikaia-std",
  "orchestrator",
  "sha2",
  "toml",
+ "winnow 1.0.4",
+ "winnow-grammar",
+]
+
+[[package]]
+name = "nikaia-compiler"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
  "winnow 1.0.4",
  "winnow-grammar",
 ]

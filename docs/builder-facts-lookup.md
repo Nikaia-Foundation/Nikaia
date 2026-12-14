@@ -274,9 +274,9 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 
 Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 
-* **Check lowered tools code with `cargo check --profile fast -p nikaia-std
-  --features compiler --message-format short`** right after the first
-  `lower-std`; without the feature the check is a false green (k3a2).
+* **Check lowered tools code with `cargo check --profile fast -p
+  nikaia-compiler --message-format short`** right after the first
+  `lower-std`; a check of `nikaia-std` alone does not compile it (k3a2, #3660).
 * **After any `*.nika` or `described.contracts` change**, run `lower-std` with
   a binary built from that tree and commit the diff; it reads and writes the
   checkout the binary was built in (set `NIKAIA_SYSROOT=/home/user/Nikaia/crates`
@@ -308,13 +308,13 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
   around a named inner `&'a`; `emit_stores_its_elements` cuts `'a` off the
   spelled `&'a Vec<` instead. (issue-3324)
 * `lower-std` re-proves a changed compiler `.nika` and rewrites
-  `crates/nikaia-std/src/compiler/nikaia.proofs`; that file goes into the same
+  `crates/nikaia-compiler/src/nikaia.proofs`; that file goes into the same
   commit. (issue-3323)
 * **Reproduce a lowering defect in seconds**: `nikaia lower f.nika` or `nikaia
   run f.nika`. One that shows only in `tools/` needs a throwaway function in a
   tools file and `lower-std`; restore both after.
 * **A lowered clippy lint** (`.map(fn(x) { x.clone() })` trips `map_clone`) goes
-  into the allow list of the `tools` module in `crates/nikaia-std/src/lib.rs`,
+  into the crate-level allow list of `crates/nikaia-compiler/src/lib.rs`,
   never into the lowered file (P5d).
 * **A package is lowered file by file** (cv2): probe a new mutual call between
   two files as a two-file scratch package. `code_on_a_cycle` is not
@@ -364,18 +364,18 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * In the text-tier walk, a rule that reads `walk.adopted` must insert into `walk.reads.adopted` without a condition, or the round that adopts never walks the unit again. (issue-1501)
 * `names_in` counted a struct-literal field label as a read of a local of that name. This is fixed in ba1ec3be; a stray `let v = v;` in lowered output points at this kind of false read. (issue-1501)
 * The lowering cache of a program lives in `PROJECT/target/nikaia/cache/`, and its key changes with every compiler rebuild, so a planted entry must go in after the last build. (issue-1582)
-* **`lower-std` lowers the other agents' unfinished `.nika` too**: one half-written can refuse your cycle (an NK code whose `-->` names a file `git status` shows modified and not yours), and their `lowered/*.rs` change under your cycles. Save the list once before the first cycle (`git status --short crates/nikaia-std/src/compiler > $S/before.txt`); a refusal or a lowered change in a file on it, or new since, is theirs: no defect, no `Found:`, no fix, never staged (`commit.nika` adds only your `Files:`). Judge your change by your own files and the new binary's `lower-std`; name the refusal once under `Tests:`, not as friction. Such a refusal makes the tree's `lower-std` write no file at all, yours neither: `nikaia run scripts/lower_mine.nika -- YOUR_FILES...` lowers HEAD plus only your files in `target/lower-mine` and names each lowered file your change moves (`--write` copies into the tree only the lowered files of the FILEs given, never `lowered.rs`, and names the others it moves `not written`, #1918; `--exe $NIKAIA_OLD` for the cycle's first run) (#1875). Their `.nika` may also lower to Rust the build refuses (a rustc error in `lowered/X.rs` of a file on the list): for each build, put HEAD's copy of only that lowered file back (`git show HEAD:PATH > PATH`, the one sanctioned exception to never restoring `lowered/` by hand; their next `lower-std` writes it again), never stage it, and name it once under `Tests:`, not as friction or `Found:`. (issue-1759, #1762, #1794)
+* **`lower-std` lowers the other agents' unfinished `.nika` too**: one half-written can refuse your cycle (an NK code whose `-->` names a file `git status` shows modified and not yours), and their `lowered/*.rs` change under your cycles. Save the list once before the first cycle (`git status --short crates/nikaia-compiler/src > $S/before.txt`); a refusal or a lowered change in a file on it, or new since, is theirs: no defect, no `Found:`, no fix, never staged (`commit.nika` adds only your `Files:`). Judge your change by your own files and the new binary's `lower-std`; name the refusal once under `Tests:`, not as friction. Such a refusal makes the tree's `lower-std` write no file at all, yours neither: `nikaia run scripts/lower_mine.nika -- YOUR_FILES...` lowers HEAD plus only your files in `target/lower-mine` and names each lowered file your change moves (`--write` copies into the tree only the lowered files of the FILEs given, never `lowered.rs`, and names the others it moves `not written`, #1918; `--exe $NIKAIA_OLD` for the cycle's first run) (#1875). Their `.nika` may also lower to Rust the build refuses (a rustc error in `lowered/X.rs` of a file on the list): for each build, put HEAD's copy of only that lowered file back (`git show HEAD:PATH > PATH`, the one sanctioned exception to never restoring `lowered/` by hand; their next `lower-std` writes it again), never stage it, and name it once under `Tests:`, not as friction or `Found:`. (issue-1759, #1762, #1794)
 * After a `.nika` change, the cycle's first `lower-std` must run with the before binary (`$NIKAIA_OLD`); `target/fast/nikaia` still holds the logic of the previous attempt. (issue-1209)
 * `NIKAIA_LOWER_CACHE_SALT=<fresh>` plus `lower-std --sysroot <copy>` gives an uncached reference run to `diff -r` against for byte-identity, without touching the shared cache. (issue-1277)
 * Whether HEAD lowers a file as committed is shown by that uncached run on a `git archive HEAD | tar -x -C $S/head` copy, diffing the copy's `lowered/` against `git show HEAD:...`; a plain `git diff` of the shared `lowered/` also shows the files other agents lowered mid-run (`bounds_rules.rs`, `bounds_walk.rs` in #1763's run). A `Found:` from such a run names HEAD's subject and sha and the binary's, so the next run can bisect once the tree moves on. (issue-1763, #1793)
-* `nikaia check` on a single `crates/nikaia-std/src/compiler/*.nika` fails with NK1135 for imported types (`Span`); only the `lower-std` cycle checks a tool file. Its first step needs no build: after each edit of a tools file run `$NIKAIA_OLD lower-std` alone (seconds to a minute, one file re-lowered), and fix what it refuses before the 5-minute build (`let mut v = ""` later given a `String` is NK1105 by ADR-text-representation-v2; start it as `String()`). (issue-1289, #1764)
+* `nikaia check` on a single `crates/nikaia-compiler/src/*.nika` fails with NK1135 for imported types (`Span`); only the `lower-std` cycle checks a tool file. Its first step needs no build: after each edit of a tools file run `$NIKAIA_OLD lower-std` alone (seconds to a minute, one file re-lowered), and fix what it refuses before the 5-minute build (`let mut v = ""` later given a `String` is NK1105 by ADR-text-representation-v2; start it as `String()`). (issue-1289, #1764)
 * The cycle's first `lower-std` with `$NIKAIA_OLD` can fail on files nobody changed; the new binary's `lower-std` is the one that counts, and that failure goes in the report. (issue-1228)
 * When the before binary's `lower-std` fails on files nobody changed, put HEAD's version of your own `.rs` files back, build, lower, then restore them and build again. (issue-1350)
 * A checker change that makes a tools file fail to check must be lowered with the old binary first (`$OLD lower-std`), or the change never reaches `lowered/`. (issue-1388)
 * The first `lower-std` with the old binary resets lowered files a broken build left behind; after a failed build, restart the cycle from the old binary, not the new one. (issue-1344)
 * `lower-std --sysroot` takes the `crates` directory of the copy (`X/crates`); given `X` it fails at once with "reading X/nikaia-std/src". (issue-1473)
 * Never pipe the cycle's two `lower-std` runs into one grep without a marker; you cannot tell which binary raised the error, so echo a label between them. (issue-1425)
-* Moving `crates/nikaia-std/src/compiler/` means editing `SYSROOT_COMPILER` in `sysroot_cache.nika` and in its lowered `.rs` by hand before the first build, because the old binary cannot lower from the new path. (issue-1600)
+* Moving `crates/nikaia-compiler/src/` means editing `SYSROOT_COMPILER` in `sysroot_cache.nika` and in its lowered `.rs` by hand before the first build, because the old binary cannot lower from the new path. (issue-1600)
 * The `__nikaia_tupleN` names in lowered files are byte offsets, so any change to a `.nika` comment's length renumbers them in the lowered output; that is not a behaviour change. (issue-1600)
 * `lowered.rs` changes on every `lower-std` after a `.nika` edit (`LOWERED_DIGEST`): commit it with your lowered file, and check stability by comparing it before and after the second build. When the tree's `lowered.rs` also holds another agent's `include!` line, list it under `Partial:` with your hunks staged (the digest hunk at least): `commit.nika` refuses a staged `include!` of a lowered file the commit lacks and a lowered change without its `lowered.rs`, and writes the digest of the set as committed into the staged copy itself. (issue-1657, #1709)
 * A call in `crates/nikaia/src/main.rs` or `sysroot.rs` to a function a `.nika` change adds does not compile until `lower-std` has written it: write the `.nika`, run `lower-std` with the old binary, then add the Rust call and build. (issue-2082)
@@ -612,7 +612,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
 * **`lower-std` runs the bounds walk**, so a slower walk slows every `lower-std` (one ran past 20 minutes and was killed): while you change the walk, lower with the binary before your change and measure with yours once. (issue-1470)
 * **After a change to any `bounds_*.nika`, each `lower-std` re-proves std with the new walk: 10-13 minutes, not the 40 s of `builder.md`.** Plan one such cycle per hour; iterate with `check --bounds` on a probe reduced from the real site, and find a slowdown with a few `gdb` stack samples (a minute), not callgrind (an hour). (issue-1470)
 * **The checker passing a new expression shape does not mean rustc takes its lowering**: before a re-proving cycle, put each new shape (with the same types: a map read joined in a `match` arm, an `??` fallback) in a scratch program and `nikaia run` it with the old binary; it reaches rustc in a second, where `check` and the cycle's first `lower-std` pass it. `match lit { true => 3, else => m.get(k) }` over a `BTreeMap[String, i64]` checks clean and is rustc NK1343 (`Option<&i64>`, #2170): #2161's run lost two 10-minute cycles to that and to `m[k]`. (#2171)
-* **Another agent's uncommitted `bounds_*.nika` makes your cycle re-prove std too** (`lower-std` reads the working tree): run `git status --short crates/nikaia-std/src/compiler/bounds_*.nika` before the first cycle; with one modified there, plan 10 minutes per `lower-std`, run it in the background, and need fewer cycles; do not touch their file. (issue-1731, #1745)
+* **Another agent's uncommitted `bounds_*.nika` makes your cycle re-prove std too** (`lower-std` reads the working tree): run `git status --short crates/nikaia-compiler/src/bounds_*.nika` before the first cycle; with one modified there, plan 10 minutes per `lower-std`, run it in the background, and need fewer cycles; do not touch their file. (issue-1731, #1745)
 * **A change to the bounds walk that asks new questions makes committed `nikaia.proofs` stale** (the examples', a package's): `build --locked` then fails with "N questions were searched", but only on a clean target, since a warm cache hides it. The driver refreshes them before each push and after merging `origin/develop` (`drive_ledgers`), and CI fails a stale one; by hand, `nikaia run scripts/ledgers.nika -- --check` finds them and `-- --refresh` rewrites them, so commit the added entries with the change. (qa, 3c055bf5; #1591)
 * `lower-std --bounds` prints only verdicts; a site's goal and facts come from `lower-std --bounds --bounds-trace FILE.nika:LINE` (the bare file name, `fixed.nika:95`: it matches the end of the path, so the old `tools/fixed.nika:95` matches nothing since the move to `compiler/`, and a trace that matches no file prints nothing, no error), which is cheaper than re-running the whole walk to re-measure one site. Name the `.nika` line, never the lowered `.rs` one. (issue-1496, #1780)
 * A new `sv_*.nika` goes into `packages/logic/src/` (the package `logic`, ADR-270 D26, #2020); `scripts/solver.nika` keys and builds the rod from the whole package, so no file list names it. (issue-1339, issue-2020)
@@ -696,7 +696,7 @@ Paths: `ledger`, `bounds_walk`, `bounds_proven`, `proven_taken`, `panics::infer`
 
 A topic section as above: files, measure, latest figures with date and commit.
 
-* Files: `crates/nikaia-std/src/compiler/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
+* Files: `crates/nikaia-compiler/src/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
 * Measure: callgrind of `nikaia check src/main.nika` on a copy of `packages/logic` with `target/` removed; the corpus tests (`crates/nikaia/tests/it/bytes.rs`, `contracts.rs`, `tethers.rs`, `sharing.rs`) run only the ledger over the whole corpus. (5651724e, #2474)
 * Figures (2026-11-21, 5651724e, ADR-prover-loops-v1 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)
 
@@ -708,8 +708,8 @@ A topic section as above: files, measure, latest figures with date and commit.
 
 Paths: `wip/`, `draft`
 
-* A wip branch whose single commit sits on an ancestor of HEAD is applied with `git diff HEAD...wip/X | git apply`, after `git diff --stat BASE HEAD` shows HEAD has not touched its files; after `lower-std`, an empty `git diff --stat wip/X -- crates/nikaia-std/src/compiler/lowered` shows its lowered files are current. (issue-1470)
-* The fixpoint check after applying a wip is `git diff --stat wip/X -- crates/nikaia-std/src/compiler/lowered` after `lower-std`: empty means the lowered files committed on the wip are current. (issue-1470)
+* A wip branch whose single commit sits on an ancestor of HEAD is applied with `git diff HEAD...wip/X | git apply`, after `git diff --stat BASE HEAD` shows HEAD has not touched its files; after `lower-std`, an empty `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` shows its lowered files are current. (issue-1470)
+* The fixpoint check after applying a wip is `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` after `lower-std`: empty means the lowered files committed on the wip are current. (issue-1470)
 * When a wip draft was built before your run, `target/fast/nikaia` already holds it; build the before binary by checking out HEAD's version of only your own files, building, then `git apply` your saved patch. (issue-1473)
 
 ## Moving Rust into Nikaia (self-hosting, ADR-294, #125)
@@ -730,7 +730,7 @@ Paths: `slice`, `move`, `crates/nikaia/src/`
   `bounds_basic.nika`).
 * **Copy a pattern**: `libraries.nika` + `libraries.rs`, `assets.nika`,
   `parse_numbers.nika` (callbacks), `interpreter.nika`. The Rust module stays as
-  the adapter that calls `nikaia_std::compiler::<m>::f`.
+  the adapter that calls `nikaia_compiler::<m>::f`.
 * **One namespace for all `tools/*.nika`**: prefix type and function names with
   the module; calls to other tools files are unqualified.
 * **Never compare a contract by address** (`std::ptr::eq`). Destructure map
@@ -743,7 +743,7 @@ Paths: `slice`, `move`, `crates/nikaia/src/`
 
 ### Syntax gaps of tools/*.nika
 
-Paths: `tools/`, `crates/nikaia-std/src/compiler/`
+Paths: `tools/`, `crates/nikaia-compiler/src/`
 
 * `grammar` is a reserved word: a binding named `grammar` in `tools/*.nika` is refused by `lower-std`. (issue-1431)
 

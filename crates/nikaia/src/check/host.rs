@@ -4,13 +4,13 @@
 //! it holds borrows and nothing else - and hands it to the Nikaia method.
 
 use super::*;
+use nikaia_compiler::build_eval::{BtRead, BtRefusal};
+use nikaia_compiler::build_values::BuildValue;
+use nikaia_compiler::check_host::{CheckBuilt, CheckComputed, CheckHost};
+use nikaia_compiler::check_walked::{CheckWalkedPasses, CheckWalkedProved};
+use nikaia_compiler::escapes::decoded;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use nikaia_std::compiler::build_eval::{BtRead, BtRefusal};
-use nikaia_std::compiler::build_values::BuildValue;
-use nikaia_std::compiler::check_host::{CheckBuilt, CheckComputed, CheckHost};
-use nikaia_std::compiler::check_walked::{CheckWalkedPasses, CheckWalkedProved};
-use nikaia_std::compiler::escapes::decoded;
 
 pub(super) struct Host<'a> {
     pub(super) parsed: &'a Parsed,
@@ -63,7 +63,7 @@ impl Host<'_> {
         comptimes: &BTreeMap<String, i64>,
     ) -> crate::prove::ClaimRun {
         use crate::prove::ClaimRun;
-        use nikaia_std::compiler::integers::{integer_as_count, integer_of_count};
+        use nikaia_compiler::integers::{integer_as_count, integer_of_count};
         let not_run = |why: &str| ClaimRun::NotRun(why.to_text());
         if !self.somewhere() {
             return not_run("This build has no place to compile build-time code in.");
@@ -71,7 +71,7 @@ impl Host<'_> {
         let Some(contract) = self.own.functions.get(callee) else {
             return not_run("It is not a function of this package.");
         };
-        if let Some(because) = nikaia_std::compiler::build_eval::bt_may_not_run(contract) {
+        if let Some(because) = nikaia_compiler::build_eval::bt_may_not_run(contract) {
             return not_run(&because);
         }
         if !contract.touches.is_empty() {
@@ -195,11 +195,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr> {
-        nikaia_std::compiler::emit_holes::emit_holes_literal(
-            self.parsed,
-            &self.parsed.interner,
-            literal,
-        )
+        nikaia_compiler::emit_holes::emit_holes_literal(self.parsed, &self.parsed.interner, literal)
     }
 
     fn evaluate(&self, value: &Expr, held: &BTreeMap<String, BuildValue>) -> CheckBuilt {
@@ -310,7 +306,7 @@ impl CheckHost for Host<'_> {
                         && let Some(content) = decoded(text).and_then(|path| read.get(&path))
                     {
                         *expr = Expr::LitStr {
-                            text: nikaia_std::compiler::escapes::as_a_literal(content),
+                            text: nikaia_compiler::escapes::as_a_literal(content),
                             id: crate::ast::NodeId::fresh(),
                         };
                     }
@@ -326,7 +322,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn holes_read(&self, literal: &Expr) -> Vec<(Expr, Vec<(String, String)>)> {
-        nikaia_std::compiler::emit_holes::emit_holes_literal_bound(
+        nikaia_compiler::emit_holes::emit_holes_literal_bound(
             self.parsed,
             &self.parsed.interner,
             literal,
@@ -392,11 +388,8 @@ impl CheckHost for Host<'_> {
         found
     }
 
-    fn an_escape_nothing_names(
-        &self,
-        text: &str,
-    ) -> Option<nikaia_std::compiler::escapes::NotAnEscape> {
-        nikaia_std::compiler::escapes::an_escape_nothing_names(text)
+    fn an_escape_nothing_names(&self, text: &str) -> Option<nikaia_compiler::escapes::NotAnEscape> {
+        nikaia_compiler::escapes::an_escape_nothing_names(text)
     }
 }
 
@@ -405,7 +398,7 @@ impl CheckHost for Host<'_> {
 /// holds.
 impl CheckWalkedPasses for Host<'_> {
     fn dsl_findings(&self) -> Vec<Finding> {
-        nikaia_std::compiler::dsl::check(&self.parsed.interner, &self.parsed.program.items)
+        nikaia_compiler::dsl::check(&self.parsed.interner, &self.parsed.program.items)
             .into_iter()
             .map(crate::traits::from_nikaia)
             .collect()
@@ -511,7 +504,7 @@ impl CheckWalkedPasses for Host<'_> {
     fn tethered(
         &self,
     ) -> (
-        Option<Vec<nikaia_std::compiler::buffers::BufferPlan>>,
+        Option<Vec<nikaia_compiler::buffers::BufferPlan>>,
         Vec<Finding>,
     ) {
         let plans = match self.package {

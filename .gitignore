@@ -56,13 +56,13 @@ node_modules/
 # lowered by hand while it is written; `nikaia lower-std` writes the `.rs` that
 # is committed, and nothing reads a ledger here (0.0.253 removed the one that
 # had been committed by accident at 0.0.169).
-/crates/nikaia-std/src/compiler/nikaia.contracts
-/crates/nikaia-std/src/compiler/nikaia.derived
+/crates/nikaia-compiler/src/nikaia.contracts
+/crates/nikaia-compiler/src/nikaia.derived
 # The toolchain's own packages (`within = "std"`, #1976) are lowered by
 # `nikaia lower-std`, never built in place, so no build checks a lock or a
 # ledger of theirs: what a `nikaia build` or `check` run there by hand leaves
 # is not a record of anything (#2797).
-/crates/nikaia-std/src/compiler/nikaia.lock
+/crates/nikaia-compiler/src/nikaia.lock
 /crates/nikaia-std/src/runtime/nikaia.lock
 /crates/nikaia-std/src/runtime/nikaia.contracts
 /crates/nikaia-std/src/runtime/nikaia.derived

@@ -15,8 +15,8 @@ use nikaia::manifest::Manifest;
 use nikaia::project::{self, Project, Settings};
 use nikaia::sysroot::{self, Sysroot};
 use nikaia::{diagnostics, interpreter, parser, refuse};
-use nikaia_std::compiler::cli_commands::{self, CliCommandsRefusal};
-use nikaia_std::compiler::project_tests;
+use nikaia_compiler::cli_commands::{self, CliCommandsRefusal};
+use nikaia_compiler::project_tests;
 
 /// **The compiler counts its heap like every program** (ADR-400 D1, #2338):
 /// the line `emit_program.nika`'s `EMIT_PROGRAM_COUNTING_HEAP` writes into an
@@ -526,7 +526,7 @@ pub enum Command {
         #[arg(long = "filter", value_name = "TEXT")]
         filters: Vec<String>,
         /// Run the `test` blocks of the compiler's own `.nika` files
-        /// (`crates/nikaia-std/src/compiler`, its dependencies under their
+        /// (`crates/nikaia-compiler/src`, its dependencies under their
         /// name), compiled into this binary, in this process: one line per
         /// test and a summary; a failure, or a `--filter` no test matches,
         /// exits non-zero (#2082).
@@ -895,7 +895,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 .into_iter()
                 .map(|(name, run)| (std::format!("runtime::{name}"), run))
                 .collect();
-            let passed = nikaia_std::compiler::nikaia_run_tests(&filters, *list, runtime);
+            let passed = nikaia_compiler::nikaia_run_tests(&filters, *list, runtime);
             std::process::exit(if passed { 0 } else { 1 });
         }
         Command::Test {
@@ -1413,7 +1413,7 @@ fn run() -> Result<()> {
         Command::Check { file, rustc } => single_file(&args, file, Verb::Check { rustc: *rustc }),
         Command::Lsp => {
             let code =
-                nikaia_std::rt::exec::block_on(nikaia_std::compiler::lsp::lsp_serve(&project::Lsp))
+                nikaia_std::rt::exec::block_on(nikaia_compiler::lsp::lsp_serve(&project::Lsp))
                     .map_err(|error| anyhow::anyhow!("{error}"))?;
             std::process::exit(code as i32);
         }
@@ -1438,7 +1438,7 @@ fn run() -> Result<()> {
                 .iter()
                 .map(|path| path.display().to_string().into())
                 .collect();
-            let code = nikaia_std::rt::exec::block_on(nikaia_std::compiler::fix::fix_run(
+            let code = nikaia_std::rt::exec::block_on(nikaia_compiler::fix::fix_run(
                 &project::Lsp,
                 &named,
                 *dry_run,

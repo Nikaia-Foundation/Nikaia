@@ -337,7 +337,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', '!crates/nikaia-std/src/compiler/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
           restore-keys: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
 
       - name: Restore the solver's rustc store
@@ -355,7 +355,7 @@ jobs:
       - name: Date the std sources before the restored tree
         if: inputs.tests && steps.rlib.outputs.cache-hit == 'true'
         run: |
-          git ls-files -z -- crates/nikaia-std crates/unsafe ':!crates/nikaia-std/src/compiler' |
+          git ls-files -z -- crates/nikaia-std crates/unsafe |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
 
       # A solver that does not build fails its tests in the shards, which
@@ -738,9 +738,9 @@ jobs:
       # `Sysroot::rlib_cache`: about 70 crates, rustls, ring, regex_automata)
       # is named by the toolchain, target and codegen, not by the compiler,
       # so a tree of an earlier commit serves this one. The key hashes what a
-      # program's `std` compiles: its sources and those of its path crates,
-      # without `src/compiler` (the `compiler` feature, off in a program's
-      # `std`, #723), so a push that changes only the compiler hits exactly.
+      # program's `std` compiles: its sources and those of its path crates;
+      # the compiler's Nikaia is a crate of its own (`crates/nikaia-compiler`,
+      # #3660), so a push that changes only the compiler hits exactly.
       # A near tree (another std) is restored too: Cargo rebuilds only the
       # path crates, never the registry ones. `heavy-map-trust-http`
       # restores it too: its http test builds `examples/hello-http`, which links this `std`,
@@ -761,7 +761,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', '!crates/nikaia-std/src/compiler/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
           restore-keys: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
 
       # **What `rustc` wrote for a crate is kept by the crate's emitted Rust**
@@ -789,7 +789,7 @@ jobs:
       - name: Date the std sources before the restored tree
         if: steps.rlib.outputs.cache-hit == 'true'
         run: |
-          git ls-files -z -- crates/nikaia-std crates/unsafe ':!crates/nikaia-std/src/compiler' |
+          git ls-files -z -- crates/nikaia-std crates/unsafe |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
 
       # Each one-file program a checker test accepts is written to the dump

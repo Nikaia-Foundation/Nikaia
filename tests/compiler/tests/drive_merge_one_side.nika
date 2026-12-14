@@ -37,7 +37,7 @@ fn sh(dir: String, script: String) -> String throws {
 // `other` runs THEIRS and pushes, `work` runs OURS, commits and fetches.
 fn setup(tmp: ref fs::Root, name: String, theirs: String, ours: String) -> String throws {
     let base = f"{tmp.path().to_text()}/{name}"
-    let low = "crates/nikaia-std/src/compiler/lowered"
+    let low = "crates/nikaia-compiler/src/lowered"
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
     let work = f"{base}/work"
@@ -50,7 +50,7 @@ fn setup(tmp: ref fs::Root, name: String, theirs: String, ours: String) -> Strin
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, theirs: String, ours: String) throws {
     let work = setup(tmp, name.replace(" ", "-"), theirs, ours)
-    let low = "crates/nikaia-std/src/compiler/lowered"
+    let low = "crates/nikaia-compiler/src/lowered"
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", "false", "false", badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", "0")])
     let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
@@ -64,7 +64,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    let low = "crates/nikaia-std/src/compiler/lowered"
+    let low = "crates/nikaia-compiler/src/lowered"
     // Their side brings a source with its lowered file; ours changed documentation only.
     case(nikaia.clone(), repo.clone(), tmp, "ours changed no input", f"echo theirs > crates/src/b.nika; printf 'base\\ntheirs\\n' > {low}/a.rs", "echo ours > ours.md")
     // Their side rewrote a ledger only; ours brings a source with its lowered file.

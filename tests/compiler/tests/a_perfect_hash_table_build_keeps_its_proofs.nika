@@ -1,4 +1,4 @@
-/// The perfect-hash table builder of `crates/nikaia-std/src/compiler/fixed.nika`,
+/// The perfect-hash table builder of `crates/nikaia-compiler/src/fixed.nika`,
 /// copied whole: its reads and its arithmetic stay proved (#1763, where a
 /// fresh `lower-std` once lowered `lowered/fixed.rs` with three proofs fewer
 /// than the committed file). A walk that loses one shows in the `.bounds`.

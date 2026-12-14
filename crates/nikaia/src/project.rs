@@ -28,18 +28,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use nikaia_std::compiler::project_batch;
-use nikaia_std::compiler::project_check;
-use nikaia_std::compiler::project_drive::{self, ProjectDriveRefusal};
-use nikaia_std::compiler::project_lower;
-use nikaia_std::compiler::project_members::{
+use nikaia_compiler::project_batch;
+use nikaia_compiler::project_check;
+use nikaia_compiler::project_drive::{self, ProjectDriveRefusal};
+use nikaia_compiler::project_lower;
+use nikaia_compiler::project_members::{
     self, ProjectMembersForeignHost, ProjectMembersHost, ProjectMembersManifest,
     ProjectMembersMember, ProjectMembersRefusal, project_members_canonical as canonical,
 };
-use nikaia_std::compiler::project_settings::{self, ProjectSettingsRefusal, ProjectWords};
-use nikaia_std::compiler::project_tests::{self, ProjectTestsOutcome as Outcome};
-pub use nikaia_std::compiler::project_tests::{OutputTest, ProgramTest};
-use nikaia_std::compiler::project_write::{self, ProjectWriteRefusal};
+use nikaia_compiler::project_settings::{self, ProjectSettingsRefusal, ProjectWords};
+use nikaia_compiler::project_tests::{self, ProjectTestsOutcome as Outcome};
+pub use nikaia_compiler::project_tests::{OutputTest, ProgramTest};
+use nikaia_compiler::project_write::{self, ProjectWriteRefusal};
 use nikaia_std::rt::exec::block_on;
 
 use anyhow::{Context, Result, anyhow};
@@ -571,9 +571,9 @@ impl Manifests {
     /// write of its note is the `io::IoError` it threw (ADR-392).
     fn error(
         &self,
-        thrown: nikaia_std::compiler::__NikaiaThrows_ProjectMembersRefusal__io_IoError,
+        thrown: nikaia_compiler::__NikaiaThrows_ProjectMembersRefusal__io_IoError,
     ) -> anyhow::Error {
-        use nikaia_std::compiler::__NikaiaThrows_ProjectMembersRefusal__io_IoError as Thrown;
+        use nikaia_compiler::__NikaiaThrows_ProjectMembersRefusal__io_IoError as Thrown;
         let thrown = match thrown {
             Thrown::ProjectMembersRefusal(thrown) => thrown,
             Thrown::io_IoError(thrown) => return anyhow!("{}", thrown.split().0),
@@ -1125,7 +1125,7 @@ pub fn diagnose(
     open: &modules::Open,
     alone: bool,
     tests: bool,
-) -> Vec<(String, nikaia_std::compiler::render::Shown)> {
+) -> Vec<(String, nikaia_compiler::render::Shown)> {
     let (checked, mut found) = diagnostics::collecting(|| -> Result<()> {
         let (manifest, packages) = match alone {
             true => (Manifest::default(), Vec::new()),
@@ -1181,7 +1181,7 @@ pub fn definition(
             .map(|unit| crate::check::parsed_view_of(&unit.parsed))
             .collect();
         let (file, span, name) =
-            nikaia_std::compiler::check_declared::declared_site(&views, at as i64, facts, offset)?;
+            nikaia_compiler::check_declared::declared_site(&views, at as i64, facts, offset)?;
         Some((
             program.units[file as usize].path.display().to_text(),
             span,
@@ -1245,14 +1245,14 @@ fn checked_unit<R>(
 /// [`diagnose`], [`definition`] and [`narrated`].
 pub struct Lsp;
 
-impl nikaia_std::compiler::lsp::LspHost for Lsp {
+impl nikaia_compiler::lsp::LspHost for Lsp {
     fn diagnose(
         &self,
         entry: &str,
         open: &BTreeMap<String, String>,
         alone: bool,
         tests: bool,
-    ) -> Vec<(String, nikaia_std::compiler::render::Shown)> {
+    ) -> Vec<(String, nikaia_compiler::render::Shown)> {
         diagnose(Path::new(entry), open, alone, tests)
     }
 
@@ -1407,8 +1407,8 @@ struct LowerHost<'a> {
     checked_facts: RefCell<BTreeMap<usize, check::CheckFacts>>,
     /// Every `par_iter` call of the program's own units and the execution
     /// their check chose, and the `NK2119` each would say (ADR-async-v7 D32).
-    par_sites: RefCell<Vec<nikaia_std::compiler::order::ParSite>>,
-    pieces_lost: RefCell<Vec<nikaia_std::compiler::modules::SyncLost>>,
+    par_sites: RefCell<Vec<nikaia_compiler::order::ParSite>>,
+    pieces_lost: RefCell<Vec<nikaia_compiler::modules::SyncLost>>,
     /// The calls of each unit whose path from outside is checked where they
     /// run (ADR-raw-sinks-1 D7), for the emitter.
     raw_path_checks: RefCell<BTreeMap<usize, BTreeMap<i64, i64>>>,
@@ -1691,7 +1691,7 @@ impl LowerHost<'_> {
             .package_name()
             .map(str::to_text)
             .unwrap_or_else(|| settings.words.symbol_prefix.clone());
-        let kept = nikaia_std::compiler::project_features::features_kept(
+        let kept = nikaia_compiler::project_features::features_kept(
             rust,
             features,
             &package,
@@ -1917,15 +1917,15 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             .and_then(|text| Ledger::parse(&text).ok())
     }
 
-    fn sync_lost(&self) -> Vec<nikaia_std::compiler::modules::SyncLost> {
+    fn sync_lost(&self) -> Vec<nikaia_compiler::modules::SyncLost> {
         self.program().lost_sync_all()
     }
 
-    fn par_sites(&self) -> Vec<nikaia_std::compiler::order::ParSite> {
+    fn par_sites(&self) -> Vec<nikaia_compiler::order::ParSite> {
         self.par_sites.borrow().clone()
     }
 
-    fn pieces_lost(&self) -> Vec<nikaia_std::compiler::modules::SyncLost> {
+    fn pieces_lost(&self) -> Vec<nikaia_compiler::modules::SyncLost> {
         self.pieces_lost.borrow().clone()
     }
 
@@ -1995,7 +1995,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let lost = lost
             .chunks(2)
             .map(|pair| match pair {
-                [key, said] => Some(nikaia_std::compiler::modules::SyncLost {
+                [key, said] => Some(nikaia_compiler::modules::SyncLost {
                     key: key.to_text(),
                     said: said.to_text(),
                 }),
@@ -2232,7 +2232,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             && unit.package.is_none()
             && let Some(facts) = &facts
         {
-            let sites = nikaia_std::compiler::order::par_sites_checked(
+            let sites = nikaia_compiler::order::par_sites_checked(
                 &unit.parsed.program.items,
                 &unit.parsed.interner,
                 &unit.parsed.aliases,
@@ -2240,7 +2240,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 &program.contracts,
                 crate::emit::std_ledger(),
             );
-            let lost = nikaia_std::compiler::modules::lost_pieces_all(
+            let lost = nikaia_compiler::modules::lost_pieces_all(
                 &sites,
                 &program.pauses,
                 &mut |finding: &crate::check::Finding| {
@@ -2393,7 +2393,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn check_package(&self) -> Option<project_lower::UnitSaid> {
         let foreign = self.foreign.borrow();
-        let found = nikaia_std::compiler::foreign::foreign_own_published(&foreign.as_ref()?.own);
+        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.as_ref()?.own);
         if found.is_empty() {
             return None;
         }
@@ -2622,7 +2622,7 @@ fn keepers_of_entry(text: &str) -> Option<BTreeMap<String, BTreeMap<String, Vec<
 /// ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D1): the struct, how a
 /// build reads it and what it gives a program's packages are
 /// `ProjectMembersForeign` in `tools/project_members.nika` (P4b).
-pub use nikaia_std::compiler::project_members::ProjectMembersForeign as Foreign;
+pub use nikaia_compiler::project_members::ProjectMembersForeign as Foreign;
 
 /// What a build of `root` is at its boundary
 /// (`project_members_foreign_of`, P4b).
@@ -3019,7 +3019,7 @@ pub fn write_ledger(path: &Path, ledger: &str, locked: bool) -> Result<()> {
 /// and leaves you to find out what. 13.5 asks this diff to narrate a cause; it
 /// cannot do that without saying whose contract moved.
 pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
-    nikaia_std::compiler::diffs::changed_lines(ledger, committed)
+    nikaia_compiler::diffs::changed_lines(ledger, committed)
 }
 
 /// Which of the three explanations a run was asked for
@@ -3202,7 +3202,7 @@ fn propagation_of(
 fn tethers_report(program: &modules::Program, reads: &assets::Reads, at: usize) -> String {
     let unit = &program.units[at];
     crate::contracts::tether::report(&unit.parsed, &program.contracts)
-        + &nikaia_std::compiler::tether::reuses_report(
+        + &nikaia_compiler::tether::reuses_report(
             &propagation_of(program, reads, at).narrated,
             &unit.source,
             &unit.path.display().to_text(),
@@ -3269,7 +3269,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 Some(&self.propagation(at as usize)),
             ),
             // The constructs the parser read (#3666); the walk is Nikaia's.
-            "constructs" => nikaia_std::compiler::constructs_report(
+            "constructs" => nikaia_compiler::constructs_report(
                 &unit.parsed.program,
                 &unit.parsed.expr_spans,
                 &unit.source,
@@ -3359,7 +3359,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             // The program's `[trust]` opens the report (ADR-trust-v1 D5); the
             // raw sinks the build allows close it (ADR-raw-sinks-1 D10).
             "trust" => {
-                nikaia_std::compiler::trust::render_trust(&settings.words.trust)
+                nikaia_compiler::trust::render_trust(&settings.words.trust)
                     + &crate::contracts::trust::render_with_escapes(
                         &crate::contracts::trust::analyse_in(
                             &unit.parsed,
@@ -3376,7 +3376,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                         &unit.path.display().to_text(),
                         &unit.source,
                     )
-                    + &nikaia_std::compiler::trust::render_allowed(&settings.words.allow)
+                    + &nikaia_compiler::trust::render_allowed(&settings.words.allow)
             }
             other => unreachable!("no `--explain` report `{other}`"),
         }
@@ -4016,7 +4016,7 @@ fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::
 /// #3240): this run's own cache, where it compiled `std` for the tests, or
 /// the seed this run was handed (`sysroot_seed_handed`, #3238).
 fn seed_var() -> (&'static str, std::ffi::OsString) {
-    use nikaia_std::compiler::sysroot_cache::{sysroot_seed_handed, sysroot_seed_var};
+    use nikaia_compiler::sysroot_cache::{sysroot_seed_handed, sysroot_seed_var};
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let name = NAME.get_or_init(sysroot_seed_var);
     let seed = sysroot_seed_handed(&Layout::user_cache_dir());
@@ -4657,7 +4657,7 @@ impl ProgramHost {
 }
 
 impl project_tests::ProjectTestsProgramHost for ProgramHost {
-    fn manifest(&self, root: &Path) -> HostResult<nikaia_std::compiler::manifest::ManifestFile> {
+    fn manifest(&self, root: &Path) -> HostResult<nikaia_compiler::manifest::ManifestFile> {
         self.held(Manifest::read(&root.join("nikaia.toml")).map(|manifest| manifest.file().clone()))
     }
 
@@ -5101,11 +5101,11 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         )
     }
 
-    fn features(&self) -> Vec<nikaia_std::compiler::manifest::ManifestFeature> {
+    fn features(&self) -> Vec<nikaia_compiler::manifest::ManifestFeature> {
         self.project.manifest.file().features.clone()
     }
 
-    fn rust_library(&self) -> Option<nikaia_std::compiler::manifest::ManifestRustLibrary> {
+    fn rust_library(&self) -> Option<nikaia_compiler::manifest::ManifestRustLibrary> {
         self.project.manifest.file().rust_library.clone()
     }
 
@@ -5821,7 +5821,7 @@ mod tests {
     #[test]
     fn cpu_comes_after_the_users_rustflags() {
         let e = |encoded: Option<&str>, plain: Option<&str>, cpu: &str| {
-            nikaia_std::compiler::project_settings::encoded_with_cpu(encoded, plain, cpu)
+            nikaia_compiler::project_settings::encoded_with_cpu(encoded, plain, cpu)
         };
         assert_eq!(e(None, None, "x86-64-v3"), None);
         assert_eq!(
