@@ -4,8 +4,10 @@
 // them, as another lane pushing in between would). Each round merges
 // `origin/develop` (here a commit another clone pushed), runs the short checks
 // (CHECK) and pushes the merge: rejected twice more, the third round pushes it
-// without a new full suite; rejected in all three, nothing is pushed and the
-// next suite does; a red short check stops at the first round, nothing pushed.
+// without a new full suite and, after those two rejected pushes, without the
+// short checks (`cheap`, owner 2026-12-13); rejected in all three, nothing is
+// pushed and the next suite does; a red short check stops at the first round,
+// nothing pushed, unless two pushes were rejected before (target/push-tries).
 use std::env
 use std::fs
 use std::process
@@ -44,8 +46,9 @@ fn setup(tmp: ref fs::Root, name: String, rejects: i64) -> String throws {
     return work
 }
 
-fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, rejects: i64, check: String) throws {
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, rejects: i64, tries: i64, check: String) throws {
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""), rejects)
+    if tries > 0 { sh(work, f"mkdir -p target; echo {tries} > target/push-tries") }
     let ours = sh(work.clone(), "git rev-parse HEAD")
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]; dir: work.clone())
     let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
@@ -59,8 +62,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "pushed in round one", 0, "true")
-    case(nikaia.clone(), repo.clone(), tmp, "rejected twice, pushed in round three", 2, "true")
-    case(nikaia.clone(), repo.clone(), tmp, "rejected in every round", 3, "true")
-    case(nikaia, repo, tmp, "short checks red", 0, "echo the short checks failed; false")
+    case(nikaia.clone(), repo.clone(), tmp, "pushed in round one", 0, 0, "true")
+    case(nikaia.clone(), repo.clone(), tmp, "rejected twice, pushed in round three", 2, 0, "true")
+    case(nikaia.clone(), repo.clone(), tmp, "rejected in every round", 3, 0, "true")
+    case(nikaia.clone(), repo.clone(), tmp, "short checks red", 0, 0, "echo the short checks failed; false")
+    case(nikaia, repo, tmp, "short checks red after two rejected pushes", 0, 2, "echo the short checks failed; false")
 }

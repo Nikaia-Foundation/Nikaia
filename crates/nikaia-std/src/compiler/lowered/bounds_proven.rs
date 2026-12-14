@@ -96,6 +96,22 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
         }
         if grown.is_empty() { break; }
     }
+    for item in bodies.iter() {
+        let item = *item;
+        match &item.node {
+            Item::Fn { args, body, .. } => {
+                let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let held = match context.around.derived.entry.get(&key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let floored = derived_floored_params(args, body, &held, words);
+                if !floored.is_empty() {
+                    let mut counters = nonnegative_locals(body);
+                    counters.extend(floored);
+                    counted(body, &counters);
+                }
+            },
+            _ => { },
+        }
+    }
     context.owner = String::from("");
     out.derived = derived_rows(&context.around);
     out.gates = derived_gates(&context.around.derived);
