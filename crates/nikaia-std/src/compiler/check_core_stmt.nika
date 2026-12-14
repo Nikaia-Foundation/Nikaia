@@ -1537,6 +1537,10 @@ fn check_core_stmt_holds_code(ty: ref Ty) -> bool {
 	}
 }
 
+fn check_core_stmt_rooted_at_self(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return (state.rooted_at(world, value) ?? "") == "self"
+}
+
 fn check_core_stmt_let[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1564,7 +1568,17 @@ fn check_core_stmt_let[H: CheckHost](
 		ty,
 		value,
 	)
-	if over_part == 0 {
+	// **A plain `let` over a field of a borrowed `self` is a view of it**
+	// (ADR-views-v5 D5, #3801), as one over a field of a `ref` parameter
+	// is: nothing is given away here, and the view is asked where it goes.
+	let a_view_of_self = !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& !is_a_choice(value)
+		&& check_core_stmt_rooted_at_self(state, world, value)
+		&& state.a_place_of_a_lent_parameter(world, value)
+	if over_part == 0 && !a_view_of_self {
 		check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 	}
 	check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")

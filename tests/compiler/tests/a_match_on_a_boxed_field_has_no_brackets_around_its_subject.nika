@@ -1,0 +1,26 @@
+// A `match` on a boxed field of a recursive type reads it through `*`
+// without brackets around the subject (#3802): no `unused_parens` warning
+// reaches the program.
+
+enum Part {
+	Dot(i64),
+	Repeat(Repeat),
+}
+
+struct Repeat {
+	pattern: Part,
+	times: i64,
+}
+
+fn inner_dot(r: Repeat) -> i64 {
+	let n = match r.pattern {
+		Part::Dot(x) => x
+		else => 0
+	}
+	return n * r.times
+}
+
+fn main() throws {
+	println(inner_dot(Repeat { pattern: Part::Dot(3), times: 2 }))
+	println(inner_dot(Repeat { pattern: Part::Repeat(Repeat { pattern: Part::Dot(5), times: 1 }), times: 3 }))
+}
