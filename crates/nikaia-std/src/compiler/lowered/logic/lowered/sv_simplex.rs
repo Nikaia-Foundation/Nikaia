@@ -201,7 +201,7 @@ pub(crate) fn sv_sx_big_lemma_of(sources: Vec<SvSrc>, ms: Vec<bigint::BigInt>, b
     let mut i: i64 = 0;
     while ((i) as usize) < sources.len() {
         let b = match book.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let sign = (*nikaia_std::index::get(&ms, (i) as usize)).sign();
+        let sign = (*unsafe { nikaia_std::proven::read(&ms, (i) as usize) }).sign();
         let is_eq = matches!(b.rel, SvRel::Eq);
         let is_lt = matches!(b.rel, SvRel::Lt);
         if !is_eq && sign < 0 { return None; }

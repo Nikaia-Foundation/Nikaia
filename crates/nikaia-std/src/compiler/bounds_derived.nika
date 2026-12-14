@@ -61,6 +61,10 @@ pub struct DerivedClaim {
 	/// Where `flipped`, the claim is `right <= left` (`<` where `strict`):
 	/// `-1 <= self.place[v]`.
 	pub flipped: bool,
+	/// Where `measured`, the left side is the length of the list `left`
+	/// (ADR-prover-found-facts-v1 D11, #3366): `present.len() <= ups.len()`,
+	/// two lists every caller hands equally long.
+	pub measured: bool,
 }
 
 /// **A position the body reads as a step of a parameter** (#1673):
@@ -607,6 +611,7 @@ fn derived_passed(
 				room: claim.room,
 				at: at,
 				flipped: claim.flipped,
+				measured: claim.measured,
 			}
 			let written = derived_written(next)
 			if !out.iter().any(fn(was) { derived_written(was) == written }) {
@@ -856,6 +861,8 @@ fn derived_claims(
 	// parameter read there asks `0 <= p`, under which the division is its
 	// unsigned twin's.
 	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
+	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
 	for e in visited_in_block(body) {
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
@@ -868,6 +875,8 @@ fn derived_claims(
 					|| op == BinaryOp::Ge {
 						names_in(lhs, words, compared)
 						names_in(rhs, words, compared)
+						derived_measured_in(lhs, words, measured)
+						derived_measured_in(rhs, words, measured)
 					}
 			},
 			Expr::Index { base, index, .. } => {
@@ -968,6 +977,7 @@ fn derived_claims(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	for p in ints {
@@ -988,6 +998,7 @@ fn derived_claims(
 				room: false,
 				at: "",
 				flipped: false,
+				measured: false,
 			})
 		}
 		for list in lists {
@@ -1005,6 +1016,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -1019,6 +1031,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 			}
 		}
@@ -1037,6 +1050,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -1051,6 +1065,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 			}
 		}
@@ -1069,6 +1084,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -1083,6 +1099,7 @@ fn derived_claims(
 					room: false,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 			}
 		}
@@ -1112,6 +1129,38 @@ fn derived_claims(
 		}
 		if !known {
 			claims.push(claim)
+		}
+	}
+	// **Two lists every caller hands equally long** (ADR-prover-found-facts-v1
+	// D11, #3366): where the body compares a position with one list's length
+	// and indexes another, `present.len() <= ups.len()` is asked, which bounds
+	// the index by the loop over the first. On a budget of their own, after
+	// the shapes above.
+	let mut pairs = 0
+	for a in measured {
+		if !lists.contains(a) || a.starts_with("self.") {
+			continue
+		}
+		for b in lists {
+			if b == a || b.starts_with("self.") || !indexed.contains(b) || pairs >= most_pairs() {
+				continue
+			}
+			claims.push(DerivedClaim {
+				left: a.clone(),
+				strict: false,
+				right: b.clone(),
+				length: true,
+				each: false,
+				fixed: null,
+				scale: 1,
+				offset: 0,
+				apart: false,
+				room: false,
+				at: "",
+				flipped: false,
+				measured: true,
+			})
+			pairs += 1
 		}
 	}
 	// The room shapes come last, on a budget of their own (#3126).
@@ -1145,6 +1194,7 @@ fn derived_claims(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		}
 		let written = derived_written(floor)
 		if !claims.iter().any(fn(was) { derived_written(was) == written }) {
@@ -1152,6 +1202,33 @@ fn derived_claims(
 		}
 	}
 	return claims
+}
+
+/// The most claims between two lists' lengths one function is asked
+/// about (#3366).
+fn most_pairs() -> i64 {
+	return 4
+}
+
+/// The list `expr` reads the length of, `xs.len()`, added to `out`.
+fn derived_measured_in(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "len" {
+				match receiver {
+					Expr::Variable(name, _) => {
+						out.insert(words.resolve(name).clone())
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
 }
 
 /// Whether `expr` is a whole-number literal above zero.
@@ -1273,6 +1350,7 @@ fn derived_room_claims(
 					room: true,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 			} else {
 				out.push(DerivedClaim {
@@ -1288,6 +1366,7 @@ fn derived_room_claims(
 					room: true,
 					at: "",
 					flipped: false,
+					measured: false,
 				})
 				if c.by_signed {
 					out.push(DerivedClaim {
@@ -1303,6 +1382,7 @@ fn derived_room_claims(
 						room: false,
 						at: "",
 						flipped: false,
+						measured: false,
 					})
 				}
 			}
@@ -1323,6 +1403,7 @@ fn derived_room_claims(
 						room: true,
 						at: "",
 						flipped: false,
+						measured: false,
 					})
 				}
 			}
@@ -2277,6 +2358,7 @@ fn derived_widened(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	for at in positions {
@@ -2293,6 +2375,7 @@ fn derived_widened(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 		for list in indexed {
 			out.push(DerivedClaim {
@@ -2308,6 +2391,7 @@ fn derived_widened(
 				room: false,
 				at: "",
 				flipped: false,
+				measured: false,
 			})
 		}
 	}
@@ -2325,6 +2409,7 @@ fn derived_widened(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	for p in floors {
@@ -2341,6 +2426,7 @@ fn derived_widened(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	for (p, k) in added {
@@ -2364,6 +2450,7 @@ fn derived_widened(
 				room: false,
 				at: "",
 				flipped: false,
+				measured: false,
 			})
 		}
 	}
@@ -2385,6 +2472,7 @@ fn derived_widened(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	return out
@@ -2449,6 +2537,7 @@ fn derived_scaled(
 		room: false,
 		at: "",
 		flipped: false,
+		measured: false,
 	}
 	for was in scaled {
 		if was.left == claim.left
@@ -2673,6 +2762,7 @@ fn derived_element_claims(
 				room: false,
 				at: "",
 				flipped: false,
+				measured: false,
 			})
 		}
 		out.push(DerivedClaim {
@@ -2688,6 +2778,7 @@ fn derived_element_claims(
 			room: false,
 			at: "",
 			flipped: false,
+			measured: false,
 		})
 	}
 	return out
@@ -2863,6 +2954,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		return f"{named} != {claim.fixed ?? 0}"
 	}
 	let mut left = if named == "" { "0" } else { named }
+	if claim.measured {
+		left = f"{left}.len()"
+	}
 	if claim.each && claim.left != "" {
 		left = f"{left}[..]"
 	}
@@ -3642,6 +3736,7 @@ fn derived_guard_claims(
 			room: false,
 			at: at.clone(),
 			flipped: flipped,
+			measured: false,
 		})
 	}
 	return out

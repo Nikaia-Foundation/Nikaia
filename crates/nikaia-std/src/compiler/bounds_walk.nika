@@ -5977,7 +5977,7 @@ fn bounding_derived_asked(
 					walk,
 					callee.params,
 					claim.left,
-					false,
+					claim.measured,
 					claim.each,
 					args,
 					on,
@@ -6529,7 +6529,11 @@ fn bounding_derived_entry(
 			let index = walk.arena.var(claim.at)
 			bounding_element_link(walk, f"{claim.left}[{claim.at}]", claim.left, named, index)
 			named
-		} else if claim.left == "" { walk.arena.int(0) } else if claim.each {
+		} else if claim.left == "" { walk.arena.int(0) } else if claim.measured {
+			// The length of a list (#3366), an `i64` as the right side's is.
+			walk.typed.insert(length_of(claim.left), "i64")
+			walk.arena.var(length_of(claim.left))
+		} else if claim.each {
 			walk.arena.var(bounding_element_of(claim.left))
 		} else {
 			walk.arena.var(claim.left)

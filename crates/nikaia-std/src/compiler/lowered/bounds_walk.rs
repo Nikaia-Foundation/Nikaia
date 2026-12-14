@@ -3370,7 +3370,7 @@ pub(crate) fn bounding_derived_asked<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
             let mut given: Vec<i64> = vec![];
             let mut left_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut right_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
-            let left = if claim.at != "" { match bounding_derived_read(walk, &callee.params, &claim, args, on, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { match bounding_derived_side(walk, &callee.params, &claim.left, false, claim.each, args, on, facts, &mut given, &mut left_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+            let left = if claim.at != "" { match bounding_derived_read(walk, &callee.params, &claim, args, on, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { match bounding_derived_side(walk, &callee.params, &claim.left, claim.measured, claim.each, args, on, facts, &mut given, &mut left_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else { match bounding_derived_side(walk, &callee.params, &claim.right, claim.length, claim.each, args, on, facts, &mut given, &mut right_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let right = if claim.length { bounding_scaled(walk, &claim, right) } else { right };
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { right_reads.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
@@ -3683,7 +3683,10 @@ pub(crate) fn bounding_derived_entry<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
             let index = walk.arena.var(&claim.at);
             bounding_element_link(walk, &format!("{}[{}]", claim.left, claim.at), &claim.left, named, index);
             named
-        } else if claim.left == "" { walk.arena.int(0) } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
+        } else if claim.left == "" { walk.arena.int(0) } else if claim.measured {
+            walk.typed.insert(length_of(&claim.left), String::from("i64"));
+            walk.arena.var(&length_of(&claim.left))
+        } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
         let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else if claim.length {
             walk.typed.insert(length_of(&claim.right), String::from("i64"));
             let length = walk.arena.var(&length_of(&claim.right));
@@ -8079,7 +8082,7 @@ pub(crate) fn bounding_match_join<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
         for fact in bounding_join_candidates(walk, &facts, changed, unsafe { nikaia_std::proven::read(&ends, (k) as usize) }) {
             if kept.contains(&fact) { continue; }
             let mut own = false;
-            for name in (*nikaia_std::index::get(&bound, (k) as usize)).iter() { if bounding_touches(&walk, fact, name) { own = true; } }
+            for name in (*unsafe { nikaia_std::proven::read(&bound, (k) as usize) }).iter() { if bounding_touches(&walk, fact, name) { own = true; } }
             let mut every = !own;
             for j in 0..ends.len() as i64 {
                 if !every || j == k || unsafe { nikaia_std::proven::read(&ends, (j) as usize) }.facts.contains(&fact) { continue; }
