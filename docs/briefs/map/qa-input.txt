@@ -1,0 +1,117 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/map/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 8 tests
+program "bench_brc_tsv" (tests/bench_brc_tsv.nika) ... ok
+program "bench_brc_tsv_disagrees" (tests/bench_brc_tsv_disagrees.nika) ... ok
+program "bench_game_tsv" (tests/bench_game_tsv.nika) ... ok
+program "bench_history_append" (tests/bench_history_append.nika) ... ok
+program "bench_history_marks" (tests/bench_history_marks.nika) ... FAILED
+program "bench_history_page" (tests/bench_history_page.nika) ... ok
+program "bench_history_progress" (tests/bench_history_progress.nika) ... FAILED
+program "bench_yaml_tsv" (tests/bench_yaml_tsv.nika) ... ok
+
+failures:
+
+--- program "bench_history_marks" (tests/bench_history_marks.nika)
+chart.html, the lines, points and scale labels:
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">n-body</text>
+<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<text x="38" y="114" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<text x="38" y="59" text-anchor="end" font-size="11" class="bh-mute">3</text>
+<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<path d="M44,137 L234,137" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="137" r="2.5" class="bh-af"/>
+<circle cx="234" cy="137" r="2.5" class="bh-af"/>
+<path d="M44,28 L234,28" fill="none" class="bh-a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="28" r="2.5" class="bh-af"/>
+<circle cx="234" cy="28" r="2.5" class="bh-af"/>
+<path d="M44,135 L234,135" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="135" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="135" r="2.5" class="bh-bf"/>
+<path d="M44,135 L234,135" fill="none" class="bh-b" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="135" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="135" r="2.5" class="bh-bf"/>
+<text x="241" y="142" font-size="11" class="bh-af">0.03</text>
+<text x="241" y="13" font-size="11" class="bh-af">4.00</text>
+<text x="241" y="120" font-size="11" class="bh-bf">0.10</text>
+<text x="241" y="131" font-size="11" class="bh-bf">0.10</text>
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">fasta</text>
+<text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
+<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
+<circle cx="234" cy="64" r="4.5" class="bh-af"/>
+<circle cx="234" cy="64" r="2.5" class="bh-af"/>
+<circle cx="234" cy="65" r="4.5" class="bh-bf"/>
+<circle cx="234" cy="65" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="65" r="4.5" class="bh-bf"/>
+<circle cx="234" cy="65" r="2.5" class="bh-bf"/>
+<text x="241" y="68" font-size="11" class="bh-af">1.01</text>
+<text x="241" y="79" font-size="11" class="bh-bf">1.00</text>
+<text x="241" y="90" font-size="11" class="bh-bf">1.00</text>
+table.md, the rows:
+<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">40.00</td></tr>
+<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-win">0.30</td></tr>
+<tr><td>fasta</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-even">1.01</td></tr>
+<tr><td>fasta</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-even">1.01</td></tr>
+
+--- program "bench_history_progress" (tests/bench_history_progress.nika)
+== proved
+proved	compiler	indexes	4006	5017
+proved	compiler	operations	1921	2874
+== leading
+leading	x86-64	safe	0	1
+leading	x86-64-v3	safe	2	3
+== leading, no 1BRC rows
+refused: warning: Unused variable: `i`.
+    --> /home/user/Nikaia/tools/bench-history.nika:680:2
+     |
+ 680 | 	for i in 0..<lines.len() {
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `k`.
+    --> /home/user/Nikaia/tools/bench-history.nika:683:2
+     |
+ 683 | 	for k in 0..<lines.len() {
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: If this is intentional, prefix it with an underscore.
+bench-history: game.tsv lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads
+== page
+<div class="progress-bars">
+<figure class="bars bars-whole" id="proved" aria-labelledby="proved-title">
+  <figcaption id="proved-title"><b>Checks the compiler proves in its own code</b><span>Of the index accesses and the arithmetic steps in the compiler's Nikaia code, the share whose run-time check the <a href="/docs/specification/">specification</a> asks for is proved never to fail, so it is left out (<a href="/research/prover/">the prover</a>). Counted on 2026-12-10 at commit <code>aaaaaaaaa</code> (Nikaia 0.0.1717).</span></figcaption>
+  <div class="bar-row" title="indexes: 4006 of 5017 proved, 79.8 %"><span class="bar-day">indexes</span><span class="bar-track"><span class="bar" style="--v: 79.8"></span></span><span class="bar-value">79.8&nbsp;%</span></div>
+  <div class="bar-row" title="arithmetic steps: 1921 of 2874 proved, 66.8 %"><span class="bar-day">arithmetic steps</span><span class="bar-track"><span class="bar" style="--v: 66.8"></span></span><span class="bar-value">66.8&nbsp;%</span></div>
+</figure>
+<figure class="bars bars-whole" id="leading" aria-labelledby="leading-title">
+  <figcaption id="leading-title"><b>Benchmarks where Nikaia leads</b><span>Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href="/research/performance/">performance</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
+  <div class="bar-row" title="x86-64: 0 of 1 benchmarks"><span class="bar-day">x86-64</span><span class="bar-track"><span class="bar" style="--v: 0.0"></span></span><span class="bar-value">0 of 1</span></div>
+  <div class="bar-row" title="x86-64-v3: 2 of 3 benchmarks"><span class="bar-day">x86-64-v3</span><span class="bar-track"><span class="bar" style="--v: 66.7"></span></span><span class="bar-value">2 of 3</span></div>
+</figure>
+<figure class="bars bars-whole" id="self-hosted" aria-labelledby="self-hosted-title">
+  <figcaption id="self-hosted-title"><b>Compiler written in Nikaia</b><span>The lines of the compiler's code, comments and blank lines left out, written in Nikaia (<a href="/good/built-in-the-open.html">built in the open</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
+  <div class="bar-row" title="219017 of 239904 lines"><span class="bar-day">compiler</span><span class="bar-track"><span class="bar" style="--v: 91.3"></span></span><span class="bar-value">91.3&nbsp;%</span></div>
+</figure>
+</div>
+
+test result: FAILED. 6 passed; 2 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+441d668068a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9bfdf347936 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+1deb359c5d7 1BRC on 10,000 stations too, and a size hint of 413 for the maps of naive, AI variant 1 and 1brc.nika
+06c2f960e25 A comptime is a value, not a place: a change to it is NK1139 (ADR-287 D7)
+
+Briefs and reports of this batch (docs/briefs/map/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/map/issue-3707.md
+/home/user/Nikaia/docs/briefs/map/issue-3707.md.report.md
+/home/user/Nikaia/docs/briefs/map/issue-3713.md
+/home/user/Nikaia/docs/briefs/map/issue-3713.md.report.md
