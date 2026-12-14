@@ -203,7 +203,7 @@ impl SvSmtReader {
     pub(crate) fn symbol(&mut self, name: &str) -> SvGot {
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.bound_names.len() as i64, 1) };
         while at >= 0 {
-            if *unsafe { nikaia_std::proven::read(&self.bound_names, (at) as usize) } == name { return SvGot::Val((*nikaia_std::index::get(&self.bound_values, nikaia_std::index::at(at))).clone()); }
+            if *unsafe { nikaia_std::proven::read(&self.bound_names, (at) as usize) } == name { return SvGot::Val((*(&self.bound_values[nikaia_std::index::at(at)])).clone()); }
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
         }
         match self.defined.get(nikaia_std::index::as_text(&name)) {
@@ -265,7 +265,7 @@ impl SvSmtReader {
     pub(crate) fn values(&mut self, items: &[LgSexp], from: i64, out: &mut Vec<SvVal>) -> Option<SvReadWhy> {
         let mut at = from;
         while at < items.len() as i64 {
-            match self.term(nikaia_std::index::get(&items, nikaia_std::index::at(at))) {
+            match self.term((&items[nikaia_std::index::at(at)])) {
                 SvGot::Val(ref v) => { out.push(v.clone()); },
                 SvGot::Failed(ref why) => { return Some(why.clone()); },
             }
@@ -480,7 +480,7 @@ impl SvSmtReader {
         let depth = self.bound_names.len() as i64;
         for i in 0..names.len() as i64 {
             self.bound_names.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()));
-            self.bound_values.push((*nikaia_std::index::get(&values, (i) as usize)).clone());
+            self.bound_values.push((*(&values[(i) as usize])).clone());
         }
         let body = self.term(unsafe { nikaia_std::proven::read(&items, (2) as usize) });
         self.bound_names.truncate(nikaia_std::count::of(depth));
@@ -513,7 +513,7 @@ impl SvSmtReader {
             None => { },
             Some(ref why) => { return SvGot::Failed(why.clone()); },
         }
-        match ((*nikaia_std::index::get(&parts, 0)).clone(), (*nikaia_std::index::get(&parts, 1)).clone()) {
+        match ((*(&parts[0])).clone(), (*(&parts[1])).clone()) {
             (SvVal::Formula(a), SvVal::Formula(b)) => SvGot::Val(SvVal::Formula(self.choice(c, a, b))),
             (SvVal::Lin(ref a), SvVal::Lin(ref b)) => {
                 let tc = self.truth(c);
@@ -651,11 +651,11 @@ impl SvSmtReader {
         let all_formulas = (formulas.len() as i64) == n;
         let all_lins = (lins.len() as i64) == n;
         if all_formulas {
-            if op == "not" && n == 1 { return SvGot::Val(SvVal::Formula(self.arena.not(*nikaia_std::index::get(&formulas, 0)))); }
+            if op == "not" && n == 1 { return SvGot::Val(SvVal::Formula(self.arena.not(*(&formulas[0])))); }
             if op == "and" { return SvGot::Val(SvVal::Formula(self.arena.and(formulas))); }
             if op == "or" { return SvGot::Val(SvVal::Formula(self.arena.or(formulas))); }
             if op == "=>" && n >= 2 {
-                let mut acc = *nikaia_std::index::get(&formulas, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) }));
+                let mut acc = *(&formulas[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) })]);
                 let mut at = unsafe { nikaia_std::proven::sub::<i64>(n, 2) };
                 while at >= 0 {
                     let not_x = self.arena.not(*unsafe { nikaia_std::proven::read(&formulas, (at) as usize) });
@@ -665,16 +665,16 @@ impl SvSmtReader {
                 return SvGot::Val(SvVal::Formula(acc));
             }
             if op == "xor" && n >= 2 {
-                let mut acc = *nikaia_std::index::get(&formulas, 0);
+                let mut acc = *(&formulas[0]);
                 for at in 1..n {
-                    let not_b = self.arena.not(*nikaia_std::index::get(&formulas, nikaia_std::index::at(at)));
+                    let not_b = self.arena.not(*(&formulas[nikaia_std::index::at(at)]));
                     acc = self.choice(acc, not_b, *unsafe { nikaia_std::proven::read(&formulas, (at) as usize) });
                 }
                 return SvGot::Val(SvVal::Formula(acc));
             }
             if op == "=" && n >= 2 {
                 let mut links: Vec<i64> = vec![];
-                for at in 0..unsafe { nikaia_std::proven::sub::<i64>(n, 1) } { links.push(self.iff(*nikaia_std::index::get(&formulas, nikaia_std::index::at(at)), *nikaia_std::index::get(&formulas, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })))); }
+                for at in 0..unsafe { nikaia_std::proven::sub::<i64>(n, 1) } { links.push(self.iff(*(&formulas[nikaia_std::index::at(at)]), *(&formulas[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]))); }
                 if links.len() == 1 { return SvGot::Val(SvVal::Formula(*unsafe { nikaia_std::proven::read(&links, (0) as usize) })); }
                 return SvGot::Val(SvVal::Formula(self.arena.and(links)));
             }
@@ -682,7 +682,7 @@ impl SvSmtReader {
                 let mut links: Vec<i64> = vec![];
                 for i in 0..n {
                     for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..n {
-                        let same = self.iff(*nikaia_std::index::get(&formulas, (i) as usize), *nikaia_std::index::get(&formulas, nikaia_std::index::at(j)));
+                        let same = self.iff(*(&formulas[(i) as usize]), *(&formulas[nikaia_std::index::at(j)]));
                         links.push(self.arena.not(same));
                     }
                 }
@@ -691,24 +691,24 @@ impl SvSmtReader {
             }
         }
         if all_lins && n >= 1 {
-            if op == "-" && n == 1 { return SvGot::Val(SvVal::Lin(match sv_lin_scale(nikaia_std::index::get(&lins, 0), &sv_int(-1)) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) })); }
+            if op == "-" && n == 1 { return SvGot::Val(SvVal::Lin(match sv_lin_scale((&lins[0]), &sv_int(-1)) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) })); }
             if op == "+" || op == "-" {
-                let mut acc = (*nikaia_std::index::get(&lins, 0)).clone();
-                for at in 1..n { acc = if op == "+" { match sv_lin_add(&acc, nikaia_std::index::get(&lins, nikaia_std::index::at(at))) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) } } else { match sv_lin_sub(&acc, nikaia_std::index::get(&lins, nikaia_std::index::at(at))) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) } }; }
+                let mut acc = (*(&lins[0])).clone();
+                for at in 1..n { acc = if op == "+" { match sv_lin_add(&acc, (&lins[nikaia_std::index::at(at)])) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) } } else { match sv_lin_sub(&acc, (&lins[nikaia_std::index::at(at)])) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) } }; }
                 return SvGot::Val(SvVal::Lin(acc));
             }
             if op == "*" {
-                let mut acc = (*nikaia_std::index::get(&lins, 0)).clone();
+                let mut acc = (*(&lins[0])).clone();
                 for at in 1..n {
-                    let next = (*nikaia_std::index::get(&lins, nikaia_std::index::at(at))).clone();
+                    let next = (*(&lins[nikaia_std::index::at(at)])).clone();
                     if next.terms.is_empty() { acc = match sv_lin_scale(&acc, &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else if acc.terms.is_empty() { acc = match sv_lin_scale(&next, &acc.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else { acc = match self.nl_product(&acc, &next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; }
                 }
                 return SvGot::Val(SvVal::Lin(acc));
             }
             if op == "/" && n >= 2 {
-                let mut acc = (*nikaia_std::index::get(&lins, 0)).clone();
+                let mut acc = (*(&lins[0])).clone();
                 for at in 1..n {
-                    let next = (*nikaia_std::index::get(&lins, nikaia_std::index::at(at))).clone();
+                    let next = (*(&lins[nikaia_std::index::at(at)])).clone();
                     if !next.terms.is_empty() || next.c.num == 0 {
                         let x = match self.nl_arg(&acc) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                         let y = match self.nl_arg(&next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
@@ -722,9 +722,9 @@ impl SvSmtReader {
             }
             if op == "div" && n >= 2 || op == "mod" && n == 2 {
                 for l in lins.iter() { if self.is_real(l) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); } }
-                let mut acc = (*nikaia_std::index::get(&lins, 0)).clone();
+                let mut acc = (*(&lins[0])).clone();
                 for at in 1..n {
-                    let next = (*nikaia_std::index::get(&lins, nikaia_std::index::at(at))).clone();
+                    let next = (*(&lins[nikaia_std::index::at(at)])).clone();
                     if acc.terms.is_empty() && next.terms.is_empty() && next.c.num != 0 {
                         if next.c.num == -1 && acc.c.num.checked_neg().is_none() { return sv_overflow(lg_show(sexp)); }
                         let folded = if op == "div" { acc.c.num.div_euclid(next.c.num) } else { acc.c.num.rem_euclid(next.c.num) };
@@ -739,7 +739,7 @@ impl SvSmtReader {
                 return SvGot::Val(SvVal::Lin(acc));
             }
             if op == "int.pow2" && n == 1 {
-                let a = (*nikaia_std::index::get(&lins, 0)).clone();
+                let a = (*(&lins[0])).clone();
                 if self.is_real(&a) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
                 if a.terms.is_empty() {
                     let p = match sv_pow2(a.c.num) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
@@ -751,7 +751,7 @@ impl SvSmtReader {
             if (op == "<=" || op == "<" || op == ">=" || op == ">" || op == "=") && n >= 2 {
                 let mut links: Vec<i64> = vec![];
                 for at in 0..unsafe { nikaia_std::proven::sub::<i64>(n, 1) } {
-                    match self.compare(op, nikaia_std::index::get(&lins, nikaia_std::index::at(at)), nikaia_std::index::get(&lins, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) }))) {
+                    match self.compare(op, (&lins[nikaia_std::index::at(at)]), (&lins[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })])) {
                         SvGot::Val(SvVal::Formula(id)) => { links.push(id); },
                         SvGot::Val(_) => { },
                         SvGot::Failed(ref why) => { return SvGot::Failed(why.clone()); },
@@ -764,7 +764,7 @@ impl SvSmtReader {
                 let mut links: Vec<i64> = vec![];
                 for i in 0..n {
                     for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..n {
-                        match self.compare("distinct", nikaia_std::index::get(&lins, (i) as usize), nikaia_std::index::get(&lins, nikaia_std::index::at(j))) {
+                        match self.compare("distinct", (&lins[(i) as usize]), (&lins[nikaia_std::index::at(j)])) {
                             SvGot::Val(SvVal::Formula(id)) => { links.push(id); },
                             SvGot::Val(_) => { },
                             SvGot::Failed(ref why) => { return SvGot::Failed(why.clone()); },

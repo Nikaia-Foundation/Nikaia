@@ -252,7 +252,7 @@ impl EmitState {
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
-        if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *nikaia_std::index::get(&names, 0))); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *nikaia_std::index::get(&names, 0))); }
+        if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *(&names[0]))); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *(&names[0]))); }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };
         let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
@@ -277,7 +277,7 @@ impl EmitState {
         }
         self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &return_tail)?;
         if blocked { out.push(")"); }
-        if copied && pauses { out.push(&format!(".await; *__nikaia_slot = {}; }}", *nikaia_std::index::get(&names, 0))); } else if copied { out.push(&format!(")(); *__nikaia_slot = {}; }}", *nikaia_std::index::get(&names, 0))); }
+        if copied && pauses { out.push(&format!(".await; *__nikaia_slot = {}; }}", *(&names[0]))); } else if copied { out.push(&format!(")(); *__nikaia_slot = {}; }}", *(&names[0]))); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -312,7 +312,7 @@ impl EmitState {
         let mut k: i64 = 0;
         for p in params.iter() {
             let p = *p;
-            let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&spelled, (k) as usize)).to_string());
+            let name = nikaia_std::block::Text::from((*(&spelled[(k) as usize])).to_string());
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if mutable.contains(&p) { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
         }

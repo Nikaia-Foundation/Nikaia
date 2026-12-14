@@ -93,7 +93,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn findings_moved(&mut self, span: &Span, at: &Span, pushed: i64, waiting: &[bool]) {
         if at == span { return; }
-        for index in pushed..self.findings.len() as i64 { if nikaia_std::index::get(&self.findings, nikaia_std::index::at(index)).span == *span { (*unsafe { nikaia_std::proven::slot(&mut self.findings, (index) as usize) }).span = at.clone(); } }
+        for index in pushed..self.findings.len() as i64 { if (&self.findings[nikaia_std::index::at(index)]).span == *span { (*unsafe { nikaia_std::proven::slot(&mut self.findings, (index) as usize) }).span = at.clone(); } }
         let key = span.start as i64;
         let held = match self.flow.unsigned_slots.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut slots: Vec<CheckUnsignedSlot> = held.copy_owned();

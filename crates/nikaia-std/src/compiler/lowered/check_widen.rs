@@ -23,7 +23,7 @@ pub fn common_integer(a: &str, b: &str) -> Option<String> {
         high = x;
     }
     let names = vec!["u8", "u32", "u64", "i32", "i64"];
-    if low == 0 { return Some(nikaia_std::block::Text::from((*nikaia_std::index::get(&names, nikaia_std::index::at(high))).to_string())); }
+    if low == 0 { return Some(nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(high)])).to_string())); }
     if low == 1 {
         if high <= 2 { return Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (high) as usize) }).to_string())); }
         return Some(String::from("i64"));
@@ -333,7 +333,7 @@ impl CheckState {
                 if wide != bound { narrow = there; }
             }
             let mut name: String = String::from("…");
-            if narrow < given.len() as i64 { name = nikaia_std::index::or(names_of(world, nikaia_std::index::get(&given, nikaia_std::index::at(narrow))), || "…".into()); }
+            if narrow < given.len() as i64 { name = nikaia_std::index::or(names_of(world, (&given[nikaia_std::index::at(narrow)])), || "…".into()); }
             self.findings.push(two_integer_types_for_one_variable(key, &variable, &bound, &ty, &name, &wide, span));
             return;
         }

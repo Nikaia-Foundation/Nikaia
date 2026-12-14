@@ -168,7 +168,7 @@ pub(crate) fn sv_smt_assert<T: SvTh>(s: &mut SvSmt<T>) -> SvChecked {
         let l = s.sat.trail_at(s.head);
         s.head += 1;
         while s.th.level() < s.sat.level_of(l) { s.th.push_level(); }
-        if !*nikaia_std::index::get(&s.theory_atom, nikaia_std::index::at((l / 2u32) as i64)) { continue; }
+        if !*(&s.theory_atom[nikaia_std::index::at((l / 2u32) as i64)]) { continue; }
         s.fresh = true;
         let got = s.th.assert(l, &mut s.sat.book);
         match got {
@@ -216,7 +216,7 @@ pub(crate) fn sv_smt_propagate<T: SvTh>(s: &mut SvSmt<T>) -> bool {
     let mut any = false;
     for l in implied.iter() {
         let l = nikaia_std::num::value(l);
-        if !s.sat.knows(l) || !*nikaia_std::index::get(&s.theory_atom, nikaia_std::index::at((l / 2u32) as i64)) || s.sat.lit_value(l) != 0 { continue; }
+        if !s.sat.knows(l) || !*(&s.theory_atom[nikaia_std::index::at((l / 2u32) as i64)]) || s.sat.lit_value(l) != 0 { continue; }
         let why = match s.th.explain(l, &mut s.sat.book) { Some(__nikaia_value) => __nikaia_value, None => continue };
         s.propagated += 1;
         if !sv_smt_lemma(s, &why) { continue; }
@@ -305,11 +305,11 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
         let clause = unsafe { nikaia_std::proven::read(&cnf.query.clauses, (c) as usize) };
         if clause.len() == 2 {
             for k in [0i64, 1i64] {
-                let d = *nikaia_std::index::get(&clause, nikaia_std::index::at(k));
+                let d = *(&clause[nikaia_std::index::at(k)]);
                 let a = (d / 2u32) as i64;
-                if d % 2u32 == 0u32 && *nikaia_std::index::get(&cnf.definition, nikaia_std::index::at(a)) {
-                    short_lit[nikaia_std::index::at(a)].push(*nikaia_std::index::get(&clause, nikaia_std::index::at(1 - k)));
-                    (*unsafe { nikaia_std::proven::slot(&mut short_id, (a) as usize) }).push(*nikaia_std::index::get(&ids, (c) as usize));
+                if d % 2u32 == 0u32 && *(&cnf.definition[nikaia_std::index::at(a)]) {
+                    short_lit[nikaia_std::index::at(a)].push(*(&clause[nikaia_std::index::at(1 - k)]));
+                    (*unsafe { nikaia_std::proven::slot(&mut short_id, (a) as usize) }).push(*(&ids[(c) as usize]));
                 }
             }
         }
@@ -321,9 +321,9 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
         let mut defined = clause.len() >= 2;
         for l in clause.iter() {
             let l = nikaia_std::num::value(l);
-            if l % 2u32 == 0u32 || !*nikaia_std::index::get(&cnf.definition, nikaia_std::index::at((l / 2u32) as i64)) { defined = false; }
+            if l % 2u32 == 0u32 || !*(&cnf.definition[nikaia_std::index::at((l / 2u32) as i64)]) { defined = false; }
         }
-        if defined && !sv_smt_congruence(clause, *nikaia_std::index::get(&ids, (c) as usize), &short_lit, &short_id, book, units, unit_ids, facts) { return false; }
+        if defined && !sv_smt_congruence(clause, *(&ids[(c) as usize]), &short_lit, &short_id, book, units, unit_ids, facts) { return false; }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     true
@@ -340,13 +340,13 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     for h in clause.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let h = nikaia_std::num::value(h);
         let a = (sv_not(h) / 2u32) as i64;
-        let n = (*nikaia_std::index::get(&short_lit, nikaia_std::index::at(a))).len() as i64;
+        let n = (*(&short_lit[nikaia_std::index::at(a)])).len() as i64;
         let mut rows: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut second: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for k in 0..n {
-            let r = match book.lit_bound(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(k))) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let r = match book.lit_bound(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(k)])) { Some(__nikaia_value) => __nikaia_value, None => return true };
             if r.row.ks == vec![-1] {
-                let key = format!("{} {}", *nikaia_std::index::get(&r.row.cols, 0), r.row.constant);
+                let key = format!("{} {}", *(&r.row.cols[0]), r.row.constant);
                 if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
             }
             rows.push_in(r, nikaia_std::block::place::Turn);
@@ -357,22 +357,22 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             let pr = unsafe { nikaia_std::proven::read(&rows, (i) as usize) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if pr.row.ks != vec![1] { continue; }
-            let x = *nikaia_std::index::get(&pr.row.cols, 0) as i64;
+            let x = *(&pr.row.cols[0]) as i64;
             let v = match pr.row.constant.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let j: i64 = nikaia_std::index::or(second.get(nikaia_std::index::as_text(&(format!("{} {}", x, v)))), || -1);
             if j >= 0 && (column < 0 || x == column) {
                 column = x;
                 values.push_in(v, nikaia_std::block::place::Block);
-                ps.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })), nikaia_std::block::place::Block);
-                ns.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(j)), nikaia_std::block::place::Block);
-                p_ids.push_in(*nikaia_std::index::get(nikaia_std::index::get(&short_id, nikaia_std::index::at(a)), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })), nikaia_std::block::place::Block);
-                n_ids.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_id, (a) as usize) }, nikaia_std::index::at(j)), nikaia_std::block::place::Block);
+                ps.push_in(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })]), nikaia_std::block::place::Block);
+                ns.push_in(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(j)]), nikaia_std::block::place::Block);
+                p_ids.push_in(*(&(&short_id[nikaia_std::index::at(a)])[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })]), nikaia_std::block::place::Block);
+                n_ids.push_in(*(&unsafe { nikaia_std::proven::read(&short_id, (a) as usize) }[nikaia_std::index::at(j)]), nikaia_std::block::place::Block);
                 found = true;
             }
         }
         if !found { return true; }
     }
-    let v0 = *nikaia_std::index::get(&values, 0);
+    let v0 = *(&values[0]);
     let mut d: i64 = 0;
     for v in values.iter() {
         let v = nikaia_std::num::value(v);
@@ -387,17 +387,17 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     let not_t = match sv_row_sum(-1, &t, 1, &sv_row_constant(1)) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let ext = match book.extend(l, d) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let split = match book.split(t, not_t) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let first = *nikaia_std::index::get(&split.lits, 0) / 2u32;
+    let first = *(&split.lits[0]) / 2u32;
     let below = sv_lit(unsafe { nikaia_std::proven::add::<u32>(first, 1u32) }, false);
     let mut cases: Vec<u32> = vec![];
     let mut j: i64 = 0;
     while j < ps.len() as i64 {
         let r1 = match book.combine(vec![SvSrc::Lit(below), SvSrc::Lit(*unsafe { nikaia_std::proven::read(&ps, (j) as usize) })], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let r2 = match book.combine(vec![SvSrc::Fact(ext.first + 1u32), SvSrc::Lit(*nikaia_std::index::get(&ns, nikaia_std::index::at(j)))], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let r2 = match book.combine(vec![SvSrc::Fact(ext.first + 1u32), SvSrc::Lit(*(&ns[nikaia_std::index::at(j)]))], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let f1 = match book.round(r1) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let f2 = match book.round(r2) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let lemma = match book.farkas(vec![SvSrc::Fact(f1), SvSrc::Fact(f2)], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        cases.push(book.learn(sv_sorted(vec![sv_not(below), sv_not(*nikaia_std::index::get(&clause, nikaia_std::index::at(j)))]), vec![*nikaia_std::index::get(&p_ids, nikaia_std::index::at(j)), *nikaia_std::index::get(&n_ids, nikaia_std::index::at(j)), lemma.id]));
+        cases.push(book.learn(sv_sorted(vec![sv_not(below), sv_not(*(&clause[nikaia_std::index::at(j)]))]), vec![*(&p_ids[nikaia_std::index::at(j)]), *(&n_ids[nikaia_std::index::at(j)]), lemma.id]));
         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
     }
     cases.push(id);
@@ -469,7 +469,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     }
     i = 0;
     while ((i) as usize) < units.len() {
-        sat.assign_unit(*unsafe { nikaia_std::proven::read(&units, (i) as usize) }, *nikaia_std::index::get(&unit_ids, (i) as usize));
+        sat.assign_unit(*unsafe { nikaia_std::proven::read(&units, (i) as usize) }, *(&unit_ids[(i) as usize]));
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     for lemma in pre.lemmas.iter() { sat.add_input(&lemma.lits, lemma.id); }

@@ -982,7 +982,7 @@ pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &Che
     let mut at: i64 = 0;
     for p in params.iter() {
         let p = *p;
-        let own: Option<Ty> = match nikaia_std::index::get(&written, (at) as usize) {
+        let own: Option<Ty> = match (&written[(at) as usize]) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
@@ -1014,7 +1014,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     for p in params.iter() {
         let p = *p;
         let mut ty: Ty = Ty::Unknown;
-        let own: Option<Ty> = match nikaia_std::index::get(&written, (at) as usize) {
+        let own: Option<Ty> = match (&written[(at) as usize]) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };

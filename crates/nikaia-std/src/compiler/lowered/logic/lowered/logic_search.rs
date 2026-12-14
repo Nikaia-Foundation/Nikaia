@@ -50,8 +50,8 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 let step = *step;
                 match step {
                     LgStep::Hypothesis(i) => {
-                        relies.extend((*nikaia_std::index::get(&state.held_why, nikaia_std::index::at(i))).iter().cloned());
-                        steps.push(LgStep::Hypothesis(*nikaia_std::index::get(&state.held_atoms, nikaia_std::index::at(i))));
+                        relies.extend((*(&state.held_why[nikaia_std::index::at(i)])).iter().cloned());
+                        steps.push(LgStep::Hypothesis(*(&state.held_atoms[nikaia_std::index::at(i)])));
                     },
                     _ => { steps.push(step.clone()); },
                 }
@@ -66,7 +66,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     while ((index) as usize) < state.open_ors.len() {
         let here = *unsafe { nikaia_std::proven::read(&state.open_ors, (index) as usize) };
         let best = *unsafe { nikaia_std::proven::read(&state.open_ors, (at) as usize) };
-        let fewer = ((*nikaia_std::index::get(&indexed.ors, nikaia_std::index::at(here))).len() as i64) < (*nikaia_std::index::get(&indexed.ors, nikaia_std::index::at(best))).len() as i64;
+        let fewer = ((*(&indexed.ors[nikaia_std::index::at(here)])).len() as i64) < (*(&indexed.ors[nikaia_std::index::at(best)])).len() as i64;
         let same = ((*unsafe { nikaia_std::proven::read(&indexed.ors, (here) as usize) }).len() as i64) == (*unsafe { nikaia_std::proven::read(&indexed.ors, (best) as usize) }).len() as i64;
         if fewer || same && here < best { at = index; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
@@ -78,10 +78,10 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     while ((position) as usize) < state.open_ors.len() {
         if position == at {
             disjunction = *unsafe { nikaia_std::proven::read(&state.open_ors, (position) as usize) };
-            brought = (*nikaia_std::index::get(&state.open_why, (position) as usize)).copy_owned();
+            brought = (*(&state.open_why[(position) as usize])).copy_owned();
         } else {
             rest.open_ors.push(*unsafe { nikaia_std::proven::read(&state.open_ors, (position) as usize) });
-            rest.open_why.push((*nikaia_std::index::get(&state.open_why, (position) as usize)).copy_owned());
+            rest.open_why.push((*(&state.open_why[(position) as usize])).copy_owned());
         }
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
     }
@@ -89,7 +89,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     why.insert(disjunction);
     let mut cases: Vec<LgCertificate> = vec![];
     let mut reliance = brought.copy_owned();
-    for alternative in (*nikaia_std::index::get(&indexed.ors, nikaia_std::index::at(disjunction))).iter() {
+    for alternative in (*(&indexed.ors[nikaia_std::index::at(disjunction)])).iter() {
         let mut branch = LgBranch { held_atoms: rest.held_atoms.copy_owned(), held_why: rest.held_why.copy_owned(), open_ors: rest.open_ors.copy_owned(), open_why: rest.open_why.copy_owned() };
         branch.absorb(alternative, &why);
         let found = lg_search(indexed, &branch, budget, work);
@@ -150,7 +150,7 @@ pub(crate) fn lg_consistent_answer(arena: &TermArena, facts: &[i64], goal: i64, 
 }
 
 pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, i64>) -> Option<bool> {
-    let node = nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(id));
+    let node = (&arena.nodes[nikaia_std::index::at(id)]);
     match node {
         SolverTerm::Bool(x) => { let x = *x; Some(x) },
         SolverTerm::Not(a) => {
@@ -262,7 +262,7 @@ pub(crate) fn lg_follow(indexed: &LgIndexed, branch: &LgChecking, certificate: &
                 verdict.rejected = Some(LgRejected::NotOpen { disjunction: which });
                 return;
             }
-            let alternatives = (*nikaia_std::index::get(&indexed.ors, nikaia_std::index::at(which))).copy_owned();
+            let alternatives = (*(&indexed.ors[nikaia_std::index::at(which)])).copy_owned();
             if (alternatives.len() as i64) != cases.len() as i64 {
                 verdict.rejected = Some(LgRejected::Cases { expected: alternatives.len() as i64, found: cases.len() as i64 });
                 return;
@@ -313,21 +313,21 @@ pub(crate) fn lg_replayed(indexed: &LgIndexed, branch: &LgChecking, step: &LgSte
     let reference = LgRejected::Reference { case, step: at };
     match step.clone() {
         LgStep::Hypothesis(a) => {
-            if branch.held.contains(&a) { return LgReplayed { lin: Some((*nikaia_std::index::get(&indexed.atoms, nikaia_std::index::at(a))).clone()), rejected: None }; }
+            if branch.held.contains(&a) { return LgReplayed { lin: Some((*(&indexed.atoms[nikaia_std::index::at(a)])).clone()), rejected: None }; }
             return LgReplayed { lin: None, rejected: Some(reference) };
         },
         LgStep::Tighten(from) => {
             if from < 0 || from >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            return LgReplayed { lin: Some(lg_tightened(nikaia_std::index::get(&made, nikaia_std::index::at(from)))), rejected: None };
+            return LgReplayed { lin: Some(lg_tightened((&made[nikaia_std::index::at(from)]))), rejected: None };
         },
         LgStep::Combine { left, by_left, right, by_right } => {
             if by_left <= 0 || by_right <= 0 { return LgReplayed { lin: None, rejected: Some(LgRejected::Multiplier { case, step: at }) }; }
             let overflow = LgRejected::Overflow { case, step: at };
             if left < 0 || left >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            let l = lg_scale(nikaia_std::index::get(&made, nikaia_std::index::at(left)), by_left);
+            let l = lg_scale((&made[nikaia_std::index::at(left)]), by_left);
             if l.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }
             if right < 0 || right >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            let r = lg_scale(nikaia_std::index::get(&made, nikaia_std::index::at(right)), by_right);
+            let r = lg_scale((&made[nikaia_std::index::at(right)]), by_right);
             if r.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }
             let sum = lg_add(nikaia_std::index::or(l, || lg_constant(0).into()), &nikaia_std::index::or(r, || lg_constant(0).into()));
             if sum.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }

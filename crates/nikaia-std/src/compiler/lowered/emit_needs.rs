@@ -126,7 +126,7 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
     let mut indices: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (generated, (unit, line)) in lines.iter() {
         let generated = nikaia_std::num::value(generated);let unit = nikaia_std::num::value(unit);let line = nikaia_std::num::value(line);
-        let path = if unit < paths.len() as i64 { nikaia_std::block::Text::from((*nikaia_std::index::get(&paths, nikaia_std::index::at(unit))).to_string()) } else { String::from("<unknown>") };
+        let path = if unit < paths.len() as i64 { nikaia_std::block::Text::from((*(&paths[nikaia_std::index::at(unit)])).to_string()) } else { String::from("<unknown>") };
         let mut index = nikaia_std::index::or(*nikaia_std::index::get(&indices, &path), || -1);
         if index < 0 {
             index = files.len() as i64;
@@ -147,7 +147,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         if !check.proved || check.at < 0 || check.at > rust.len() as i64 { continue; }
         if unproved.contains(&(check.at, emit_needs_check_kind(&check.what))) { continue; }
         let line = emit_needs_line_at(&starts, check.at);
-        let from = *nikaia_std::index::get(&starts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) }));
+        let from = *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })]);
         let mut column = 1;
         for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::at(from..check.at)).iter() {
             let b = nikaia_std::num::value(b);

@@ -106,8 +106,8 @@ pub(crate) fn sv_features(cnf: &SvCnf) -> SvFeatures {
         if constant > f.max_constant { f.max_constant = constant; }
         if width == 1 { ones = unsafe { nikaia_std::proven::add::<i64>(ones, 1) }; }
         if width == 2 {
-            let k0 = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks, 0);
-            let k1 = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks, 1);
+            let k0 = *(&unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks[0]);
+            let k1 = *(&unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.ks[1]);
             if k0 == 1 && k1 == -1 || k0 == -1 && k1 == 1 { twos = unsafe { nikaia_std::proven::add::<i64>(twos, 1) }; }
         }
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };

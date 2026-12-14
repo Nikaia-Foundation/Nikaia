@@ -43,21 +43,23 @@ fn main() throws {
 	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
 	if built.code != 0 { println(built.stdout) }
 	println(f"as proved: {run(dir, "N=a")}, {run(dir, "N=ab")}")
-	let read = "nikaia_std::index::get(&xs, nikaia_std::index::at(k))"
+	let read = "(&xs[(k) as usize])"
 	let sum = "return a + 1;"
 	let mut edited = 0
 	for path in fs::walk("target/nikaia/cache", tmp) {
 		let name = f"target/nikaia/cache/{path.to_text()}"
 		let text = fs::read_to_string(name, tmp) catch { continue }
-		if text.contains(read) && text.contains(sum) && !text.replace("unused_unsafe", "").contains("unsafe") {
-			let wrong = text.replace(
-				read,
-				"nikaia_std::index::get(&xs, nikaia_std::index::at(k + 1))",
-			)
-				.replace(sum, "return a + 9223372036854775807;")
-			fs::write(name, tmp, wrong)
-			edited += 1
-		}
+		if text.contains(read)
+			&& text.contains(sum)
+			&& !text.replace("unused_unsafe", "").contains("unsafe") {
+				let wrong = text.replace(
+					read,
+					"(&xs[(k + 1) as usize])",
+				)
+					.replace(sum, "return a + 9223372036854775807;")
+				fs::write(name, tmp, wrong)
+				edited += 1
+			}
 	}
 	println(f"cache entries edited: {edited > 0}")
 	// The same source written again: Cargo builds it once more, and the

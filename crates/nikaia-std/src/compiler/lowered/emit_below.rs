@@ -25,7 +25,7 @@ pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_>, item: &Item, own
             let name = *name;
             let called = match name { Some(__nikaia_value) => __nikaia_value, None => return -1 };
             if world.words.resolve(called) != own { return -1; }
-            if at < args.len() as i64 && nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.either { return 1; }
+            if at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either { return 1; }
             return 0;
         },
         _ => { },
@@ -129,7 +129,7 @@ impl EmitState {
                 let entry = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let signature = match entry.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if at >= signature.params.len() as i64 { return false; }
-                return nikaia_std::list::contains(&entry.mixed, &nikaia_std::index::get(&signature.params, nikaia_std::index::at(at)).0);
+                return nikaia_std::list::contains(&entry.mixed, &(&signature.params[nikaia_std::index::at(at)]).0);
             }
         }
         let own = emit_base(callee);
@@ -138,7 +138,7 @@ impl EmitState {
                 Item::Fn { name, args, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(called) == own { return is_public && at < args.len() as i64 && nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.either && nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.generics.is_empty(); }
+                    if world.words.resolve(called) == own { return is_public && at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either && (&args[nikaia_std::index::at(at)]).ty.generics.is_empty(); }
                 },
                 _ => { },
             }
