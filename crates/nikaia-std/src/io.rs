@@ -365,7 +365,62 @@ fn written(
 /// `Bytes` and a file's name, to standard output or standard error, through the
 /// buffer text goes through, with a newline where the call says so, under one
 /// lock.
+///
+/// The common case, standard output by block with room in the thread's
+/// buffer, is inlined into the caller ([`out_put_fast`]); the rest is
+/// [`print_bytes_full`].
+#[inline]
 pub fn print_bytes(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoError> {
+    if !to_err && out_put_fast(bytes, newline) {
+        return Ok(());
+    }
+    print_bytes_full(bytes, to_err, newline)
+}
+
+/// **Bytes copied into the thread's buffer where nothing else is to do**
+/// (D5.1, D5.2): by block, the thread in no call, `whole` block, held unit or
+/// kept failure, and room for the bytes and the line end. The call is then a
+/// unit by itself, as in [`out_mine`]'s common end, and nothing is written;
+/// otherwise `false`, and [`print_bytes_full`] takes the call.
+#[inline(always)]
+fn out_put_fast(data: &[u8], newline: bool) -> bool {
+    MINE.try_with(|mine| {
+        let Ok(mut buf) = mine.buf.try_borrow_mut() else {
+            return false;
+        };
+        // A state of 0 with the buffer free means no print is nested either:
+        // [`Mine::nested`] is set only under a call's borrow and cleared at
+        // that call's end or by [`Mine::recovered`].
+        if buf.state != 0 || MODE.load(std::sync::atomic::Ordering::Relaxed) != BLOCK {
+            return false;
+        }
+        let room = &mut buf.bytes;
+        let start = room.used;
+        let text_end = start.wrapping_add(data.len());
+        let end = text_end.wrapping_add(usize::from(newline));
+        let Some(into) = room.mem.get_mut(start..end) else {
+            return false;
+        };
+        match newline {
+            true => {
+                let Some((last, text)) = into.split_last_mut() else {
+                    return false;
+                };
+                text.copy_from_slice(data);
+                *last = b'\n';
+            }
+            false => into.copy_from_slice(data),
+        }
+        room.used = end;
+        true
+    })
+    .unwrap_or(false)
+}
+
+/// [`print_bytes`] off the common case: standard error, or standard output
+/// through [`out_call`].
+#[inline(never)]
+fn print_bytes_full(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoError> {
     match to_err {
         true => {
             use std::io::Write;
@@ -389,7 +444,7 @@ pub(crate) fn print_error(error: std::io::Error, what: &str) -> IoError {
 
 /// **Standard output's buffers**
 /// ([ADR-output-buffering-v1](../../../docs/specification/adr/adr-output-buffering-v1.md)
-/// D5): one per runtime thread, 8 KiB, which `print` and `println` format
+/// D5): one per runtime thread, 64 KiB, which `print` and `println` format
 /// straight into, with no staging copy, no lock and no atomic per call
 /// (D5.1). Thread-held state of the process, so it is the runtime's and not
 /// Nikaia's (ADR-281 D32: the language has no global mutable data); the API
@@ -519,7 +574,7 @@ const KEPT: u8 = 8;
 
 /// How much a buffer holds before it is emptied (D5.1: not part of the
 /// contract).
-const OUT_SIZE: usize = 8192;
+const OUT_SIZE: usize = 65536;
 
 /// A piece of a call this long is not copied: it goes out with the buffer in
 /// one `writev` (D5.1).
