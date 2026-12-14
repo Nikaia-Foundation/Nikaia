@@ -1,0 +1,10 @@
+1. **Most cost:** waiting for one `lower-std`/build cycle and the fixpoint rebuild after it, about 15 minutes. Tracing the cause took about 10 turns: from `widens` to `nothing_borrowed` to `holds_view` to `holds_view_written`.
+2. **Looked up:** the issue's "suspected: signature writer" pointed only at the general area. I had to find `emit_function.nika` `nothing_borrowed`, and learn that `holds_view` (views.nika) only sees views written in the type. I also had to confirm that `rsrc_seed`/`buffered` covers structs that may hold views, so an empty `borrows` can be trusted.
+3. **Checks:** the issue's probe; three variants (s1–s5; s1–s3 had no struct holding views and only narrowed the shape); the cycle; the fixpoint by md5; the new test in both settings and on `$NIKAIA_OLD`; five filtered test groups; pre-push; the commit dry run. Wasted: the "lifetime" filter matched nothing. The `lowered-digest` red in pre-push was expected, since `lowered.rs` was not staged.
+4. **Change to the brief or builder.md:** builder.md could say that pre-push's `lowered-digest` is red until `commit.nika` writes the digest, when `lowered.rs` is listed under `Partial:` with only the digest hunk staged.
+5. **What the issue lacked:**
+   - `rules-gap`: the Found's suspect named the right file area but not the function. A pointer to `nothing_borrowed`/`widens` in `emit_function.nika` would have saved the trace.
+   - Otherwise the issue was complete: whole probe, expected output, one check to settle it.
+6. Fact: Lowering and lower-std | A result's `'static` widening for a function with several view parameters goes through `nothing_borrowed` in `emit_function.nika`, which needs an empty contract `borrows` and a result that carries a view (`carries_a_view`); `holds_view` alone sees only views written in the type.
+   Fact: Core | Before your commit, pre-push's `lowered-digest` is red when `lowered.rs` carries only the digest hunk; `commit.nika` writes the digest of the committed set, so it is not a defect.
+7. Fact: none
