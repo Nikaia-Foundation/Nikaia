@@ -7559,6 +7559,10 @@ pub(crate) fn bounding_assign<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
             let goal = walk.arena.ge(nikaia_std::index::or(by, || 0), zero);
             grows = bounding_proves(walk, &facts, goal, &mut *ask);
         }
+        if !grows && op.is_none() && value_lin.is_some() {
+            let goal = walk.arena.ge(nikaia_std::index::or(value_lin, || 0), now);
+            grows = bounding_proves(walk, &facts, goal, &mut *ask);
+        }
         if !grows && op.is_none() && value_lin.is_none() { grows = bounding_relation_grows(walk, &facts, name, value, context, program, words, &mut *ask); }
         if !grows { walk.grow_failed.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
@@ -7573,11 +7577,21 @@ pub(crate) fn bounding_assign<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
         let mut given = nikaia_std::index::or(value_lin, || 0);
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         walk.arena.variables(given, &mut read);
+        let mut old: Option<i64> = None;
         if walk.arena.mentions(given, name) || !read.is_empty() {
-            let old = bounding_rename(walk, facts, name);
+            let was = bounding_rename(walk, facts, name);
             let mut renamed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-            renamed.insert(nikaia_std::block::Text::from(name.to_string()), old);
+            renamed.insert(nikaia_std::block::Text::from(name.to_string()), was);
             given = walk.arena.substitute(given, &renamed);
+            old = Some(was);
+        }
+        if old.is_some() {
+            let renamed = bounding_rename_axioms(walk, name, true);
+            let was = renamed.get(nikaia_std::index::as_text(&name));
+            if was.is_some() {
+                let link = walk.arena.equal(nikaia_std::index::or(was, || 0), nikaia_std::index::or(old, || 0));
+                bounding_push(&walk, facts, link);
+            }
         }
         bounding_forget(walk, facts, name);
         let n = walk.arena.var(name);
@@ -8044,6 +8058,14 @@ pub(crate) fn bounding_hull_join<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
         if kept.contains(&fact) { continue; }
         match walk.arena.at(fact) {
             logic::SolverTerm::Eq(a, b) => { for half in [walk.arena.ge(a, b), walk.arena.le(a, b)] { if !kept.contains(&half) && bounding_proves(walk, other, half, &mut *ask) { kept.push(half); } } },
+            logic::SolverTerm::Lt(a, b) => {
+                let loose = walk.arena.le(a, b);
+                if !kept.contains(&loose) && bounding_proves(walk, other, loose, &mut *ask) { kept.push(loose); }
+            },
+            logic::SolverTerm::Gt(a, b) => {
+                let loose = walk.arena.ge(a, b);
+                if !kept.contains(&loose) && bounding_proves(walk, other, loose, &mut *ask) { kept.push(loose); }
+            },
             _ => { },
         }
     }

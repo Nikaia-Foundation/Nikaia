@@ -13348,6 +13348,14 @@ fn bounding_assign(
 			let goal = walk.arena.ge(by ?? 0, zero)
 			grows = bounding_proves(walk, facts, goal, ask)
 		}
+		// **A value proved at least the counter raises it** (ADR-prover-loops-v1 D13,
+		// ADR-prover-found-facts-v1 D8, #3368): `j = closing(xs, j)`, whose
+		// callee's result is a linear term of its arguments, grows by at
+		// least 0.
+		if !grows && op == null && value_lin != null {
+			let goal = walk.arena.ge(value_lin ?? 0, now)
+			grows = bounding_proves(walk, facts, goal, ask)
+		}
 		// **A call found at least an argument that is at least the counter**
 		// (ADR-prover-found-facts-v1 D8): `i = skip(cs, i + 1)` raises it.
 		if !grows && op == null && value_lin == null {
@@ -13383,11 +13391,25 @@ fn bounding_assign(
 		let mut given = value_lin ?? 0
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		walk.arena.variables(given, read)
+		let mut old: i64? = null
 		if walk.arena.mentions(given, name) || !read.is_empty() {
-			let old = bounding_rename(walk, facts, name)
+			let was = bounding_rename(walk, facts, name)
 			let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
-			renamed.insert(name.clone(), old)
+			renamed.insert(name.clone(), was)
 			given = walk.arena.substitute(given, renamed)
+			old = was
+		}
+		// **An axiom of the old value stays tied to it** (#3368): what a
+		// callee ensured of `j` in `j = closing(xs, j)` now speaks of
+		// `was#N` (`bounding_rename_axioms`); this path knows `was#N` is
+		// the value `j` had, as `bounding_shift` knows it.
+		if old != null {
+			let renamed = bounding_rename_axioms(walk, name, true)
+			let was = renamed.get(name)
+			if was != null {
+				let link = walk.arena.equal(was ?? 0, old ?? 0)
+				bounding_push(walk, facts, link)
+			}
 		}
 		bounding_forget(walk, facts, name)
 		let n = walk.arena.var(name)
@@ -14292,6 +14314,11 @@ fn bounding_if_join(
 /// **The halves of an equality one end holds and the other does not**
 /// (#2457): `a >= b` and `a <= b` of the end's `a == b` that reads a changed
 /// name, each kept where the other end proves it.
+///
+/// **A strict bound one end holds is kept loose where the other end proves
+/// only that** (#3368): `a <= b` of the end's `a < b`. So past `if s == 0 {
+/// j = closing(xs, j) }`, with `closing(xs, at)` handing back `at + 1`, the
+/// `else` end's `j < xs.len()` keeps `j <= xs.len()`, and `j += 1` is proved.
 fn bounding_hull_join(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
@@ -14311,6 +14338,18 @@ fn bounding_hull_join(
 					if !kept.contains(half) && bounding_proves(walk, other, half, ask) {
 						kept.push(half)
 					}
+				}
+			},
+			logic::SolverTerm::Lt(a, b) => {
+				let loose = walk.arena.le(a, b)
+				if !kept.contains(loose) && bounding_proves(walk, other, loose, ask) {
+					kept.push(loose)
+				}
+			},
+			logic::SolverTerm::Gt(a, b) => {
+				let loose = walk.arena.ge(a, b)
+				if !kept.contains(loose) && bounding_proves(walk, other, loose, ask) {
+					kept.push(loose)
 				}
 			},
 			else => {},
