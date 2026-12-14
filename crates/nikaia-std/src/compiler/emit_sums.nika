@@ -24,6 +24,72 @@ impl EmitState {
 		return found.clone()
 	}
 
+	/// **The package another crate's function `key` comes from** (#3007): the
+	/// first segment of a key a dependency's ledger was absorbed under
+	/// (`modules::dependency_ledgers`), where it names no type or trait of the
+	/// unit's own. `std` and the tools package are one crate with no package
+	/// of their own to call into.
+	fn dependency_of(ref self, key: ref String) -> String? {
+		if self.is_std {
+			return null
+		}
+		let parts: Vec[ref String] = key.splitn(2, "::").collect()
+		if parts.len() < 2 {
+			return null
+		}
+		let package: String = parts[0].clone()
+		if self.own_contracts.types.contains_key(package)
+			|| self.own_contracts.traits.contains_key(package) {
+			return null
+		}
+		return package
+	}
+
+	/// **A dependency's sum, opened into this crate's own** (#3007, ADR-280
+	/// D15): the dependency wrote its sum once at its own root, under its
+	/// own names for the members (`NotIdentifier`, not `lib::NotIdentifier`),
+	/// and this crate wrote one of the same members at its own. A call of
+	/// `key` hands the dependency's, and `.map_err` moves each variant into
+	/// this crate's, which every `catch` and `?` here reads. `""` where `key`
+	/// is no dependency's function failing with a sum.
+	fn dependency_sum_opened(ref self, key: ref String) -> String {
+		let package = self.dependency_of(key) ?? return ""
+		let contract = self.own_contracts.functions.get(key) ?? return ""
+		let ours = self.sums.get(contract.fails_with) ?? return ""
+		let prefix = f"{package}::"
+		let mut theirs: Vec[String] = []
+		for member in contract.fails_with {
+			theirs.push((member.strip_prefix(prefix) ?? member).clone())
+		}
+		// The dependency's ledger holds its members sorted without the
+		// prefix, so `io::IoError` comes after its own there.
+		let mut sorted = theirs.clone()
+		sorted.sort()
+		let their_sum = f"{package}::{sum_name(sorted)}"
+		let root = self.sum_root()
+		let mut arms: String = ""
+		for at in 0..<theirs.len() {
+			let variant = sum_variant(theirs[at])
+			let own = sum_variant(contract.fails_with[at])
+			arms = f"{arms}{their_sum}::{variant}(error) => {root}{ours}::{own}(error), "
+		}
+		return f".map_err(|error| match error {{ {arms}}})"
+	}
+
+	/// **Whether a sum is part of this package's public face** (#3007): a
+	/// public function of the package's own fails with exactly its members,
+	/// so a package that depends on this one names it to open it.
+	fn sum_published(ref self, members: ref Vec[String]) -> bool {
+		for (key, contract) in self.own_contracts.functions {
+			if contract.public
+				&& contract.fails_with == members
+				&& self.dependency_of(key) == null {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// The members of the sum of that name.
 	fn sum_members(ref self, sum: ref String) -> Vec[String]? {
 		for members in self.sums.keys() {
@@ -384,11 +450,14 @@ impl EmitState {
 			// So are a rust-library's, from the Rust crate that depends on it
 			// (ADR-393 D1, #1447).
 			// And a program's lowered as a module of another crate, whose
-			// `main` the crate calls (#1582).
+			// `main` the crate calls (#1582). And one a public function of the
+			// package fails with, which a package depending on it opens
+			// (`dependency_sum_opened`, #3007).
 			let shared = if self.is_std
 				|| self.offered_to_rust
 				|| self.every_item_public
-				|| self.as_a_module() {
+				|| self.as_a_module()
+				|| self.sum_published(members) {
 					"pub "
 				} else {
 					""
