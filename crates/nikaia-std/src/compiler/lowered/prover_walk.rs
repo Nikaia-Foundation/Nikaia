@@ -2769,7 +2769,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return };
     let all = arguments_in_order(&function, args, config, words);
-    for sink in sinks.iter() {
+    for sink in sinks {
         if sink.index < 0 || sink.index >= all.len() as i64 { continue; }
         let shown = format!("{}, through `{}`", sink.sink, callee);
         if sink.kind == "options" {
@@ -2779,14 +2779,14 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         if sink.kind == "option" {
             let first = match raw_sink_option_judged(walk, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !nikaia_std::index::or(function.texts.get(nikaia_std::count::of(sink.index)).copied(), || false) {
-                ({ let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
+                ({ let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
                 continue;
             }
-            ({ let __nikaia_arg5 = raw_check_option(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
+            ({ let __nikaia_arg5 = raw_check_option(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
             continue;
         }
         if sink.root_part {
-            raw_sink_root_through(walk, sink, &shown, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            raw_sink_root_through(walk, &sink, &shown, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             continue;
         }
         let mut parts: Vec<Expr> = vec![];
@@ -2794,7 +2794,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         let judged = !walk.state.collecting && !sink.stated && (sink.kind == "markup" || sink.kind == "sql");
         for part in parts.iter() {
             let before = walk.findings.len() as i64;
-            raw_sink_part(walk, sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
+            raw_sink_part(walk, &sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             if sink.stated {
                 raw_sink_stated_findings(walk, before, callee, nikaia_std::index::or(function.params.get(nikaia_std::count::of(sink.index)), || ""), &sink.guard);
                 continue;
