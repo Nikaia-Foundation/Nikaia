@@ -352,6 +352,22 @@ impl<F> Drop for InBlock<F> {
     }
 }
 
+/// **A task as a program that keeps a view of its tasks records it**
+/// (ADR-tasks-view-v1 D2): its record made where it is made.
+#[cfg(feature = "task-view")]
+pub(super) fn viewed<F: std::future::Future>(
+    task: F,
+) -> impl std::future::Future<Output = F::Output> {
+    crate::task_view::tracked(task)
+}
+
+/// Without the view, the task as it is.
+#[cfg(not(feature = "task-view"))]
+#[inline(always)]
+pub(super) fn viewed<F>(task: F) -> F {
+    task
+}
+
 /// **A pausing task of `async e` as its handle polls it** (D20, #1226): as
 /// [`paused_task`], and a panic in its body is its crash, which the group sees
 /// as well (ADR-328 D8), since no group's poll catches it.
@@ -952,8 +968,12 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
             return handle;
         };
         handle.at = Some(at);
-        rest.held
-            .hold(Box::pin(held_task(group, handle.slot.clone(), at, body)));
+        rest.held.hold(Box::pin(viewed(held_task(
+            group,
+            handle.slot.clone(),
+            at,
+            body,
+        ))));
         std::future::poll_fn(|cx| {
             rest.poll_rest(cx);
             std::task::Poll::Ready(())
@@ -979,9 +999,12 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
         // Its first poll is in its cell too, so it is counted and asks for
         // its time there (#3251); one that ended at once was given its task
         // all the same: its gate drops it (#3237).
-        handle
-            .held
-            .hold(Box::pin(held_task(group, handle.slot.clone(), at, body)));
+        handle.held.hold(Box::pin(viewed(held_task(
+            group,
+            handle.slot.clone(),
+            at,
+            body,
+        ))));
         std::future::poll_fn(|cx| {
             handle.held.poll_in_place(cx);
             std::task::Poll::Ready(())
@@ -998,9 +1021,11 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
         F: std::future::Future<Output = Result<T, E>> + 'g,
     {
         let handle = ChildHandle::new(group, empty_slot());
-        handle
-            .held
-            .queue(Box::pin(queued_task(group, handle.slot.clone(), body)));
+        handle.held.queue(Box::pin(viewed(queued_task(
+            group,
+            handle.slot.clone(),
+            body,
+        ))));
         handle
     }
 
@@ -1019,8 +1044,11 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
     {
         let mut handle = ChildHandle::new(group, empty_slot());
         handle.kept = Some(rest);
-        rest.held
-            .queue(Box::pin(queued_task(group, handle.slot.clone(), body)));
+        rest.held.queue(Box::pin(viewed(queued_task(
+            group,
+            handle.slot.clone(),
+            body,
+        ))));
         handle
     }
 
@@ -1044,7 +1072,8 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
         handle.kept = Some(rest);
         let slot = handle.slot.clone();
         handle.deferred = Some(Box::new(move || {
-            rest.held.queue(Box::pin(queued_task(group, slot, body)));
+            rest.held
+                .queue(Box::pin(viewed(queued_task(group, slot, body))));
             None
         }));
         handle.is_deferred = true;

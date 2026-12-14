@@ -1736,7 +1736,10 @@ impl EmitState {
 		// there is a `Result` to propagate. `f().await?` and never `f()?.await`.
 		let paused = pausing != null || awaits_a_parameter || (decided && !settled)
 		if paused {
-			out.push(emit_async_pause(walk))
+			out.push(emit_async_pause_in(
+				walk,
+				pausing ?? self.called_name(world.words, func).clone(),
+			))
 		}
 		if settled {
 			out.push(")")
@@ -4177,7 +4180,7 @@ impl EmitState {
 			if callee.starts_with("task::ChildHandle::join") {
 				out.push(emit_async_child_wait(walk))
 			} else {
-				out.push(emit_async_pause(walk))
+				out.push(emit_async_pause_in(walk, callee.clone()))
 			}
 		}
 		if (kind == 1 || kind == 2) && eager != "" && !fan {
