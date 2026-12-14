@@ -192,9 +192,12 @@ valid with and without the tests, and D17's second proof is gone.
   tests, and proving a file with its `test` blocks left in rather than
   removed or turned into functions. One proof for the build, `lower-std`
   and `nikaia test`; a test can no longer change the library's code.
-* Against: the program without tests loses proofs wherever its tests touch
-  private state, even when they keep every rule. How many, in logic and
-  the compiler, is **not measured**.
+* Against: the program loses proofs wherever its tests touch private
+  state, even when they keep every rule. **Measured** (§6): one index of
+  logic against today's `nikaia build`, four overflow checks of logic
+  against today's `lower-std`, none of the compiler. The `test` blocks must
+  be left out where the program is emitted (`nikaia build` keeps them out
+  today by removing them before anything is checked).
 
 ### 3. Reuse the proof without tests; re-prove only where a test breaks a fact (the owner's proposal)
 
@@ -244,31 +247,98 @@ range the program never uses, and hide a real fault there (owner,
   that idea applied to the bounds walks. It is as sound as its records of
   what each query read are complete.
 
-## 6. Measurements still owed
+## 6. Measurements (2026-12-14)
 
-1. `nikaia test` in `packages/logic`: is the second walk paid there too?
-2. Option 2: how many proved checks logic and the compiler lose when the
-   facts their tests touch are dropped.
-3. Option 3, first step: does the test of 3c7ca917 break a fact? If not,
-   logic's `ledger panics` falls to about 43 s.
+All counted with `target/fast` built from `develop`. The prototypes behind
+them (a switch that keeps the `test` blocks in `nikaia check`, one that
+turns them into functions there and in `lower-std --bounds`, and the found
+rules dropping a field a file's own test changes) were not committed.
+
+**1. `nikaia test` pays the second walk too.** `nikaia test` in
+`packages/logic` proved seven walks afresh and rewrote `nikaia.proofs`: 66
+entries and seven traces of `nikaia build` removed, 59 entries and seven
+traces of the walk with the tests added. `nikaia build` and `nikaia test`
+therefore overwrite each other's book, and each pays the search after the
+other ran.
+
+**2. What option 2 costs.** The `--bounds` reports, compared on the entries
+both list (a test body's own checks are left out):
+
+| Package | Against | Entries | Proved before | Proved with option 2 | Lost | Won |
+|---|---|---|---|---|---|---|
+| logic | `nikaia build` today (tests removed) | 2290 | 1209 | 1213 | 1 (`sv_num.nika:182`) | 5 (`sv_simplex.nika`, §2) |
+| logic | D17 (tests as functions) | 2290 | 1193 | 1213 | 4 (`n + 1` in `sv_elim.nika`, `sv_smt.nika`) | 24 (`sv_sat.nika`) |
+| compiler | D17 (tests as functions) | 8263 | 6203 | 6203 | 0 | 0 |
+
+The 24 that D17 loses in `sv_sat.nika` are D17 being cautious, not option 2
+missing a fact. With the tests as functions, a test hands an `SvSat` to the
+helper `sv_sat_test_run(…, mut s: SvSat, …)`. The found rules count that as
+a change outside the type's methods and drop all 19 of `SvSat`'s fields. The
+helper changes `s` only through `solve`, a method that keeps every rule. A
+helper that wrote a field itself is read as a writer in every one of these
+proofs, because its body is a function's.
+
+Dropping the found rules over a field a file's own test changes cost nothing
+measurable: the compiler's report is the same with and without it.
+
+**Probes for option 2**, each with `nikaia check --bounds`: tests removed,
+tests left in, and tests as functions. A field's bounds (`d.ds = [12]` in a
+test), a found rule and a derived precondition (`p.a = [1, 2, 3]` and
+`p.get(2)`), each with the test in the same file and in another file of the
+package. With the tests left in, every check stays, as with the tests as
+functions. With them removed, every one is proved away.
+
+**3. The test of 3c7ca917 breaks no fact.** `SvSimplex` has 32 found rules
+and none names `basic` or `big_rows`; no rule is looked for over `big_rows`
+at all. Every read that uses a value of `basic` or of `big_rows[].cols` as an
+index is checked, or proved from a check just before it or from a loop's
+bound. The one derived precondition of a function the test calls,
+`big_entering: 0 <= r`, holds at the test's call `big_entering(0, …)`.
+
+**Found on the way** (not part of the question):
+
+* The test "… x + y - 2z = 1 is refuted by the GCD test, branching alone
+  runs out of cases" (`packages/logic/src/sv_simplex.nika:4055`) overflows
+  its stack under `nikaia test` in `packages/logic`; the other 60 pass.
+* The same test body that type-checks in `main.nika` is refused with NK1102
+  when it stands in a second file of the package (a list of text literals
+  handed to a `ref Vec[String]` parameter). It was not reduced further.
 
 ## 7. Recommendation
 
-Option 3, in two steps. First its first step: walk the tests under the
-facts of the proof without tests, take that proof whole where none is
-broken, and prove the file with its tests as today where one is. That is
-sound as long as the list in §3 of what a test can break is complete,
-and §3 found three kinds, each confirmed by a probe. It
-needs no records and keeps D17 as the fallback. Then measure how often the
-fallback runs, and build the full form (records completed, shrinking
-preconditions) only if it runs often.
+**Option 2.** It costs one proved index of logic against today's
+`nikaia build`, four overflow checks against today's `lower-std`, and none
+of the compiler (§6). It needs no records, no fallback and no shrinking. A
+test can no longer change the library's code, and `nikaia build`,
+`nikaia test` and `lower-std` prove the same program, so they share one
+book and none of them walks twice. For logic's `ledger panics` in
+`lower-std` that is about the 43 s of the run without the test (an
+**estimate**: that run took every walk from the book, as each would then).
 
-The risk, named: a fact a test can break that §3 misses makes step one
-unsound. §3 comes from reading every whole-program scan, and a probe
-confirms each of its three rows. Before step one ships, a test per row and
-per place (the same file, another file) should show the fallback taken.
+What it takes:
 
-Option 2 is the honest alternative, and §3 makes it cheaper than it first
-looked: most of it exists. Measuring what it costs logic and the compiler
-(§6, 2) decides between them. If the cost is small, option 2 is simpler,
-and option 3 can still refine it later.
+1. The found rules drop a field a file's own `test` block changes, as they
+   already do for another file's (`bounds_rules.nika`, Nikaia).
+2. `nikaia build`, `check` and `test` prove the program with its `test`
+   blocks left in, not compiled, and leave them out where the program is
+   emitted (`crates/nikaia/src/modules.rs` removes them today; Rust).
+3. `lower-std` and `nikaia test` prove each file with its `test` blocks left
+   in, which is how `lower-std` already reads it, and lower the parse with
+   the tests as functions from that proof (ADR-prover-loops-v1 D16). The
+   library's nodes have the same ids in both parses (D17 relies on it), so
+   the proof applies; a test function has no proof and keeps every check
+   (`crates/nikaia/src/contracts/panics.rs`, `bounds.rs`; Rust).
+4. D17 is replaced: a file is proved once, its tests left in and read
+   conservatively, for every command.
+
+Steps 2 and 3 change existing Rust, which the rule on new features
+(CLAUDE.md, *Written in Nikaia only*) leaves to the owner's word.
+
+Option 3 is not needed now. What it adds over option 2, the proofs a test
+that keeps every fact would leave standing, is at most a handful (§6), and
+it costs records, shrinking and a fallback.
+
+The risk, named: option 2 is as sound as its conservative reading of the
+tests. §3 lists what a test can break, and a probe confirms each row in the
+same file and in another; a fact §3 missed would be missed here too.
+Before it ships, those probes become tests in `tests/compiler/tests/`.

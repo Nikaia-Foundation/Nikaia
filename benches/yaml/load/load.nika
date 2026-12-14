@@ -8,8 +8,8 @@ use std::cli
 use std::fs
 use yaml
 
-fn escaped(t: String) -> String {
-	let mut out = String()
+// `t` escaped onto `out`, as the Rust programs append it.
+fn escaped(mut out: String, t: String) {
 	for c in t.scalars {
 		if c == '\\' {
 			out.push_str("\\\\")
@@ -23,17 +23,32 @@ fn escaped(t: String) -> String {
 			out.push(c)
 		}
 	}
-	return out
 }
 
 fn dump(n: yaml::Node, mut out: String) {
 	match n.value {
 		yaml::Value::Null => out.push_str("~\n")
 		yaml::Value::Bool(b) => out.push_str(if b { "true\n" } else { "false\n" })
-		yaml::Value::Int(t) => out.push_str(f"#{t}\n")
-		yaml::Value::Float(t) => out.push_str(f"%{t}\n")
-		yaml::Value::Str(s) => out.push_str(f"\"{escaped(yaml::text(s))}\n")
-		yaml::Value::Alias(a) => out.push_str(f"*{a}\n")
+		yaml::Value::Int(t) => {
+			out.push('#')
+			out.push_str(t)
+			out.push('\n')
+		}
+		yaml::Value::Float(t) => {
+			out.push('%')
+			out.push_str(t)
+			out.push('\n')
+		}
+		yaml::Value::Str(s) => {
+			out.push('"')
+			escaped(out, yaml::text(s))
+			out.push('\n')
+		}
+		yaml::Value::Alias(a) => {
+			out.push('*')
+			out.push_str(a)
+			out.push('\n')
+		}
 		yaml::Value::Seq(items) => {
 			out.push_str("[\n")
 			for x in items {
