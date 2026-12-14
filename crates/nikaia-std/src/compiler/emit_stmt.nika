@@ -2672,7 +2672,11 @@ impl EmitState {
 	) sync throws {
 		out.push("*")
 		out.open_unsafe()
-		out.push("nikaia_std::proven::read(&")
+		if self.a_lent_fixed_array(world, scope.function, base) {
+			out.push("nikaia_std::proven::read(&*")
+		} else {
+			out.push("nikaia_std::proven::read(&")
+		}
 		self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 		out.push(", __nikaia_at)")
 		out.close_unsafe()
