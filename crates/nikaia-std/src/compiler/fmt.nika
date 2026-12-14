@@ -276,9 +276,9 @@ impl FmtLexer {
 				&& self.c[k + 2] == 'e'
 				&& self.c[k + 3] == 'o'
 				&& self.c[k + 4] == 'd' {
-					self.at = k + 5
-					return
-				}
+				self.at = k + 5
+				return
+			}
 			k += 1
 		}
 		throw Refused::Because("a `dsl` body without its `} eod`")
@@ -641,6 +641,11 @@ struct FmtPrinter {
 	// nothing at the start, after which a leading operator is not one.
 	tail: String,
 	tail_kind: FmtKind,
+	// Whether the statement printed now has the head of an `if`, `while`,
+	// `for` or `match` outside any bracket, so that a block it opens on a line
+	// that continues it holds the lines one level below the statement, not
+	// below the continuation (#2976).
+	head: bool,
 }
 
 impl FmtPrinter {
@@ -742,13 +747,36 @@ impl FmtPrinter {
 
 	fn emit(ref mut self, line: ref FmtLine, indent: i64) sync {
 		let shape = fmt_shape(line.toks)
+		let base = self.inner()
+		let continues = indent > base && line.toks[0].kind != FmtKind::Close
+		let mut head = false
+		for k in 0..<line.toks.len() {
+			let t = line.toks[k].clone()
+			if shape.depth[k] == 0
+				&& t.kind == FmtKind::Word
+				&& (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match") {
+				head = true
+			}
+		}
+		self.head = head || continues && self.head
 		for k in 0..<line.toks.len() {
 			let t = line.toks[k].clone()
 			if t.kind == FmtKind::Open {
 				let rules = t.text == "{"
 					&& k == fmt_last_code(line.toks)
 					&& fmt_opens_grammar(line.toks)
-				self.frames.push(FmtFrame { open: t.text, inner: indent + 1, commas: 0, rules })
+				// A head's block opened on a line that continues the head: its
+				// lines go one level below the statement, its `}` at the
+				// statement's level, like a broken call's `)` (#2976).
+				let mut inner = indent + 1
+				if t.text == "{"
+					&& continues
+					&& self.head
+					&& shape.depth[k] == 0
+					&& !self.in_grammar() {
+					inner = base + 1
+				}
+				self.frames.push(FmtFrame { open: t.text, inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {
 				self.frames.pop()
 			} else if t.kind == FmtKind::Punct && t.text == "," && !shape.barred[k] && self.frames.len() > 0 {
@@ -986,8 +1014,8 @@ fn fmt_sealed(toks: ref Vec[FmtToken], open: i64, close: i64) -> bool sync {
 	if toks[open].text == "("
 		&& open > 0
 		&& (toks[open - 1].text == "->" || toks[open - 1].text == ":") {
-			return true
-		}
+		return true
+	}
 	if toks[open].text == "(" && fmt_in_closure_params(toks, open) {
 		return true
 	}
@@ -1040,8 +1068,8 @@ fn fmt_breakable(toks: ref Vec[FmtToken], shape: ref FmtShape, open: i64, close:
 		if toks[k].kind == FmtKind::Punct
 			&& toks[k].text == ","
 			&& shape.depth[k] == shape.depth[open] + 1 {
-				return true
-			}
+			return true
+		}
 	}
 	return false
 }
@@ -1138,6 +1166,7 @@ pub fn fmt_source(source: String, starts: Vec[i64], ends: Vec[i64]) -> String th
 		hanging: false,
 		tail: "",
 		tail_kind: FmtKind::Open,
+		head: false,
 	}
 	printer.print()
 	return printer.out
