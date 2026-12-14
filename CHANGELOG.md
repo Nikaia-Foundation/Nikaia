@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1766] — 2026-12-14
+
+**Builders' changes (#3366, #3368)**
+- Two list parameters every caller hands equally long are found so at a private function's entry (ADR-prover-found-facts-v1 D11): `ups[k]` under `k < present.len()` needs no check.
+- Prover: a loop counter set to a call's result the callee proves at least the counter (`j = closing(xs, j)`) keeps its start and its bound past the `if`, so its index and `+= 1` lose their checks (#3368).
+
 ## [0.0.1765] — 2026-12-14
 
 **Builders' changes (#3243, #3660)**
