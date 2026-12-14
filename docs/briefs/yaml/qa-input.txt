@@ -1,0 +1,60 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/yaml/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 22 tests
+program "a_crossing_word_counts_sets_after_and_survives_a_panic" (tests/a_crossing_word_counts_sets_after_and_survives_a_panic.nika) ... ok
+program "a_list_of_handles_is_one_class" (tests/a_list_of_handles_is_one_class.nika) ... ok
+program "a_manifest_naming_user_parallelism_is_refused" (tests/a_manifest_naming_user_parallelism_is_refused.nika) ... ok
+program "a_program_checking_text_binds_no_thread_start" (tests/a_program_checking_text_binds_no_thread_start.nika) ... ok
+program "a_program_with_no_task_links_no_thread_start" (tests/a_program_with_no_task_links_no_thread_start.nika) ... ok
+program "a_set_after_raced_by_two_tasks_lets_one_through" (tests/a_set_after_raced_by_two_tasks_lets_one_through.nika) ... ok
+program "a_stream_reader_of_a_non_send_item_is_refused" (tests/a_stream_reader_of_a_non_send_item_is_refused.nika) ... ok
+program "a_supervised_value_is_rebuilt_until_its_policy_gives_up" (tests/a_supervised_value_is_rebuilt_until_its_policy_gives_up.nika) ... ok
+program "async_group_a_crash_is_thrown_at_its_end_at_each_setting" (tests/async_group_a_crash_is_thrown_at_its_end_at_each_setting.nika) ... ok
+program "corpus_crossings_and_counters_are_the_toolchains" (tests/corpus_crossings_and_counters_are_the_toolchains.nika) ... FAILED
+program "locks_a_door_re_entered_through_a_parameter_stops_the_task" (tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika) ... ok
+program "locks_the_doors_of_one_and_of_two_values" (tests/locks_the_doors_of_one_and_of_two_values.nika) ... ok
+program "one_function_two_representations" (tests/one_function_two_representations.nika) ... ok
+program "one_std_build_for_programs_with_and_without_tasks" (tests/one_std_build_for_programs_with_and_without_tasks.nika) ... ok
+program "poison_a_poisoned_value_refuses_get_and_set" (tests/poison_a_poisoned_value_refuses_get_and_set.nika) ... ok
+program "rt_a_body_on_the_pool_is_waited_for_at_one_user_thread" (tests/rt_a_body_on_the_pool_is_waited_for_at_one_user_thread.nika) ... ok
+program "rt_a_pool_task_shares_a_lock" (tests/rt_a_pool_task_shares_a_lock.nika) ... ok
+program "rt_a_pool_task_shares_a_lock_made_of_a_literal" (tests/rt_a_pool_task_shares_a_lock_made_of_a_literal.nika) ... ok
+program "rt_one_worker_runs_on_the_programs_thread" (tests/rt_one_worker_runs_on_the_programs_thread.nika) ... ok
+program "rt_the_runtime_config_is_read_and_its_mistakes_named" (tests/rt_the_runtime_config_is_read_and_its_mistakes_named.nika) ... ok
+program "rt_the_runtime_starts_on_first_need" (tests/rt_the_runtime_starts_on_first_need.nika) ... ok
+program "runtime_parts_a_program_reaches" (tests/runtime_parts_a_program_reaches.nika) ... ok
+
+failures:
+
+--- program "corpus_crossings_and_counters_are_the_toolchains" (tests/corpus_crossings_and_counters_are_the_toolchains.nika)
+standard output (- expected, + printed):
+  examples/foreign-runtime/crossing:
++   findings: error[NK2505] error[NK2502]
+-   findings: error[NK2502]
+    exit 1
+  examples/foreign-runtime/smuggled:
++   findings: error[NK2505] error[NK2502]
+-   findings: error[NK2502]
+    exit 1
+  examples/hello-http, main:
+
+test result: FAILED. 21 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+4f4670451 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d0110abb3 One nikaia-std build serves check, build, run and test of a program with and without tasks (ADR-threads-v3 D9)
+c78ee0746 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5754172d3 ADR-threads-v3: D10, a library's own parallel path pays its start where it runs, never at the program's start
+ed1d85b50 Committed nikaia.lock files: checked-text no longer depends on rayon
+bd2c92cab checked-text: the parallel UTF-8 check looks its thread functions up on first use, never binds them at start (ADR-platform-layer-v1)
+
+Briefs and reports of this batch (docs/briefs/yaml/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/yaml/issue-3753.md
+/home/user/Nikaia/docs/briefs/yaml/issue-3753.md.report.md
+/home/user/Nikaia/docs/briefs/yaml/issue-3711-run3.md
+/home/user/Nikaia/docs/briefs/yaml/issue-3711-run3.md.report.md
