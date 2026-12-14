@@ -1172,6 +1172,13 @@ struct TierWalk {
 	/// binding over a local list go into a struct field or a list as a view,
 	/// since nothing it went into can outlive the list.
 	local_walks: bool,
+	/// **The `for`s over a name of the function walked, and whether the
+	/// name is read after the head** (`check_last_walks`, ADR-views-v5 D34,
+	/// #3769), and the parameters each function of the file writes `keep`
+	/// (`written_keeps_of`): a `for` over text that takes its elements
+	/// (`a_taking_text_walk`) binds text of its own, as over `.drain()`.
+	last_walks: collections::BTreeMap[i64, CheckLastWalk],
+	written_keeps: collections::BTreeMap[String, Vec[String]],
 	/// The names the function grows (`grown_text_of`): a cut bound `mut` to
 	/// one is given its source's text, so it is text of its own
 	/// (ADR-text-representation-v2 D32, #1589).
@@ -2376,9 +2383,12 @@ fn flow_payload(
 	let mut at = 0
 	while at < args.len() && at < given.len() && at < parts.len() {
 		let owner = TextOwner::Variant(of.clone(), variant.clone(), at)
+		// **Text read out of an element a `for` walks is a view in the part**,
+		// as in a field (ADR-views-v5 D5, #1564).
+		let kinds = part_read_in_place(args[at], args[at], parts[at], given[at], false, ask, walk)
 		// A value handed into a mixed payload is wrapped where it stands:
 		// a variant takes no conversion of its own.
-		flow_value(going_into(owner, parts[at], [], true), args[at], given[at], ask, walk)
+		flow_value(going_into(owner, parts[at], [], true), args[at], kinds, ask, walk)
 		at += 1
 	}
 }
@@ -2556,6 +2566,38 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 		Expr::Try(inner, _) => views_a_temporary(inner, ask, walk),
 		else => false,
 	}
+}
+
+/// **Whether the `for` at `at` takes the text it walks** (ADR-views-v5
+/// D34, #3769): a list of text of its own the function holds whole, at its
+/// last use, by `a_taking_text_walk`, as the checker decides it after.
+fn a_taking_text_walk_here(
+	at: i64,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	iter: ref Expr,
+	body: ref Block,
+	kinds: ref Kinds,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> bool {
+	let list: String = match iter {
+		Expr::Variable(word, _) => ask.names.resolve(word).clone(),
+		else => return false,
+	}
+	// Only text: over other elements the checker decides it alone.
+	if !kinds.owned && !kinds.view && !kinds.lasting && !kinds.still && !kinds.either {
+		return false
+	}
+	let last = walk.last_walks.get(at) ?? return false
+	return a_taking_text_walk(
+		ask.names,
+		walk.written_keeps,
+		walk.result ?? "",
+		list,
+		bindings,
+		body,
+		last,
+	)
 }
 
 /// Whether a `for` walks a place: a name, or a field of one (#2478).
@@ -3826,6 +3868,11 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			if streamed {
 				kinds = view_kinds()
 			}
+			// **A `for` over text at its list's last use takes the elements**
+			// (ADR-views-v5 D34, #3769): each binding is text of its own, as
+			// over `.drain()`, never a view of the list.
+			let takes = !streamed
+				&& a_taking_text_walk_here(at, bindings, iter, body, kinds, ask, walk)
 			let from = element_word(iter, ask, walk)
 			let mut walked: String? = null
 			if bindings.len() == 1 {
@@ -3858,9 +3905,10 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 							ask,
 							walk,
 						))
-					local.walked = a_walked_place(iter)
+					local.walked = !takes
+						&& a_walked_place(iter)
 						&& (walk.local_walks || rooted_in_a_parameter(iter, ask, walk))
-					local.lent_walk = lent_walked_list(iter, ask, walk)
+					local.lent_walk = if takes { null } else { lent_walked_list(iter, ask, walk) }
 					local.walked_list = list_of_elements(iter, ask, walk)
 				}
 				if map != null {
@@ -7939,56 +7987,68 @@ fn tier_struct_field(
 			kinds = no_kinds()
 		}
 	}
+	kinds = part_read_in_place(field.value, shorthand, found.ty, kinds, back, ask, walk)
+	flow_value(going_into(into, found.ty, [], false), field.value, kinds, ask, walk)
+	if field.value == null {
+		kept_literal(shorthand, into, no_path(), found.ty, ask, walk)
+	}
+}
+
+/// **Text read whole out of a place, put into a struct's `String` field or a
+/// variant's `String` part**, is a view of that place (ADR-views-v5 D5, D16,
+/// D32, #1564): building the value is not keeping the text, so the field and
+/// the part take the same views. `value` is what was written, `shorthand`
+/// the name a field written alone reads; `back` says the value is handed
+/// back or stored into a `mut` parameter.
+fn part_read_in_place(
+	value: ref Expr?,
+	shorthand: ref Expr,
+	ty: ref Type,
+	kinds: ref Kinds,
+	back: bool,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Kinds {
+	if !plain_string(ask.names, ty) || ty.is_nullable || !same_kinds(kinds, owned_kinds()) {
+		return kinds.clone()
+	}
 	// **An element read whole, handed back in a field** of the struct handed
 	// back, is a view of the list (#1275, ADR-text-representation-v2 D13, ADR-tether-v1 D23): of a
 	// `ref` parameter's list, or of a list the body made, which moves into
 	// the caller's keep (`untethered_returns` in `buffers.nika`).
 	// So is a name a `let` bound to such an element (#1368).
-	if back
-		&& plain_string(ask.names, found.ty)
-		&& !found.ty.is_nullable
-		&& same_kinds(kinds, owned_kinds()) {
-			let made = match field.value {
-				null => made_element(shorthand, ask, walk),
-				value => made_element(value, ask, walk),
-			}
-			if made {
-				kinds = view_kinds()
-			}
+	if back {
+		let made = match value {
+			null => made_element(shorthand, ask, walk),
+			given => made_element(given, ask, walk),
 		}
+		if made {
+			return view_kinds()
+		}
+	}
 	// **Text read whole out of an element a `for` walks of a place** is a
 	// view of it where it goes into a field (ADR-views-v5 D5, #2478).
-	if plain_string(ask.names, found.ty)
-		&& !found.ty.is_nullable
-		&& same_kinds(kinds, owned_kinds()) {
-			let part = match field.value {
-				null => walked_part(shorthand, ask, walk),
-				value => walked_part(value, ask, walk),
-			}
-			if part {
-				kinds = view_kinds()
-			}
-		}
+	let part = match value {
+		null => walked_part(shorthand, ask, walk),
+		given => walked_part(given, ask, walk),
+	}
+	if part {
+		return view_kinds()
+	}
 	// **A field of a lent struct, handed back or stored in a field** of the
 	// struct handed back or put into a `mut` parameter, is a view of that
 	// struct (ADR-views-v5 D5, D16, D32, #2478): `E { v: n.raw }` out of
 	// `n: N`, as `return n.raw` is (`handed_kinds`).
-	if back
-		&& plain_string(ask.names, found.ty)
-		&& !found.ty.is_nullable
-		&& same_kinds(kinds, owned_kinds()) {
-			let through = match field.value {
-				null => false,
-				value => lent_field(value, ask, walk),
-			}
-			if through {
-				kinds = view_kinds()
-			}
+	if back {
+		let through = match value {
+			null => false,
+			given => lent_field(given, ask, walk),
 		}
-	flow_value(going_into(into, found.ty, [], false), field.value, kinds, ask, walk)
-	if field.value == null {
-		kept_literal(shorthand, into, no_path(), found.ty, ask, walk)
+		if through {
+			return view_kinds()
+		}
 	}
+	return kinds.clone()
 }
 
 fn field_value_kinds(
@@ -9913,6 +9973,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 		}
 	}
 	walk.function = own_name(name, ask.names)
+	walk.last_walks = check_last_walks(ask.names, body)
 	walk.grown = grown_text_of(ask.names, body)
 	walk.grown_texts = grown_only_text_of(ask.names, body)
 	walk.locals.clear()
@@ -10831,6 +10892,8 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		closure_owns: false,
 		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
+		last_walks: collections::BTreeMap(),
+		written_keeps: written_keeps_of(ask.names, program.items),
 		grown: collections::BTreeSet(),
 		grown_texts: collections::BTreeSet(),
 	}

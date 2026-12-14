@@ -102,7 +102,7 @@ pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_,
     for arg in mark.args.iter() {
         let word = check_attributes_place_word(unit, arg);
         if nikaia_std::list::contains(&known, &word) { places.insert(word); }
-    }
+    } ::core::mem::drop(known);
     let mut repeatable = false;
     for option in mark.config.iter() {
         if unit.text(option.name) == "repeatable" {
@@ -431,7 +431,7 @@ pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWor
             if word == "" { message = String::from("`@meta::Attribute` takes places, and this is not one."); }
             state.findings.push(check_refusal("NK1102", &attribute.span, message, vec![format!("The places are {}.", check_attributes_places_text())], Some(String::from("Name a place by its word alone: `field`."))));
         }
-    }
+    } ::core::mem::drop(known);
     for option in attribute.config.iter() {
         let option_name = world.here.text(option.name);
         if option_name != "repeatable" {

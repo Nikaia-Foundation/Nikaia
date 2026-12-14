@@ -111,7 +111,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
             },
             _ => { },
         }
-    }
+    } ::core::mem::drop(bodies);
     context.owner = String::from("");
     out.derived = derived_rows(&context.around);
     out.gates = derived_gates(&context.around.derived);
