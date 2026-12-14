@@ -1,0 +1,55 @@
+/// A loop that builds variants of an enum another file of this package
+/// declares, from text a method hands back (#3780): a variant is a value
+/// built, so the text is moved into it and kept nowhere.
+pub struct VariantBesideStream {
+	pub words: Vec[String],
+	pub pos: i64,
+}
+
+impl VariantBesideStream {
+	pub fn peek(ref self, word: String) -> bool {
+		if self.pos >= self.words.len() {
+			return false
+		}
+		return self.words[self.pos] == word
+	}
+
+	pub fn next(mut self) -> String? {
+		if self.pos < self.words.len() {
+			self.pos += 1
+			return self.words[self.pos - 1].clone()
+		}
+		return null
+	}
+
+	pub fn ident(mut self) -> String {
+		return match self.next() {
+			s => s
+			null => ""
+		}
+	}
+}
+
+fn variant_beside_bounds(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> VariantBesidePattern {
+	s.pos += 1
+	return VariantBesidePattern::Repeat(pat)
+}
+
+pub fn variant_beside_parse(mut s: VariantBesideStream) -> VariantBesidePattern {
+	let mut pat = VariantBesidePattern::Cut
+	while true {
+		if s.peek("*") {
+			s.pos += 1
+			pat = VariantBesidePattern::Repeat(pat)
+		} else if s.peek("{") {
+			pat = variant_beside_bounds(s, pat)
+		} else if s.peek("@") {
+			s.pos += 1
+			let id = s.ident()
+			pat = VariantBesidePattern::Bound(pat, id)
+		} else {
+			break
+		}
+	}
+	return pat
+}

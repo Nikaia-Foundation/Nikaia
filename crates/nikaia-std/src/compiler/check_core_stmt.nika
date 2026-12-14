@@ -4426,9 +4426,11 @@ fn check_core_stmt_for[H: CheckHost](
 				// typed what the body builds from an element by the same
 				// words, `a_taking_text_walk`.
 				let keeps = written_keeps_of(world.words, world.here.items)
+				let kept = kept_params_of(world.words, world.here.items)
 				takes = a_taking_text_walk(
 					world.words,
 					keeps,
+					kept,
 					state.current ?? "",
 					whole ?? "",
 					bindings,
