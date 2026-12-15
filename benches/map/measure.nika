@@ -130,10 +130,16 @@ stdin = true
 
 /// A copy of `std` as the working tree has it in `{work}/{side}`, with
 /// `switch.patch` reversed where `before`: `map.rs` over hashbrown again.
+/// The files get the time of the copy (`tar -m`): with the working tree's
+/// times, a file older than the build in a project's `target/` (one a
+/// variant measured before had changed) is not built again, and cargo
+/// counts the variant's `std` (#3915: `std_map.nika` brc found 9994
+/// stations of 10000 on the table side, the `std` of an `eq` that answered
+/// yes after the tag).
 fn sysroot(repo: String, work: String, side: String, before: bool) throws {
 	let dir = f"{work}/{side}"
 	must(
-		f"rm -rf {dir} && mkdir -p {dir} && cd {repo} && git ls-files -z crates packages Cargo.toml Cargo.lock | tar --null -T - -cf - | tar -x -C {dir}",
+		f"rm -rf {dir} && mkdir -p {dir} && cd {repo} && git ls-files -z crates packages Cargo.toml Cargo.lock | tar --null -T - -cf - | tar -x -m -C {dir}",
 		f"the copy of std for {side}",
 	)
 	// `patch`, not `git apply`: run in a directory below the repository's
@@ -147,14 +153,17 @@ fn sysroot(repo: String, work: String, side: String, before: bool) throws {
 }
 
 /// `w` built against the `std` of `side` and counted: its instructions, its
-/// output left in `{work}/out/{side}.{name}`.
+/// output left in `{work}/out/{side}.{name}`. The project is made again
+/// each time: its record of the last build (`cargo-fresh`) would hand back
+/// the program of a `std` that cargo, misled by a file's time, did not build
+/// again (#3915).
 fn count(nikaia: String, repo: String, work: String, side: String, w: Workload) -> i64 throws {
 	let tag = w.name.replace(" ", "-")
 	let proj = f"{work}/project-{side}"
 	let bin = f"{work}/bin/{side}.{tag}"
 	let log = f"{work}/out/{side}.{tag}"
 	must(
-		f"mkdir -p {proj}/src {work}/bin {work}/out && cp {repo}/{w.source} {proj}/src/main.nika",
+		f"rm -rf {proj} && mkdir -p {proj}/src {work}/bin {work}/out && cp {repo}/{w.source} {proj}/src/main.nika",
 		"copy",
 	)
 	write(f"{proj}/nikaia.toml", manifest())
