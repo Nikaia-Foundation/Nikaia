@@ -1032,7 +1032,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     if mapped {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
-        if listed && state.a_lambda_touching_nothing(world, host, &frame, (&args[0])) {
+        if listed && state.a_lambda_touching_nothing(world, host, &frame, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
             if floats { state.facts.float_maps.insert(id_of(expr) as i64); } else {
                 state.facts.fused_maps.insert(id_of(expr) as i64);
                 if state.facts.float_maps.contains(&(id_of(receiver) as i64)) { state.facts.fused_maps.insert(id_of(receiver) as i64); }
@@ -1405,7 +1405,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     if witness >= 0 && !within && !door { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
     if on_timeout >= 0 && !within { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value, span); }
     if door {
-        state.the_witness_takes_no_reference(&(&config[nikaia_std::index::at(witness)]).value, span);
+        state.the_witness_takes_no_reference(&unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span);
         state.facts.witnessed_sets.insert(span.start as i64);
         let mut given: Vec<Expr> = args.copy_owned();
         given.push(unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value.clone());
@@ -1413,7 +1413,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     if within {
         let mut given: Vec<Expr> = args.copy_owned();
-        given.push((&config[nikaia_std::index::at(witness)]).value.clone());
+        given.push(unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value.clone());
         if form_within { return check_core_method_called(state, world, host, expr, on, receiver, method, &given, &format!("{}(within)", name), span); }
         if on_timeout >= 0 {
             given.push(unsafe { nikaia_std::proven::read(&config, (on_timeout) as usize) }.value.clone());

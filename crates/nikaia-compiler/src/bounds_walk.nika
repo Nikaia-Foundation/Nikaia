@@ -7588,6 +7588,57 @@ fn bounding_flag_set(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref Str
 	bounding_push(walk, facts, fact)
 }
 
+/// **Whether `value` is a `bool` by its form** (ADR-prover-loops-v1 D13): a
+/// comparison, `!`, `&&` or `||`. A name or a call may be a number, and a
+/// flag's facts on a number would be false.
+fn bounding_says_bool(value: ref Expr) -> bool {
+	match value {
+		Expr::Unary { op, .. } => {
+			match op {
+				UnaryOp::Not => return true,
+				else => return false,
+			}
+		},
+		Expr::Binary { op, .. } => {
+			match op {
+				BinaryOp::Lt => return true,
+				BinaryOp::Le => return true,
+				BinaryOp::Gt => return true,
+				BinaryOp::Ge => return true,
+				BinaryOp::Eq => return true,
+				BinaryOp::Ne => return true,
+				BinaryOp::And => return true,
+				BinaryOp::Or => return true,
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+}
+
+/// **A flag carries what its value said** (ADR-prover-loops-v1 D13, #3370): `let all =
+/// xs.len() == n` holds `!all || xs.len() == n` and `all || xs.len() != n`,
+/// so `if all` proves what `if xs.len() == n` does. A claim that reads the
+/// name itself is left out.
+fn bounding_flag_holds(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	claim: i64?,
+	denial: i64?,
+) {
+	if claim != null && !walk.arena.mentions(claim ?? 0, name) {
+		let down = bounding_flag_term(walk, facts, name, false) ?? return
+		let fact = walk.arena.or([down, claim ?? 0])
+		bounding_push(walk, facts, fact)
+	}
+	if denial != null && !walk.arena.mentions(denial ?? 0, name) {
+		let up = bounding_flag_term(walk, facts, name, true) ?? return
+		let fact = walk.arena.or([up, denial ?? 0])
+		bounding_push(walk, facts, fact)
+	}
+}
+
 /// How many facts `flagged` keeps of one name.
 fn most_flagged() -> i64 {
 	return 24
@@ -11688,6 +11739,14 @@ fn bounding_let(
 	if names.len() == 2 {
 		halves = bounding_halves(walk, names, value, facts, context, program, words)
 	}
+	// **A comparison held in a `bool` name** (ADR-prover-loops-v1 D13, #3370): read
+	// before the names move, so `let ok = ok && i < n` states nothing.
+	let mut held_claim: i64? = null
+	let mut held_denial: i64? = null
+	if names.len() == 1 && bounding_says_bool(value) {
+		held_claim = bounding_claim(walk, value, facts, context, program, words)
+		held_denial = bounding_denial(walk, value, facts, context, program, words)
+	}
 	// **A `Wide[T]`, and a value `narrow() ?? return` takes out of one, is
 	// the exact value it was made from** (#2647), read before the names move.
 	let mut wide_term: i64? = null
@@ -11739,6 +11798,7 @@ fn bounding_let(
 		Expr::LitBool(up, _) => bounding_flag_set(walk, facts, name, up),
 		else => {},
 	}
+	bounding_flag_holds(walk, facts, name, held_claim, held_denial)
 	// **What every arm of a choice holds** (#1516), beside the range the
 	// arms join to.
 	if value_lin == null {

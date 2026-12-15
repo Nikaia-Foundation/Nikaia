@@ -125,10 +125,10 @@ impl Splitter {
             }
             let c = *(&self.c[nikaia_std::index::at(self.at)]);
             let next = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) } < self.c.len() as i64;
-            if c == '{' && next && *(&self.c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })]) == '{' {
+            if c == '{' && next && *unsafe { nikaia_std::proven::read(&self.c, (nikaia_std::proven::add::<i64>(self.at, 1)) as usize) } == '{' {
                 text.push('{');
                 self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 2) };
-            } else if c == '}' && next && *(&self.c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(self.at, 1) })]) == '}' {
+            } else if c == '}' && next && *unsafe { nikaia_std::proven::read(&self.c, (nikaia_std::proven::add::<i64>(self.at, 1)) as usize) } == '}' {
                 text.push('}');
                 self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 2) };
             } else if c == '{' {

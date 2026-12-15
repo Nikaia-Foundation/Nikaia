@@ -307,7 +307,7 @@ pub(crate) fn shown_code(params: &[Ty], result: Option<&Ty>, is_sync: bool, can_
         if !listed.is_empty() { listed.push_str(", "); }
         let (mark, written) = shown_param(part);
         listed.push_str(&mark);
-        if named { listed.push_str(&format!("{}: ", *(&spelled.params[(at) as usize]))); }
+        if named { listed.push_str(&format!("{}: ", *unsafe { nikaia_std::proven::read(&spelled.params, (at) as usize) })); }
         listed.push_str(&written);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
