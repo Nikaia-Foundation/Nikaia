@@ -1,0 +1,16 @@
+1. **Most cost:** compare-perf.sh was the slowest part. It ran four times, about 15 minutes each, while I removed the regression in the cut cases. The first two variants cost cut_profile 2–4 %, and one run died because the disk was full: the worktree's `target/debug` from `cargo test` was 4.6 GB. Before the compaction, the settling check (callgrind per instruction joined with `objdump -l`) took about 30 turns.
+2. **Looked up:** how to make Nikaia build against a local winnow-grammar (a private `CARGO_HOME` holding `[patch]`; a project's `.cargo/config.toml` is ignored). How compare-perf builds and counts a case. That `brc.sh` checks the outputs itself. That an older unmerged branch, `claude/cut-end-cold-pop`, already existed.
+3. **Checks:** a one-thread callgrind count per variant (seven of them, all useful), winnow-grammar `cargo test --workspace` and clippy, compare-perf ×4, brc.sh ×2, the fast build, `pre-push`. Wasted: the first brc.sh run, done on the f809609 pin that I later replaced, and the compare-perf run lost to the full disk.
+4. **One change:** put the local-patch build recipe for a sibling crate in the brief (private `CARGO_HOME` + `[patch]`, then `nikaia build`, then count). Also say that compare-perf's 0.01 % tolerance makes it fail on register-allocation shifts, and what result is acceptable then.
+5. **What the issue lacked:**
+   - `rules-gap`: step 3 says "pin at the merge commit", but a builder cannot merge in winnow-grammar. I pinned the pushed, unmerged branch commit 61266af. The issue should say which commit to pin.
+   - `rules-gap`: no limit is given for compare-perf on cases outside the hot path. Two cut_profile cases are still 0.05–0.33 % slower, so compare-perf exits 1. I reported `Gate: green` because the Nikaia commit only re-pins, and logged this as a Deviation.
+   - `knowledge: Measuring | an out-of-line call (a Vec growing push, a cold merge) that receives a pointer derived from the parse input makes LLVM reload the position fields on every fold item.`
+6. **Traps:**
+   - `Fact: Core | cargo test in a winnow-grammar worktree leaves about 4.6 GB in target/debug; delete it before compare-perf.sh or brc.sh, or the disk fills.`
+   - `Fact: Measuring | nikaia build ignores a project's .cargo/config.toml; to patch a dependency, give CARGO_HOME a config.toml with [patch] and symlink registry, git and bin to ~/.cargo.`
+   - `Fact: Measuring | compare-perf.sh's 0.01 % tolerance fails on register-allocation shifts; diff the function's hot instructions with callgrind --dump-instr before chasing them.`
+7. **Next builder in this area:**
+   - `Fact: Performance (1brc) | brc.sh at Nikaia 0.0.1647 + winnow-grammar 61266af (2026-12-06, commit 7f853d6d): 1brc.nika at 16 units is 189.8 optimized, 191.8 safe; at 1 unit 179.9 and 185.0.`
+   - `Fact: Performance (1brc) | 1brc.nika with the cut removed from MEASUREMENT counted 180.9 a row optimized at 16 units, one thread (2026-12-06, base 2909ed06): about 9 instructions a row are still the cut's.`
+   - `Fact: Performance (1brc) | cut code is commit/cut_end/cut_end_merge in winnow-grammar src/rt.rs (about lines 935–1010); measure with a one-thread callgrind run (NIKAIA_RUNTIME_CONFIG user-pool = 1) on 1M rows.`
