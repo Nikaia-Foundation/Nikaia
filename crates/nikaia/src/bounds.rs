@@ -226,8 +226,8 @@ pub fn body_key(body: &crate::ast::Block) -> Option<BodyKey> {
 /// blocks left in and read as code that may change what it reaches, and the
 /// lowering of the same source parsed again with the tests as functions takes
 /// that proof. Both parses read the same bytes, so their nodes have the same
-/// ids and their bodies the same [`BodyKey`]s; the test functions have no
-/// node the proof holds, so every check in them stays.
+/// ids and their bodies the same [`BodyKey`]s; each test function keeps what
+/// the walk of its `test` block proved of its own lines, nothing more.
 pub fn hand_over(proved: &Parsed, lowered: &Parsed) {
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         let map = kept.get_or_insert_with(HashMap::new);

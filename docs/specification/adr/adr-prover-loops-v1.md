@@ -435,8 +435,11 @@ functions rely on, and give up each fact it could break:
 
 The lowering of the same source parsed again with its tests as functions takes
 that proof (`bounds::hand_over`): both parses read the same bytes, so their
-nodes have the same ids and their bodies stand at the same places. The test
-functions hold no node the proof holds, so every check in them stays.
+nodes have the same ids and their bodies stand at the same places. Each
+`test` block's body is walked last, as a function no one calls, for what its
+own lines prove (a list's `len()` is not negative, an index its own loop
+bounds); it changes no rule and derives no precondition, and the test
+function the lowering makes of it keeps exactly those facts.
 Criterion: no second walk of a file with tests in the callgrind of `nikaia
 lower-std` on `packages/logic`, and the lowered library proves at least what
 D17 proved, but for the facts a test breaks.
