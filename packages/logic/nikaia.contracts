@@ -3056,35 +3056,32 @@ signature = "(x: ref SvBigRow, mx: ref bigint::BigInt, y: ref SvBigRow, my: ref 
 
 [fn."sv_big_delta_add"]
 sync = "inferred"
-keeps = ["a", "b"]
+keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigDelta, keep b: ref SvBigDelta) -> SvBigDelta"
+signature = "(a: ref SvBigDelta, keep b: ref SvBigDelta) -> SvBigDelta"
 
 [fn."sv_big_delta_cmp"]
 sync = "inferred"
-keeps = ["a", "b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigDelta, keep b: ref SvBigDelta) -> i64"
+signature = "(a: ref SvBigDelta, b: ref SvBigDelta) -> i64"
 
 [fn."sv_big_delta_cmp_small"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigDelta, b: ref SvDelta) -> i64"
+signature = "(a: ref SvBigDelta, b: ref SvDelta) -> i64"
 
 [fn."sv_big_delta_narrow"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed"]
-signature = "(keep a: ref SvBigDelta) -> SvDelta?"
+signature = "(a: ref SvBigDelta) -> SvDelta?"
 
 [fn."sv_big_delta_of"]
 sync = "inferred"
@@ -3095,19 +3092,17 @@ signature = "(a: ref SvDelta) -> SvBigDelta"
 
 [fn."sv_big_delta_scale"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "n: borrowed", "d: borrowed"]
-signature = "(keep a: ref SvBigDelta, n: ref bigint::BigInt, d: ref bigint::BigInt) -> SvBigDelta"
+signature = "(a: ref SvBigDelta, n: ref bigint::BigInt, d: ref bigint::BigInt) -> SvBigDelta"
 
 [fn."sv_big_delta_sub"]
 sync = "inferred"
-keeps = ["a", "b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigDelta, keep b: ref SvBigDelta) -> SvBigDelta"
+signature = "(a: ref SvBigDelta, b: ref SvBigDelta) -> SvBigDelta"
 
 [fn."sv_big_delta_zero"]
 sync = "inferred"
@@ -3152,35 +3147,32 @@ signature = "(keep n: bigint::BigInt, d: bigint::BigInt) -> SvBigRat"
 
 [fn."sv_big_rat_add"]
 sync = "inferred"
-keeps = ["a", "b"]
+keeps = ["b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigRat, keep b: ref SvBigRat) -> SvBigRat"
+signature = "(a: ref SvBigRat, keep b: ref SvBigRat) -> SvBigRat"
 
 [fn."sv_big_rat_cmp"]
 sync = "inferred"
-keeps = ["a", "b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigRat, keep b: ref SvBigRat) -> i64"
+signature = "(a: ref SvBigRat, b: ref SvBigRat) -> i64"
 
 [fn."sv_big_rat_div"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
+signature = "(a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
 
 [fn."sv_big_rat_floor"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed"]
-signature = "(keep a: ref SvBigRat) -> bigint::BigInt"
+signature = "(a: ref SvBigRat) -> bigint::BigInt"
 
 [fn."sv_big_rat_int"]
 sync = "inferred"
@@ -3191,19 +3183,17 @@ signature = "(keep n: bigint::BigInt) -> SvBigRat"
 
 [fn."sv_big_rat_mul"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
+signature = "(a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
 
 [fn."sv_big_rat_narrow"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed"]
-signature = "(keep a: ref SvBigRat) -> SvRat?"
+signature = "(a: ref SvBigRat) -> SvRat?"
 
 [fn."sv_big_rat_of"]
 sync = "inferred"
@@ -3214,19 +3204,17 @@ signature = "(a: ref SvRat) -> SvBigRat"
 
 [fn."sv_big_rat_scale"]
 sync = "inferred"
-keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "n: borrowed", "d: borrowed"]
-signature = "(keep a: ref SvBigRat, n: ref bigint::BigInt, d: ref bigint::BigInt) -> SvBigRat"
+signature = "(a: ref SvBigRat, n: ref bigint::BigInt, d: ref bigint::BigInt) -> SvBigRat"
 
 [fn."sv_big_rat_sub"]
 sync = "inferred"
-keeps = ["a", "b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(keep a: ref SvBigRat, keep b: ref SvBigRat) -> SvBigRat"
+signature = "(a: ref SvBigRat, b: ref SvBigRat) -> SvBigRat"
 
 [fn."sv_big_reduced"]
 sync = "inferred"
@@ -3237,11 +3225,10 @@ signature = "(keep cols: Vec[i64], keep ks: Vec[bigint::BigInt]) -> SvBigRow"
 
 [fn."sv_big_sum_add"]
 sync = "inferred"
-keeps = ["sum"]
 panics = true
 touches = []
 views = ["sum: borrowed", "m: borrowed", "row: borrowed"]
-signature = "(keep sum: ref SvBigSum, m: ref bigint::BigInt, row: ref SvRow) -> SvBigSum"
+signature = "(sum: ref SvBigSum, m: ref bigint::BigInt, row: ref SvRow) -> SvBigSum"
 
 [fn."sv_big_sum_zero"]
 sync = "inferred"
