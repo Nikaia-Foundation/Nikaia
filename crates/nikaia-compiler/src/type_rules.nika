@@ -3852,7 +3852,9 @@ fn tr_sized_body(
 }
 
 fn tr_sized_entry() -> String {
-	return "sized_len_at_entry"
+	// **Its `_` keeps rustc quiet** (#3870): where every claim that reads it is
+	// proved, the build drops them and nothing reads it.
+	return "_sized_len_at_entry"
 }
 
 fn tr_sized_element() -> String {

@@ -2047,7 +2047,7 @@ pub(crate) fn tr_sized_body(words: &winnow_grammar::InternerContext, intern: &mu
     body.stmts = stmts;
 }
 
-pub(crate) fn tr_sized_entry() -> String { String::from("sized_len_at_entry") }
+pub(crate) fn tr_sized_entry() -> String { String::from("_sized_len_at_entry") }
 
 pub(crate) fn tr_sized_element() -> String { String::from("sized_element") }
 

@@ -1,4 +1,4 @@
-error[NK1300]: `assert(sized_len_at_entry == 0; message: "`impl Iterator for Countdown sized` claims `next` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)")` is not proved: nothing before it shows it.
+error[NK1300]: `assert(_sized_len_at_entry == 0; message: "`impl Iterator for Countdown sized` claims `next` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)")` is not proved: nothing before it shows it.
    --> tests/a_sized_iterators_next_ends_only_at_length_none.nika:10:3
     |
  10 | 		return null if self.left <= 1
