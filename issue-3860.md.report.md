@@ -1,0 +1,23 @@
+Result: done
+Files: crates/nikaia-compiler/src/type_rules.nika crates/nikaia-compiler/src/lowered/type_rules.rs crates/nikaia-compiler/src/prover_walk.nika crates/nikaia-compiler/src/lowered/prover_walk.rs crates/nikaia-compiler/src/prover_state.nika crates/nikaia-compiler/src/lowered/prover_state.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_sized_iterator_never_has_a_length_below_none.nika tests/compiler/tests/a_sized_iterator_never_has_a_length_below_none.stderr tests/compiler/tests/a_sized_iterators_next_leaves_its_length_one_less.nika tests/compiler/tests/a_sized_iterators_next_leaves_its_length_one_less.stderr tests/compiler/tests/a_sized_iterators_next_ends_only_at_length_none.nika tests/compiler/tests/a_sized_iterators_next_ends_only_at_length_none.stderr tests/compiler/tests/a_sized_iterator_proves_its_three_claims.nika tests/compiler/tests/a_sized_iterator_proves_its_three_claims.stdout tests/compiler/tests/a_sized_iterator_with_a_rule_resumes_when_its_length_falls.nika tests/compiler/tests/a_sized_iterator_with_a_rule_resumes_when_its_length_falls.stdout tests/compiler/tests/a_throw_after_a_type_rule_check_still_leaves_its_branch.nika tests/compiler/tests/a_throw_after_a_type_rule_check_still_leaves_its_branch.stdout tests/compiler/tests/a_call_that_fails_with_self_s_rule_broken_stops_at_the_claim_before_it.stdout tests/compiler/tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.asserts tests/compiler/tests/a_false_rule_literal_inside_a_list_literal_is_refused.stderr tests/compiler/tests/a_generic_struct_s_broken_rule_is_reported.stderr tests/compiler/tests/a_write_that_breaks_a_field_rule_in_a_mut_self_method_is_reported.stderr
+Commit: type rules: a sized iterator proves its three claims (ADR-iterator-v2 D6)
+Body: `sized` adds `0 <= self.len()` to the type's rule and claims at each `next`/`next_back` exit that an element leaves len one less and `null` comes only at len 0 (NK1300, or a run-time check under unproved-claims = "warn"). Defect fixes inside: the prover reads a `len` past the rule's claims before it (a rule broke #3847's resumes proof); a rule-wrapped `throw` block still ends its branch for the prover (false NK1300, test a_throw_after_a_type_rule_check_still_leaves_its_branch failed on 2994503565f2 and 3f06843ffe44); each statement's check stands at its own span (the throw line, not the method's); NK1207 notes the claim it shows false.
+Fixes: #3860
+Tests: filters prove 207, sized 11, resumes 8, iterator 22, iterator_a_declared 1, assert 13, return 74 passed; rule 87, throw 56, catch 63 pass except settings-differ rustc-warning failures on a cold cache (a_loop_catch_opens… passes on a warm rerun); the three probes were accepted by the old compiler; pre-push green
+Gate: green
+Deviation: one commit, not a separate defect-fix commit: commit.nika refuses a lowered/ file without lowered.rs, whose digest names the whole set; claim 2's probe draws NK1207 (shown false every time), its note naming the claim; two existing tests re-blessed because the throw check now points at the `throw` line (34, 38) instead of the method line
+Found: the prover reads no comparison with `null`, so claim 3 of a `next` that hands back a computed optional cannot be proved: `fn f(a: i64) -> i64? { let g: i64? = a; assert(g != null || a == 7; message: "two"); return g }` gives NK1300 "it is not a comparison of whole numbers the prover reads", and it should prove (g holds a); cause suspected in the prover's comparison reading (prover_walk.nika), no decision yet
+Needs: none
+Changelog: A `sized` iterator proves its three claims (ADR-iterator-v2 D6): its length never below 0, an element leaves it one less, `null` only at 0; an unproved one is NK1300 naming it.
+Issue: fits I1-I13
+Owner: none
+Comment: none
+Friction: `nikaia fmt` is not idempotent on type_rules.nika (a second run changed 116 lines); a cold test cache makes a rustc dead-code warning show in one --both-settings setting only (settings-differ failures, gone on a warm rerun); tests/compiler/tests/nikaia.contracts and nikaia.derived appeared untracked (03:14, not committed)
+Disk freed: target/i3860 deleted; cache 2.3G, / 27G free of 252G, no new cache entry over 100 MB
+Reviewed: 36524cc04bbada3f8400ff99b1b3bc88708afc10158bf455104bc3f02d686719
+Pushed: local 193b1837b71f074dd6ef6ecdc0123a5dda4bc5f9
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDv58s4ABZjDMtxcbrQ
+Supervisor: 2026-12-15: auto-accepted (Result/Deviation as written)
+Supervisor: 2026-12-15: accepted; the prover's missing `null` comparison is filed as #3870.
