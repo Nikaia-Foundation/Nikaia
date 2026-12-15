@@ -44,6 +44,8 @@ fn frame_rounds() -> i64 {
 fn bounds_around(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
 	ledgers: ref Vec[ref Ledger],
 	std_receivers: ref collections::BTreeMap[i64, String],
 	simd_loads: ref collections::BTreeMap[i64, i64],
@@ -52,6 +54,7 @@ fn bounds_around(
 	let mut around = Around {
 		functions: bm_free_functions(ledgers),
 		changing_methods: bm_changing_methods(ledgers),
+		changing_params: bm_changing_params(ledgers),
 		changing_receivers: collections::BTreeSet(),
 		frames: collections::BTreeMap(),
 		rules: [],
@@ -74,6 +77,11 @@ fn bounds_around(
 							let written = name ?? continue
 							if args.iter().any(fn(a) { a.mutable }) {
 								around.changing_methods.insert(words.resolve(written).clone())
+								changing_params_join(
+									around.changing_params,
+									words.resolve(written).clone(),
+									args.iter().map(fn(a) { a.mutable }).collect(),
+								)
 							}
 							if receiver?.is_mut ?? false {
 								around.changing_receivers.insert(words.resolve(written).clone())
@@ -130,8 +138,10 @@ fn bounds_around(
 	let rules = rules_candidates(program, beside, context, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1
-	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11).
-	context.around.derived = derived_of(program, beside, words)
+	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
+	// those of the files beside it asked at its calls, and its own taken
+	// with what their calls there proved (#1402).
+	context.around.derived = derived_of(program, beside, foreign, taken, words)
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, words)
@@ -173,6 +183,7 @@ fn frame_context(
 		whole_types: collections::BTreeMap(),
 		whole_loops: collections::BTreeMap(),
 		whole_parts: collections::BTreeMap(),
+		whole_arms: collections::BTreeMap(),
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
 		trace: [],
@@ -644,6 +655,10 @@ struct FieldsScan {
 /// proved exactly what reading the file beside whole took out.
 pub struct BoundsBeside {
 	pub names: collections::BTreeSet[String],
+	/// Of `names`, those met only as the callee of a call in a body the
+	/// walks visit (ADR-prover-found-facts-v1 D11, #1402): a private
+	/// function of another file named only so takes what these calls prove.
+	pub called: collections::BTreeSet[String],
 	pub declared: collections::BTreeSet[String],
 	pub reached: collections::BTreeSet[String],
 	pub has_main: bool,
@@ -703,6 +718,34 @@ pub fn bounds_beside(
 	for item in program.set_aside {
 		derived_item_names(item.node, words, names)
 	}
+	let mut calls = derived_scan()
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, config, body, .. } => {
+				derived_body(args, config, body, words, calls)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, config, body, .. } => {
+							derived_body(args, config, body, words, calls)
+						},
+						else => {},
+					}
+				}
+			},
+			else => derived_item_names(item.node, words, calls.values),
+		}
+	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, calls.values)
+	}
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in calls.calls {
+		if !calls.values.contains(name) {
+			called.insert(name.clone())
+		}
+	}
 	let mut scan = FieldsScan {
 		live: collections::BTreeMap(),
 		walked: false,
@@ -734,6 +777,7 @@ pub fn bounds_beside(
 	bounds_constructors(program, words, constructors)
 	return BoundsBeside {
 		names,
+		called,
 		declared,
 		reached,
 		has_main,

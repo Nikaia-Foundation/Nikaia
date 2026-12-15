@@ -337,7 +337,7 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
         Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let a = match loop_read(arena, receiver, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let b = match loop_read(arena, (&args[0]), &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let b = match loop_read(arena, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let picked = words.resolve(method);
             let result = arena.var(&format!("{}~{}", picked, arena.nodes.len() as i64));
             for fact in min_max_facts(arena, picked, result, a, b) { path.constraints.push(fact); }

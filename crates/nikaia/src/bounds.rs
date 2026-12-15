@@ -77,6 +77,9 @@ pub struct Proven {
     pub derived: Vec<String>,
     /// What keeps each function from its callers' bounds (#1863).
     pub gates: BTreeMap<String, String>,
+    /// What the unit's calls proved of the other files' candidates
+    /// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name.
+    pub across: BTreeMap<String, Vec<String>>,
     /// What `--bounds-trace` shows (#1495): each goal of the line asked.
     pub trace: Vec<String>,
     /// Each type's rules, found or not, with why, where `--asserts` asked
@@ -237,6 +240,36 @@ pub fn hand_over(proved: &Parsed, lowered: &Parsed) {
     }
 }
 
+/// **What a unit's walk is handed of the package's other files**
+/// (ADR-prover-found-facts-v1 D11, #1402): their candidates its calls are
+/// asked about, and what their calls proved of its own.
+#[derive(Clone, Default, Debug)]
+pub struct Across {
+    pub foreign: Vec<nikaia_compiler::bounds_derived::DerivedFunction>,
+    pub taken: BTreeMap<String, Vec<String>>,
+}
+
+/// Each unit's [`Across`], set by the package's proof
+/// (`contracts::panics::infer`) before any of its units is proved there.
+static ACROSS: std::sync::Mutex<Option<HashMap<usize, Across>>> = std::sync::Mutex::new(None);
+
+/// Hands `parsed` its [`Across`] for every later proof of it.
+pub fn set_across(parsed: &Parsed, across: Across) {
+    if let Ok(mut all) = ACROSS.lock() {
+        all.get_or_insert_with(HashMap::new)
+            .insert(unit_of(parsed), across);
+    }
+}
+
+/// The [`Across`] `parsed` was handed, else none.
+fn across_of(parsed: &Parsed) -> Across {
+    ACROSS
+        .lock()
+        .ok()
+        .and_then(|all| all.as_ref()?.get(&unit_of(parsed)).cloned())
+        .unwrap_or_default()
+}
+
 /// The question a handed proof answers: any ([`hand_over`]).
 const HANDED: [u64; 1] = [u64::MAX];
 
@@ -259,6 +292,12 @@ fn question_of(
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
     let _ = write!(files, "{} {}", unit_of(parsed), parsed.program.items.len());
+    // What the other files' calls proved, and what they ask (#1402).
+    let across = across_of(parsed);
+    let _ = write!(files, " {:?}", across.taken);
+    for function in &across.foreign {
+        let _ = write!(files, " {:?}", function.name);
+    }
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
@@ -301,6 +340,7 @@ fn question_of(
                 &facts.whole_types,
                 &facts.whole_loops,
                 &facts.whole_parts,
+                &facts.whole_arms,
                 &facts.array_lengths,
                 &facts.comptime_values,
                 &facts.list_indices,
@@ -412,6 +452,7 @@ pub fn proven_asked(
     rules: bool,
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
+    let across = across_of(parsed);
     let all = nikaia_compiler::bounds_proven::bounds_proven(
         &parsed.program,
         &parsed.interner,
@@ -424,6 +465,8 @@ pub fn proven_asked(
             .filter(|p| !std::ptr::eq(**p, parsed))
             .map(|p| p.bounds_beside())
             .collect::<Vec<_>>(),
+        &across.foreign.iter().collect::<Vec<_>>(),
+        &across.taken,
         facts,
         ledgers,
         nonnegative,
@@ -481,6 +524,7 @@ pub fn proven_asked(
         calls: all.calls,
         derived: all.derived,
         gates: all.gates,
+        across: all.across,
         trace: all.trace,
         rules: all.rules,
     }

@@ -4,7 +4,7 @@
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_table_with_one_key_twice(&mut self, bound: &str, key: &str, first: i64, again: i64, span: &Span) { self.findings.push(check_refusal("NK1169", span, format!("`{}` has the key `{}` twice.", bound, key), vec![format!("Pairs {} and {} both use it, and a table holds one value per key.", first + 1, again + 1)], Some(String::from("Remove one of them, or give them different keys.")))); }
+    pub(crate) fn a_table_with_one_key_twice(&mut self, bound: &str, key: &str, first: i64, again: i64, span: &Span) { self.findings.push(check_refusal("NK1169", span, format!("`{}` has the key `{}` twice.", bound, key), vec![format!("Pairs {} and {} both use it, and a table holds one value per key.", unsafe { nikaia_std::proven::add::<i64>(first, 1) }, unsafe { nikaia_std::proven::add::<i64>(again, 1) })], Some(String::from("Remove one of them, or give them different keys.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_table_key_that_is_not_text(&mut self, bound: &str, key: &str, span: &Span) { self.findings.push(check_refusal("NK1170", span, format!("`{}` uses `{}` as its keys, but a fixed table's keys are text.", bound, key), vec![String::from("A fixed table looks up text keys. Numbers or `bool`s as keys need a different kind of table, which isn't available yet.")], Some(String::from("Write the keys as text, or use a `collections::HashMap` built while the program runs.")))); }

@@ -10358,19 +10358,21 @@ copies = true
 # **The position `n` units on, in the one unit written** (ADR-text-positions-v3 D4):
 # `scalars:`, `graphemes:` or `bytes:`, exactly one (`NK1285`); `null` past the
 # end, and for `bytes:` inside a scalar. A position of the same text, which the
-# compiler finds the move by (D5, `NK1214`).
+# compiler finds the move by (D5, `NK1214`). It cannot panic in any unit: the
+# checker accepts a move only at a position it followed to that text (D5, D9),
+# so where the walk cuts the text at the position, that is a boundary of it (D8).
 [fn."text::Pos::forward"]
 pub = true
-panics = true
+panics = false
 sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"
 
 # **The position `n` units back**, as `forward` (ADR-text-positions-v3 D4): `null` before the
-# start, and for `bytes:` inside a scalar.
+# start, and for `bytes:` inside a scalar. It cannot panic, as `forward`.
 [fn."text::Pos::back"]
 pub = true
-panics = true
+panics = false
 sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"

@@ -8,6 +8,27 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1779] — 2026-12-15
+
+**Builders' changes (#3886, #3059, #3865)**
+- A `keep` parameter of type `ref Bytes` that the body stores as a view (a `ref Bytes` map key or list element) now lowers: it takes the caller's bytes as they are instead of a copy that died with the call (NK1343 "temporary value dropped while borrowed").
+- simd::Fixed gains a.shuffle_with(b, of): a vector from the lanes of two by constant indices below 2N (NK1298 from 2N on); shuffle and shuffle_with also work on f32 and f64 lanes (ADR-377 D12, D16)
+- Boxes built by recursion read the task's block once | A function that builds boxes in the task's block, and cannot pause, now reads the block once and hands it to the calls that build boxes too. Before, every box read the thread-local. binary-trees' bottom_up does 9 % less work a node (33.9 -> 30.9 instructions).
+
+## [0.0.1778] — 2026-12-15
+
+**Builders' changes (#2613, #2663, #585, #1402, #2946, #3309, #3369)**
+- CI: on a push that changes the program std, the build job builds all five std trees and saves them before the shards start; no shard compiles nikaia-std again (#2613).
+- A move of a text position, `forward` or `back` in any unit, can no longer panic by its ledger, so a task that only moves positions needs no `throws` (ADR-text-positions-v3 D5, D8)
+- Fixed: a field of a type declared in another file, read through a lent parameter, is handed back as a view (#585).
+- Fixed: NK2302 for a trait impl's result marks each parameter it names, and an impl's written `from` is held against the trait's (#585).
+- A private function now takes the bounds its callers in the package's other files prove (ADR-prover-found-facts-v1 D11); `--bounds` lists such a derived precondition as proved at the calls in the package's other files.
+- The bounds prover reads a guard comparing a name with a text literal, derives a private function's bounds from callers in other files even where files call each other (a cycle is cut where it loses fewest), and keeps what it knew of an argument a method of another file takes by reference; the chain-loop emission's arguments are proved again (#2946)
+- Bounds: a whole number a `match` arm binds is a number of the prover, so an `if` in the arm or the arm's guard proves the index it guards (#3309).
+- Bounds: `n % c` by a constant is a fact the prover reads (`assert(a.len() % 2 == 0)` makes the length even), and a `while` counter every turn moves by a multiple of k keeps its remainder by k, so `a[i + 1]` under `i += 2` and an even length is proved (#3369).
+- Faster `check --bounds` on long chains of additions to one variable: the walk collects a shifted fact's sums, and the checker and the assert prover no longer copy state that grows with each assignment (N=256: 1270 M to 529 M instructions).
+- A call that only grows a list keeps what held of the list's old length together with that length's floor of 0 (ADR-prover-found-facts-v1 D16), so `let before = xs.len()`, a growing call, then `xs.len() - before` or `before - k` is proved inside a loop too.
+
 ## [0.0.1777] — 2026-12-15
 
 **Builders' changes (#3458, #3462)**

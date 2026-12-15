@@ -1300,6 +1300,7 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 	let base = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 	drive_merge_lock("merging the queue")
 	let mut merged: Vec[String] = []
+	let mut tips: Vec[String] = []
 	for lane in lanes.iter() {
 		process::run(
 			"git",
@@ -1327,6 +1328,7 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 				continue
 			}
 			merged.push(lane.clone())
+			tips.push(tip.clone())
 		}
 		let mut n: i64 = 0
 		let listed = process::run("git", ["ls-tree", "--name-only", f"origin/queue-reports/{lane}"]).stdout.trim().clone()
@@ -1343,22 +1345,38 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 	let mut brought: Vec[String] = []
 	for line in process::run("git", ["diff", "--name-only", base.clone(), "HEAD"]).stdout.split("\n") { brought.push(line.trim().clone()) }
 	if merged.len() > 0 && drive_merge_generates(brought) {
-		drive_queue_regenerate(base, merged, lower, build, badges)
+		drive_queue_regenerate(base, merged, tips, lower, build, badges)
 	}
 	drive_merge_unlock()
 	println(f"QUEUE HEAD {drive_short(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())}")
 }
 
 // Merges TIP, LANE's queue ref, into HEAD without regenerating (drive_queue_merge):
-// a conflict only in generated files takes HEAD's copy and the merge is
-// committed; any other conflict, or a merge git refuses, is aborted. ""
-// when committed, else why it was not.
+// a conflict only in generated files takes the lane's copy (the regeneration
+// starts from it, as a pull's does) and the merge is committed; any other
+// conflict, or a merge git refuses, is aborted. Whether the merge happened is
+// read from HEAD, not from git's exit codes (red lane, 2026-12-15: a merge
+// reported failed was in HEAD, and the next lane's line was taken for it):
+// "" when TIP is in HEAD afterwards, else why it is not, in git's words.
 fn drive_queue_merge_one(lane: String, tip: String) -> String throws {
+	let before = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	let why = drive_queue_merge_try(lane.clone(), tip.clone())
+	let has = process::run("git", ["merge-base", "--is-ancestor", tip, "HEAD"]).ok
+	if has && why != "" { drive_log(f"QUEUE {lane}: merged although git said: {why}") }
+	if has { return "" }
+	let now = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	if now != before { return f"HEAD moved to {drive_short(now)} without the lane's commit ({why})" }
+	return if why == "" { "the merge left no commit" } else { why }
+}
+
+// drive_queue_merge_one's merge itself: "" when git reported no failure,
+// else git's own words.
+fn drive_queue_merge_try(lane: String, tip: String) -> String throws {
 	let run = process::run("git", ["merge", "-q", "--no-ff", "--no-commit", "--autostash", "-m", f"Merge queue/{lane} into develop", tip])
 	let git_dir = process::run("git", ["rev-parse", "--git-dir"]).stdout.trim().clone()
 	if !fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) {
 		if run.ok { return "" }
-		return f"git refused the merge: {(run.stderr + run.stdout).trim().split("\n").collect()[0]}"
+		return f"git refused the merge: {drive_git_said(run.stderr + run.stdout)}"
 	}
 	let unmerged = process::run("git", ["diff", "--name-only", "--diff-filter=U"]).stdout.trim().clone()
 	let mut sources: Vec[String] = []
@@ -1369,8 +1387,8 @@ fn drive_queue_merge_one(lane: String, tip: String) -> String throws {
 			sources.push(path)
 			continue
 		}
-		let took = if process::run("git", ["cat-file", "-e", f"HEAD:{path}"]).ok {
-			process::run("git", ["checkout", "HEAD", "--", "./" + path])
+		let took = if process::run("git", ["cat-file", "-e", f"MERGE_HEAD:{path}"]).ok {
+			process::run("git", ["checkout", "MERGE_HEAD", "--", "./" + path])
 		} else {
 			process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", "./" + path])
 		}
@@ -1381,78 +1399,117 @@ fn drive_queue_merge_one(lane: String, tip: String) -> String throws {
 		drive_autostash_settle(f"merging queue/{lane}")
 		return f"conflicts in {sources.join(" ")}"
 	}
-	if !process::run("git", ["commit", "-q", "--no-edit"]).ok {
+	let committed = process::run("git", ["commit", "-q", "--no-edit"])
+	if fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) {
 		process::run("git", ["merge", "--abort"])
 		drive_autostash_settle(f"merging queue/{lane}")
-		return "the merge commit failed"
+		return f"the merge commit failed: {drive_git_said(committed.stderr + committed.stdout)}"
 	}
 	drive_autostash_settle(f"merging queue/{lane}")
+	if !committed.ok { return f"git commit said: {drive_git_said(committed.stderr + committed.stdout)}" }
 	return ""
 }
 
-// The generated files of HEAD made again once for the batch of LANES merged
-// since BASE (drive_queue_merge): in the tree worktree moved to HEAD's tree
-// (drive_tree_move), BUILD, and where it fails LOWER first, then BUILD and
-// LOWER until the lowered files settle (at most 5 rounds); the lowered files
-// that changed are copied into the checkout, the badges (BADGES) and the
-// ledgers made again, and all of it committed as `queue: regenerate the
-// generated files of <lanes>`, `QUEUE regenerated <paths>` and `QUEUE timing
-// ...` printed. A failure prints `QUEUE-REGENERATE failed: <why>` with the
-// command that takes the batch back (`git reset --keep <base>`) and exits 2:
-// the red session decides which lanes to merge again.
-fn drive_queue_regenerate(base: String, lanes: Vec[String], lower: String, build: String, badges: String) throws {
+// The generated files of HEAD made again once for the batch of LANES (their
+// queue tips TIPS) merged since BASE (drive_queue_merge), in the tree
+// worktree moved to HEAD's tree (drive_tree_move), until a start works:
+// first BUILD as the tree stands, and where it fails LOWER with the compiler
+// the tree target holds (develop's, from before the batch); then, where
+// that fails too, with the compiler of each lane in turn (drive_tree_exe of
+// its tip), since a lane that changed the emitter brings lowered files the
+// old compiler writes back wrong (red lane, 2026-12-15: E0507 in
+// bounds_derived.rs). From a start that works, BUILD and LOWER until the
+// lowered files settle (at most 5 rounds): the merged compiler writes them.
+// The lowered files that changed are copied into the checkout, the badges
+// (BADGES) and the ledgers made again, and all of it committed as `queue:
+// regenerate the generated files of <lanes>`; `QUEUE regenerated <n> files`
+// and `QUEUE timing ...` printed. When every start fails, `QUEUE-REGENERATE
+// failed: <why of each>` with the command that takes the batch back (`git
+// reset --keep <base>`), exit 2: the red session decides which lanes to
+// merge again.
+fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], lower: String, build: String, badges: String) throws {
 	let began = drive_now()
 	let mut times: Vec[String] = []
 	let tree = drive_operand(process::run("git", ["rev-parse", "HEAD^{tree}"]).stdout.trim().clone())
-	let wt = drive_tree_move(tree.clone(), "QUEUE not regenerated")
-	let mut failed: String = ""
-	if wt == "" { failed = "no worktree of HEAD's tree" }
-	process::run("rm", ["-f", drive_abs(drive_tree_target()) + "/fast/nikaia.crates"])
-	let mut at = drive_now()
-	if failed == "" {
-		let first = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
-		times.push(f"build {drive_now() - at}s")
-		if !first.ok {
+	let mut starts: Vec[String] = ["develop's compiler"]
+	for lane in lanes.iter() { starts.push(lane.clone()) }
+	let mut wt: String = ""
+	let mut whys: Vec[String] = []
+	let mut done = false
+	for k in 0..<starts.len() {
+		let start = starts[k].clone()
+		let mut failed: String = ""
+		let mut needs_lower = false
+		let mut at = drive_now()
+		if k > 0 {
+			// The lane's compiler goes into the tree target, where LOWER finds it.
+			let lane_tree = drive_operand(process::run("git", ["rev-parse", tips[k - 1].clone() + "^{tree}"]).stdout.trim().clone())
+			let exe = drive_tree_exe(lane_tree)
+			times.push(f"{start}'s build {drive_now() - at}s")
+			if exe == "" {
+				whys.push(f"{start}: its compiler did not build")
+				continue
+			}
+			needs_lower = true
+		}
+		wt = drive_tree_move(tree.clone(), "QUEUE not regenerated")
+		if wt == "" {
+			whys.push(f"{start}: no worktree of HEAD's tree")
+			continue
+		}
+		process::run("rm", ["-f", drive_abs(drive_tree_target()) + "/fast/nikaia.crates"])
+		if !needs_lower {
+			at = drive_now()
+			let first = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
+			times.push(f"build {drive_now() - at}s")
+			needs_lower = !first.ok
+		}
+		if needs_lower {
 			at = drive_now()
 			let lowered = process::run("sh", ["-c", f"cd '{wt}' && {lower} 2>&1"])
-			times.push(f"old lower-std {drive_now() - at}s")
+			times.push(f"lower-std with {start} {drive_now() - at}s")
 			if !lowered.ok {
 				failed = "lower-std before the build"
-				println(drive_tail(first.stdout + lowered.stdout, 30))
+				drive_log(drive_tail(lowered.stdout, 30))
 			}
 		}
+		let mut rounds = 0
+		let mut settled = false
+		while failed == "" && !settled {
+			if rounds == 5 {
+				failed = "lower-std did not settle after 5 rounds"
+				break
+			}
+			rounds += 1
+			at = drive_now()
+			let built = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
+			times.push(f"round {rounds} build {drive_now() - at}s")
+			if !built.ok {
+				failed = "the build of the re-lowered files"
+				drive_log(drive_tail(built.stdout, 30))
+				break
+			}
+			let old = drive_lowered_print(wt)
+			at = drive_now()
+			let lowered = process::run("sh", ["-c", f"cd '{wt}' && {lower} 2>&1"])
+			times.push(f"lower-std {drive_now() - at}s")
+			if !lowered.ok {
+				failed = "lower-std"
+				drive_log(drive_tail(lowered.stdout, 30))
+				break
+			}
+			settled = drive_lowered_print(wt) == old
+		}
+		if failed == "" {
+			done = true
+			break
+		}
+		whys.push(f"{start}: {failed}")
 	}
-	let mut rounds = 0
-	let mut settled = false
-	while failed == "" && !settled {
-		if rounds == 5 {
-			failed = "lower-std did not settle after 5 rounds"
-			break
-		}
-		rounds += 1
-		at = drive_now()
-		let built = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
-		times.push(f"round {rounds} build {drive_now() - at}s")
-		if !built.ok {
-			failed = "the build of the re-lowered files"
-			println(drive_tail(built.stdout, 30))
-			break
-		}
-		let old = drive_lowered_print(wt)
-		at = drive_now()
-		let lowered = process::run("sh", ["-c", f"cd '{wt}' && {lower} 2>&1"])
-		times.push(f"lower-std {drive_now() - at}s")
-		if !lowered.ok {
-			failed = "lower-std"
-			println(drive_tail(lowered.stdout, 30))
-			break
-		}
-		settled = drive_lowered_print(wt) == old
-	}
-	if failed != "" {
+	if !done {
 		drive_merge_unlock()
 		println(f"QUEUE timing {times.join(", ")}, total {drive_now() - began}s")
-		println(f"QUEUE-REGENERATE failed: {failed}, for the batch of {lanes.join(" ")}; HEAD holds its merges with the generated files not made again; `git reset --keep {drive_short(base)}` takes the batch back")
+		println(f"QUEUE-REGENERATE failed ({whys.join("; ")}) for the batch of {lanes.join(" ")}; HEAD holds its merges with the generated files not made again; `git reset --keep {drive_short(base)}` takes the batch back")
 		process::exit(2)
 	}
 	let mut changed: Vec[String] = []
@@ -1477,7 +1534,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], lower: String, build
 	}
 	if changed.len() > 0 { process::run("git", add) }
 	let staged = drive_operand(process::run("git", ["write-tree"]).stdout.trim().clone())
-	at = drive_now()
+	let mut at = drive_now()
 	for svg in drive_merge_badges("regenerating the queue's batch", "", staged, badges) { changed.push(svg) }
 	times.push(f"badges {drive_now() - at}s")
 	at = drive_now()

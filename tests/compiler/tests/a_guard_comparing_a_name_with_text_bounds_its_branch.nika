@@ -1,0 +1,56 @@
+/// A guard that compares a name with a text literal (#2946) is a fact of
+/// the bounds walk: `name == "join" && args.len() != 1` left by a `return`
+/// tells the branch `if name == "join"` that `args` holds one item, as the
+/// emitter's arity checks do. A change of the name forgets it.
+pub fn picked(name: String, args: Vec[i64]) -> i64 sync {
+	if name == "join" && args.len() != 1 || name == "fold" && args.len() != 2 {
+		return 0
+	}
+	if name == "count" {
+		return 0
+	} else if name == "join" {
+		return args[0]
+	} else if name == "fold" {
+		return args[1]
+	}
+	return -1
+}
+
+pub fn unequal(name: String, args: Vec[i64]) -> i64 sync {
+	if name != "nth" || args.is_empty() {
+		return 0
+	}
+	if name == "nth" {
+		return args[0]
+	}
+	return -1
+}
+
+pub fn renamed(name: String, args: Vec[i64]) -> i64 sync {
+	let mut now = name.clone()
+	if now == "join" && args.len() != 1 {
+		return 0
+	}
+	now = "join"
+	if now == "join" {
+		return args[0]
+	}
+	return -1
+}
+
+pub fn grown(name: String, args: Vec[i64]) -> i64 sync {
+	let mut now = name.clone()
+	if now == "join" && args.len() != 1 {
+		return 0
+	}
+	now.push_str("ed")
+	if now == "join" {
+		return args[0]
+	}
+	return -1
+}
+
+fn main() throws {
+	println(f"{picked("join", [4])} {picked("fold", [1, 2])} {unequal("nth", [7])}")
+	println(f"{renamed("x", [5])} {grown("join", [6])}")
+}

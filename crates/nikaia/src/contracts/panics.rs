@@ -134,15 +134,89 @@ pub fn infer(
         }
         proven
     };
-    // The largest first, so no core is left with a long file at the end; the
-    // answers come back in the units' order either way.
-    let mut order = worth.clone();
-    order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
-    let mut proofs: BTreeMap<usize, crate::bounds::Proven> = worth
-        .iter()
-        .copied()
-        .zip(crate::proofs::in_parallel(&order, None, prove))
+    // **The package's files in waves** (ADR-prover-found-facts-v1 D11,
+    // #1402): a file is proved after every file that calls one of its private
+    // functions, each asked there what the function's body could use, and
+    // takes what all those calls proved (`tools/bounds_derived.nika`). A
+    // file that calls one is proved even where it is not worth it, as its
+    // lowering would prove it.
+    let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
+        units.iter().map(|p| p.bounds_beside()).collect();
+    let others = |at: usize| -> Vec<&nikaia_compiler::bounds_frame::BoundsBeside> {
+        besides
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .map(|(_, b)| *b)
+            .collect()
+    };
+    let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..units.len())
+        .map(|at| {
+            nikaia_compiler::bounds_derived::bounds_offered(
+                &units[at].program,
+                &others(at),
+                &units[at].interner,
+            )
+        })
         .collect();
+    let foreign = |at: usize| -> Vec<nikaia_compiler::bounds_derived::DerivedFunction> {
+        offered
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .flat_map(|(_, f)| f.iter().cloned())
+            .collect()
+    };
+    for (at, unit) in units.iter().enumerate() {
+        crate::bounds::set_across(
+            unit,
+            crate::bounds::Across {
+                foreign: foreign(at),
+                taken: BTreeMap::new(),
+            },
+        );
+    }
+    let mut proving: BTreeSet<usize> = worth.iter().copied().collect();
+    for at in 0..units.len() {
+        if nikaia_compiler::bounds_derived::derived_asks(&offered, besides[at], at as i64) {
+            proving.insert(at);
+        }
+    }
+    let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; units.len()];
+    let mut proofs: BTreeMap<usize, crate::bounds::Proven> = BTreeMap::new();
+    for wave in nikaia_compiler::bounds_derived::derived_waves(&offered, &besides) {
+        for &at in &wave {
+            let at = at as usize;
+            let heard: Vec<Option<BTreeMap<String, Vec<String>>>> = reports
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != at)
+                .map(|(_, r)| r.clone())
+                .collect();
+            let taken =
+                nikaia_compiler::bounds_derived::derived_taken(&offered[at], &others(at), &heard);
+            if !taken.is_empty() {
+                crate::bounds::set_across(
+                    units[at],
+                    crate::bounds::Across {
+                        foreign: foreign(at),
+                        taken,
+                    },
+                );
+            }
+        }
+        // The largest first, so no core is left with a long file at the end.
+        let mut order: Vec<usize> = wave
+            .iter()
+            .map(|at| *at as usize)
+            .filter(|at| proving.contains(at))
+            .collect();
+        order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
+        for (at, proven) in crate::proofs::in_parallel(&order, None, |at| (at, prove(at))) {
+            reports[at] = Some(proven.across.clone());
+            proofs.insert(at, proven);
+        }
+    }
     for at in 0..units.len() {
         let proven = proofs.remove(&at).unwrap_or_default();
         walk(&mut graph, at, &facts_of(at, Some(proven)), ledger);

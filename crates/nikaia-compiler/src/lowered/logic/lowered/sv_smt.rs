@@ -42,7 +42,7 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
 
 pub(crate) fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun { SvEngineRun { driven: SvDriven::Answer(LgAnswer::Unknown { why }), work, path: String::from(""), carried: vec![], stats: sv_smt_stats_none() } }
 
-pub(crate) fn sv_not(l: u32) -> u32 { if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 } }
+pub(crate) fn sv_not(l: u32) -> u32 { if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } } }
 
 pub(crate) fn sv_sorted(ls: Vec<u32>) -> Vec<u32> {
     let mut out = ls;

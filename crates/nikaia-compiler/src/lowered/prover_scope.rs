@@ -60,17 +60,20 @@ impl ProverScope {
         self.carried.insert(nikaia_std::block::Text::from(name.to_string()));
         self.carried_from.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(parameter.to_string()));
     }
-    pub(crate) fn rebind(&mut self, arena: &logic::TermArena, name: &str) {
+    pub(crate) fn rebind(&mut self, arena: &logic::TermArena, name: &str) { self.rebind_keeping(arena, name, false); }
+    pub(crate) fn rebind_keeping(&mut self, arena: &logic::TermArena, name: &str, keep_ints: bool) {
         let under = format!("{}.", name);
         let element = format!("{}[", name);
         let index = format!("[{}]", name);
         let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
         let own = length_of(name);
         for n in self.ints.iter() { if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); } }
-        for part in parts.iter() { self.rebind(arena, part); }
+        for part in parts.iter() { self.rebind_keeping(arena, part, keep_ints); }
         let length = own;
-        self.ints.remove(nikaia_std::index::as_text(&name));
-        self.ints.remove(nikaia_std::index::as_text(&length));
+        if !keep_ints {
+            self.ints.remove(nikaia_std::index::as_text(&name));
+            self.ints.remove(nikaia_std::index::as_text(&length));
+        }
         self.tainted.remove(nikaia_std::index::as_text(&name));
         self.carried.remove(nikaia_std::index::as_text(&name));
         self.carried_from.remove(nikaia_std::index::as_text(&name));
@@ -124,10 +127,12 @@ impl ProverScope {
                 self.failed.remove(nikaia_std::index::as_text(&bound));
             }
         }
+        let n = nikaia_std::index::or(arena.variable_id(name), || -1);
+        let l = nikaia_std::index::or(arena.variable_id(&length), || -1);
         let mut kept: Vec<i64> = vec![];
         for fact in self.facts.iter() {
             let fact = *fact;
-            if !arena.mentions(fact, name) && !arena.mentions(fact, &length) { kept.push(fact); }
+            if !arena.mentions_numbered(fact, n, name) && !arena.mentions_numbered(fact, l, &length) { kept.push(fact); }
         }
         if (kept.len() as i64) != self.facts.len() as i64 { self.exact = false; }
         self.facts = kept;
@@ -135,7 +140,7 @@ impl ProverScope {
             let mut earlier: Vec<i64> = vec![];
             for fact in self.history.iter() {
                 let fact = *fact;
-                if !arena.mentions(fact, name) && !arena.mentions(fact, &length) { earlier.push(fact); }
+                if !arena.mentions_numbered(fact, n, name) && !arena.mentions_numbered(fact, l, &length) { earlier.push(fact); }
             }
             self.history = earlier;
         }
@@ -144,15 +149,16 @@ impl ProverScope {
         self.bits.remove(nikaia_std::index::as_text(&name));
         let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         given.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(earlier));
+        let n = nikaia_std::index::or(arena.variable_id(name), || -1);
         let mut history: Vec<i64> = vec![];
         for fact in self.history.iter() {
             let fact = *fact;
-            if arena.mentions(fact, name) { history.push(arena.substitute(fact, &given)); } else { history.push(fact); }
+            if arena.mentions_numbered(fact, n, name) { history.push(arena.substitute(fact, &given)); } else { history.push(fact); }
         }
         let mut kept: Vec<i64> = vec![];
         for fact in self.facts.iter() {
             let fact = *fact;
-            if arena.mentions(fact, name) { history.push(arena.substitute(fact, &given)); } else { kept.push(fact); }
+            if arena.mentions_numbered(fact, n, name) { history.push(arena.substitute(fact, &given)); } else { kept.push(fact); }
         }
         if (kept.len() as i64) != self.facts.len() as i64 { self.exact = false; }
         self.facts = kept;
@@ -169,9 +175,7 @@ impl ProverScope {
                 kept_loops.push(moved);
             }
         }
-        let ints = self.ints.copy_owned();
-        self.rebind(&arena, name);
-        self.ints = ints;
+        self.rebind_keeping(&arena, name, true);
         self.loops.extend(kept_loops);
     }
     pub(crate) fn guard_of(&self, arena: &logic::TermArena, goal: i64) -> Option<(i64, String)> {

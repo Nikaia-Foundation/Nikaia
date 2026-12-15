@@ -204,6 +204,15 @@ impl ProverScope {
 
 	/// `name` is bound again: nothing known about the old binding holds.
 	fn rebind(ref mut self, arena: ref logic::TermArena, name: ref String) {
+		self.rebind_keeping(arena, name, false)
+	}
+
+	/// `rebind`, leaving `ints` as it is where `keep_ints` (#3768): `renamed`
+	/// keeps every name of it, and a copy of `ints` to put back, which grows
+	/// by a name per assignment, made a chain of assignments quadratic.
+	/// Nothing else here reads `ints` but the parts gathered first, and
+	/// what a part found again drops is dropped already.
+	fn rebind_keeping(ref mut self, arena: ref logic::TermArena, name: ref String, keep_ints: bool) {
 		// **The paths of fields from it go with it** (ADR-prover-walk-v1 D3).
 		let under = f"{name}."
 		// **And its elements, and the elements it indexes** (ADR-prover-walk-v1 D5).
@@ -221,11 +230,13 @@ impl ProverScope {
 			}
 		}
 		for part in parts {
-			self.rebind(arena, part)
+			self.rebind_keeping(arena, part, keep_ints)
 		}
 		let length = own
-		self.ints.remove(name)
-		self.ints.remove(length)
+		if !keep_ints {
+			self.ints.remove(name)
+			self.ints.remove(length)
+		}
 		self.tainted.remove(name)
 		self.carried.remove(name)
 		self.carried_from.remove(name)
@@ -300,11 +311,16 @@ impl ProverScope {
 				self.failed.remove(bound)
 			}
 		}
+		// By the arena's numbers of the names each node reads (#3768), as
+		// `renamed` does.
+		let n = arena.variable_id(name) ?? -1
+		let l = arena.variable_id(length) ?? -1
 		let mut kept: Vec[i64] = []
 		for fact in self.facts {
-			if !arena.mentions(fact, name) && !arena.mentions(fact, length) {
-				kept.push(fact)
-			}
+			if !arena.mentions_numbered(fact, n, name)
+				&& !arena.mentions_numbered(fact, l, length) {
+					kept.push(fact)
+				}
 		}
 		// What a dropped fact said about another name is lost with it.
 		if kept.len() != self.facts.len() {
@@ -314,9 +330,10 @@ impl ProverScope {
 		if !self.history.is_empty() {
 			let mut earlier: Vec[i64] = []
 			for fact in self.history {
-				if !arena.mentions(fact, name) && !arena.mentions(fact, length) {
-					earlier.push(fact)
-				}
+				if !arena.mentions_numbered(fact, n, name)
+					&& !arena.mentions_numbered(fact, l, length) {
+						earlier.push(fact)
+					}
 			}
 			self.history = earlier
 		}
@@ -334,9 +351,14 @@ impl ProverScope {
 		self.bits.remove(name)
 		let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
 		given.insert(name.clone(), arena.var(earlier))
+		// By the arena's numbers of the names each node reads (#3768): the
+		// history grows by a fact per assignment, and walking each fact's
+		// term made a chain of assignments quadratic. `var` above counted
+		// every node, so `name`'s number stands through the loops below.
+		let n = arena.variable_id(name) ?? -1
 		let mut history: Vec[i64] = []
 		for fact in self.history {
-			if arena.mentions(fact, name) {
+			if arena.mentions_numbered(fact, n, name) {
 				history.push(arena.substitute(fact, given))
 			} else {
 				history.push(fact)
@@ -344,7 +366,7 @@ impl ProverScope {
 		}
 		let mut kept: Vec[i64] = []
 		for fact in self.facts {
-			if arena.mentions(fact, name) {
+			if arena.mentions_numbered(fact, n, name) {
 				history.push(arena.substitute(fact, given))
 			} else {
 				kept.push(fact)
@@ -375,9 +397,7 @@ impl ProverScope {
 				kept_loops.push(moved)
 			}
 		}
-		let ints = self.ints.clone()
-		self.rebind(arena, name)
-		self.ints = ints
+		self.rebind_keeping(arena, name, true)
 		self.loops.extend(kept_loops)
 	}
 

@@ -95,9 +95,13 @@ jobs:
 
       # The runner's `rustc -V` as a key part, named before the first cache
       # is restored: the build below and the program std are keyed on it.
+      # Every source is older than the mark, every unit Cargo builds in this
+      # run newer ("Keep only the std of this run" below).
       - name: Name the rustc of this runner
         id: rlib-key
-        run: echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+        run: |
+          echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+          touch "$RUNNER_TEMP/checked-out"
 
       # **Nothing built twice, across runs either.** The build is
       # incremental and its state is cached per commit: the next run restores
@@ -326,8 +330,8 @@ jobs:
       # the build inside its 300 s, which `solver_sample` overran.
       # Here and not in a job of its own: a matrix shares its `needs`, so all
       # eighteen shards would wait for such a job, not only the nine.
-      # It builds with the shards' program `std` (same key, restored, never
-      # saved here: compiler-0 saves it) and a rustc store of its own
+      # It builds with the shards' program `std` (same key, restored, and
+      # saved below with the other trees) and a rustc store of its own
       # (ADR-021 D14); both live in `target/nikaia-project-tests`, removed
       # again before the build is saved. The wrapper's trace says per crate
       # whether rustc ran or its outputs were reused from the store.
@@ -390,6 +394,94 @@ jobs:
           wait
           echo "rustc per crate (ran: compiled; reused: from the store):"
           sort "$trace" 2>/dev/null | uniq -c || true
+
+      # **The program std is built once per run and arch, here** (#2613),
+      # not in every shard. A tree per build setting (`Sysroot::rlib_cache`):
+      # the solver above built the plain one; the tests build four more, a
+      # program with `task-view = "yes"` (task_view_dumps_each_wait_on_sigquit)
+      # and `--cpu` x86-64-v2, -v3 and -v4 where the runner has the level
+      # (target_has_answers_each_named_level_at_build_time,
+      # simd_f64_lanes_answer_their_scalars_at_every_level; x86-64 is the
+      # plain tree). Before, each shard compiled the trees of its own tests
+      # and only compiler-0's were saved: on a push that changed std, std
+      # was compiled in the build and again in every x86 shard (run
+      # 49328237859). A test with a new setting builds its tree in its
+      # shard, which says so ("The program std came from the build job").
+      - name: Build the program std of every tree the tests use
+        if: ${{ inputs.tests && steps.rlib.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+        continue-on-error: true
+        run: |
+          export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
+          nikaia="$PWD/target/release/nikaia"
+          cpu=$(cat /proc/cpuinfo)
+          warm() {
+            p="$RUNNER_TEMP/std-tree-$1"
+            mkdir -p "$p/src"
+            printf '[package]\nname = "tree"\nversion = "0.1.0"\n%s' "$2" >"$p/nikaia.toml"
+            printf 'fn main() throws {\n    println("built")\n}\n' >"$p/src/main.nika"
+            (cd "$p" && env -u CARGO_TARGET_DIR "$nikaia" run $3 </dev/null) >"$p.log" 2>&1 ||
+              { echo "::warning::the std tree $1 did not build"; cat "$p.log"; }
+          }
+          warm task-view $'\n[build]\ntask-view = "yes"\n' "" &
+          if [ "$(uname -m)" = x86_64 ]; then
+            for pair in x86-64-v2:sse4_2 x86-64-v3:avx2 x86-64-v4:avx512f; do
+              case "$cpu" in *" ${pair#*:}"*) warm "${pair%:*}" "" "--cpu=${pair%:*}" & ;; esac
+            done
+          fi
+          wait
+          du -sh target/nikaia-project-tests/rlib/* || true
+
+      # **Saved once per key, here, before the shards start** (#2613): a key
+      # is written once (an exact hit saves nothing), and the shards wait for
+      # this job, whose last steps wait for the background saves. Before the
+      # save, what must not travel: the programs' artifacts (tens of MB
+      # each, by their project tag, as `cache::sweep_programs` removes them),
+      # and each unit of a path crate this run did not build. Such a unit
+      # was built from other sources; once the sources are dated back on an
+      # exact hit, Cargo would take it as fresh. Without its fingerprint
+      # Cargo rebuilds it. Older keys are evicted by GitHub's own rule (least
+      # recently used past the repository's 10 GB, or unused for 7 days);
+      # the size of a saved tree is printed here.
+      - name: Keep only the std of this run
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+        run: |
+          names=$(for m in crates/nikaia-std/Cargo.toml crates/unsafe/*/Cargo.toml; do
+            sed -n 's/^name = "\(.*\)"$/\1/p;T;q' "$m"; done)
+          for tree in target/nikaia-project-tests/rlib/*/; do
+            for record in "$tree".nikaia-projects/*; do
+              [ -f "$record" ] || continue
+              tag=$(basename "$record")
+              find "$tree" -mindepth 2 -maxdepth 4 \( -name "*_$tag*" -o -name "*-$tag*" \) -prune -exec rm -rf {} +
+            done
+            rm -rf "$tree.nikaia-projects"
+            find "$tree" -mindepth 4 -maxdepth 5 -path '*/.fingerprint/*/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
+              while read -r stamp; do
+                unit=$(dirname "$stamp")
+                name=$(basename "$unit")
+                case " $(echo $names) " in *" ${name%-*} "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
+              done
+            # Cargo 1.100's layout (#2136): a unit is `build/<crate>/<hash>/`,
+            # its fingerprint and its `out/` in it.
+            find "$tree" -mindepth 6 -maxdepth 7 -path '*/build/*/*/fingerprint/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
+              while read -r stamp; do
+                unit=$(dirname "$(dirname "$stamp")")
+                name=$(basename "$(dirname "$unit")")
+                case " $(echo $names) " in *" $name "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
+              done
+          done
+          du -sh target/nikaia-project-tests/rlib/* || true
+
+      # In the background of the packing and the upload, as the store below;
+      # the rlibs are not in the artifact, the shards restore them.
+      - name: Save the program std, in the background
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: rlib
+          SAVE_KEY: ${{ steps.rlib.outputs.cache-primary-key }}
+          SAVE_PATHS: target/nikaia-project-tests/rlib
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
 
       # On `develop` only, as the build (#2087). In the background of the
       # packing and the upload (#3241); the store is not in the artifact.
@@ -752,7 +844,7 @@ jobs:
         run: |
           echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
           # Every source is older than this; every unit Cargo builds in this
-          # run is newer (the save below keeps only those of the path crates).
+          # run is newer ("The program std came from the build job" below).
           touch "$RUNNER_TEMP/checked-out"
 
       - name: Restore the program std
@@ -915,52 +1007,22 @@ jobs:
           old: ${{ steps.rustc-store.outputs.cache-matched-key }}
           new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # **Saved once per key, by one shard**: compiler-0 builds the same std
-      # as the others, and a key is written once (an exact hit saves
-      # nothing). Before the save, what must not travel: the programs'
-      # artifacts (tens of MB each, by their project tag, as
-      # `cache::sweep_programs` removes them), and each unit of a path crate
-      # this run did not build. Such a unit was built from other sources;
-      # once the sources are dated back on an exact hit, Cargo would take it
-      # as fresh. Without its fingerprint Cargo rebuilds it. Older keys are
-      # evicted by GitHub's own rule (least recently used past the
-      # repository's 10 GB, or unused for 7 days); the size of a saved tree
-      # is printed here.
-      - name: Keep only the std of this run
-        if: ${{ !cancelled() && matrix.shard == 'compiler-0' && steps.rlib.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
+      # **The program std came from the build job** (#2613): on an exact hit
+      # no shard compiles a path crate of `std`. A unit newer than the
+      # checkout was compiled here: a tree the build job's "Build the program
+      # std of every tree the tests use" does not build yet (a test with a
+      # new build setting), or a near tree on a branch, which saves nothing.
+      - name: The program std came from the build job
+        if: ${{ !cancelled() && (startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http') && steps.rlib.outputs.cache-hit == 'true' }}
         run: |
-          names=$(for m in crates/nikaia-std/Cargo.toml crates/unsafe/*/Cargo.toml; do
-            sed -n 's/^name = "\(.*\)"$/\1/p;T;q' "$m"; done)
-          for tree in target/nikaia-project-tests/rlib/*/; do
-            for record in "$tree".nikaia-projects/*; do
-              [ -f "$record" ] || continue
-              tag=$(basename "$record")
-              find "$tree" -mindepth 2 -maxdepth 4 \( -name "*_$tag*" -o -name "*-$tag*" \) -prune -exec rm -rf {} +
-            done
-            rm -rf "$tree.nikaia-projects"
-            find "$tree" -mindepth 4 -maxdepth 5 -path '*/.fingerprint/*/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
-              while read -r stamp; do
-                unit=$(dirname "$stamp")
-                name=$(basename "$unit")
-                case " $(echo $names) " in *" ${name%-*} "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
-              done
-            # Cargo 1.100's layout (#2136): a unit is `build/<crate>/<hash>/`,
-            # its fingerprint and its `out/` in it.
-            find "$tree" -mindepth 6 -maxdepth 7 -path '*/build/*/*/fingerprint/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
-              while read -r stamp; do
-                unit=$(dirname "$(dirname "$stamp")")
-                name=$(basename "$(dirname "$unit")")
-                case " $(echo $names) " in *" $name "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
-              done
-          done
-          du -sh target/nikaia-project-tests/rlib/* || true
-
-      - name: Save the program std
-        if: ${{ !cancelled() && matrix.shard == 'compiler-0' && steps.rlib.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
-        uses: actions/cache/save@v4
-        with:
-          path: target/nikaia-project-tests/rlib
-          key: ${{ steps.rlib.outputs.cache-primary-key }}
+          built=$(find target/nikaia-project-tests/rlib -mindepth 4 -maxdepth 7 -name invoked.timestamp -newer "$RUNNER_TEMP/checked-out" 2>/dev/null |
+            grep -E '/(\.fingerprint/nikaia-std-|build/nikaia-std/)' || true)
+          if [ -n "$built" ]; then
+            echo "::warning::this shard compiled nikaia-std; the build job builds no tree of this setting (#2613):"
+            echo "$built"
+          else
+            echo "no nikaia-std compiled here"
+          fi
 
       - name: Name the failing tests
         if: failure()
