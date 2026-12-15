@@ -357,6 +357,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		entry: true,
 		sums: collections::BTreeMap(),
 		sums_written: collections::BTreeSet(),
+		here_functions: collections::BTreeSet(),
 	}
 	let holes = emit_holes_tables(parsed, words, items)
 	state.template_holes = holes.holes
@@ -368,6 +369,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		items: items,
 		library: library,
 	}
+	state.here_functions = state.emit_here_functions(world)
 	let mut sums = state.error_sums(world)
 	// A file alone (`units` is the file and what is beside it, which in a
 	// package's lowering holds the file itself too), or the one that

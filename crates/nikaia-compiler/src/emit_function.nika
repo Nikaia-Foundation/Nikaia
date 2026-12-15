@@ -2004,7 +2004,50 @@ impl EmitState {
 					harness = emit_kani_harness(world, emitted, params, args)
 				}
 				let mut pending: String? = null
-				out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+				// **A function that cuts boxes reads the running block once**
+				// (#3865, `emit_here_functions`): under its name it hands the
+				// block to its twin, which cuts in it and hands it on.
+				let here_twin = depth == 0
+					&& !has_owner
+					&& walk.specialising == null
+					&& !walk.instance
+					&& pausing == ""
+					&& checks.is_empty()
+					&& params.len() == args.len()
+					&& emitted == escaped_name(own_name)
+					&& self.here_functions.contains(own_name)
+				let outer_here = walk.here_block
+				if here_twin {
+					let mut forwarded: Vec[String] = []
+					for each in params {
+						forwarded.push((each.split(": ").next() ?? "").clone())
+					}
+					forwarded.push("__here")
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					out.push(
+						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
+					)
+					let mut handed = params.clone()
+					handed.push("__here: &nikaia_std::block::Block")
+					if handed.len() > 7 {
+						out.push("#[allow(clippy::too_many_arguments)]\n")
+						out.push(pad)
+					}
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__here",
+						declared,
+						handed,
+						ret,
+					))
+					walk.here_block = true
+				} else {
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					walk.here_block = false
+				}
 				if !checks.is_empty() && copy {
 					out.push("{ ")
 					out.push(check_lines)
@@ -2099,6 +2142,7 @@ impl EmitState {
 				walk.unpinned = outer_unpinned
 				walk.returned_names = outer_returned
 				walk.pinned_values = outer_pinned
+				walk.here_block = outer_here
 				// The brace that closes a copy's checks around its body.
 				match pending {
 					closing => {
@@ -2945,6 +2989,135 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		return contract.at_once.contains(param)
+	}
+}
+
+/// **What a function body holds for its twin** (#3865): whether it cuts a
+/// box in the task's block, and whether it holds code that may run later or
+/// elsewhere (a lambda, a task, a group, a `dsl` block, a literal's holes,
+/// which this walk does not see into), where a block handed in would not be
+/// the one in place.
+struct EmitHereScan {
+	cuts: bool,
+	escapes: bool,
+}
+
+impl EmitState {
+	/// **The functions handed the block at hand** (#3865, supervisor
+	/// decision 2026-12-15 under ADR-327 D9): a free function of the file
+	/// that cuts boxes in the task's block, cannot pause, and holds no code
+	/// that may run after it returns. Each is written twice
+	/// (`emit_function`): under its name, reading the running block once and
+	/// handing it to the twin, `name__here`, whose body cuts in it and hands
+	/// it on to the twins it calls. A function that pauses or keeps code
+	/// reads it at each cut, as before: a block read before a pause may not
+	/// be in place after it.
+	fn emit_here_functions(ref self, world: ref EmitWorld) -> collections::BTreeSet[String] {
+		let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in world.items {
+			let own = self.emit_here_fits(world, item) ?? continue
+			found.insert(own)
+		}
+		// **A name bound inside, or a parameter's, may hide one of them**:
+		// such a body calls what the name holds, so it is left as it is.
+		let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, args, body, .. } => {
+					let own = emit_text(world, name ?? continue)
+					if !found.contains(own) {
+						continue
+					}
+					let mut hidden = rebinds_any(body, found, world.words)
+					for each in args {
+						if found.contains(emit_text(world, each.name)) {
+							hidden = true
+						}
+					}
+					if !hidden {
+						kept.insert(own)
+					}
+				},
+				else => {},
+			}
+		}
+		return kept
+	}
+
+	/// The name of `item` where it may be written as a twin
+	/// (`emit_here_functions`).
+	fn emit_here_fits(ref self, world: ref EmitWorld, item: ref Spanned[Item]) -> String? {
+		match item.node {
+			Item::Fn { name, generics, receiver, args, config, spread, body, sync_by, .. } => {
+				let own = emit_text(world, name ?? return null)
+				if own == "main"
+					|| !generics.is_empty()
+					|| receiver != null
+					|| !config.is_empty()
+					|| spread != null
+					|| !sync_by.is_empty()
+					|| emit_fn_only_in_tests(world.words, item.attributes) {
+					return null
+				}
+				// A parameter that is a type, or code, is left to `emit_function`.
+				for each in args {
+					if emit_text(world, each.name) == "" || each.ty.code != null {
+						return null
+					}
+				}
+				if call_pauses(self.own_contracts, own)
+					|| self.lambda_decides(own)
+					|| self.kept_lifetimes(own, EmitLifetimes::Elided) != null
+					|| self.seeded_calls.contains_key(own)
+					|| self.facts.entries.contains_key(own)
+					|| self.facts.settle_fns.contains_key(own) {
+					return null
+				}
+				let scan = self.emit_here_scan(body)
+				if !scan.cuts || scan.escapes {
+					return null
+				}
+				return own
+			},
+			else => return null,
+		}
+	}
+
+	/// What `body` holds for its twin (`EmitHereScan`).
+	fn emit_here_scan(ref self, body: ref Block) -> EmitHereScan {
+		let mut scan = EmitHereScan { cuts: false, escapes: false }
+		let mut nodes: Vec[ref Expr] = []
+		for block in check_visit_blocks_within(body) {
+			for stmt in block.stmts {
+				nodes.clear()
+				check_visit_stmt_into(stmt.node, nodes)
+				for node in nodes {
+					match node {
+						Expr::Call { func, args, .. } => {
+							if args.len() > 0
+								&& self.facts.placed_in_block.contains(node_key(func)) {
+								scan.cuts = true
+							}
+						},
+						Expr::StructLit { .. } => {
+							if self.facts.placed_in_block.contains(node_key(node)) {
+								scan.cuts = true
+							}
+						},
+						Expr::Closure { .. } => scan.escapes = true,
+						Expr::Spawn { .. } => scan.escapes = true,
+						Expr::Async(_, _, _, _, _) => scan.escapes = true,
+						Expr::AsyncGroup(_, _, _, _, _) => scan.escapes = true,
+						Expr::Select(_, _, _, _, _, _) => scan.escapes = true,
+						Expr::Dsl { .. } => scan.escapes = true,
+						Expr::LitInterpolated { .. } => scan.escapes = true,
+						Expr::Asm { .. } => scan.escapes = true,
+						else => {},
+					}
+				}
+			}
+		}
+		return scan
 	}
 }
 

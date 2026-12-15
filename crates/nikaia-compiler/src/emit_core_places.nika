@@ -1262,7 +1262,11 @@ impl EmitState {
 			let boxed = self.is_boxed_field(owner, plain)
 			let mut before = around_before.clone()
 			let mut after = around_after.clone()
-			if boxed {
+			if boxed && walk.here_block && boxed_built != "new" {
+				// **In the block at hand** (#3865).
+				before = f"nikaia_std::block::Boxed::{boxed_built}_in({around_before}"
+				after = f"{around_after}, __here)"
+			} else if boxed {
 				before = f"nikaia_std::block::Boxed::{boxed_built}({around_before}"
 				after = f"{around_after})"
 			}
