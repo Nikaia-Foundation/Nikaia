@@ -2965,6 +2965,14 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             }
             if facts.ints.contains(nikaia_std::index::as_text(&text)) { return Some(walk.arena.var(text)); }
         },
+        Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); match held {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let text = words.resolve(name);
+                if facts.ints.contains(nikaia_std::index::as_text(&text)) && bounding_present(&walk, facts, text) { return Some(walk.arena.var(text)); }
+            },
+            _ => { },
+        }; },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if args.is_empty() && words.resolve(method) == "len" {
@@ -4272,7 +4280,51 @@ pub(crate) fn bounding_claim<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     }
     let empty = bounding_emptiness(walk, expr, context, words, true);
     if empty.is_some() { return std::convert::identity(empty); }
+    let present = bounding_nullness(walk, expr, facts, words, true);
+    if present.is_some() { return std::convert::identity(present); }
     bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+pub(crate) fn bounding_nullness<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, holds: bool) -> Option<i64> {
+    let (op, lhs, rhs) = match expr {
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
+        _ => return None,
+    };
+    let mut present = match op {
+        BinaryOp::Ne => true,
+        BinaryOp::Eq => false,
+        _ => return None,
+    };
+    if !holds { present = !present; }
+    let named = match rhs {
+        Expr::LitNull(_) => lhs,
+        _ => match lhs {
+            Expr::LitNull(_) => rhs,
+            _ => return None,
+        },
+    };
+    let name = match named {
+        Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
+        _ => return None,
+    };
+    if !facts.ints.contains(nikaia_std::index::as_text(&name)) { return None; }
+    let flag = walk.arena.var(&format!("{}.null#", name));
+    let zero = walk.arena.int(0);
+    if present { return Some(walk.arena.le(flag, zero)); }
+    Some(walk.arena.gt(flag, zero))
+}
+
+#[inline(always)]
+pub(crate) fn bounding_present<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &BoundsFacts, name: &str) -> bool {
+    let flag = format!("{}.null#", name);
+    for fact in facts.facts.iter() {
+        let fact = *fact;
+        match walk.arena.at(fact) {
+            logic::SolverTerm::Le(a, b) => { if walk.arena.is_the_variable(a, &flag) && nikaia_std::index::or(walk.arena.constant(b), || 1) == 0 { return true; } },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn bounding_emptiness<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext, empty: bool) -> Option<i64> {
@@ -4318,6 +4370,8 @@ pub(crate) fn bounding_denial<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
                 },
                 _ => { },
             }
+            let absent = bounding_nullness(walk, expr, facts, words, false);
+            if absent.is_some() { return std::convert::identity(absent); }
             let compares = matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::Eq | BinaryOp::Ne);
             if compares {
                 let (a, b) = match bounding_compared_sides(walk, lhs, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };

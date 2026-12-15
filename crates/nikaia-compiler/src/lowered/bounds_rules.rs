@@ -2253,7 +2253,8 @@ pub(crate) fn rules_called<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>
 }
 
 pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str, value: &Expr, words: &winnow_grammar::InternerContext) {
-    let base = match rules_read_base(value, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let got = rules_got_base(value, words);
+    let base = match rules_read_base(value, words) { Some(__nikaia_value) => __nikaia_value, None => match got { Some(__nikaia_value) => __nikaia_value, None => return } };
     let list = match rules_list_named(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     let element = bounding_element_of(&list);
     let n = walk.arena.var(name);
@@ -2267,8 +2268,10 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     for (each, fact, _) in walk.rule_facts.copy_owned() { if each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); } }
     if stated.is_empty() { return; }
     facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
-    let present = bounding_each_present(walk, &list);
-    bounding_push(&walk, facts, present);
+    if got.is_none() {
+        let present = bounding_each_present(walk, &list);
+        bounding_push(&walk, facts, present);
+    }
     for fact in stated.iter() {
         let fact = *fact;
         let fact = bounding_each_unguarded(walk, &list, fact);
@@ -2417,6 +2420,17 @@ pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::Inter
                 },
                 _ => rules_read_base(inner, words),
             };
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn rules_got_base<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    match value {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if args.len() == 1 && words.resolve(method) == "get" { return Some(receiver); }
+            None
         },
         _ => None,
     }

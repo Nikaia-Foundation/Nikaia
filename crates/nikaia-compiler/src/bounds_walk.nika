@@ -5263,6 +5263,17 @@ fn bounding_lin(
 				return walk.arena.var(text)
 			}
 		},
+		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
+		// default is never taken.
+		Expr::Coalesce { value: held, .. } => match held {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if facts.ints.contains(text) && bounding_present(walk, facts, text) {
+					return walk.arena.var(text)
+				}
+			},
+			else => {},
+		},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			// **A `len()` of no list the walk counts** (`http1::Buffer`'s,
 			// #1811) is no length of the walk: it falls through to what the
@@ -7463,7 +7474,75 @@ fn bounding_claim(
 	if empty != null {
 		return empty
 	}
+	let present = bounding_nullness(walk, expr, facts, words, true)
+	if present != null {
+		return present
+	}
 	return bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+/// **`x != null` as a fact of the walk** (#2833): of a nullable whole
+/// number `x` the walk holds facts of (a found result, a map's value), a
+/// number of its own, `x.null#`, at most 0 where `x` holds a value and
+/// above it where it is `null`; `x ?? d` then reads as `x` where the facts
+/// hold it present (`bounding_present`). A change of `x` forgets it, as a
+/// path within `x`.
+fn bounding_nullness(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	holds: bool,
+) -> i64? {
+	let (op, lhs, rhs) = match expr {
+		Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+		else => return null,
+	}
+	let mut present = match op {
+		BinaryOp::Ne => true,
+		BinaryOp::Eq => false,
+		else => return null,
+	}
+	if !holds {
+		present = !present
+	}
+	let named = match rhs {
+		Expr::LitNull(_) => lhs,
+		else => match lhs {
+			Expr::LitNull(_) => rhs,
+			else => return null,
+		},
+	}
+	let name = match named {
+		Expr::Variable(name, _) => words.resolve(name),
+		else => return null,
+	}
+	if !facts.ints.contains(name) {
+		return null
+	}
+	let flag = walk.arena.var(f"{name}.null#")
+	let zero = walk.arena.int(0)
+	if present {
+		return walk.arena.le(flag, zero)
+	}
+	return walk.arena.gt(flag, zero)
+}
+
+/// Whether `facts` hold the nullable `name` present: `name.null# <= 0`
+/// among them, as `bounding_nullness` states it.
+fn bounding_present(walk: ref BoundsWalk, facts: ref BoundsFacts, name: ref String) -> bool {
+	let flag = f"{name}.null#"
+	for fact in facts.facts {
+		match walk.arena.at(fact) {
+			logic::SolverTerm::Le(a, b) => {
+				if walk.arena.is_the_variable(a, flag) && (walk.arena.constant(b) ?? 1) == 0 {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// **`xs.is_empty()` as a fact of `xs.len()`** (#2629): `len <= 0` where it
@@ -7539,6 +7618,10 @@ fn bounding_denial(
 					return walk.arena.or([l, r])
 				},
 				else => {},
+			}
+			let absent = bounding_nullness(walk, expr, facts, words, false)
+			if absent != null {
+				return absent
 			}
 			// **A denied comparison is its opposite** (#1482): `n <= 0`
 			// false states `n > 0`, which the range of `n % 3` reads, where
