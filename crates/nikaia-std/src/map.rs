@@ -1,10 +1,11 @@
-//! **A map: `std`'s own type over `hashbrown`'s table**
-//! ([ADR-grammar-lowering-v1](../../../docs/specification/adr/adr-grammar-lowering-v1.md) D5).
+//! **A map: `std`'s own type over `std`'s own table**, written in Nikaia
+//! (`runtime/table.nika`, #3754; ADR-grammar-lowering-v1 D5).
 //!
-//! Every Nikaia map, keyed or trusted, is this one type. It is `hashbrown`'s
-//! `HashTable` with the hash and the equality chosen here per key type, and
-//! otherwise the same calls in the same order `hashbrown`'s `HashMap` makes, so
-//! a map holds its entries where that map held them.
+//! Every Nikaia map, keyed or trusted, is this one type. Its table is
+//! hashbrown 0.17's `RawTable` written in Nikaia (`runtime::MapTable`), with
+//! the hash and the equality chosen here per key type, and otherwise the same
+//! calls in the same order `hashbrown`'s `HashTable` made, so a map holds its
+//! entries where that map held them and iterates in the same order.
 //!
 //! **Text keys** (`&str`, `String`, `str` and the other types `text-key`
 //! names) are read a word at a time through their pointer: the equality
@@ -20,28 +21,84 @@
 //! Keys are not copied into the slot: a view handed in is the view handed
 //! back by `keys()` and `drain`.
 //!
+//! **What is Rust here is the platform layer** (ADR-platform-layer-v1): the
+//! glue to Rust's traits (`Iterator`, `Index`, `Clone`, `Debug`, `PartialEq`,
+//! `FromIterator`, `Extend`, `IntoIterator`, `Drop`, `Send`, `Sync`) and the
+//! borrows of a slot the table hands out as a pointer. Where an element
+//! stands, when the table grows and what an erase leaves is the table's, in
+//! Nikaia.
+//!
 //! [`FxHasher`]: crate::hash::FxHasher
 
 use std::borrow::Borrow;
 use std::fmt;
 use std::hash::{BuildHasher, Hash};
 use std::iter::FusedIterator;
+use std::marker::PhantomData;
+use std::ptr::NonNull;
 
-use hashbrown::hash_table::{self, HashTable};
-
-use crate::block::place::Outside;
 use crate::hash::{Fast, Keyed};
 use crate::runtime;
+use crate::runtime::{MapCursor, MapTable};
 
 /// A table from keys to values, with the hasher `S`.
 ///
-/// **Its table is outside every block** (ADR-327 D4, D19), with `std`'s global
-/// allocator, and grows as `hashbrown`'s does. `hashbrown` grows a table only
-/// through the allocator it keeps, so no place can be handed to its growth
-/// (D19); a map in the block comes with its own table (#3546).
+/// **Its table is outside every block** (ADR-327 D4, D19), allocated with
+/// `raw::alloc` by `runtime/table.nika`; a map in the block is #3587.
 pub struct HashMap<K, V, S = Keyed> {
-    table: HashTable<(K, V), Outside>,
+    table: MapTable<(K, V)>,
     hash_builder: S,
+}
+
+// **A table moves between threads, and is shared, as its elements do**: its
+// pointer is the only owner of the slots, as `hashbrown`'s `RawTable` says
+// of its own (ADR-pointers-v1 D9 is about a program's pointers; this one is
+// `std`'s, behind the map's API). A cursor reads control bytes only.
+#[allow(unsafe_code)]
+unsafe impl<T: Send> Send for MapTable<T> {}
+#[allow(unsafe_code)]
+unsafe impl<T: Sync> Sync for MapTable<T> {}
+#[allow(unsafe_code)]
+unsafe impl Send for MapCursor {}
+#[allow(unsafe_code)]
+unsafe impl Sync for MapCursor {}
+
+/// The element of bucket `index`, borrowed for as long as the table is.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn slot<K, V>(table: &MapTable<(K, V)>, index: i64) -> &(K, V) {
+    // SAFETY: `index` is a full bucket `find` or a cursor answered, and the
+    // table, borrowed for the result's life, neither moves nor drops it.
+    unsafe { &*table.bucket(index).as_ptr() }
+}
+
+/// The element of bucket `index`, changeable for as long as the borrow `'a`
+/// the caller holds of the table, `&mut` or the one an `IterMut` holds.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn slot_mut<'a, K, V>(table: &MapTable<(K, V)>, index: i64) -> &'a mut (K, V) {
+    // SAFETY: as `slot`; each bucket is handed out once per borrow `'a`.
+    unsafe { &mut *table.bucket(index).as_ptr() }
+}
+
+/// The element of the slot `bucket`, which the table's `find`, `find_or_insert`
+/// or `insert` handed out (hashbrown's `Bucket::as_ref`), borrowed for the
+/// borrow `'a` the caller holds of the table.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn held<'a, K, V>(bucket: NonNull<(K, V)>) -> &'a (K, V) {
+    // SAFETY: `bucket` is a full slot of a table borrowed for `'a`, which
+    // neither moves nor drops it while borrowed.
+    unsafe { &*bucket.as_ptr() }
+}
+
+/// The element of the slot `bucket`, changeable (hashbrown's
+/// `Bucket::as_mut`), for the borrow `'a` the caller holds of the table.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn held_mut<'a, K, V>(bucket: NonNull<(K, V)>) -> &'a mut (K, V) {
+    // SAFETY: as `held`; the caller's borrow of the table is `&mut`.
+    unsafe { &mut *bucket.as_ptr() }
 }
 
 // ---------------------------------------------------------------------------
@@ -149,12 +206,19 @@ fn short_hash(fast: bool, n: i64, first: u64, last: u64, keyed: impl FnOnce() ->
 // The map
 // ---------------------------------------------------------------------------
 
+/// A count of the map's API as the table's whole number: what does not fit
+/// asks for more than any table holds, and is refused by the table.
+#[inline(always)]
+fn count(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
 impl<K, V, S> HashMap<K, V, S> {
     /// An empty map with the hasher given.
     #[inline]
-    pub const fn with_hasher(hash_builder: S) -> Self {
+    pub fn with_hasher(hash_builder: S) -> Self {
         Self {
-            table: HashTable::new_in(Outside),
+            table: runtime::map_table_new(),
             hash_builder,
         }
     }
@@ -163,7 +227,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn with_capacity_and_hasher(capacity: usize, hash_builder: S) -> Self {
         Self {
-            table: HashTable::with_capacity_in(capacity, Outside),
+            table: runtime::map_table_with_capacity(count(capacity)),
             hash_builder,
         }
     }
@@ -177,32 +241,32 @@ impl<K, V, S> HashMap<K, V, S> {
     /// How many entries fit without growing.
     #[inline]
     pub fn capacity(&self) -> usize {
-        self.table.capacity()
+        self.table.capacity() as usize
     }
 
     /// The number of entries.
     #[inline]
     pub fn len(&self) -> usize {
-        self.table.len()
+        self.table.len() as usize
     }
 
     /// Whether there are none.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.table.is_empty()
+        self.table.len() == 0
     }
 
     /// **The bytes its table holds outside every block** (ADR-327 D9): the
-    /// whole allocation, slots and control bytes, as `hashbrown` made it.
+    /// whole allocation, slots and control bytes, as `hashbrown` laid it out.
     pub fn outside_size(&self) -> usize {
-        self.table.allocation_size()
+        self.table.allocation_size() as usize
     }
 
     /// Every entry, in the table's order.
     #[inline]
     pub fn iter(&self) -> Iter<'_, K, V> {
         Iter {
-            inner: self.table.iter(),
+            inner: Walk::of(&self.table),
         }
     }
 
@@ -210,7 +274,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn iter_mut(&mut self) -> IterMut<'_, K, V> {
         IterMut {
-            inner: self.table.iter_mut(),
+            inner: WalkMut::of(&mut self.table),
         }
     }
 
@@ -218,7 +282,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn keys(&self) -> Keys<'_, K, V> {
         Keys {
-            inner: self.table.iter(),
+            inner: Walk::of(&self.table),
         }
     }
 
@@ -226,7 +290,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn values(&self) -> Values<'_, K, V> {
         Values {
-            inner: self.table.iter(),
+            inner: Walk::of(&self.table),
         }
     }
 
@@ -234,7 +298,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn values_mut(&mut self) -> ValuesMut<'_, K, V> {
         ValuesMut {
-            inner: self.table.iter_mut(),
+            inner: WalkMut::of(&mut self.table),
         }
     }
 
@@ -242,7 +306,7 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn into_keys(self) -> IntoKeys<K, V> {
         IntoKeys {
-            inner: self.table.into_iter(),
+            inner: Owned::of(self),
         }
     }
 
@@ -250,28 +314,43 @@ impl<K, V, S> HashMap<K, V, S> {
     #[inline]
     pub fn into_values(self) -> IntoValues<K, V> {
         IntoValues {
-            inner: self.table.into_iter(),
+            inner: Owned::of(self),
         }
     }
 
-    /// Every entry taken out; the map is left empty.
+    /// Every entry taken out; the map is left empty, its room kept.
     #[inline]
     pub fn drain(&mut self) -> Drain<'_, K, V> {
         Drain {
-            inner: self.table.drain(),
+            inner: Drained::of(&mut self.table),
         }
     }
 
-    /// Keeps the entries `f` says yes to.
+    /// Keeps the entries `f` says yes to, erasing the others in bucket
+    /// order (`HashTable::retain`).
     #[inline]
     pub fn retain<F: FnMut(&K, &mut V) -> bool>(&mut self, mut f: F) {
-        self.table.retain(|(k, v)| f(k, v));
+        let mut cursor = self.table.cursor();
+        while let Some(index) = cursor.next() {
+            let (k, v) = slot_mut(&self.table, index);
+            if !f(k, v) {
+                drop(self.table.remove_at(index));
+            }
+        }
     }
 
     /// Removes every entry, keeping the room.
     #[inline]
     pub fn clear(&mut self) {
         self.table.clear();
+    }
+}
+
+/// **A map's table is given back when the map ends**, each entry dropped
+/// first (`hashbrown`'s `drop_inner_table`).
+impl<K, V, S> Drop for HashMap<K, V, S> {
+    fn drop(&mut self) {
+        self.table.free();
     }
 }
 
@@ -295,14 +374,17 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     pub fn reserve(&mut self, additional: usize) {
         let hash_builder = &self.hash_builder;
         self.table
-            .reserve(additional, |(k, _)| hash_of(hash_builder, k));
+            .reserve(count(additional), &mut |(k, _): &(K, V)| {
+                hash_of(hash_builder, k)
+            });
     }
 
     /// As little room as the entries need.
     #[inline]
     pub fn shrink_to_fit(&mut self) {
         let hash_builder = &self.hash_builder;
-        self.table.shrink_to_fit(|(k, _)| hash_of(hash_builder, k));
+        self.table
+            .shrink_to(0, &mut |(k, _): &(K, V)| hash_of(hash_builder, k));
     }
 
     /// The place `key` names, filled or not.
@@ -314,19 +396,19 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V, S> {
         let hash_builder = &self.hash_builder;
         let table = &mut self.table;
-        with_key!(
-            hash_builder,
-            &key,
-            |hash, eq| match table.find_entry(hash, eq) {
-                Ok(elem) => Entry::Occupied(OccupiedEntry { elem }),
-                Err(absent) => Entry::Vacant(VacantEntry {
-                    hash,
-                    key,
-                    table: absent.into_table(),
-                    hash_builder
-                }),
-            }
-        )
+        let (found, hash) = with_key!(hash_builder, &key, |hash, eq| {
+            let mut eq = eq;
+            (table.find_index(hash, &mut eq), hash)
+        });
+        match found {
+            Some(index) => Entry::Occupied(OccupiedEntry { table, index }),
+            None => Entry::Vacant(VacantEntry {
+                hash,
+                key,
+                table,
+                hash_builder,
+            }),
+        }
     }
 
     #[inline]
@@ -335,12 +417,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         K: Borrow<Q>,
         Q: Hash + Eq + ?Sized,
     {
-        if self.table.is_empty() {
+        if self.is_empty() {
             return None;
         }
-        with_key!(&self.hash_builder, key, |hash, eq| self
-            .table
-            .find(hash, eq))
+        let table = &self.table;
+        with_key!(&self.hash_builder, key, |hash, eq| {
+            let mut eq = eq;
+            table.find(hash, &mut eq)
+        })
+        .map(|bucket| held(bucket))
     }
 
     #[inline]
@@ -349,11 +434,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         K: Borrow<Q>,
         Q: Hash + Eq + ?Sized,
     {
-        if self.table.is_empty() {
+        if self.is_empty() {
             return None;
         }
-        let table = &mut self.table;
-        with_key!(&self.hash_builder, key, |hash, eq| table.find_mut(hash, eq))
+        let table = &self.table;
+        with_key!(&self.hash_builder, key, |hash, eq| {
+            let mut eq = eq;
+            table.find(hash, &mut eq)
+        })
+        .map(|bucket| held_mut(bucket))
     }
 
     /// The value at `key`.
@@ -396,22 +485,23 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         self.find(key).is_some()
     }
 
-    /// Puts `value` at `key`, handing back the value that was there.
+    /// Puts `value` at `key`, handing back the value that was there: room
+    /// for one more made first, then one search (`HashTable::entry`).
     #[inline]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         let hash_builder = &self.hash_builder;
         let table = &mut self.table;
-        let place =
-            with_key!(hash_builder, &key, |hash, eq| match table
-                .entry(hash, eq, |(k, _)| hash_of(hash_builder, k))
-            {
-                hash_table::Entry::Occupied(found) => Ok(found),
-                hash_table::Entry::Vacant(empty) => Err(empty),
+        let (found, index, hash) = with_key!(hash_builder, &key, |hash, eq| {
+            let mut eq = eq;
+            let (found, index) = table.find_or_insert(hash, &mut eq, &mut |(k, _): &(K, V)| {
+                hash_of(hash_builder, k)
             });
-        match place {
-            Ok(mut found) => Some(std::mem::replace(&mut found.get_mut().1, value)),
-            Err(empty) => {
-                empty.insert((key, value));
+            (found, index, hash)
+        });
+        match found {
+            Some(bucket) => Some(std::mem::replace(&mut held_mut(bucket).1, value)),
+            None => {
+                table.insert_at(hash, index, (key, value));
                 None
             }
         }
@@ -434,14 +524,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         K: Borrow<Q>,
         Q: Hash + Eq + ?Sized,
     {
-        if self.table.is_empty() {
+        if self.is_empty() {
             return None;
         }
         let table = &mut self.table;
-        with_key!(&self.hash_builder, key, |hash, eq| table
-            .find_entry(hash, eq)
-            .ok()
-            .map(|found| found.remove().0))
+        let found = with_key!(&self.hash_builder, key, |hash, eq| {
+            let mut eq = eq;
+            table.find(hash, &mut eq)
+        });
+        found.and_then(|bucket| table.remove_bucket(bucket))
     }
 }
 
@@ -452,11 +543,12 @@ impl<K, V, S: Default> Default for HashMap<K, V, S> {
     }
 }
 
-/// **A copy of a map is built outside** (ADR-327 D9), as the map is.
+/// **A copy of a map is built outside** (ADR-327 D9), as the map is: the same
+/// buckets, each entry cloned where it stands.
 impl<K: Clone, V: Clone, S: Clone> Clone for HashMap<K, V, S> {
     fn clone(&self) -> Self {
         Self {
-            table: self.table.clone(),
+            table: self.table.copy(),
             hash_builder: self.hash_builder.clone(),
         }
     }
@@ -539,7 +631,7 @@ impl<K, V, S> IntoIterator for HashMap<K, V, S> {
     #[inline]
     fn into_iter(self) -> IntoIter<K, V> {
         IntoIter {
-            inner: self.table.into_iter(),
+            inner: Owned::of(self),
         }
     }
 }
@@ -576,19 +668,21 @@ pub enum Entry<'a, K, V, S> {
     Vacant(VacantEntry<'a, K, V, S>),
 }
 
-/// A place that holds an entry.
+/// A place that holds an entry: its bucket's index, not its slot (#3754:
+/// a slot pointer held from `entry` to `and_modify` is one more value live
+/// across the caller's loop, and cost `benches/brc/naive.nika` 5 %).
 pub struct OccupiedEntry<'a, K, V> {
-    elem: hash_table::OccupiedEntry<'a, (K, V), Outside>,
+    table: &'a mut MapTable<(K, V)>,
+    index: i64,
 }
 
 /// A place a key names that holds nothing yet.
 pub struct VacantEntry<'a, K, V, S> {
     hash: u64,
     key: K,
-    table: &'a mut HashTable<(K, V), Outside>,
+    table: &'a mut MapTable<(K, V)>,
     hash_builder: &'a S,
 }
-
 impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
     // The combinators are **always inlined**, as `HashMap::entry` is: a
     // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
@@ -671,25 +765,25 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     /// The key as stored.
     #[inline]
     pub fn key(&self) -> &K {
-        &self.elem.get().0
+        &slot(self.table, self.index).0
     }
 
     /// The value.
     #[inline]
     pub fn get(&self) -> &V {
-        &self.elem.get().1
+        &slot(self.table, self.index).1
     }
 
     /// The value, changeable.
     #[inline]
     pub fn get_mut(&mut self) -> &mut V {
-        &mut self.elem.get_mut().1
+        &mut slot_mut(self.table, self.index).1
     }
 
     /// The value, changeable for as long as the map is borrowed.
     #[inline]
     pub fn into_mut(self) -> &'a mut V {
-        &mut self.elem.into_mut().1
+        &mut slot_mut(self.table, self.index).1
     }
 
     /// Puts `value` there, handing back the one that was.
@@ -707,7 +801,9 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     /// Takes the key and the value out.
     #[inline]
     pub fn remove_entry(self) -> (K, V) {
-        self.elem.remove().0
+        self.table
+            .remove_at(self.index)
+            .expect("an occupied entry holds its pair")
     }
 }
 
@@ -730,16 +826,21 @@ impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
         self.insert_entry(value).into_mut()
     }
 
-    /// Puts `value` there, handing back the filled place.
+    /// Puts `value` there, handing back the filled place
+    /// (`HashTable::insert_unique`).
     #[inline]
     pub fn insert_entry(self, value: V) -> OccupiedEntry<'a, K, V> {
         let hash_builder = self.hash_builder;
-        let elem = self
+        let bucket = self
             .table
-            .insert_unique(self.hash, (self.key, value), |(k, _)| {
+            .insert(self.hash, (self.key, value), &mut |(k, _): &(K, V)| {
                 hash_of(hash_builder, k)
             });
-        OccupiedEntry { elem }
+        let index = self.table.index_of(bucket);
+        OccupiedEntry {
+            table: self.table,
+            index,
+        }
     }
 }
 
@@ -771,6 +872,152 @@ impl<K: fmt::Debug, V, S> fmt::Debug for VacantEntry<'_, K, V, S> {
 // The iterators
 // ---------------------------------------------------------------------------
 
+/// A walk of a borrowed table's entries in bucket order (`RawIter`).
+struct Walk<'a, K, V> {
+    table: &'a MapTable<(K, V)>,
+    cursor: MapCursor,
+}
+
+impl<'a, K, V> Walk<'a, K, V> {
+    #[inline]
+    fn of(table: &'a MapTable<(K, V)>) -> Self {
+        Self {
+            cursor: table.cursor(),
+            table,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> Option<&'a (K, V)> {
+        let table = self.table;
+        self.cursor.next().map(|index| slot(table, index))
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.cursor.left() as usize
+    }
+}
+
+impl<K, V> Clone for Walk<'_, K, V> {
+    fn clone(&self) -> Self {
+        Self {
+            table: self.table,
+            cursor: self.cursor.clone(),
+        }
+    }
+}
+
+/// A walk of a table's entries, each handed out changeable once.
+struct WalkMut<'a, K, V> {
+    table: &'a MapTable<(K, V)>,
+    cursor: MapCursor,
+    of: PhantomData<&'a mut (K, V)>,
+}
+
+impl<'a, K, V> WalkMut<'a, K, V> {
+    #[inline]
+    fn of(table: &'a mut MapTable<(K, V)>) -> Self {
+        let table: &'a MapTable<(K, V)> = table;
+        Self {
+            cursor: table.cursor(),
+            table,
+            of: PhantomData,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> Option<&'a mut (K, V)> {
+        let table = self.table;
+        self.cursor.next().map(|index| slot_mut(table, index))
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.cursor.left() as usize
+    }
+}
+
+/// A walk of an owned table, each entry moved out; what is left is dropped
+/// and the region given back at the end (`RawIntoIter`).
+struct Owned<K, V> {
+    table: MapTable<(K, V)>,
+    cursor: MapCursor,
+}
+
+impl<K, V> Owned<K, V> {
+    #[inline]
+    fn of<S>(mut map: HashMap<K, V, S>) -> Self {
+        let table = std::mem::replace(&mut map.table, runtime::map_table_new());
+        Self {
+            cursor: table.cursor(),
+            table,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> Option<(K, V)> {
+        let index = self.cursor.next()?;
+        Some(self.table.move_out(index))
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.cursor.left() as usize
+    }
+}
+
+impl<K, V> Drop for Owned<K, V> {
+    fn drop(&mut self) {
+        while let Some(index) = self.cursor.next() {
+            drop(self.table.move_out(index));
+        }
+        self.table.free_no_drop();
+    }
+}
+
+/// A walk of a table taken out of its map, each entry moved out; at the end
+/// what is left is dropped and the table, emptied with its room, put back
+/// (`RawDrain`). A drain forgotten leaves the map empty, not unsound.
+struct Drained<'a, K, V> {
+    table: MapTable<(K, V)>,
+    cursor: MapCursor,
+    home: &'a mut MapTable<(K, V)>,
+}
+
+impl<'a, K, V> Drained<'a, K, V> {
+    #[inline]
+    fn of(home: &'a mut MapTable<(K, V)>) -> Self {
+        let table = std::mem::replace(home, runtime::map_table_new());
+        Self {
+            cursor: table.cursor(),
+            table,
+            home,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> Option<(K, V)> {
+        let index = self.cursor.next()?;
+        Some(self.table.move_out(index))
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.cursor.left() as usize
+    }
+}
+
+impl<K, V> Drop for Drained<'_, K, V> {
+    fn drop(&mut self) {
+        while let Some(index) = self.cursor.next() {
+            drop(self.table.move_out(index));
+        }
+        self.table.clear_no_drop();
+        *self.home = std::mem::replace(&mut self.table, runtime::map_table_new());
+    }
+}
+
 macro_rules! iterator {
     ($(#[$doc:meta])* $name:ident<$($lt:lifetime,)? K, V>, $inner:ty, $item:ty, |$e:pat_param| $out:expr) => {
         $(#[$doc])*
@@ -788,7 +1035,8 @@ macro_rules! iterator {
 
             #[inline]
             fn size_hint(&self) -> (usize, Option<usize>) {
-                self.inner.size_hint()
+                let n = self.inner.len();
+                (n, Some(n))
             }
         }
 
@@ -805,39 +1053,39 @@ macro_rules! iterator {
 
 iterator!(
     /// The entries of a map, borrowed.
-    Iter<'a, K, V>, hash_table::Iter<'a, (K, V)>, (&'a K, &'a V), |(k, v)| (k, v)
+    Iter<'a, K, V>, Walk<'a, K, V>, (&'a K, &'a V), |(k, v)| (k, v)
 );
 iterator!(
     /// The entries of a map, the values changeable.
-    IterMut<'a, K, V>, hash_table::IterMut<'a, (K, V)>, (&'a K, &'a mut V), |(k, v)| (&*k, v)
+    IterMut<'a, K, V>, WalkMut<'a, K, V>, (&'a K, &'a mut V), |(k, v)| (&*k, v)
 );
 iterator!(
     /// The keys of a map, borrowed.
-    Keys<'a, K, V>, hash_table::Iter<'a, (K, V)>, &'a K, |(k, _)| k
+    Keys<'a, K, V>, Walk<'a, K, V>, &'a K, |(k, _)| k
 );
 iterator!(
     /// The values of a map, borrowed.
-    Values<'a, K, V>, hash_table::Iter<'a, (K, V)>, &'a V, |(_, v)| v
+    Values<'a, K, V>, Walk<'a, K, V>, &'a V, |(_, v)| v
 );
 iterator!(
     /// The values of a map, changeable.
-    ValuesMut<'a, K, V>, hash_table::IterMut<'a, (K, V)>, &'a mut V, |(_, v)| v
+    ValuesMut<'a, K, V>, WalkMut<'a, K, V>, &'a mut V, |(_, v)| v
 );
 iterator!(
     /// The entries of a map, the map consumed.
-    IntoIter<K, V>, hash_table::IntoIter<(K, V), Outside>, (K, V), |e| e
+    IntoIter<K, V>, Owned<K, V>, (K, V), |e| e
 );
 iterator!(
     /// The keys of a map, the map consumed.
-    IntoKeys<K, V>, hash_table::IntoIter<(K, V), Outside>, K, |(k, _)| k
+    IntoKeys<K, V>, Owned<K, V>, K, |(k, _)| k
 );
 iterator!(
     /// The values of a map, the map consumed.
-    IntoValues<K, V>, hash_table::IntoIter<(K, V), Outside>, V, |(_, v)| v
+    IntoValues<K, V>, Owned<K, V>, V, |(_, v)| v
 );
 iterator!(
     /// The entries taken out of a map, which is left empty.
-    Drain<'a, K, V>, hash_table::Drain<'a, (K, V), Outside>, (K, V), |e| e
+    Drain<'a, K, V>, Drained<'a, K, V>, (K, V), |e| e
 );
 
 impl<K, V> Clone for Iter<'_, K, V> {

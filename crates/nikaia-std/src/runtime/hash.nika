@@ -131,7 +131,11 @@ pub fn short_mix(len: i64, first: u64, last: u64) -> u64 sync {
 /// `text_words` gave**, for a key of up to 16 bytes: its length, then the
 /// same words read from it. `class` is a constant at each call (the map has
 /// one search per class), so what is left is one compare of the length and
-/// two of words.
+/// two of words. The reads are proved by the query's length, not the stored
+/// key's, which is the same here: the query's is the same at every key a
+/// probe compares, so the check folds where the caller knows it (its class
+/// says so) and leaves the probe loop where it does not (#3754: `n < 8` cost
+/// `benches/brc/naive.nika` 3.4 M instructions, a compare a row).
 @inline(always)
 pub fn same_text(class: i64, stored: Bytes, len: i64, first: u64, last: u64) -> bool sync {
     let n = stored.len()
@@ -139,19 +143,19 @@ pub fn same_text(class: i64, stored: Bytes, len: i64, first: u64, last: u64) -> 
         return false
     }
     if class == TEXT_WORDS {
-        if n < 8 {
+        if len < 8 {
             return false
         }
         return ((stored.u64_le(0) ^ first) | (stored.u64_le(n - 8) ^ last)) == 0
     }
     if class == TEXT_HALVES {
-        if n < 4 {
+        if len < 4 {
             return false
         }
         return (((stored.u32_le(0) as u64) ^ first) | ((stored.u32_le(n - 4) as u64) ^ last)) == 0
     }
     if class == TEXT_BYTES {
-        if n < 1 {
+        if len < 1 {
             return false
         }
         let tail = ((stored[n - 1] as u64) << 8) | (stored[n / 2] as u64)

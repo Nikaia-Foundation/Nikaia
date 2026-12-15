@@ -588,7 +588,6 @@ dependencies = [
  "crc32c",
  "file-ring",
  "float-lanes",
- "hashbrown 0.17.1",
  "joined-borrow",
  "libc",
  "low-bits",
