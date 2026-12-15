@@ -316,34 +316,28 @@ pub(crate) fn compute(
     // again**: they read the same functions, and a default compiled while a
     // default is compiled is the same question asked without end. Where the
     // program's ledger is at hand, they read what it recorded (#468).
-    // **Their proofs are their own** (#3861): the value is computed only
-    // where the user cache does not hold it, so the questions its walk
-    // asks are kept in no book (`proofs::apart`), or the build's
-    // `nikaia.proofs` would depend on that cache.
-    crate::proofs::apart(|| {
-        defaults_known_from(outer, || {
-            defaults_compiled_in(None, || {
-                let host = ComputeHost {
-                    files,
-                    units: RefCell::new(Vec::new()),
-                    library,
-                    build_time_dir,
-                    bounds,
-                    program: std::cell::OnceCell::new(),
-                    sources: std::cell::OnceCell::new(),
-                    derived_checked: RefCell::new(None),
-                    refused: RefCell::new(None),
-                };
-                block_on(tree::comptime_value_computed(
-                    &host,
-                    here as i64,
-                    bound,
-                    value,
-                    ty,
-                    &mut &known,
-                    &mut &typed,
-                ))
-            })
+    defaults_known_from(outer, || {
+        defaults_compiled_in(None, || {
+            let host = ComputeHost {
+                files,
+                units: RefCell::new(Vec::new()),
+                library,
+                build_time_dir,
+                bounds,
+                program: std::cell::OnceCell::new(),
+                sources: std::cell::OnceCell::new(),
+                derived_checked: RefCell::new(None),
+                refused: RefCell::new(None),
+            };
+            block_on(tree::comptime_value_computed(
+                &host,
+                here as i64,
+                bound,
+                value,
+                ty,
+                &mut &known,
+                &mut &typed,
+            ))
         })
     })
 }
