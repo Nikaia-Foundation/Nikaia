@@ -301,6 +301,11 @@ fn project_check_let_unproved_claims_through(
 		if finding.code != "NK1300" && finding.code != "NK1302" {
 			continue
 		}
+		// **`resumes(…)` is never believed unproved** (ADR-iterator-v2 D9,
+		// #3847): nothing checks its progress when the program runs.
+		if finding.message.starts_with("`resumes(") {
+			continue
+		}
 		finding.severity = CheckSeverity::Warning
 		finding.notes.push("`unproved-claims = \"warn\"` lets this build through: the claim is checked when the program runs, and a false one stops it there")
 	}

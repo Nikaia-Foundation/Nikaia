@@ -22,6 +22,7 @@ pub struct ProverState {
     pub before_return: collections::BTreeMap<i64, String>,
     pub collecting: bool,
     pub in_test: bool,
+    pub resumable: Option<ProverResumable>,
     pub readers: collections::BTreeSet<String>,
     pub value_readers: collections::BTreeSet<String>,
     pub pinned: collections::BTreeMap<String, i64>,
@@ -74,7 +75,7 @@ pub struct ProverState {
 }
 
 impl ProverState {
-    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, code_params: collections::BTreeMap::new(), std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
+    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, resumable: None, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, code_params: collections::BTreeMap::new(), std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
     pub fn reaches(&self, from: &str, to: &str) -> bool {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut next: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::place::Block);
@@ -967,6 +968,15 @@ pub(crate) fn standing_posts(postconditions: &collections::BTreeMap<String, Vec<
 pub(crate) fn carrying_function(function: Option<&str>) -> Option<String> {
     let f = match function { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from(f.to_string()))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProverResumable {
+    pub target: String,
+    pub names: Vec<String>,
+    pub sized: bool,
+    pub len: Option<Expr>,
+    pub fields: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
