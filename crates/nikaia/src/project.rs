@@ -2204,6 +2204,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             beside: &beside,
             reads: self.reads,
             tested: &checking.tested,
+            package: None,
         };
         let lsp = diagnostics::is_collecting();
         let keep = checking.facts_reusable && unit.package.is_none();
@@ -2313,6 +2314,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             beside: &beside,
             reads: self.reads,
             tested: &checking.tested,
+            package: None,
         };
         let program = &*program;
         // **The package's own units**, on every core with the build's book
@@ -2330,6 +2332,17 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             })
             .collect();
         if !own.is_empty() {
+            // **What the units read, made once for all of them** (#2685,
+            // #3110), against the ledgers `check` checks an own unit with:
+            // without it each unit's walk reads every file of the program.
+            let library = foreign_library(foreign).ok();
+            let facts = library
+                .as_ref()
+                .and_then(|library| check::PackageFacts::of(&beside, &checking.promised, library));
+            let around = Around {
+                package: facts.as_ref(),
+                ..around
+            };
             let befores: Vec<std::sync::Mutex<Option<check::Checked>>> = own
                 .iter()
                 .map(|at| {
@@ -2741,7 +2754,7 @@ pub fn base_library(foreign: &Foreign) -> Ledger {
 /// **One argument and not two**, because they arrive together and for the same
 /// reason: the day a third fact about the build is needed, it goes here rather
 /// than onto a signature that is already long enough to be read wrong.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Around<'a> {
     pub foreign: &'a Foreign,
     pub newly: &'a check::Newly,
@@ -2765,6 +2778,10 @@ pub struct Around<'a> {
     /// **The packages whose own `tests/` this program is in** (ADR-403 D1):
     /// a name of theirs that is not `pub` is reachable from it.
     pub tested: &'a BTreeSet<String>,
+    /// **What the program's own units read alike, made once for all of
+    /// them** (#2685, #3110), for an own unit checked against
+    /// `checking.promised`; `None` where each check works it out itself.
+    pub package: Option<&'a check::PackageFacts>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2793,6 +2810,7 @@ pub fn check(
         beside,
         reads,
         tested,
+        package: package_facts,
     } = around;
     let host = CheckHost {
         parsed,
@@ -2807,6 +2825,7 @@ pub fn check(
         reads,
         foreign,
         tested,
+        package_facts,
         before: std::cell::RefCell::new(before),
         facts: std::cell::RefCell::new(None),
         violations: std::cell::RefCell::new(Vec::new()),
@@ -2848,6 +2867,8 @@ struct CheckHost<'a> {
     foreign: &'a Foreign,
     /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
     tested: &'a BTreeSet<String>,
+    /// The package's facts made once for its own units (#2685, #3110).
+    package_facts: Option<&'a check::PackageFacts>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -2860,7 +2881,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
     fn check_against(&self) -> Vec<check::Finding> {
         let before = self.before.borrow_mut().take();
         let checked = before.unwrap_or_else(|| {
-            check::check_against(
+            check::check_against_in(
                 self.parsed,
                 self.beside,
                 self.own,
@@ -2868,6 +2889,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 &self.modules,
                 self.newly,
                 self.reads,
+                self.package_facts,
             )
         });
         // **A package within `std` is checked as `std` is** (#1976): `assume`
@@ -3184,7 +3206,15 @@ pub fn explain_keeping(
             let mut order: Vec<usize> = (0..program.units.len()).collect();
             order
                 .sort_by_key(|at| std::cmp::Reverse(program.units[*at].parsed.program.items.len()));
-            crate::proofs::in_parallel(&order, None, |at| tethers_report(program, reads, at))
+            // **What the units read, made once for all of them** (#2685,
+            // #3110): without it each unit's walk reads every file again.
+            let library = check::propagation_library(&program.described);
+            let units: Vec<&crate::parser::Parsed> =
+                program.units.iter().map(|unit| &unit.parsed).collect();
+            let facts = check::PackageFacts::of(&units, &program.contracts, &library);
+            crate::proofs::in_parallel(&order, None, |at| {
+                tethers_report(program, reads, at, facts.as_ref())
+            })
         }
         false => Vec::new(),
     };
@@ -3224,8 +3254,9 @@ fn propagation_of(
     program: &modules::Program,
     reads: &assets::Reads,
     at: usize,
+    package: Option<&check::PackageFacts>,
 ) -> crate::check::CheckFacts {
-    crate::check::propagation_against(
+    crate::check::propagation_against_in(
         &program.units[at].parsed,
         &program
             .units
@@ -3237,16 +3268,22 @@ fn propagation_of(
         &program.contracts,
         &program.described,
         reads,
+        package,
     )
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
 /// each reuse the check's walk narrated (ADR-text-representation-v2 D35, #2514).
-fn tethers_report(program: &modules::Program, reads: &assets::Reads, at: usize) -> String {
+fn tethers_report(
+    program: &modules::Program,
+    reads: &assets::Reads,
+    at: usize,
+    package: Option<&check::PackageFacts>,
+) -> String {
     let unit = &program.units[at];
     crate::contracts::tether::report(&unit.parsed, &program.contracts)
         + &nikaia_compiler::tether::reuses_report(
-            &propagation_of(program, reads, at).narrated,
+            &propagation_of(program, reads, at, package).narrated,
             &unit.source,
             &unit.path.display().to_text(),
         )
@@ -3255,7 +3292,7 @@ fn tethers_report(program: &modules::Program, reads: &assets::Reads, at: usize) 
 impl ExplainHost<'_> {
     /// The check's walk of unit `at`, the other units beside it.
     fn propagation(&self, at: usize) -> crate::check::CheckFacts {
-        propagation_of(self.program, self.reads, at)
+        propagation_of(self.program, self.reads, at, None)
     }
 }
 

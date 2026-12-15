@@ -892,6 +892,9 @@ impl InferHost<'_> {
     /// the units' order either way.
     fn checked_units(&self, ledger: &Ledger) -> Vec<crate::check::Checked> {
         let units = self.units;
+        // **What the units read, made once for the pass** (#2685, #3110), not
+        // once per unit from the files beside it.
+        let facts = crate::check::PackageFacts::of(units, ledger, self.library);
         let check = |at: usize| {
             let beside: Vec<&Parsed> = units
                 .iter()
@@ -906,6 +909,7 @@ impl InferHost<'_> {
                     ledger,
                     self.library,
                     &crate::assets::Reads::none(),
+                    facts.as_ref(),
                 )
             })
         };
