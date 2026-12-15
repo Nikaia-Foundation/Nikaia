@@ -1236,6 +1236,7 @@ signature = "(x: i64, f: fn(i64) -> i64) -> i64"
 
 [fn."getpid"]
 sync = true
+locks = "?"
 signature = "() -> i32"
 
 [fn."handed_over_copy"]
