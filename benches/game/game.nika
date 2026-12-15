@@ -346,6 +346,36 @@ fn games() -> Vec[Game] {
 			shown: "md5sum | cut -c1-32",
 			input: "fasta 2500000",
 		},
+		// A 2000 by 2000 image (4000000 pixels, the unit); the game's is
+		// 16000 by 16000, 64 times that, which a callgrind run does not
+		// finish in a minute. Entry 4, the fastest, is safe and serves both
+		// rows.
+		Game {
+			name: "mandelbrot",
+			args: "2000",
+			units: 4000000,
+			unit: "pixel",
+			speed: "benches/game/mandelbrot/speed.nika",
+			rust: Entry {
+				source: "benches/game/mandelbrot/rust-4.rs",
+				label: "Rust #4",
+				bin: "mandelbrot",
+			},
+			rust_safe: Entry {},
+			c: Entry {
+				source: "benches/game/mandelbrot/c-6.c",
+				label: "C gcc #6",
+				flags: "-mno-fma -fno-finite-math-only -fopenmp",
+			},
+			cpp: Entry {
+				source: "benches/game/mandelbrot/cpp-4.cpp",
+				label: "C++ g++ #4",
+				flags: "-std=c++17 -mno-fma",
+				libs: "-pthread",
+			},
+			cpu: "ivybridge",
+			shown: "md5sum | cut -c1-32",
+		},
 		// Not a game problem: the json package against serde_json, the
 		// library a Rust program uses (#1620). Standard input read into the
 		// tree, `json::Value` and `serde_json::Value`, and written back
