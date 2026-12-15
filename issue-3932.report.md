@@ -1,0 +1,11 @@
+Result: blocked
+Pushed: none
+Gate: green
+Tests: none run (nothing built); setup on queue/warnings 9db5441a5: cargo build --profile fast and lower-std reached the fixpoint at the first pass
+Deviation: none
+Found: Nikaia has no generic traits, so winnow-grammar-rt's `Collect<T>` (collect.rs), `StateOf<T>` (state.rs), `InternerOf<I: Interner>` (interner_trait.rs) and the impls of winnow's `ParserError<I>`, `AddContext<I, StrContext>` and `FromExternalError<I, E>` (error.rs) cannot be written; probe on HEAD 9db5441a5 `trait StateOf[T] { fn state(ref mut self) -> T }` gives "Expected `{` here, but found `[`" (1:14), and `trait PErr[I] { fn from_input(input: I) -> Self }` + `impl PErr[I: Pos] for E { ... }` gives the same parse error; Part I 4.7 does not refuse it, and "Generic traits (`trait Map[K, V]`)" (#593) is an open `decision` issue; no decision yet
+Found: A `.nika` of std's runtime cannot implement or bound by a trait of a Rust crate (winnow's `ParserError`, `Stream`, `Location`, `AsBStr`): `impl winnow::error::ParserError[I: winnow::stream::Stream + winnow::stream::Location + winnow::stream::AsBStr] for E { fn from_input(input: ref I) -> E { return E { offset: 0 } } fn or(self, other: E) -> E { return self } }` checked as `crates/nikaia-std/src/runtime/grammar_probe_tmp.nika` with `nikaia check` gives NK1181 "`winnow` isn't declared anywhere" and NK1135 "no type called `I`"; ADR-rust-boundary-1 describes calls into a crate (`nikaia describe`), and its section 6 leaves a method's entry open and says nothing of implementing a crate's trait; no decision yet
+Needs: supervisor decision: generic traits (#593) and implementing / bounding by a Rust crate's trait from std's Nikaia (winnow's ParserError<I>, AddContext, FromExternalError, the `I: Stream + Location + AsBStr` bounds of `Diagnostics`), both needed by step 1 of #3931
+Changelog: none
+Issue: ok by I1-I13, but its *Governing decision* names the generic-trait gap as foreseen without checking that #593 is open: four of the eight files (error.rs, collect.rs, state.rs, interner_trait.rs) need generic traits, so the step waits for #593 before a line; ascii.rs and span.rs show no generic trait in a grep and could be a step of their own
+Friction: none
