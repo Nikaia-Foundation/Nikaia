@@ -1,0 +1,21 @@
+Result: partial
+Files: crates/nikaia-std/src/compiler/toml.nika crates/nikaia-std/src/compiler/lowered/toml.rs crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/nikaia.proofs
+Commit: toml: a map field reads a table's keys, and a dotted header nests in the table it names the parent of (ADR-grammar-typed-read-v2 D3)
+Body: Items 2-3 of #2602: a `BTreeMap[String, V]` field reads an inline table, a `[table]` of values or a table of tables (`[dependencies.json]`), a key given twice is refused (TomlKeyTwice); `members`' key rule `SubKey(open)` takes the open table's path, so `[build.wasm]` and `[build.wasm.opt]` nest and a header whose parent is not open is refused with line and column. The compiler fixes the grammar needed (typed rule called with values, a throwing action in a `for`, a `members` key reading a label, typed-rule copies keeping their own facts, with tests grammar_typed_rule_called_with_values, grammar_action_throws_inside_a_for, grammar_members_key_reads_a_label, grammar_typed_rule_copies_type_their_own_actions, each failing with NK1343 on the binary before them) reached develop in another session's merge commit 46c0795bc, which swept them in from the shared tree uncommitted; they include Rust in crates/nikaia/src/parser/mod.rs expand_grammar_types (copies' expr spans), for #557 / #125.
+Part: #2602
+Tests: nikaia test --std --filter toml 4 passed (toml_reads_a_declared_struct, toml_refuses_what_the_struct_does_not_say, toml_reads_a_table_into_a_map, toml_a_dotted_header_nests); the four grammar_* programs pass with --both-settings; lower-std fixpoint clean; cargo fmt --check and clippy --all-targets -D warnings clean
+Gate: green
+Deviation: the refusal of an unknown table header (`[tools]`) now names the header's column 1, not the column after `]` (8), since a header is now a key of the table it names the parent of; toml_refuses_what_the_struct_does_not_say says so
+Deviation: a `[build.wasm]` before any `[build]` is refused (the brief's rule) with the parser's "expected one of" message listing the guards' text, not a TOML-worded one
+Found: `let mut s = <a view of text>; s += x` is accepted by the checker and refused by rustc (NK1343 "binary assignment operation `+=` cannot be applied to type `&str`"), on HEAD and before: `fn main() throws { let words = ["a", "b"]; for w in words { let mut s = w; s += "!"; println(s) }; let t = "a b"; for p in t.split(" ") { let mut s = p; s += "?"; println(s) } }` (each statement on its own line) should print `a! b! a? b?` (Part I: `+=` on a `mut` String appends); also `let mut s = b?.a ?? "-"` with `b: B?`, `struct B { a: String? }`; the let emits `let mut s = w;` (a `&str`), while `let mut v = "x"` gets `String::from`; suspected: emit_stmt.nika emit_stmt_let / check_core_stmt.nika, a `let mut` text later appended (`appended_texts`) is not made owned when its value is a view; check: lower the probe and see `let mut s = w;`
+Found: members `name:` is not built (ADR-grammar-typed-read-v2 D4, specified, no decision needed): `members[T](Key, Value[_], ";"; name: toml_name)` draws "error: Expected `null` or `unknown` here, but found `name`."; item 4 of #2602 (toml_reads_the_manifests: a package's `pkg-config` and dashed keys onto field names) waits for it
+Needs: #2602 item 4 waits for members `name:` (ADR-grammar-typed-read-v2 D4), filed from the Found above
+Changelog: toml: `Toml::read[T]` reads map fields (inline tables, a table of values, a table of tables) and nested dotted headers (`[build.wasm]`), refusing a key given twice and a header outside its open table with line and column
+Issue: #2602 met I1-I13 except that item 4's dependency on D4 `name:` was not named as a blocking issue (broke I7)
+Friction: an uncommitted fix set in the shared tree was committed by another session's merge (46c0795bc, "Merge branch 'develop'", with `# Conflicts:`), so the four defect fixes landed without their own commits, messages or test claims
+Disk freed: none; target/nikaia-project-tests absent, / 4.3G free of 252G (90%), no new cache entry over 100 MB
+Reviewed: eb709909bb2790154e04bcb21261133c2eb83267a853c6da831bc143e4fdf89f
+Pushed: local 2a3fd16e011eec1d768704bd9d1e8089175015d6
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDvbkNUUMs8HdjJ8ixV
