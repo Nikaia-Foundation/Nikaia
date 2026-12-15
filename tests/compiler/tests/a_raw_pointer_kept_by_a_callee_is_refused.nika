@@ -1,0 +1,16 @@
+// #2575, ADR-pointers-v1 D6: a pointer handed to a function whose
+// contract keeps that parameter outlives its place (NK2307).
+use std::raw
+
+fn stash(p: raw::Pointer[i64], mut into: Vec[raw::Pointer[i64]]) {
+	into.push(p)
+}
+
+fn main() throws {
+	let mut all: Vec[raw::Pointer[i64]] = []
+	let xs: Vec[i64] = [1, 2]
+	unsafe {
+		stash(raw::address(xs[0]), all)
+	}
+	println(f"{all.len()}")
+}
