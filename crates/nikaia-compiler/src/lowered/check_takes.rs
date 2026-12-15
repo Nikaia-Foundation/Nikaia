@@ -1293,6 +1293,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_constant_call_left_at_run_time(&mut self, at: &Span, message: String, notes: Vec<String>, help: String) {
+        for said in self.findings.iter() { if said.code == "NK1395" && said.span.start == at.start { return; } }
+        let mut warned = check_refusal("NK1395", &at, message, notes, Some(help));
+        warned.severity = CheckSeverity::Warning;
+        self.findings.push(warned);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_copy_whole_of_a_made_value(&mut self, at: &Span, message: String, notes: Vec<String>, help: String) {
         for said in self.findings.iter() { if said.code == "NK1394" && said.span.start == at.start { return; } }
         let mut warned = check_refusal("NK1394", &at, message, notes, Some(help));

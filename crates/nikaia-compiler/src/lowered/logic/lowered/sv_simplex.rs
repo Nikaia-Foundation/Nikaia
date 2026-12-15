@@ -2020,8 +2020,8 @@ impl SvSimplex {
                 let c = *unsafe { nikaia_std::proven::read(&form.cols, (j) as usize) };
                 if ks != 0 { l_terms.push(SvTerm { col: c, k: match ks.checked_mul(*(&form.ks[(j) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return None } }); }
                 let add = match sv_rat_mul(&a_s, &sv_int(*(&form.ks[(j) as usize]))) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let had = nikaia_std::index::or(cut.get(&c), || sv_int(0));
-                cut.insert(c, match sv_rat_sub(&had, &add) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                let had = nikaia_std::index::or(cut.get(&c), || &SV_ZERO);
+                cut.insert(c, match sv_rat_sub(had, &add) { Some(__nikaia_value) => __nikaia_value, None => return None });
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             }
             cut_c = match sv_rat_add(&cut_c, &match sv_rat_mul(&a_s, &bound) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -2362,6 +2362,8 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) const SV_SIMPLEX_TEST_U_LE: u32 = 12;
+
 pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
     let p: i64 = 1073741824;
     let atoms = vec![sv_simplex_test_le(&vec![-1], 1), sv_simplex_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 0, 1], 0), sv_simplex_test_le(&vec![0, 0, 0, 0, -1, -1], 2), sv_simplex_test_le(&vec![0, 0, 0, 0, 1], -1)];
@@ -2383,7 +2385,7 @@ pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("stage {}: {}, work {}, resumed {}\n", stage, sv_simplex_test_said_by(&got), theory.big_work, theory.resumed)));
         theory.backtrack(0);
         theory.push_level();
-        theory.assert(sv_lit(6u32, false), &mut book);
+        theory.assert(SV_SIMPLEX_TEST_U_LE, &mut book);
         let back = theory.check(true, &limit, &mut book);
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("u <= -1: {}, returned {}\n", sv_simplex_test_said_by(&back), theory.returned)));
         theory.backtrack(0);

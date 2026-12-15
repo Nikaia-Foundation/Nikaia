@@ -257,6 +257,9 @@ fn bm_collected(
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
+	// The length of the result, as an `ensures` names it, the same for every
+	// entry (#3824).
+	let counted = length_of("result")
 	for ledger in ledgers {
 		for (key, contract) in ledger.functions {
 			if contract.ensures.len() == 0 || out.contains_key(key) {
@@ -273,7 +276,6 @@ fn bm_collected(
 			}
 			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 			names.extend(params.clone())
-			let counted = length_of("result")
 			names.insert(counted.clone())
 			let mut conditions: Vec[Vec[logic::SolverTerm]] = []
 			for text in contract.ensures {

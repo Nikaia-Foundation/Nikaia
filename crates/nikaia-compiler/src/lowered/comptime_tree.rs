@@ -1154,7 +1154,7 @@ pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &co
         let theirs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == wanted }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n", name)); };
         rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n");
-        rust.push_str(&block_types_import(true));
+        rust.push_str(&COMPTIME_BLOCK_TYPES);
         for at in theirs.iter() {
             let at = *at;
             let body = match host.emit_unit(at, &theirs, own, false, None) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1212,6 +1212,8 @@ pub(crate) fn comptime_build_said(detail: &str) -> String {
 }
 
 pub(crate) const COMPTIME_SAID_LINES: i64 = 12;
+
+pub(crate) const COMPTIME_BLOCK_TYPES: &str = "#[allow(unused_imports)]\npub use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};\n";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

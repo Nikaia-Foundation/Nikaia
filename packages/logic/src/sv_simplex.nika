@@ -2962,7 +2962,7 @@ impl SvSimplex {
 					l_terms.push(SvTerm { col: c, k: ks.checked_mul(form.ks[j]) ?? return null })
 				}
 				let add = sv_rat_mul(a_s, sv_int(form.ks[j])) ?? return null
-				let had = cut.get(c) ?? sv_int(0)
+				let had = cut.get(c) ?? SV_ZERO
 				cut.insert(c, sv_rat_sub(had, add) ?? return null)
 				j += 1
 			}
@@ -3527,6 +3527,9 @@ test "a conflict past i64 hands the tableau back, and the next check pivots in i
 	assert(out == expected.join("\n") + "\n")
 }
 
+// The literal of atom 6, `u <= -1`, asserted after each stage (#3824).
+comptime SV_SIMPLEX_TEST_U_LE: u32 = sv_lit(6, false)
+
 // #3445: `big_budget` bounds one stage past `i64`, not the query: the
 // chain goes past `i64` and is refuted there, the tableau goes back to
 // `i64`, and the chain asserted again goes past it a second time. Each
@@ -3562,7 +3565,7 @@ fn sv_simplex_test_two_stages(budget: i64) -> String {
 			+ f"stage {stage}: {sv_simplex_test_said_by(got)}, work {theory.big_work}, resumed {theory.resumed}\n"
 		theory.backtrack(0)
 		theory.push_level()
-		theory.assert(sv_lit(6, false), book)
+		theory.assert(SV_SIMPLEX_TEST_U_LE, book)
 		let back = theory.check(true, limit, book)
 		out = out + f"u <= -1: {sv_simplex_test_said_by(back)}, returned {theory.returned}\n"
 		theory.backtrack(0)

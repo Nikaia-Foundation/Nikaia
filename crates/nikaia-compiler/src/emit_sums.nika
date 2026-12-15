@@ -10,6 +10,12 @@
 
 use std::collections
 
+// **The variants a crash is taken apart into**, named once while the
+// compiler is built (#3824).
+comptime SUM_CRASHED = sum_variant("task::Crashed")
+comptime SUM_OVER_BUDGET = sum_variant("task::OverBudget")
+comptime SUM_ABANDONED = sum_variant("task::Abandoned")
+
 /// The lifetime the input's views carry.
 fn sum_input_lifetime() -> String {
 	return "'a"
@@ -492,7 +498,7 @@ impl EmitState {
 			if parted {
 				let crash = self.sum_member_value(world, "task::Crashed", "error")
 				let rest = if crash_member {
-					f"{name}::{sum_variant("task::Crashed")}({crash})"
+					f"{name}::{SUM_CRASHED}({crash})"
 				} else {
 					"std::panic::resume_unwind(std::boxed::Box::new(error.to_string()))"
 				}
@@ -503,11 +509,11 @@ impl EmitState {
 						"task::OverBudget",
 						"nikaia_std::task::OverBudget",
 					)
-					taken = f"{taken}        if error.over_budget() {{\n            return {name}::{sum_variant("task::OverBudget")}({budget});\n        }}\n"
+					taken = f"{taken}        if error.over_budget() {{\n            return {name}::{SUM_OVER_BUDGET}({budget});\n        }}\n"
 				}
 				if abandoned {
 					let why = self.sum_member_value(world, "task::Abandoned", "why.clone()")
-					taken = f"{taken}        if let Some(why) = error.abandoned_by() {{\n            return {name}::{sum_variant("task::Abandoned")}({why});\n        }}\n"
+					taken = f"{taken}        if let Some(why) = error.abandoned_by() {{\n            return {name}::{SUM_ABANDONED}({why});\n        }}\n"
 				}
 				out.push(f"impl{decl} From<nikaia_std::task::Crashed> for {name}{params} {{\n    fn from(error: nikaia_std::task::Crashed) -> {name}{params} {{\n{taken}        {rest}\n    }}\n}}\n")
 			}
