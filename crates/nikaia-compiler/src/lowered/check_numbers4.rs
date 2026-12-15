@@ -546,10 +546,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn add_ask(&mut self, number: i64, ty: String, at: &Span, beside: bool) {
-        let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let mut entry = found.clone();
+        let entry = match self.flow.open_numbers.get_mut(&number) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.asks.push((ty, at.clone(), beside));
-        self.flow.open_numbers.insert(number, entry);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -571,18 +569,14 @@ impl CheckState {
         }
         if numbers.is_empty() { return; }
         let head = self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) });
-        let found = match *nikaia_std::index::get(&self.flow.open_numbers, &head) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let mut entry = found.clone();
+        let entry = match self.flow.open_numbers.get_mut(&head) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.sites.push(site);
-        self.flow.open_numbers.insert(head, entry);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn join_number(&mut self, number: i64, head: i64) {
-        let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let mut entry = found.clone();
+        let entry = match self.flow.open_numbers.get_mut(&number) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.joined = head;
-        self.flow.open_numbers.insert(number, entry);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

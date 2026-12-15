@@ -1212,7 +1212,7 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
     }
     if place.declaring && place.share && !hit {
         let mut written: String = String::from("");
-        for at in before..run.out.len() as i64 { written.push(*(&run.out[nikaia_std::index::at(at)])); }
+        for at in before..run.out.len() as i64 { written.push(*unsafe { nikaia_std::proven::read(&run.out, (at) as usize) }); }
         place.seen.push(EmitSeedsSeen { key, written });
     }
 }

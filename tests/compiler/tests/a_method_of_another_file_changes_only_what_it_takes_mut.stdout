@@ -1,0 +1,6 @@
+--- src/main.nika
+--- src/user.nika
+7  args[1]  proved
+15  args[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+--- src/w.nika
+2 1

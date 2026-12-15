@@ -142,7 +142,7 @@ pub fn counted_pattern(pat: Spanned<Pattern>, low: Expr, comma: bool, high: Opti
 
 pub(crate) fn tree_build_written_count(e: &Expr) -> Option<u32> {
     match e {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if !negative && value <= 4294967295u64 { Some(u32::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) } else { None } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if !negative && value <= 4294967295u64 { Some(value as u32) } else { None } },
         _ => None,
     }
 }

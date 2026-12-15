@@ -30,6 +30,7 @@ pub struct RulesChecked {
 pub struct Around {
     pub functions: collections::BTreeMap<String, Vec<bool>>,
     pub changing_methods: collections::BTreeSet<String>,
+    pub changing_params: collections::BTreeMap<String, Vec<bool>>,
     pub changing_receivers: collections::BTreeSet<String>,
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
@@ -286,7 +287,19 @@ pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &
 pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
-    if !writes && around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for arg in args.iter() { lose(arg, words, seen); } }
+    if !writes && around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if changes_argument(around, method, at) { lose(arg, words, seen); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
+}
+
+pub(crate) fn changes_argument(around: &Around, method: &str, at: i64) -> bool {
+    let params = match around.changing_params.get(nikaia_std::index::as_text(&method)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    if ((at) as usize) < params.len() { return *unsafe { nikaia_std::proven::read(&params, (at) as usize) }; }
+    true
 }
 
 pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
@@ -321,7 +334,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
 
 pub(crate) fn hands_on(params: Option<&Vec<bool>>, at: i64) -> bool {
     let given = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if at < given.len() as i64 { return *(&given[nikaia_std::index::at(at)]); }
+    if ((at) as usize) < given.len() { return *unsafe { nikaia_std::proven::read(&given, (at) as usize) }; }
     true
 }
 

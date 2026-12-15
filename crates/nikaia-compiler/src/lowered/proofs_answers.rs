@@ -633,7 +633,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
         let mut k: i64 = 0;
         while k < i % 4 {
             nibble = nibble / 2;
-            k += 1;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         let bit = nibble % 2;
         if i < n { values.insert(format!("v{}", i), bit); } else if bit != 0 { return None; }

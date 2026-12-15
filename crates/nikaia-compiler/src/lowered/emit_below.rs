@@ -128,8 +128,8 @@ impl EmitState {
             if found.is_some() {
                 let entry = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let signature = match entry.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-                if at >= signature.params.len() as i64 { return false; }
-                return nikaia_std::list::contains(&entry.mixed, &(&signature.params[nikaia_std::index::at(at)]).0);
+                if ((at) as usize) >= signature.params.len() { return false; }
+                return nikaia_std::list::contains(&entry.mixed, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0);
             }
         }
         let own = emit_base(callee);
@@ -138,7 +138,7 @@ impl EmitState {
                 Item::Fn { name, args, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
                     let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if world.words.resolve(called) == own { return is_public && at < args.len() as i64 && (&args[nikaia_std::index::at(at)]).ty.either && (&args[nikaia_std::index::at(at)]).ty.generics.is_empty(); }
+                    if world.words.resolve(called) == own { return is_public && ((at) as usize) < args.len() && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.either && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
                 },
                 _ => { },
             }

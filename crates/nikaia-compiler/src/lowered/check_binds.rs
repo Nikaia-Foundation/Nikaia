@@ -128,7 +128,7 @@ impl CheckState {
                 }
             }
         }
-        while (out.len() as i64) < count { out.push(Ty::Unknown); }
+        while out.len() < ((count) as usize) { out.push(Ty::Unknown); }
         out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

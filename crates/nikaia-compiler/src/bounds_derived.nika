@@ -15,7 +15,10 @@
 // where it is private, free, called at least once, and named nowhere but as
 // the callee of a call in a body this file's walk visits - not as a value,
 // not in a path, not in a test, a grammar, a default, a `dsl` or `asm` text,
-// nor anywhere in the package's other files. And only where every call site
+// nor in the package's other files but as a callee there (#1402): those
+// calls are asked by their file's walk (`derived_across`), the files proved
+// callers first (`derived_waves`), and what all of them proved is handed in
+// as `taken`. And only where every call site
 // was answered by a finished walk: a call inside a lambda or a task, which
 // the walk does not enter, leaves a site unanswered and the function
 // derives nothing. A call in a recursive group is answered by a walk of the
@@ -91,6 +94,12 @@ pub struct DerivedFunction {
 	/// D13, across a call, #3126): of each list the body only appends a
 	/// counted number of items to, the room and `xs.len() <= old + most`.
 	pub leaves: Vec[DerivedGrowth],
+	/// **What its calls in the package's other files prove** (ADR-prover-found-facts-v1
+	/// D11, #1402): of a function another file calls, the claims (as
+	/// `derived_written` writes them) every call there proved; `null` where
+	/// no other file calls it. A claim holds at its entry only where this
+	/// list holds it too.
+	pub across: Vec[String]?,
 }
 
 /// **A list a function only appends to, at most `most` items**
@@ -131,6 +140,11 @@ pub struct Derived {
 	/// **Why a function is no candidate** (#1863), by its name: the first
 	/// gate `derived_candidate` stopped it at, for `--bounds`'s reasons.
 	pub gates: collections::BTreeMap[String, String],
+	/// **The other files' functions this file calls** (ADR-prover-found-facts-v1 D11,
+	/// #1402), by name, each with this file's call sites: their claims are
+	/// asked at each call, and what every call proved is handed back to the
+	/// callee's file (`derived_across`).
+	pub foreign: collections::BTreeMap[String, DerivedFunction],
 }
 
 /// What a scan found: each call by the callee's name, and every name met
@@ -146,6 +160,13 @@ struct DerivedScan {
 	/// arguments by position, `#1`, and the receiver's fields as `self.f`
 	/// (`derived_guards`).
 	reads: collections::BTreeMap[String, Vec[DerivedClaim]],
+	/// **The names another file of the package meets only as a callee**
+	/// (#1402): a call the derivation gathers only where `taken` holds the
+	/// name.
+	beside: collections::BTreeSet[String],
+	/// Of each function another file calls, what every call there proved
+	/// (`DerivedFunction.across`).
+	taken: collections::BTreeMap[String, Vec[String]],
 }
 
 /// The most claims one function is asked about at each call.
@@ -159,6 +180,8 @@ fn derived_scan() -> DerivedScan {
 		values: collections::BTreeSet(),
 		locals: [],
 		reads: collections::BTreeMap(),
+		beside: collections::BTreeSet(),
+		taken: collections::BTreeMap(),
 	}
 }
 
@@ -171,15 +194,20 @@ fn no_derived() -> Derived {
 		answers: collections::BTreeMap(),
 		entry: collections::BTreeMap(),
 		gates: collections::BTreeMap(),
+		foreign: collections::BTreeMap(),
 	}
 }
 
 /// **The candidates and their call sites** in `program`; `beside` is what
 /// the package's other files say (`bounds_beside`): a name met there is a
-/// call this file's walk does not see.
+/// call this file's walk does not see, gathered only where `taken` says
+/// what every call there proved (#1402). `foreign` are the other files'
+/// candidates (`bounds_offered`), asked at this file's calls.
 fn derived_of(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
 	words: ref winnow_grammar::InternerContext,
 ) -> Derived {
 	let mut derived = no_derived()
@@ -215,11 +243,18 @@ fn derived_of(
 		derived_item_names(item.node, words, everywhere.values)
 	}
 	let own_values = everywhere.values.clone()
+	// **A name another file meets only as a callee** (#1402) is a call
+	// there, which its walk answers; any other mention is a value.
 	for other in beside {
 		for name in other.names {
+			if other.called.contains(name) {
+				everywhere.beside.insert(name.clone())
+			} else {
 			everywhere.values.insert(name.clone())
 		}
 	}
+	}
+	everywhere.taken = taken.clone()
 	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
 	// The free functions whose every call the derivation sees, which a count
@@ -369,7 +404,268 @@ fn derived_of(
 		)
 	}
 	derived.order = derived_callers_first(derived, called)
+	// **The other files' candidates this file calls** (#1402), where it
+	// defines no function of that name itself.
+	for offer in foreign {
+		if defined.contains_key(offer.name) || derived.foreign.contains_key(offer.name) {
+			continue
+		}
+		let sites = everywhere.calls[offer.name] ?? continue
+		let mut asked = offer.clone()
+		asked.sites = sites.clone()
+		asked.key = -1
+		asked.position = -1
+		asked.across = null
+		derived.foreign.insert(offer.name.clone(), asked)
+	}
 	return derived
+}
+
+/// **This file's candidates another file of the package calls**
+/// (ADR-prover-found-facts-v1 D11, #1402): their claims, which that file's
+/// walk asks at its calls (`derived_across`). `beside` are the package's
+/// other files.
+pub fn bounds_offered(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedFunction] {
+	let mut taken: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for other in beside {
+		for name in other.called {
+			taken.insert(name.clone(), [])
+		}
+	}
+	let none: Vec[ref DerivedFunction] = []
+	let derived = derived_of(program, beside, none, taken, words)
+	let mut out: Vec[DerivedFunction] = []
+	for (name, function) in derived.functions {
+		if taken.contains_key(name) {
+			out.push(function.clone())
+		}
+	}
+	return out
+}
+
+/// **What this file's calls proved of the other files' candidates**
+/// (#1402): of each it calls, the claims every call proved, as
+/// `derived_written` writes them; none where a call was not answered (in a
+/// lambda or a task).
+fn derived_across(around: ref Around) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (name, function) in around.derived.foreign {
+		let mut held: Vec[String] = []
+		for k in 0..<function.claims.len() {
+			let mut everywhere = true
+			for site in function.sites {
+				let answer = around.derived.answers.get(site.0) ?? {
+					everywhere = false
+					break
+				}
+				if !answer.contains(k) {
+					everywhere = false
+					break
+				}
+			}
+			if everywhere {
+				held.push(derived_written(function.claims[k]))
+			}
+		}
+		out.insert(name.clone(), held)
+	}
+	return out
+}
+
+/// **What every call in the other files proved of this file's candidates**
+/// (ADR-prover-found-facts-v1 D11, #1402): `offered` are this file's
+/// (`bounds_offered`), `beside` the other files and `reports` what each of
+/// them proved at its calls (`BoundsAllProven.across`), `null` for one not
+/// proved yet. A candidate is taken only where every file that calls it
+/// reported, with the claims all of them proved.
+pub fn derived_taken(
+	offered: ref Vec[DerivedFunction],
+	beside: ref Vec[ref BoundsBeside],
+	reports: ref Vec[collections::BTreeMap[String, Vec[String]]?],
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for function in offered {
+		let mut held: Vec[String]? = null
+		let mut complete = true
+		for k in 0..<beside.len() {
+			if !beside[k].called.contains(function.name) {
+				continue
+			}
+			if k >= reports.len() {
+				complete = false
+				break
+			}
+			let report = reports[k] ?? {
+				complete = false
+				break
+			}
+			let proved = report.get(function.name) ?? {
+				complete = false
+				break
+			}
+			let was = held ?? proved.clone()
+			let mut kept: Vec[String] = []
+			for claim in was {
+				if proved.contains(claim) {
+					kept.push(claim.clone())
+				}
+			}
+			held = kept
+		}
+		if !complete {
+			continue
+		}
+		// Taken even where they proved nothing: the function's reason is then
+		// its own body's, not calls left ungathered.
+		out.insert(function.name.clone(), held ?? continue)
+	}
+	return out
+}
+
+/// **The order the files are proved in** (#1402): each wave a list of
+/// places into `offered` (each file's `bounds_offered`) and `beside` (each
+/// file's `bounds_beside`), every file after the files that call its
+/// candidates, so their answers are in when it is proved; where a cycle
+/// leaves none ready, it is cut at its files with the fewest callers
+/// (`derived_cycle_cut`), not every file left made one wave (#2946: that
+/// put 67 of the compiler's files in one wave, and their private functions
+/// derived nothing from the others' calls). Files with no
+/// candidate another calls and no call of one are in the first.
+pub fn derived_waves(
+	offered: ref Vec[Vec[DerivedFunction]],
+	beside: ref Vec[ref BoundsBeside],
+) -> Vec[Vec[i64]] {
+	let n = offered.len().min(beside.len())
+	// Of each file, the files that call one of its candidates.
+	let mut callers: Vec[collections::BTreeSet[i64]] = []
+	for at in 0..<n {
+		let mut those: collections::BTreeSet[i64] = collections::BTreeSet()
+		for function in offered[at] {
+			for other in 0..<n {
+				if other != at && beside[other].called.contains(function.name) {
+					those.insert(other)
+				}
+			}
+		}
+		callers.push(those)
+	}
+	let mut done: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut waves: Vec[Vec[i64]] = []
+	while done.len() < n {
+		let mut wave: Vec[i64] = []
+		for at in 0..<n {
+			if !done.contains(at) && callers[at].iter().all(fn(c) { done.contains(c) }) {
+				wave.push(at)
+			}
+		}
+		if wave.is_empty() {
+			wave = derived_cycle_cut(callers, done)
+		}
+		for at in wave {
+			done.insert(at)
+		}
+		waves.push(wave)
+	}
+	return waves
+}
+
+/// **Where a cycle is broken** (#2946), when every file left has a caller
+/// left: in a cycle no file left calls into (each file whose callers left,
+/// and theirs, all reach it again), the files with the fewest callers left.
+/// They are proved before those callers and take nothing from them (their
+/// reports are not in, `derived_taken`), so the cycle is cut there and the
+/// rest of it follows in order, each taking what the files before it
+/// proved: the same walks, none twice. Were no such file found, every file
+/// left.
+fn derived_cycle_cut(
+	callers: ref Vec[collections::BTreeSet[i64]],
+	done: ref collections::BTreeSet[i64],
+) -> Vec[i64] {
+	let n = callers.len()
+	// Of each file left, the files left that call it, directly or not.
+	let mut reach: Vec[collections::BTreeSet[i64]] = []
+	for at in 0..<n {
+		let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+		if !done.contains(at) {
+			let mut next: Vec[i64] = [at]
+			while next.len() > 0 {
+				let file = next.pop() ?? break
+				if file < 0 || file >= n {
+					continue
+				}
+				for caller in callers[file] {
+					if !done.contains(caller) && !seen.contains(caller) {
+						seen.insert(caller)
+						next.push(caller)
+					}
+				}
+			}
+		}
+		reach.push(seen)
+	}
+	let mut wave: Vec[i64] = []
+	let mut fewest = n
+	for at in 0..<n {
+		if done.contains(at) {
+			continue
+		}
+		let mut closed = true
+		for caller in reach[at] {
+			if caller < 0 || caller >= n || !reach[caller].contains(at) {
+				closed = false
+				break
+			}
+		}
+		if !closed {
+			continue
+		}
+		let mut left = 0
+		for caller in callers[at] {
+			if !done.contains(caller) {
+				left += 1
+			}
+		}
+		if left < fewest {
+			fewest = left
+			wave = []
+		}
+		if left == fewest {
+			wave.push(at)
+		}
+	}
+	if wave.is_empty() {
+		for at in 0..<n {
+			if !done.contains(at) {
+				wave.push(at)
+			}
+		}
+	}
+	return wave
+}
+
+/// **Whether the file at `at` calls a candidate of another** (#1402):
+/// `offered` and `beside` as `derived_waves` takes them. Its walk then
+/// answers what the callee's file needs, so it is proved before it.
+pub fn derived_asks(
+	offered: ref Vec[Vec[DerivedFunction]],
+	beside: ref BoundsBeside,
+	at: i64,
+) -> bool {
+	for k in 0..<offered.len() {
+		if k == at {
+			continue
+		}
+		for function in offered[k] {
+			if beside.called.contains(function.name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// **`item` as a candidate**, at `position` among the bodies: a private
@@ -397,7 +693,15 @@ fn derived_candidate(
 				derived.gates.insert(text.clone(), gate)
 				return
 			}
-			let sites = everywhere.calls[text] ?? return
+			// **A function another file calls** (#1402): its calls there
+			// proved what `taken` holds; it may have none here.
+			let across = everywhere.taken[text]?.clone()
+			let mut sites: Vec[(i64, i64)] = []
+			if everywhere.calls.contains_key(text) {
+				sites = everywhere.calls[text]?.clone() ?? []
+			} else if across == null {
+				return
+			}
 			// **What the body appends to each list it takes `mut`** (#3126):
 			// counted callees first, or here where a cycle leaves it uncounted.
 			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
@@ -449,6 +753,7 @@ fn derived_candidate(
 					claims: claims,
 					sites: sites.clone(),
 					leaves: leaves,
+					across: across,
 				},
 			)
 		},
@@ -651,7 +956,10 @@ fn derived_gate(
 				"a name defined more than once in the file"
 			} else if everywhere.values.contains(text) {
 				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
-			} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
+			} else if everywhere.beside.contains(text) && !everywhere.taken.contains_key(text) {
+				"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)"
+			} else if (everywhere.calls[text]?.len()
+					?? 0) == 0 && !everywhere.taken.contains_key(text) {
 				"a function no body of the package calls"
 			} else {
 				""
@@ -2918,7 +3226,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 		}
 		let mut held: Vec[DerivedClaim] = []
 		for k in 0..<function.claims.len() {
-			let mut everywhere = true
+			let mut everywhere = derived_across_holds(function, k)
 			for site in function.sites {
 				let answer = around.derived.answers[site.0]?.clone() ?? collections::BTreeSet()
 				if !answer.contains(k) {
@@ -2966,7 +3274,8 @@ fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
 		let had = around.derived.entry.get(function.key)?.len() ?? 0
 		let mut held: Vec[DerivedClaim] = []
 		for k in 0..<function.claims.len() {
-			let mut everywhere = !function.sites.is_empty()
+			let mut everywhere = (!function.sites.is_empty() || function.across != null)
+				&& derived_across_holds(function, k)
 			for site in function.sites {
 				let answer = around.derived.answers.get(site.0) ?? {
 					everywhere = false
@@ -2987,6 +3296,14 @@ fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
 		}
 	}
 	return grew
+}
+
+/// **Whether the other files' calls proved claim `k`** of `function`
+/// (#1402): always where no other file calls it.
+fn derived_across_holds(function: ref DerivedFunction, k: i64) -> bool {
+	let across = function.across ?? return true
+	let written = derived_written(function.claims[k])
+	return across.contains(written)
 }
 
 /// A claim as `--bounds` writes it.
@@ -3057,7 +3374,9 @@ fn derived_rows(around: ref Around) -> Vec[String] {
 		for site in function.sites {
 			sites.push(site.1.to_string())
 		}
-		rows.push(f"{name}\t{claims.join(", ")}\t{sites.join(" ")}")
+		// Called in the package's other files too (#1402): a fourth part.
+		let beside = if function.across != null { "\tbeside" } else { "" }
+		rows.push(f"{name}\t{claims.join(", ")}\t{sites.join(" ")}{beside}")
 	}
 	return rows
 }

@@ -107,10 +107,10 @@ pub(crate) fn code_spelled(names: &winnow_grammar::InternerContext, ty: &Type) -
 
 pub(crate) fn code_lends_at(names: &winnow_grammar::InternerContext, ty: &Type, at: i64) -> bool {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if at >= ty.generics.len() as i64 { return false; }
+    if ((at) as usize) >= ty.generics.len() { return false; }
     if code_reads(code, at) { return true; }
-    if at < code.param_keeps.len() as i64 && *(&code.param_keeps[nikaia_std::index::at(at)]) { return false; }
-    let part = (&ty.generics[nikaia_std::index::at(at)]);
+    if ((at) as usize) < code.param_keeps.len() && *unsafe { nikaia_std::proven::read(&code.param_keeps, (at) as usize) } { return false; }
+    let part = unsafe { nikaia_std::proven::read(&ty.generics, (at) as usize) };
     if part.is_view || part.is_mut || part.is_nullable || part.is_tuple || part.is_slice || (*part.code).is_some() { return false; }
     let name = names.resolve(part.name);
     !part.generics.is_empty() || !(a_number_name(name) || name == "int" || name == "bool" || name == "char" || name == "scalar")
@@ -124,8 +124,8 @@ pub(crate) fn code_lends_unmarked(names: &winnow_grammar::InternerContext, ty: &
 }
 
 pub(crate) fn code_reads(code: &Code, at: i64) -> bool {
-    if at >= code.param_names.len() as i64 { return false; }
-    let name = match *(&code.param_names[nikaia_std::index::at(at)]) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if ((at) as usize) >= code.param_names.len() { return false; }
+    let name = match *unsafe { nikaia_std::proven::read(&code.param_names, (at) as usize) } { Some(__nikaia_value) => __nikaia_value, None => return false };
     code.result_from.contains(&name)
 }
 

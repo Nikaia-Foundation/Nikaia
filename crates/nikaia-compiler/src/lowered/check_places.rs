@@ -135,7 +135,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn decided_by_this_argument(&self, signature: &Signature, wanted: &[(String, Ty)], at: i64) -> bool {
         ();
-        if at >= wanted.len() as i64 { return false; }
+        if ((at) as usize) >= wanted.len() { return false; }
         let name = match &unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1 {
             Ty::Var { name, view } => {
                 let view = *view;
