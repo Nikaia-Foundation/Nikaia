@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_args.nika crates/nikaia-std/src/compiler/lowered/check_core_args.rs crates/nikaia-std/src/compiler/lowered.rs tests/compiler/tests/a_pausing_cleanup_of_a_value_lent_to_a_call_in_a_sync_function_is_nk2202.nika tests/compiler/tests/a_pausing_cleanup_of_a_value_lent_to_a_call_in_a_sync_function_is_nk2202.stderr
+Commit: A value whose cleanup may pause, made in an argument a `sync` function's callee lends, is NK2202
+Body: The issue's probe still panicked on develop 78ac5bc52 ("a call the compiler proved cannot pause paused" in settle_after_sync of `make`). Traced: `take(r: Res)` never keeps `r`, so the lowering lends it (`take(&Cleaned::new(Res {..}))`) and the temporary dies in the caller `make`, whose settle pauses; check_crossings_a_value_with_a_cleanup_made refused it only when the value sat in state.discarded (#2588), and an argument never did. Fix in check_core_args_other (check_core_args.nika): an argument that makes a value (call, method call, struct literal) at a parameter the callee lends (`lends`: a view parameter, lends_in, a `mut` field of self) goes into state.discarded, so it is NK2202 in the caller (and under a lock, as a `let`'s). Probe now: "error[NK2202]: 'make' is 'sync', but the cleanup of 'Res', 'Res::cleanup', can pause." at `take(Res { name: "a" })` (ADR-297 D3). A `let r = Res {..}; take(r)` was already refused; a non-sync caller still runs.
+Fixes: #2589
+Tests: new tests/compiler a_pausing_cleanup_of_a_value_lent_to_a_call_in_a_sync_function_is_nk2202 (made, called through res(), viewed through a `ref Res` param: three NK2202) --both-settings green; on $NIKAIA_OLD it checks clean (no refusal), so it failed before. Filters cleanup (10 passed) and sync (148 passed; two --both-settings runs showed 9 async tests "the settings disagree", a third run of the same filter with the same binary was green: flaky under load, not this change). lower-std fixpoint clean (new binary's lower-std wrote nothing more); pre-push green. clippy not run: the only Rust is lowered output of four plain lines.
+Gate: green
+Deviation: none
+Found: a kept parameter whose cleanup may pause or fail, handed back by a `sync` function, is falsely refused. Probe (whole file): `use std::fs` / `struct Res { name: String }` / `impl Cleanup for Res { fn cleanup(ref mut self) throws { fs::write(f"nk2589-{self.name}", fs::scratch(), "x") } }` / `fn keep_it(keep r: Res) -> Res sync { r }` / `fn main() throws { let _k = keep_it(Res { name: "d" }) }`; `nikaia run` on 78ac5bc52 gives NK2202 "`keep_it` is `sync`, but the cleanup of `r` ... can pause" and NK2605 "This function can fail, because cleaning up `r` can fail", both at `keep r: Res`; it should build, since `r` is handed back and dies in the caller (ADR-297 D2, and the comment in check_function.nika: "A parameter the function keeps dies in it, unless it is handed on, as a value bound by a `let` does"). Traced: check_function.nika calls check_crossings_a_value_with_a_cleanup_dying for each kept parameter, which refuses at once (waits false, a_failing_cleanup_undeclared), not through the pending path a `let` takes (a_pausing_cleanup_held / a_failing_cleanup_held, dropped by a_pausing_cleanup_returned).
+Needs: none
+Changelog: A value whose cleanup may pause, made in an argument that a `sync` function's callee only lends (`take(Res {..})`), is now NK2202 at compile time instead of a run-time panic (ADR-297 D3).
+Issue: wrong I7: the value does not die in `take` (its parameter is lent, not kept, so check_crossings_a_value_with_a_cleanup_dying is not meant to fire); it dies in the caller `make`, where the argument temporary is settled
+Owner: none
+Comment: none
+Friction: tests/compiler --both-settings --filter sync showed 9 async tests "the settings disagree" in two runs and none in a third with the same binary (a_sync_function_calls_a_generic_by_brackets, async_admission_one_task, ...): flaky under load, cost three runs
+Disk freed: none; target/nikaia-project-tests absent, / 5.7G free of 252G, no new cache entry over 100 MB
+Reviewed: cea87e81c80442d7ecdd9b17a527d8efcf0faf82116bf498f22078100edb5950
+Pushed: local d90e576472f9448522e3ffa115b324c14e39dc45
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
