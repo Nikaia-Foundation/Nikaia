@@ -3684,6 +3684,20 @@ fn check_core_call_on_own_kept_as_a_view(
 		}
 		if generic
 			&& contract.keeps.contains(wanted[i].0)
+			&& check_core_call_on_holds_a_view(want) {
+			check_core_call_on_part_outlived(
+				state,
+				world,
+				receiver,
+				written,
+				args[i],
+				have,
+				want,
+				span,
+			)
+		}
+		if generic
+			&& contract.keeps.contains(wanted[i].0)
 			&& !check_core_call_on_a_view_given(state, world, args[i])
 			&& check_core_call_on_holds_a_text_view(want)
 			&& !have.is_unknown()
@@ -3703,6 +3717,82 @@ fn check_core_call_on_own_kept_as_a_view(
 				))
 			}
 		i += 1
+	}
+}
+
+/// **A part of a value the body owns, kept as a view in a place that outlives
+/// it** (#3462, ADR-views-v5 D5): `out.push(local.body)` on a `mut out:
+/// Vec[ref Tree]`, with `local` made in the body, would keep a view of a
+/// value that ends before the list does. It is refused (`NK1102`) as the
+/// value whole is (#2990) and as `return local.body` is (`NK1104`), never
+/// handed to the language below (`NK1343`). The value ends first where it
+/// was bound after the receiver's root: a parameter, or a list declared
+/// before it. A root that is a view itself (a lent parameter, `self`, a `let`
+/// over a place, a `for` binding) points into what outlives the body, D32.
+fn check_core_call_on_part_outlived(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	written: ref String,
+	given: ref Expr,
+	have: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) sync {
+	// **A part that is a view itself is copied out** (`parts[0]` of a list
+	// of views of a parameter): it points where the list's items point.
+	if have.is_unknown() || check_core_call_on_holds_a_view(have) {
+		return
+	}
+	let part = check_peeled(given)
+	let is_a_part = match part {
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+	if !is_a_part {
+		return
+	}
+	let root: String = check_core_call_on_place_root(world, part) ?? return
+	let held: String = check_core_call_on_place_root(world, receiver) ?? return
+	if root == "self" || root == held {
+		return
+	}
+	let made = state.binding(root) ?? return
+	let holder = state.binding(held) ?? return
+	if made.id <= holder.id
+		|| made.lent
+		|| made.ty.is_a_view()
+		|| made.changing
+		|| made.view_of.len() > 0
+		|| state.lent_here(root) {
+		return
+	}
+	let kind: CheckKind = made.without_mut?.kind ?? CheckKind::Let
+	if kind != CheckKind::Let {
+		return
+	}
+	let said = spoken_in(
+		f"This value is a part of `{root}`, which this body owns, but `{written}` keeps a view of it where `{want.text()}` is declared, and `{held}` outlives `{root}`.",
+		want,
+		null,
+	)
+	state.findings.push(check_refusal(
+		"NK1102",
+		check_span_at(world, given, span),
+		said,
+		[],
+		"Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).",
+	))
+}
+
+/// The variable a field, an element or a name is read off.
+fn check_core_call_on_place_root(world: ref CheckWorld, place: ref Expr) -> String? sync {
+	return match place {
+		Expr::Variable(name, _) => f"{world.words.resolve(name)}",
+		Expr::Field { base, .. } => check_core_call_on_place_root(world, base),
+		Expr::Index { base, .. } => check_core_call_on_place_root(world, base),
+		else => null,
 	}
 }
 

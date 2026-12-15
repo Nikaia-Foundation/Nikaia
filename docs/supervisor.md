@@ -216,10 +216,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `nikaia run scripts/drive.nika -- --queue-list` (each queue ref ahead of
   `develop`: commits, files, reports, and whether it merges clean, conflicts
   only in generated files, or conflicts in sources), `-- --queue-merge DIR
-  LANE...` (the lane's ref merged into HEAD with the generated files
-  regenerated, as a pull is; its due reports written into `DIR` as
-  `queue-<lane>-<name>`, so the release takes their `Changelog:` lines; a
-  source conflict aborts that merge and escalates, the checkout as before)
+  LANE...` (the lanes' refs merged into HEAD one after the other in seconds,
+  without regenerating: a conflict only in generated files takes HEAD's
+  copy, a conflict in a source skips that lane (`QUEUE-SKIPPED`) and the
+  next one is merged; then the generated files are made again once for the
+  whole batch, and a failure there says how to take the batch back; the due
+  reports are written into `DIR` as `queue-<lane>-<name>`, so the release
+  takes their `Changelog:` lines)
   and `-- --land DIR` (HEAD landed as the integrating driver lands it: short
   checks, push, one release for the batch, `Fixes` issues closed, the CI run
   followed). It is responsible for the outcome: `develop` green, and every
