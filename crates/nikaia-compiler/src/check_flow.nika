@@ -385,6 +385,12 @@ pub struct CheckFlow {
 	/// (#3295): such a `let` can't have a type (`NK1136`), so the help says
 	/// where the type goes instead.
 	pub taken_apart: collections::BTreeSet[i64],
+	/// **The element a `for` binds over an empty list** (ADR-135 D2, #3458):
+	/// the empty list's `let` byte, by the binding. A typed use of it (`let
+	/// y: i64 = x`, `take(x)`) says what the list holds, and the type is
+	/// written on the list's `let`. Beside it, the walk's key where the walk
+	/// lends (the element is then read out of its view), else `-1`.
+	pub empty_elements: collections::BTreeMap[i64, (i64, i64)],
 	/// The numbers whose uses decide their type, by the `let` (ADR-285).
 	pub open_numbers: collections::BTreeMap[i64, CheckOpenNumber],
 	/// The `'…'`s a `let` binds whose uses decide `u8` or `scalar`, by the
@@ -786,6 +792,7 @@ impl CheckFlow {
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),
 			taken_apart: collections::BTreeSet(),
+			empty_elements: collections::BTreeMap(),
 			open_numbers: collections::BTreeMap(),
 			open_chars: collections::BTreeMap(),
 			high_bytes: collections::BTreeMap(),

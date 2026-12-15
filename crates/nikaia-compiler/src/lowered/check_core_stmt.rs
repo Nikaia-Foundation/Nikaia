@@ -1203,6 +1203,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if ty.is_some() {
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         let want = check_walked_declared(state, world, t, span);
+        check_core_stmt_an_empty_element_typed(state, world, value, &want);
         check_reflected_field_kept(state, world, t, span, false);
         state.constant_fits(world, value, Some(&want), span);
         check_core_stmt_wraps_into_nullable(state, world, host, &found, &want, value, span);
@@ -2410,6 +2411,30 @@ pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_empty_element_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: &Ty) {
+    let name: String = match value {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return,
+    };
+    let id: i64 = match state.binding_id(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let marked: (i64, i64) = match state.flow.empty_elements.get(&id).copied() { Some(__nikaia_value) => __nikaia_value, None => return };
+    if state.facts.number_lets.contains_key(&marked.0) { return; }
+    let element: String = match check_core_stmt_spelled_below(&unviewed_type(want)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.number_lets.insert(marked.0, format!("Vec<{}>", element));
+    if marked.1 >= 0 { state.facts.copied_loop_bindings.insert((marked.1, name)); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_spelled_below(ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Named { name, args, .. } => if args.is_empty() && (a_number_name(name) || name == "bool") { Some(nikaia_std::block::Text::from(name.to_string())) } else { None },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) -> (i64, (String, Span)) {
     let none = (-1, (String::new(), Span { start: 0, end: 0 }));
     let list: &Expr = match iter {
@@ -2631,7 +2656,14 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         local.lent = lent && !mut_view && !copied && !a_view || option_lent;
         if lent_by_the_walk { state.flow.walk_lent_tuples.insert(id); }
         if !name_mut { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Loop, over: nikaia_std::block::Text::from(walked_list.to_string()) }); }
-        if walked_empty.0 >= 0 { local.empty_list = Some(walked_empty.0); }
+        if walked_empty.0 >= 0 {
+            local.empty_list = Some(walked_empty.0);
+            if bindings.len() == 1 {
+                let mut walk: i64 = -1;
+                if (lent || !is_a_place(iter)) && !mut_view && !mutable { walk = id_of(iter) as i64; }
+                state.flow.empty_elements.insert(id, (walked_empty.0, walk));
+            }
+        }
         frame.push(local);
     }
     if bindings.len() == 1 { check_core_stmt_for_a_range(state, world, iter, &mut frame, span); }

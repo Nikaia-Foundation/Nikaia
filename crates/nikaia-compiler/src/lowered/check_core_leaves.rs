@@ -762,6 +762,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         if !lending && !expected.is_a_view() { state.a_text_bytes_kept(world, given); }
         let want: Option<Ty> = Some(expected.clone());
         state.constant_fits(world, given, (want).as_ref(), span);
+        check_core_stmt_an_empty_element_typed(state, world, given, &expected);
         if in_an_expression {
             let how = check_widened_slot(state, world, host, &found, &expected, std::convert::identity(value), span);
             if how.is_some() {
