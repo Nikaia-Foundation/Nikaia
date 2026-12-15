@@ -256,7 +256,7 @@ impl EmitState {
         }
         out.push_str(&self.written_name(world, crossings, walk.trusting, name, &count));
         let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push_in(self.lifetime_args(name, &lifetimes.params()), nikaia_std::block::place::Block); }
+        if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push_in(self.lifetime_args(name, &lifetimes.params()), nikaia_std::block::place::Block); } else if emit_is_named(&lifetimes) && std_view_name(name) && !self.structs.contains(nikaia_std::index::as_text(&name)) { params.push_in(lifetimes.params(), nikaia_std::block::place::Block); }
         params.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { params.push_in(self.emit_core_ty_counted(world, walk, crossings, overlaps, part, &lifetimes, &count), nikaia_std::block::place::Block); }
         if !params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("<{}>", nikaia_std::block::Text::from(params.join(", ")))); }; }
         if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) {
