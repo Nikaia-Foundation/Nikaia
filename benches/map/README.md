@@ -696,3 +696,72 @@ index after the probe, as hashbrown's `find` makes its `Bucket`
 (394,060,041, 0.9 M better). Why the table's loop holds more values than
 hashbrown's, and why the closure is not inlined into `block_on`, is not
 traced.
+
+## The vacant insert out of line, the short compare on the query's length (2026-12-15, on 482b5d0e, #3754)
+
+**Why naive's closure was not inlined into `block_on`**: its size. Built
+with `find_index` out of line (`inline(never)`), the closure is inlined
+again (202.9 M in `block_on`, 414.8 M in all, the calls costing more than
+they save). What grew it was the table's `insert`, `inline(always)`, which
+a vacant entry's `insert_entry` inlined into the loop around
+`entry(k).and_modify(..).or_insert(..)` with its whole second probe
+(`insert_index`, `insert_at`, `index_of`), though it runs only once a
+station. `MapTable::insert` is now `@inline(never)`.
+
+**`same_text`'s `n < 8`** (and `n < 4`, `n < 1`) is `len < 8`: the same
+value once `n == len`, and the prover takes it (the reads stay proved), but
+the query's length does not change within a probe, so LLVM folds it where
+the class says `len >= 8` and leaves the loop where it does not.
+
+**The entry holding the slot** as well as the index (made from the index
+after the probe): 0.07 M on top of the two above, not applied. Made inside
+each class's arm of `with_key!`, where the compare's address is at hand, it
+brings back the per-row `memcmp` of `str::lines()` (404,989,235).
+
+naive, each on its own (`measure.nika`'s method, the switched `std`):
+
+| Change | naive | against hashbrown (370,130,479) |
+| :--- | ---: | ---: |
+| none (619fe498) | 394,974,851 | +6.7 % |
+| `len < 8` | 391,618,258 | +5.8 % |
+| vacant insert out of line (in `map.rs`) | 386,414,895 | +4.4 % |
+| both, `insert_entry` out of line in `map.rs` | 381,803,510 | +3.2 % |
+| both, `MapTable::insert` out of line (applied) | 383,856,312 | +3.7 % |
+| both and the entry holding the slot | 381,727,161 | +3.1 % |
+
+The out-of-line call is the table's, not `map.rs`'s, though `map.rs`'s
+counts 2 M less: what is out of line is the table's decision, and
+`map.rs` holds none (ADR-platform-layer-v1).
+
+All seven, with both changes (`nikaia run benches/map/measure.nika`; the
+`len < 8` is in both `std`s, since `same_text` serves hashbrown's map too):
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,361,538 | 150,885,621 | +1.0 % |
+| `std_map.nika` churn | 16,175,864 | 16,742,884 | +3.5 % |
+| `std_map.nika` brc | 294,817,264 | 302,046,292 | +2.5 % |
+| `examples/1brc.nika` | 149,499,940 | 154,498,600 | +3.3 % |
+| `benches/brc/naive.nika` | 370,130,479 | 383,854,213 | +3.7 % |
+| game k-nucleotide | 391,104,113 | 403,852,263 | +3.3 % |
+| game binary-trees 16 | 931,658,874 | 931,658,819 | 0.0 % |
+
+No workload is more than 5 % slower, so `map.rs` goes onto the table
+(next section). k-nucleotide, even before, is now +3.3 %: it inserts a new
+key often, and each insert is a call. `--bounds` of `runtime/table.nika`:
+25 indexes, 24 proved (the reference: 15 of 21); 212 operations, 195
+proved. `--asserts`: 230 of 230.
+
+## std's map is the Nikaia table (2026-12-15, #3754)
+
+`map.rs` holds `runtime::MapTable` in place of `hashbrown`'s `HashTable`,
+and `hashbrown` has left `nikaia-std`'s `Cargo.toml` (it is still in the
+build through `tether`, whose `Rebase` for `hashbrown::HashMap` no Nikaia
+type uses any more). The figures are the table above: no workload more
+than 5 % slower than on hashbrown, the outputs the same, byte for byte, and
+the map, block, budget, drain and hash programs of `tests/compiler`
+unchanged, the order of iteration included.
+
+`switch.patch` is now the switch itself, the diff from `map.rs` over
+hashbrown to `map.rs` over the table: `measure.nika` reverses it to build
+the hashbrown side, and `std` as the working tree has it is the table side.

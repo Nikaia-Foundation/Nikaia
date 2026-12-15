@@ -1,17 +1,17 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index b161d23..941d1d9 100644
+index f662616c22c..74ffc31e323 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -583,7 +583,6 @@ dependencies = [
-  "child-usage",
+@@ -588,7 +588,6 @@ dependencies = [
   "crc32c",
   "file-ring",
+  "float-lanes",
 - "hashbrown 0.17.1",
   "joined-borrow",
   "libc",
   "low-bits",
 diff --git a/crates/nikaia-std/Cargo.toml b/crates/nikaia-std/Cargo.toml
-index fa322f8..6e3d8f9 100644
+index d4d858c4b44..28452e76ea6 100644
 --- a/crates/nikaia-std/Cargo.toml
 +++ b/crates/nikaia-std/Cargo.toml
 @@ -45,17 +45,6 @@ parts-on-first-use = []
@@ -33,7 +33,7 @@ index fa322f8..6e3d8f9 100644
  # byte, never a loop over them. Already in every build through `winnow`.
  memchr = "2"
 diff --git a/crates/nikaia-std/src/block.rs b/crates/nikaia-std/src/block.rs
-index 9366b32..d201790 100644
+index 9366b32f601..d2017900737 100644
 --- a/crates/nikaia-std/src/block.rs
 +++ b/crates/nikaia-std/src/block.rs
 @@ -437,8 +437,8 @@ impl<F: ?Sized> DeepSize for crate::func::Kept<F> {
@@ -48,7 +48,7 @@ index 9366b32..d201790 100644
      fn heap(&self) -> usize {
          self.outside_size() + self.iter().map(|(k, v)| k.heap() + v.heap()).sum::<usize>()
 diff --git a/crates/nikaia-std/src/hash.rs b/crates/nikaia-std/src/hash.rs
-index 6a6c793..7b2a53d 100644
+index 6a6c7935470..7b2a53dc438 100644
 --- a/crates/nikaia-std/src/hash.rs
 +++ b/crates/nikaia-std/src/hash.rs
 @@ -32,7 +32,8 @@
@@ -62,7 +62,7 @@ index 6a6c793..7b2a53d 100644
  /// `std`'s `HashMap` is the same table behind a wrapper whose `entry` reserves
  /// a slot on every call, found or not; this one does not, and it compares and
 diff --git a/crates/nikaia-std/src/map.rs b/crates/nikaia-std/src/map.rs
-index ab8d085..8c5772f 100644
+index ab8d08532dd..0ad4d46c375 100644
 --- a/crates/nikaia-std/src/map.rs
 +++ b/crates/nikaia-std/src/map.rs
 @@ -1,10 +1,11 @@
@@ -343,12 +343,14 @@ index ab8d085..8c5772f 100644
  impl<K, V, S: Default> HashMap<K, V, S> {
      /// An empty map; nothing is allocated until the first entry.
      #[inline]
-@@ -295,14 +374,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -295,14 +374,17 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
      pub fn reserve(&mut self, additional: usize) {
          let hash_builder = &self.hash_builder;
          self.table
 -            .reserve(additional, |(k, _)| hash_of(hash_builder, k));
-+            .reserve(count(additional), &mut |(k, _): &(K, V)| hash_of(hash_builder, k));
++            .reserve(count(additional), &mut |(k, _): &(K, V)| {
++                hash_of(hash_builder, k)
++            });
      }
  
      /// As little room as the entries need.
@@ -361,7 +363,7 @@ index ab8d085..8c5772f 100644
      }
  
      /// The place `key` names, filled or not.
-@@ -314,19 +394,19 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -314,19 +396,19 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
      pub fn entry(&mut self, key: K) -> Entry<'_, K, V, S> {
          let hash_builder = &self.hash_builder;
          let table = &mut self.table;
@@ -394,7 +396,7 @@ index ab8d085..8c5772f 100644
      }
  
      #[inline]
-@@ -335,12 +415,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -335,12 +417,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
          K: Borrow<Q>,
          Q: Hash + Eq + ?Sized,
      {
@@ -414,7 +416,7 @@ index ab8d085..8c5772f 100644
      }
  
      #[inline]
-@@ -349,11 +432,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -349,11 +434,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
          K: Borrow<Q>,
          Q: Hash + Eq + ?Sized,
      {
@@ -433,7 +435,7 @@ index ab8d085..8c5772f 100644
      }
  
      /// The value at `key`.
-@@ -396,22 +483,23 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -396,22 +485,23 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
          self.find(key).is_some()
      }
  
@@ -468,7 +470,7 @@ index ab8d085..8c5772f 100644
                  None
              }
          }
-@@ -434,14 +522,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+@@ -434,14 +524,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
          K: Borrow<Q>,
          Q: Hash + Eq + ?Sized,
      {
@@ -489,7 +491,7 @@ index ab8d085..8c5772f 100644
      }
  }
  
-@@ -452,11 +541,12 @@ impl<K, V, S: Default> Default for HashMap<K, V, S> {
+@@ -452,11 +543,12 @@ impl<K, V, S: Default> Default for HashMap<K, V, S> {
      }
  }
  
@@ -504,7 +506,7 @@ index ab8d085..8c5772f 100644
              hash_builder: self.hash_builder.clone(),
          }
      }
-@@ -539,7 +629,7 @@ impl<K, V, S> IntoIterator for HashMap<K, V, S> {
+@@ -539,7 +631,7 @@ impl<K, V, S> IntoIterator for HashMap<K, V, S> {
      #[inline]
      fn into_iter(self) -> IntoIter<K, V> {
          IntoIter {
@@ -513,7 +515,7 @@ index ab8d085..8c5772f 100644
          }
      }
  }
-@@ -576,19 +666,21 @@ pub enum Entry<'a, K, V, S> {
+@@ -576,19 +668,21 @@ pub enum Entry<'a, K, V, S> {
      Vacant(VacantEntry<'a, K, V, S>),
  }
  
@@ -539,7 +541,7 @@ index ab8d085..8c5772f 100644
  impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
      // The combinators are **always inlined**, as `HashMap::entry` is: a
      // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
-@@ -671,25 +763,25 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
+@@ -671,25 +765,25 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
      /// The key as stored.
      #[inline]
      pub fn key(&self) -> &K {
@@ -569,7 +571,7 @@ index ab8d085..8c5772f 100644
      }
  
      /// Puts `value` there, handing back the one that was.
-@@ -707,7 +799,9 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
+@@ -707,7 +801,9 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
      /// Takes the key and the value out.
      #[inline]
      pub fn remove_entry(self) -> (K, V) {
@@ -580,7 +582,7 @@ index ab8d085..8c5772f 100644
      }
  }
  
-@@ -730,16 +824,21 @@ impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
+@@ -730,16 +826,21 @@ impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
          self.insert_entry(value).into_mut()
      }
  
@@ -606,7 +608,7 @@ index ab8d085..8c5772f 100644
      }
  }
  
-@@ -771,6 +870,152 @@ impl<K: fmt::Debug, V, S> fmt::Debug for VacantEntry<'_, K, V, S> {
+@@ -771,6 +872,152 @@ impl<K: fmt::Debug, V, S> fmt::Debug for VacantEntry<'_, K, V, S> {
  // The iterators
  // ---------------------------------------------------------------------------
  
@@ -759,7 +761,7 @@ index ab8d085..8c5772f 100644
  macro_rules! iterator {
      ($(#[$doc:meta])* $name:ident<$($lt:lifetime,)? K, V>, $inner:ty, $item:ty, |$e:pat_param| $out:expr) => {
          $(#[$doc])*
-@@ -788,7 +1033,8 @@ macro_rules! iterator {
+@@ -788,7 +1035,8 @@ macro_rules! iterator {
  
              #[inline]
              fn size_hint(&self) -> (usize, Option<usize>) {
@@ -769,7 +771,7 @@ index ab8d085..8c5772f 100644
              }
          }
  
-@@ -805,39 +1051,39 @@ macro_rules! iterator {
+@@ -805,39 +1053,39 @@ macro_rules! iterator {
  
  iterator!(
      /// The entries of a map, borrowed.
@@ -819,7 +821,7 @@ index ab8d085..8c5772f 100644
  
  impl<K, V> Clone for Iter<'_, K, V> {
 diff --git a/crates/nikaia-std/src/regex.rs b/crates/nikaia-std/src/regex.rs
-index f14e7c1..c92e1f3 100644
+index f14e7c1c3b5..c92e1f32b6f 100644
 --- a/crates/nikaia-std/src/regex.rs
 +++ b/crates/nikaia-std/src/regex.rs
 @@ -1,8 +1,8 @@
