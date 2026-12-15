@@ -765,3 +765,97 @@ unchanged, the order of iteration included.
 `switch.patch` is now the switch itself, the diff from `map.rs` over
 hashbrown to `map.rs` over the table: `measure.nika` reverses it to build
 the hashbrown side, and `std` as the working tree has it is the table side.
+
+## The insert inlined where the map does not read the key (2026-12-15, on 86d22f7f, #3905)
+
+**`measure.nika` measures again.** After "A map placed in the block or the
+turn grows there" (#3587) `switch.patch` no longer reversed (9 of 27 hunks
+of `map.rs` failed). It is made again: its hashbrown side is `map.rs` of
+bfdf830b's parent with the `_in` forms the emitter now writes
+(`entry_in`, `insert_in`, `extend_in`, `reserve_in`,
+`with_capacity_and_hasher_in`), which ignore the place, as hashbrown's map
+did before #3587 (outside every block); the rest of the patch is as before.
+On 86d22f7f, before the change below:
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,365,009 | 152,685,711 | +2.2 % |
+| `std_map.nika` churn | 16,179,351 | 17,021,708 | +5.2 % |
+| `std_map.nika` brc | 294,797,309 | 305,704,981 | +3.7 % |
+| `examples/1brc.nika` | 149,503,994 | 154,529,309 | +3.4 % |
+| `benches/brc/naive.nika` | 370,132,474 | 381,070,160 | +3.0 % |
+| game k-nucleotide | 391,105,191 | 405,552,529 | +3.7 % |
+| game binary-trees 16 | 848,982,313 | 848,982,265 | 0.0 % |
+
+**Where they differ, by function** (`callgrind_annotate`, the same
+builds):
+
+* churn: the table's `MapTable::insert` (`@inline(never)`) is called 46,667
+  times, 2,562,787 Ir, 55 a call; main 13,751,365, `reserve_rehash`
+  232,721. hashbrown's insert is inlined: main 15,432,279,
+  `reserve_rehash` 272,377.
+* knuc: table main 119,132,208, `insert` 16,606,387, `reserve_rehash`
+  15,436,607; hashbrown main 129,699,932, `reserve_rehash` 18,154,615. The
+  lookups cost the same; each of the 300,000 inserts costs about 10 more
+  out of line. k-nucleotide (`u64` keys, many new) is the same case.
+* `std_map.nika` brc: all of it in `brc`, 137,969,258 against
+  127,946,036. Per instruction (`--dump-instr=yes`), 67 instructions run
+  once a row against 59, all spills of the program's own values (the
+  random state, the loop counter, the reading): the entry's index and the
+  control bytes' address live across the key's `dealloc`, where hashbrown
+  keeps one `Bucket` pointer, and `and_modify` works the slot out of the
+  index (`not`, `imul`, `lea`).
+* naive: the main closure 226,317,786 against hashbrown's `block_on`
+  (the closure inlined) 215,403,120; 75 instructions once a row against
+  69, register moves and two spills around `lines()`, the rest spread over
+  the probe.
+* 1brc: +5.0 M, not traced per instruction.
+
+**The change.** `table.nika`'s `insert` hands back the bucket's index (the
+vacant entry no longer turns a slot back into it with `index_of`), reads
+the control byte once, as hashbrown's `old_ctrl` (`put_at`, which
+`insert_at` shares), and is always inlined; `insert_out_of_line` is the
+same, called. Which one a vacant entry takes is `runtime::inlines_insert`
+(`hash.nika`): inlined where the map does not read the key
+(`!reads_key`), called where it does, since there the inlined insert
+beside the per-class searches made naive's loop larger (#3754).
+`VacantEntry::insert_entry` is always inlined where the insert is (rustc
+left it out of line in knuc, 13.9 M). `--bounds` of `runtime/table.nika`:
+25 indexes, 24 proved; 219 operations, 202 proved (17 left, as before);
+`--asserts`: 244 of 244.
+
+Tried, the table side only (one build each, the same method):
+
+| Variant | knuc | churn | brc | 1brc | naive | k-nucleotide |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `entry` on `find_or_insert` (one probe, as hashbrown's `find_or_find_insert_index`) | 156,334,278 | 16,150,507 | 308,151,659 | 169,488,342 | 412,258,944 | 414,982,249 |
+| `insert` an `@inline` hint | 152,684,476 | 17,020,462 | 305,703,748 | 154,538,223 | 381,068,920 | 405,548,973 |
+| the old `insert` inlined for every key | 152,979,489 | 16,627,516 | 308,954,657 | 154,530,203 | 383,782,749 | 389,996,641 |
+| the new `insert` inlined for every key | 145,491,872 | 15,945,285 | 307,036,292 | 158,275,872 | 383,782,749 | 389,996,707 |
+| the entry holding the slot (`find`), insert called | | | 297,262,900 | 153,709,593 | 400,023,672 | |
+| the same, insert inlined | 145,491,872 | 15,945,285 | 300,746,530 | 154,501,601 | 408,351,384 | 389,996,707 |
+| probe by index, slot made in `entry` | | | 305,652,085 | 154,569,662 | 381,073,023 | |
+
+The entry holding the slot is hashbrown's shape and takes brc to +0.8 %,
+but brings back naive's per-row `bcmp` of `str::lines()` (10.1 M): its
+`CharSearcher` keeps the needle's length in a field, and in that build
+LLVM no longer folds it to 1 (the call's length is a register, the needle
+on the stack). Probing by index and making the slot in `entry` compiles
+to the index entry's code.
+
+After the change (`nikaia run benches/map/measure.nika`, outputs the same,
+byte for byte):
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,364,450 | 145,791,819 | -2.3 % |
+| `std_map.nika` churn | 16,178,778 | 15,992,213 | -1.1 % |
+| `std_map.nika` brc | 294,796,741 | 306,672,159 | +4.0 % |
+| `examples/1brc.nika` | 149,481,675 | 154,552,462 | +3.4 % |
+| `benches/brc/naive.nika` | 370,131,897 | 379,156,875 | +2.4 % |
+| game k-nucleotide | 391,104,584 | 390,282,269 | -0.1 % |
+| game binary-trees 16 | 848,981,692 | 848,981,649 | 0.0 % |
+
+Left: the three workloads with text keys. Each pays in spills, not in
+work the table does more; the entry that would hold one value as
+hashbrown's does is held back by `str::lines()`' needle length in naive.

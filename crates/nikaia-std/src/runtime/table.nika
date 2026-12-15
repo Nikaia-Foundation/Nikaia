@@ -216,11 +216,9 @@ impl MapTable[T] {
 		}
 	}
 
-	/// The bucket whose slot `bucket` is, a pointer `find`, `find_or_insert`
-	/// or `insert` handed out (hashbrown's `Bucket::to_base_index`): the
-	/// slots between it and the control bytes, counted from 1. `map.rs`'s
-	/// vacant entry turns `insert`'s slot into the bucket its occupied entry
-	/// holds.
+	/// The bucket whose slot `bucket` is, a pointer `find` or
+	/// `find_or_insert` handed out (hashbrown's `Bucket::to_base_index`): the
+	/// slots between it and the control bytes, counted from 1.
 	@inline(always)
 	pub fn index_of(ref self, bucket: raw::PointerMut[T]) -> i64 sync {
 		let step = if raw::size_of[T]() == 0 { raw::align_of[T]() } else { raw::size_of[T]() }
@@ -395,43 +393,34 @@ impl MapTable[T] {
 	/// `record_item_insert_at`.
 	@inline(always)
 	pub fn insert_at(mut self, hash: u64, index: i64, keep value: T) sync {
-		// A free bucket was found, so there are fewer items than buckets:
-		// the test never leaves, and says so to the prover.
-		if self.items > self.mask || index < 0 || index > self.mask {
+		// `index` is a bucket: the test never leaves, and says so to the
+		// prover.
+		if index < 0 || index > self.mask {
 			return
 		}
 		let slots = self.end
-		let control = unsafe { slots.cast[u8]() }
 		let was = unsafe {
-			let ctrl = control[0..<self.mask + 17]
+			let ctrl = slots.cast[u8]()[0..<self.mask + 17]
 			ctrl[index]
 		}
-		if was == 0xFF {
-			self.growth_left -= 1
-		}
-		self.items += 1
-		self.set_ctrl(control, index, tag_of(hash))
-		unsafe {
-			self.slot(slots, index).write(value)
-		}
+		self.put_at(hash, index, was, value)
 	}
 
-	/// `value`, which the table does not hold, put in; its slot (hashbrown's
-	/// `insert`, which `HashTable::insert_unique` calls, and its `Bucket`).
-	/// Room is made only where the bucket found is empty and none is left.
-	/// Never inlined: its one caller is a vacant entry's insert, the cold
-	/// side of `entry(k).and_modify(..).or_insert(..)`, and inlined there its
-	/// second probe made the loop around the entry so large that
-	/// `benches/brc/naive.nika`'s main closure was no longer inlined into
-	/// `block_on` and kept its `lines()` state and the key's length on the
-	/// stack (#3754: 391.62 M instructions inlined, 383.86 M not).
-	@inline(never)
+	/// `value`, which the table does not hold, put in; its bucket (hashbrown's
+	/// `insert`, which `HashTable::insert_unique` calls). Room is made only
+	/// where the bucket found is empty and none is left. The control byte is
+	/// read once, as hashbrown reads `old_ctrl` once: a bucket found after
+	/// growing is empty, as the one before it was. The bucket's index is
+	/// handed back, which `map.rs`'s occupied entry holds, so it is not worked
+	/// out again from a slot (#3905). Always inlined; `insert_out_of_line` is
+	/// the same where the caller's loop must stay small (`runtime::inlines_insert`).
+	@inline(always)
 	pub fn insert[P: raw::Place](
 		mut self,
 		hash: u64,
 		keep value: T,
 		hasher: fn(ref T) -> u64 sync,
-	) -> raw::PointerMut[T] sync {
+	) -> i64 sync {
 		let slots = self.end
 		let control = unsafe { slots.cast[u8]() }
 		// A bucket, masked again to say so to the prover.
@@ -443,9 +432,45 @@ impl MapTable[T] {
 		if self.growth_left == 0 && was == 0xFF {
 			index = self.insert_grown[P](hash, hasher)
 		}
-		self.insert_at(hash, index, value)
-		let grown = self.end
-		return self.slot(grown, index)
+		self.put_at(hash, index, was, value)
+		return index
+	}
+
+	/// `value` put in bucket `index`, free, whose control byte was `was`
+	/// before: `insert_at` for `insert`, which has read the byte already.
+	@inline(always)
+	fn put_at(mut self, hash: u64, index: i64, was: u8, keep value: T) sync {
+		// A free bucket was found, so there are fewer items than buckets:
+		// the test never leaves, and says so to the prover.
+		if self.items > self.mask || index < 0 || index > self.mask {
+			return
+		}
+		if was == 0xFF {
+			self.growth_left -= 1
+		}
+		self.items += 1
+		let slots = self.end
+		self.set_ctrl(unsafe { slots.cast[u8]() }, index, tag_of(hash))
+		unsafe {
+			self.slot(slots, index).write(value)
+		}
+	}
+
+	/// `insert`, never inlined: for a vacant entry's insert where it is the
+	/// cold side of `entry(k).and_modify(..).or_insert(..)` on a key the map
+	/// reads (`runtime::inlines_insert`). Inlined there, its second probe made
+	/// the loop around the entry so large that `benches/brc/naive.nika`'s main
+	/// closure was no longer inlined into `block_on` and kept its `lines()`
+	/// state and the key's length on the stack (#3754: 391.62 M instructions
+	/// inlined, 383.86 M not).
+	@inline(never)
+	pub fn insert_out_of_line[P: raw::Place](
+		mut self,
+		hash: u64,
+		keep value: T,
+		hasher: fn(ref T) -> u64 sync,
+	) -> i64 sync {
+		return self.insert[P](hash, value, hasher)
 	}
 
 	/// Room for one more made, out of line, and the bucket its probe finds

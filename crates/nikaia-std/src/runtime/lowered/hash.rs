@@ -147,6 +147,11 @@ pub fn reads_key<K: ?Sized>() -> bool { if nikaia_std::kind::is_text::<K>() { tr
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
+pub fn inlines_insert<K>() -> bool { !reads_key::<K>() }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub fn key_words<K: ?Sized>(key: &K) -> (i64, i64, u64, u64) {
     if nikaia_std::kind::is_text::<K>() { {
         let (class, first, last) = text_words(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes());

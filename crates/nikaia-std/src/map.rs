@@ -239,14 +239,17 @@ pub trait Grows: Copy {
         eq: &mut impl FnMut(&T) -> bool,
         hasher: &mut impl FnMut(&T) -> u64,
     ) -> (Option<NonNull<T>>, i64);
-    /// The table's `insert`, grown in this place where it must.
+    /// The table's `insert`, grown in this place where it must: its bucket.
+    /// Inlined where `inline` says so (`runtime::inlines_insert`), else
+    /// called (the table's `insert_out_of_line`).
     fn insert<T>(
         self,
         table: &mut MapTable<T>,
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
-    ) -> NonNull<T>;
+        inline: bool,
+    ) -> i64;
     /// The table's `reserve`, a new region in this place.
     fn reserve<T>(
         self,
@@ -275,8 +278,13 @@ impl<P: Place> Grows for P {
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
-    ) -> NonNull<T> {
-        table.insert::<P>(hash, value, hasher)
+        inline: bool,
+    ) -> i64 {
+        if inline {
+            table.insert::<P>(hash, value, hasher)
+        } else {
+            table.insert_out_of_line::<P>(hash, value, hasher)
+        }
     }
 
     #[inline(always)]
@@ -324,9 +332,10 @@ impl Grows for Asked {
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
-    ) -> NonNull<T> {
+        inline: bool,
+    ) -> i64 {
         if table.growth_left > 0 {
-            return table.insert::<raw::Outside>(hash, value, hasher);
+            return raw::Outside.insert(table, hash, value, hasher, inline);
         }
         insert_asked(table, hash, value, hasher)
     }
@@ -353,11 +362,11 @@ fn insert_asked<T>(
     hash: u64,
     value: T,
     hasher: &mut impl FnMut(&T) -> u64,
-) -> NonNull<T> {
+) -> i64 {
     match asked(table) {
-        Where::Block => table.insert::<raw::Block>(hash, value, hasher),
-        Where::Turn => table.insert::<raw::Turn>(hash, value, hasher),
-        Where::Outside => table.insert::<raw::Outside>(hash, value, hasher),
+        Where::Block => table.insert_out_of_line::<raw::Block>(hash, value, hasher),
+        Where::Turn => table.insert_out_of_line::<raw::Turn>(hash, value, hasher),
+        Where::Outside => table.insert_out_of_line::<raw::Outside>(hash, value, hasher),
     }
 }
 
@@ -1031,17 +1040,36 @@ impl<'a, K: Hash, V, S: BuildHasher, G: Grows> VacantEntry<'a, K, V, S, G> {
     }
 
     /// Puts `value` there, handing back the filled place
-    /// (`HashTable::insert_unique`).
-    #[inline]
+    /// (`HashTable::insert_unique`). Where the table's insert is inlined
+    /// (`runtime::inlines_insert`), so is this, else rustc left the call in
+    /// the loop of `benches/map`'s knuc (#3905); elsewhere it is the table's
+    /// call, inlined as rustc sees fit, as before.
+    #[inline(always)]
     pub fn insert_entry(self, value: V) -> OccupiedEntry<'a, K, V> {
+        if runtime::inlines_insert::<K>() {
+            self.insert_here(value, true)
+        } else {
+            self.insert_called(value)
+        }
+    }
+
+    /// `insert_entry` where the table's insert is called.
+    #[inline]
+    fn insert_called(self, value: V) -> OccupiedEntry<'a, K, V> {
+        self.insert_here(value, false)
+    }
+
+    /// The table's insert, inlined where `inline` says so.
+    #[inline(always)]
+    fn insert_here(self, value: V, inline: bool) -> OccupiedEntry<'a, K, V> {
         let hash_builder = self.hash_builder;
-        let bucket = self.place.insert(
+        let index = self.place.insert(
             self.table,
             self.hash,
             (self.key, value),
             &mut |(k, _): &(K, V)| hash_of(hash_builder, k),
+            inline,
         );
-        let index = self.table.index_of(bucket);
         OccupiedEntry {
             table: self.table,
             index,
