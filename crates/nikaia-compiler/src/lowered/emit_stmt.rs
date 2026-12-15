@@ -1360,6 +1360,13 @@ impl EmitState {
         let ty = match self.proven_arithmetic.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let place = matches!(target, Expr::Variable(_, _) | Expr::Field { .. });
         if !place { return Ok(false); }
+        match target {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                if self.changes_in_place(&scope.function, &emit_text(world, name)) { out.push("*"); }
+            },
+            _ => { },
+        }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         out.push(" = ");
         out.open_unsafe();

@@ -3337,6 +3337,7 @@ pub fn keeps_infer[H: KeepsHost](
 		}
 	}
 	keeps_by_value(ledger, units, library)
+	keeps_copies_whole(ledger, units)
 	return column
 }
 
@@ -3518,6 +3519,203 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 	for (key, by_value) in found {
 		let mut contract = ledger.functions[key] ?? continue
 		contract.by_value = by_value.clone()
+	}
+}
+
+/// **The lent parameters each function copies whole** (`NK1394`, #3823):
+/// a parameter neither `mut`, `keep` nor written `ref`, which no body keeps,
+/// whose type moves, and whose every use is one statement of the body that
+/// copies it into a `mut` parameter: `for t in ts { out.push(t.clone()) }`,
+/// or `out.push(ts.clone())`, or `out = ts.clone()` (`keeps_a_whole_copy`).
+/// A function and a function of a type that takes no receiver; a method is
+/// called on its receiver and is not asked.
+fn keeps_copies_whole(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for view in units {
+		for item in view.items {
+			match item.node {
+				Item::Fn { .. } => keeps_copies_whole_of(view, item.node, "", ledger, found),
+				Item::Impl { target, methods, .. } => {
+					let owner = f"{view.text(target.name)}::"
+					for method in methods {
+						keeps_copies_whole_of(view, method.node, owner, ledger, found)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for (key, copies) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.copies_whole = copies.clone()
+	}
+}
+
+fn keeps_copies_whole_of(
+	view: ref ParsedView,
+	item: ref Item,
+	owner: ref String,
+	ledger: ref Ledger,
+	mut found: collections::BTreeMap[String, Vec[String]],
+) {
+	match item {
+		Item::Fn { name, receiver, args, body, .. } => {
+			if receiver != null {
+				return
+			}
+			let key = f"{owner}{view.text(name ?? return)}"
+			let contract = ledger.functions.get(key) ?? return
+			let signature = contract.signature ?? return
+			let mut places: collections::BTreeSet[String] = collections::BTreeSet()
+			for a in args {
+				if a.mutable {
+					places.insert(view.text(a.name))
+				}
+			}
+			if places.is_empty() {
+				return
+			}
+			let mut copies: Vec[String] = []
+			for a in args {
+				let parameter = view.text(a.name)
+				if a.mutable || a.keep || a.ty.is_view || contract.keeps.contains(parameter) {
+					continue
+				}
+				let mut moved = false
+				for (named, ty) in signature.params {
+					if named == parameter {
+						moved = moves(ty.owned())
+					}
+				}
+				if !moved {
+					continue
+				}
+				let copy = keeps_copied_whole_in(view, body, parameter, places) ?? continue
+				copies.push(copy)
+			}
+			if !copies.is_empty() {
+				found.insert(key, copies)
+			}
+		},
+		else => {},
+	}
+}
+
+/// `parameter:place:element` where exactly one statement of `body` copies
+/// `parameter` whole into the `mut` parameter `place` and no other names it.
+fn keeps_copied_whole_in(
+	view: ref ParsedView,
+	body: ref Block,
+	parameter: ref String,
+	places: ref collections::BTreeSet[String],
+) -> String? {
+	let mut copy: String? = null
+	for stmt in body.stmts {
+		let whole: String? = keeps_a_whole_copy(view, stmt.node, parameter, places)
+		if whole != null && copy == null {
+			copy = whole
+			continue
+		}
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement(stmt.node, view.words, named)
+		if named.contains(parameter) {
+			return null
+		}
+	}
+	return copy
+}
+
+/// **One statement that copies `parameter` whole into a `mut` parameter**:
+/// `for t in parameter { place.push(t.clone()) ... }`, every statement of the
+/// loop such a push, or `place.push(parameter.clone())`, or
+/// `place = parameter.clone()`. `parameter:place:t`, `parameter:place:`.
+fn keeps_a_whole_copy(
+	view: ref ParsedView,
+	stmt: ref Stmt,
+	parameter: ref String,
+	places: ref collections::BTreeSet[String],
+) -> String? {
+	match stmt {
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			if bindings.len() != 1 || handler != null || body.stmts.is_empty() {
+				return null
+			}
+			if keeps_a_variable_named(view, iter) != parameter {
+				return null
+			}
+			let element = view.text(bindings[0])
+			let mut place: String? = null
+			for inner in body.stmts {
+				let into = match inner.node {
+					Stmt::Expr(e) => keeps_a_pushed_copy(view, e, element, places) ?? return null,
+					else => return null,
+				}
+				if place != null && place != into {
+					return null
+				}
+				place = into
+			}
+			return f"{parameter}:{place ?? return null}:{element}"
+		},
+		Stmt::Expr(e) => {
+			let place = keeps_a_pushed_copy(view, e, parameter, places) ?? return null
+			return f"{parameter}:{place}:"
+		},
+		Stmt::Assign { target, op, value } => {
+			if op != null || !keeps_a_copy_of(view, value, parameter) {
+				return null
+			}
+			let place = keeps_place_root(target, view.words) ?? return null
+			if !places.contains(place) {
+				return null
+			}
+			return f"{parameter}:{place}:"
+		},
+		else => return null,
+	}
+}
+
+/// `place.push(name.clone())` with `place` rooted at a `mut` parameter: the
+/// parameter.
+fn keeps_a_pushed_copy(
+	view: ref ParsedView,
+	expr: ref Expr,
+	name: ref String,
+	places: ref collections::BTreeSet[String],
+) -> String? {
+	match expr {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if view.text(method) != "push" || args.len() != 1 || !config.is_empty() {
+				return null
+			}
+			if !keeps_a_copy_of(view, args[0], name) {
+				return null
+			}
+			let place = keeps_place_root(receiver, view.words) ?? return null
+			if !places.contains(place) {
+				return null
+			}
+			return place
+		},
+		else => return null,
+	}
+}
+
+/// `name.clone()`.
+fn keeps_a_copy_of(view: ref ParsedView, expr: ref Expr, name: ref String) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, config, .. } => view.text(method) == "clone"
+			&& args.is_empty()
+			&& config.is_empty()
+			&& keeps_a_variable_named(view, receiver) == name,
+		else => false,
+	}
+}
+
+fn keeps_a_variable_named(view: ref ParsedView, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Variable(name, _) => view.text(name),
+		else => "",
 	}
 }
 

@@ -5,7 +5,7 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
+toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
 source = "d820b26c67da734258d2960362006d319bbd258dfe558e98f02abc93853cbbe4"
@@ -239,9 +239,6 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
-dependencies = [
- "allocator-api2",
-]
 
 [[dependencies]]
 name = "hermit-abi"
@@ -341,7 +338,6 @@ dependencies = [
  "crc32c",
  "file-ring",
  "float-lanes",
- "hashbrown 0.17.2",
  "joined-borrow",
  "libc",
  "low-bits",

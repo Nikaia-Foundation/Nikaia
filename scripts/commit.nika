@@ -129,6 +129,18 @@ fn commit_git(args: Vec[String]) -> String throws {
     return out.stdout.trim().clone()
 }
 
+// `git ARGS` read as bytes (#3429): "" on failure, else its stdout with each
+// run that is not UTF-8 replaced by U+FFFD. A diff may hold such bytes on
+// purpose (a test's `.stdin`), and the review only shows it.
+fn commit_git_lossy(args: Vec[String]) -> String throws {
+    let scratch = fs::scratch()
+    let file = f"{scratch.path().to_text()}/out"
+    let out = process::run("git", args; stdout: process::Stream::File(file))
+    let text = if out.ok { fs::read("out", scratch).text_lossy() } else { String() }
+    process::run("rm", ["-rf", scratch.path().to_text()])
+    return text.trim().clone()
+}
+
 // `git` on the private index INDEX (#1792): "" on failure, else its stdout.
 fn commit_git_in(index: String, args: Vec[String]) -> String throws {
     let out = process::run("git", args; env: [("GIT_INDEX_FILE", index)])
@@ -356,7 +368,7 @@ fn commit_hunks(files: Vec[String], partial: Vec[String]) -> Vec[String] throws 
             out.push(f"  {f} new file")
             continue
         }
-        let diff = if staged { commit_git(["diff", "--cached", "-U0", "--", f.clone()]) } else { commit_git(["diff", "-U0", "HEAD", "--", f.clone()]) }
+        let diff = if staged { commit_git_lossy(["diff", "--cached", "-U0", "--", f.clone()]) } else { commit_git_lossy(["diff", "-U0", "HEAD", "--", f.clone()]) }
         let mut n = 0
         for line in diff.split("\n") {
             if !line.starts_with("@@") { continue }
