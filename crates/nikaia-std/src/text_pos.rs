@@ -136,8 +136,9 @@ pub fn split_at(text: &str, at: Pos) -> (&str, &str) {
 // **A position moves only in a unit it names** (ADR-text-positions-v3 D4): `p.forward(scalars:
 // n)` and the rest lower to these, handed the text the compiler found `p`
 // belongs to (D5). Each gives `None` past either end, `bytes:` also inside a
-// scalar, and a negative count. Until D8, the text is cut at `p` with Rust's
-// check of the boundary.
+// scalar, and a negative count. The cut at `p` keeps Rust's check of the
+// boundary, which never fails: a move is accepted only at a position the
+// compiler followed to `text` (D5, D9), so the ledger says `panics = false`.
 
 /// `p.forward(scalars: n)`: `n` scalars on.
 #[inline]
