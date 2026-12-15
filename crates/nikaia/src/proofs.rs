@@ -201,6 +201,19 @@ pub fn with_book<R>(book: Book, run: impl FnOnce() -> R) -> (R, Book) {
     (out, book.map(Book).unwrap_or_default())
 }
 
+/// **`run` with no book open and nothing of this thread's walk in sight**
+/// (ADR-270 D4, D19, #3861): what it asks is searched and kept in no
+/// book, and the walk this thread is in keeps its trail. A `comptime`'s
+/// sub-program is proved so: it is walked only where its value is not in
+/// the user cache, so what it asked in the build's book made the book
+/// depend on the cache, not only on the sources.
+pub fn apart<R>(run: impl FnOnce() -> R) -> R {
+    let outer = THREAD.with(|t| std::mem::replace(&mut *t.borrow_mut(), answers::proofs_thread()));
+    let out = run();
+    THREAD.with(|t| *t.borrow_mut() = outer);
+    out
+}
+
 /// **[`crate::sysroot::in_parallel`] with the book open on every worker**
 /// (ADR-270 D4): each item asks from a copy of this thread's book, in the
 /// units [`with_units`] named here, and what the copies found and asked is
