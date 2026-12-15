@@ -62,6 +62,10 @@ name = "byte-blocks"
 version = "0.1.0"
 
 [[dependencies]]
+name = "byte-window"
+version = "0.1.0"
+
+[[dependencies]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -456,6 +460,7 @@ name = "nikaia-std"
 version = "0.1.0"
 dependencies = [
  "byte-blocks",
+ "byte-window",
  "c-boundary",
  "c-text",
  "checked-text",
