@@ -358,7 +358,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
+    #[inline(never)]
     pub fn insert(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();

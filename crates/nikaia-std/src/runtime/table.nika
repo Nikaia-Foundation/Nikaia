@@ -415,7 +415,13 @@ impl MapTable[T] {
 	/// `value`, which the table does not hold, put in; its slot (hashbrown's
 	/// `insert`, which `HashTable::insert_unique` calls, and its `Bucket`).
 	/// Room is made only where the bucket found is empty and none is left.
-	@inline(always)
+	/// Never inlined: its one caller is a vacant entry's insert, the cold
+	/// side of `entry(k).and_modify(..).or_insert(..)`, and inlined there its
+	/// second probe made the loop around the entry so large that
+	/// `benches/brc/naive.nika`'s main closure was no longer inlined into
+	/// `block_on` and kept its `lines()` state and the key's length on the
+	/// stack (#3754: 391.62 M instructions inlined, 383.86 M not).
+	@inline(never)
 	pub fn insert(
 		mut self,
 		hash: u64,
