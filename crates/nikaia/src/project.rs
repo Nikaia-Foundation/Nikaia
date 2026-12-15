@@ -485,6 +485,10 @@ pub struct Lowered {
     /// D7), by unit, so that [`Project::report`] lowers the program as the
     /// build did and places the backend's messages on the right line.
     pub raw_path_checks: BTreeMap<usize, BTreeMap<i64, i64>>,
+    /// **Where each range of the Rust came from** (#3756), for
+    /// [`Project::report`]: `None` where neither the emitter nor the cache
+    /// gave it, and the report lowers the program again.
+    pub map: Option<crate::emit::SourceMap>,
     /// **The warnings the check said** (`ProjectLowerArtifacts::warnings`),
     /// for a batch of test programs, whose wrapper says none of them (#3228).
     pub warnings: String,
@@ -1042,7 +1046,7 @@ pub fn lower_explaining(
     want: Explain,
 ) -> Result<Lowered> {
     let open = modules::Open::new();
-    let (out, proofs, exported, pending, inputs, raw_path_checks) = with_lower_host(
+    let (out, proofs, exported, pending, inputs, raw_path_checks, map) = with_lower_host(
         input,
         settings,
         no_cache,
@@ -1061,6 +1065,7 @@ pub fn lower_explaining(
                     host.pending.take(),
                     host.inputs(),
                     host.raw_path_checks.take(),
+                    host.map.take(),
                 ))
             }
             Err(error) => Err(host.failed.take().unwrap_or_else(|| anyhow!("{error}"))),
@@ -1118,6 +1123,7 @@ pub fn lower_explaining(
         node,
         java,
         raw_path_checks,
+        map,
         warnings: out.warnings,
     })
 }
@@ -1371,6 +1377,7 @@ fn with_lower_host<R>(
         par_sites: RefCell::new(Vec::new()),
         pieces_lost: RefCell::new(Vec::new()),
         raw_path_checks: RefCell::new(BTreeMap::new()),
+        map: RefCell::new(None),
         unit_facts: RefCell::new(BTreeMap::new()),
         ahead: RefCell::new(BTreeMap::new()),
         ahead_own: RefCell::new(BTreeMap::new()),
@@ -1424,6 +1431,9 @@ struct LowerHost<'a> {
     /// The calls of each unit whose path from outside is checked where they
     /// run (ADR-raw-sinks-1 D7), for the emitter.
     raw_path_checks: RefCell<BTreeMap<usize, BTreeMap<i64, i64>>>,
+    /// **Where each range of the lowered Rust came from**, emitted or taken
+    /// from the cache (`MAP`), for [`Project::report`] (#3756).
+    map: RefCell<Option<crate::emit::SourceMap>>,
     /// Each unit's facts, by its place in the program, for `nikaia lsp`'s
     /// [`definition`] (#1396): empty for every other build.
     unit_facts: RefCell<BTreeMap<usize, check::CheckFacts>>,
@@ -1641,6 +1651,9 @@ impl LowerHost<'_> {
             .with(LOST, entry_text(&lost))
             .with(KEEPERS, keepers_entry(&made.keepers))
             .with(THEIRS, entry_text(&theirs));
+        if let Some(map) = self.map.borrow().as_ref() {
+            artifacts = artifacts.with(MAP, map.to_text());
+        }
         if self.settings.library() {
             let said = self.export_said();
             let exported = self.exported.borrow();
@@ -1982,6 +1995,11 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 ])
             })?;
         let get = |name| artifacts.get(name).expect("checked above");
+        // An entry from before the map was kept has none: the report then
+        // lowers the program again.
+        *self.map.borrow_mut() = artifacts
+            .get(MAP)
+            .and_then(crate::emit::SourceMap::from_text);
         // **A library's entry points come from the entry too** (#2395),
         // stored with what they were read under: another package name is a
         // miss.
@@ -2504,6 +2522,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             *self.proofs.borrow_mut() = Some(book);
         }
         *self.published.borrow_mut() = lowered.published;
+        *self.map.borrow_mut() = Some(lowered.map);
         Ok(lowered.rust)
     }
 
@@ -2558,6 +2577,9 @@ pub const WARNINGS: &str = "warnings";
 /// each trait method's parameters (ADR-277 D17), the packages the program
 /// depends on, and a library's entry points (ADR-284 D4).
 const PROMISE: &str = "promise";
+/// **Where each range of the lowered Rust came from** (`SourceMap::to_text`,
+/// #3756): a hit places the backend's messages without lowering again.
+const MAP: &str = "map";
 const LOST: &str = "lost-sync";
 const KEEPERS: &str = "keepers";
 const THEIRS: &str = "theirs";
@@ -3842,49 +3864,83 @@ impl Project {
         messages: &str,
         allowlist: Option<&Path>,
         raw_path_checks: BTreeMap<usize, BTreeMap<i64, i64>>,
+        map: Option<crate::emit::SourceMap>,
     ) -> Result<()> {
         if !project_drive::project_drive_backend_said(messages) {
             return Ok(());
         }
 
-        // **With the packages**, or a `use` line would be read against an empty
-        // set and the translation of somebody else's error would be a refusal of
-        // a program that is fine.
-        // **The program the build lowered**, test build included (ADR-269
-        // D1): a test build's entry has its dispatcher, and a map rebuilt
-        // from the other program places a warning in the wrong file.
-        let mut program = match self.settings.words.tests {
-            true => modules::Program::read_for_tests(&self.entry(), &self.packages()?, true)?,
-            false => modules::Program::read_with(&self.entry(), &self.packages()?)?,
-        };
-        // **The same reads the build lowered under** (ADR-310, ADR-grammar-build-time-v1). This
-        // lowering has to be the lowering, or an item the build wrote a `const`
-        // for is refused here and the backend's message never arrives.
-        let layout = Layout::resolve(&self.entry());
-        let reads = reads_for(&layout, allowlist)?;
         // …and the same descriptions (ADR-rust-boundary-1 D20), for the same reason.
+        let layout = Layout::resolve(&self.entry());
         let foreign = match layout.in_project {
             true => foreign_of(&layout.root),
             false => project_members::project_members_no_foreign(),
         };
-        program.described = foreign.descriptions.clone();
-        // …and the same run-time checks of raw paths (ADR-raw-sinks-1), or
-        // every line after the first check is placed too far down.
-        program.raw_path_checks = raw_path_checks;
-        let lowered = program.emit_reading(self.settings.build, &reads)?;
-        let sources: Vec<&str> = program.sources();
+        // **The map the build made or the cache kept** (#3756): the files
+        // read are all this needs of the program, in the order the build read
+        // them, test build included.
+        let (map, sources, unit_paths): (crate::emit::SourceMap, Vec<String>, Vec<PathBuf>) =
+            match map {
+                Some(map) => {
+                    let open = modules::Open::new();
+                    let gathered = match self.settings.words.tests {
+                        true => modules::Gathered::for_tests_open(
+                            &self.entry(),
+                            &self.packages()?,
+                            true,
+                            &open,
+                        )?,
+                        false => {
+                            modules::Gathered::with_open(&self.entry(), &self.packages()?, &open)?
+                        }
+                    };
+                    let sources = gathered.sources().into_iter().map(String::from).collect();
+                    (map, sources, gathered.paths())
+                }
+                None => {
+                    // **With the packages**, or a `use` line would be read
+                    // against an empty set and the translation of somebody
+                    // else's error would be a refusal of a program that is
+                    // fine. **The program the build lowered**, test build
+                    // included (ADR-269 D1): a test build's entry has its
+                    // dispatcher, and a map rebuilt from the other program
+                    // places a warning in the wrong file.
+                    let mut program = match self.settings.words.tests {
+                        true => modules::Program::read_for_tests(
+                            &self.entry(),
+                            &self.packages()?,
+                            true,
+                        )?,
+                        false => modules::Program::read_with(&self.entry(), &self.packages()?)?,
+                    };
+                    // **The same reads the build lowered under** (ADR-310,
+                    // ADR-grammar-build-time-v1): this lowering has to be the
+                    // lowering, or an item the build wrote a `const` for is
+                    // refused here and the backend's message never arrives.
+                    let reads = reads_for(&layout, allowlist)?;
+                    program.described = foreign.descriptions.clone();
+                    // …and the same run-time checks of raw paths
+                    // (ADR-raw-sinks-1), or every line after the first check
+                    // is placed too far down.
+                    program.raw_path_checks = raw_path_checks;
+                    let lowered = program.emit_reading(self.settings.build, &reads)?;
+                    let sources = program.sources().into_iter().map(String::from).collect();
+                    let paths = program.units.iter().map(|unit| unit.path.clone()).collect();
+                    (lowered.map, sources, paths)
+                }
+            };
+        let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
         let entry = canonical(&self.entry());
-        let paths: Vec<String> = program
-            .units
+        let paths: Vec<String> = unit_paths
             .iter()
-            .map(|unit| match &self.written {
-                Some(written) if canonical(&unit.path) == entry => written.display().to_text(),
-                _ => unit.path.display().to_text(),
+            .map(|path| match &self.written {
+                Some(written) if canonical(path) == entry => written.display().to_text(),
+                _ => path.display().to_text(),
             })
             .collect();
         let generated = self.gen_dir().display().to_text();
 
-        let mut translated: Vec<_> = diagnostics::translate_units(messages, &lowered.map, &sources)
+        let mut translated: Vec<_> = diagnostics::translate_units(messages, &map, &sources)
             .into_iter()
             .filter(diagnostics::is_about_the_program)
             .collect();
@@ -5282,13 +5338,13 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
 
     fn report(&self, messages: &str) -> HostResult<()> {
         // The entry is the first member (`members_of`).
-        let checks = self
+        let (checks, map) = self
             .kept
             .borrow()
             .get(&0)
-            .map(|lowered| lowered.raw_path_checks.clone())
+            .map(|lowered| (lowered.raw_path_checks.clone(), lowered.map.clone()))
             .unwrap_or_default();
-        self.held(self.project.report(messages, self.allowlist, checks))
+        self.held(self.project.report(messages, self.allowlist, checks, map))
     }
 
     fn package_name(&self) -> Option<String> {

@@ -99,6 +99,10 @@ moved-task = { path = "../unsafe/moved-task" }
 # Which bytes of a block belong to a set, at the build's vector width
 # (ADR-375 D1): `bytes::ByteSet`'s searches.
 byte-blocks = { path = "../unsafe/byte-blocks" }
+# Standard output's buffer as its free room, so a `print` of text or bytes
+# outside every call is a compare and a copy (ADR-output-buffering-v1 D5.1,
+# #3838).
+byte-window = { path = "../unsafe/byte-window" }
 # `x.low_bits(n)` as one `bzhi` where the build has BMI2 (ADR-371 D2).
 low-bits = { path = "../unsafe/low-bits" }
 # `hash::crc32c(crc, word)` as one `crc32` where the build has SSE 4.2

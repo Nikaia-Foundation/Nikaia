@@ -274,6 +274,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 
 Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 
+* nikaia-std is `#![deny(unsafe_code)]`: a raw-pointer buffer goes in a new `crates/unsafe/<crate>` with its README, the four checks (miri among them) and a row in ADR-218 D4. (issue-3838)
 * **Check lowered tools code with `cargo check --profile fast -p
   nikaia-compiler --message-format short`** right after the first
   `lower-std`; a check of `nikaia-std` alone does not compile it (k3a2, #3660).
@@ -674,8 +675,16 @@ Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 * Figures for `check --bounds scripts/gate.nika` (2026-12-06): `grown<i64>` 79,118 calls at dc372dea9 and 51,511 at 702ffcf7 (Ir 868.0M, then 861.5M). The next site is the `waiting` list in `check_visit_expr_blocks_into`, reached through `check_visit_stmt_blocks` (11.5k calls, "The checker's block walkers make a list per call", #3327). (issue-3324)
 * The `lower-std` cache key includes the `Build` settings, so an A/B of two settings needs a warm-up run for each binary; the first run with a fresh salt is the cold figure. (issue-1473)
 * **A Nikaia program counted by hand under callgrind needs `NIKAIA_RUNTIME_CONFIG`** naming a file with `io-method = "blocking"` (`docs/measuring.md`): valgrind 3.22 runs the executor's `io_uring_enter` wait without blocking, so a program reading standard input (a `benches/game` binary rerun outside `game.nika`) waits for ever, silently. `game.nika` writes that file as `target/game-bench/io-blocking.toml`: `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind ... BIN < target/game-bench/out/NAME.input`. Bound every such run with `timeout -s KILL` (a plain `timeout` does not end it). (#1874, #2361)
+* **`nikaia build` of a probe with no `[build]` table gives an unoptimized binary**: a figure for Rust comparison needs the table (opt-level, LTO). After changing only `[build]`, delete the probe's `target/` first: the stale cargo profile is reused otherwise. (issue-3838)
 * The println probe of #3490 (100000 lines into a pipe, `nikaia build`, no opt-level) counts 134,068,014 Ir at a154bb90c and 54,583,774 at fcd1757c (2026-12-07), with `valgrind --tool=callgrind BIN 2>log | cat >/dev/null`. (issue-3490)
 * After std's profile changes, the first build that recompiles nikaia-std at opt-level 3 took 10.9 s wall (2026-12-07, fcd1757c). (issue-3490)
+
+### Standard output performance
+
+Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`
+
+* Probes of standard output (#3838): 1M × `print(Bytes)` of 64 B (`bytes64`), 100 × 64 KiB (`big`), 1M × `println(f"...")` (`fmt64`), 1M × plain text `println` (`text64`) and a mixed program (`mixed`). Count each with callgrind, `NIKAIA_RUNTIME_CONFIG` naming a file with `io-method = "blocking"`, stdout piped (`BIN | cat >/dev/null`). (issue-3838)
+* References in tuned Rust: ref64c 18,603,645 Ir, refbig 475,254, reftext 37,631,284. Base figures at a1f077ef8 that a change of the fast path must not raise: `fmt64` 380,124,746 and `mixed` 204,061,958. Run 1 of #3838 reached `big` 497,306 and `text64` 19.60M but raised `fmt64` to 411.0M and `mixed` to 212.3M (about 31 Ir per formatted call in `write_str` and the window's close/open). (issue-3838)
 
 ### CI and caches
 

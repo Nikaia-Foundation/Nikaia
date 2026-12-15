@@ -707,18 +707,6 @@ impl Program {
         Self::read_for_tests_open(entry, dependencies, in_project, &Open::new())
     }
 
-    /// **The program's tests, without inferring it**: their names and
-    /// places are known once the files are read and each `test` block is a
-    /// function, so `nikaia test` lists them without the ledger and the proofs
-    /// the build infers once more after it (#3756).
-    pub fn tests_of(
-        entry: &Path,
-        dependencies: &[Dependency],
-        in_project: bool,
-    ) -> Result<Vec<TestCase>> {
-        Ok(Gathered::for_tests_open(entry, dependencies, in_project, &Open::new())?.tests)
-    }
-
     /// [`Program::read_for_tests`] over [`Open`].
     pub fn read_for_tests_open(
         entry: &Path,
