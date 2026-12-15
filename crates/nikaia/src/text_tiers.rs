@@ -92,6 +92,7 @@ pub fn refine(parsed: &mut Parsed) {
             fills,
             calls: BTreeSet::new(),
             lists: BTreeSet::new(),
+            views: BTreeSet::new(),
         },
     );
 }
@@ -107,6 +108,9 @@ pub struct BesideFields {
     pub fills: SliceFills,
     pub calls: BTreeSet<String>,
     pub lists: BTreeSet<String>,
+    /// Methods of the package's other files that hand back a view of their
+    /// receiver only (`tier_beside_views`, #585).
+    pub views: BTreeSet<String>,
 }
 
 /// **One package's files, each decided against the published fields of all
@@ -134,6 +138,7 @@ pub fn beside_fields(files: &[&Parsed]) -> BesideFields {
         fills: nikaia_compiler::text_tiers::tier_slice_fills(&views),
         calls: nikaia_compiler::text_tiers::tier_beside_calls(&views),
         lists: nikaia_compiler::text_tiers::tier_beside_lists(&views),
+        views: nikaia_compiler::text_tiers::tier_beside_views(&views),
     }
 }
 
@@ -156,6 +161,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
         beside: &beside.fields,
         beside_calls: &beside.calls,
         beside_lists: &beside.lists,
+        beside_views: &beside.views,
     };
     let decided = text_tiers(&parsed.program, &ask);
     parsed.viewed_arms = decided.viewed_arms.clone();
