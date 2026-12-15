@@ -1,0 +1,25 @@
+// **A `sized` iterator's `next` hands back `null` exactly where it found
+// `len()` at 0** (ADR-iterator-v2 D6, claim 3; #3860): this `next` ends at
+// one left, where `len()` is 1, so the claim is not proved: NK1300 naming it.
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		return null if self.left <= 1
+		self.left -= 1
+		self.left
+	}
+
+	fn len(self) -> i64 {
+		self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 3 }
+	for n in c {
+		println(n)
+	}
+}

@@ -390,15 +390,16 @@ fn tr_collect(
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	renew: fn(ref Expr) -> Expr sync,
 	items: ref Vec[Spanned[Item]],
+	sized: ref collections::BTreeMap[String, Expr],
 ) -> TrFound {
 	let mut ruled: collections::BTreeMap[String, TrRuled] = collections::BTreeMap()
 	for item in items {
 		match item.node {
 			Item::Struct { name, fields, rules, .. } => {
-				if rules.len() == 0 {
+				let type_name = words.resolve(name).clone()
+				if rules.len() == 0 && !sized.contains_key(type_name) {
 					continue
 				}
-				let type_name = words.resolve(name).clone()
 				let mut field_names: collections::BTreeSet[String] = collections::BTreeSet()
 				for f in fields {
 					field_names.insert(words.resolve(f.name).clone())
@@ -430,6 +431,32 @@ fn tr_collect(
 						}
 					}
 					read.push(one)
+				}
+				// **`sized` adds `0 <= self.len()` to the rule**
+				// (ADR-iterator-v2 D6, #3860).
+				match sized.get(type_name) {
+					null => {},
+					len => {
+						let at = tr_span(item.span)
+						let claimed = tr_sized_rule(words, len, type_name, at)
+						let probe = Expr::Variable(name, node_id::NodeId::fresh())
+						let mut fits = false
+						match claimed {
+							null => {},
+							rule => fits = tr_on(words, rule.claim, probe, field_names, renew) != null,
+						}
+						if !fits {
+							return TrFound {
+								ruled: ruled,
+								refusal: TrRefusal {
+									span: at,
+									head: f"`len` of `impl Iterator for {type_name} sized` may read only the fields of `{type_name}`, paths and pure methods from them, and literals.",
+									help: "`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6): write `len` as one value over the fields, `self.left` or `self.items.len() - self.at`.",
+								},
+							}
+						}
+						read.push(claimed ?? continue)
+					},
 				}
 				let binding = intern(tr_binding_of(type_name, field_names))
 				ruled.insert(
@@ -1201,6 +1228,9 @@ enum TrJob {
 	Fields { binding: winnow_grammar::Symbol, values: collections::BTreeMap[String, Expr] },
 	/// The given rules of the types another file changes, in every block.
 	Dropping { changed: collections::BTreeSet[String] },
+	/// Each `return` inside an expression of a `sized` iterator's `next` or
+	/// `next_back`, outside a lambda, after D6's claims (#3860).
+	Sized(TrSizedExit),
 }
 
 /// Where the expression `id` stands, or `span` where the parser did not say.
@@ -1219,10 +1249,15 @@ pub fn tr_expand(
 	mut items: Vec[Spanned[Item]],
 	spans: ref collections::BTreeMap[u32, Span],
 ) -> TrRefusal? {
-	let found = tr_collect(words, intern, renew, items)
+	let sized = tr_sized_of(words, items)
+	if sized.refusal != null {
+		return sized.refusal
+	}
+	let found = tr_collect(words, intern, renew, items, sized.lens)
 	if found.refusal != null {
 		return found.refusal
 	}
+	tr_sized_rewrite(words, intern, renew, spans, sized, items)
 	let ruled = found.ruled
 	if ruled.len() == 0 {
 		return null
@@ -2929,8 +2964,12 @@ fn tr_walk_block(
 	span: ref Span,
 	job: ref TrJob,
 ) sync {
+	// **An expression the parser keeps no place for stands at its
+	// statement** (#3860): a `throw` checked against a rule is reported there,
+	// not at the method.
 	for mut stmt in block.stmts {
-		tr_walk_stmt(stmt.node, words, intern, renew, ruled, spans, span, job)
+		let here = tr_span(stmt.span)
+		tr_walk_stmt(stmt.node, words, intern, renew, ruled, spans, here, job)
 	}
 }
 
@@ -3282,6 +3321,7 @@ fn tr_visit(
 		TrJob::Literals => tr_literal(expr, words, intern, renew, ruled, spans, span),
 		TrJob::Fields { binding, values } => tr_field_read(expr, words, renew, binding, values),
 		TrJob::Dropping { changed } => tr_drop_nested(expr, words, changed),
+		TrJob::Sized(exit) => tr_sized_leaving(expr, words, intern, renew, spans, span, exit),
 	}
 }
 
@@ -3456,4 +3496,639 @@ fn tr_drop_from(mut block: Block, words: ref winnow_grammar::InternerContext, jo
 		TrJob::Dropping { changed } => tr_drop_in(block, words, changed),
 		else => {},
 	}
+}
+
+/// **What `sized` claims of a type** (ADR-iterator-v2 D6, #3860): for each
+/// `impl Iterator for T sized` of the file, the one value `len` hands back,
+/// and the fields of `T` that are never `null`.
+pub struct TrSizedFound {
+	pub lens: collections::BTreeMap[String, Expr],
+	pub plain: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub refusal: TrRefusal?,
+}
+
+/// One `next` or `next_back` of a `sized` iterator, as its exits are checked.
+pub struct TrSizedExit {
+	pub target: String,
+	pub method: String,
+	pub len: Expr,
+	pub ty: Type,
+	pub plain: collections::BTreeSet[String],
+	pub elements: collections::BTreeSet[String],
+	pub in_lambdas: collections::BTreeSet[u32],
+}
+
+/// The `len` of each `sized` iterator of the file; a `len` that is not one
+/// expression comes back as the refusal (`NK1288`): D6 makes
+/// `0 <= self.len()` part of the type's rule, which reads its fields.
+fn tr_sized_of(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> TrSizedFound {
+	let mut lens: collections::BTreeMap[String, Expr] = collections::BTreeMap()
+	let mut plain: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, words: said, .. } => {
+				let symbol = trait_name ?? continue
+				if words.resolve(symbol) != "Iterator" || !said.contains("sized") {
+					continue
+				}
+				let type_name = words.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, body, .. } => {
+							let called = name ?? continue
+							if words.resolve(called) != "len" {
+								continue
+							}
+							let value = tr_len_value(body) ?? {
+								return TrSizedFound {
+									lens: lens,
+									plain: plain,
+									refusal: TrRefusal {
+										span: tr_span(method.span),
+										head: f"`len` of `impl Iterator for {type_name} sized` has to hand back one expression over the fields of `{type_name}`.",
+										help: "`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6), which reads its fields: write `len` as one value, `self.left` or `self.items.len() - self.at`.",
+									},
+								}
+							}
+							lens.insert(type_name.clone(), value)
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Struct { name, fields, .. } => {
+				let mut never_null: collections::BTreeSet[String] = collections::BTreeSet()
+				for f in fields {
+					if !f.ty.is_nullable {
+						never_null.insert(words.resolve(f.name).clone())
+					}
+				}
+				plain.insert(words.resolve(name).clone(), never_null)
+			},
+			else => {},
+		}
+	}
+	return TrSizedFound { lens: lens, plain: plain, refusal: null }
+}
+
+/// The value a `len` of one statement hands back: `self.left` of
+/// `fn len(self) -> i64 { self.left }` or of `return self.left`.
+fn tr_len_value(body: ref Block) -> Expr? {
+	if body.stmts.len() != 1 {
+		return null
+	}
+	return match body.stmts[0].node {
+		Stmt::Return(value) => value?.clone(),
+		Stmt::Expr(expr) => match expr {
+			Expr::Return(value, _) => value?.clone(),
+			else => expr.clone(),
+		},
+		else => null,
+	}
+}
+
+/// `len`'s value as a rule reads it: `self.left` as `left`; `null` where it
+/// reads `self` other than through a field.
+fn tr_unself(words: ref winnow_grammar::InternerContext, value: ref Expr) -> Expr? {
+	return match value {
+		Expr::Variable(name, _) => {
+			if words.resolve(name) == "self" {
+				return null
+			}
+			return Expr::Variable(name, node_id::NodeId::fresh())
+		},
+		Expr::Path(segments, _) => Expr::Path(segments.clone(), node_id::NodeId::fresh()),
+		Expr::LitInt { value: n, negative, .. } => Expr::LitInt {
+			value: n,
+			negative: negative,
+			id: node_id::NodeId::fresh(),
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, .. } => {
+			let l = tr_unself(words, lhs) ?? return null
+			let r = tr_unself(words, rhs) ?? return null
+			return Expr::Binary {
+				op: op.clone(),
+				lhs: l,
+				rhs: r,
+				span: tr_span(span),
+				grouped: grouped,
+				id: node_id::NodeId::fresh(),
+			}
+		},
+		Expr::Unary { op, expr, .. } => {
+			let inner = tr_unself(words, expr) ?? return null
+			return Expr::Unary { op: op.clone(), expr: inner, id: node_id::NodeId::fresh() }
+		},
+		Expr::Field { base, name, .. } => {
+			if tr_is_self(base, words) {
+				return Expr::Variable(name, node_id::NodeId::fresh())
+			}
+			let over = tr_unself(words, base) ?? return null
+			return Expr::Field { base: over, name: name, id: node_id::NodeId::fresh() }
+		},
+		Expr::MethodCall { receiver, method, types, args, config, .. } => {
+			if config.len() > 0 {
+				return null
+			}
+			let over = tr_unself(words, receiver) ?? return null
+			let mut all: Vec[Expr] = []
+			for arg in args {
+				all.push(tr_unself(words, arg) ?? return null)
+			}
+			return Expr::MethodCall {
+				receiver: over,
+				method: method,
+				types: types.clone(),
+				args: all,
+				config: [],
+				id: node_id::NodeId::fresh(),
+			}
+		},
+		else => null,
+	}
+}
+
+/// **D6's first claim as a rule of the type**: `0 <= len`, over its fields.
+fn tr_sized_rule(
+	words: ref winnow_grammar::InternerContext,
+	len: ref Expr,
+	type_name: ref String,
+	span: Span,
+) -> TrRule? {
+	let over = tr_unself(words, len) ?? return null
+	let claim = Expr::Binary {
+		op: BinaryOp::Le,
+		lhs: tr_int(0),
+		rhs: over,
+		span: span,
+		grouped: false,
+		id: node_id::NodeId::fresh(),
+	}
+	return TrRule {
+		claim: claim,
+		message: Expr::LitStr {
+			text: f"`impl Iterator for {type_name} sized` claims `0 <= self.len()` (ADR-iterator-v2 D6)",
+			id: node_id::NodeId::fresh(),
+		},
+		span: span,
+	}
+}
+
+fn tr_int(n: u64) -> Expr {
+	return Expr::LitInt { value: n, negative: false, id: node_id::NodeId::fresh() }
+}
+
+fn tr_binary(op: BinaryOp, lhs: Expr, rhs: Expr, at: Span) -> Expr {
+	return Expr::Binary {
+		op: op,
+		lhs: lhs,
+		rhs: rhs,
+		span: at,
+		grouped: false,
+		id: node_id::NodeId::fresh(),
+	}
+}
+
+fn tr_named(intern: fn(ref String) -> winnow_grammar::Symbol sync, text: ref String) -> Expr {
+	return Expr::Variable(intern(text), node_id::NodeId::fresh())
+}
+
+/// `assert(claim; message: "…")` as a statement at `at`.
+fn tr_claimed(
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	claim: Expr,
+	message: String,
+	at: Span,
+) -> Spanned[Stmt] {
+	let call = Expr::Call {
+		func: Expr::Variable(intern("assert"), node_id::NodeId::fresh()),
+		args: [claim],
+		config: [ConfigArg {
+			name: intern("message"),
+			value: Expr::LitStr { text: message, id: node_id::NodeId::fresh() },
+		}],
+		id: node_id::NodeId::fresh(),
+	}
+	return Spanned(Stmt::Expr(call), at)
+}
+
+/// **D6's second and third claims at each exit of a `sized` iterator's
+/// `next` and `next_back`** (ADR-iterator-v2 D6, #3860): `len()` is taken at
+/// the entry, and each value handed back is checked against it - `null`
+/// where it was `0`, an element where it was not, and after an element
+/// `len()` one less. Proved like any `assert`, or checked where it is reached
+/// under `unproved-claims = "warn"`.
+fn tr_sized_rewrite(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	spans: ref collections::BTreeMap[u32, Span],
+	sized: ref TrSizedFound,
+	mut items: Vec[Spanned[Item]],
+) sync {
+	for mut item in items {
+		tr_sized_item(words, intern, renew, spans, sized, item)
+	}
+}
+
+fn tr_sized_item(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	spans: ref collections::BTreeMap[u32, Span],
+	sized: ref TrSizedFound,
+	mut item: Spanned[Item],
+) sync {
+	match item.node {
+		Item::Impl { trait_name, target, methods, words: said, .. } => {
+			let symbol = trait_name ?? return
+			if words.resolve(symbol) != "Iterator" || !said.contains("sized") {
+				return
+			}
+			let type_name = words.resolve(target.name).clone()
+			let len = sized.lens.get(type_name) ?? return
+			let plain = sized.plain.get(type_name)?.clone() ?? collections::BTreeSet()
+			for mut method in methods {
+				let at = tr_span(method.span)
+				tr_sized_method(words, intern, renew, spans, type_name, len, plain, method.node, at)
+			}
+		},
+		else => {},
+	}
+}
+
+fn tr_sized_method(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	spans: ref collections::BTreeMap[u32, Span],
+	type_name: ref String,
+	len: ref Expr,
+	plain: ref collections::BTreeSet[String],
+	mut item: Item,
+	at: Span,
+) sync {
+	match item {
+		Item::Fn { name, receiver, ret_type, body, .. } => {
+			let named = name ?? return
+			let called = words.resolve(named).clone()
+			if receiver == null || (called != "next" && called != "next_back") {
+				return
+			}
+			let ty = ret_type?.clone() ?? return
+			let mut elements: collections::BTreeSet[String] = collections::BTreeSet()
+			let mut unsure: collections::BTreeSet[String] = collections::BTreeSet()
+			tr_sized_lets(words, body, plain, elements, unsure)
+			for name in unsure {
+				elements.remove(name)
+			}
+			let exit = TrSizedExit {
+				target: type_name.clone(),
+				method: called,
+				len: len.clone(),
+				ty: ty,
+				plain: plain.clone(),
+				elements: elements,
+				in_lambdas: tr_lambda_exits(body),
+			}
+			tr_sized_body(words, intern, renew, spans, exit, body, at)
+		},
+		else => {},
+	}
+}
+
+/// The ids of the `return`s and `throw`s inside the body's lambdas.
+fn tr_lambda_exits(body: ref Block) -> collections::BTreeSet[u32] {
+	let mut in_lambdas: collections::BTreeSet[u32] = collections::BTreeSet()
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Closure { body: inner, .. } => in_lambdas.extend(tr_in_block(
+				inner,
+				false,
+			).iter().filter_map(fn(e) {
+				tr_leaving_id(e)
+			})),
+			else => {},
+		}
+	}
+	return in_lambdas
+}
+
+fn tr_sized_body(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	spans: ref collections::BTreeMap[u32, Span],
+	exit: ref TrSizedExit,
+	mut body: Block,
+	span: Span,
+) sync {
+	tr_tails(body, spans, fn(value, at) {
+		let mut stmts = tr_sized_checks(words, intern, renew, exit, value, at)
+		stmts.push(Spanned(Stmt::Expr(tr_sized_handed(words, intern, renew, exit, value)), at))
+		stmts
+	})
+	tr_sized_returns(words, intern, renew, exit, body)
+	let no_rules: collections::BTreeMap[String, TrRuled] = collections::BTreeMap()
+	tr_walk_block(body, words, intern, renew, no_rules, spans, span, TrJob::Sized(exit.clone()))
+	let entry = Span { start: span.start, end: span.start }
+	let mut stmts: Vec[Spanned[Stmt]] = [Spanned(
+		Stmt::Let {
+			names: [intern(tr_sized_entry())],
+			shape: [],
+			mutable: false,
+			mut_names: [],
+			deep: false,
+			ty: null,
+			value: renew(exit.len),
+		},
+		entry,
+	)]
+	stmts.extend(body.stmts.drain())
+	body.stmts = stmts
+}
+
+fn tr_sized_entry() -> String {
+	return "sized_len_at_entry"
+}
+
+fn tr_sized_element() -> String {
+	return "sized_element"
+}
+
+/// The names the body binds to a value that is an element, never `null`:
+/// a literal, a computation, an index, a field of `self` that is never
+/// `null`, a name typed so; a name also bound otherwise goes to `unsure`.
+fn tr_sized_lets(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	plain: ref collections::BTreeSet[String],
+	mut elements: collections::BTreeSet[String],
+	mut unsure: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				let mut known = tr_sized_known(words, value, plain, elements)
+				match ty {
+					null => {},
+					written => known = !written.is_nullable,
+				}
+				for name in names {
+					let text = words.resolve(name).clone()
+					if known && names.len() == 1 {
+						elements.insert(text)
+					} else {
+						unsure.insert(text)
+					}
+				}
+			},
+			Stmt::For { body, .. } => tr_sized_lets(words, body, plain, elements, unsure),
+			Stmt::While { body, .. } => tr_sized_lets(words, body, plain, elements, unsure),
+			Stmt::Expr(value) => match value {
+				Expr::If { then_branch, else_branch, .. } => {
+					tr_sized_lets(words, then_branch, plain, elements, unsure)
+					match else_branch {
+						null => {},
+						other => tr_sized_lets(words, other, plain, elements, unsure),
+					}
+				},
+				Expr::Block(inner, _) => tr_sized_lets(words, inner, plain, elements, unsure),
+				else => {},
+			},
+			else => {},
+		}
+	}
+}
+
+/// Whether the value is an element as written: never `null`.
+fn tr_sized_known(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	plain: ref collections::BTreeSet[String],
+	elements: ref collections::BTreeSet[String],
+) -> bool {
+	return match value {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitInterpolated { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::Binary { .. } => true,
+		Expr::Unary { .. } => true,
+		Expr::StructLit { .. } => true,
+		Expr::Tuple(_, _) => true,
+		Expr::ListLit { .. } => true,
+		Expr::Index { .. } => true,
+		Expr::Field { base, name, .. } => tr_is_self(base, words) && plain.contains(words.resolve(name)),
+		Expr::Variable(name, _) => elements.contains(words.resolve(name)),
+		else => false,
+	}
+}
+
+/// **An element as written, with no call in it, is handed back as written**
+/// (#3860): reading it after the claims reads what it read before them.
+fn tr_sized_bare(words: ref winnow_grammar::InternerContext, value: ref Expr, exit: ref TrSizedExit) -> bool {
+	if !tr_sized_known(words, value, exit.plain, exit.elements) {
+		return false
+	}
+	let mut inside: Vec[ref Expr] = []
+	tr_in_expr_into(value, false, inside)
+	return !tr_any_call(inside)
+}
+
+/// What the exit hands back once checked: `null` or a bare element as
+/// written, else the value bound before the checks.
+fn tr_sized_handed(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	value: ref Expr,
+) -> Expr {
+	return match value {
+		Expr::LitNull(_) => Expr::LitNull(node_id::NodeId::fresh()),
+		else => if tr_sized_bare(words, value, exit) { renew(value) } else { tr_named(intern, tr_sized_element()) },
+	}
+}
+
+/// The checks before one exit that hands `value` back.
+fn tr_sized_checks(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	value: ref Expr,
+	at: Span,
+) -> Vec[Spanned[Stmt]] {
+	let head = f"`impl Iterator for {exit.target} sized` claims"
+	let ended = f"{head} `{exit.method}` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)"
+	let stepped = f"{head} `{exit.method}` leaves `len()` one less than it found it when it hands back an element (ADR-iterator-v2 D6)"
+	let at_zero = tr_binary(BinaryOp::Eq, tr_named(intern, tr_sized_entry()), tr_int(0), at)
+	match value {
+		Expr::LitNull(_) => return [tr_claimed(intern, at_zero, ended.clone(), at)],
+		else => {},
+	}
+	// **A value the text shows an element is bound with its own type**
+	// (#3860): the exit hands it back as it handed back the value.
+	let known = tr_sized_bare(words, value, exit)
+	let mut out: Vec[Spanned[Stmt]] = []
+	if !known {
+		out.push(Spanned(
+			Stmt::Let {
+				names: [intern(tr_sized_element())],
+				shape: [],
+				mutable: false,
+				mut_names: [],
+				deep: false,
+				ty: exit.ty.clone(),
+				value: renew(value),
+			},
+			at,
+		))
+	}
+	let one_less = tr_binary(
+		BinaryOp::Eq,
+		renew(exit.len),
+		tr_binary(BinaryOp::Sub, tr_named(intern, tr_sized_entry()), tr_int(1), at),
+		at,
+	)
+	let not_at_zero = tr_binary(BinaryOp::Ne, tr_named(intern, tr_sized_entry()), tr_int(0), at)
+	let an_element: Vec[Spanned[Stmt]] = [
+		tr_claimed(intern, not_at_zero, ended.clone(), at),
+		tr_claimed(intern, one_less, stepped, at),
+	]
+	if known {
+		out.extend(an_element)
+		return out
+	}
+	// **A value the text does not show an element** - a call's result, a
+	// name bound to one - is `null` or not as it runs.
+	let is_null = tr_binary(BinaryOp::Eq, tr_named(intern, tr_sized_element()), Expr::LitNull(node_id::NodeId::fresh()), at)
+	let check = Expr::If {
+		cond: is_null,
+		then_branch: Block { stmts: [tr_claimed(intern, at_zero, ended, at)] },
+		else_branch: Block { stmts: an_element },
+		id: node_id::NodeId::fresh(),
+	}
+	out.push(Spanned(Stmt::Expr(check), at))
+	return out
+}
+
+/// Each `return` statement of the body, outside its lambdas, checked.
+fn tr_sized_returns(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	mut block: Block,
+) sync {
+	let mut out: Vec[Spanned[Stmt]] = []
+	for mut stmt in block.stmts.drain() {
+		if !tr_sized_return_in(words, intern, renew, exit, stmt.node) {
+			out.push(stmt)
+			continue
+		}
+		let at = tr_span(stmt.span)
+		match stmt.node {
+			Stmt::Return(value) => match value {
+				null => out.push(stmt),
+				handed => {
+					out.extend(tr_sized_checks(words, intern, renew, exit, handed, at))
+					out.push(Spanned(Stmt::Return(tr_sized_handed(words, intern, renew, exit, handed)), at))
+				},
+			},
+			else => out.push(stmt),
+		}
+	}
+	block.stmts = out
+}
+
+/// Whether the statement is a `return`; the blocks it holds get theirs.
+fn tr_sized_return_in(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	mut stmt: Stmt,
+) -> bool {
+	match stmt {
+		Stmt::Return(_) => return true,
+		Stmt::For { body, .. } => tr_sized_returns(words, intern, renew, exit, body),
+		Stmt::While { body, .. } => tr_sized_returns(words, intern, renew, exit, body),
+		Stmt::Let { value, .. } => tr_sized_nested(words, intern, renew, exit, value),
+		Stmt::Expr(value) => tr_sized_nested(words, intern, renew, exit, value),
+		else => {},
+	}
+	return false
+}
+
+fn tr_sized_nested(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	mut expr: Expr,
+) sync {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			tr_sized_returns(words, intern, renew, exit, then_branch)
+			tr_sized_returns_else(words, intern, renew, exit, else_branch)
+		},
+		Expr::Block(block, _) => tr_sized_returns(words, intern, renew, exit, block),
+		Expr::AsyncGroup(block, _, _, _, _) => tr_sized_returns(words, intern, renew, exit, block),
+		Expr::Unsafe(block, _) => tr_sized_returns(words, intern, renew, exit, block),
+		Expr::Match { arms, .. } => {
+			for mut arm in arms {
+				tr_sized_nested(words, intern, renew, exit, arm.body)
+			}
+		},
+		else => {},
+	}
+}
+
+fn tr_sized_returns_else(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	exit: ref TrSizedExit,
+	mut block: Block?,
+) sync {
+	if block != null {
+		tr_sized_returns(words, intern, renew, exit, block)
+	}
+}
+
+/// A `return` inside an expression, outside the body's lambdas, checked:
+/// `{ let sized_element = …; assert(…); return sized_element }`.
+fn tr_sized_leaving(
+	mut expr: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	spans: ref collections::BTreeMap[u32, Span],
+	span: ref Span,
+	exit: ref TrSizedExit,
+) sync {
+	let mut handed: Expr? = null
+	match expr {
+		Expr::Return(value, id) => {
+			if !exit.in_lambdas.contains(id.get()) {
+				handed = value?.clone()
+			}
+		},
+		else => {},
+	}
+	let value = handed ?? return
+	let at = tr_at(spans, id_of(expr), span)
+	let mut stmts = tr_sized_checks(words, intern, renew, exit, value, at)
+	stmts.push(Spanned(
+		Stmt::Expr(Expr::Return(tr_sized_handed(words, intern, renew, exit, value), node_id::NodeId::fresh())),
+		at,
+	))
+	expr = Expr::Block(Block { stmts: stmts }, node_id::NodeId::fresh())
 }

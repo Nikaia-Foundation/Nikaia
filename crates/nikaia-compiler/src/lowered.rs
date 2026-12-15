@@ -3980,7 +3980,7 @@ pub mod ty {
 }
 pub mod type_rules {
     #[allow(unused_imports)]
-    pub use super::{TrRule, TrRuled, TrRefusal, TrFound, TrMethods, TrDeclared, tr_binding_of, tr_a_rule, tr_changed_outside, tr_built_elsewhere, tr_declared_rules, tr_expand, tr_check_literals_in, tr_drop_given};
+    pub use super::{TrRule, TrRuled, TrRefusal, TrFound, TrMethods, TrDeclared, tr_binding_of, tr_a_rule, tr_changed_outside, tr_built_elsewhere, tr_declared_rules, tr_expand, tr_check_literals_in, tr_drop_given, TrSizedFound, TrSizedExit};
 }
 pub mod types {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "efafd4ced22fb925ed5d6984c5d41833a8e4a214be28f69b84763eb50264f4be";
+pub const LOWERED_DIGEST: &str = "9a6d39517c80fb0ecf60bccf08cdd99cdb438460495ab23cf2c5e2e9788937ca";

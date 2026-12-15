@@ -1633,7 +1633,7 @@ fn prover_resumable(
 					match method.node {
 						Item::Fn { name, body, .. } => {
 							if (prover_symbol_text(name, words) ?? "") == "len" {
-								len = prover_len_value(body)
+								len = prover_len_value(body, words)
 							}
 						},
 						else => {},
@@ -1664,12 +1664,18 @@ fn prover_resumable(
 }
 
 /// The value a `len` of one statement hands back: `self.left` of
-/// `fn len(self) -> i64 { self.left }` or of `return self.left`.
-fn prover_len_value(body: ref Block) -> Expr? sync {
-	if body.stmts.len() != 1 {
+/// `fn len(self) -> i64 { self.left }` or of `return self.left`. The claims
+/// before it, a type's rule given where `self` is read (ADR-369 D3), are no
+/// statement of its value (#3860).
+fn prover_len_value(body: ref Block, words: ref winnow_grammar::InternerContext) -> Expr? sync {
+	let mut first = 0
+	while first < body.stmts.len() && prover_a_claim_stmt(body.stmts[first].node, words) {
+		first += 1
+	}
+	if first + 1 != body.stmts.len() {
 		return null
 	}
-	return match body.stmts[0].node {
+	return match body.stmts[first].node {
 		Stmt::Return(value) => value?.clone(),
 		Stmt::Expr(expr) => match expr {
 			Expr::Return(value, _) => value?.clone(),
@@ -4540,6 +4546,29 @@ fn prover_expr_stmt(
 			}
 			return false
 		},
+		// **A block that ends in a `throw` or a `return` is walked as the
+		// statements it holds** (#3860): each at its own place, and the
+		// statement leaves.
+		Expr::Block(block, _) => if prover_block_leaves(expr) {
+			prover_block(
+				walk,
+				block,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				holes_of,
+				unaliased,
+				written_of,
+				condition,
+			)
+			return true
+		},
 		else => {},
 	}
 	prover_expr(
@@ -4561,6 +4590,28 @@ fn prover_expr_stmt(
 		condition,
 	)
 	return false
+}
+
+/// **A block that ends in a `throw` or a `return` leaves** (#3860):
+/// a type rule checked before a `throw` writes it as `{ assert(…); throw … }`
+/// (ADR-369 D3), and the branch it ends leaves as the bare `throw` did.
+fn prover_block_leaves(expr: ref Expr) -> bool sync {
+	let block = match expr {
+		Expr::Block(block, _) => block,
+		else => return false,
+	}
+	if block.stmts.is_empty() {
+		return false
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Return(_) => true,
+		Stmt::Expr(last) => match last {
+			Expr::Throw(_, _) => true,
+			Expr::Return(_, _) => true,
+			else => prover_block_leaves(last),
+		},
+		else => false,
+	}
 }
 
 /// An `if` as a statement: each branch knows its condition, and what a

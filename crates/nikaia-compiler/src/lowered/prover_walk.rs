@@ -667,7 +667,7 @@ pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, t
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            if nikaia_std::index::or(prover_symbol_text((name).as_ref(), words), || "".into()) == "len" { len = prover_len_value(body); }
+                            if nikaia_std::index::or(prover_symbol_text((name).as_ref(), words), || "".into()) == "len" { len = prover_len_value(body, words); }
                         },
                         _ => { },
                     }
@@ -690,9 +690,12 @@ pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, t
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn prover_len_value(body: &Block) -> Option<Expr> {
-    if body.stmts.len() != 1 { return None; }
-    match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
+#[inline(always)]
+pub(crate) fn prover_len_value(body: &Block, words: &winnow_grammar::InternerContext) -> Option<Expr> {
+    let mut first: i64 = 0;
+    while ((first) as usize) < body.stmts.len() && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&body.stmts, (first) as usize) }.node, words) { first = unsafe { nikaia_std::proven::add::<i64>(first, 1) }; }
+    if ((unsafe { nikaia_std::proven::add::<i64>(first, 1) }) as usize) != body.stmts.len() { return None; }
+    match &unsafe { nikaia_std::proven::read(&body.stmts, (first) as usize) }.node {
         Stmt::Return(value) => match value {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
@@ -1915,7 +1918,7 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
                     leaned = prover_pin_divisors(walk, cond, &scope, words, &mut &mut *ask, &mut &mut *model);
                     leaned.extend_in(leaned_notes(&walk.arena, &scope, &names), nikaia_std::block::place::Block);
                 }
-                let outcome = walk.state.an_assert(&mut walk.arena, words, cond, &written_of(cond), &names, message, span, scope, at, &mut &mut *ask, &mut &mut *model);
+                let outcome = walk.state.an_assert(&mut walk.arena, words, cond, &written_of(cond), &names, (message).as_deref(), span, scope, at, &mut &mut *ask, &mut &mut *model);
                 let mut held = outcome.held.clone();
                 let from = prover_known_from(cond, &scope, &walk.state, program, words);
                 let plain = matches!(held, ClaimHeld::Proved);
@@ -1979,10 +1982,33 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
             }
             return false;
         },
+        Expr::Block(block, _) => { if prover_block_leaves(expr) {
+            prover_block(walk, block, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+            return true;
+        } },
         _ => { },
     }
     prover_expr(walk, expr, span, &scope, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_block_leaves(expr: &Expr) -> bool {
+    let block = match expr {
+        Expr::Block(block, _) => block,
+        _ => return false,
+    };
+    if block.stmts.is_empty() { return false; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+        Stmt::Return(_) => true,
+        Stmt::Expr(last) => match last {
+            Expr::Throw(_, _) => true,
+            Expr::Return(_, _) => true,
+            _ => prover_block_leaves(last),
+        },
+        _ => false,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
