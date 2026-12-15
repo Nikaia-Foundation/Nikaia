@@ -328,30 +328,38 @@ impl<T> MapTable<T> {
     pub fn insert_at(&mut self, hash: u64, index: i64, value: T) {
         ();
         ();
-        if index < 0 || index > self.mask {
+        if self.items > self.mask || index < 0 || index > self.mask {
             ();
             ();
             return;
         }
         let slots = self.end;
+        let control = unsafe { slots.cast::<u8>() };
         let was = unsafe {
-            let ctrl = { let __nikaia_base = (slots.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
             *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
         };
+        if was == 255 { self.growth_left -= 1; }
+        self.items = unsafe { nikaia_std::proven::add::<i64>(self.items, 1) };
         {
             ();
             ();
-            self.put_at(hash, index, was, value)
+            self.set_ctrl(control, index, tag_of(hash))
         };
-        ();
-        ();
+        unsafe {
+            ({
+                ();
+                ();
+                self.slot(slots, index)
+            }).write(value)
+        };
         ();
         ();
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
-    pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
+    #[inline(never)]
+    pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         let slots = self.end;
@@ -377,55 +385,17 @@ impl<T> MapTable<T> {
         {
             ();
             ();
-            self.put_at(hash, index, was, value)
+            self.insert_at(hash, index, value)
         };
         ();
         ();
-        ();
-        ();
-        index
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[inline(always)]
-    pub(crate) fn put_at(&mut self, hash: u64, index: i64, was: u8, value: T) {
-        ();
-        ();
-        if self.items > self.mask || index < 0 || index > self.mask {
-            ();
-            ();
-            return;
-        }
-        if was == 255 { self.growth_left -= 1; }
-        self.items = unsafe { nikaia_std::proven::add::<i64>(self.items, 1) };
-        let slots = self.end;
-        {
-            ();
-            ();
-            self.set_ctrl(unsafe { slots.cast::<u8>() }, index, tag_of(hash))
-        };
-        unsafe {
-            ({
-                ();
-                ();
-                self.slot(slots, index)
-            }).write(value)
-        };
-        ();
-        ();
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[inline(never)]
-    pub fn insert_out_of_line<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
-        ();
-        ();
+        let grown = self.end;
         ();
         ();
         {
             ();
             ();
-            self.insert::<P>(hash, value, &mut *hasher)
+            self.slot(grown, index)
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

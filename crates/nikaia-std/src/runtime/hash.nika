@@ -238,18 +238,6 @@ pub fn reads_key[K]() -> bool sync {
     }
 }
 
-/// **Whether a vacant entry's insert is inlined into its caller** for keys
-/// of type `K` (#3905): where the map does not read the key, as hashbrown's
-/// insert is, which saves the call where most keys are new (`benches/map`'s
-/// knuc and churn, `benches/game` k-nucleotide); where it reads it, the
-/// lookup before is a search per length class, and the insert inlined
-/// beside them made `benches/brc/naive.nika`'s loop keep its `lines()`
-/// state on the stack (#3754), so it is called.
-@inline(always)
-pub fn inlines_insert[K]() -> bool sync {
-    return !reads_key[K]()
-}
-
 /// **A key's length class, its length and its two words** (`text_words`),
 /// where a map reads its type; `TEXT_NONE` for every other type. A lookup
 /// asks this once and serves the hash and every compare with it (#3346).
