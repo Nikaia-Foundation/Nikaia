@@ -1,0 +1,39 @@
+// **No `NK1394` where the argument is a name read after the call, or where
+// the callee keeps the parameter** (#3823): `t` is still needed after
+// `append`, so its copy stands where it is needed; `take` keeps `ts`, so
+// `build(i)` is handed over.
+enum Tree {
+	Leaf(String),
+	Node(String, Vec[Tree]),
+}
+
+// Copies every element of the lent `ts` into `out`.
+fn append(mut out: Vec[Tree], ts: Vec[Tree]) {
+	for t in ts {
+		out.push(t.clone())
+	}
+}
+
+// Keeps `ts`, and pushes its elements themselves.
+fn take(mut out: Vec[Tree], keep ts: Vec[Tree]) {
+	for t in ts {
+		out.push(t)
+	}
+}
+
+fn build(i: i64) -> Vec[Tree] {
+	return [Tree::Node(f"n{i}", [Tree::Leaf("a"), Tree::Leaf("b")])]
+}
+
+fn main() throws {
+	let mut out: Vec[Tree] = []
+	let mut i = 0
+	while i < 3 {
+		let t = build(i)
+		append(out, t)
+		take(out, build(i))
+		println(f"{t.len()}")
+		i += 1
+	}
+	println(f"{out.len()}")
+}

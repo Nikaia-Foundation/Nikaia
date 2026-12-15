@@ -26,6 +26,8 @@ use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
+use nikaia_std::raw::Address as _;
+#[allow(unused_imports)]
 use nikaia_std::text;
 
 #[allow(unsafe_code)]
@@ -47,4 +49,4 @@ pub mod main {
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "32493d4f40f30fc63dbe9aafa44bd201d50fba2888383a09a4be9c2483a33f35";
+pub const LOWERED_DIGEST: &str = "2ca864341da8e9df042e23f583600bea91ff4fddb072b2b13e26e78c8d170a67";

@@ -668,6 +668,24 @@ fn prover_function(
 						scope.not_negative(walk.arena, arg_name)
 					}
 				}
+				// **A `mut` whole number is followed as a `let mut` is**
+				// (ADR-prover-walk-v1 D3, D15, #3427): its entry value until the
+				// first write, the written value after it. Not where a lambda, a
+				// task or a call may change it, which no statement shows; nor a
+				// precondition's name, since its value moves.
+				let followed = arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty)
+				if followed
+					&& !untracked_in(body, walk.state.value_readers, words).contains(arg_name)
+					&& !pinned_in(body, words).contains(arg_name) {
+					scope.ints.insert(arg_name.clone())
+					scope.loose.insert(arg_name.clone())
+					scope.mutables.insert(arg_name.clone())
+					let at_entry = walk.arena.var(arg_name)
+					scope.entry.insert(arg_name.clone(), at_entry)
+					if ty.starts_with("u") {
+						scope.not_negative(walk.arena, arg_name)
+					}
+				}
 				// **A `mut` list's length is a name too where the body
 				// keeps it** (ADR-269 D9, #1375): element writes, `swap`,
 				// `sort` keep it; binding the list again, a method that

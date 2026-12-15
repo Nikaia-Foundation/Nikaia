@@ -32,7 +32,8 @@
 use crate::runtime::{fx_add, fx_finish, hash_bytes};
 use std::hash::{BuildHasherDefault, Hasher};
 
-/// **A map**: `std`'s own type over `hashbrown`'s table (`map.rs`,
+/// **A map**: `std`'s own type over its own table, hashbrown's `RawTable`
+/// written in Nikaia (`map.rs`, `runtime/table.nika`, #3754;
 /// ADR-grammar-lowering-v1 D5), with the keyed hasher unless the type names another (#420).
 /// `std`'s `HashMap` is the same table behind a wrapper whose `entry` reserves
 /// a slot on every call, found or not; this one does not, and it compares and

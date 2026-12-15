@@ -1590,6 +1590,7 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
         }, pos_from: signature.pos_from.copy_owned() });
     }
     keeps_by_value(ledger, units, library);
+    keeps_copies_whole(ledger, units);
     column
 }
 
@@ -1690,6 +1691,129 @@ pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_
     for (key, by_value) in found.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.by_value = by_value.copy_owned();
+    }
+}
+
+pub(crate) fn keeps_copies_whole(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) {
+    let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for view in units.iter() {
+        for item in view.items.iter() {
+            match &item.node {
+                Item::Fn { .. } => { keeps_copies_whole_of(view, &item.node, "", &ledger, &mut found); },
+                Item::Impl { target, methods, .. } => {
+                    let owner = format!("{}::", view.text(target.name));
+                    for method in methods.iter() { keeps_copies_whole_of(view, &method.node, &owner, &ledger, &mut found); }
+                },
+                _ => { },
+            }
+        }
+    }
+    for (key, copies) in found.iter() {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.copies_whole = copies.copy_owned();
+    }
+}
+
+pub(crate) fn keeps_copies_whole_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, owner: &str, ledger: &Ledger, found: &mut collections::BTreeMap<String, Vec<String>>) {
+    match item {
+        Item::Fn { name, receiver, args, body, .. } => {
+            let name = *name;
+            if receiver.is_some() { return; }
+            let key = format!("{}{}", owner, view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return }));
+            let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+            let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
+            for a in args.iter() { if a.mutable { places.insert(view.text(a.name)); } }
+            if places.is_empty() { return; }
+            let mut copies: Vec<String> = vec![];
+            copies.reserve(args.iter().size_hint().0); for a in args.iter() {
+                let parameter = view.text(a.name);
+                if a.mutable || a.keep || a.ty.is_view || nikaia_std::list::contains(&contract.keeps, &parameter) { continue; }
+                let mut moved = false;
+                for (named, ty) in signature.params.iter() { if *named == parameter { moved = moves(&ty.owned()); } }
+                if !moved { continue; }
+                let copy = match keeps_copied_whole_in(view, body, &parameter, &places) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                copies.push(copy);
+            }
+            if !copies.is_empty() { found.insert(key, copies); }
+        },
+        _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keeps_copied_whole_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, places: &collections::BTreeSet<String>) -> Option<String> {
+    let mut copy: Option<String> = None;
+    for stmt in body.stmts.iter() {
+        let whole: Option<String> = keeps_a_whole_copy(view, &stmt.node, parameter, places);
+        if whole.is_some() && copy.is_none() {
+            copy = std::convert::identity(whole);
+            continue;
+        }
+        let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+        names_in_statement(&stmt.node, view.words, &mut named);
+        if named.contains(nikaia_std::index::as_text(&parameter)) { return None; }
+    }
+    copy
+}
+
+#[inline(always)]
+pub(crate) fn keeps_a_whole_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, parameter: &str, places: &collections::BTreeSet<String>) -> Option<String> {
+    match stmt {
+        Stmt::For { bindings, iter, body, handler, .. } => {
+            if bindings.len() != 1 || handler.is_some() || body.stmts.is_empty() { return None; }
+            if keeps_a_variable_named(view, iter) != parameter { return None; }
+            let element = view.text(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) });
+            let mut place: Option<String> = None;
+            for inner in body.stmts.iter() {
+                let into = match &inner.node {
+                    Stmt::Expr(e) => match keeps_a_pushed_copy(view, e, &element, places) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                    _ => return None,
+                };
+                if place.is_some() && *place.as_ref().unwrap() != into { return None; }
+                place = Some(into);
+            }
+            return Some(format!("{}:{}:{}", parameter, match place { Some(__nikaia_value) => __nikaia_value, None => return None }, element));
+        },
+        Stmt::Expr(e) => {
+            let place = match keeps_a_pushed_copy(view, e, parameter, places) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some(format!("{}:{}:", parameter, place));
+        },
+        Stmt::Assign { target, op, value } => {
+            if op.is_some() || !keeps_a_copy_of(view, value, parameter) { return None; }
+            let place = match keeps_place_root(target, view.words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !places.contains(nikaia_std::index::as_text(&place)) { return None; }
+            return Some(format!("{}:{}:", parameter, place));
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn keeps_a_pushed_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str, places: &collections::BTreeSet<String>) -> Option<String> {
+    match expr {
+        Expr::MethodCall { receiver, method, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if view.text(method) != "push" || args.len() != 1 || !config.is_empty() { return None; }
+            if !keeps_a_copy_of(view, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, name) { return None; }
+            let place = match keeps_place_root(receiver, view.words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !places.contains(nikaia_std::index::as_text(&place)) { return None; }
+            return Some(place);
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn keeps_a_copy_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> bool {
+    match expr {
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; view.text(method) == "clone" && args.is_empty() && config.is_empty() && keeps_a_variable_named(view, receiver) == name },
+        _ => false,
+    }
+}
+
+pub(crate) fn keeps_a_variable_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; view.text(name) },
+        _ => String::from(""),
     }
 }
 

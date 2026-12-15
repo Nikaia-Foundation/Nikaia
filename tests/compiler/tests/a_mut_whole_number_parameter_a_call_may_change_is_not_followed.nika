@@ -1,0 +1,21 @@
+// A `mut` whole-number parameter a call may change is not followed
+// (ADR-prover-walk-v1 D15, #3427): the claim after the call is refused.
+use std::cli
+
+fn bump(mut y: i64) {
+	y -= 5
+}
+
+fn changed(mut x: i64) -> i64 {
+	if x < 0 {
+		x = 0
+	}
+	bump(x)
+	assert(x >= 0)
+	return x
+}
+
+fn main() throws {
+	let mut n = cli::args().len() as i64
+	println(changed(n))
+}
