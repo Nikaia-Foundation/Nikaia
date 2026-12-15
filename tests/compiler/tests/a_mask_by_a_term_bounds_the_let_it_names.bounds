@@ -1,0 +1,9 @@
+bounds in tests/a_mask_by_a_term_bounds_the_let_it_names.nika: 1 indexes, 1 proved; 5 operations, 2 proved
+    26  pos + bits.len() * 3  checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    26  bits.len() * 3        proved
+    46  h * 31 + 7            checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    46  h * 31                checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    51  mask + 1              proved
+    56  v[i]                  proved
+  derived  give: 0 <= mask, proved at the calls on lines 63
+  derived  read: 0 <= mask, mask < 1152921504606846976, proved at the calls on lines 64

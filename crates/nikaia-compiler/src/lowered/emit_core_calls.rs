@@ -1572,11 +1572,11 @@ impl EmitState {
             return Ok(());
         }
         let lent_pattern = args.len() == 1 || name == "replace" && args.len() == 2;
-        if receiver.is_some() && lent_pattern && self.facts.owned_patterns.contains(&node_key((&args[0]))) {
+        if receiver.is_some() && lent_pattern && self.facts.owned_patterns.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
             let text = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let plain = if self.on_block_types() { "&*" } else { "&" };
             let kept = if self.on_block_types() { "&**" } else { "&*" };
-            let lend = if self.emit_stmt_a_kept_name(world, &walk, (&args[0])) { kept } else { plain };
+            let lend = if self.emit_stmt_a_kept_name(world, &walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { kept } else { plain };
             let made = name == "replace";
             if made { out.push(&block_text_open(self.on_block_types())); }
             self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)?;
@@ -1591,13 +1591,13 @@ impl EmitState {
             if made { out.push(&block_text_close(self.on_block_types())); }
             return Ok(());
         }
-        if receiver.is_some() && lent_pattern && self.on_block_types() && self.facts.view_patterns.contains(&node_key((&args[0]))) {
+        if receiver.is_some() && lent_pattern && self.on_block_types() && self.facts.view_patterns.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
             let text = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let made = name == "replace";
             if made { out.push(&block_text_open(true)); }
             self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)?;
             out.push(&format!(".{}(AsRef::<str>::as_ref(", name));
-            self.emit_expr(world, walk, out, host, (&args[0]), depth, flow, scope)?;
+            self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
             out.push(")");
             if args.len() == 2 {
                 out.push(", AsRef::<str>::as_ref(&(");
@@ -1612,7 +1612,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.starts_with("str::")),
             None => None,
         }, || false) {
-            let lent = match (&args[0]) {
+            let lent = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                 Expr::Unary { op: UnaryOp::Ref, expr, .. } => { let expr = nikaia_std::boxed::open(expr); Some(expr) },
                 _ => None,
             };

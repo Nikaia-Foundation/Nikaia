@@ -525,7 +525,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                         }
                         if op.is_none() && !tainted {
                             let bits = prover_bit_range(walk, value, &scope, words);
-                            if bits.is_some() { scope.bounded_bits(&mut walk.arena, &n, &match bits { Some(__nikaia_value) => __nikaia_value, None => return false }); }
+                            if bits.is_some() { scope.bounded_bits(&mut walk.arena, &n, &match bits { Some(__nikaia_value) => __nikaia_value, None => return false }); } else { prover_and_of_terms(walk, &n, value, scope, words); }
                         }
                     }
                     if tainted {
@@ -1063,10 +1063,8 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     if names.len() == 1 && prover_let_typed(&walk, ty, &span, words, 3) { scope.maps.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
     if names.len() == 1 && value_lin.is_none() && !tainted {
         let bits = prover_bit_range(walk, value, &scope, words);
-        if bits.is_some() {
-            let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-            scope.bounded_bits(&mut walk.arena, &bound, &match bits { Some(__nikaia_value) => __nikaia_value, None => return });
-        }
+        let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+        if bits.is_some() { scope.bounded_bits(&mut walk.arena, &bound, &match bits { Some(__nikaia_value) => __nikaia_value, None => return }); } else { prover_and_of_terms(walk, &bound, value, scope, words); }
     }
     if names.len() == 1 && mutable && called && called_whole {
         let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
@@ -1141,7 +1139,6 @@ pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScop
     let mut declared: String = String::from("");
     if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !t.generics.is_empty() { return; }
         declared = nikaia_std::block::Text::from(words.resolve(t.name).to_string());
     } else {
         declared = match match walk.state.whole_lets.get(&(span.start as i64)) {
@@ -4978,7 +4975,7 @@ pub(crate) fn prover_path_written(walk: &mut ProverWalk, target: &Expr, op: Opti
     scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
     if op.is_none() {
         let bits = prover_bit_range(walk, value, &scope, words);
-        if bits.is_some() { scope.bounded_bits(&mut walk.arena, &n, &match bits { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if bits.is_some() { scope.bounded_bits(&mut walk.arena, &n, &match bits { Some(__nikaia_value) => __nikaia_value, None => return }); } else { prover_and_of_terms(walk, &n, value, scope, words); }
     }
 }
 
@@ -6779,6 +6776,34 @@ pub(crate) fn prover_bit_range(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
         _ => { },
     }
     None
+}
+
+pub(crate) fn prover_and_of_terms(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {
+    match value {
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op != BinaryOp::BitAnd { return; }
+            let mut sides: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            for side in [lhs, rhs] {
+                let term = lin_term(side, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, &scope, n) }, &mut walk.arena.nodes);
+                if term.is_some() { sides.push_in(nikaia_std::index::or(term, || 0), nikaia_std::block::place::Block); }
+            }
+            if sides.is_empty() { return; }
+            scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+            scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+            let result = walk.arena.var(name);
+            let zero = walk.arena.int(0);
+            for side in sides.iter() {
+                let side = *side;
+                let negative = walk.arena.lt(side, zero);
+                let low = walk.arena.le(zero, result);
+                let high = walk.arena.le(result, side);
+                let inside = walk.arena.and(vec![low, high]);
+                scope.facts.push(walk.arena.or(vec![negative, inside]));
+            }
+        },
+        _ => { },
+    }
 }
 
 pub(crate) fn prover_constant_of(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<i64> {
