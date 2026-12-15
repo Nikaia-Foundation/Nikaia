@@ -1,0 +1,17 @@
+Result: blocked
+Body: nothing committed; panics.nika is right: in a scratch package `fn idx(xs: ref Vec[i64]) -> i64 sync { if xs.len() > 0 { return xs[0] } return 0 }` gets `panics = false` and `fn idx_bad(xs: ref Vec[i64], i: i64) -> i64 sync { return xs[i] }` gets `panics = true`; fold's own sites are all proved (check --bounds rows 2883-2914), but fold calls push_between (main.nika:2862), which calls `t.start().forward(bytes: a)` and `t.between(p, q)`, both `panics = true` in crates/nikaia-std/std.contracts (`text::Pos::forward` line 8465, `str::between` line 5590); text, scalar_text and walk reach fold, so all four inherit the panic through what they call, not through a site the pass gets wrong
+Pushed: none
+Tests: scratch package (src/main.nika with pb_a `let p = t.start().forward(bytes: a) ?? return 0`, pb_b `out.push_str(t)`, pb_c forward+between, push_between copied from yaml, idx, idx_bad), `target/fast/nikaia run` built at HEAD 7fe501f0f: ledger idx false, idx_bad true, pb_a true, pb_b false, pb_c true, push_between true; `check --bounds packages/yaml/src/main.nika`: 63/63 indexes proved, fold's operations all proved
+Gate: green
+Deviation: none
+Found: std's ledger has `[fn."text::Pos::forward"] panics = true`, but `forward(bytes: n)` cannot panic: crates/nikaia-std/src/text_pos.rs `forward_bytes` is `p.0.checked_add(..)?` plus `text.is_char_boundary(at)`, which answers false past the end, so it has no slice. Only the `scalars:`/`graphemes:` forms slice `text[p.0..]`, and that check stays until ADR-374 D5/D8 (#743). Probe in a package with only `[package] name = "p"`: `fn pb_a(t: String, a: i64) -> i64 sync { let p = t.start().forward(bytes: a) ?? return 0 \n return 1 }` gets `panics = true` in nikaia.contracts. It should be false for the bytes form, but the ledger has one entry for every unit form, so the fix needs a way to give the forms separate claims; no decision yet
+Needs: supervisor decision: yaml's fold can only get `panics = false` if push_between stops reaching `str::between`, whose `q` before `p` stops the program (ADR-374 D3, text_pos.rs `between_backwards`), and stops reaching a `forward` claimed to panic. That means either a yaml rewrite of push_between (yaml lane) or a std ledger change (the Found above); the panics pass needs no change
+Changelog: none
+Issue: wrong I7: panics.nika reads the bounds proofs correctly (a proved index gives false, an unproved one true); fold, text, scalar_text and walk panic through push_between's library calls `str::between` and `text::Pos::forward`, which std.contracts claims can panic; broke I5: the Done-when figure (`panics = false` for fold) contradicts the std contract of `between`, which ADR-374 D3 says panics
+Comment: #1995 The panics pass is correct: `check --bounds` proves all of fold's own sites, and fold is `panics = true` only because it calls push_between, which calls `str::between` (panics when `q` comes before `p`, ADR-374 D3) and `text::Pos::forward` (claimed `panics = true` in std.contracts, though the `bytes:` form cannot panic). text, scalar_text and walk reach fold. Getting false needs either a yaml change to push_between or per-form std ledger claims for `forward`, plus a way to know `a <= b` before `between`.
+Friction: none
+Disk freed: none; target/nikaia-project-tests 560M, / 19G free, no new cache entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
+Needs: #743, #2663
