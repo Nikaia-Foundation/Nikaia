@@ -64,17 +64,30 @@ impl CheckState {
 		let shown = ty.trim_start_matches('&')
 		let at = shown.find("::") ?? return
 		let package = shown.before(at.start).clone()
-		if !self.modules.contains(package) {
+		// **A `std` module's private field** (`task::Crashed.over_budget`,
+		// #3417) is out of reach as another module's of the program is; `std`'s
+		// own files reach it (`check_access_inside_std`).
+		let of_std = self.std_modules.contains(package) && !self.modules.contains(package)
+		if !self.modules.contains(package) && !of_std {
 			return
 		}
 		let name = field.name.clone()
-		self.facts.privates_reached.insert(span.start as i64, package.clone())
+		if of_std {
+			self.facts.std_helpers_reached.insert(span.start as i64)
+		} else {
+			self.facts.privates_reached.insert(span.start as i64, package.clone())
+		}
+		let help: String = if of_std {
+			f"`{name}` is the runtime's own; use what `{package}` makes public."
+		} else {
+			f"Write `pub {name}` in `{package}`, or use a public method the type offers."
+		}
 		self.findings.push(check_refusal(
 			"NK1110",
 			span,
 			f"You can't reach `{ty}.{name}` from here: it's private to `{package}`.",
 			["A field is private to its package unless it's declared `pub`."],
-			f"Write `pub {name}` in `{package}`, or use a public method the type offers.",
+			help,
 		))
 	}
 

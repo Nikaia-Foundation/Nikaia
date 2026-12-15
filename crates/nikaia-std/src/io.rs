@@ -200,7 +200,7 @@ impl std::error::Error for IoError {}
 /// `None` where a stream was read with `numbered: false` (D4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadText {
-    pub what: String,
+    pub what: crate::block::Text,
     pub bytes: crate::bytes::Bytes,
     pub offset: i64,
     pub line: Option<i64>,
@@ -212,7 +212,11 @@ impl BadText {
     /// on the failure path (D2), so the success path counts nothing: the
     /// `NotText` failure.
     #[cold]
-    pub fn in_whole(what: impl Into<String>, input: &crate::bytes::Bytes, at: usize) -> IoError {
+    pub fn in_whole(
+        what: impl Into<crate::block::Text>,
+        input: &crate::bytes::Bytes,
+        at: usize,
+    ) -> IoError {
         let (from, to, line) = line_around(input.as_slice(), at);
         IoError::NotText(Box::new(BadText {
             what: what.into(),
@@ -225,7 +229,7 @@ impl BadText {
     /// **In bytes held whole that are no shared buffer** (a slice, a name):
     /// as [`BadText::in_whole`], the line copied, on the failure path only.
     #[cold]
-    pub fn in_slice(what: impl Into<String>, input: &[u8], at: usize) -> IoError {
+    pub fn in_slice(what: impl Into<crate::block::Text>, input: &[u8], at: usize) -> IoError {
         let (from, to, line) = line_around(input, at);
         IoError::NotText(Box::new(BadText {
             what: what.into(),
@@ -254,7 +258,7 @@ impl BadText {
             .err()
             .map_or(0, |e| e.valid_up_to());
         IoError::NotText(Box::new(BadText {
-            what: STDIN.to_string(),
+            what: STDIN.into(),
             bytes: crate::bytes::Bytes::from(line),
             offset: (start + (from + bad) as u64) as i64,
             line: before.map(|n| n + newlines_in(&buffer[..from]) + 1),
