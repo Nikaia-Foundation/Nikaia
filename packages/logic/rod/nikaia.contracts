@@ -4396,7 +4396,7 @@ signature = "(run: ref logic::SvEngineRun, work: i64) -> logic::SvEngineRun"
 
 [fn."logic::sv_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
@@ -5581,7 +5581,7 @@ signature = "(parts: ref Vec[logic::SvPart]) -> logic::SvMult?"
 
 [fn."logic::sv_sx_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
