@@ -401,7 +401,7 @@ pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSe
                 if callee.position == k { return Some(k); }
                 if !placed.contains(&callee.position) && !seen.contains(&callee.position) {
                     seen.insert(callee.position);
-                    todo.push_in(callee.position, nikaia_std::block::place::Turn);
+                    todo.push_in(callee.position, nikaia_std::block::place::Block);
                 }
             }
         }
@@ -464,7 +464,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                 let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for field in fields.iter() {
                     let n = match rules_named_list((field.value).as_ref(), words.resolve(field.name), words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if nikaia_std::list::contains(&lists, &n) && !n.starts_with("self.") && !nikaia_std::list::contains(&named, &n) { named.push_in(n, nikaia_std::block::place::Turn); }
+                    if nikaia_std::list::contains(&lists, &n) && !n.starts_with("self.") && !nikaia_std::list::contains(&named, &n) { named.push_in(n, nikaia_std::block::place::Block); }
                 }
                 for a in named.iter() { for b in named.iter() { if a != b { given.push_in((nikaia_std::block::Text::from(a.to_string()), nikaia_std::block::Text::from(b.to_string())), nikaia_std::block::place::Block); } } }
             },
@@ -1597,11 +1597,11 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let held = match *nikaia_std::index::get(&around.derived.entry, &function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        claims.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Turn); for claim in held.iter() { claims.push_in(derived_written(claim), nikaia_std::block::place::Turn); }
+        claims.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for claim in held.iter() { claims.push_in(derived_written(claim), nikaia_std::block::place::Block); }
         let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
-        sites.reserve_in(function.sites.iter().size_hint().0, nikaia_std::block::place::Turn); for site in function.sites.iter() {
+        sites.reserve_in(function.sites.iter().size_hint().0, nikaia_std::block::place::Block); for site in function.sites.iter() {
             let site = *site;
-            sites.push_in(nikaia_std::block::Text::from(site.1.to_string()), nikaia_std::block::place::Turn);
+            sites.push_in(nikaia_std::block::Text::from(site.1.to_string()), nikaia_std::block::place::Block);
         }
         rows.push(format!("{}\t{}\t{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" "))));
     }

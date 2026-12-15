@@ -90,9 +90,9 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
             if variant.positional { named = format!("__nikaia{}", local); }
             let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &format!("v.{}", local), &named);
             { use ::core::fmt::Write as _; let _ = fields.write_fmt(format_args!("    {}: {},\n", local, lowered)); };
-            if variant.positional { taken.push_in(inward, nikaia_std::block::place::Turn); } else { taken.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Turn); }
-            made.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Turn);
-            bound.push_in(named, nikaia_std::block::place::Turn);
+            if variant.positional { taken.push_in(inward, nikaia_std::block::place::Block); } else { taken.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Block); }
+            made.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Block);
+            bound.push_in(named, nikaia_std::block::place::Block);
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct {} {{\n{}}}\n", shape, fields)); };
         let mut built = format!("{} {{ {} }}", path, nikaia_std::block::Text::from(taken.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;

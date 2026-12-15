@@ -60,6 +60,9 @@ pub const BLOCK: usize = 64 * 1024;
 
 /// A page's size.
 const PAGE: usize = 4 * 1024;
+/// **What every turn cut ends on** (#3859): a cut aligned to it or less is
+/// bumped with no rounding.
+const GRAIN: usize = 8;
 
 /// Pages in a block.
 const PAGES: usize = BLOCK / PAGE;
@@ -115,12 +118,22 @@ pub struct Block {
     turn_at: Cell<usize>,
     /// Where `turn_base`'s space ends, 0 where no turn is open.
     turn_end: Cell<usize>,
-    /// Where in `turn_base` the last turn cut starts, which may grow where
-    /// it is.
-    turn_last: Cell<usize>,
+    /// Where in `turn_base` the cuts that may grow in place start: the last
+    /// cut, the one that ends at `turn_at`, grows where it is if it starts
+    /// here or later (#3859: set by a mark, not by every cut).
+    turn_floor: Cell<usize>,
     /// The bytes cut from the region since the block began, for the
     /// thread's tally (ADR-400 D2): a reset gives back what its turn cut.
     turn_bytes: Cell<usize>,
+    /// The region's cuts and growths since the block began, the requests
+    /// of ADR-400 D1 it met (#3859): counted here, not in the thread's
+    /// [`TALLY`], so a cut touches no thread-local.
+    turn_cuts: Cell<usize>,
+    /// What of `turn_cuts` and `turn_bytes` the thread's tally holds
+    /// already: the rest is added where the block leaves its thread, a turn
+    /// ends, or the tally is read ([`Block::settle_tally`]).
+    tallied_cuts: Cell<usize>,
+    tallied_bytes: Cell<usize>,
     /// The region's own 16 KiB, taken from the system at the task's first
     /// turn and held with the block, counted as its bytes against the budget
     /// (not as a segment, which it would keep from being given back); null
@@ -174,6 +187,11 @@ struct Chain {
     /// over every parked one, which a task holding a large tree pays per
     /// node (#1879).
     numbered: HashMap<usize, usize, BuildHasherDefault<Numbers>>,
+    /// **Where in `parked` the last free beyond the current segment found
+    /// its own** (#3859): a tree is freed in about the order it was built,
+    /// so the next free is mostly in the same segment, and one comparison
+    /// spares the look-up. Only a hint: checked against the segment there.
+    hint: usize,
     /// Runs of whole segments, one allocation each: where it starts and how
     /// many segments it is.
     runs: Vec<(*mut u8, usize)>,
@@ -360,14 +378,18 @@ impl Block {
                 extra: 0,
                 parked: Vec::new(),
                 numbered: HashMap::default(),
+                hint: 0,
                 runs: Vec::new(),
             }),
             outside: Cell::new(0),
             turn_base: Cell::new(std::ptr::null_mut()),
             turn_at: Cell::new(0),
             turn_end: Cell::new(0),
-            turn_last: Cell::new(usize::MAX),
+            turn_floor: Cell::new(0),
             turn_bytes: Cell::new(0),
+            turn_cuts: Cell::new(0),
+            tallied_cuts: Cell::new(0),
+            tallied_bytes: Cell::new(0),
             turn_space: Cell::new(std::ptr::null_mut()),
             turn_chunks: Cell::new(0),
             chunks: UnsafeCell::new(Vec::new()),
@@ -459,6 +481,9 @@ fn tally(requested: bool, bytes: isize) {
 /// started (ADR-400 D1): `std::mem::allocations()`.
 #[inline]
 pub fn allocations() -> i64 {
+    if let Some(block) = current() {
+        block.settle_tally();
+    }
     TALLY.with(|tally| tally.allocations.get())
 }
 
@@ -466,7 +491,20 @@ pub fn allocations() -> i64 {
 /// less what it freed, negative where it freed more; `std::mem::usage()`.
 #[inline]
 pub fn usage() -> i64 {
+    if let Some(block) = current() {
+        block.settle_tally();
+    }
     TALLY.with(|tally| tally.usage.get())
+}
+
+/// [`Block::settle_tally`] of the block behind `block`, where there is one.
+#[inline]
+fn settle_tally_of(block: *const Block) {
+    // SAFETY: a block in place lives while its `Entered` does, and this is
+    // called where it is in place or just leaves it.
+    if let Some(block) = unsafe { block.as_ref() } {
+        block.settle_tally();
+    }
 }
 
 /// How many ended tasks' blocks a thread keeps.
@@ -544,7 +582,11 @@ impl Block {
         if start.is_null() {
             return None;
         }
-        let page = self.current.get();
+        // The current page is one of the block's: the mask drops the index
+        // check, whose panic would make every inlined cut keep the value on
+        // the stack for its unwinding (#3859).
+        debug_assert!(self.current.get() < PAGES);
+        let page = self.current.get() % PAGES;
         let base = page * PAGE;
         let at = (base + self.offset.get()).next_multiple_of(align);
         if at + size <= base + PAGE {
@@ -832,17 +874,19 @@ impl Block {
     fn give_chained(&self, ptr: *mut u8, size: usize) -> bool {
         // SAFETY: as in `next`.
         let chain = unsafe { &mut *self.chain.get() };
-        if let Some(at) = chain.runs.iter().position(|&(start, _)| start == ptr) {
-            let (start, segments) = chain.runs.swap_remove(at);
-            // SAFETY: the run was allocated with this layout.
-            unsafe { System.dealloc(start, run_layout(segments)) };
-            SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
-            chain.extra -= segments;
-            self.refilter();
-            return true;
-        }
-        let Some(&at) = chain.numbered.get(&number(ptr)) else {
-            return false;
+        let at = match chain.parked.get(chain.hint) {
+            // A parked segment's pointer is no run's start.
+            Some(parked) if number(parked.start) == number(ptr) => chain.hint,
+            _ => {
+                if self.give_run(chain, ptr) {
+                    return true;
+                }
+                let Some(&at) = chain.numbered.get(&number(ptr)) else {
+                    return false;
+                };
+                chain.hint = at;
+                at
+            }
         };
         debug_assert!(chain.parked[at].ours(ptr));
         if chain.parked[at].give(ptr, size) {
@@ -856,6 +900,22 @@ impl Block {
             self.refilter();
         }
         true
+    }
+
+    /// Give back the run that starts at `ptr`, where one does: whether it
+    /// did.
+    #[inline(always)]
+    fn give_run(&self, chain: &mut Chain, ptr: *mut u8) -> bool {
+        if let Some(at) = chain.runs.iter().position(|&(start, _)| start == ptr) {
+            let (start, segments) = chain.runs.swap_remove(at);
+            // SAFETY: the run was allocated with this layout.
+            unsafe { System.dealloc(start, run_layout(segments)) };
+            SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
+            chain.extra -= segments;
+            self.refilter();
+            return true;
+        }
+        false
     }
 
     /// Give back an allocation of `size` bytes at `ptr`, wherever in the
@@ -970,15 +1030,25 @@ impl Block {
     /// call; `None` where no turn is open (its end is 0) or the space is too
     /// short. The space is aligned to a page at least (the region's own, a
     /// chunk of segments), so to every `align` a block takes: the cut is
-    /// aligned by its offset alone.
+    /// aligned by its offset alone. Every cut ends on a [`GRAIN`], so one
+    /// aligned to a grain or less needs no rounding (#3859). The cut is
+    /// counted in the block (`turn_cuts`, `turn_bytes`), which the thread's
+    /// tally takes in later ([`Block::settle_tally`]).
     #[inline(always)]
     fn bump_quick(&self, size: usize, align: usize) -> Option<*mut u8> {
         debug_assert!(align <= PAGE);
-        let at = self.turn_at.get().next_multiple_of(align);
-        if at + size <= self.turn_end.get() {
-            self.turn_at.set(at + size);
-            self.turn_last.set(at);
-            self.turn_bytes.set(self.turn_bytes.get() + size);
+        debug_assert!(self.turn_at.get().is_multiple_of(GRAIN));
+        let at = if align <= GRAIN {
+            self.turn_at.get()
+        } else {
+            self.turn_at.get().next_multiple_of(align)
+        };
+        let end = at + size.next_multiple_of(GRAIN);
+        if end <= self.turn_end.get() {
+            self.turn_at.set(end);
+            self.turn_bytes
+                .set(self.turn_bytes.get().wrapping_add(size));
+            self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
             // SAFETY: `at + size` is inside the region's space, which is
             // live while its turn is open.
             return Some(unsafe { self.turn_base.get().add(at) });
@@ -991,14 +1061,19 @@ impl Block {
     #[inline(never)]
     fn bump_slow(&self, size: usize, align: usize) -> Option<*mut u8> {
         if self.turn_end.get() == 0 {
-            return self.take(size, align);
+            let taken = self.take(size, align);
+            if taken.is_some() {
+                // A page's cut, which the turn counts do not hold.
+                tally(true, size.cast_signed());
+            }
+            return taken;
         }
         let segments = (size + align).div_ceil(BLOCK);
         let chunk = self.chunk(segments)?;
         self.turn_base.set(chunk);
         self.turn_at.set(0);
         self.turn_end.set(segments * BLOCK);
-        self.turn_last.set(usize::MAX);
+        self.turn_floor.set(0);
         self.bump(size, align)
     }
 
@@ -1069,6 +1144,28 @@ impl Block {
                 .any(|&(start, n)| n > 1 && ptr >= start && ptr.addr() < start.addr() + n * BLOCK)
     }
 
+    /// **The region's counts into the thread's tally** (ADR-400 D1, D2;
+    /// #3859): the cuts and bytes counted in the block since it last
+    /// settled, where there are any.
+    #[inline]
+    fn settle_tally(&self) {
+        let cuts = self.turn_cuts.get().wrapping_sub(self.tallied_cuts.get());
+        let bytes = self.turn_bytes.get().wrapping_sub(self.tallied_bytes.get());
+        if cuts == 0 && bytes == 0 {
+            return;
+        }
+        self.tallied_cuts.set(self.turn_cuts.get());
+        self.tallied_bytes.set(self.turn_bytes.get());
+        TALLY.with(|tally| {
+            tally
+                .allocations
+                .set(tally.allocations.get().wrapping_add(cuts as i64));
+            tally
+                .usage
+                .set(tally.usage.get().wrapping_add(bytes as i64));
+        });
+    }
+
     /// **A turn begins** (ADR-327 D18): where the region stands now; the
     /// first turn of no open one starts the region over, taking its space
     /// first where the block has none yet.
@@ -1085,7 +1182,7 @@ impl Block {
         }
         // A cut from before the mark never grows in place: the turn's reset
         // would take its growth back.
-        self.turn_last.set(usize::MAX);
+        self.turn_floor.set(self.turn_at.get());
         mark
     }
 
@@ -1101,7 +1198,7 @@ impl Block {
             self.turn_base.set(space);
             self.turn_at.set(0);
             self.turn_end.set(TURN);
-            self.turn_last.set(usize::MAX);
+            self.turn_floor.set(0);
         }
     }
 
@@ -1138,10 +1235,14 @@ impl Block {
         if self.turn_chunks.get() > mark.chunks {
             self.give_chunks(mark.chunks);
         }
-        let cut = self.turn_bytes.get().wrapping_sub(mark.bytes);
-        if cut != 0 {
+        // The turn's cuts go to the thread's tally as requests, its bytes
+        // as given back: what is in use is what the mark found (#3859).
+        if self.turn_bytes.get() != mark.bytes || self.turn_cuts.get() != self.tallied_cuts.get() {
+            self.settle_tally();
+            let cut = self.turn_bytes.get().wrapping_sub(mark.bytes);
             tally(false, -cut.cast_signed());
             self.turn_bytes.set(mark.bytes);
+            self.tallied_bytes.set(mark.bytes);
         }
         let base = if mark.end == 0 {
             std::ptr::null_mut()
@@ -1154,7 +1255,8 @@ impl Block {
         self.turn_base.set(base);
         self.turn_at.set(mark.at);
         self.turn_end.set(mark.end);
-        self.turn_last.set(usize::MAX);
+        // The outer turn's cuts before the mark do not grow in place.
+        self.turn_floor.set(mark.at);
     }
 
     /// Give back the chunks past the first `keep`.
@@ -1187,10 +1289,20 @@ impl Block {
     fn turn_grow(&self, ptr: *mut u8, old: usize, new: usize) -> bool {
         let base = self.turn_base.get();
         let at = ptr.addr().wrapping_sub(base.addr());
-        if at == self.turn_last.get() && at + new <= self.turn_end.get() {
-            self.turn_at.set(at + new);
+        // The last cut is the one that ends where the next starts; `at`
+        // below `turn_at` keeps a pointer of another space out.
+        let last = at >= self.turn_floor.get()
+            && at < self.turn_at.get()
+            && at + old.next_multiple_of(GRAIN) == self.turn_at.get();
+        let end = at.wrapping_add(new.next_multiple_of(GRAIN));
+        if last && end <= self.turn_end.get() {
+            self.turn_at.set(end);
             self.turn_bytes
                 .set(self.turn_bytes.get().wrapping_add(new).wrapping_sub(old));
+            if new > old {
+                // A growth asks for memory (ADR-400 D1).
+                self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
+            }
             return true;
         }
         false
@@ -1277,9 +1389,9 @@ pub struct Entered {
 /// Put `block` in place for this thread until the guard is dropped.
 #[inline]
 pub fn enter(block: &Block) -> Entered {
-    Entered {
-        previous: CURRENT.with(|current| current.replace(block)),
-    }
+    let previous = CURRENT.with(|current| current.replace(block));
+    settle_tally_of(previous);
+    Entered { previous }
 }
 
 /// **No block in place until the guard is dropped** (D9): what the runtime
@@ -1287,15 +1399,17 @@ pub fn enter(block: &Block) -> Entered {
 /// its place in a queue - counts against no task.
 #[inline]
 pub fn outside() -> Entered {
-    Entered {
-        previous: CURRENT.with(|current| current.replace(std::ptr::null())),
-    }
+    let previous = CURRENT.with(|current| current.replace(std::ptr::null()));
+    settle_tally_of(previous);
+    Entered { previous }
 }
 
 impl Drop for Entered {
     #[inline]
     fn drop(&mut self) {
-        CURRENT.with(|current| current.set(self.previous));
+        // The block leaving its thread takes its counts to the thread's
+        // tally first (#3859): it may next run on another.
+        settle_tally_of(CURRENT.with(|current| current.replace(self.previous)));
     }
 }
 
@@ -1556,18 +1670,18 @@ impl Where {
         }
         let block = self.block()?;
         let (size, align) = (layout.size(), layout.align());
-        let taken = if self == Where::Turn {
+        if self == Where::Turn {
+            // The region's cut is counted in the block (#3859).
+            if let Some(taken) = block.bump_quick(size, align) {
+                // SAFETY: a block's cut is never null.
+                return Some(unsafe { NonNull::new_unchecked(taken) });
+            }
             // Where no turn is open, a turn cut is the pages' (`bump_slow`).
-            block.bump_quick(size, align).or_else(|| {
-                if block.turn_end.get() == 0 {
-                    block.take_quick(size, align)
-                } else {
-                    None
-                }
-            })
-        } else {
-            block.take_quick(size, align)
-        }?;
+            if block.turn_end.get() != 0 {
+                return None;
+            }
+        }
+        let taken = block.take_quick(size, align)?;
         // A request for memory, met by the block (ADR-400 D1).
         tally(true, size.cast_signed());
         // SAFETY: a block's cut is never null.
@@ -1657,15 +1771,19 @@ unsafe impl Allocator for Where {
         match self.block() {
             Some(block) if layout.size() != 0 && layout.align() <= PAGE => {
                 let taken = if *self == Where::Turn {
+                    // Counted by the bump: in the block where it is the
+                    // region's (#3859), in the tally where a page's.
                     block.bump(layout.size(), layout.align())
                 } else {
-                    block.take(layout.size(), layout.align())
+                    let taken = block.take(layout.size(), layout.align());
+                    if taken.is_some() {
+                        // A request for memory, met by the block (ADR-400
+                        // D1); the global allocator's are counted by
+                        // `Counting`.
+                        tally(true, layout.size().cast_signed());
+                    }
+                    taken
                 };
-                if taken.is_some() {
-                    // A request for memory, met by the block (ADR-400 D1);
-                    // the global allocator's are counted by `Counting`.
-                    tally(true, layout.size().cast_signed());
-                }
                 answered(taken, layout.size())
             }
             _ => Global.allocate(layout),
@@ -1728,14 +1846,9 @@ unsafe impl Allocator for Where {
         if *self == Where::Turn
             && let Some(block) = self.block().filter(|block| block.in_turn(at))
         {
-            let before = block.turn_bytes.get();
+            // What the region holds more is counted in the block, which
+            // its reset takes off the tally again.
             if new.align() <= PAGE && block.turn_grow(at, old.size(), new.size()) {
-                // What the region holds more, which its reset takes off the
-                // tally again.
-                tally(
-                    new.size() > old.size(),
-                    block.turn_bytes.get().wrapping_sub(before).cast_signed(),
-                );
                 return answered(Some(at), new.size());
             }
             // Not the last cut of the open turn: it may be a cut of an outer

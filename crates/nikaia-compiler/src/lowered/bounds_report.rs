@@ -162,7 +162,7 @@ pub fn bounds_report_derived(derived: &[String], source: &str) -> Vec<String> {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 3 { continue; }
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
-        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Turn); }
+        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Block); }
         out.push(format!("{}: {}, proved at the calls on lines {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, nikaia_std::block::Text::from(lines.join(", "))));
     }
     out

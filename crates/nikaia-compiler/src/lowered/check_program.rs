@@ -213,7 +213,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             let mut found = (*(&state.findings[nikaia_std::index::at(next)])).clone();
             if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
                 found.notes.push(nikaia_std::block::Text::from(said.to_string()));
-                fresh.push_in(found, nikaia_std::block::place::Turn);
+                fresh.push_in(found, nikaia_std::block::place::Block);
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
@@ -253,7 +253,7 @@ pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, w
     loop {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut pending: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for ((name, on), fields) in state.facts.field_copies.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { pending.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Turn); } }
+        for ((name, on), fields) in state.facts.field_copies.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { pending.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); } }
         if pending.is_empty() { break; }
         for (name, on, fields) in pending.iter() {
             walked.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())));
@@ -283,7 +283,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let next = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Turn); } }
+        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Block); } }
         for callee in through.iter() {
             let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(next.1.to_string()));
             if !state.facts.unrolled.contains_key(&key) {

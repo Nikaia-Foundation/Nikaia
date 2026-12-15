@@ -1858,9 +1858,9 @@ pub fn pg_head(kind: &str, source: &str) -> String {
         parts.reserve_in(gs.iter().size_hint().0, nikaia_std::block::place::Block); for g in gs.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             #[allow(unused_mut)] let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            bounds.reserve_in(g.bounds.iter().size_hint().0, nikaia_std::block::place::Turn); for b in g.bounds.iter() {
+            bounds.reserve_in(g.bounds.iter().size_hint().0, nikaia_std::block::place::Block); for b in g.bounds.iter() {
                 let b = *b;
-                bounds.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Turn);
+                bounds.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Block);
             }
             let name = words.resolve(g.name); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
             parts.push_in(if bounds.is_empty() { format!("{}", name) } else { format!("{}: {}", name, nikaia_std::block::Text::from(bounds.join(" + "))) }, nikaia_std::block::place::Block);
