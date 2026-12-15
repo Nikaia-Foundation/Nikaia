@@ -108,7 +108,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         if owner.is_some() {
             let name = match owner { Some(__nikaia_value) => __nikaia_value, None => continue };
             let at = cx_handle_named(&handles, &name);
-            if at.is_some() { { let __nikaia_stored = true; (held)[nikaia_std::index::at(nikaia_std::index::or(at, || 0))] = __nikaia_stored; } } else if !cx_record_named(&records, &name) { return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&entry.written(), "type, which is no `pub struct` of the entry file,")), &"cx_export")); }
+            if at.is_some() { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut held, (nikaia_std::index::or(at, || 0)) as usize, __nikaia_stored) }; } } else if !cx_record_named(&records, &name) { return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&entry.written(), "type, which is no `pub struct` of the entry file,")), &"cx_export")); }
         }
         let mut types: Vec<Type> = entry.arg_types.copy_owned();
         let ret = match entry.ret_type.as_ref() {

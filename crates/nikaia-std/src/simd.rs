@@ -579,6 +579,24 @@ macro_rules! float_ops {
                 type Output = Self;
                 #[inline(always)]
                 fn $name(self, other: Self) -> Self {
+                    // Four `f64` lanes as one AVX register where the build
+                    // has AVX (`float_lanes`, ADR-371 D2): the instruction
+                    // rounds each lane as the scalar does (D9), and a
+                    // whole-register access keeps LLVM from splitting the
+                    // lanes into scalars it repacks on every use (#3857).
+                    // The type test is decided when compiling.
+                    #[cfg(all(target_arch = "x86_64", target_feature = "avx"))]
+                    {
+                        use std::any::Any;
+                        let a = (&self.0 as &dyn Any).downcast_ref::<[f64; 4]>();
+                        let b = (&other.0 as &dyn Any).downcast_ref::<[f64; 4]>();
+                        if let (Some(a), Some(b)) = (a, b) {
+                            let lanes = float_lanes::$name(*a, *b);
+                            if let Some(lanes) = (&lanes as &dyn Any).downcast_ref::<[T; N]>() {
+                                return Fixed(*lanes);
+                            }
+                        }
+                    }
                     Fixed(std::array::from_fn(|i| FloatLane::$name(self.0[i], other.0[i])))
                 }
             }

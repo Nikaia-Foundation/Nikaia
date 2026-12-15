@@ -1,0 +1,7 @@
+bounds in tests/a_map_value_held_under_a_nullable_name_keeps_its_bound.nika: 4 indexes, 3 proved; 2 operations, 2 proved
+    21  self.xs.len() - 1    proved
+    32  self.xs.len() - 1    proved
+    39  self.xs[i]           proved
+    44  self.xs[i]           proved
+    52  self.xs[known ?? 0]  proved
+    57  self.xs[known ?? 0]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): a map's value (ADR-prover-found-facts-v1 D5)

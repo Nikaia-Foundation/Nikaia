@@ -1,0 +1,28 @@
+// **An instance of a generic struct holds its rule** (ADR-369 D6, D3): the
+// fields of `let g: T[E] = make(...)` are names of the prover, so the rule
+// given after the `let` shows `g.mask >= 0`, as it does for a `let mut`.
+struct T[E] {
+	v: E,
+	mask: i64,
+	assert(mask >= 0 && mask < 1000; message: "small"),
+}
+
+fn make[E](v: E, n: i64) -> T[E] sync {
+	if n >= 0 && n < 1000 {
+		return T { v, mask: n }
+	}
+	return T { v, mask: 0 }
+}
+
+fn grow[E](v: E, n: i64) -> i64 sync {
+	let g: T[E] = make(v, n)
+	let m = g.mask
+	assert(m >= 0)
+	return m
+}
+
+fn main() throws {
+	let a = grow(1, 7)
+	let b = grow("a", 2000)
+	println(f"{a} {b}")
+}

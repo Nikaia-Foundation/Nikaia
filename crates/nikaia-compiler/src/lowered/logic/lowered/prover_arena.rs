@@ -93,7 +93,7 @@ impl TermArena {
     pub fn var(&mut self, name: &str) -> i64 {
         self.read_all();
         let known = self.var_ids.get(nikaia_std::index::as_text(&name));
-        if known.is_some() { return *(&self.var_nodes[nikaia_std::index::at(nikaia_std::index::or(known, || 0))]); }
+        if known.is_some() { return *unsafe { nikaia_std::proven::read(&self.var_nodes, (nikaia_std::index::or(known, || 0)) as usize) }; }
         self.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -113,10 +113,23 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
         }
     } ::core::mem::drop(bodies);
     context.owner = String::from("");
+    let none: Vec<FnArg> = vec![];
+    for item in program.set_aside.iter() {
+        match &item.node {
+            Item::Test { body, .. } => {
+                for at in basic_indices(body, words) { out.indices.insert(at); }
+                let counters = nonnegative_locals(body);
+                counted(body, &counters);
+                let walked = bp_walk_adopted(&none, body, &bp_names(&counters, words), &context, program, words, "test", item.span.start as i64, &mut *ask_in, &mut *keep);
+                bp_work_add(&mut work, "test", &walked);
+                bp_add(&mut out, &walked);
+            },
+            _ => { },
+        }
+    }
     out.derived = derived_rows(&context.around);
     out.gates = derived_gates(&context.around.derived);
     if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask); }
-    let none: Vec<FnArg> = vec![];
     rules_held_clear(&mut context);
     context.around.checked.clear();
     for item in program.items.iter() {

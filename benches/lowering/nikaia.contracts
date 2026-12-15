@@ -365,7 +365,7 @@ signature = "(input: ref Bytes, offset: i64, keep kind: ErrorKind, keep message:
 
 [fn."error_of"]
 sync = true
-panics = false
+panics = true
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String) -> Error"
@@ -804,7 +804,7 @@ signature = "(a: u32) -> Event"
 
 [fn."offset_of"]
 sync = true
-panics = false
+panics = true
 touches = []
 views = ["input: borrowed"]
 signature = "(input: ref Bytes, line: i64, column: i64) -> i64"
@@ -855,6 +855,7 @@ sync = true
 throws = ["Error"]
 returns = "from input"
 keeps = ["input", "limits"]
+panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
 signature = "(keep input: ref Bytes, keep limits: Limits) -> Vec[Document]"
@@ -1022,7 +1023,7 @@ signature = "(s: Style) -> ref String"
 
 [fn."syntax_error"]
 sync = true
-panics = false
+panics = true
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String, depth: i64) -> Error"

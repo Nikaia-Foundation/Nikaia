@@ -1132,7 +1132,6 @@ pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScop
     let mut declared: String = String::from("");
     if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !t.generics.is_empty() { return; }
         declared = nikaia_std::block::Text::from(words.resolve(t.name).to_string());
     } else {
         declared = match match walk.state.whole_lets.get(&(span.start as i64)) {
