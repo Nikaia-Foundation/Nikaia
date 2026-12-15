@@ -10738,13 +10738,14 @@ fn viewed_param_arms(
 }
 
 /// **A `String` parameter of a function of this file that keeps its text**
-/// (#716): not published - a published one is decided for the package
-/// (ADR-text-representation-v2 D22) - nor a trait's, `mut`, `String?` or written `ref`. **Nor
+/// (#716), published or not: a published parameter takes either kind from
+/// its own package as from every other (ADR-text-representation-v2 D23,
+/// #3887). Not a trait's, `mut`, `String?` or written `ref`. **Nor
 /// one written `keep`** (ADR-views-v5 D2, #1491): it owns what it is handed,
 /// so a caller that reads its argument again is refused with `.clone()`,
 /// never handed a view in its place.
 fn a_keeping_target(function: ref FnDecl, at: i64, ask: ref TierAsk) -> bool {
-	if function.published || function.of_a_trait || at >= function.params.len() {
+	if function.of_a_trait || at >= function.params.len() {
 		return false
 	}
 	if at < function.changes.len() && function.changes[at] {
