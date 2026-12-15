@@ -224,7 +224,7 @@ impl ProverState {
         false
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn an_assert(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, cond: &Expr, written: &str, names: &collections::BTreeSet<String>, message: Option<String>, span: Span, scope: &mut ProverScope, at: &ProverWhere, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> AssertOutcome {
+    pub(crate) fn an_assert(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, cond: &Expr, written: &str, names: &collections::BTreeSet<String>, message: Option<&str>, span: Span, scope: &mut ProverScope, at: &ProverWhere, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> AssertOutcome {
         let mut outcome = AssertOutcome { held: ClaimHeld::ByTheTest, findings: vec![] };
         if self.in_test { return outcome; }
         let claim = claim_term(cond, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&self.pinned, &scope, name) }, &mut arena.nodes);
@@ -328,7 +328,10 @@ impl ProverState {
                     let as_written = only_params && at.top;
                     let mut computed: Option<String> = None;
                     if !as_written { computed = Some(arena.text(nikaia_std::index::or(term, || 0))); }
-                    let pre = PreClaim { term: nikaia_std::index::or(term, || 0), written: nikaia_std::block::Text::from(written.to_string()), computed, message, origin: None, site: None };
+                    let pre = PreClaim { term: nikaia_std::index::or(term, || 0), written: nikaia_std::block::Text::from(written.to_string()), computed, message: match message {
+                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                        None => None,
+                    }, origin: None, site: None };
                     let mut found = nikaia_std::index::or(self.preconditions.remove(nikaia_std::index::as_text(&function)), || Precondition::none());
                     found.claims.push(pre);
                     self.preconditions.insert(nikaia_std::block::Text::from(function.to_string()), found);
@@ -355,13 +358,18 @@ impl ProverState {
         if is_refuted && !self.collecting {
             let mut notes: Vec<String> = vec![format!("What is known before it rules the claim out: {}.", shown(&refuted_values))];
             notes.extend(through_summaries);
+            if message.is_some() { notes.push(format!("The claim says: {}", nikaia_std::index::or(message, || ""))); }
             outcome.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` is false every time it is reached.", written), notes, help: Some(String::from("If the claim is right, the code before it is wrong; if the code is right, the claim is.")), warning: false, labels: vec![] });
         }
         let mut sometimes: Option<collections::BTreeMap<String, i64>> = None;
         if claim.is_some() && !is_refuted && !tainted_claim { sometimes = breaking_values(arena, &scope, nikaia_std::index::or(claim, || 0), &mut *model); }
         let is_sometimes = sometimes.is_some();
         let sometimes_values = nikaia_std::index::or(sometimes, || collections::BTreeMap::new().into());
-        if is_sometimes && !self.collecting { outcome.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` is false when {}.", written, shown(&sometimes_values)), notes: vec![String::from("That state reaches it: what is known here pins every name the claim depends on.")], help: Some(String::from("If the claim is right, the code before it is wrong; if the code is right, the claim is.")), warning: false, labels: vec![] }); }
+        if is_sometimes && !self.collecting {
+            let mut sometimes_notes: Vec<String> = vec![String::from("That state reaches it: what is known here pins every name the claim depends on.")];
+            if message.is_some() { sometimes_notes.push(format!("The claim says: {}", nikaia_std::index::or(message, || ""))); }
+            outcome.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` is false when {}.", written, shown(&sometimes_values)), notes: sometimes_notes, help: Some(String::from("If the claim is right, the code before it is wrong; if the code is right, the claim is.")), warning: false, labels: vec![] });
+        }
         let mut why = String::from("nothing before it shows it");
         if rejected.is_some() { why = nikaia_std::index::or(rejected, || "".into()); } else if is_refuted { why = format!("it is false every time it is reached ({})", shown(&refuted_values)); } else if is_sometimes { why = format!("it is false when {}", shown(&sometimes_values)); } else if loop_open {
             let mut asked_through = scope.loops.copy_owned();
@@ -797,7 +805,7 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
         let alts = match *nikaia_std::index::get(&scope.summed, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if alts.is_empty() { continue; }
         let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        whys.reserve_in(alts.iter().size_hint().0, nikaia_std::block::place::Turn); for alt in alts.iter() { whys.push_in(nikaia_std::block::Text::from(alt.why.to_string()), nikaia_std::block::place::Turn); }
+        whys.reserve_in(alts.iter().size_hint().0, nikaia_std::block::place::Block); for alt in alts.iter() { whys.push_in(nikaia_std::block::Text::from(alt.why.to_string()), nikaia_std::block::place::Block); }
         let call = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call.to_string());
         let how = nikaia_std::block::Text::from(whys.join("; "));
         let mut said = format!("`{}`: {}.", call, how);

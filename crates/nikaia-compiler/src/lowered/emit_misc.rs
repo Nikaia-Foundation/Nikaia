@@ -379,7 +379,7 @@ impl EmitState {
             if halves.len() < 2 { continue; }
             let field = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (0) as usize) }).to_string());
             let mut value_parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Turn); }
+            for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
             let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());
             fields.push_in(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)), nikaia_std::block::place::Block);

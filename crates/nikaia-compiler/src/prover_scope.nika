@@ -681,6 +681,13 @@ pub fn length_of(name: ref String) -> String {
 	return f"{name}.len()"
 }
 
+/// **The variable that says whether the optional `name` is `null`**
+/// (#3870): `1` where it is, `0` where it holds a value. A name under
+/// `name`, so binding `name` again drops it with the paths of its fields.
+pub fn null_of(name: ref String) -> String {
+	return f"{name}.null"
+}
+
 /// The name a postcondition gives the value handed back.
 fn result_name() -> String {
 	return "result"

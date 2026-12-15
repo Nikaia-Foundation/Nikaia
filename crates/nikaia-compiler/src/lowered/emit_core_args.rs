@@ -992,14 +992,14 @@ impl EmitState {
                     let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for at in 0..args.len() as i64 {
                         if ((at) as usize) >= generic.len() || !*unsafe { nikaia_std::proven::read(&generic, (at) as usize) } {
-                            typed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::place::Turn);
+                            typed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::place::Block);
                             continue;
                         }
                         let mut ty = unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.clone();
                         ty.is_view = false;
                         let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &ty, &EmitLifetimes::Elided);
                         let lends = ((at) as usize) < viewed.len() && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
-                        typed.push_in(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, if lends { "&" } else { "" }, written), nikaia_std::block::place::Turn);
+                        typed.push_in(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, if lends { "&" } else { "" }, written), nikaia_std::block::place::Block);
                     }
                     return nikaia_std::block::Text::from(typed.join(", "));
                 },

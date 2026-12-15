@@ -364,7 +364,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                 for f in fields.iter() {
                     tys.push(written_ty(view.words, view.aliases, &f.ty));
                     let fname = view.text(f.name);
-                    holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Turn);
+                    holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
                 }
                 if !item_all_default(&tys) { usable = false; } else {
                     let joined = nikaia_std::block::Text::from(holes.join(", "));
@@ -406,7 +406,7 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = nikaia_std::block::Text::from(f.name.to_string());
-            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Turn); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Turn); }
+            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block); }
         }
         if !item_all_default(&tys) { continue; }
         let joined = nikaia_std::block::Text::from(holes.join(", "));

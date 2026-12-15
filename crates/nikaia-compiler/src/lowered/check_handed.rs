@@ -285,7 +285,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                     for arm in arms.iter() {
                         for bound in check_handed_pattern_names(view, &arm.pattern) {
                             check_handed_bind(state, &bound, (origin).as_deref());
-                            scoped.push_in(bound, nikaia_std::block::place::Turn);
+                            scoped.push_in(bound, nikaia_std::block::place::Block);
                         }
                     }
                 },
@@ -295,11 +295,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                     for arg in args.iter() {
                         match arg {
                             Expr::Closure { params, .. } => {
-                                scoped.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Turn); for param in params.iter() {
+                                scoped.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for param in params.iter() {
                                     let param = *param;
                                     let text = view.text(param);
                                     check_handed_bind(state, &text, (origin).as_deref());
-                                    scoped.push_in(text, nikaia_std::block::place::Turn);
+                                    scoped.push_in(text, nikaia_std::block::place::Block);
                                 }
                             },
                             _ => { },
@@ -314,11 +314,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             Stmt::For { bindings, iter, .. } => {
                 looping = true;
                 let origin = check_handed_carries(world, view, key, iter, &held);
-                scoped.reserve_in(bindings.iter().size_hint().0, nikaia_std::block::place::Turn); for bound in bindings.iter() {
+                scoped.reserve_in(bindings.iter().size_hint().0, nikaia_std::block::place::Block); for bound in bindings.iter() {
                     let bound = *bound;
                     let text = view.text(bound);
                     check_handed_bind(state, &text, (origin).as_deref());
-                    scoped.push_in(text, nikaia_std::block::place::Turn);
+                    scoped.push_in(text, nikaia_std::block::place::Block);
                 }
             },
             Stmt::While { .. } => { looping = true; },

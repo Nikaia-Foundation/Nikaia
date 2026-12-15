@@ -36,8 +36,8 @@ fn check_function_walks_the_fields_of(
 					let member = here.text(segments[1])
 					if ty == parameter
 						&& (member == shape || member == "attribute" || member == "attributes") {
-							return true
-						}
+						return true
+					}
 				}
 			},
 			else => {},
@@ -73,8 +73,8 @@ fn check_function_reflects_on(
 					let member = here.text(segments[1])
 					if here.text(segments[0]) == parameter
 						&& (member == "kind" || member == "name" || member == "access" || member == "doc") {
-							return true
-						}
+						return true
+					}
 				}
 			},
 			else => {},
@@ -118,8 +118,8 @@ fn check_function_kind_tests_in(
 					if segments.len() != 2
 						|| here.text(segments[0]) != parameter
 						|| here.text(segments[1]) != "kind" {
-							continue
-						}
+						continue
+					}
 					let mut only_narrows = true
 					for arm in arms {
 						let read: (String, Vec[String])? = check_reflect_arm(
@@ -379,8 +379,8 @@ fn check_function_grown_in(
 									let called = words.resolve(method)
 									if changes_its_text(called)
 										&& (!texts_only || changes_only_text(called)) {
-											out.insert(words.resolve(name).clone())
-										}
+										out.insert(words.resolve(name).clone())
+									}
 								},
 								else => {},
 							}
@@ -814,9 +814,9 @@ fn check_function_ends_in(expr: ref Expr, grows: bool) -> bool {
 			grows,
 		)
 			|| match else_branch {
-				other => check_function_block_ends_in(other, grows),
-				null => false,
-			},
+			other => check_function_block_ends_in(other, grows),
+			null => false,
+		},
 		Expr::Match { arms, .. } => check_function_arms_end_in(arms, grows),
 		Expr::Block(block, _) => check_function_block_ends_in(block, grows),
 		Expr::AsyncGroup(block, _, _, _, _) => check_function_block_ends_in(block, grows),
@@ -1322,13 +1322,13 @@ fn check_function_frame[H: CheckHost](
 		let mut ty = Ty::Unknown
 		if (plain_text || plain_option || type_parameter)
 			&& check_function_lends(world, key, at + offset) {
-				let mut viewed = arg.ty.clone()
-				viewed.is_view = true
-				viewed.either = false
-				ty = check_walked_declared(state, world, viewed, arg.span)
-			} else {
-				ty = check_walked_declared(state, world, arg.ty, arg.span)
-			}
+			let mut viewed = arg.ty.clone()
+			viewed.is_view = true
+			viewed.either = false
+			ty = check_walked_declared(state, world, viewed, arg.span)
+		} else {
+			ty = check_walked_declared(state, world, arg.ty, arg.span)
+		}
 		check_reflected_field_kept(state, world, arg.ty, arg.span, true)
 		let id = state.a_new_binding()
 		state.declared_binding(id, arg.span, name)
@@ -1472,8 +1472,8 @@ fn check_function_tail_checks[H: CheckHost](
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {
-					state.facts.text_option_results.insert(node_key(value))
-				}
+				state.facts.text_option_results.insert(node_key(value))
+			}
 			if lending && nullable && tail_nullable && check_core_a_field(value) {
 				// A `T?` lent into a `ref T?` is the option of a view (#1486).
 				state.facts.lent_option_results.insert(node_key(value))
@@ -1964,9 +1964,209 @@ fn check_function_fn[H: CheckHost](
 	state.type_parameters = outer_declared
 	state.borrowing_self = outer_borrowing
 	state.changing_self = outer_changing
+	// ADR-pointers-v1 D8: a body that reads or writes through a pointer it
+	// did not take into one of its own places touches everything and may
+	// take a lock, which the ledger's two walks read from here.
+	if check_function_unchecked_pointer(state, world.words, body) {
+		let mut calls: CheckMethodCalls = state.methods.remove(key) ?? CheckMethodCalls::empty()
+		calls.unchecked_pointer = true
+		state.methods.insert(key.clone(), calls)
+	}
 	state.current = outer_current
 	state.inside_a_sync_function = outer_sync
 	state.run_code = outer_run_code
+}
+
+/// **Whether a body reads or writes through memory nobody checks**
+/// (ADR-pointers-v1 D7, D8): a `read`, a `write` or an index through a
+/// pointer that is not a local bound, at every `let` and assignment of it,
+/// to `raw::address` or `raw::address_mut` of a place, or to a pointer made
+/// of such a local by `offset`, `reading`, `writing` or `cast`. A parameter,
+/// a field, a call's answer, `raw::alloc` and `raw::from_address` are memory
+/// the body did not take, so it is fail-closed.
+fn check_function_unchecked_pointer(
+	state: ref CheckState,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> bool {
+	let all = visited_in_block(body)
+	let mut accessed: Vec[String?] = []
+	for expr in all {
+		match expr {
+			Expr::MethodCall { receiver, .. } => {
+				let name = state.facts.raw_methods.get(id_of(expr) as i64) ?? continue
+				if name == "read" || name == "write" {
+					accessed.push(check_function_pointer_root(receiver, words))
+				}
+			},
+			Expr::Index { base, .. } => {
+				if state.facts.raw_indices.contains(id_of(base) as i64) {
+					accessed.push(check_function_pointer_root(base, words))
+				}
+			},
+			else => {},
+		}
+	}
+	if accessed.len() == 0 {
+		return false
+	}
+	let mut bound: Vec[(String, ref Expr)] = []
+	check_function_pointer_bindings(body, words, bound)
+	for expr in all {
+		match expr {
+			Expr::Block(block, _) => check_function_pointer_bindings(block, words, bound),
+			Expr::AsyncGroup(block, _, _, _, _) => check_function_pointer_bindings(
+				block,
+				words,
+				bound,
+			),
+			Expr::Unsafe(block, _) => check_function_pointer_bindings(block, words, bound),
+			Expr::Closure { body: inner, .. } => check_function_pointer_bindings(
+				inner,
+				words,
+				bound,
+			),
+			Expr::TryCatch { handler, .. } => check_function_pointer_bindings(
+				handler,
+				words,
+				bound,
+			),
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					check_function_pointer_bindings(arm.body, words, bound)
+				}
+			},
+			Expr::If { then_branch, else_branch, .. } => {
+				check_function_pointer_bindings(then_branch, words, bound)
+				match else_branch {
+					other => check_function_pointer_bindings(other, words, bound),
+					null => {},
+				}
+			},
+			else => {},
+		}
+	}
+	// Every bound name starts as one, and loses it at a binding that is not;
+	// a pointer made of another local follows it, so this runs to a fixpoint.
+	let mut own: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, _) in bound {
+		own.insert(name.clone(), true)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, value) in bound {
+			if (own.get(name) ?? false) && !check_function_own_pointer(value, words, own) {
+				own.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	for root in accessed {
+		let name = root ?? return true
+		if !(own.get(name) ?? false) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The variable a pointer expression starts from, through `offset`,
+/// `reading`, `writing` and `cast`, or nothing where it starts elsewhere.
+fn check_function_pointer_root(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = words.resolve(method)
+			if made == "offset" || made == "reading" || made == "writing" || made == "cast" {
+				check_function_pointer_root(receiver, words)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
+}
+
+/// The `let`s of one name and the plain assignments to a variable among a
+/// block's own statements and its loops' bodies, with the value each binds.
+fn check_function_pointer_bindings(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(String, ref Expr)],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					out.push((words.resolve(names[0]).clone(), value))
+				}
+			},
+			Stmt::Assign { target, op, value } => {
+				match target {
+					Expr::Variable(name, _) => {
+						if op == null {
+							out.push((words.resolve(name).clone(), value))
+						}
+					},
+					else => {},
+				}
+			},
+			Stmt::For { body: inner, handler, .. } => {
+				check_function_pointer_bindings(inner, words, out)
+				match handler {
+					caught => check_function_pointer_bindings(caught, words, out),
+					null => {},
+				}
+			},
+			Stmt::While { body: inner, .. } => check_function_pointer_bindings(inner, words, out),
+			else => {},
+		}
+	}
+}
+
+/// Whether `value` is a pointer into one of the body's own places:
+/// `raw::address` or `raw::address_mut` of a place, the last value of an
+/// `unsafe` block or a block that is one, or one made of a local `own`
+/// holds as one by `offset`, `reading`, `writing` or `cast`.
+fn check_function_own_pointer(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, bool],
+) -> bool {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, words),
+				else => "",
+			}
+			args.len() == 1 && (called == "raw::address" || called == "raw::address_mut")
+		},
+		Expr::MethodCall { .. } => {
+			let root = check_function_pointer_root(value, words) ?? return false
+			own.get(root) ?? false
+		},
+		Expr::Unsafe(block, _) => check_function_own_pointer_tail(block, words, own),
+		Expr::Block(block, _) => check_function_own_pointer_tail(block, words, own),
+		else => false,
+	}
+}
+
+fn check_function_own_pointer_tail(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, bool],
+) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => check_function_own_pointer(last, words, own),
+		else => false,
+	}
 }
 
 /// **The item type of each channel made without one**, once the body is
@@ -2120,8 +2320,8 @@ fn check_function_shape_reason(
 						|| file.text(segments[0]) != parameter
 						|| file.text(segments[1]) != "kind"
 						|| tested.contains(at.get()) {
-							continue
-						}
+						continue
+					}
 					for arm in arms {
 						let read: (String, Vec[String])? = check_reflect_arm(
 							file.words,
@@ -2146,8 +2346,8 @@ fn check_function_shape_reason(
 				if segments.len() == 2
 					&& file.text(segments[0]) == parameter
 					&& file.text(segments[1]) != "kind" {
-						return (f"`{parameter}::{file.text(segments[1])}`", at.get())
-					}
+					return (f"`{parameter}::{file.text(segments[1])}`", at.get())
+				}
 			},
 			Expr::Call { func, .. } => match func {
 				Expr::Variable(symbol, at) => {

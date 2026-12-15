@@ -65,7 +65,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                 let _nikaia_turn = nikaia_std::block::Turn::start();
                 let mut taken: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 let mut fits = true;
-                taken.reserve_in((*(&by_bucket[nikaia_std::index::at(bucket)])).iter().size_hint().0, nikaia_std::block::place::Turn); for (at, f1, f2) in (*(&by_bucket[nikaia_std::index::at(bucket)])).iter() {
+                taken.reserve_in((*(&by_bucket[nikaia_std::index::at(bucket)])).iter().size_hint().0, nikaia_std::block::place::Block); for (at, f1, f2) in (*(&by_bucket[nikaia_std::index::at(bucket)])).iter() {
                     let at = *at;let f1 = *f1;let f2 = *f2;
                     let slot = runtime::displace(f1, f2, d1, d2) as i64 % n;
                     let mut clash = *(&slots[nikaia_std::index::at(slot)]) >= 0;
@@ -77,7 +77,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
                         fits = false;
                         break;
                     }
-                    taken.push_in((slot, at), nikaia_std::block::place::Turn);
+                    taken.push_in((slot, at), nikaia_std::block::place::Block);
                 }
                 if fits {
                     { let __nikaia_stored = (d1, d2); unsafe { nikaia_std::proven::write(&mut disps, (bucket) as usize, __nikaia_stored) }; }

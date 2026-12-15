@@ -63,7 +63,7 @@ pub enum Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Escalated {
     /// What the last crash said.
-    pub message: String,
+    pub message: crate::block::Text,
 }
 
 impl crate::process::Ending for Escalated {
@@ -310,7 +310,7 @@ pub(crate) async fn supervise(
                     itself,
                 }));
             }
-            Err(crashed) => Some(crashed.message),
+            Err(crashed) => Some(crashed.message.into()),
         };
         let restarted = match kinds[at] {
             Kind::Permanent => true,
@@ -342,7 +342,9 @@ pub(crate) async fn supervise(
                         handle.cancel();
                     }
                 }
-                return Err(Stopped::Escalated(Escalated { message: said }));
+                return Err(Stopped::Escalated(Escalated {
+                    message: said.into(),
+                }));
             }
             Next::Delay(span) => crate::time::sleep(span).await,
             Next::Immediate => {}

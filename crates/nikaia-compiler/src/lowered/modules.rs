@@ -70,7 +70,7 @@ pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, 
         let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if of_a_dependency(key, theirs) || !contract.public || !no_sync(&contract.sync_claim) { continue; }
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for lambda in lambdas.iter() { if !nikaia_std::list::contains(&contract.keeps, &lambda) { named.push_in(nikaia_std::block::Text::from(lambda.to_string()), nikaia_std::block::place::Turn); } }
+        for lambda in lambdas.iter() { if !nikaia_std::list::contains(&contract.keeps, &lambda) { named.push_in(nikaia_std::block::Text::from(lambda.to_string()), nikaia_std::block::place::Block); } }
         if (named.len() as i64) == lambdas.len() as i64 { through.push_in(format!("`{}` (`sync({})`)", key, nikaia_std::block::Text::from(named.join(", "))), nikaia_std::block::place::Block); }
     }
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut never = never; #[allow(unused_mut, clippy::redundant_locals)] let mut through = through;
@@ -485,7 +485,7 @@ pub(crate) fn modules_close_over(names: &mut collections::BTreeSet<String>, cand
         let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for name in names.iter() {
             let place = match candidates.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
-            for other in (*(&mentions[nikaia_std::index::at(place)])).iter() { if !names.contains(nikaia_std::index::as_text(&other)) { added.push_in(nikaia_std::block::Text::from(other.to_string()), nikaia_std::block::place::Turn); } }
+            for other in (*(&mentions[nikaia_std::index::at(place)])).iter() { if !names.contains(nikaia_std::index::as_text(&other)) { added.push_in(nikaia_std::block::Text::from(other.to_string()), nikaia_std::block::place::Block); } }
         }
         if added.is_empty() { return; }
         for name in added { names.insert(name); }
@@ -912,7 +912,7 @@ pub(crate) fn modules_reach_test_shown(found: &[collections::BTreeSet<String>]) 
     for set in found.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        names.reserve_in(set.iter().size_hint().0, nikaia_std::block::place::Turn); for name in set.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
+        names.reserve_in(set.iter().size_hint().0, nikaia_std::block::place::Block); for name in set.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         let line = nikaia_std::block::Text::from(names.join(" "));
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[{}]\n", line)); };
     }

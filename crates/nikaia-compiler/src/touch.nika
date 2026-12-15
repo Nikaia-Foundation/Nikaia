@@ -347,7 +347,8 @@ pub fn touches_infer(
 	for (key, calls) in resolved {
 		let called = MethodsCalled {
 			resolved: calls.resolved.clone(),
-			unseen: calls.unresolved,
+			// Unchecked memory touches everything (ADR-pointers-v1 D8).
+			unseen: calls.unresolved || calls.unchecked_pointer,
 			fields: collections::BTreeSet(),
 			swallowed: collections::BTreeMap(),
 		}
@@ -1159,8 +1160,8 @@ fn door_at(
 				|| door == "get"
 				|| door == "access"
 				|| door == "wait_until" {
-					doors.other = true
-				}
+				doors.other = true
+			}
 		}
 		else => {}
 	}
@@ -1220,8 +1221,8 @@ fn holds_touch(touches: ref Vec[Touch], touch: ref Touch) -> bool {
 			&& one.named == touch.named
 			&& one.write == touch.write
 			&& one.line == touch.line {
-				return true
-			}
+			return true
+		}
 	}
 	return false
 }

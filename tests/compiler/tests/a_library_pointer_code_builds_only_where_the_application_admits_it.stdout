@@ -1,0 +1,31 @@
+-- the library alone
+exit 0
+-- the application admits nothing
+exit 1
+error[NK1309]: `raw::address` is an operation on a raw pointer. The package `lib` holds pointer code, and the application does not admit it.
+  --> TMP/lib/src/main.nika:5:22
+   = note: Nothing checks where a raw pointer points, so a dependency's pointer code builds only where the application admits it.
+   = note: Only the first pointer operation of the file is named; `--trust` lists each of `lib`'s.
+   = help: If the application trusts `lib`'s pointer code, `unsafe-pointers = true` under `[allow.packages.lib]` in its manifest builds it, or `--allow=lib:unsafe-pointers` for one build.
+-- [allow.packages.lib]
+exit 0
+-- --allow=lib:unsafe-pointers
+exit 0
+-- --trust, admitted
+exit 0
+pointer operations (the application's own): 2
+    src/main.nika:6:22  raw::address
+    src/main.nika:7:22  .read()
+pointer operations (package `lib`, admitted): 6
+    TMP/lib/src/main.nika:5:22  raw::address
+    TMP/lib/src/main.nika:6:21  .read()
+    TMP/lib/src/main.nika:10:25  raw::alloc
+    TMP/lib/src/main.nika:12:9  .write()
+    TMP/lib/src/main.nika:14:22  .read()
+    TMP/lib/src/main.nika:16:9  raw::free
+-- the application's own [allow]
+exit 1
+in TMP/app/nikaia.toml: `unsafe-pointers` in `[allow]` admits nothing: a package's own pointer code needs no key. A dependency's is admitted under `[allow.packages.NAME]`.
+-- --allow=unsafe-pointers
+exit 1
+Error: `--allow=unsafe-pointers` admits nothing: a package's own pointer code needs no key. A dependency's is admitted as `--allow=NAME:unsafe-pointers`.

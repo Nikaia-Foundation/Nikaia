@@ -1,0 +1,10 @@
+error[NK1207]: `self.left == _sized_len_at_entry - 1` is false every time it is reached.
+   --> tests/a_sized_iterators_next_leaves_its_length_one_less.nika:14:3
+    |
+ 14 | 		return self.left
+    |   ^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: `_sized_len_at_entry` is 1, `self.left` is 1.
+    = note: The claim says: `impl Iterator for Countdown sized` claims `next` leaves `len()` one less than it found it when it hands back an element (ADR-iterator-v2 D6).
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false

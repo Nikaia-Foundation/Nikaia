@@ -1,0 +1,31 @@
+// **`sized` makes `0 <= self.len()` part of the type's rule**
+// (ADR-iterator-v2 D6, claim 1; #3860): `drop_two` changes `self` and may
+// leave `len()` below 0, so the rule is not proved where it leaves: NK1300
+// naming the claim.
+struct Countdown {
+	left: i64,
+}
+
+impl Countdown {
+	fn drop_two(mut self) {
+		self.left -= 2
+	}
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		return null if self.left == 0
+		self.left -= 1
+		self.left
+	}
+
+	fn len(self) -> i64 {
+		self.left
+	}
+}
+
+fn main() throws {
+	let mut c = Countdown { left: 1 }
+	c.drop_two()
+	println(f"{c.len()}")
+}

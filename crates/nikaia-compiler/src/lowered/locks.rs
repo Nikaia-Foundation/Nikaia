@@ -84,7 +84,7 @@ pub fn locks_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     ledger.code_locks.extend(answer.fields);
 }
 
-pub(crate) fn outside_a_task(calls: &CheckMethodCalls) -> BodyCalls { BodyCalls { resolved: calls.resolved.iter().filter(|&to| { !calls.in_a_task.resolved.contains(nikaia_std::index::as_text(&to)) }).cloned().collect(), unresolved: calls.unresolved && !calls.in_a_task.unresolved, fields_called: calls.fields_called.copy_owned() } }
+pub(crate) fn outside_a_task(calls: &CheckMethodCalls) -> BodyCalls { BodyCalls { resolved: calls.resolved.iter().filter(|&to| { !calls.in_a_task.resolved.contains(nikaia_std::index::as_text(&to)) }).cloned().collect(), unresolved: calls.unresolved && !calls.in_a_task.unresolved || calls.unchecked_pointer, fields_called: calls.fields_called.copy_owned() } }
 
 pub fn free_calls(body: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeSet<String> {
     let mut reaches = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };

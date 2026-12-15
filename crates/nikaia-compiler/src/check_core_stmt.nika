@@ -25,10 +25,10 @@ fn check_core_stmt_reaching(world: ref CheckWorld, ty: ref Type?) -> String? syn
 			if !view
 				&& args.len() == 0
 				&& (name == "u8" || name == "u32" || name == "u64" || name == "i32" || name == "i64") {
-					name.clone()
-				} else {
-					null
-				}
+				name.clone()
+			} else {
+				null
+			}
 		},
 		else => null,
 	}
@@ -127,8 +127,8 @@ fn check_core_stmt_reads_in_arms(state: ref CheckState, value: ref Expr) -> i64 
 	if state.flow.map_read_sites.contains(node)
 		&& !state.facts.copied_reads.contains(node)
 		&& !state.facts.copied_walks.contains(node) {
-			return 1
-		}
+		return 1
+	}
 	return -1
 }
 
@@ -490,15 +490,15 @@ fn check_core_stmt_mut_view_of_an_element(
 			// declaration says.
 			if check_core_places_a_pointer(state, world, base) != null
 				|| state.facts.raw_mut_cuts.contains(id_of(base) as i64) {
-					if !state.a_change_through_a_reading_pointer(
-						world,
-						value,
-						check_span_at(world, value, span),
-					) {
-						state.facts.mut_view_reads.insert(id_of(value) as i64, "")
-					}
-					return
+				if !state.a_change_through_a_reading_pointer(
+					world,
+					value,
+					check_span_at(world, value, span),
+				) {
+					state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 				}
+				return
+			}
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
 			let root = parts[0].clone()
@@ -541,11 +541,11 @@ fn check_core_stmt_a_whole_run_viewed(found: ref Ty, want: ref Ty) -> bool sync 
 			&& !mutable
 			&& !found.is_a_view()
 			&& match found {
-				Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List")
-					&& args.len() >= 1
-					&& args[0].fits(item),
-				else => false,
-			},
+			Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List")
+				&& args.len() >= 1
+				&& args[0].fits(item),
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -1074,9 +1074,9 @@ fn check_core_stmt_a_number_read_through_a_lent_binding(
 			}
 			if args.len() == 0
 				&& (name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar") {
-					state.a_cast_over_a_lent_binding(world, value, span)
-					return
-				}
+				state.a_cast_over_a_lent_binding(world, value, span)
+				return
+			}
 			name.clone()
 		},
 		else => {
@@ -1537,7 +1537,11 @@ fn check_core_stmt_holds_code(ty: ref Ty) -> bool {
 	}
 }
 
-fn check_core_stmt_rooted_at_self(state: ref CheckState, world: ref CheckWorld, value: ref Expr) -> bool sync {
+fn check_core_stmt_rooted_at_self(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
 	return (state.rooted_at(world, value) ?? "") == "self"
 }
 
@@ -1876,8 +1880,8 @@ fn check_core_stmt_let[H: CheckHost](
 		&& check_core_stmt_a_place(state, value)
 		&& state.takes_away(world, found)
 		&& !state.facts.text_bytes.contains(node_key(value)) {
-			check_core_stmt_lent_let(state, world, names, span)
-		}
+		check_core_stmt_lent_let(state, world, names, span)
+	}
 	// **The place a `let mut` is a view of**, for the messages that name it
 	// (ADR-views-v5 D18).
 	if mutable && names.len() == 1 && shape.len() == 0 {
@@ -2038,8 +2042,8 @@ fn check_core_stmt_let[H: CheckHost](
 						&& shape.len() == 0
 						&& check_core_stmt_a_place(state, value)
 						&& state.facts.lent_lets.contains(span.start as i64) {
-							bound = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
-						}
+						bound = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+					}
 				} else {
 					bound = found.clone()
 					// **And so is one over a place of any type that moves** (#1997): a
@@ -2055,19 +2059,19 @@ fn check_core_stmt_let[H: CheckHost](
 						&& check_core_stmt_a_place(state, value)
 						&& state.facts.lent_lets.contains(span.start as i64)
 						&& state.takes_away(world, found) {
-							match found {
-								Ty::Named { name: n, args: a, view: v } => {
-									if !v {
-										bound = Ty::Named {
-											name: n.clone(),
-											args: a.clone(),
-											view: true,
-										}
+						match found {
+							Ty::Named { name: n, args: a, view: v } => {
+								if !v {
+									bound = Ty::Named {
+										name: n.clone(),
+										args: a.clone(),
+										view: true,
 									}
-								},
-								else => {},
-							}
+								}
+							},
+							else => {},
 						}
+					}
 				}
 				// **A `let` of a map's read of views binds the view itself** (#996):
 				// the read is a view of what the map holds, copied out.
@@ -2115,13 +2119,13 @@ fn check_core_stmt_let[H: CheckHost](
 			Expr::ListLit { .. } => {
 				if list_levels >= 2
 					&& check_core_stmt_number_lists(state, world, value) == list_levels {
-						let mut entry = check_core_stmt_open_number(name, true, span)
-						entry.levels = list_levels
-						state.flow.open_numbers.insert(span.start as i64, entry)
-						check_core_stmt_give_lists(state, world, span.start as i64, value, span)
-						element_at = span.start as i64
-						element_levels = list_levels
-					}
+					let mut entry = check_core_stmt_open_number(name, true, span)
+					entry.levels = list_levels
+					state.flow.open_numbers.insert(span.start as i64, entry)
+					check_core_stmt_give_lists(state, world, span.start as i64, value, span)
+					element_at = span.start as i64
+					element_levels = list_levels
+				}
 			},
 			Expr::Index { .. } | Expr::Field { .. } => {
 				let list = state.open_list_of(world, value)
@@ -2342,13 +2346,13 @@ fn check_core_stmt_let[H: CheckHost](
 					&& names.len() == 1
 					&& shape.len() == 0
 					&& check_core_stmt_an_untyped_map(bound) {
-						state.flow.empty_lists.insert(
-							span.start as i64,
-							(name.clone(), Span { start: span.start, end: span.end }),
-						)
-						state.flow.empty_maps.insert(span.start as i64)
-						pending = span.start as i64
-					}
+					state.flow.empty_lists.insert(
+						span.start as i64,
+						(name.clone(), Span { start: span.start, end: span.end }),
+					)
+					state.flow.empty_maps.insert(span.start as i64)
+					pending = span.start as i64
+				}
 			},
 			else => {},
 		}
@@ -2384,20 +2388,20 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& check_core_stmt_expects_a_lambda(value) {
-			match value {
-				Expr::Closure { .. } => state.facts.let_lambdas.insert(id, value.clone()),
-				else => {},
-			}
-			// **A `let` keeps its lambda** (Part I 5.4 C, #2047), so a change it
-			// makes to a binding from outside reaches only its own copy.
-			let changed: String? = state.flow.lambda_outer_changes.remove(id_of(value) as i64)
-			if changed != null {
-				state.a_kept_lambda_changes_a_capture(
-					changed ?? "",
-					check_span_at(world, value, span),
-				)
-			}
+		match value {
+			Expr::Closure { .. } => state.facts.let_lambdas.insert(id, value.clone()),
+			else => {},
 		}
+		// **A `let` keeps its lambda** (Part I 5.4 C, #2047), so a change it
+		// makes to a binding from outside reaches only its own copy.
+		let changed: String? = state.flow.lambda_outer_changes.remove(id_of(value) as i64)
+		if changed != null {
+			state.a_kept_lambda_changes_a_capture(
+				changed ?? "",
+				check_span_at(world, value, span),
+			)
+		}
+	}
 	if bytes_view {
 		state.text_bytes_lets.insert(id)
 		// **A `let` that declares `Bytes` holds the view too** (ADR-views-v5
@@ -2482,8 +2486,8 @@ fn check_core_stmt_let[H: CheckHost](
 				if check_core_stmt_a_tuple(inner)
 					&& !state.takes_away(world, inner)
 					&& state.flow.map_read_sites.contains(id_of(value) as i64) {
-						let added = state.facts.copied_reads.insert(id_of(value) as i64)
-					}
+					let added = state.facts.copied_reads.insert(id_of(value) as i64)
+				}
 			},
 			else => {},
 		}
@@ -2521,19 +2525,19 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !declared_copy
 		&& !safe_copied
 		&& !state.facts.copied_walks.contains(id_of(value) as i64) {
-			let kept: Ty = match bound {
-				Ty::Nullable(inner) => {
-					if inner.is_a_view() {
-						bound.clone()
-					} else {
-						Ty::Nullable(check_core_stmt_a_map_view_of(inner))
-					}
-				},
-				else => bound.clone(),
-			}
-			bound = kept
-			state.flow.map_views.insert(id)
+		let kept: Ty = match bound {
+			Ty::Nullable(inner) => {
+				if inner.is_a_view() {
+					bound.clone()
+				} else {
+					Ty::Nullable(check_core_stmt_a_map_view_of(inner))
+				}
+			},
+			else => bound.clone(),
 		}
+		bound = kept
+		state.flow.map_views.insert(id)
+	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
 	// `char` (#456).
@@ -2556,9 +2560,9 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_stmt_an_element_past_a_jump(state, world, value)
 		&& check_core_stmt_a_lent_struct(state, bound) {
-			bound = view_of_type(bound)
-			viewed_past_a_jump = true
-		}
+		bound = view_of_type(bound)
+		viewed_past_a_jump = true
+	}
 	let copied_word = ty == null
 		&& jumped
 		&& !copied_read
@@ -2656,15 +2660,15 @@ fn check_core_stmt_let[H: CheckHost](
 	if !mutable
 		&& element_read != null
 		&& (state.does_not_copy(world, local.ty) || viewed_past_a_jump) {
-			local.view_of = (element_read ?? "").clone()
-		}
+		local.view_of = (element_read ?? "").clone()
+	}
 	if !mutable
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.an_element_of_a_made_list(world, value) {
-			state.flow.made_elements.insert(local.id)
-		}
+		state.flow.made_elements.insert(local.id)
+	}
 	// **A shared value made of a number nothing typed holds a number**
 	// (ADR-285, #3090): `SharedMut(0)` is `SharedMut[?]` here, and a pool
 	// task reads it at once all the same (ADR-async-v7 D20).
@@ -2672,8 +2676,8 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& check_core_stmt_shares_a_number(state, world, local.ty, value) {
-			state.flow.shared_numbers.insert(local.id)
-		}
+		state.flow.shared_numbers.insert(local.id)
+	}
 	// **A lambda no use typed is code all the same** (Part III C.1, #2682):
 	// a method called on the name is refused, not left to the language below.
 	if ty == null
@@ -2681,8 +2685,8 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& local.ty.is_open()
 		&& check_core_stmt_a_lambda(value) {
-			state.flow.untyped_lambdas.insert(local.id)
-		}
+		state.flow.untyped_lambdas.insert(local.id)
+	}
 	local.constant = constant
 	// **An option a `let` binds from names bound lent is lent too** (Part I
 	// 6.6, #2759): the arm's `&Option<T>` below, which a `ref T?` parameter
@@ -2707,8 +2711,8 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& (check_simd_kind(local.ty) == "Fixed" || check_simd_element(local.ty) != null) {
-			local.lanes_at_most = state.lanes_at_most(world, value)
-		}
+		local.lanes_at_most = state.lanes_at_most(world, value)
+	}
 	local.literal = literal
 	local.without_mut = without_mut
 	local.written_mut = mutable
@@ -2738,14 +2742,14 @@ fn check_core_stmt_let[H: CheckHost](
 	// it** (#1388), whatever the one text view it is typed says.
 	if mutable
 		&& state.flow.text_slot_views.contains(id_of(check_core_stmt_slot_read(value)) as i64) {
-			state.flow.text_slot_bindings.insert(id)
-		}
+		state.flow.text_slot_bindings.insert(id)
+	}
 	// **A name bound to views and text of its own holds `EitherText`**
 	// (ADR-text-representation-v2 D14, #1310): a choice of both, or a literal later given both.
 	if state.facts.mixed_choices.contains(node_key(value))
 		|| state.facts.mixed_leaves.contains_key(node_key(check_peeled(value))) {
-			state.flow.either_bindings.insert(id)
-		}
+		state.flow.either_bindings.insert(id)
+	}
 	return check_core_stmt_unit()
 }
 
@@ -2811,8 +2815,8 @@ fn check_core_stmt_changes_through_another_owner(
 		|| name == "Locked"
 		|| name == "channel::Sender"
 		|| name == "channel::Receiver" {
-			return true
-		}
+		return true
+	}
 	if name != "Sender" && name != "Receiver" {
 		return false
 	}
@@ -3389,14 +3393,14 @@ fn check_core_stmt_assign[H: CheckHost](
 	if op == null
 		&& state.flow.map_read_sites.contains(id_of(value) as i64)
 		&& check_core_stmt_a_map_view_name(state, world, target) {
-			let viewed: Ty = match found {
-				Ty::Nullable(inner) => if a_view_or_views(inner) { found.clone() } else {
-					Ty::Nullable(check_core_stmt_a_map_view_of(inner))
-				},
-				else => found.clone(),
-			}
-			found = viewed
+		let viewed: Ty = match found {
+			Ty::Nullable(inner) => if a_view_or_views(inner) { found.clone() } else {
+				Ty::Nullable(check_core_stmt_a_map_view_of(inner))
+			},
+			else => found.clone(),
 		}
+		found = viewed
+	}
 	// **A cut on the left of `=` is written into** (ADR-collections-v4
 	// D44, #3093): what it is given is copied, not kept.
 	let cut_write = op == null
@@ -3510,12 +3514,12 @@ fn check_core_stmt_assign[H: CheckHost](
 		&& is_text_type(into.unseen())
 		&& !into.is_a_view()
 		&& check_core_stmt_replaces_itself(world, target, value) {
-			let replaced = state.facts.replaced_assigns.insert(span.start as i64)
-			let said = state.facts.narrated.insert((
-				span.start as i64,
-				check_core_stmt_replaced_said(world, target, value),
-			))
-		}
+		let replaced = state.facts.replaced_assigns.insert(span.start as i64)
+		let said = state.facts.narrated.insert((
+			span.start as i64,
+			check_core_stmt_replaced_said(world, target, value),
+		))
+	}
 	// **`x = x.add(y)` works in `x`'s buffer** (ADR-text-representation-v2
 	// D42): a method with a consuming twin, on a `let mut` that owns its
 	// value and that no argument reads.
@@ -3525,17 +3529,17 @@ fn check_core_stmt_assign[H: CheckHost](
 		if by != ""
 			&& check_core_method_consumes(world, into.unseen(), by)
 			&& state.a_let_handed_to_itself(named) {
-				match value {
-					Expr::MethodCall { receiver, .. } => {
-						let handed = state.facts.consumed_last_uses.insert(id_of(receiver) as i64)
-						let said = state.facts.narrated.insert((
-							span.start as i64,
-							f"{by} works in the buffer of {named}",
-						))
-					},
-					else => {},
-				}
+			match value {
+				Expr::MethodCall { receiver, .. } => {
+					let handed = state.facts.consumed_last_uses.insert(id_of(receiver) as i64)
+					let said = state.facts.narrated.insert((
+						span.start as i64,
+						f"{by} works in the buffer of {named}",
+					))
+				},
+				else => {},
 			}
+		}
 	}
 	// **`x += a` over two integer types is `x = x + a`** (ADR-285 D32).
 	if op != null && !check_core_stmt_a_shift(op) {
@@ -3568,34 +3572,34 @@ fn check_core_stmt_assign[H: CheckHost](
 	// element the prover follows as a name (ADR-prover-walk-v1 D5).
 	if check_core_stmt_add_sub_mul(op)
 		&& (check_core_stmt_a_name_or_field(target) || check_core_stmt_an_index(target)) {
-			let plain = check_core_stmt_plain_name(into.unseen())
-			if plain != null {
-				let name: String = (plain ?? "").clone()
-				// A number this use types (ADR-285 D23) takes the name's type.
-				let same = match value {
-					Expr::LitInt { .. } => true,
-					else => value_of_a_copy(found.unseen()) == into.unseen()
-						|| state.open_numbers_in(world, value).len() > 0,
-				}
-				if is_whole_number(name) && same {
-					state.facts.arithmetic.insert(span.start as i64, name)
-				}
-			} else {
-				// **`i += d` on an untyped `let mut i = 0`** takes `d`'s type
-				// where `d` has one, and otherwise waits for the number's type,
-				// as `i + 1` does (ADR-285 D23).
-				let given = check_core_stmt_plain_name(found.unseen())
-				let counted = match value {
-					Expr::LitInt { .. } => true,
-					else => state.open_numbers_in(world, value).len() > 0,
-				}
-				if given != null && is_whole_number(given ?? "") && !counted {
-					state.facts.arithmetic.insert(span.start as i64, (given ?? "").clone())
-				} else if counted {
-					state.open_number_site(world, [target], span.start as i64)
-				}
+		let plain = check_core_stmt_plain_name(into.unseen())
+		if plain != null {
+			let name: String = (plain ?? "").clone()
+			// A number this use types (ADR-285 D23) takes the name's type.
+			let same = match value {
+				Expr::LitInt { .. } => true,
+				else => value_of_a_copy(found.unseen()) == into.unseen()
+					|| state.open_numbers_in(world, value).len() > 0,
+			}
+			if is_whole_number(name) && same {
+				state.facts.arithmetic.insert(span.start as i64, name)
+			}
+		} else {
+			// **`i += d` on an untyped `let mut i = 0`** takes `d`'s type
+			// where `d` has one, and otherwise waits for the number's type,
+			// as `i + 1` does (ADR-285 D23).
+			let given = check_core_stmt_plain_name(found.unseen())
+			let counted = match value {
+				Expr::LitInt { .. } => true,
+				else => state.open_numbers_in(world, value).len() > 0,
+			}
+			if given != null && is_whole_number(given ?? "") && !counted {
+				state.facts.arithmetic.insert(span.start as i64, (given ?? "").clone())
+			} else if counted {
+				state.open_number_site(world, [target], span.start as i64)
 			}
 		}
+	}
 	// **`xs[i] += d` on a list of numbers** (#387).
 	if check_core_stmt_a_slot_operator(op) && check_core_stmt_an_index(target) {
 		let plain = check_core_stmt_plain_name(into.unseen())
@@ -3656,24 +3660,24 @@ fn check_core_stmt_assign[H: CheckHost](
 		if found.is_open()
 			&& state.number_shaped(world, value)
 			&& state.no_integer_is(world, into) {
-				assigned = Ty::Named { name: "i64", args: [], view: false }
-			}
+			assigned = Ty::Named { name: "i64", args: [], view: false }
+		}
 		// **A view of a value that copies is copied out** (ADR-387 D1,
 		// ADR-294 D9.1, #2509), as at a `let` that names the type.
 		if !cut_write
 			&& !state.a_view_copied_out(world, assigned, into, value)
 			&& !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
-				state.expect_type(
-					world,
-					assigned,
-					into,
-					span,
-					"assign",
-					fn(was, wanted) {
-						f"You're assigning `{was}` to something that holds `{wanted}`."
-					},
-				)
-			}
+			state.expect_type(
+				world,
+				assigned,
+				into,
+				span,
+				"assign",
+				fn(was, wanted) {
+					f"You're assigning `{was}` to something that holds `{wanted}`."
+				},
+			)
+		}
 		state.findings_moved(span, at, pushed, waiting)
 	}
 	return check_core_stmt_unit()
@@ -3703,10 +3707,10 @@ fn check_core_stmt_cut_write(
 		Ty::Named { name, args, view } => if view
 			&& check_core_places_base(name) == "Array"
 			&& args.len() == 1 {
-				args[0].clone()
-			} else {
-				return false
-			},
+			args[0].clone()
+		} else {
+			return false
+		},
 		else => return false,
 	}
 	let written_out = match value {
@@ -3830,15 +3834,15 @@ fn check_core_stmt_for_a_range(
 				&& state.number_shaped(world, end)
 				&& frame.len() > 0
 				&& frame[0].ty.is_open() {
-					let first: String = frame[0].name.clone()
-					state.flow.open_numbers.insert(
-						span.start as i64,
-						check_core_stmt_open_number(first, false, span),
-					)
-					frame[0].open_number = span.start as i64
-					state.open_number_given(world, span.start as i64, start, span)
-					state.open_number_given(world, span.start as i64, end, span)
-				}
+				let first: String = frame[0].name.clone()
+				state.flow.open_numbers.insert(
+					span.start as i64,
+					check_core_stmt_open_number(first, false, span),
+				)
+				frame[0].open_number = span.start as i64
+				state.open_number_given(world, span.start as i64, start, span)
+				state.open_number_given(world, span.start as i64, end, span)
+			}
 		},
 		else => {},
 	}
@@ -4081,8 +4085,8 @@ fn check_core_stmt_the_later_read_named(
 		at += 1
 		if (finding.code != "NK1102" && finding.code != "NK1131")
 			|| !uses.contains(finding.span.start as i64) {
-				continue
-			}
+			continue
+		}
 		let help: String = finding.help ?? ""
 		finding.help = f"{help} {read}; without that read, the loop would hand its elements over."
 		if finding.labels.is_empty() {
@@ -4323,17 +4327,17 @@ fn check_core_stmt_for[H: CheckHost](
 	if handler != null
 		&& !stepped_fallibly
 		&& !state.facts.fallible_loops.contains(span.start as i64) {
-			state.findings.push(check_refusal(
-				"NK1134",
-				span,
-				"Nothing here can fail, so the `catch` has nothing to handle.",
-				[
-					"A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail.",
-					"A failure in the loop's body is not the `catch`'s.",
-				],
-				"Remove the `catch` and its handler.",
-			))
-		}
+		state.findings.push(check_refusal(
+			"NK1134",
+			span,
+			"Nothing here can fail, so the `catch` has nothing to handle.",
+			[
+				"A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail.",
+				"A failure in the loop's body is not the `catch`'s.",
+			],
+			"Remove the `catch` and its handler.",
+		))
+	}
 	// **A `for` over a walk with `within:` ends it** (ADR-async-v7 D27): the
 	// walk is listed first, and throws `task::TimedOut` there.
 	if shape_timed(over) {
@@ -4711,8 +4715,8 @@ fn check_core_stmt_for[H: CheckHost](
 			&& name != "_"
 			&& (state.flow.lent_walks.contains(id_of(iter) as i64) || element.is_a_view())
 			&& check_owned_text(bound) {
-				state.flow.lent_text_params.insert(id)
-			}
+			state.flow.lent_text_params.insert(id)
+		}
 		state.declared_binding(id, span, name)
 		let lent_by_the_walk = !lent
 			&& !mutable
@@ -4729,8 +4733,8 @@ fn check_core_stmt_for[H: CheckHost](
 			&& lent_parts.len() > at - 1
 			&& lent_parts[at - 1]
 			&& parts_copy {
-				state.facts.copied_view_bindings.insert((id_of(iter) as i64, name.clone()))
-			}
+			state.facts.copied_view_bindings.insert((id_of(iter) as i64, name.clone()))
+		}
 		let mut local = CheckLocal::free(name, bound, id)
 		local.written_mut = name_mut
 		if mut_view {
@@ -4777,8 +4781,8 @@ fn check_core_stmt_for[H: CheckHost](
 	let sliced: i64? = state.flow.open_slice_walks[id_of(iter) as i64]
 	if bindings.len() == 1 && frame.len() > 0 && sliced != null
 		&& open_slice_of_numbers(frame[0].ty.unseen()) {
-			state.flow.open_elements.insert(frame[0].id, state.open_root(sliced ?? 0))
-		}
+		state.flow.open_elements.insert(frame[0].id, state.open_root(sliced ?? 0))
+	}
 	if bindings.len() == 1 && frame.len() > 0 && walked != null {
 		let list = walked ?? (0, 0)
 		if list.1 == 1 && frame[0].ty.is_open() {
@@ -5128,8 +5132,8 @@ fn check_core_stmt_a_stream_let(
 		|| mutable
 		|| ty != null
 		|| !grammar_a_stream_call(world, value) {
-			return
-		}
+		return
+	}
 	let fixed = match value {
 		Expr::Call { args, config, .. } => {
 			let mut all = true
@@ -5690,9 +5694,9 @@ fn check_core_stmt_shares_a_number(
 	}
 	return shared
 		&& match check_peeled(value) {
-			Expr::Call { args, .. } => args.len() == 1 && state.number_shaped(world, args[0]),
-			else => false,
-		}
+		Expr::Call { args, .. } => args.len() == 1 && state.number_shaped(world, args[0]),
+		else => false,
+	}
 }
 
 /// Whether `value` is a lambda, in brackets or not.
@@ -5970,16 +5974,16 @@ fn check_core_block[H: CheckHost](
 		if (ends_group ?? 0) == own
 			&& (state.flow.barrier?.clone() ?? "") == "lambda"
 			&& state.facts.async_waits.values().any(fn(wait) { wait.group == own }) {
-				state.a_pause(
-					CheckPause {
-						what: "a block whose `async` tasks it waits for",
-						unpromised: null,
-						before_walk: "Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause.",
-						before_door: "Start the tasks before taking the lock and pass their values in.",
-					},
-					block.stmts[0].span,
-				)
-			}
+			state.a_pause(
+				CheckPause {
+					what: "a block whose `async` tasks it waits for",
+					unpromised: null,
+					before_walk: "Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause.",
+					before_door: "Start the tasks before taking the lock and pass their values in.",
+				},
+				block.stmts[0].span,
+			)
+		}
 	}
 	check_core_view_lists_end(state, world, block)
 	check_core_channel_ends_end(state, world, block)
@@ -6035,87 +6039,87 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						&& check_core_a_list_of_lent_parts(state, name)
 					if check_core_view_list_bound_once(world, block, name)
 						&& (views || lent || text_list) {
-							let mut last = at
-							let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
-							names_in(value, world.words, sources)
-							let mut read_into_another = false
-							let mut later = at + 1
-							while later < count {
-								let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-								names_in_statement(block.stmts[later].node, world.words, read)
-								if read.contains(name) {
-									last = later
-									check_core_list_filled_from(
-										world,
-										block.stmts[later].node,
-										name,
-										sources,
-									)
-									if check_core_list_read_into_another(
-										world,
-										block.stmts[later].node,
-										name,
-									) {
-										read_into_another = true
-									}
-								}
-								later += 1
-							}
-							sources.remove(name)
-							let mut needed = false
-							later = last + 1
-							while later < count {
-								let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-								names_in_statement(block.stmts[later].node, world.words, read)
-								for source in sources {
-									if read.contains(source) {
-										needed = true
-									}
-								}
-								later += 1
-							}
-							if (views
-									|| lent
-									&& !read_into_another
-									&& check_core_stmt_a_plain_one(block.stmts[last].node))
-								&& needed
-								&& !check_core_stmt_is_a_jump(block.stmts[last].node)
-								&& !check_core_stmt_hands_on(
-									state,
+						let mut last = at
+						let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
+						names_in(value, world.words, sources)
+						let mut read_into_another = false
+						let mut later = at + 1
+						while later < count {
+							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+							names_in_statement(block.stmts[later].node, world.words, read)
+							if read.contains(name) {
+								last = later
+								check_core_list_filled_from(
 									world,
-									block.stmts[last].node,
+									block.stmts[later].node,
 									name,
+									sources,
 								)
-								&& !check_core_stmt_walks_by_value(
-									state,
+								if check_core_list_read_into_another(
 									world,
-									block.stmts[last],
+									block.stmts[later].node,
 									name,
 								) {
-									let key = block.stmts[last].span.start as i64
-									let mut ended = state.facts.view_list_drops.get(key)?.clone()
-										?? []
-									ended.push(name.clone())
-									state.facts.view_list_drops.insert(key, ended)
+									read_into_another = true
 								}
-							if views || text_list {
-								let viewed_ty = if views {
-									check_core_viewed_name(state, name)
-								} else {
-									"String"
-								}
-								check_core_view_list_rebound(
-									state,
-									world,
-									block,
-									name,
-									at,
-									last,
-									stmt.span.start as i64,
-									viewed_ty,
-								)
 							}
+							later += 1
 						}
+						sources.remove(name)
+						let mut needed = false
+						later = last + 1
+						while later < count {
+							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+							names_in_statement(block.stmts[later].node, world.words, read)
+							for source in sources {
+								if read.contains(source) {
+									needed = true
+								}
+							}
+							later += 1
+						}
+						if (views
+								|| lent
+								&& !read_into_another
+								&& check_core_stmt_a_plain_one(block.stmts[last].node))
+							&& needed
+							&& !check_core_stmt_is_a_jump(block.stmts[last].node)
+							&& !check_core_stmt_hands_on(
+								state,
+								world,
+								block.stmts[last].node,
+								name,
+							)
+							&& !check_core_stmt_walks_by_value(
+								state,
+								world,
+								block.stmts[last],
+								name,
+							) {
+								let key = block.stmts[last].span.start as i64
+								let mut ended = state.facts.view_list_drops.get(key)?.clone()
+									?? []
+								ended.push(name.clone())
+								state.facts.view_list_drops.insert(key, ended)
+							}
+						if views || text_list {
+							let viewed_ty = if views {
+								check_core_viewed_name(state, name)
+							} else {
+								"String"
+							}
+							check_core_view_list_rebound(
+								state,
+								world,
+								block,
+								name,
+								at,
+								last,
+								stmt.span.start as i64,
+								viewed_ty,
+							)
+						}
+					}
 				}
 			},
 			Stmt::Assign { target, op, value } => check_core_view_list_assigned(
@@ -6157,8 +6161,8 @@ fn check_core_channel_ends_end(
 					let name = f"{world.words.resolve(one)}"
 					if !check_core_a_channel_end(state, world, name)
 						|| !check_core_view_list_bound_once(world, block, name) {
-							continue
-						}
+						continue
+					}
 					// **The last statement that reads the end** (`names_in` also
 					// counts a method's name, so `w.results.send(1)` names an
 					// end called `send`): walked back from the last that names
@@ -6239,9 +6243,9 @@ fn check_core_end_only_lent(world: ref CheckWorld, stmt: ref Stmt, name: ref Str
 		Stmt::For { iter, body, handler, .. } => check_core_end_only_lent_in(world, iter, name)
 			&& check_core_end_only_lent_block(world, body, name)
 			&& match handler {
-				null => true,
-				caught => check_core_end_only_lent_block(world, caught, name),
-			},
+			null => true,
+			caught => check_core_end_only_lent_block(world, caught, name),
+		},
 		else => {
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			names_in_statement(stmt, world.words, read)
@@ -6264,9 +6268,9 @@ fn check_core_end_lends(world: ref CheckWorld, stmt: ref Stmt, name: ref String)
 		Stmt::For { iter, body, handler, .. } => check_core_end_lends_in(world, iter, name)
 			|| check_core_end_lends_block(world, body, name)
 			|| match handler {
-				null => false,
-				caught => check_core_end_lends_block(world, caught, name),
-			},
+			null => false,
+			caught => check_core_end_lends_block(world, caught, name),
+		},
 		else => false,
 	}
 }
@@ -6313,9 +6317,9 @@ fn check_core_end_lends_in(world: ref CheckWorld, expr: ref Expr, name: ref Stri
 		)
 			|| check_core_end_lends_block(world, then_branch, name)
 			|| match else_branch {
-				null => false,
-				other => check_core_end_lends_block(world, other, name),
-			},
+			null => false,
+			other => check_core_end_lends_block(world, other, name),
+		},
 		Expr::Block(block, _) => check_core_end_lends_block(world, block, name),
 		Expr::LitInterpolated { parts, .. } => parts.iter().any(fn(part) {
 			match part {
@@ -6372,9 +6376,9 @@ fn check_core_end_only_lent_in(
 		)
 			&& check_core_end_only_lent_block(world, then_branch, name)
 			&& match else_branch {
-				null => true,
-				other => check_core_end_only_lent_block(world, other, name),
-			},
+			null => true,
+			other => check_core_end_only_lent_block(world, other, name),
+		},
 		Expr::Block(block, _) => check_core_end_only_lent_block(world, block, name),
 		Expr::LitInterpolated { parts, .. } => parts.iter().all(fn(part) {
 			match part {
@@ -6423,10 +6427,10 @@ fn check_core_channel_carries_no_end(
 								|| name == "Sender"
 								|| name == "Receiver")
 							&& args.len() == 1 {
-								args[0].clone()
-							} else {
-								continue
-							},
+							args[0].clone()
+						} else {
+							continue
+						},
 						else => continue,
 					}
 					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -6512,8 +6516,8 @@ fn check_core_stmt_an_end(
 		|| name == "channel::Receiver"
 		|| name == "TaskHandle"
 		|| name == CHILD_HANDLE {
-			return true
-		}
+		return true
+	}
 	if name != "Sender" && name != "Receiver" {
 		return false
 	}
@@ -6644,8 +6648,8 @@ fn check_core_view_list_rebound(
 					let named = f"{world.words.resolve(one)}"
 					if together.contains(named)
 						&& check_core_a_binding_naming(state, world, named, viewed_ty) {
-							viewed = true
-						}
+						viewed = true
+					}
 				}
 				if viewed {
 					let key = block.stmts[later].span.start as i64
@@ -6723,37 +6727,37 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 					let name = f"{world.words.resolve(names[0])}"
 					if check_core_a_plain_text(state, name)
 						&& check_core_view_list_bound_once(world, block, name) {
-							let mut local = true
-							let mut later = at + 1
-							while later < count && local {
-								local = check_core_stays_in_stmt(
-									state,
-									world,
-									block.stmts[later].node,
-									name,
-								)
-								later += 1
-							}
-							if local {
-								match value {
-									Expr::Call { func, .. } => {
-										state.facts.placed_in_block.insert(node_key(func))
-										check_core_place_in_turn(state, node_key(func))
-										let turned = state.facts.placed_in_turn.contains(node_key(func))
-										check_core_grown_at(
-											state,
-											world,
-											block,
-											at,
-											name,
-											turned,
-											true,
-										)
-									},
-									else => {},
-								}
+						let mut local = true
+						let mut later = at + 1
+						while later < count && local {
+							local = check_core_stays_in_stmt(
+								state,
+								world,
+								block.stmts[later].node,
+								name,
+							)
+							later += 1
+						}
+						if local {
+							match value {
+								Expr::Call { func, .. } => {
+									state.facts.placed_in_block.insert(node_key(func))
+									check_core_place_in_turn(state, node_key(func))
+									let turned = state.facts.placed_in_turn.contains(node_key(func))
+									check_core_grown_at(
+										state,
+										world,
+										block,
+										at,
+										name,
+										turned,
+										true,
+									)
+								},
+								else => {},
 							}
 						}
+					}
 				}
 				// **And a list made by its constructor** (#2805): `Vec()` and
 				// `Vec(capacity: n)` are `[]` with room ahead, placed by the
@@ -6766,36 +6770,36 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 						let name = f"{world.words.resolve(names[0])}"
 						if check_core_a_plain_list(state, name)
 							&& check_core_view_list_bound_once(world, block, name) {
-								let mut local = true
-								let mut later = at + 1
-								while later < count && local {
-									local = check_core_stays_in_stmt(
-										state,
-										world,
-										block.stmts[later].node,
-										name,
-									)
-									later += 1
-								}
-								if local {
-									let key = match value {
-										Expr::Call { func, .. } => node_key(func),
-										else => node_key(value),
-									}
-									state.facts.placed_in_block.insert(key)
-									check_core_place_in_turn(state, key)
-									let turned = state.facts.placed_in_turn.contains(key)
-									check_core_grown_at(
-										state,
-										world,
-										block,
-										at,
-										name,
-										turned,
-										false,
-									)
-								}
+							let mut local = true
+							let mut later = at + 1
+							while later < count && local {
+								local = check_core_stays_in_stmt(
+									state,
+									world,
+									block.stmts[later].node,
+									name,
+								)
+								later += 1
 							}
+							if local {
+								let key = match value {
+									Expr::Call { func, .. } => node_key(func),
+									else => node_key(value),
+								}
+								state.facts.placed_in_block.insert(key)
+								check_core_place_in_turn(state, key)
+								let turned = state.facts.placed_in_turn.contains(key)
+								check_core_grown_at(
+									state,
+									world,
+									block,
+									at,
+									name,
+									turned,
+									false,
+								)
+							}
+						}
 					}
 				// **And a map made by its constructor** (ADR-327 D19, #3587):
 				// `HashMap()` and `HashMap(capacity: n)`, placed by the same
@@ -6949,6 +6953,9 @@ fn check_core_grown_in_stmt(
 			}
 			check_core_grown_in(state, world, value, name, turned, text)
 		},
+		// An inner loop's turn may take a mark of its own, whose end would
+		// take back a first cut of the site made there (#3859): a call in
+		// its body grows the site at the block's pages.
 		Stmt::For { bindings, iter, body, .. } => {
 			check_core_grown_in(state, world, iter, name, turned, text)
 			for one in bindings {
@@ -6956,11 +6963,11 @@ fn check_core_grown_in_stmt(
 					return
 				}
 			}
-			check_core_grown_in_block(state, world, body, name, turned, text)
+			check_core_grown_in_block(state, world, body, name, false, text)
 		},
 		Stmt::While { cond, body } => {
 			check_core_grown_in(state, world, cond, name, turned, text)
-			check_core_grown_in_block(state, world, body, name, turned, text)
+			check_core_grown_in_block(state, world, body, name, false, text)
 		},
 		else => {},
 	}
@@ -6981,11 +6988,11 @@ fn check_core_grown_in(
 			if config.len() == 0
 				&& check_core_is_the_name(world, receiver, name)
 				&& check_core_a_growing_method(f"{world.words.resolve(method)}", text) {
-					state.facts.grown_in_block.insert(node_key(receiver))
-					if turned {
-						state.facts.grown_in_turn.insert(node_key(receiver))
-					}
+				state.facts.grown_in_block.insert(node_key(receiver))
+				if turned {
+					state.facts.grown_in_turn.insert(node_key(receiver))
 				}
+			}
 		},
 		Expr::Block(inner, _) => check_core_grown_in_block(state, world, inner, name, turned, text),
 		// An arm whose pattern binds the name again is not followed.
@@ -7021,9 +7028,9 @@ fn check_core_placeable_list_call(world: ref CheckWorld, value: ref Expr) -> boo
 		Expr::Call { func, args, config, .. } => args.len() == 0
 			&& config.iter().all(fn(option) { world.words.resolve(option.name) == "capacity" })
 			&& match func {
-				Expr::Variable(found, _) => world.words.resolve(found) == "Vec",
-				else => false,
-			},
+			Expr::Variable(found, _) => world.words.resolve(found) == "Vec",
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -7088,9 +7095,9 @@ fn check_core_placeable_text(world: ref CheckWorld, value: ref Expr) -> bool syn
 		Expr::Call { func, args, config, .. } => args.len() == 0
 			&& config.iter().all(fn(option) { world.words.resolve(option.name) == "capacity" })
 			&& match func {
-				Expr::Variable(found, _) => world.words.resolve(found) == "String",
-				else => false,
-			},
+			Expr::Variable(found, _) => world.words.resolve(found) == "String",
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -7115,11 +7122,11 @@ fn check_core_a_plain_list(state: ref CheckState, name: ref String) -> bool sync
 			&& name == "Vec"
 			&& args.len() == 1
 			&& match args[0] {
-				Ty::Named { view, .. } => !view,
-				Ty::Tuple(_) => true,
-				Ty::Unknown | Ty::OpenInteger => state.flow.open_elements.contains_key(found.id),
-				else => false,
-			},
+			Ty::Named { view, .. } => !view,
+			Ty::Tuple(_) => true,
+			Ty::Unknown | Ty::OpenInteger => state.flow.open_elements.contains_key(found.id),
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -7359,8 +7366,8 @@ fn check_core_stays_in(
 			for arm in arms {
 				if !check_core_stays_in(state, world, arm.body, name)
 					|| !check_core_stays_in(state, world, arm.guard ?? continue, name) {
-						return false
-					}
+					return false
+				}
 			}
 			true
 		},
@@ -7371,8 +7378,8 @@ fn check_core_stays_in(
 					FPart::Hole { expr, .. } => {
 						if !check_core_is_the_name(world, expr, name)
 							&& !check_core_stays_in(state, world, expr, name) {
-								return false
-							}
+							return false
+						}
 					},
 					FPart::Text(_) => {},
 				}
@@ -8173,9 +8180,9 @@ fn check_core_a_list_of_views(state: ref CheckState, name: ref String) -> bool s
 			&& name == "Vec"
 			&& args.len() == 1
 			&& match args[0] {
-				Ty::Named { view, .. } => view,
-				else => false,
-			},
+			Ty::Named { view, .. } => view,
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -10575,10 +10582,10 @@ fn check_core_params_turn(
 	while k < marks.len() && k < own.len() {
 		if marks[k]
 			&& !check_core_param_own_kept(state, world, body, uses, own[k], modes, outside) {
-				marks[k] = false
-				outside.insert(owner.clone(), marks.clone())
-				changed = true
-			}
+			marks[k] = false
+			outside.insert(owner.clone(), marks.clone())
+			changed = true
+		}
 		k += 1
 	}
 	// Each call of a function with a parameter in the set hands it a name
@@ -10598,19 +10605,19 @@ fn check_core_params_turn(
 						let holds = i < args.len()
 							&& args.len() == wanted.len()
 							&& match args[i] {
-								Expr::Variable(found, _) => check_core_param_holds_outside(
-									state,
-									world,
-									body,
-									uses,
-									owner,
-									f"{world.words.resolve(found)}",
-									names,
-									modes,
-									outside,
-								),
-								else => false,
-							}
+							Expr::Variable(found, _) => check_core_param_holds_outside(
+								state,
+								world,
+								body,
+								uses,
+								owner,
+								f"{world.words.resolve(found)}",
+								names,
+								modes,
+								outside,
+							),
+							else => false,
+						}
 						if !holds {
 							wanted[i] = false
 							took = true
@@ -10666,10 +10673,10 @@ fn check_core_param_holds_outside(
 		Expr::Call { func, args, config, .. } => args.len() == 0
 			&& config.len() == 0
 			&& match func {
-				Expr::Variable(found, _) => world.words.resolve(found) == "Vec"
-					&& !state.facts.placed_in_block.contains(node_key(func)),
-				else => false,
-			},
+			Expr::Variable(found, _) => world.words.resolve(found) == "Vec"
+				&& !state.facts.placed_in_block.contains(node_key(func)),
+			else => false,
+		},
 		else => false,
 	}
 	return unplaced && check_core_param_kept(state, world, body, uses, name, modes, outside)
@@ -10702,8 +10709,8 @@ fn check_core_param_kept(
 					let described = state.facts.method_callees.get(id_of(receiver) as i64)
 					if check_core_kept_method(f"{world.words.resolve(method)}")
 						&& (described?.starts_with("Vec::") ?? true) {
-							kept += 1
-						}
+						kept += 1
+					}
 				}
 			},
 			Expr::Index { base, .. } => {

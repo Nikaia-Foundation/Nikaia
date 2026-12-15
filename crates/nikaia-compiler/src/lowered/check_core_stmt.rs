@@ -3460,7 +3460,7 @@ pub(crate) fn check_core_channel_ends_end(state: &mut CheckState, world: &CheckW
                     while later < count {
                         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                         names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
-                        if read.contains(nikaia_std::index::as_text(&name)) { named.push_in(later, nikaia_std::block::place::Turn); }
+                        if read.contains(nikaia_std::index::as_text(&name)) { named.push_in(later, nikaia_std::block::place::Block); }
                         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
                     }
                     let mut last: i64 = at;
@@ -3946,11 +3946,11 @@ pub(crate) fn check_core_grown_in_stmt(state: &mut CheckState, world: &CheckWorl
                 let one = *one;
                 if world.words.resolve(one) == name { return; }
             }
-            check_core_grown_in_block(state, world, body, name, turned, text);
+            check_core_grown_in_block(state, world, body, name, false, text);
         },
         Stmt::While { cond, body } => {
             check_core_grown_in(state, world, cond, name, turned, text);
-            check_core_grown_in_block(state, world, body, name, turned, text);
+            check_core_grown_in_block(state, world, body, name, false, text);
         },
         _ => { },
     }
@@ -4569,7 +4569,7 @@ pub(crate) fn check_core_tree_stays_in(state: &CheckState, world: &CheckWorld<'_
             for arm in arms.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
                 let mut watched: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::place::Turn);
-                if matched { for bound in pattern_names(world, &arm.pattern) { watched.push_in(bound, nikaia_std::block::place::Turn); } }
+                if matched { for bound in pattern_names(world, &arm.pattern) { watched.push_in(bound, nikaia_std::block::place::Block); } }
                 for one in watched.iter() {
                     let reason = check_core_tree_stays_in(state, world, &arm.body, one);
                     if !reason.is_empty() { return reason; }

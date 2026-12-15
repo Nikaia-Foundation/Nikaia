@@ -481,9 +481,9 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     texts.reserve_in(cnf.query.clauses.iter().size_hint().0, nikaia_std::block::place::Block); for clause in cnf.query.clauses.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        parts.reserve_in(clause.iter().size_hint().0, nikaia_std::block::place::Turn); for l in clause.iter() {
+        parts.reserve_in(clause.iter().size_hint().0, nikaia_std::block::place::Block); for l in clause.iter() {
             let l = *l;
-            parts.push_in(sv_cnf_test_lit(l), nikaia_std::block::place::Turn);
+            parts.push_in(sv_cnf_test_lit(l), nikaia_std::block::place::Block);
         }
         texts.push_in(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))), nikaia_std::block::place::Block);
     }
