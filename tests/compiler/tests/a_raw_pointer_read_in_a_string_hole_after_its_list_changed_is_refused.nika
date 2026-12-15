@@ -1,0 +1,11 @@
+// ADR-pointers-v1 D4, #3868: a pointer read inside an `unsafe` block in a
+// string's hole is a use like any other, so a use after its list changed is
+// NK2306 there too.
+use std::raw
+
+fn main() throws {
+	let mut xs: Vec[i64] = [1, 2, 3]
+	let p = unsafe { raw::address(xs[0]) }
+	xs.push(4)
+	println(f"{unsafe { p.read() }}")
+}

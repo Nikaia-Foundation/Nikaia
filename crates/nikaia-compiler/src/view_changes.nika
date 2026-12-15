@@ -143,6 +143,19 @@ struct VcWalk {
 	/// The statements that are the value of the function walked, by their
 	/// first byte: its body's last expression, and an `unsafe` block's there.
 	tails: collections::BTreeSet[i64],
+	/// **Pointers into a place that ends before them** (ADR-pointers-v1 D4):
+	/// each one an inner block took into its own `let` and gave to a variable
+	/// of a block around it, until the block that declares that variable.
+	ended: Vec[VcEnded],
+}
+
+// A pointer `name` into `root`, taken at `made`, whose place ends at `ends`
+// (null until the walk has left the block that declares `root`).
+struct VcEnded {
+	name: String,
+	root: String,
+	made: Span,
+	ends: Span?,
 }
 
 // A call among a statement's expressions, as the walk asks about it: a method
@@ -196,6 +209,7 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		params: collections::BTreeSet(),
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
+		ended: [],
 	}
 	for item in ask.items {
 		match item.node {
@@ -288,6 +302,7 @@ fn vc_function(
 		Item::Fn { body, receiver, args, ret_type, .. } => {
 			walk.params.clear()
 			walk.tails.clear()
+			walk.ended.clear()
 			if receiver != null {
 				walk.params.insert("self")
 			}
@@ -654,6 +669,15 @@ fn vc_names_in(
 		for hole in holes_of(expr) {
 			if vc_names_in(hole, name, ask, holes_of) {
 				return true
+			}
+			// A hole's blocks (`f"{unsafe { p.read() }}"`): no statement of
+			// the walk holds them, so they are read here.
+			for inner in check_visit_expr_blocks(hole) {
+				for each in inner.stmts {
+					if vc_mentions_stmt(each.node, name, ask, holes_of) {
+						return true
+					}
+				}
 			}
 		}
 	}
@@ -1953,6 +1977,25 @@ fn vc_block_from(
 					else => false,
 				}
 				vc_assign(block, j, target, whole, at, views, declared, ask, holes_of, walk)
+				if whole {
+					match stmt.node {
+						Stmt::Assign { value, .. } => {
+							let name = root_of(ask.names, target) ?? ""
+							vc_pointer_ends(
+								block,
+								j,
+								name,
+								value,
+								at,
+								declared,
+								ask,
+								holes_of,
+								walk,
+							)
+						}
+						else => {}
+					}
+				}
 			}
 			// **A view kept in an argument's place** (ADR-tether-v1 D27):
 			// `words(t, v)` gives `v` views of `t`.
@@ -1971,7 +2014,8 @@ fn vc_block_from(
 					let name = ask.names.resolve(names[0]).clone()
 					vc_let(name, value, at, views, ask, walk)
 					walk.lets.insert(name.clone(), at.start as i64)
-					declared.insert(name, (at.start as i64, mutable))
+					declared.insert(name.clone(), (at.start as i64, mutable))
+					vc_pointer_ends(block, j, name, value, at, declared, ask, holes_of, walk)
 				}
 			}
 			else => {}
@@ -2002,7 +2046,9 @@ fn vc_block_from(
 			}
 			else => {}
 		}
+		let ended_before = walk.ended.len()
 		vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
+		vc_ended_after(block, j, ended_before, declared, ask, holes_of, walk)
 	}
 	// A `let mut` whose every change became a binding of its own.
 	for (name, entry) in declared {
@@ -2785,6 +2831,272 @@ fn vc_pointer_handed(call: ref VcCall, at: ref Span, views: ref Vec[VcView], mut
 			}
 		}
 	}
+}
+
+/// **A pointer into a place that ends before it is used** (ADR-pointers-v1
+/// D4): `let p = { let x = [5]; unsafe { raw::address(x[0]) } }`, a pointer
+/// into a value a call gave, which ends with the statement, or `p = unsafe {
+/// raw::address(x[0]) }` in a block that declares `x` and not `p`, which is
+/// left to the blocks around it (`vc_ended_after`).
+fn vc_pointer_ends(
+	block: ref Block,
+	j: i64,
+	name: ref String,
+	value: ref Expr,
+	at: ref Span,
+	declared: ref collections::BTreeMap[String, (i64, bool)],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if name == "" {
+		return
+	}
+	let ends = at.clone()
+	match vc_ended_place(value, ask) {
+		null => {}
+		root => {
+			let ended = VcEnded {
+				name: name.clone(),
+				root: root.clone(),
+				made: at.clone(),
+				ends: ends,
+			}
+			match vc_pointer_used_after(block, j + 1, name, ask, holes_of) {
+				null => {
+					if !declared.contains_key(name) {
+						walk.ended.push(ended)
+					}
+				}
+				used => vc_refuse_ended(ended, used, walk),
+			}
+			return
+		}
+	}
+	if declared.contains_key(name) {
+		return
+	}
+	let root = vc_taken_root(value, ask) ?? return
+	if declared.contains_key(root) {
+		walk.ended.push(VcEnded { name: name.clone(), root: root, made: at.clone(), ends: null })
+	}
+}
+
+/// The pointers an inner block left in `walk.ended` while statement `j` was
+/// walked: the place ends with that statement where it had not ended yet; one
+/// used after it is refused, one this block declares is done with.
+fn vc_ended_after(
+	block: ref Block,
+	j: i64,
+	from: i64,
+	declared: ref collections::BTreeMap[String, (i64, bool)],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if walk.ended.len() <= from {
+		return
+	}
+	let at = block.stmts[j].span.clone()
+	let mut found: Vec[VcEnded] = []
+	for k in from..<walk.ended.len() {
+		found.push(walk.ended[k].clone())
+	}
+	walk.ended.truncate(from)
+	for mut ended in found {
+		if ended.ends == null {
+			ended.ends = at.clone()
+		}
+		match vc_pointer_used_after(block, j + 1, ended.name, ask, holes_of) {
+			null => {
+				if !declared.contains_key(ended.name) {
+					walk.ended.push(ended)
+				}
+			}
+			used => vc_refuse_ended(ended, used, walk),
+		}
+	}
+}
+
+/// The first statement from `from` on that reads `name`; none where the
+/// first that names it gives it a new value of other things.
+fn vc_pointer_used_after(
+	block: ref Block,
+	from: i64,
+	name: ref String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	for k in from..<block.stmts.len() {
+		let stmt = block.stmts[k]
+		if !vc_mentions_stmt(stmt.node, name, ask, holes_of) {
+			continue
+		}
+		match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				let whole = op == null && match target {
+					Expr::Variable(written, _) => ask.names.resolve(written) == name,
+					else => false,
+				}
+				if whole && !vc_names_in(value, name, ask, holes_of) {
+					return null
+				}
+			}
+			else => {}
+		}
+		return stmt.span.clone()
+	}
+	return null
+}
+
+/// The place a pointer is taken into, where it ends within `value`: a `let`
+/// of the block that is `value`, or of the `unsafe` block that is its last
+/// value, or a value a call gives.
+fn vc_ended_place(value: ref Expr, ask: ref VcAsk) -> String? {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, ask.names),
+				else => "",
+			}
+			if args.len() != 1 || (called != "raw::address" && called != "raw::address_mut") {
+				null
+			} else if root_of(ask.names, args[0]) != null {
+				null
+			} else {
+				vc_temporary_of(args[0], ask)
+			}
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = ask.names.resolve(method)
+			if made == "offset" || made == "reading" || made == "writing" || made == "cast" {
+				vc_ended_place(receiver, ask)
+			} else {
+				null
+			}
+		}
+		Expr::Unsafe(block, _) => vc_ended_in(block, ask),
+		Expr::Block(block, _) => vc_ended_in(block, ask),
+		else => null,
+	}
+}
+
+fn vc_ended_in(block: ref Block, ask: ref VcAsk) -> String? {
+	if block.stmts.len() == 0 {
+		return null
+	}
+	let last = match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => last,
+		else => return null,
+	}
+	match vc_taken_root(last, ask) {
+		null => {}
+		root => {
+			for stmt in block.stmts {
+				match stmt.node {
+					Stmt::Let { names, .. } => {
+						for each in names {
+							if ask.names.resolve(each) == root {
+								return root.clone()
+							}
+						}
+					}
+					else => {}
+				}
+			}
+		}
+	}
+	return vc_ended_place(last, ask)
+}
+
+/// The variable a pointer is taken into: `x` of `raw::address(x[0])`, of a
+/// pointer made of one, or of the last value of a block that is one.
+fn vc_taken_root(value: ref Expr, ask: ref VcAsk) -> String? {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, ask.names),
+				else => "",
+			}
+			if args.len() != 1 || (called != "raw::address" && called != "raw::address_mut") {
+				null
+			} else {
+				root_of(ask.names, args[0])
+			}
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = ask.names.resolve(method)
+			if made == "offset" || made == "reading" || made == "writing" || made == "cast" {
+				vc_taken_root(receiver, ask)
+			} else {
+				null
+			}
+		}
+		Expr::Unsafe(block, _) => vc_taken_tail(block, ask),
+		Expr::Block(block, _) => vc_taken_tail(block, ask),
+		else => null,
+	}
+}
+
+fn vc_taken_tail(block: ref Block, ask: ref VcAsk) -> String? {
+	if block.stmts.len() == 0 {
+		return null
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => vc_taken_root(last, ask),
+		else => null,
+	}
+}
+
+/// The value a call gives that a place is a part of, named by the call:
+/// `make()` of `make()[0]`; none where the place is no call's.
+fn vc_temporary_of(place: ref Expr, ask: ref VcAsk) -> String? {
+	return match place {
+		Expr::Field { base, .. } => vc_temporary_of(base, ask),
+		Expr::Index { base, .. } => vc_temporary_of(base, ask),
+		Expr::Call { func, .. } => match func {
+			Expr::Path(segments, _) => f"the value of `{path_text(segments, ask.names)}()`",
+			Expr::Variable(called, _) => f"the value of `{ask.names.resolve(called)}()`",
+			else => null,
+		},
+		Expr::MethodCall { method, .. } => f"the value of `.{ask.names.resolve(method)}()`",
+		else => null,
+	}
+}
+
+/// The refusal of a use of a pointer after the place it points into ended
+/// (ADR-pointers-v1 D4): `NK2306`, where the place ends.
+fn vc_refuse_ended(ended: VcEnded, used: Span, mut walk: VcWalk) {
+	let root = ended.root.clone()
+	let name = ended.name.clone()
+	let ends = ended.ends ?? ended.made.clone()
+	let said = if root.starts_with("the value of") { root.clone() } else { f"`{root}`" }
+	let into = if root.starts_with("the value of") { f"a pointer into {root}" } else {
+		f"a pointer into `{root}`"
+	}
+	let at_once = ends.start == ended.made.start && ends.end == ended.made.end
+	let mut labels: Vec[CheckLabel] = []
+	if at_once {
+		labels.push(vc_label(
+			ends.clone(),
+			name,
+			f"`{name}` is taken here, {into}, which ends with this statement",
+			true,
+		))
+	} else {
+		labels.push(vc_label(ends.clone(), root, f"{said} ends with this statement", true))
+		labels.push(vc_label(ended.made.clone(), name, f"`{name}` is taken here, {into}", false))
+	}
+	labels.push(vc_label(used, name, f"`{name}` is used here, after it", false))
+	walk.findings.push(Finding {
+		code: "NK2306",
+		span: ends.clone(),
+		message: f"{said} ends with this statement, but the raw pointer `{name}` into it is used later.",
+		notes: [f"A pointer into a place holds until the place is moved, changed other than through the pointer, or ends."],
+		help: f"Keep the place `{name}` points into for as long as `{name}` is used: declare it where `{name}` is declared, or before.",
+		warning: false,
+		labels: labels,
+	})
 }
 
 /// The refusal of a use of a pointer into `root` after `root` was moved,

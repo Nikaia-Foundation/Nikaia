@@ -1,0 +1,50 @@
+error[NK2306]: `xs` ends with this statement, but the raw pointer `a` into it is used later.
+   --> tests/a_raw_pointer_used_after_its_place_ended_is_refused.nika:13:6
+    |
+ 13 | 	let a = {
+    |      ^ `a` is taken here, a pointer into `xs`, which ends with this statement
+    ...
+ 17 | 	println(f"{unsafe { a.read() }}")
+    |                      - `a` is used here, after it
+    |
+    = note: A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.
+    = help: Keep the place `a` points into for as long as `a` is used: declare it where `a` is declared, or before.
+error[NK2306]: The value of `make()` ends with this statement, but the raw pointer `b` into it is used later.
+   --> tests/a_raw_pointer_used_after_its_place_ended_is_refused.nika:19:6
+    |
+ 19 | 	let b = unsafe { raw::address(make()[0]) }
+    |      ^ `b` is taken here, a pointer into the value of `make()`, which ends with this statement
+ 20 | 	println(f"{unsafe { b.read() }}")
+    |                      - `b` is used here, after it
+    |
+    = note: A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.
+    = help: Keep the place `b` points into for as long as `b` is used: declare it where `b` is declared, or before.
+error[NK2306]: `zs` ends with this statement, but the raw pointer `c` into it is used later.
+   --> tests/a_raw_pointer_used_after_its_place_ended_is_refused.nika:24:2
+    |
+ 24 | 	if ys.len() > 0 {
+    |  ^ `zs` ends with this statement
+    ...
+ 26 | 		c = unsafe { raw::address(zs[0]) }
+    |   - `c` is taken here, a pointer into `zs`
+    ...
+ 28 | 	println(f"{unsafe { c.read() }}")
+    |                      - `c` is used here, after it
+    |
+    = note: A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.
+    = help: Keep the place `c` points into for as long as `c` is used: declare it where `c` is declared, or before.
+error[NK2306]: `ws` ends with this statement, but the raw pointer `d` into it is used later.
+   --> tests/a_raw_pointer_used_after_its_place_ended_is_refused.nika:31:2
+    |
+ 31 | 	for i in 0..<2 {
+    |  ^ `ws` ends with this statement
+    ...
+ 33 | 		d = unsafe { raw::address(ws[0]) }
+    |   - `d` is taken here, a pointer into `ws`
+    ...
+ 35 | 	println(f"{unsafe { d.read() }}")
+    |                      - `d` is used here, after it
+    |
+    = note: A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.
+    = help: Keep the place `d` points into for as long as `d` is used: declare it where `d` is declared, or before.
+4 other errors

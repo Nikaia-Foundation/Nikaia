@@ -251,7 +251,9 @@ fn outside_a_task(calls: ref CheckMethodCalls) -> BodyCalls {
 		resolved: calls.resolved.iter().filter(fn(to) {
 			!calls.in_a_task.resolved.contains(to)
 		}).cloned().collect(),
-		unresolved: calls.unresolved && !calls.in_a_task.unresolved,
+		// A read or write through unchecked memory may take a lock
+		// (ADR-pointers-v1 D8), as a call nobody resolved may.
+		unresolved: (calls.unresolved && !calls.in_a_task.unresolved) || calls.unchecked_pointer,
 		fields_called: calls.fields_called.clone(),
 	}
 }
