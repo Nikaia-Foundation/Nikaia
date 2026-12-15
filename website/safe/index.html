@@ -233,15 +233,15 @@ untrusted-program = true</code></pre></div>
     <h2 class="home-heading">Steady under load and failure</h2>
     <p class="safe-lead home-intro">A service the program depends on gets slow, a connection stops answering, one task uses more than its share. The program should answer in time with what it has, and the trouble should stay with the part that has it.</p>
     <div class="safe-tiles">
-      <div class="safe-tile safe-tile-b">
+      <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Caught at compile time</span>
         <h3><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></h3>
-        <p>A task started with <code>async(within: d)</code> is cancelled when its time runs out and ends with <code>task::TimedOut</code>, a failure like any other. The compiler asks for it to be handled, and a fallback stands in where the value is needed. The check is that a timeout is handled, not that the time chosen is right.</p>
+        <p>A task started with <code>async(within: d)</code> is cancelled when its time runs out and ends with <code>task::TimedOut</code>, a failure like any other. The compiler asks for it to be handled, and a fallback stands in where the value is needed. On <code>xs.par_iter()</code>, <code>within: d</code> makes the walk fail with <code>task::TimedOut</code> once <code>d</code> has run out. The check is that a timeout is handled, not that the time chosen is right.</p>
 <div class="home-code markdown-body"><pre><code class="language-nika">let price = async(within: 100.millis()) lookup()
     catch { "cached price" }</code></pre></div>
         <a class="safe-more" href="{{ "/safe/deadlines.html" | relative_url }}">In depth →</a>
       </div>
-      <div class="safe-tile safe-tile-b" id="stuck">
+      <div class="safe-tile safe-tile-a" id="stuck">
         <details class="safe-why"><summary class="safe-chip safe-chip-part">Where the compiler's view ends</summary>
 <p><span class="why why-limit">Beyond what a compiler sees</span> Whether a program can get stuck cannot be decided for every program. Where the analysis cannot tell, it does not claim the problem is solved.</p>
 </details>
@@ -253,32 +253,44 @@ untrusted-program = true</code></pre></div>
 }</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `time::sleep` can pause, but you're holding a lock here.</b></code></pre></div>
         <a class="safe-more" href="{{ "/safe/stuck-tasks.html" | relative_url }}">In depth →</a>
       </div>
-      <div class="safe-tile safe-tile-b" id="memory">
-        <span class="safe-chip safe-chip-part">First part built</span>
+      <div class="safe-tile safe-tile-a" id="memory">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a></h3>
         <p>Every task gets a memory block of its own. A task that fills it ends with <code>task::OverBudget</code>, and the rest of the program runs on. It is a protection while the program runs, not a proof, and memory a Rust crate or a C library keeps for itself is in no budget.</p>
-        <p class="safe-note">The block is a fixed 64 KiB for now and counts the lists a task keeps to itself. Text and values a task hands on, and <code>main</code>, still take memory from the whole program.</p>
+        <p class="safe-note">A strategy of the runtime sizes each block from the memory the system reports and the tasks running, and a package may offer another. A value a task hands on counts against whoever receives it.</p>
         <a class="safe-more" href="{{ "/safe/memory.html" | relative_url }}">In depth →</a>
       </div>
-      <div class="safe-tile safe-tile-b">
-        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
-        <h3>How many run at once</h3>
-        <p><code>async(limit: n) { … }</code> lets at most <code>n</code> of its tasks run at once, and the others wait, unstarted, in the order they are written. <code>admission:</code> names the strategy that decides when the next one starts, and on a form that starts one task, when that task starts. A <code>limit:</code> on a form that starts one task is refused before the program runs. The same options work on <code>xs.par_iter()</code>, and <code>within: d</code> there makes the walk fail with <code>task::TimedOut</code> once <code>d</code> has run out. <code>net::serve</code> runs each connection in a task of its own, so a client that sends nothing holds up only its own connection, and the HTTP server answers <code>500</code> to a request whose handler panics and goes on serving.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-async-v7.html" | relative_url }}">ADR-async-v7, D15 →</a>
-      </div>
-      <div class="safe-tile safe-tile-b">
+      <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>State a crash left behind</h3>
         <p>When a task panics while it is changing a shared value, the value is marked poisoned, and another task that opens it gets a panic of its own instead of a value changed halfway. A value made with <code>SharedMut::supervised</code> says how to build it, and is built again instead. An <code>update</code> of a number, or a door that only reads, works on a copy or changes nothing, so a panic there poisons nothing.</p>
         <a class="safe-more" href="{{ "/docs/specification/adr/adr-327.html" | relative_url }}">ADR-327 →</a>
       </div>
-      <div class="safe-tile safe-tile-b">
+      <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>Restarting what failed</h3>
-        <p><code>supervisor::run</code> starts a list of children and restarts one that crashes, by a strategy that restarts the child alone, all the children, or the child and those after it. One failing part is started again instead of taking the service down. A channel holds a fixed number of values, so a producer that runs ahead waits for the consumer instead of filling memory.</p>
+        <p><code>supervisor::run</code> starts a list of children and restarts one that crashes, by a strategy that restarts the child alone, all the children, or the child and those after it. One failing part is started again instead of taking the service down.</p>
         <a class="safe-more" href="{{ "/docs/specification/adr/adr-328.html" | relative_url }}">ADR-328 →</a>
       </div>
-      <div class="safe-tile safe-tile-b">
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>A producer that runs ahead</h3>
+        <p>A channel made with <code>channel::bounded(n)</code> holds at most <code>n</code> values, and <code>send</code> pauses while it is full. A producer that runs ahead of its consumer waits for it instead of filling memory.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-328.html" | relative_url }}">ADR-328 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>How many tasks run at once</h3>
+        <p><code>async(limit: n) { … }</code> lets at most <code>n</code> of its tasks run at once, and the others wait, unstarted, in the order they are written. <code>admission:</code> names the strategy that decides when the next one starts, and on a form that starts one task, when that task starts. A <code>limit:</code> on a form that starts one task is refused before the program runs. The same options work on <code>xs.par_iter()</code>.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-async-v7.html" | relative_url }}">ADR-async-v7, D15 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>A request whose handler fails</h3>
+        <p><code>net::serve</code> runs each connection in a task of its own, so a client that sends nothing holds up only its own connection. The HTTP server answers <code>500</code> to a request whose handler panics and goes on serving the others.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-326.html" | relative_url }}">ADR-326 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>Clients that send slowly</h3>
         <p>The HTTP server gives a request's head ten seconds from its first byte, however the client splits it, and asks a body to arrive at 500 bytes a second once two seconds have passed. A client that falls behind gets 408 and its connection closes. Between requests a connection stays open for 75 seconds, and a quiet one is closed after that. Each limit is an option of <code>http::listen</code>, and each read waits with <code>read(within:)</code>, so no task waits on a timer.</p>
