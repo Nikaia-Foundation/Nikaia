@@ -2005,6 +2005,13 @@ pub struct FnContract {
 	/// fixes. Worked out with `keeps`; not spelled.
 	pub by_value: Vec[String],
 	pub keeps: Vec[String],
+	/// **The lent parameters its body copies whole** (`NK1394`, #3823):
+	/// `ts:out:t` where every use of `ts` is a `for t in ts` whose body only
+	/// pushes `t.clone()` into `mut out`, `ts:out:` where it is one
+	/// `.clone()` of the whole into `out`. A caller that hands such a
+	/// parameter a value made for the call is warned. Worked out from the
+	/// body for this unit's own functions, with `keeps`; not spelled.
+	pub copies_whole: Vec[String],
 	/// **The parameters of code its body runs from tasks at once**
 	/// (ADR-views-v5 D17): a `par_iter()` lambda or an
 	/// `async` task that names one, or a callee's such parameter it is
@@ -2131,6 +2138,7 @@ impl FnContract {
 			stores: [],
 			by_value: [],
 			keeps: [],
+			copies_whole: [],
 			at_once: [],
 			par_iter: [],
 			os_text: [],
