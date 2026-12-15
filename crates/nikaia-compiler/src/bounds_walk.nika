@@ -16545,11 +16545,18 @@ fn bounding_by_frame(
 	// read of a fresh name for the old length, and the length after the
 	// call is at least that, so `r < old` gives `r < xs.len()` again. Where
 	// no fact reads the length there is nothing to keep, and a fresh name
-	// with `len >= old` would only weigh on every later query.
+	// with `len >= old` would only weigh on every later query. The old
+	// length is never negative, as `bounding_new_length`'s (#3796): in a
+	// loop whose head forgot `0 <= len(xs)`, `let before = xs.len()` then
+	// a call that grows `xs` kept `before == old` alone, and `before - 5`
+	// stood unproved.
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {
 		if frame_only_grows(changed, name) && bounding_reads_name(walk, facts, length_of(name)) {
 			let old = bounding_rename(walk, facts, length_of(name))
+			let zero = walk.arena.int(0)
+			let floor = walk.arena.ge(old, zero)
+			bounding_push(walk, facts, floor)
 			grown.push((name.clone(), old))
 		}
 	}

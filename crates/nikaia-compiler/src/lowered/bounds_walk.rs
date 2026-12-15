@@ -9452,6 +9452,9 @@ pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     for name in changed.lengths.iter() {
         if frame_only_grows(&changed, name) && bounding_reads_name(&walk, &facts, &length_of(name)) {
             let old = bounding_rename(walk, facts, &length_of(name));
+            let zero = walk.arena.int(0);
+            let floor = walk.arena.ge(old, zero);
+            bounding_push(&walk, facts, floor);
             grown.push_in((nikaia_std::block::Text::from(name.to_string()), old), nikaia_std::block::place::Block);
         }
     }
