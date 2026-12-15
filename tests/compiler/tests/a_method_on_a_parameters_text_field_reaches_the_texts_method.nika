@@ -1,0 +1,32 @@
+// A method called on a field of a parameter whose type the file declares is
+// that field's type's method (#3882): `r.t.start()` of `t: String` is
+// `str::start`, which lends, not `TaskHandle::start`, which changes its
+// receiver; nor is `r.t.find(..)` `Seq::find`, which takes its sequence. So
+// neither call keeps `r`, and the caller uses it again.
+struct Reader {
+	t: String,
+	pos: i64,
+}
+
+fn cut(r: Reader, from: i64, to: i64) -> String {
+	let p = r.t.start().forward(bytes: from) ?? return String()
+	let q = r.t.start().forward(bytes: to) ?? return String()
+	let mut out = String()
+	out.push_str(r.t.between(p, q))
+	return out
+}
+
+fn first_comma(r: Reader) -> i64 {
+	let m = r.t.find(",") ?? return -1
+	return r.t.before(m.start).bytes.len()
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("a\"héllo\", 12")
+	let r = Reader { t: t, pos: 0 }
+	println(cut(r, 2, 8))
+	println(cut(r, 11, 13))
+	println(first_comma(r))
+	println(r.pos)
+}

@@ -6,14 +6,35 @@ refs/heads/develop
 refs/heads/queue-reports/bugs
 refs/heads/queue/bugs
 issue-7.report.md
+QUEUED <the solver lane work> on queue/solver, 0 reports
+queued
+QUEUED <the map lane work> on queue/map, 0 reports
+queued
 == the integrator lists the queue
 bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
+solver <the solver lane work> 1 commits, 2 files, 0 reports: conflicts only in generated files: crates/nikaia-compiler/src/lowered/a.rs
 == the integrator merges it
-QUEUE-MERGED bugs <the bugs lane work>: HEAD <Merge branch 'queue/bugs' of TMP/origin into develop>, 1 reports
-Merge branch 'queue/bugs' of TMP/origin into develop
+QUEUE-MERGED bugs <the bugs lane work>: 1 reports
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+QUEUE-SKIPPED map <the map lane work>: conflicts in crates/src/a.nika
+QUEUE timing ...
+QUEUE regenerated 1 files
+QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
+queue: regenerate the generated files of bugs, solver
+Merge queue/solver into develop
+Merge queue/bugs into develop
+the solver lane work
+regenerated
+red
+a.nika
+s.nika
 queue-bugs-issue-7.report.md
 Changelog: The work.
 == merged again
-QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): HEAD <Merge branch 'queue/bugs' of TMP/origin into develop>, 1 reports
+QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): 1 reports
+QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 == once it is on develop
 bugs landed
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
+solver landed

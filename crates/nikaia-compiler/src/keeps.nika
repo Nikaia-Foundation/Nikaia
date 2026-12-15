@@ -1693,8 +1693,12 @@ fn keep_receiver(
 			if keeps_text_view(receiver, interner, context) {
 				return
 			}
-			let ours = receiver_taken_in(own, context.own_methods, method, null)
-			let theirs = receiver_taken_in(library, context.library_methods, method, null)
+			// **A field whose type the walk knows reaches that type's method**
+			// (#3882): `r.t.start()` of `t: String` is `str::start`, which
+			// lends, not `TaskHandle::start`, which changes its receiver.
+			let owner = keeps_field_owner(receiver, method, interner, context, own, library)
+			let ours = receiver_taken_in(own, context.own_methods, method, owner)
+			let theirs = receiver_taken_in(library, context.library_methods, method, owner)
 			if ours.hit || theirs.hit {
 				walk.uses.kept.insert(root)
 			}
@@ -2004,6 +2008,39 @@ fn keeps_owner_of(
 					|| library.functions.contains_key(by_bound) {
 					return bound.clone()
 				}
+			}
+			return null
+		}
+		else => return null,
+	}
+}
+
+// The type whose `method` a call on the parameter's field `p.f` reaches, where
+// `context.fields` knows the field's type and a ledger has that method; else
+// `null`, and every method of the name is a candidate.
+fn keeps_field_owner(
+	receiver: ref Expr,
+	method: ref String,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> String? {
+	match receiver {
+		Expr::Field { base, name, .. } => {
+			let root = match base {
+				Expr::Variable(ident, _) => interner.resolve(ident),
+				else => return null,
+			}
+			let fields = context.fields[root] ?? return null
+			let ty = fields[interner.resolve(name)] ?? return null
+			let written = match ty {
+				Ty::Named { name, .. } => keeps_ledger_owner(name),
+				else => return null,
+			}
+			let key = f"{written}::{method}"
+			if own.functions.contains_key(key) || library.functions.contains_key(key) {
+				return written
 			}
 			return null
 		}
