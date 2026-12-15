@@ -1551,6 +1551,31 @@ fn current<'a>() -> Option<&'a Block> {
     CURRENT.with(|current| unsafe { current.get().as_ref() })
 }
 
+/// **The running task's block, read once and handed on** (ADR-327 D9,
+/// #3865): `f` is given the block in place, so code that cuts many boxes
+/// reads [`CURRENT`] once and tests it once, not per cut. Where no task
+/// runs, `f` is given an idle block, never entered, with no memory and no
+/// turn open: a cut in it misses both quick paths and takes the slow one,
+/// which asks [`CURRENT`] and builds outside, as a cut with no block at
+/// hand does. The block stays in place while `f` runs: whatever puts
+/// another in place (a task polled inside, [`outside`]) puts this one back
+/// before it returns. So `f` hands it only to code that runs before it
+/// returns, never to code kept for later (a closure, a task).
+#[inline(always)]
+pub fn here<R>(f: impl FnOnce(&Block) -> R) -> R {
+    match current() {
+        Some(block) => f(block),
+        None => idle(f),
+    }
+}
+
+/// [`here`] where no task runs, out of line.
+#[cold]
+#[inline(never)]
+fn idle<R>(f: impl FnOnce(&Block) -> R) -> R {
+    f(&Block::with_budget(BLOCK))
+}
+
 /// **Where a value lives, known while building** (D8, D9, D19): a type of
 /// no size per place, handed to the operations that allocate, never kept
 /// beside a collection. Each implements [`Allocator`] without a branch on
@@ -1671,6 +1696,17 @@ impl Where {
             return None;
         }
         let block = self.block()?;
+        self.quick_in(block, layout)
+    }
+
+    /// **[`Where::quick`] in a block already at hand** (#3865): `block` is
+    /// the running task's, as [`here`] hands it, or its idle stand-in,
+    /// which has no room; `None` outside, as there.
+    #[inline(always)]
+    pub fn quick_in(self, block: &Block, layout: Layout) -> Option<NonNull<u8>> {
+        if self == Where::Outside || layout.size() == 0 || layout.align() > PAGE {
+            return None;
+        }
         let (size, align) = (layout.size(), layout.align());
         if self == Where::Turn {
             // The region's cut is counted in the block (#3859).

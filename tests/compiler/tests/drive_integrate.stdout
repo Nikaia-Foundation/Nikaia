@@ -24,7 +24,7 @@ QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 queue: regenerate the generated files of bugs, solver
 Merge queue/solver into develop
 Merge queue/bugs into develop
-the solver lane work
+develop moves
 regenerated
 red
 a.nika
@@ -38,3 +38,10 @@ QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 bugs landed
 map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
 solver landed
+== a batch that does not regenerate
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+
+LEDGERS not refreshed: the compiler of 4ea11d56fa0426e1ce97f66aef6d34f91d30687f did not build
+error: could not find `Cargo.toml` in `TMP/red2/target/ledger-tree` or any parent directory
+QUEUE timing ...
+QUEUE-REGENERATE failed (develop's compiler: the build of the re-lowered files; solver: its compiler did not build) for the batch of solver; HEAD holds its merges with the generated files not made again; `git reset --keep <Merge queue/bugs into develop>` takes the batch back

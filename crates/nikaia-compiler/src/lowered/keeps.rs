@@ -384,7 +384,17 @@ pub(crate) fn keeps_its_bytes(contract: &FnContract, at: i64) -> bool {
         Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && name == "Bytes" },
         _ => false,
     };
-    is_bytes && nikaia_std::list::contains(&contract.keeps, &parameter) && !points_into_at(contract, at)
+    is_bytes && nikaia_std::list::contains(&contract.keeps, &parameter) && !points_into_at(contract, at) && !stored_as_a_view(contract, parameter)
+}
+
+pub(crate) fn stored_as_a_view(contract: &FnContract, parameter: &str) -> bool {
+    for entry in contract.stores.iter() {
+        match entry.split_once(':') {
+            Some(pair) => { if AsRef::<str>::as_ref(&(pair.1)) == AsRef::<str>::as_ref(&(parameter)) { return true; } },
+            None => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn points_into_at(contract: &FnContract, at: i64) -> bool {

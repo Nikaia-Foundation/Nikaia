@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1778 (Draft)
+**Version:** 0.0.1779 (Draft)
 **Date:** 2026-12-15
 
 ---
@@ -1186,12 +1186,12 @@ count. They offer lane by lane `wrapping_add`, `wrapping_sub`,
 `wrapping_sum`, `min_lane` and `max_lane`. `+ - * / %` are not operations of integer lanes
 (`NK1296`); a lane shift's count is a literal below the lane's width (`NK1299`). Only a `Fixed` offers `lane(i)`, checked as an index,
 `simd::Fixed.from([…])`, `shuffle(of)` by constant indices within its lanes
-(`NK1298`), and on `Fixed[u8, N]` `lookup(idx)`, lane `i` its lane `idx.lane(i)`, each index proved below `N` (`NK1298`), or `lookup_or_zero(idx)`, which answers 0 for an index outside ([ADR-377](adr/adr-377.md) D10), `dot_pairs(w)`, which multiplies lane by lane and adds each
+(`NK1298`), `a.shuffle_with(b, of)`, whose constant indices read `a` and `b` written one after the other, `0..<N` a lane of `a` and `N..<2N` one of `b`, each below `2N` (`NK1298`, [ADR-377](adr/adr-377.md) D12), and on `Fixed[u8, N]` `lookup(idx)`, lane `i` its lane `idx.lane(i)`, each index proved below `N` (`NK1298`), or `lookup_or_zero(idx)`, which answers 0 for an index outside ([ADR-377](adr/adr-377.md) D10), `dot_pairs(w)`, which multiplies lane by lane and adds each
 neighbouring pair into one lane of twice the width (`u8` by `i8` into `i16`,
 saturating, `i16` by `i16` into `i32`, wrapping), `widen` and `narrow_saturating`. A mask is read as
 positions: `first() -> i64?`, `last() -> i64?`, `positions() -> Seq[i64]` rising, `count()`,
 `any()`, `all()`, and combined with `& | !`; each position is at least 0 and
-below the lane count, and a proof may use it. **Float lanes** (`f32`, `f64`, [ADR-377](adr/adr-377.md) D9) offer `+ - * /` lane by lane with the scalar's IEEE meaning, `sqrt`, `abs`, `min`, `max`, `select`, the comparisons, `min_lane` and `max_lane`, and on a `Fixed` `lane(i)`, `simd::Fixed.from([…])` and `sum()`, which adds neighbouring pairs to one lane in a fixed order; the integer operations are not theirs.
+below the lane count, and a proof may use it. **Float lanes** (`f32`, `f64`, [ADR-377](adr/adr-377.md) D9) offer `+ - * /` lane by lane with the scalar's IEEE meaning, `sqrt`, `abs`, `min`, `max`, `select`, the comparisons, `min_lane` and `max_lane`, and on a `Fixed` `lane(i)`, `simd::Fixed.from([…])`, `shuffle(of)` and `shuffle_with(b, of)`, which move each lane's bits unchanged (D16), and `sum()`, which adds neighbouring pairs to one lane in a fixed order; the integer operations are not theirs.
 
 **A `'…'` is a `u8` or a `scalar`, by its use.** One ASCII character is either;
 `'\xNN'` above `\x7F` is only a `u8`; one scalar that is not ASCII is only a

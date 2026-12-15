@@ -1,0 +1,26 @@
+// Known defect: A field of a closure parameter handed to a keep parameter in a grammar par_fold lowers to Rust that rustc refuses (#3886)
+use std::collections
+
+grammar Rows {
+	rule NAME -> ref Bytes = s:bytes(until(";" | frame_end)) -> { s }
+	@frame(boundary: "\n")
+	rule ROW -> Row = name:NAME ";" frame_end -> { Row { name } }
+	entry rule file -> Counts = par_fold(ROW, Counts, fn(acc, row) { acc.add(row.name) }, Counts::merge)
+}
+
+struct Row { name: ref Bytes }
+
+struct Counts { seen: collections::HashMap[ref Bytes, i64] }
+
+impl Counts {
+	fn() -> Counts { return Counts { seen: collections::HashMap() } }
+	fn add(mut self, keep name: ref Bytes) { self.seen.entry(name).and_modify fn (n) { n += 1 }.or_insert(1) }
+	fn merge(mut self, keep other: Counts) { for (name, n) in other.seen.drain() { self.seen.entry(name).and_modify fn (into) { into += n }.or_insert(n) } }
+}
+
+fn main() throws {
+	let input = "a;\nb;\na;\n"
+	let bytes: Bytes = input.bytes.clone()
+	let counts = Rows::file(bytes)
+	println(f"{counts.seen.len()}")
+}
