@@ -120,6 +120,10 @@ name = "byte-blocks"
 version = "0.1.0"
 
 [[package]]
+name = "byte-window"
+version = "0.1.0"
+
+[[package]]
 name = "c-boundary"
 version = "0.1.0"
 
@@ -572,6 +576,7 @@ version = "0.1.0"
 dependencies = [
  "base85n",
  "byte-blocks",
+ "byte-window",
  "c-boundary",
  "c-text",
  "checked-text",
