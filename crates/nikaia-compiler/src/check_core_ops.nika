@@ -1284,13 +1284,14 @@ fn check_core_ops_coalesce[H: CheckHost](
 		}
 	// **A list element past a jump, bound by a `let`, is a view of it** (#819,
 	// ADR-text-representation-v2 D7): neither moved out of the list nor copied.
+	// A block that ends in a jump is one (`?? { found = false; break }`), as
+	// the lowering's `match` takes it (`jumps_at_the_end`).
 	if lending
 		&& !from_a_map
 		&& check_core_ops_index(value)
-		&& (state.jumps(
-			world,
-			fallback,
-		) || state.facts.lent_coalesces.contains_key(id_of(fallback) as i64))
+		&& (state.jumps(world, fallback)
+				|| jumps_at_the_end(fallback)
+				|| state.facts.lent_coalesces.contains_key(id_of(fallback) as i64))
 		&& nullable
 		&& state.takes_away(world, inner.unseen()) {
 			if check_core_ops_plain_text(inner) {
