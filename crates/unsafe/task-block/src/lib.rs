@@ -1816,8 +1816,9 @@ unsafe impl Allocator for Where {
             // Not the block's: the global allocator's (#3596).
             // SAFETY: not a block's, so the global allocator's.
             Some(block) if !block.may_hold(at) => unsafe { Global.deallocate(ptr, layout) },
-            // A cut of the turn region goes with its turn (D18).
-            Some(block) if *self == Where::Turn && block.in_turn(at) => {}
+            // A cut of the turn region goes with its turn (D18), whichever
+            // place frees it: never the global allocator's (#3859).
+            Some(block) if block.in_turn(at) => {}
             Some(block) if block.ours(at) => {
                 block.give(at, layout.size());
                 tally(false, -layout.size().cast_signed());
@@ -1845,18 +1846,21 @@ unsafe impl Allocator for Where {
             // not a block's.
             return unsafe { Global.grow(ptr, old, new) };
         }
-        if *self == Where::Turn
-            && let Some(block) = self.block().filter(|block| block.in_turn(at))
-        {
+        if let Some(block) = self.block().filter(|block| block.in_turn(at)) {
             // What the region holds more is counted in the block, which
             // its reset takes off the tally again.
-            if new.align() <= PAGE && block.turn_grow(at, old.size(), new.size()) {
+            if *self == Where::Turn
+                && new.align() <= PAGE
+                && block.turn_grow(at, old.size(), new.size())
+            {
                 return answered(Some(at), new.size());
             }
-            // Not the last cut of the open turn: it may be a cut of an outer
-            // turn, which an inner turn's reset must not take back, so the
-            // grown value moves to the pages and is freed there. The old cut
-            // goes with its turn.
+            // Not the last cut of the open turn, or a growth the build put
+            // in the block (#3859: a list of an outer turn first grown in
+            // an inner loop): it may be a cut of an outer turn, which an
+            // inner turn's reset must not take back, so the grown value
+            // moves to the pages and is freed there; the region is never the
+            // global allocator's. The old cut goes with its turn.
             let moved = Where::Block.allocate(new)?;
             // SAFETY: two live allocations of at least `old` bytes.
             unsafe { std::ptr::copy_nonoverlapping(at, moved.as_ptr().cast::<u8>(), old.size()) };
