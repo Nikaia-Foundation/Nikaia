@@ -1594,7 +1594,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
         for at in 0..held.len() as i64 {
             next.push(at);
             if (next.len() as i64) >= rules_batch() {
-                batches.push_in(next, nikaia_std::block::place::Turn);
+                batches.push_in(next, nikaia_std::block::place::Block);
                 next = vec![];
             }
         }
@@ -1636,8 +1636,8 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
                     let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, at) = __nikaia_item; 
                     if k < half { first.push(at); } else { second.push(at); }
                 } } } }
-                batches.push_in(second, nikaia_std::block::place::Turn);
-                batches.push_in(first, nikaia_std::block::place::Turn);
+                batches.push_in(second, nikaia_std::block::place::Block);
+                batches.push_in(first, nikaia_std::block::place::Block);
                 continue;
             }
             for (key, by) in noted.broken.iter() {

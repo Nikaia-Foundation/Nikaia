@@ -6922,7 +6922,7 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
         let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for (key, tier) in tiers.iter() {
             let tier = *tier;
-            if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push_in((key.4.copy_owned(), tier), nikaia_std::block::place::Turn); }
+            if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push_in((key.4.copy_owned(), tier), nikaia_std::block::place::Block); }
         }
         for (path, tier) in inherited { tiers.insert(tw_key(&TextOwner::Let(at), &path), tier); }
     }

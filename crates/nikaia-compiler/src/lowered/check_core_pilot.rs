@@ -834,12 +834,12 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         #[allow(unused_mut)] let mut bounds: Vec<String> = vec![];
         if case == "Struct" || case == "Enum" { bounds.push(nikaia_std::block::Text::from(case.to_string())); }
         let mut held: Vec<(String, Option<Vec<String>>)> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
-        held.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Turn); for name in names.iter() {
+        held.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
             if name == "_" { continue; }
             held.push_in((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }), nikaia_std::block::place::Turn);
+            }), nikaia_std::block::place::Block);
             state.type_parameters.insert(nikaia_std::block::Text::from(name.to_string()), bounds.copy_owned());
             state.walks_fields.insert(format!("$kind {}", name), nikaia_std::block::Text::from(name.to_string()));
         }

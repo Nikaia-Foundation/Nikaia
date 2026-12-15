@@ -1162,7 +1162,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         let mut labels = found.copy_owned();
         labels.sort();
         #[allow(unused_mut)] let mut distinct: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for l in labels.iter() { if distinct.is_empty() || *unsafe { nikaia_std::proven::read(&distinct, (nikaia_std::proven::sub::<i64>(distinct.len() as i64, 1)) as usize) } != *l { distinct.push_in(nikaia_std::block::Text::from(l.to_string()), nikaia_std::block::place::Turn); } }
+        for l in labels.iter() { if distinct.is_empty() || *unsafe { nikaia_std::proven::read(&distinct, (nikaia_std::proven::sub::<i64>(distinct.len() as i64, 1)) as usize) } != *l { distinct.push_in(nikaia_std::block::Text::from(l.to_string()), nikaia_std::block::place::Block); } }
         let mut said: String = String::from("keyed"); #[allow(unused_mut, clippy::redundant_locals)] let mut distinct = distinct;
         let entry = match *nikaia_std::index::get(&how, &class) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

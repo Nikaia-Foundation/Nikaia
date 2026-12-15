@@ -42,7 +42,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                             let name = *name;
                             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
-                            given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Turn);
+                            given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                             if !declared.contains(nikaia_std::index::as_text(&(&written))) {
                                 found.push(not_in_the_trait(&named, &target_name, &written, method.span.clone()));
                                 continue;

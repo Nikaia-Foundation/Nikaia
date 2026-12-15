@@ -368,25 +368,25 @@ impl CxJava {
                     for part in lent.iter() {
                         match part {
                             CxLent::Value(shape) => {
-                                java_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Turn);
-                                c_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Turn);
-                                c_layouts.push_in(cx_java_layout(shape), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("a{}", at), nikaia_std::block::place::Turn);
+                                java_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Block);
+                                c_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Block);
+                                c_layouts.push_in(cx_java_layout(shape), nikaia_std::block::place::Block);
+                                handed.push_in(format!("a{}", at), nikaia_std::block::place::Block);
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
-                                java_params.push_in(format!("{} a{}", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
-                                c_params.push_in(format!("int a{}", at), nikaia_std::block::place::Turn);
-                                c_layouts.push_in(String::from("JAVA_INT"), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("{}.values()[a{}]", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
+                                java_params.push_in(format!("{} a{}", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Block);
+                                c_params.push_in(format!("int a{}", at), nikaia_std::block::place::Block);
+                                c_layouts.push_in(String::from("JAVA_INT"), nikaia_std::block::place::Block);
+                                handed.push_in(format!("{}.values()[a{}]", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Block);
                             },
                             CxLent::Text => {
-                                java_params.push_in(format!("String a{}", at), nikaia_std::block::place::Turn);
-                                c_params.push_in(format!("MemorySegment a{}", at), nikaia_std::block::place::Turn);
-                                c_params.push_in(format!("long a{}_len", at), nikaia_std::block::place::Turn);
-                                c_layouts.push_in(String::from("ADDRESS"), nikaia_std::block::place::Turn);
-                                c_layouts.push_in(String::from("JAVA_LONG"), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("nkText(a{}, a{}_len)", at, at), nikaia_std::block::place::Turn);
+                                java_params.push_in(format!("String a{}", at), nikaia_std::block::place::Block);
+                                c_params.push_in(format!("MemorySegment a{}", at), nikaia_std::block::place::Block);
+                                c_params.push_in(format!("long a{}_len", at), nikaia_std::block::place::Block);
+                                c_layouts.push_in(String::from("ADDRESS"), nikaia_std::block::place::Block);
+                                c_layouts.push_in(String::from("JAVA_LONG"), nikaia_std::block::place::Block);
+                                handed.push_in(format!("nkText(a{}, a{}_len)", at, at), nikaia_std::block::place::Block);
                             },
                         }
                         at += 1;
@@ -644,8 +644,8 @@ impl CxJava {
             let mut at: i64 = 0;
             for (field, part) in variant.fields.iter() {
                 let java = cx_java_name(field);
-                components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Turn);
-                got.push_in(cx_java_get(part, start + *(&offsets[(at) as usize]), ctx), nikaia_std::block::place::Turn);
+                components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Block);
+                got.push_in(cx_java_get(part, start + *(&offsets[(at) as usize]), ctx), nikaia_std::block::place::Block);
                 { use ::core::fmt::Write as _; let _ = put.write_fmt(format_args!(" {}", cx_java_set(part, start + *(&offsets[(at) as usize]), &format!("v.{}()", java), ctx))); };
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }

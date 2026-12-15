@@ -335,15 +335,15 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
         let mut size: i64 = 1;
         while size < unsafe { nikaia_std::proven::mul::<i64>(2, held.len() as i64) } { size = unsafe { nikaia_std::proven::mul::<i64>(size, 2) }; }
         let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        while head.len() < ((size) as usize) { head.push_in(-1, nikaia_std::block::place::Turn); }
+        while head.len() < ((size) as usize) { head.push_in(-1, nikaia_std::block::place::Block); }
         let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for h in held.iter() {
             let (s, n) = sv_row_keys(&h.row);
-            next.push_in(-1, nikaia_std::block::place::Turn);
-            own.push_in(s % size, nikaia_std::block::place::Turn);
-            opposite.push_in(n % size, nikaia_std::block::place::Turn);
+            next.push_in(-1, nikaia_std::block::place::Block);
+            own.push_in(s % size, nikaia_std::block::place::Block);
+            opposite.push_in(n % size, nikaia_std::block::place::Block);
         }
         let mut at = held.len() as i64;
         while at > 0 {

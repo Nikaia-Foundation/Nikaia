@@ -210,7 +210,7 @@ pub(crate) fn sorted_words(list: &[String]) -> Vec<String> {
         if ((at) as usize) < out.len() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == *item { seen = true; }
         if !seen {
             let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            for k in at..out.len() as i64 { rest.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string()), nikaia_std::block::place::Turn); }
+            for k in at..out.len() as i64 { rest.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string()), nikaia_std::block::place::Block); }
             while out.len() > ((at) as usize) { out.pop(); }
             out.push(nikaia_std::block::Text::from(item.to_string()));
             out.reserve(rest.iter().size_hint().0); for r in rest.iter() { out.push(nikaia_std::block::Text::from(r.to_string())); }

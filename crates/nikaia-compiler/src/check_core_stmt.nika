@@ -6908,6 +6908,9 @@ fn check_core_grown_in_stmt(
 			}
 			check_core_grown_in(state, world, value, name, turned, text)
 		},
+		// An inner loop's turn may take a mark of its own, whose end would
+		// take back a first cut of the site made there (#3859): a call in
+		// its body grows the site at the block's pages.
 		Stmt::For { bindings, iter, body, .. } => {
 			check_core_grown_in(state, world, iter, name, turned, text)
 			for one in bindings {
@@ -6915,11 +6918,11 @@ fn check_core_grown_in_stmt(
 					return
 				}
 			}
-			check_core_grown_in_block(state, world, body, name, turned, text)
+			check_core_grown_in_block(state, world, body, name, false, text)
 		},
 		Stmt::While { cond, body } => {
 			check_core_grown_in(state, world, cond, name, turned, text)
-			check_core_grown_in_block(state, world, body, name, turned, text)
+			check_core_grown_in_block(state, world, body, name, false, text)
 		},
 		else => {},
 	}

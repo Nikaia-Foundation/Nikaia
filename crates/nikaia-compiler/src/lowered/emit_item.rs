@@ -159,20 +159,20 @@ impl EmitState {
                         VariantFields::Tuple(types) => {
                             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                             let mut i: i64 = 0;
-                            parts.reserve_in(types.iter().size_hint().0, nikaia_std::block::place::Turn); for t in types.iter() {
+                            parts.reserve_in(types.iter().size_hint().0, nikaia_std::block::place::Block); for t in types.iter() {
                                 let member = boxed_member(&owner, i, "");
                                 let lowered = self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i));
-                                parts.push_in(self.boxed_ty(&enum_name, &member, lowered), nikaia_std::block::place::Turn);
+                                parts.push_in(self.boxed_ty(&enum_name, &member, lowered), nikaia_std::block::place::Block);
                                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                             }
                             out.push(&format!("    {}({}),\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
                         },
                         VariantFields::Named(fields) => {
                             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                            parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Turn); for f in fields.iter() {
+                            parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
                                 let member = boxed_member(&owner, -1, &emit_text(world, f.name));
                                 let lowered = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named);
-                                parts.push_in(format!("{}: {}", escaped_name(&emit_text(world, f.name)), self.boxed_ty(&enum_name, &member, lowered)), nikaia_std::block::place::Turn);
+                                parts.push_in(format!("{}: {}", escaped_name(&emit_text(world, f.name)), self.boxed_ty(&enum_name, &member, lowered)), nikaia_std::block::place::Block);
                             }
                             out.push(&format!("    {} {{ {} }},\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
                         },
@@ -190,8 +190,8 @@ impl EmitState {
                                 #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                                 let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for i in 0..types.len() as i64 {
-                                    bound.push_in(format!("f{}", i), nikaia_std::block::place::Turn);
-                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*f{})", i), nikaia_std::block::place::Turn);
+                                    bound.push_in(format!("f{}", i), nikaia_std::block::place::Block);
+                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*f{})", i), nikaia_std::block::place::Block);
                                 }
                                 arms.push_in(format!("Self::{}({}) => 0{}", vname, nikaia_std::block::Text::from(bound.join(", ")), nikaia_std::block::Text::from(walked.join(""))), nikaia_std::block::place::Block);
                             },
@@ -200,8 +200,8 @@ impl EmitState {
                                 let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for f in fields.iter() {
                                     let n = escaped_name(&emit_text(world, f.name));
-                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*{})", n), nikaia_std::block::place::Turn);
-                                    bound.push_in(n, nikaia_std::block::place::Turn);
+                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*{})", n), nikaia_std::block::place::Block);
+                                    bound.push_in(n, nikaia_std::block::place::Block);
                                 }
                                 arms.push_in(format!("Self::{} {{ {} }} => 0{}", vname, nikaia_std::block::Text::from(bound.join(", ")), nikaia_std::block::Text::from(walked.join(""))), nikaia_std::block::place::Block);
                             },

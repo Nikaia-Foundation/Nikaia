@@ -364,7 +364,7 @@ pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[
             let mut readers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for at in 0..items.len() as i64 {
                 let path = match features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if path == rest || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(rest)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { readers.push_in(at, nikaia_std::block::place::Turn); }
+                if path == rest || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(rest)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { readers.push_in(at, nikaia_std::block::place::Block); }
             }
             if !readers.is_empty() {
                 roots.reserve(readers.iter().size_hint().0); for at in readers.iter() {
@@ -436,7 +436,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
                 let mut names: Vec<String> = vec![];
                 for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[nikaia_std::index::at(owner)]) { names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (k) as usize) }.name.to_string())); } }
                 let part = features_condition(&names);
-                if !nikaia_std::list::contains(&parts, &part) { parts.push_in(part, nikaia_std::block::place::Turn); }
+                if !nikaia_std::list::contains(&parts, &part) { parts.push_in(part, nikaia_std::block::place::Block); }
             }
             if parts.is_empty() { continue; }
             condition = if parts.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()) } else { format!("all({})", nikaia_std::block::Text::from(parts.join(", "))) };
@@ -468,7 +468,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
                 in_core = true;
                 continue;
             }
-            for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[(at) as usize]) && !users.contains(&k) { users.push_in(k, nikaia_std::block::place::Turn); } }
+            for k in 0..resolved.len() as i64 { if *(&(&reached[nikaia_std::index::at(k)])[(at) as usize]) && !users.contains(&k) { users.push_in(k, nikaia_std::block::place::Block); } }
         }
         if in_core || users.is_empty() { continue; }
         optional.push(nikaia_std::block::Text::from(key.to_string()));
@@ -499,9 +499,9 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for edge in edges.iter() {
             let edge = *edge;
-            if edge.0 == f { entries.push_in(format!("\"{}\"", (&resolved[nikaia_std::index::at(edge.1)]).name), nikaia_std::block::place::Turn); }
+            if edge.0 == f { entries.push_in(format!("\"{}\"", (&resolved[nikaia_std::index::at(edge.1)]).name), nikaia_std::block::place::Block); }
         }
-        entries.reserve_in((*(&uses[(f) as usize])).iter().size_hint().0, nikaia_std::block::place::Turn); for dep in (*(&uses[(f) as usize])).iter() { entries.push_in(format!("\"{}\"", dep), nikaia_std::block::place::Turn); }
+        entries.reserve_in((*(&uses[(f) as usize])).iter().size_hint().0, nikaia_std::block::place::Block); for dep in (*(&uses[(f) as usize])).iter() { entries.push_in(format!("\"{}\"", dep), nikaia_std::block::place::Block); }
         table = format!("{}{} = [{}]\n", table, unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.name, nikaia_std::block::Text::from(entries.join(", ")));
     }
     Ok(FeaturesMade { rust: nikaia_std::block::Text::from(lines.join("\n")), table, optional, names, homes })

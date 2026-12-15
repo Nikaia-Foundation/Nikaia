@@ -773,7 +773,7 @@ pub(crate) fn sv_sat_test_random3(n: u32, m: u32, seed: i64) -> SvQuery {
             state = (state * 1103515245 + 12345) % 2147483648i64;
             let v = u32::try_from(state / 65536 % n as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
             if vars.contains(&v) { continue; }
-            vars.push_in(v, nikaia_std::block::place::Turn);
+            vars.push_in(v, nikaia_std::block::place::Block);
             state = (unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(state, 1103515245), 12345) }) % 2147483648i64;
             clause.push(sv_lit(v, state / 65536 % 2 == 1));
         }

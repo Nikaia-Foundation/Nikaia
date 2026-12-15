@@ -140,8 +140,8 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         #[allow(unused_mut)] let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut arms = arms;
         for variant in handle.variants.iter() {
-            arms.push_in(format!("{} => ({}_Kind::{}, \"{}\"),", variant.pattern, ty, cx_escaped(&variant.name), variant.name), nikaia_std::block::place::Turn);
-            names.push_in(cx_escaped(&variant.name), nikaia_std::block::place::Turn);
+            arms.push_in(format!("{} => ({}_Kind::{}, \"{}\"),", variant.pattern, ty, cx_escaped(&variant.name), variant.name), nikaia_std::block::place::Block);
+            names.push_in(cx_escaped(&variant.name), nikaia_std::block::place::Block);
         }
         { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("\n/// The kinds of `{}`, as `{}_{}_kind` writes them (ADR-284 D31).\n#[allow(non_camel_case_types, dead_code)]\n#[derive(Clone, Copy)]\nenum {}_Kind {{ {} }}\n\n#[allow(non_snake_case, dead_code)]\nfn __nikaia_kind_{}(value: &{}) -> ({}_Kind, &'static str) {{\n    match value {{ {} }}\n}}\n", ty, prefix, ty, ty, nikaia_std::block::Text::from(names.join(", ")), ty, ty, ty, nikaia_std::block::Text::from(arms.join(" ")))); };
         all.push(CxEntry { owner: Some(nikaia_std::block::Text::from(ty.to_string())), name: String::from("kind"), receiver: Some(CxHold::Shared), exclusive: false, arg_names: vec![], arg_types: vec![], ret_type: None, getter: true, of_variant: None, kind_of: std::convert::identity(kind) });
@@ -213,8 +213,8 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
             let plain = unsafe { nikaia_std::proven::read(&plains, (at) as usize) };
             let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut number = 0;
-            values.reserve_in(plain.variants.iter().size_hint().0, nikaia_std::block::place::Turn); for variant in plain.variants.iter() {
-                values.push_in(format!("    {}_{}_{} = {}", upper, plain.stem, nikaia_std::block::Text::from(variant.to_uppercase()), number), nikaia_std::block::place::Turn);
+            values.reserve_in(plain.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in plain.variants.iter() {
+                values.push_in(format!("    {}_{}_{} = {}", upper, plain.stem, nikaia_std::block::Text::from(variant.to_uppercase()), number), nikaia_std::block::place::Block);
                 number += 1;
             }
             { use ::core::fmt::Write as _; let _ = types.write_fmt(format_args!("typedef enum {{\n{}\n}} {}_{};\n\n", nikaia_std::block::Text::from(values.join(",\n")), prefix, plain.name)); };
@@ -269,7 +269,7 @@ pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             if variant.fields.is_empty() { continue; }
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            fields.reserve_in(variant.fields.iter().size_hint().0, nikaia_std::block::place::Turn); for (field, part) in variant.fields.iter() { fields.push_in(cx_c_field(field, part, ctx), nikaia_std::block::place::Turn); }
+            fields.reserve_in(variant.fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, part) in variant.fields.iter() { fields.push_in(cx_c_field(field, part, ctx), nikaia_std::block::place::Block); }
             members.push_in(format!("        struct {{ {} }} {};", nikaia_std::block::Text::from(fields.join(" ")), variant.member), nikaia_std::block::place::Block);
         }
         let mut union: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut tags = tags; #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;

@@ -620,7 +620,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if world.words.resolve(named) != callee { continue; }
                 let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                ids.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Turn); for arg in args.iter() { ids.push_in(wait_order_variable(&walk, world, arg), nikaia_std::block::place::Turn); }
+                ids.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { ids.push_in(wait_order_variable(&walk, world, arg), nikaia_std::block::place::Block); }
                 let mark = walk.names.len() as i64;
                 let floor = walk.floor;
                 let assigned = walk.assigned.copy_owned();
