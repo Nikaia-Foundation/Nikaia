@@ -369,6 +369,11 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
             },
             None => { },
         }
+        if key == "unsafe-pointers" {
+            if !flag.contains(':') { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted as `--allow=NAME:unsafe-pointers`.", flag)), &"project_settings_allowed")); }
+            allowed.push(nikaia_std::block::Text::from(flag.to_string()));
+            continue;
+        }
         if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_keys().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let expected = nikaia_std::block::Text::from(raw_sinks_allow_keys().join(", "));
             return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no raw sink. The keys are: {}, each alone or after a package's name and `:`.", flag, expected)), &"project_settings_allowed"));

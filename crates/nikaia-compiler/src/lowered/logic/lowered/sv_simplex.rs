@@ -725,7 +725,7 @@ impl SvSimplex {
                 m += 1;
                 self.col_count[nikaia_std::index::at(c)] += 1;
                 self.col_rows[nikaia_std::index::at(c)].push(t);
-                if ((*unsafe { nikaia_std::proven::read(&self.col_rows, (c) as usize) }).len() as i64) > unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, self.rows.len() as i64), 8) } { long.push_in(c, nikaia_std::block::place::Turn); }
+                if ((*unsafe { nikaia_std::proven::read(&self.col_rows, (c) as usize) }).len() as i64) > unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, self.rows.len() as i64), 8) } { long.push_in(c, nikaia_std::block::place::Block); }
             }
             let last = self.rows.len() as i64;
             self.rows.push(row);

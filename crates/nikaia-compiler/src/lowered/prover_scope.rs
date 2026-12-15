@@ -361,6 +361,8 @@ pub(crate) fn mentions_any(arena: &logic::TermArena, facts: &[i64], name: &str, 
 
 pub fn length_of(name: &str) -> String { format!("{}.len()", name) }
 
+pub fn null_of(name: &str) -> String { format!("{}.null", name) }
+
 pub(crate) fn result_name() -> String { String::from("result") }
 
 pub(crate) fn precondition_terms() -> i64 { 64 }

@@ -94,8 +94,8 @@ impl CheckState {
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
-                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
+                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
+                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
                         missing.sort();
                         self.findings.push(check_refusal("NK1155", span, format!("The alternatives of this pattern don't all bind the same names: `{}`.", nikaia_std::block::Text::from(missing.join("`, `"))), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
                         break;

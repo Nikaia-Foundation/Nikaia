@@ -1754,7 +1754,7 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
                             Some(__nikaia_it) => Some(__nikaia_it.contains(&at)),
                             None => None,
                         }, || true) { continue; }
-                        if a_name_handed_on(words, &kept, &vec![arg.name], body, false) { found.push_in(at, nikaia_std::block::place::Turn); }
+                        if a_name_handed_on(words, &kept, &vec![arg.name], body, false) { found.push_in(at, nikaia_std::block::place::Block); }
                     } } } }
                     if !found.is_empty() {
                         let mut now = nikaia_std::index::or(match kept.get(nikaia_std::index::as_text(&callee)) {

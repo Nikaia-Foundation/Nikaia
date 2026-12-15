@@ -145,7 +145,7 @@ pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, de
         #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut at: i64 = 0;
         while ((at) as usize) < variant.carried.len() {
-            bound.push_in(format!("__nikaia_p{}", at), nikaia_std::block::place::Turn);
+            bound.push_in(format!("__nikaia_p{}", at), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let mut pattern = format!("{}::{}", name, variant.name); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;

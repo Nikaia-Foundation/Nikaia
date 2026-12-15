@@ -19,7 +19,7 @@ impl EmitState {
             let shape = nikaia_std::index::or(self.walks_a_shape(world, &item.node), || "".into());
             if shape != "" {
                 let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Turn); } }
+                for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Block); } }
                 for on in copies.iter() {
                     let walked = nikaia_std::index::or(match self.facts.walks_fields.get(nikaia_std::index::as_text(&shape)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -139,8 +139,8 @@ impl EmitState {
             #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
             for i in 0..parameters.len() as i64 {
-                generics.push_in(format!("P{}", i), nikaia_std::block::place::Turn);
-                fields.push_in(format!("    pub {}: P{},", *unsafe { nikaia_std::proven::read(&parameters, (i) as usize) }, i), nikaia_std::block::place::Turn);
+                generics.push_in(format!("P{}", i), nikaia_std::block::place::Block);
+                fields.push_in(format!("    pub {}: P{},", *unsafe { nikaia_std::proven::read(&parameters, (i) as usize) }, i), nikaia_std::block::place::Block);
             }
             let listed = nikaia_std::block::Text::from(generics.join(", "));
             let body = nikaia_std::block::Text::from(fields.join("\n"));

@@ -1224,9 +1224,140 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.type_parameters = outer_declared;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;
+    if check_function_unchecked_pointer(&state, world.words, body) {
+        let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&key)), || CheckMethodCalls::empty());
+        calls.unchecked_pointer = true;
+        state.methods.insert(nikaia_std::block::Text::from(key.to_string()), calls);
+    }
     state.current = outer_current;
     state.inside_a_sync_function = outer_sync;
     state.run_code = outer_run_code;
+}
+
+pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &winnow_grammar::InternerContext, body: &Block) -> bool {
+    let all = visited_in_block(body);
+    let mut accessed: Vec<Option<String>> = vec![];
+    for expr in all.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let name = match state.facts.raw_methods.get(&(id_of(expr) as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if name == "read" || name == "write" { accessed.push(check_function_pointer_root(receiver, words)); }
+            },
+            Expr::Index { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                if state.facts.raw_indices.contains(&(id_of(base) as i64)) { accessed.push(check_function_pointer_root(base, words)); }
+            },
+            _ => { },
+        }
+    }
+    if accessed.is_empty() { return false; }
+    #[allow(unused_mut)] let mut bound: Vec<(String, &Expr)> = vec![]; #[allow(clippy::redundant_locals)] let all = all;
+    check_function_pointer_bindings(body, words, &mut bound);
+    for expr in all.iter() {
+        let expr = *expr;
+        match expr {
+            Expr::Block(block, _) => { check_function_pointer_bindings(block, words, &mut bound); },
+            Expr::AsyncGroup(block, _, _, _, _) => { check_function_pointer_bindings(block, words, &mut bound); },
+            Expr::Unsafe(block, _) => { check_function_pointer_bindings(block, words, &mut bound); },
+            Expr::Closure { body: inner, .. } => { check_function_pointer_bindings(inner, words, &mut bound); },
+            Expr::TryCatch { handler, .. } => { check_function_pointer_bindings(handler, words, &mut bound); },
+            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { check_function_pointer_bindings(&arm.body, words, &mut bound); } },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_function_pointer_bindings(then_branch, words, &mut bound);
+                match else_branch {
+                    Some(other) => { check_function_pointer_bindings(other, words, &mut bound); },
+                    None => { },
+                }
+            },
+            _ => { },
+        }
+    }
+    let mut own: collections::BTreeMap<String, bool> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+    for (name, _) in bound.iter() { own.insert(nikaia_std::block::Text::from(name.to_string()), true); }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (name, value) in bound.iter() {
+            let value = *value;
+            if nikaia_std::index::or(own.get(nikaia_std::index::as_text(&name)), || false) && !check_function_own_pointer(value, words, &own) {
+                own.insert(nikaia_std::block::Text::from(name.to_string()), false);
+                changed = true;
+            }
+        }
+    }
+    for root in accessed.iter() {
+        let name = match root { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if !nikaia_std::index::or(own.get(nikaia_std::index::as_text(&name)), || false) { return true; }
+    }
+    false
+}
+
+pub(crate) fn check_function_pointer_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let made = words.resolve(method);
+            if made == "offset" || made == "reading" || made == "writing" || made == "cast" { check_function_pointer_root(receiver, words) } else { None }
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn check_function_pointer_bindings<'a>(block: &'a Block, words: &'a winnow_grammar::InternerContext, out: &mut Vec<(String, &'a Expr)>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, value, .. } => { if names.len() == 1 { out.push((nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), value)); } },
+            Stmt::Assign { target, op, value } => {
+                match target {
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        if op.is_none() { out.push((nikaia_std::block::Text::from(words.resolve(name).to_string()), value)); }
+                    },
+                    _ => { },
+                }
+            },
+            Stmt::For { body: inner, handler, .. } => {
+                check_function_pointer_bindings(inner, words, out);
+                match handler {
+                    Some(caught) => { check_function_pointer_bindings(caught, words, out); },
+                    None => { },
+                }
+            },
+            Stmt::While { body: inner, .. } => { check_function_pointer_bindings(inner, words, out); },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn check_function_own_pointer(value: &Expr, words: &winnow_grammar::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
+    match value {
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let called = match func {
+                Expr::Path(segments, _) => path_text(segments, words),
+                _ => String::from(""),
+            };
+            args.len() == 1 && (called == "raw::address" || called == "raw::address_mut")
+        },
+        Expr::MethodCall { .. } => {
+            let root = match check_function_pointer_root(value, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            nikaia_std::index::or(own.get(nikaia_std::index::as_text(&root)), || false)
+        },
+        Expr::Unsafe(block, _) => check_function_own_pointer_tail(block, words, own),
+        Expr::Block(block, _) => check_function_own_pointer_tail(block, words, own),
+        _ => false,
+    }
+}
+
+pub(crate) fn check_function_own_pointer_tail(block: &Block, words: &winnow_grammar::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
+    if block.stmts.is_empty() { return false; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+        Stmt::Expr(last) => check_function_own_pointer(last, words, own),
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

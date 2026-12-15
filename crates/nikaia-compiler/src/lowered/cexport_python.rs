@@ -143,21 +143,21 @@ impl CxPython {
                     for part in lent.iter() {
                         match part {
                             CxLent::Value(shape) => {
-                                c_args.push_in(cx_python_scalar(shape), nikaia_std::block::place::Turn);
-                                params.push_in(format!("a{}", at), nikaia_std::block::place::Turn);
-                                if shape.scalar { handed.push_in(format!("chr(a{})", at), nikaia_std::block::place::Turn); } else { handed.push_in(format!("a{}", at), nikaia_std::block::place::Turn); }
+                                c_args.push_in(cx_python_scalar(shape), nikaia_std::block::place::Block);
+                                params.push_in(format!("a{}", at), nikaia_std::block::place::Block);
+                                if shape.scalar { handed.push_in(format!("chr(a{})", at), nikaia_std::block::place::Block); } else { handed.push_in(format!("a{}", at), nikaia_std::block::place::Block); }
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
-                                c_args.push_in(String::from("ctypes.c_int"), nikaia_std::block::place::Turn);
-                                params.push_in(format!("a{}", at), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("{}(a{})", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Turn);
+                                c_args.push_in(String::from("ctypes.c_int"), nikaia_std::block::place::Block);
+                                params.push_in(format!("a{}", at), nikaia_std::block::place::Block);
+                                handed.push_in(format!("{}(a{})", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Block);
                             },
                             CxLent::Text => {
-                                c_args.push_in(String::from("ctypes.POINTER(ctypes.c_uint8)"), nikaia_std::block::place::Turn);
-                                c_args.push_in(String::from("ctypes.c_size_t"), nikaia_std::block::place::Turn);
-                                params.push_in(format!("a{}, a{}_len", at, at), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("ctypes.string_at(a{}, a{}_len).decode(\"utf-8\")", at, at), nikaia_std::block::place::Turn);
+                                c_args.push_in(String::from("ctypes.POINTER(ctypes.c_uint8)"), nikaia_std::block::place::Block);
+                                c_args.push_in(String::from("ctypes.c_size_t"), nikaia_std::block::place::Block);
+                                params.push_in(format!("a{}, a{}_len", at, at), nikaia_std::block::place::Block);
+                                handed.push_in(format!("ctypes.string_at(a{}, a{}_len).decode(\"utf-8\")", at, at), nikaia_std::block::place::Block);
                             },
                         }
                         at += 1;
@@ -401,10 +401,10 @@ impl CxPython {
             if record.is_enum() {
                 let ty = nikaia_std::block::Text::from(record.name.to_string());
                 #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                members.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Turn); for variant in record.variants.iter() {
+                members.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in record.variants.iter() {
                     if variant.fields.is_empty() { continue; }
                     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("class _{}_{}(ctypes.Structure):\n    _fields_ = [{}]\n\n\n", ty, variant.name, cx_python_laid_out(&variant.fields, ctx))); };
-                    members.push_in(format!("(\"{}\", _{}_{})", variant.member, ty, variant.name), nikaia_std::block::place::Turn);
+                    members.push_in(format!("(\"{}\", _{}_{})", variant.member, ty, variant.name), nikaia_std::block::place::Block);
                 }
                 let mut tags: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
                 let mut tag = 0;
