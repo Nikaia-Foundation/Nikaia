@@ -302,6 +302,15 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                     scope.entry.insert(nikaia_std::block::Text::from(arg_name.to_string()), at_entry);
                     if ty.starts_with('u') { scope.not_negative(&mut walk.arena, &arg_name); }
                 }
+                let followed = arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty);
+                if followed && !untracked_in(body, &walk.state.value_readers, words).contains(nikaia_std::index::as_text(&arg_name)) && !pinned_in(body, words).contains(nikaia_std::index::as_text(&arg_name)) {
+                    scope.ints.insert(nikaia_std::block::Text::from(arg_name.to_string()));
+                    scope.loose.insert(nikaia_std::block::Text::from(arg_name.to_string()));
+                    scope.mutables.insert(nikaia_std::block::Text::from(arg_name.to_string()));
+                    let at_entry = walk.arena.var(&arg_name);
+                    scope.entry.insert(nikaia_std::block::Text::from(arg_name.to_string()), at_entry);
+                    if ty.starts_with('u') { scope.not_negative(&mut walk.arena, &arg_name); }
+                }
                 let kept = !arg.mutable || !changes_length_in(body, &arg_name, &walk.state.readers, words) && !rebinds(body, &arg_name, words);
                 if a_map_type(ty) { scope.maps.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 if kept && has_a_length(ty) {
