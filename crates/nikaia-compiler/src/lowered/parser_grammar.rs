@@ -122,6 +122,8 @@ grammar! {
             -> { }
           | KW_ELSE
             -> { }
+          | KW_EMIT
+            -> { }
           | KW_ENUM
             -> { }
           | KW_EXTERN
@@ -184,6 +186,8 @@ grammar! {
             -> { }
           | KW_REF
             -> { }
+          | KW_KEEP
+            -> { }
           | KW_OPAQUE
             -> { }
           | KW_TYPE
@@ -243,6 +247,10 @@ grammar! {
 
         rule KW_ELSE =
             "else" not(ident)
+            -> { }
+
+        rule KW_EMIT =
+            "emit" not(ident)
             -> { }
 
         rule KW_ENUM =
@@ -367,6 +375,10 @@ grammar! {
 
         rule KW_REF =
             "ref" not(ident)
+            -> { }
+
+        rule KW_KEEP =
+            "keep" not(ident)
             -> { }
 
         rule KW_OPAQUE =
@@ -601,6 +613,162 @@ grammar! {
             ":" s:text((not("}") any)*)
             -> { nikaia_std::block::Text::from(s.to_string()) }
 
+        rule kw_sync =
+            KW_SYNC
+            -> { }
+
+        rule kw_mut =
+            KW_MUT
+            -> { }
+
+        rule async_before_fn -> u32 =
+            at:__nikaia_here KW_ASYNC peek(KW_FN)
+            -> { at }
+
+        rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
+            kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.")
+            -> { (true, vec![], true) }
+          | s:sync_promise? t:kw_throws?
+            -> { pg_promise(s, t.is_some()) }
+
+        rule sync_promise -> Vec<winnow_grammar::Symbol> =
+            kw_sync by:sync_by?
+            -> { nikaia_std::index::or(by, || vec![].into()) }
+
+        rule sync_by -> Vec<winnow_grammar::Symbol> =
+            "(" head:NAME tail:sync_by_tail* ")"
+            -> { pg_cons(head, tail) }
+
+        rule sync_by_tail -> winnow_grammar::Symbol =
+            "," n:NAME
+            -> { n }
+
+        rule promise_before_the_arrow =
+            kw_sync kw_throws? "->" => fail("`sync` comes after the result type. Write `fn f() -> String sync`, the same order a function type has.")
+            -> { }
+          | kw_throws kw_sync? "->" => fail("`throws` comes after the result type. Write `fn f() -> String throws`, the same order a function type has.")
+            -> { }
+
+        rule kw_throws =
+            KW_THROWS not(kw_sync) type_refs fail("`throws` doesn't take an error type. Write `throws` on its own: the compiler works out which errors a function can fail with from what it calls, so the list never goes out of date.")
+            -> { }
+          | KW_THROWS
+            -> { }
+
+        rule receiver -> Receiver =
+            KW_REF KW_MUT KW_SELF
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+          | KW_REF KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_MUT KW_SELF
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+          | KW_KEEP KW_SELF
+            -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+          | KW_SELF ":" fail("A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type.")
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+
+        rule param_from -> winnow_grammar::Symbol =
+            KW_FROM name:NAME
+            -> { name }
+
+        rule return_type_arrow -> Type =
+            "->" ty:type_ref
+            -> { ty }
+
+        rule result_with_from -> (Option<Type>, Vec<winnow_grammar::Symbol>) =
+            ty:return_type_arrow from:result_from?
+            -> { (Some(ty), nikaia_std::index::or(from, || vec![].into())) }
+
+        rule result_from -> Vec<winnow_grammar::Symbol> =
+            KW_FROM head:NAME tail:result_from_tail*
+            -> { pg_cons(head, tail) }
+
+        rule result_from_tail -> winnow_grammar::Symbol =
+            "|" name:NAME
+            -> { name }
+
+        rule generic_list -> Vec<GenericParam> =
+            "[" params:generic_params? "]"
+            -> { nikaia_std::index::or(params, || vec![].into()) }
+
+        rule generic_params -> Vec<GenericParam> =
+            head:generic_param tail:generic_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule generic_param_tail -> GenericParam =
+            "," p:generic_param
+            -> { p }
+
+        rule generic_param -> GenericParam =
+            name:NAME bounds:generic_bound?
+            -> { GenericParam { name, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule generic_bound -> Vec<winnow_grammar::Symbol> =
+            ":" head:type_name tail:generic_bound_tail*
+            -> { pg_cons(head, tail) }
+
+        rule generic_bound_tail -> winnow_grammar::Symbol =
+            "+" n:type_name
+            -> { n }
+
+        rule type_ref -> Type # "type" =
+            view:amp? name:type_name generics:generic_type_args? nullable:question?
+            -> { Type { name, generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
+          | n:number_lit
+            -> { pg_count_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}", n.0)))), i64::try_from(n.0).ok()) }
+          | "(" parts:type_refs ","? ")" nullable:question?
+            -> { pg_tuple(parts, nullable.is_some(), _state.intern(::core::convert::AsRef::<str>::as_ref(&("tuple")))) }
+          | KW_FN "(" params:code_params? ")" result:result_with_from? s:kw_sync? t:kw_throws?
+            -> { pg_code_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&("fn"))), &nikaia_std::index::or(params, || vec![].into()), result, s.is_some(), t.is_some()) }
+
+        rule amp -> bool =
+            KW_REF m:kw_mut?
+            -> { m.is_some() }
+
+        rule question =
+            "?"
+            -> { }
+
+        rule generic_type_args -> Vec<Type> =
+            "[" args:type_refs? "]"
+            -> { nikaia_std::index::or(args, || vec![].into()) }
+
+        rule type_name -> winnow_grammar::Symbol =
+            head:text(NAME) tail:path_segment*
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", head, nikaia_std::block::Text::from(tail.join("")))))) }
+
+        rule path_segment -> String =
+            "::" n:text(SEGMENT)
+            -> { format!("::{}", n) }
+
+        rule type_refs -> Vec<Type> =
+            head:type_ref tail:type_ref_tail*
+            -> { pg_cons(head, tail) }
+
+        rule type_ref_tail -> Type =
+            "," t:type_ref
+            -> { t }
+
+        rule code_params -> Vec<(Option<winnow_grammar::Symbol>, Type, bool)> =
+            head:code_param tail:code_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule code_param_tail -> (Option<winnow_grammar::Symbol>, Type, bool) =
+            "," t:code_param
+            -> { t }
+
+        rule code_param -> (Option<winnow_grammar::Symbol>, Type, bool) =
+            KW_KEEP n:code_param_name? t:type_ref
+            -> { (n, t, true) }
+          | m:kw_mut? n:code_param_name? t:type_ref
+            -> { (n, pg_mut_type(t, m.is_some()), false) }
+
+        rule code_param_name -> winnow_grammar::Symbol =
+            n:NAME ":" not(":")
+            -> { n }
+
         pub rule exponent -> String =
             e:EXPONENT eof
             -> { e }
@@ -632,6 +800,30 @@ grammar! {
         pub rule negative_number -> String =
             n:negative_number_lit eof
             -> { pg_number_text(n) }
+
+        pub rule a_type -> Type =
+            t:type_ref eof
+            -> { t }
+
+        pub rule a_receiver -> Receiver =
+            r:receiver eof
+            -> { r }
+
+        pub rule generics -> Vec<GenericParam> =
+            g:generic_list eof
+            -> { g }
+
+        pub rule a_from -> winnow_grammar::Symbol =
+            f:param_from eof
+            -> { f }
+
+        pub rule fn_tail -> (Option<(Option<Type>, Vec<winnow_grammar::Symbol>)>, (bool, Vec<winnow_grammar::Symbol>, bool)) =
+            promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof
+            -> { (r, p) }
+
+        pub rule fn_word -> Option<u32> =
+            a:async_before_fn? KW_FN eof
+            -> { a }
 
         rule __nikaia_here -> u32 =
           empty @ at
@@ -752,6 +944,8 @@ grammar! {
             -> { }
           | KW_ELSE
             -> { }
+          | KW_EMIT
+            -> { }
           | KW_ENUM
             -> { }
           | KW_EXTERN
@@ -814,6 +1008,8 @@ grammar! {
             -> { }
           | KW_REF
             -> { }
+          | KW_KEEP
+            -> { }
           | KW_OPAQUE
             -> { }
           | KW_TYPE
@@ -873,6 +1069,10 @@ grammar! {
 
         rule KW_ELSE =
             "else" not(ident)
+            -> { }
+
+        rule KW_EMIT =
+            "emit" not(ident)
             -> { }
 
         rule KW_ENUM =
@@ -997,6 +1197,10 @@ grammar! {
 
         rule KW_REF =
             "ref" not(ident)
+            -> { }
+
+        rule KW_KEEP =
+            "keep" not(ident)
             -> { }
 
         rule KW_OPAQUE =
@@ -1231,6 +1435,162 @@ grammar! {
             ":" s:text((not("}") any)*)
             -> { nikaia_std::block::Text::from(s.to_string()) }
 
+        rule kw_sync =
+            KW_SYNC
+            -> { }
+
+        rule kw_mut =
+            KW_MUT
+            -> { }
+
+        rule async_before_fn -> u32 =
+            at:__nikaia_here KW_ASYNC peek(KW_FN)
+            -> { at }
+
+        rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
+            kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.")
+            -> { (true, vec![], true) }
+          | s:sync_promise? t:kw_throws?
+            -> { pg_promise(s, t.is_some()) }
+
+        rule sync_promise -> Vec<winnow_grammar::Symbol> =
+            kw_sync by:sync_by?
+            -> { nikaia_std::index::or(by, || vec![].into()) }
+
+        rule sync_by -> Vec<winnow_grammar::Symbol> =
+            "(" head:NAME tail:sync_by_tail* ")"
+            -> { pg_cons(head, tail) }
+
+        rule sync_by_tail -> winnow_grammar::Symbol =
+            "," n:NAME
+            -> { n }
+
+        rule promise_before_the_arrow =
+            kw_sync kw_throws? "->" => fail("`sync` comes after the result type. Write `fn f() -> String sync`, the same order a function type has.")
+            -> { }
+          | kw_throws kw_sync? "->" => fail("`throws` comes after the result type. Write `fn f() -> String throws`, the same order a function type has.")
+            -> { }
+
+        rule kw_throws =
+            KW_THROWS not(kw_sync) type_refs fail("`throws` doesn't take an error type. Write `throws` on its own: the compiler works out which errors a function can fail with from what it calls, so the list never goes out of date.")
+            -> { }
+          | KW_THROWS
+            -> { }
+
+        rule receiver -> Receiver =
+            KW_REF KW_MUT KW_SELF
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+          | KW_REF KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_MUT KW_SELF
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+          | KW_KEEP KW_SELF
+            -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+          | KW_SELF ":" fail("A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type.")
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+
+        rule param_from -> winnow_grammar::Symbol =
+            KW_FROM name:NAME
+            -> { name }
+
+        rule return_type_arrow -> Type =
+            "->" ty:type_ref
+            -> { ty }
+
+        rule result_with_from -> (Option<Type>, Vec<winnow_grammar::Symbol>) =
+            ty:return_type_arrow from:result_from?
+            -> { (Some(ty), nikaia_std::index::or(from, || vec![].into())) }
+
+        rule result_from -> Vec<winnow_grammar::Symbol> =
+            KW_FROM head:NAME tail:result_from_tail*
+            -> { pg_cons(head, tail) }
+
+        rule result_from_tail -> winnow_grammar::Symbol =
+            "|" name:NAME
+            -> { name }
+
+        rule generic_list -> Vec<GenericParam> =
+            "[" params:generic_params? "]"
+            -> { nikaia_std::index::or(params, || vec![].into()) }
+
+        rule generic_params -> Vec<GenericParam> =
+            head:generic_param tail:generic_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule generic_param_tail -> GenericParam =
+            "," p:generic_param
+            -> { p }
+
+        rule generic_param -> GenericParam =
+            name:NAME bounds:generic_bound?
+            -> { GenericParam { name, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule generic_bound -> Vec<winnow_grammar::Symbol> =
+            ":" head:type_name tail:generic_bound_tail*
+            -> { pg_cons(head, tail) }
+
+        rule generic_bound_tail -> winnow_grammar::Symbol =
+            "+" n:type_name
+            -> { n }
+
+        rule type_ref -> Type # "type" =
+            view:amp? name:type_name generics:generic_type_args? nullable:question?
+            -> { Type { name, generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
+          | n:number_lit
+            -> { pg_count_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}", n.0)))), i64::try_from(n.0).ok()) }
+          | "(" parts:type_refs ","? ")" nullable:question?
+            -> { pg_tuple(parts, nullable.is_some(), _state.intern(::core::convert::AsRef::<str>::as_ref(&("tuple")))) }
+          | KW_FN "(" params:code_params? ")" result:result_with_from? s:kw_sync? t:kw_throws?
+            -> { pg_code_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&("fn"))), &nikaia_std::index::or(params, || vec![].into()), result, s.is_some(), t.is_some()) }
+
+        rule amp -> bool =
+            KW_REF m:kw_mut?
+            -> { m.is_some() }
+
+        rule question =
+            "?"
+            -> { }
+
+        rule generic_type_args -> Vec<Type> =
+            "[" args:type_refs? "]"
+            -> { nikaia_std::index::or(args, || vec![].into()) }
+
+        rule type_name -> winnow_grammar::Symbol =
+            head:text(NAME) tail:path_segment*
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", head, nikaia_std::block::Text::from(tail.join("")))))) }
+
+        rule path_segment -> String =
+            "::" n:text(SEGMENT)
+            -> { format!("::{}", n) }
+
+        rule type_refs -> Vec<Type> =
+            head:type_ref tail:type_ref_tail*
+            -> { pg_cons(head, tail) }
+
+        rule type_ref_tail -> Type =
+            "," t:type_ref
+            -> { t }
+
+        rule code_params -> Vec<(Option<winnow_grammar::Symbol>, Type, bool)> =
+            head:code_param tail:code_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule code_param_tail -> (Option<winnow_grammar::Symbol>, Type, bool) =
+            "," t:code_param
+            -> { t }
+
+        rule code_param -> (Option<winnow_grammar::Symbol>, Type, bool) =
+            KW_KEEP n:code_param_name? t:type_ref
+            -> { (n, t, true) }
+          | m:kw_mut? n:code_param_name? t:type_ref
+            -> { (n, pg_mut_type(t, m.is_some()), false) }
+
+        rule code_param_name -> winnow_grammar::Symbol =
+            n:NAME ":" not(":")
+            -> { n }
+
         pub rule exponent -> String =
             e:EXPONENT eof
             -> { e }
@@ -1262,6 +1622,30 @@ grammar! {
         pub rule negative_number -> String =
             n:negative_number_lit eof
             -> { pg_number_text(n) }
+
+        pub rule a_type -> Type =
+            t:type_ref eof
+            -> { t }
+
+        pub rule a_receiver -> Receiver =
+            r:receiver eof
+            -> { r }
+
+        pub rule generics -> Vec<GenericParam> =
+            g:generic_list eof
+            -> { g }
+
+        pub rule a_from -> winnow_grammar::Symbol =
+            f:param_from eof
+            -> { f }
+
+        pub rule fn_tail -> (Option<(Option<Type>, Vec<winnow_grammar::Symbol>)>, (bool, Vec<winnow_grammar::Symbol>, bool)) =
+            promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof
+            -> { (r, p) }
+
+        pub rule fn_word -> Option<u32> =
+            a:async_before_fn? KW_FN eof
+            -> { a }
 
         rule __nikaia_here -> u32 =
           empty @ at
@@ -1393,5 +1777,187 @@ pub(crate) fn pg_kind_text(kind: &PgKind) -> String {
         PgKind::Doc(d) => format!("doc {}", nikaia_std::block::Text::from(d.replace("\n", "\\n"))),
         PgKind::Other(c) => format!("other {}", c),
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_cons<T>(head: T, tail: Vec<T>) -> Vec<T> {
+    let mut all: Vec<T> = vec![head];
+    all.extend(tail);
+    all
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_promise(s: Option<Vec<winnow_grammar::Symbol>>, can_throw: bool) -> (bool, Vec<winnow_grammar::Symbol>, bool) {
+    let by = match s { Some(__nikaia_value) => __nikaia_value, None => return (false, vec![], can_throw) };
+    (by.is_empty(), by, can_throw)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_count_type(name: winnow_grammar::Symbol, count: Option<i64>) -> Type { Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count, is_mut: false, is_slice: false, either: false, lasting: false } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_tuple(parts: Vec<Type>, nullable: bool, name: winnow_grammar::Symbol) -> Type {
+    if parts.len() == 1 {
+        let mut inner = (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone();
+        inner.is_nullable = inner.is_nullable || nullable;
+        return inner;
+    }
+    Type { name, generics: parts, is_view: false, is_tuple: true, is_nullable: nullable, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_code_type(name: winnow_grammar::Symbol, params: &[(Option<winnow_grammar::Symbol>, Type, bool)], result: Option<(Option<Type>, Vec<winnow_grammar::Symbol>)>, is_sync: bool, can_throw: bool) -> Type {
+    let mut names: Vec<Option<winnow_grammar::Symbol>> = Vec::new();
+    let mut generics: Vec<Type> = Vec::new();
+    let mut keeps: Vec<bool> = Vec::new();
+    for p in params.iter() {
+        names.push(p.0);
+        generics.push(p.1.clone());
+        keeps.push(p.2);
+    }
+    let (ret, from) = nikaia_std::index::or(result, || (None.into(), vec![].into()));
+    Type { name, generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(Some(Code { result: nikaia_std::block::Boxed::new(ret), is_sync, can_throw, param_names: names, result_from: from, param_keeps: keeps })), count: None, is_mut: false, is_slice: false, either: false, lasting: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_mut_type(t: Type, written: bool) -> Type {
+    let mut out = t;
+    if written { out.is_mut = true; }
+    out
+}
+
+pub fn pg_head(kind: &str, source: &str) -> String {
+    let input = Bytes(source.bytes().collect::<Vec<_>>());
+    let words = winnow_grammar::InternerContext::new();
+    if kind == "type" {
+        let t = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_a_type()) {
+            Ok(value) => value,
+            Err(error) => { return pg_refused(&format!("{}", error)); },
+        };
+        return pg_type_text(&t, &words);
+    }
+    if kind == "receiver" {
+        let r = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_a_receiver()) {
+            Ok(value) => value,
+            Err(error) => { return pg_refused(&format!("{}", error)); },
+        };
+        return pg_receiver_text(&r);
+    }
+    if kind == "generics" {
+        let gs = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_generics()) {
+            Ok(value) => value,
+            Err(error) => { return pg_refused(&format!("{}", error)); },
+        };
+        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        parts.reserve_in(gs.iter().size_hint().0, nikaia_std::block::place::Block); for g in gs.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            #[allow(unused_mut)] let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            bounds.reserve_in(g.bounds.iter().size_hint().0, nikaia_std::block::place::Turn); for b in g.bounds.iter() {
+                let b = *b;
+                bounds.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Turn);
+            }
+            let name = words.resolve(g.name); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+            parts.push_in(if bounds.is_empty() { format!("{}", name) } else { format!("{}: {}", name, nikaia_std::block::Text::from(bounds.join(" + "))) }, nikaia_std::block::place::Block);
+        }
+        return format!("[{}]", nikaia_std::block::Text::from(parts.join(", ")));
+    }
+    if kind == "from" {
+        let f = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_a_from()) {
+            Ok(value) => value,
+            Err(error) => { return pg_refused(&format!("{}", error)); },
+        };
+        return format!("from {}", words.resolve(f));
+    }
+    if kind == "tail" {
+        let (r, p) = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_tail()) {
+            Ok(value) => value,
+            Err(error) => { return pg_refused(&format!("{}", error)); },
+        };
+        let (ret, from) = nikaia_std::index::or(r, || (None.into(), vec![].into()));
+        return format!("{}{}", pg_result_text((ret).as_ref(), &from, &words), pg_promise_text(p.0, &p.1, p.2, &words));
+    }
+    let a = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_word()) {
+        Ok(value) => value,
+        Err(error) => { return pg_refused(&format!("{}", error)); },
+    };
+    match a {
+        None => String::from("fn"),
+        Some(at) => format!("fn, async before it at {}", at),
+    }
+}
+
+pub(crate) fn pg_receiver_text(r: &Receiver) -> String {
+    if r.is_keep { return String::from("keep self"); }
+    let m = if r.is_mut { "mut " } else { "" };
+    let v = if r.is_ref { "ref " } else { "" };
+    format!("{}{}self", v, m)
+}
+
+#[inline(always)]
+pub(crate) fn pg_result_text(ret: Option<&Type>, from: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) -> String {
+    let t = match ret { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    names.reserve_in(from.iter().size_hint().0, nikaia_std::block::place::Block); for f in from.iter() {
+        let f = *f;
+        names.push_in(nikaia_std::block::Text::from(words.resolve(f).to_string()), nikaia_std::block::place::Block);
+    }
+    let tail = if names.is_empty() { String::from("") } else { format!(" from {}", nikaia_std::block::Text::from(names.join(" | "))) };
+    format!(" -> {}{}", pg_type_text(t, words), tail)
+}
+
+pub(crate) fn pg_promise_text(is_sync: bool, by: &[winnow_grammar::Symbol], can_throw: bool, words: &winnow_grammar::InternerContext) -> String {
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    names.reserve_in(by.iter().size_hint().0, nikaia_std::block::place::Block); for b in by.iter() {
+        let b = *b;
+        names.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Block);
+    }
+    let s = if is_sync { String::from(" sync") } else if names.is_empty() { String::from("") } else { format!(" sync({})", nikaia_std::block::Text::from(names.join(", "))) };
+    let t = if can_throw { " throws" } else { "" };
+    format!("{}{}", s, t)
+}
+
+pub(crate) fn pg_type_text(t: &Type, words: &winnow_grammar::InternerContext) -> String {
+    let mut args: Vec<String> = Vec::new();
+    args.reserve(t.generics.iter().size_hint().0); for g in t.generics.iter() { args.push(pg_type_text(g, words)); }
+    let code = match (*t.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return pg_plain_type_text(&t, &args, words) };
+    #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut i: i64 = 0;
+    params.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for a in args.iter() {
+        let k = if *(&code.param_keeps[(i) as usize]) { "keep " } else { "" };
+        let n = match *(&code.param_names[(i) as usize]) {
+            None => String::from(""),
+            Some(name) => format!("{}: ", words.resolve(name)),
+        };
+        params.push_in(format!("{}{}{}", k, n, a), nikaia_std::block::place::Block);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    let tail = pg_result_text((*code.result).as_ref(), &code.result_from, words); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    let s = if code.is_sync { " sync" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    let c = if code.can_throw { " throws" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    let code_text = format!("fn({}){}{}{}", nikaia_std::block::Text::from(params.join(", ")), tail, s, c);
+    if t.is_nullable { format!("({})?", code_text) } else { code_text }
+}
+
+pub(crate) fn pg_plain_type_text(t: &Type, args: &[String], words: &winnow_grammar::InternerContext) -> String {
+    let q = if t.is_nullable { "?" } else { "" };
+    if t.is_tuple { return format!("({}){}", nikaia_std::block::Text::from(args.join(", ")), q); }
+    let view = if t.is_view { "ref " } else { "" };
+    let m = if t.is_mut { "mut " } else { "" };
+    let list = if args.is_empty() { String::from("") } else { format!("[{}]", nikaia_std::block::Text::from(args.join(", "))) };
+    match t.count {
+        None => format!("{}{}{}{}{}", view, m, words.resolve(t.name), list, q),
+        Some(n) => format!("#{}", n),
+    }
+}
+
+pub(crate) fn pg_refused(message: &str) -> String {
+    let at = match nikaia_std::text::find_first(&message, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return format!("refused: {}", message) };
+    format!("refused: {}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&message, 0, __nikaia_at) } })
 }
 

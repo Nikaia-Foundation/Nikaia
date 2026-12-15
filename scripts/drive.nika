@@ -1888,7 +1888,7 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	}
 	if drive_guide_touched(paths) {
 		drive_log("LOCAL page examples")
-		let pages = process::run("sh", ["-c", f"'{exe}' test --project tests/page-examples 2>&1"])
+		let pages = process::run("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"])
 		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
 	}
 	if drive_perf_touched(paths) {

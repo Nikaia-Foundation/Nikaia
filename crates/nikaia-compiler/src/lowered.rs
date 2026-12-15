@@ -3774,7 +3774,7 @@ pub mod parsed_view {
 }
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count};
+    pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count, pg_head};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e6e4d704770d873b3c1714e600d52bf51a38a39f8e44f80388156776db2bf4c2";
+pub const LOWERED_DIGEST: &str = "8b86d00318e3d1e42d5fc2a536759bef9bf414752e3e6e318cc3119f68802cb7";
