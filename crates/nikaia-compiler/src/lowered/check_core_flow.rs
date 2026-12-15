@@ -1149,6 +1149,14 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     state.a_struct_pattern_that_leaves_fields_out(world, &arm.pattern, typed, span);
     check_core_flow_guard_box(state, world, host, &arm.pattern, &arm.body, (arm.guard).as_ref());
     let parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
+    let mut wholes: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for (name, ty) in parts.iter() {
+        match ty {
+            Ty::Named { name: of, args, .. } => { if args.is_empty() && is_whole_number(of) { wholes.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } },
+            _ => { },
+        }
+    }
+    if !wholes.is_empty() { state.facts.whole_arms.insert(id_of(&arm.body) as i64, wholes); }
     let a_list = check_core_flow_a_list(&arm.pattern);
     let listed = state.flow.lent_list_reads.contains(&(id_of(value) as i64)) || state.flow.std_gets.contains(&(id_of(value) as i64)) && check_core_method_a_tuple(typed);
     let got_subject = state.got_past_a_jump.contains(nikaia_std::index::as_text(&(check_core_flow_variable(world, value))));

@@ -157,6 +157,7 @@ pub fn bounds_proven(
 		whole_types: facts.whole_types.clone(),
 		whole_loops: facts.whole_loops.clone(),
 		whole_parts: facts.whole_parts.clone(),
+		whole_arms: facts.whole_arms.clone(),
 		array_lengths: facts.array_lengths.clone(),
 		through_loops: through_loops,
 		trace: trace.clone(),

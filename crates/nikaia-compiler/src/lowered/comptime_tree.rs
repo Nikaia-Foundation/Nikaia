@@ -85,7 +85,7 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
                     _ => { return None; },
                 }
             } } } }
-            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*(&texts[0])).to_string()), field: nikaia_std::block::Text::from((*(&texts[1])).to_string()), local: nikaia_std::block::Text::from((*(&texts[2])).to_string()), value: (*(&args[3])).clone() })
+            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*(&texts[0])).to_string()), field: nikaia_std::block::Text::from((*(&texts[1])).to_string()), local: nikaia_std::block::Text::from((*(&texts[2])).to_string()), value: (*unsafe { nikaia_std::proven::read(&args, (3) as usize) }).clone() })
         },
         _ => None,
     }
@@ -112,7 +112,7 @@ pub(crate) fn comptime_turns_of(value: &Expr) -> Vec<ComptimeTurn> {
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_element_of(ty: &Ty) -> Option<Ty> {
     match ty {
-        Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => Some((*(&args[0])).clone()),
+        Ty::Named { name, args, .. } if name == "Vec" && args.len() == 1 => Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()),
         _ => None,
     }
 }

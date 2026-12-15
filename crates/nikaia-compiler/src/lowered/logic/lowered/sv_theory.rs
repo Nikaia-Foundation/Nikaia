@@ -104,7 +104,7 @@ pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut 
         let made = match step {
             LgStep::Hypothesis(i) => SvSpelled { sources: vec![(&held[nikaia_std::index::at(i)]).src.clone()], multipliers: vec![1] },
             LgStep::Tighten(from) => {
-                let at = match book.combine((&spelled[nikaia_std::index::at(from)]).sources.copy_owned(), (&spelled[nikaia_std::index::at(from)]).multipliers.copy_owned()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let at = match book.combine((&spelled[nikaia_std::index::at(from)]).sources.copy_owned(), unsafe { nikaia_std::proven::read(&spelled, (from) as usize) }.multipliers.copy_owned()) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let rounded = match book.round(at) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 SvSpelled { sources: vec![SvSrc::Fact(rounded)], multipliers: vec![1] }
             },

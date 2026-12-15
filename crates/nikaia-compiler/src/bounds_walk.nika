@@ -93,6 +93,9 @@ pub struct BoundsContext {
 	/// The `for` heads that bind several names, by the node walked, with
 	/// the positions of those bound to a whole number.
 	pub whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
+	/// The names a `match` arm binds to a whole number, by the node of the
+	/// arm's body, with their types (#3309).
+	pub whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
 	/// **The length an `Array[T, N]`'s type says**, by the node of the
 	/// array read or counted: `len()` is `N` (#711).
 	pub array_lengths: collections::BTreeMap[i64, i64],
@@ -14332,7 +14335,24 @@ fn bounding_expr(
 					},
 					else => {},
 				}
+				// **A whole number the arm binds is a number of the arm**
+				// (#3309), as a `let`'s is: in its type's range, and bounded
+				// by what its guard and the tests in its body say.
+				let wholes: collections::BTreeMap[String, String] =
+					context.whole_arms.get(node_key(arm.body))?.clone() ?? collections::BTreeMap()
+				for (name, ty) in wholes {
+					inner.ints.insert(name.clone())
+					let held = Range::held_by_type(ty)
+					if held != null {
+						bounding_bounded(walk, inner, name, held ?? Range::open())
+					}
+				}
 				bounding_maybe_expr(walk, arm.guard, inner, context, program, words, ask)
+				// The arm runs only where its guard holds.
+				match arm.guard {
+					null => {},
+					guard => bounding_assume(walk, inner, guard, context, program, words),
+				}
 				// **An arm's block ends with what it changed** (#1702), as an
 				// `if`'s branch does: walked as a block of the arm, not as a
 				// block inside an expression, which forgets what it changed

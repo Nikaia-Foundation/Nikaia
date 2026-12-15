@@ -115,7 +115,7 @@ impl SvAssumes {
                     SvSrc::Fact(id) => {
                         let at = id as i64;
                         if at >= self.seen.len() as i64 { return None; }
-                        if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                        if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                             { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                             queue.push_in(id, nikaia_std::block::place::Block);
                         }
@@ -139,7 +139,7 @@ impl SvAssumes {
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
-                                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                                    if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                                         queue.push_in(id, nikaia_std::block::place::Block);
                                     }
@@ -153,7 +153,7 @@ impl SvAssumes {
                     let id = *id;
                     let at = id as i64;
                     if at >= self.seen.len() as i64 { return None; }
-                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                    if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                         queue.push_in(id, nikaia_std::block::place::Block);
                     }

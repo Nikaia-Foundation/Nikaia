@@ -340,6 +340,7 @@ fn question_of(
                 &facts.whole_types,
                 &facts.whole_loops,
                 &facts.whole_parts,
+                &facts.whole_arms,
                 &facts.array_lengths,
                 &facts.comptime_values,
                 &facts.list_indices,

@@ -491,7 +491,7 @@ pub(crate) fn cx_node_pair(part: &CxPart, ctx: &CxCtx, what: &str, place: &str) 
     match part {
         CxPart::Value(shape) => (format!("if (!nk_{}(env, one, \"{}\", &{})) return false;", cx_node_scalar(shape), what, place), format!("nk_from_{}(env, {})", cx_node_scalar(shape), place)),
         CxPart::Choice(_) => (format!("{{ int c = 0; if (!nk_choice(env, one, \"{}\", &c)) return false; {} = c; }}", what, place), format!("nk_from_i32(env, (int32_t){})", place)),
-        CxPart::Record(which) => { let which = *which; (format!("if (!nk_in_{}(env, one, \"{}\", &{})) return false;", (&ctx.records[nikaia_std::index::at(which)]).name, what, place), format!("nk_out_{}(env, &{})", (&ctx.records[nikaia_std::index::at(which)]).name, place)) },
+        CxPart::Record(which) => { let which = *which; (format!("if (!nk_in_{}(env, one, \"{}\", &{})) return false;", (&ctx.records[nikaia_std::index::at(which)]).name, what, place), format!("nk_out_{}(env, &{})", unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }.name, place)) },
         CxPart::Array(_, _) => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),
     }
 }

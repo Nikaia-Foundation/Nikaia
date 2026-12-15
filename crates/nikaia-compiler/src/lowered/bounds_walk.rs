@@ -32,6 +32,7 @@ pub struct BoundsContext {
     pub whole_types: collections::BTreeMap<i64, String>,
     pub whole_loops: collections::BTreeMap<i64, String>,
     pub whole_parts: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
+    pub whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub array_lengths: collections::BTreeMap<i64, i64>,
     pub through_loops: bool,
     pub trace: Vec<i64>,
@@ -6405,8 +6406,8 @@ pub(crate) fn bounding_step_literal(expr: &Expr) -> Option<i64> {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
             if value > 1048576u64 { return None; }
-            if negative { return Some(0 - i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))); }
-            Some(i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))
+            if negative { return Some(unsafe { nikaia_std::proven::sub::<i64>(0, value as i64) }); }
+            Some(value as i64)
         },
         _ => None,
     }
@@ -8138,7 +8139,20 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
                     },
                     _ => { },
                 }
+                let wholes: collections::BTreeMap<String, String> = nikaia_std::index::or(match context.whole_arms.get(&node_key(&arm.body)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || collections::BTreeMap::new().into());
+                for (name, ty) in wholes.iter() {
+                    inner.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+                    let held = Range::held_by_type(ty);
+                    if held.is_some() { bounding_bounded(walk, &mut inner, name, &nikaia_std::index::or(held, || Range::open())); }
+                }
                 bounding_maybe_expr(walk, (arm.guard).as_ref(), &mut inner, context, program, words, &mut &mut *ask);
+                match &arm.guard {
+                    None => { },
+                    Some(guard) => { bounding_assume(walk, &mut inner, guard, context, program, words); },
+                }
                 let mut leaves = false;
                 match &arm.body {
                     Expr::Block(block, _) => { leaves = bounding_block(walk, block, &mut inner, context, program, words, &mut &mut *ask); },
