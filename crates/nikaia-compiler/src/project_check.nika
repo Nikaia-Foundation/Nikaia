@@ -355,6 +355,39 @@ fn project_check_let_raw_sinks_through(
 	return kept
 }
 
+/// **A dependency's pointer code builds where the application admits it**
+/// (ADR-pointers-v1 D10, as ADR-raw-sinks-1 D4, D5 for a raw sink): the
+/// application's own code (`package` empty) needs no key; a dependency's
+/// first operation on a raw pointer is refused with `NK1309` unless
+/// `unsafe-pointers = true` under `[allow.packages.NAME]` or
+/// `--allow=NAME:unsafe-pointers` admits it. `operations` are in source
+/// order, as `ProjectCheckHost::pointer_operations` hands them.
+fn project_check_pointers_admitted(
+	operations: Vec[CheckFinding],
+	allow: ref Vec[String],
+	package: ref String,
+) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	if package.is_empty() || project_check_pointers_allowed(allow, package) {
+		return refused
+	}
+	let first = operations.first() ?? return refused
+	let mut said = first.clone()
+	said.message = f"{said.message} The package `{package}` holds pointer code, and the application does not admit it."
+	said.notes.push(f"Only the first pointer operation of the file is named; `--trust` lists each of `{package}`'s.")
+	said.help = f"If the application trusts `{package}`'s pointer code, `unsafe-pointers = true` under `[allow.packages.{package}]` in its manifest builds it, or `--allow={package}:unsafe-pointers` for one build."
+	refused.push(said)
+	return refused
+}
+
+/// **Whether the application admits `package`'s pointer code**
+/// (ADR-pointers-v1 D10): `NAME:unsafe-pointers` among the words of its
+/// `[allow.packages.NAME]` and `--allow`.
+pub fn project_check_pointers_allowed(allow: ref Vec[String], package: ref String) -> bool {
+	let word = f"{package}:unsafe-pointers"
+	return allow.iter().any(fn(given) { given == word })
+}
+
 /// **The `[allow]` key and source a raw sink's `NK1308` names**
 /// (ADR-raw-sinks-1 D15), read from its help: `untrusted-paths-read` and
 /// `args` from ``untrusted-paths-read = ["args"]``; the source empty where
@@ -476,6 +509,9 @@ pub trait ProjectCheckHost {
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
 	/// `check_against` kept; asked only at `unproved-checks = "error"`.
 	fn unproved_checks(ref self, source: ref String) -> Vec[CheckFinding] sync
+	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D10),
+	/// in source order, as an `NK1309`, over the facts `check_against` kept.
+	fn pointer_operations(ref self) -> Vec[CheckFinding] sync
 	/// How many calls a `sync` function may not make (`contracts::sync`); the
 	/// host keeps them, named by their index.
 	fn sync_violations(ref self) -> i64 sync
@@ -540,6 +576,7 @@ pub fn project_check_check[H: ProjectCheckHost](
 	// separate: it asks about the **boundary** of the build rather than about a
 	// type, and it needs the manifest rather than a ledger.
 	all.extend(host.foreign_check())
+	all.extend(project_check_pointers_admitted(host.pointer_operations(), allow, package))
 	if unproved_checks == "error" {
 		all.extend(host.unproved_checks(source))
 	}

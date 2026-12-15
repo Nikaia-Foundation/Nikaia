@@ -39,6 +39,10 @@ pub(crate) fn raw_sinks_allow_value(table: &str, key: &str, word: &str, text: &s
 }
 
 pub(crate) fn raw_sinks_allow_key(table: &str, key: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
+    if key == "unsafe-pointers" {
+        if table.starts_with("[allow.packages.") { return Ok(()); }
+        return Err(nikaia_std::error::throwing(Refused::Because(format!("`unsafe-pointers` in `{}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted under `[allow.packages.NAME]`.", table)), &"raw_sinks_allow_key"));
+    }
     if !contains(&raw_sinks_allow_keys(), key) {
         let expected = choices(&raw_sinks_allow_keys());
         return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` has no key called `{}`. The keys are: {}.", table, key, expected)), &"raw_sinks_allow_key"));

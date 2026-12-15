@@ -667,6 +667,15 @@ pub fn project_settings_allowed(
 			},
 			null => {},
 		}
+		// A dependency's pointer code (ADR-pointers-v1 D10): after its
+		// package's name alone, since the application's own needs no key.
+		if key == "unsafe-pointers" {
+			if !flag.contains(":") {
+				throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted as `--allow=NAME:unsafe-pointers`.")
+			}
+			allowed.push(flag.clone())
+			continue
+		}
 		if !raw_sinks_allow_keys().iter().any(fn(known) { known == key }) {
 			let expected = raw_sinks_allow_keys().join(", ")
 			throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no raw sink. The keys are: {expected}, each alone or after a package's name and `:`.")

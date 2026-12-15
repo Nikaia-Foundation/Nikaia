@@ -99,6 +99,15 @@ fn raw_sinks_allow_value(
 /// where `table` is how the message names its table (`[allow]`,
 /// `[allow.packages.thumbs]`).
 fn raw_sinks_allow_key(table: ref String, key: ref String) throws {
+	// **A dependency's pointer code is admitted by the application**
+	// (ADR-pointers-v1 D10): its key stands under a package's table alone,
+	// since a package's own pointer code needs none.
+	if key == "unsafe-pointers" {
+		if table.starts_with("[allow.packages.") {
+			return
+		}
+		throw Refused::Because(f"`unsafe-pointers` in `{table}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted under `[allow.packages.NAME]`.")
+	}
 	if !contains(raw_sinks_allow_keys(), key) {
 		let expected = choices(raw_sinks_allow_keys())
 		throw Refused::Because(f"`{table}` has no key called `{key}`. The keys are: {expected}.")

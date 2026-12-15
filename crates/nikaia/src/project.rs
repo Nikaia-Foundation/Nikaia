@@ -2877,6 +2877,15 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         }
     }
 
+    // What the check's walk recorded, handed through as it is
+    // (ADR-pointers-v1 D10, ADR-platform-layer-v1): the key is Nikaia's.
+    fn pointer_operations(&self) -> Vec<check::Finding> {
+        match &*self.facts.borrow() {
+            Some(facts) => facts.pointer_operations_found(),
+            None => Vec::new(),
+        }
+    }
+
     fn foreign_check(&self) -> Vec<check::Finding> {
         let mut found = crate::foreign::check(
             self.parsed,
@@ -3389,6 +3398,17 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                         &unit.source,
                     )
                     + &nikaia_compiler::trust::render_allowed(&settings.words.allow)
+                    // Each pointer operation and their number (ADR-pointers-v1
+                    // D10), as the check's walk recorded them.
+                    + &self.propagation(at as usize).pointer_operations_report(
+                        &unit.source,
+                        &unit.path.display().to_text(),
+                        unit.package.as_deref().unwrap_or(""),
+                        project_check::project_check_pointers_allowed(
+                            &settings.words.allow,
+                            unit.package.as_deref().unwrap_or(""),
+                        ),
+                    )
             }
             other => unreachable!("no `--explain` report `{other}`"),
         }
