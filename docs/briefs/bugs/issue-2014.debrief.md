@@ -1,0 +1,14 @@
+1. **Most cost:** a bootstrap deadlock. The binary built with the made_here fix lowered `check_declared.rs` and `proofs_book.rs` into Rust that rustc refused, so the next build failed. To get out, I put back HEAD's copies of my six lowered files, switched the fix off, built the two defect fixes, then switched it back on. That is three full cycles, and one I killed partway.
+2. **Looked up:** where `ordered_texts` is set and used (`check_core_ops`, `emit_core_flow`); how the emitter knows a name is kept (`walk.kept_names`, `emit_stmt_a_kept_name`); the `Code` AST type for a `fn` parameter's result; and that `Text` has no `PartialEq<&Text>`.
+3. **Checks:** lower-std, build and fixpoint (needed); the three tests, each also run on `$NIKAIA_OLD`; the probe; fmt; clippy; pre-push. Wasted: one cycle started with a binary that would only regenerate the broken files, and killed. Also one `nikaia run` of a test file inside `tests/compiler`, which refuses non-entry files.
+4. **One change:** add to builder.md "Lowering" what to do when a compiler change makes the next binary lower std into code rustc refuses. Restore your own lowered outputs from HEAD by name, disable the change, fix the exposed defects first, then re-enable it. Today the rule against hand-resetting `lowered/` leaves this case unclear.
+5. **What the issue lacked:**
+   - `wrong I7`: the issue suspected `copies_text` lacks an Index case. The place is right, but the case belongs in `made_here` only; in `copies_text` it also changes the local's text tier.
+   - `rules-gap`: the issue noted that adding the case "broke check_declared.rs, proofs_book.rs", but did not say both reproduce on develop with a typed `let x: String = …clone()`. A probe of the typed form would have shown they are older defects at once.
+6. **Traps:**
+   - Fact: Lowering | A change to buffers.nika's keep plan can make the next binary lower std files into Rust that rustc refuses. Build the fixes for what it exposes first, with the change disabled, or the build cannot get past the first cycle.
+   - Fact: Core | `nikaia run tests/compiler/tests/X.nika` refuses because the file is not the project's entry. Copy it to the scratchpad, or use `nikaia test --project tests/compiler --filter X`.
+   - Fact: Lowering | A kept buffer (`put` or `put_viewed`) lowers to `&Text`, and `Text == &Text` does not compile. A comparison with a kept side needs the `AsRef::<str>` form, which the `text_equalities` fact now gives.
+7. **Next builder in this area:**
+   - Fact: Buffers and keeps | Key files are buffers.nika (`made_here`, `call_origins`, `copies_text`), emit_stmt.nika (`emit_stmt_kept`, `kept_names`) and emit_core_flow.nika (`emit_core_binary`).
+   - Fact: Buffers and keeps | As of 2026-11-21 (f3456071), a lambda body of plain text passed for a `fn(ref String) -> String?` parameter still fails in rustc (missing `Some`). A named function with the same body works.
