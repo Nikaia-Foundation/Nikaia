@@ -1,0 +1,12 @@
+1. **Most cost:** trying to look at the chart. `convert` has no rsvg delegate, `msvg:` failed and there is no cairosvg, so three turns gave nothing and I checked the SVG only as text. Next came the path error: `fs::Root::Dir(".")` refuses an absolute `--history`, so the tool must run from the history's own directory.
+2. **Looked up:** the site's theme blocks in `nikaia.css` (5 blocks, 2 pairs with identical values), how `site-build.sh` puts the table in place of the marker (raw HTML passes through kramdown), and that the history lives on `origin/bench-history:history.tsv`. A brief line could have named all three.
+3. **Checks:** `nikaia check`, `nikaia fmt`, `test --filter bench_history` (with `--bless`, then `--both-settings`), the fails-before run through HEAD's tool copied to the scratchpad, and `pre-push`. The render attempts were wasted. No build or `lower-std` was needed: the tool is run, not lowered.
+4. **One change:** in builder.md, say that a `tools/*.nika` run by `nikaia run` (not under `lowered/`) needs no build cycle, and that its fails-before run uses `git show HEAD:tools/X.nika` run through the same binary, since the change can't be stashed.
+5. **What the issue lacked:**
+   - `rules-gap`: no way given to look at the published SVG (no renderer), so item 3's "readable" can't be checked by a builder.
+   - `rules-gap`: item 5's "named per row" needs data `history.tsv` lacks, while the issue forbids changing its format.
+   - `knowledge: Scripts | tools/bench-history.nika resolves --history/--out relative to the working directory and refuses absolute paths (fs::Root::Dir("."))`.
+6. Fact: Core | The container has no SVG rasterizer (no rsvg-convert, no cairosvg; ImageMagick's msvg fails), so check a generated SVG by its text.
+   Fact: Scripts | `tools/bench-history.nika` refuses an absolute `--history` path ("the name leaves the root it was given"); run it from the directory holding the history.
+7. Fact: Website benchmarks | The real history is `git fetch origin bench-history; git show origin/bench-history:history.tsv` (130 rows on 2026-12-08: game on 11-23, 12-06 and 12-07; yaml and solver on 12-07 only); render it with `nikaia run tools/bench-history.nika -- page --history history.tsv --out out`.
+   Fact: Website benchmarks | The table HTML helpers (`table_head`, `marked_cell`, `plain_cell`) and the CSS classes `bench`, `num`, `bench-win`, `bench-loss`, `bench-even` came in with commit 8bd897e4 (2026-12-08); the tests are `bench_history_page` and `bench_history_marks`.
