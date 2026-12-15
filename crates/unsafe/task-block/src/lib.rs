@@ -879,6 +879,9 @@ impl Block {
             Some(parked) if number(parked.start) == number(ptr) => chain.hint,
             _ => {
                 if self.give_run(chain, ptr) {
+                    // After the run is gone: `refilter` reads the chain, which
+                    // `give_run`'s argument may not see borrowed meanwhile.
+                    self.refilter();
                     return true;
                 }
                 let Some(&at) = chain.numbered.get(&number(ptr)) else {
@@ -903,7 +906,7 @@ impl Block {
     }
 
     /// Give back the run that starts at `ptr`, where one does: whether it
-    /// did.
+    /// did. The caller refilters once `chain` is no longer borrowed.
     #[inline(always)]
     fn give_run(&self, chain: &mut Chain, ptr: *mut u8) -> bool {
         if let Some(at) = chain.runs.iter().position(|&(start, _)| start == ptr) {
@@ -912,7 +915,6 @@ impl Block {
             unsafe { System.dealloc(start, run_layout(segments)) };
             SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
             chain.extra -= segments;
-            self.refilter();
             return true;
         }
         false
