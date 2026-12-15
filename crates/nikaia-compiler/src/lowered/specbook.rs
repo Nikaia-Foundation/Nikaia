@@ -194,7 +194,7 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
     for v in lines.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let ordinal = nikaia_std::index::or(nth.get(nikaia_std::index::as_text(&v.file)), || 0) + 1;
-        nth.insert(nikaia_std::block::Text::from(v.file.to_string()), ordinal);
+        nth.insert_in(nikaia_std::block::Text::from(v.file.to_string()), ordinal, nikaia_std::block::place::Block);
         #[allow(unused_mut)] let mut notes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if v.discusses_a_refusal { notes.push_in(String::from("about-a-refusal"), nikaia_std::block::place::Turn); }
         if v.sketch { notes.push_in(String::from("sketch"), nikaia_std::block::place::Turn); }

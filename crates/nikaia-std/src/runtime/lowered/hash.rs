@@ -58,11 +58,11 @@ pub const TEXT_LONG: i64 = 17;
 #[inline(always)]
 pub fn text_words(bytes: &[u8]) -> (i64, u64, u64) {
     let len = bytes.len() as i64;
-    if len > 16 { return (TEXT_LONG, 0, 0); }
+    if len > 16 { return (TEXT_LONG, 0u64, 0u64); }
     if len >= 8 { return (TEXT_WORDS, u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (0) as usize) }), u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (nikaia_std::proven::sub::<i64>(len, 8)) as usize) })); }
     if len >= 4 { return (TEXT_HALVES, u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (0) as usize) }) as u64, u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (nikaia_std::proven::sub::<i64>(len, 4)) as usize) }) as u64); }
     if len > 0 { return (TEXT_BYTES, *unsafe { nikaia_std::proven::read(&bytes, (0) as usize) } as u64, (*unsafe { nikaia_std::proven::read(&bytes, (nikaia_std::proven::sub::<i64>(len, 1)) as usize) } as u64) << 8 | *unsafe { nikaia_std::proven::read(&bytes, (len / 2) as usize) } as u64); }
-    (TEXT_EMPTY, 0, 0)
+    (TEXT_EMPTY, 0u64, 0u64)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

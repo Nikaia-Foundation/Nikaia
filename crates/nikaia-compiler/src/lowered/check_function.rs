@@ -1495,6 +1495,6 @@ pub(crate) fn check_function_shape_reason(file: &ParsedView<'_, '_, '_, '_, '_, 
             _ => { },
         }
     }
-    (format!("`{}` in its parameter list", parameter), 0)
+    (format!("`{}` in its parameter list", parameter), 0u32)
 }
 

@@ -2751,6 +2751,22 @@ fn check_core_flow_fallback_set(
 	}
 }
 
+/// **A value written in literals alone** (#3453): an integer sum of
+/// literals, or a tuple whose parts are such values or other literals. It
+/// names nothing, so it is measured after the handler's scope is gone.
+fn check_core_flow_written_literally(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Tuple(parts, _) => parts.iter().all(fn(part) {
+			check_core_flow_written_literally(part)
+		}),
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		else => written_in_literals(expr),
+	}
+}
+
 fn check_core_flow_try_catch[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2931,6 +2947,20 @@ fn check_core_flow_try_catch[H: CheckHost](
 		}
 	}
 	let value = literal ?? parts_built ?? handled
+	// **A fallback of literals fits what the guarded half answers**
+	// (ADR-285 D24, #3453): `one(5) catch { 300 }` of a `u8` is `NK1116`,
+	// as `let x: u8 = 300` is, and so is a part of a tuple.
+	if !leaves {
+		match tail_value_of(handler) {
+			tail => {
+				if check_core_flow_written_literally(tail) {
+					let want: Ty? = answers.clone()
+					state.constant_fits(world, tail, want, span)
+				}
+			},
+			null => {},
+		}
+	}
 	// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
 	// `async(detached) fn { … } catch { f }` gives the handle, and `f`
 	// stands in for the task's value, so it is of the `T` of

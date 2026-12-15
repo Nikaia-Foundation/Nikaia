@@ -1,0 +1,39 @@
+a is missing
+  raised at sync_fail
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at a_call
+    arrived at a_call
+a is missing
+  raised at fail
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at b_method
+    arrived at b_method
+a is missing
+  raised at sync_fail
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at d_lambda
+    arrived at d_lambda
+c
+b is broken
+  raised at load_later
+  started at e_caught
+  arrived at e_caught
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+z
+a is missing
+  raised at sync_fail
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at f_loop
+    arrived at f_loop

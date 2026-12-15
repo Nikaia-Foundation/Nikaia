@@ -1117,19 +1117,28 @@ impl EmitState {
 					out.push(f"; {checks ?? ""}__nikaia_rule }}")
 				}
 			},
-			Expr::Closure { params, mutable, body, .. } => self.emit_core_closure(
-				world,
-				walk,
-				out,
-				host,
-				node,
-				params,
-				mutable,
-				body,
-				depth,
-				flow,
-				scope,
-			),
+			Expr::Closure { params, mutable, body, .. } => {
+				// **A lambda's body is no group's main line** (ADR-async-v7
+				// D21, #3440): its failure leaves the lambda, and the call
+				// that runs it waits for the group's tasks; a `.await` there
+				// is not Rust in a closure that does not pause.
+				let gates = walk.async_gates.clone()
+				walk.async_gates = []
+				self.emit_core_closure(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					params,
+					mutable,
+					body,
+					depth,
+					flow,
+					scope,
+				)
+				walk.async_gates = gates
+			},
 			Expr::Unary { op, expr, .. } => self.emit_expr_unary(
 				world,
 				walk,
