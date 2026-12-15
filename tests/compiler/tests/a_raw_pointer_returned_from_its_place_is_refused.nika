@@ -1,0 +1,15 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a parameter's place is not
+// returned (NK2307); the help names raw::alloc.
+use std::raw
+
+fn leak(mut xs: Vec[i64]) -> raw::PointerMut[i64] {
+	unsafe {
+		return raw::address_mut(xs[0])
+	}
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = [1, 2]
+	let p = leak(v)
+	println(f"{v.len()}")
+}
