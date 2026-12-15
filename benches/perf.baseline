@@ -43,8 +43,8 @@ nikaia kernels benches/solver-kernels.nika
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 51970703322 2 46c565e8994da174 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 24174679575
+row check.drive compile 49682514142 2 83c696ab6dde08a9 {nikaia} check --bounds scripts/drive.nika
+count perf-aarch64 check.drive 29304968366
 row check.gate compile 1361648687 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 878423148
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
