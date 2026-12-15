@@ -27,6 +27,8 @@ use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
+use nikaia_std::raw::Address as _;
+#[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
 use nikaia_std::env;
@@ -4073,4 +4075,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "13b47e19671d6ebfb2f4db50c1fc5b849876791374d6d347980d94b89b7d68fe";
+pub const LOWERED_DIGEST: &str = "f8833259e3d02aa90196938d87b3783ad47447d2a793117e9d1269881a1bf857";
