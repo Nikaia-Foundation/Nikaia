@@ -146,7 +146,24 @@ impl<T> MapTable<T> {
     pub(crate) fn slot(&self, slots: raw::PointerMut<T>, i: i64) -> raw::PointerMut<T> {
         ();
         ();
+        if raw::size_of::<T>() == 0 {
+            unsafe {
+                let below = (u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_add(1u64).wrapping_mul(u64::try_from(raw::align_of::<T>()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")));
+                return nikaia_std::index::or(raw::from_address::<T>(slots.to_address().wrapping_sub(below)), || slots.into());
+            };
+        }
         unsafe { return (slots).offset((!i) as isize); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub fn index_of(&self, bucket: raw::PointerMut<T>) -> i64 {
+        ();
+        ();
+        let step = if raw::size_of::<T>() == 0 { raw::align_of::<T>() } else { raw::size_of::<T>() };
+        let slots = self.end;
+        let gap = unsafe { slots.to_address().wrapping_sub(bucket.to_address()) };
+        ((gap / u64::try_from(step).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_sub(1u64) & self.mask as u64) as i64
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -202,7 +219,33 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find(&self, hash: u64, eq: &mut impl FnMut(&T) -> bool) -> Option<i64> {
+    pub fn find(&self, hash: u64, eq: &mut impl FnMut(&T) -> bool) -> Option<raw::PointerMut<T>> {
+        ();
+        ();
+        let tag = tag_of(hash);
+        let mut pos = (hash & self.mask as u64) as i64;
+        let mut stride: i64 = 0;
+        let slots = self.end;
+        let control = unsafe { slots.cast::<u8>() };
+        unsafe {
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            loop {
+                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (pos) as usize) });
+                for bit in group.eq(simd::splat(tag)).positions() {
+                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
+                    let bucket = self.slot(slots, index);
+                    if eq(&(*(bucket).as_ptr().add((0) as usize))) { return Some(bucket); }
+                }
+                if group.eq(simd::splat(255u8)).any() { return None; }
+                stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
+                pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub fn find_index(&self, hash: u64, eq: &mut impl FnMut(&T) -> bool) -> Option<i64> {
         ();
         ();
         let tag = tag_of(hash);
@@ -227,7 +270,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find_or_insert_index(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (bool, i64) {
+    pub fn find_or_insert(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
         ();
         ();
         {
@@ -249,14 +292,15 @@ impl<T> MapTable<T> {
                 let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (pos) as usize) });
                 for bit in group.eq(simd::splat(tag)).positions() {
                     let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
-                    if eq(&(*(({
+                    let bucket = {
                         ();
                         ();
                         self.slot(slots, index)
-                    })).as_ptr().add((0) as usize))) {
+                    };
+                    if eq(&(*(bucket).as_ptr().add((0) as usize))) {
                         ();
                         ();
-                        return (true, index);
+                        return (Some(bucket), index);
                     }
                 }
                 if insert < 0 {
@@ -267,7 +311,7 @@ impl<T> MapTable<T> {
                     let at = insert & self.mask;
                     ();
                     ();
-                    return (false, {
+                    return (None, {
                         ();
                         ();
                         self.fixed(control, at)
@@ -314,8 +358,8 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
-    pub fn insert(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
+    #[inline(never)]
+    pub fn insert(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         let slots = self.end;
@@ -345,9 +389,14 @@ impl<T> MapTable<T> {
         };
         ();
         ();
+        let grown = self.end;
         ();
         ();
-        index
+        {
+            ();
+            ();
+            self.slot(grown, index)
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -418,6 +467,25 @@ impl<T> MapTable<T> {
                 self.slot(slots, at)
             }).read()
         })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn remove_bucket(&mut self, bucket: raw::PointerMut<T>) -> Option<T> {
+        ();
+        ();
+        let index = {
+            ();
+            ();
+            self.index_of(bucket)
+        };
+        ();
+        ();
+        {
+            ();
+            ();
+            self.remove_at(index)
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

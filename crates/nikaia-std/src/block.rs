@@ -437,8 +437,8 @@ impl<F: ?Sized> DeepSize for crate::func::Kept<F> {
     }
 }
 
-/// **`std`'s own map** (`collections::HashMap`): its table as `hashbrown`
-/// allocated it, and what its keys and values hold.
+/// **`std`'s own map** (`collections::HashMap`): its table as hashbrown's
+/// layout sizes it (`runtime/table.nika`), and what its keys and values hold.
 impl<K: DeepSize, V: DeepSize, S> DeepSize for crate::map::HashMap<K, V, S> {
     fn heap(&self) -> usize {
         self.outside_size() + self.iter().map(|(k, v)| k.heap() + v.heap()).sum::<usize>()

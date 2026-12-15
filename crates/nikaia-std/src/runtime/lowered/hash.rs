@@ -77,15 +77,15 @@ pub fn same_text(class: i64, stored: &[u8], len: i64, first: u64, last: u64) -> 
     let n = stored.len() as i64;
     if n != len { return false; }
     if class == TEXT_WORDS {
-        if n < 8 { return false; }
+        if len < 8 { return false; }
         return u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&stored, (0) as usize) }) ^ first | u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&stored, (nikaia_std::proven::sub::<i64>(n, 8)) as usize) }) ^ last == 0u64;
     }
     if class == TEXT_HALVES {
-        if n < 4 { return false; }
+        if len < 4 { return false; }
         return u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&stored, (0) as usize) }) as u64 ^ first | u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&stored, (nikaia_std::proven::sub::<i64>(n, 4)) as usize) }) as u64 ^ last == 0u64;
     }
     if class == TEXT_BYTES {
-        if n < 1 { return false; }
+        if len < 1 { return false; }
         let tail = (*unsafe { nikaia_std::proven::read(&stored, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) } as u64) << 8 | *unsafe { nikaia_std::proven::read(&stored, (n / 2) as usize) } as u64;
         return *unsafe { nikaia_std::proven::read(&stored, (0) as usize) } as u64 ^ first | tail ^ last == 0u64;
     }

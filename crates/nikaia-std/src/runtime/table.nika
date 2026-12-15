@@ -195,12 +195,36 @@ impl MapTable[T] {
 	/// Bucket `i`'s slot, of `slots`, the control bytes' address as a slot's:
 	/// the slots run backward from there, as hashbrown's `bucket(i)` counts
 	/// them, so slot `mask` is the region's start: `-1 - i`, written `!i`,
-	/// which no `i` overflows (hashbrown's `ptr.sub(i + 1)`).
+	/// which no `i` overflows (hashbrown's `ptr.sub(i + 1)`). A slot of no
+	/// size has no address of its own, so its pointer is the address `i + 1`
+	/// alignments below `slots`, as hashbrown's `Bucket::from_base_index`
+	/// makes one of the index: `index_of` reads the bucket back from either.
 	@inline(always)
 	fn slot(ref self, slots: raw::PointerMut[T], i: i64) -> raw::PointerMut[T] sync {
+		if raw::size_of[T]() == 0 {
+			unsafe {
+				let below = ((i as u64).wrapping_add(1)).wrapping_mul(raw::align_of[T]() as u64)
+				return raw::from_address[T](slots.to_address().wrapping_sub(below)) ?? slots
+			}
+		}
 		unsafe {
 			return slots.offset(!i)
 		}
+	}
+
+	/// The bucket whose slot `bucket` is, a pointer `find`, `find_or_insert`
+	/// or `insert` handed out (hashbrown's `Bucket::to_base_index`): the
+	/// slots between it and the control bytes, counted from 1. `map.rs`'s
+	/// vacant entry turns `insert`'s slot into the bucket its occupied entry
+	/// holds.
+	@inline(always)
+	pub fn index_of(ref self, bucket: raw::PointerMut[T]) -> i64 sync {
+		let step = if raw::size_of[T]() == 0 { raw::align_of[T]() } else { raw::size_of[T]() }
+		let slots = self.end
+		let gap = unsafe { slots.to_address().wrapping_sub(bucket.to_address()) }
+		// A bucket, masked to say so to the prover, which then drops the
+		// check of the conversion.
+		return ((gap / (step as u64)).wrapping_sub(1) & (self.mask as u64)) as i64
 	}
 
 	/// The control byte of bucket `i` and its mirror among the last 16.
@@ -253,10 +277,43 @@ impl MapTable[T] {
 		return index
 	}
 
-	/// The bucket holding the element `eq` says yes to, or nothing: hashbrown's
-	/// `find_inner`.
+	/// The slot of the element `eq` says yes to, or nothing: hashbrown's
+	/// `find`, which hands back the `Bucket`, so whoever reads or changes the
+	/// element does not work its address out again.
 	@inline(always)
-	pub fn find(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> i64? sync {
+	pub fn find(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> raw::PointerMut[T]? sync {
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					let bucket = self.slot(slots, index)
+					if eq(bucket[0]) {
+						return bucket
+					}
+				}
+				if group.eq(simd::splat(0xFF)).any() {
+					return null
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// The bucket of the element `eq` says yes to, or nothing: `find` by
+	/// index, for `map.rs`'s entry, which holds the bucket's index and not
+	/// its slot (#3754: the slot held from `entry` to `and_modify` is one
+	/// more value live across the caller's loop, and cost
+	/// `benches/brc/naive.nika` 5 %).
+	@inline(always)
+	pub fn find_index(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> i64? sync {
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
@@ -281,17 +338,17 @@ impl MapTable[T] {
 		}
 	}
 
-	/// `(true, the bucket holding the element eq says yes to)`, or `(false,
-	/// the bucket to insert it in)`, after making room for one more:
-	/// hashbrown's `find_or_find_insert_index`, whose `Ok` and `Err` the pair
-	/// is, as `HashTable::entry` calls it.
+	/// `(the slot of the element eq says yes to, its bucket)`, or `(null, the
+	/// bucket to insert it in)`, after making room for one more: hashbrown's
+	/// `find_or_find_insert_index`, whose `Ok(Bucket)` and `Err(index)` the
+	/// pair is, as `HashTable::entry` calls it.
 	@inline(always)
-	pub fn find_or_insert_index(
+	pub fn find_or_insert(
 		mut self,
 		hash: u64,
 		eq: fn(ref T) -> bool sync,
 		hasher: fn(ref T) -> u64 sync,
-	) -> (bool, i64) sync {
+	) -> (raw::PointerMut[T]?, i64) sync {
 		self.reserve(1, hasher)
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
@@ -305,8 +362,9 @@ impl MapTable[T] {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				for bit in group.eq(simd::splat(tag)).positions() {
 					let index = (pos + bit) & self.mask
-					if eq(self.slot(slots, index)[0]) {
-						return (true, index)
+					let bucket = self.slot(slots, index)
+					if eq(bucket[0]) {
+						return (bucket, index)
 					}
 				}
 				if insert < 0 {
@@ -320,7 +378,7 @@ impl MapTable[T] {
 				// builds no record of a loop with a `return` in its `for`.
 				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
 					let at = insert & self.mask
-					return (false, self.fixed(control, at))
+					return (null, self.fixed(control, at))
 				}
 				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
@@ -328,7 +386,7 @@ impl MapTable[T] {
 		}
 	}
 
-	/// `value` put in bucket `index`, which `find_or_insert_index` found
+	/// `value` put in bucket `index`, which `find_or_insert` found
 	/// free: hashbrown's `insert_tagged_at_index` and
 	/// `record_item_insert_at`.
 	@inline(always)
@@ -354,11 +412,22 @@ impl MapTable[T] {
 		}
 	}
 
-	/// `value`, which the table does not hold, put in; its bucket
-	/// (hashbrown's `insert`, which `HashTable::insert_unique` calls). Room is
-	/// made only where the bucket found is empty and none is left.
-	@inline(always)
-	pub fn insert(mut self, hash: u64, keep value: T, hasher: fn(ref T) -> u64 sync) -> i64 sync {
+	/// `value`, which the table does not hold, put in; its slot (hashbrown's
+	/// `insert`, which `HashTable::insert_unique` calls, and its `Bucket`).
+	/// Room is made only where the bucket found is empty and none is left.
+	/// Never inlined: its one caller is a vacant entry's insert, the cold
+	/// side of `entry(k).and_modify(..).or_insert(..)`, and inlined there its
+	/// second probe made the loop around the entry so large that
+	/// `benches/brc/naive.nika`'s main closure was no longer inlined into
+	/// `block_on` and kept its `lines()` state and the key's length on the
+	/// stack (#3754: 391.62 M instructions inlined, 383.86 M not).
+	@inline(never)
+	pub fn insert(
+		mut self,
+		hash: u64,
+		keep value: T,
+		hasher: fn(ref T) -> u64 sync,
+	) -> raw::PointerMut[T] sync {
 		let slots = self.end
 		let control = unsafe { slots.cast[u8]() }
 		// A bucket, masked again to say so to the prover.
@@ -371,7 +440,8 @@ impl MapTable[T] {
 			index = self.insert_grown(hash, hasher)
 		}
 		self.insert_at(hash, index, value)
-		return index
+		let grown = self.end
+		return self.slot(grown, index)
 	}
 
 	/// Room for one more made, out of line, and the bucket its probe finds
@@ -419,6 +489,15 @@ impl MapTable[T] {
 			self.set_ctrl(control, at, 0xFF)
 		}
 		return unsafe { self.slot(slots, at).read() }
+	}
+
+	/// The element of slot `bucket`, a pointer `find` handed out, taken out
+	/// as `remove_at` takes it (hashbrown's `erase` of a `Bucket`, which
+	/// works its index out of the pointer).
+	@inline
+	pub fn remove_bucket(mut self, bucket: raw::PointerMut[T]) -> T? sync {
+		let index = self.index_of(bucket)
+		return self.remove_at(index)
 	}
 
 	/// The element of bucket `index` moved out, its control byte left as it

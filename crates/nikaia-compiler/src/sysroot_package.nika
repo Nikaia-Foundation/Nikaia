@@ -405,6 +405,9 @@ pub fn sysroot_package_assemble(
 	// `s.quoted()`, which the prelude brings a program (Part I 1.3) and that
 	// index has no `lib.rs` module to bring.
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextQuoted as _;\n")
+	// `p.to_address()` of a raw pointer (ADR-pointers-v1 D2), as the prelude
+	// brings it: `std`'s map table reads a slot's bucket back from it (#3754).
+	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::raw::Address as _;\n")
 	imports.sort()
 	for import in imports {
 		rust.push_str("#[allow(unused_imports)]\n")
