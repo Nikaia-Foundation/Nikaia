@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1782] — 2026-12-15
+
+**n-body speed.nika takes the shuffle_with reduction back with its scratch local: 163 instructions a step at x86-64-v3, 313 on aarch64 against 324 (#3921)**
+- n-body speed.nika gets the shuffle_with reduction of #3881 back without the arm64 loss (#3921): the step's scratch is local, 163 instructions a step at x86-64-v3 (Rust #9 196.4), 313 on aarch64 against 324 before
+
 ## [0.0.1781] — 2026-12-15
 
 **Check the compiler package in 253 s: seeds as a worklist, the package's facts once per pass (#3110)**
