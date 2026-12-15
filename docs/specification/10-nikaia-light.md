@@ -2760,7 +2760,7 @@ fn focus_next(file: String, skipped: Vec[String]; global: Global = Global {}) th
 
 ---
 
-### 5.6. Inlining
+### 5.6. Inlining and Branch Weights
 
 **`@inline` asks that a function's body be copied to where it is called**
 ([ADR-370](adr/adr-370.md)). It stands before a function or a method:
@@ -2777,6 +2777,14 @@ fn digit(b: Bytes, i: i64) -> i64 {
     return (b[i] as i64) - 48
 }
 ```
+
+**`@cold`, `@likely` and `@unlikely` say which way the code usually goes**
+([ADR-370](adr/adr-370.md) D3). `@cold` stands before a function or a method
+that is rarely called; a branch that leads to its call is laid out as the
+unlikely one. `@likely(c)` and `@unlikely(c)` are `bool` expressions whose
+value is `c`'s and which say that `c` is usually `true` (`false`); they count
+where they are a condition. None of them changes what a program means. Where the
+compiler knows a weight itself - a `throw`'s path - it adds it; a written one wins.
 
 ## Chapter 6: Memory and Ownership
 
