@@ -426,8 +426,8 @@ pub fn emit_seeds_fill_calls(
 					let called = unit.text(name ?? continue)
 					if !is_public
 						&& !emit_seeds_private(tables, unit.words, called, args, ret_type) {
-							continue
-						}
+						continue
+					}
 					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 					let mut fixed = 0
 					for a in args {
@@ -689,9 +689,9 @@ fn emit_seeds_read_barriers(mut tables: EmitSeedsTables, units: ref Vec[ParsedVi
 							Item::Fn { name, args, ret_type, .. } => {
 								if name != null
 									&& emit_seeds_holds(tables, unit.words, args, ret_type) {
-										tables.trait_maps = true
-										tables.barriers.insert(unit.text(name ?? continue))
-									}
+									tables.trait_maps = true
+									tables.barriers.insert(unit.text(name ?? continue))
+								}
 							},
 							else => {},
 						}
@@ -1246,7 +1246,7 @@ fn emit_seeds_handed(
 			}
 			let into = flows[callee] ?? return
 			for i in into {
-				if i < args.len() {
+				if i >= 0 && i < args.len() {
 					emit_seeds_handed(tables, flows, words, args[i], out)
 				}
 			}
@@ -1330,8 +1330,8 @@ pub fn emit_seeds_pinned(
 									let v = f.value ?? continue
 									if emit_seeds_makes_a_map(words, v)
 										&& !returned.contains(f"{name}.{words.resolve(f.name)}") {
-											pinned.insert(node_key(v))
-										}
+										pinned.insert(node_key(v))
+									}
 								}
 							},
 							else => {},
@@ -1703,9 +1703,9 @@ fn emit_seeds_run(
 			run.at += 1
 			while run.at < run.c.len()
 				&& (run.c[run.at].is_alphanumeric() || run.c[run.at] == '_') {
-					run.out.push(run.c[run.at])
-					run.at += 1
-				}
+				run.out.push(run.c[run.at])
+				run.at += 1
+			}
 			continue
 		}
 		if ch.is_alphanumeric() || ch == '_' {

@@ -367,7 +367,7 @@ pub(crate) fn published(own: &Ledger, field: &str) -> bool {
     let dot = find_text(&c, 0, ".");
     if dot < 0 { return false; }
     let owner = slice(&c, 0, dot);
-    let name = slice(&c, dot + 1, c.len() as i64);
+    let name = slice(&c, unsafe { nikaia_std::proven::add::<i64>(dot, 1) }, c.len() as i64);
     let contract = match *nikaia_std::index::get(&own.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !contract.public { return false; }
     for one in contract.fields.iter() { if one.name == name && one.public { return true; } }

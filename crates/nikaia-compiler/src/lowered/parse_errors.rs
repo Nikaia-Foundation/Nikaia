@@ -263,7 +263,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl F
     let mut message = what_was_expected(error);
     if error.has_message {
         let parts = first_sentence(&error.message);
-        message = nikaia_std::block::Text::from((*(&parts[0])).to_string());
+        message = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
         if parts.len() > 1 { help = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string())); }
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
