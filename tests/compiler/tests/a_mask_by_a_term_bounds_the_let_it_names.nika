@@ -1,0 +1,65 @@
+// `let index = h & mask` of two terms is within `0..=mask` where `mask` is
+// not below zero, as a loop's mask is (#3682): the precondition of `need`
+// is proved at each call, so the program builds (#3754). One side read is
+// enough, the other may be a call's result: `read`'s index is proved
+// (`.bounds`).
+struct Table {
+	mask: i64,
+	assert(mask >= 0 && mask < 1024),
+}
+
+impl Table {
+	fn need(ref self, index: i64) -> i64 {
+		assert(index >= 0 && index <= self.mask)
+		return index
+	}
+
+	// The mask a field of `self`.
+	fn bucket(ref self, hash: i64) -> i64 {
+		let index = hash & self.mask
+		return self.need(index)
+	}
+
+	// One side the prover does not read: the field bounds it alone.
+	fn after(ref self, pos: i64, bits: Vec[i64]) -> i64 {
+		let mut index = 0
+		index = (pos + bits.len() * 3) & self.mask
+		return self.need(index)
+	}
+}
+
+fn need(index: i64, mask: i64) -> i64 {
+	assert(index >= 0 && index <= mask)
+	return index
+}
+
+// The mask a parameter, known not below zero past the guard.
+fn give(hash: i64, mask: i64) -> i64 {
+	if mask < 0 {
+		return 0
+	}
+	let index = hash & mask
+	return need(index, mask)
+}
+
+fn spread(h: i64) -> i64 sync {
+	return h * 31 + 7
+}
+
+// The mask's other side a call's result, which the walk does not read.
+fn read(v: Vec[i64], mask: i64, h: i64) -> i64 sync {
+	assert(v.len() >= mask + 1)
+	if mask < 0 {
+		return 0
+	}
+	let i = spread(h) & mask
+	return v[i]
+}
+
+fn main() throws {
+	let table = Table { mask: 15 }
+	println(table.bucket(37))
+	println(table.after(5, [1, 2]))
+	println(give(-3, 7))
+	println(read([10, 20, 30, 40], 3, 2))
+}

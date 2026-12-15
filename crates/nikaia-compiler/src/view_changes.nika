@@ -134,6 +134,15 @@ struct VcWalk {
 	/// `::name`, each with whether it is the unit's own, looked up once per
 	/// call rather than by a scan of every function at each one.
 	methods: collections::BTreeMap[String, Vec[(bool, String)]],
+	/// The parameters of the function walked, `self` among them: a place
+	/// that outlives every place of its body (ADR-pointers-v1 D6).
+	params: collections::BTreeSet[String],
+	/// The unit's `extern` declarations, by name: C may keep a pointer it
+	/// is handed (ADR-c-boundary-v1 D9).
+	externs: collections::BTreeSet[String],
+	/// The statements that are the value of the function walked, by their
+	/// first byte: its body's last expression, and an `unsafe` block's there.
+	tails: collections::BTreeSet[i64],
 }
 
 // A call among a statement's expressions, as the walk asks about it: a method
@@ -184,31 +193,26 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		},
 		lets: collections::BTreeMap(),
 		methods: methods,
+		params: collections::BTreeSet(),
+		externs: collections::BTreeSet(),
+		tails: collections::BTreeSet(),
 	}
-	let none: Vec[VcView] = []
 	for item in ask.items {
 		match item.node {
-			Item::Fn { body, .. } => vc_block_from(
-				body,
-				none,
-				vc_position_parameters(item.span, ask),
-				ask,
-				holes_of,
-				walk,
-			),
+			Item::Extern { declarations, .. } => {
+				for declaration in declarations {
+					walk.externs.insert(ask.names.resolve(declaration.node.name).clone())
+				}
+			}
+			else => {},
+		}
+	}
+	for item in ask.items {
+		match item.node {
+			Item::Fn { .. } => vc_function(item, ask, holes_of, walk),
 			Item::Impl { methods, .. } => {
 				for method in methods {
-					match method.node {
-						Item::Fn { body, .. } => vc_block_from(
-							body,
-							none,
-							vc_position_parameters(method.span, ask),
-							ask,
-							holes_of,
-							walk,
-						),
-						else => {},
-					}
+					vc_function(method, ask, holes_of, walk)
 				}
 			}
 			else => {},
@@ -270,6 +274,53 @@ fn vc_owns(contract: ref FnContract, index: i64) -> bool {
 	}
 	return (contract.keeps.contains(param) && !signature.params[index].1.is_a_view())
 		|| signature.mutable.contains(param)
+}
+
+/// The walk of one function's body, with its parameters and the statements
+/// that are its value known to the walk (ADR-pointers-v1 D6).
+fn vc_function(
+	item: ref Spanned[Item],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	match item.node {
+		Item::Fn { body, receiver, args, ret_type, .. } => {
+			walk.params.clear()
+			walk.tails.clear()
+			if receiver != null {
+				walk.params.insert("self")
+			}
+			for arg in args {
+				walk.params.insert(ask.names.resolve(arg.name).clone())
+			}
+			if ret_type != null {
+				vc_tails(body, walk)
+			}
+			let none: Vec[VcView] = []
+			vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk)
+		}
+		else => {},
+	}
+}
+
+/// The statements that are the value of `block`: its last expression, and
+/// the last of an `unsafe` block there.
+fn vc_tails(block: ref Block, mut walk: VcWalk) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	let last = block.stmts[block.stmts.len() - 1]
+	match last.node {
+		Stmt::Expr(value) => {
+			walk.tails.insert(last.span.start as i64)
+			match value {
+				Expr::Unsafe(inner, _) => vc_tails(inner, walk),
+				else => {},
+			}
+		}
+		else => {},
+	}
 }
 
 /// The position of the parameter `name`, or `-1`.
@@ -1201,8 +1252,8 @@ fn vc_view_of(
 			}
 			if !ask.coalesced.contains(id_of(value) as i64)
 				&& !ask.coalesced.contains(id_of(fallback) as i64) {
-					return null
-				}
+				return null
+			}
 			return vc_place_view(at, name, left, outer, ask)
 		}
 		Expr::Call { func, args, .. } => {
@@ -1526,8 +1577,8 @@ fn vc_kept_in_places(
 			|| held_at == source_at
 			|| held_at >= args.len()
 			|| source_at >= args.len() {
-				continue
-			}
+			continue
+		}
 		let holder = root_of(ask.names, args[held_at]) ?? continue
 		let root = root_of(ask.names, args[source_at]) ?? continue
 		let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1891,6 +1942,7 @@ fn vc_block_from(
 		let at = stmt.span.clone()
 		let refused_before = walk.findings.len()
 		vc_changes_in(stmt.node, at, views, ask, holes_of, nodes, walk)
+		vc_pointer_escapes(stmt.node, at, views, nodes, ask, walk)
 		if walk.findings.len() == refused_before {
 			vc_reads_in(stmt.node, at, views, ask, holes_of, walk)
 		}
@@ -1937,8 +1989,8 @@ fn vc_block_from(
 				if view.used == null
 					&& !view.lent_only
 					&& vc_mentions_stmt(stmt.node, name, ask, holes_of) {
-						view.used = vc_first_use(stmt.node, name, ask, holes_of) ?? at.clone()
-					}
+					view.used = vc_first_use(stmt.node, name, ask, holes_of) ?? at.clone()
+				}
 			}
 		}
 		match stmt.node {
@@ -2089,8 +2141,8 @@ fn vc_got_view(
 		Expr::MethodCall { receiver, method, .. } => {
 			if ask.names.resolve(method) != "get"
 				&& !ask.receiver_views.contains(id_of(value) as i64) {
-					return null
-				}
+				return null
+			}
 			let mut view = vc_place_view(at, name, receiver, outer, ask) ?? return null
 			view.lent_only = true
 			return view
@@ -2139,25 +2191,25 @@ fn vc_assign(
 	let viewer = vc_first_viewing(views, root)
 	if (whole && vc_looped_over(views, root))
 		|| (!whole && vc_any_watches(views, root, vc_path_of(target, ask))) {
-			vc_refuse(root, at, views, walk)
-		} else if whole && viewer >= 0 && declared.contains_key(root) {
-			// Given up (D3): the old data lives on under the old binding, the
-			// new value is a binding of its own.
-			let mut changed = false
-			let mut nodes: Vec[ref Expr] = []
-			let mut blocks: Vec[ref Block] = []
-			for k in j + 1..<block.stmts.len() {
-				if vc_changes(block.stmts[k].node, root, ask, holes_of, walk, nodes, blocks) {
-					changed = true
-					break
-				}
+		vc_refuse(root, at, views, walk)
+	} else if whole && viewer >= 0 && declared.contains_key(root) {
+		// Given up (D3): the old data lives on under the old binding, the
+		// new value is a binding of its own.
+		let mut changed = false
+		let mut nodes: Vec[ref Expr] = []
+		let mut blocks: Vec[ref Block] = []
+		for k in j + 1..<block.stmts.len() {
+			if vc_changes(block.stmts[k].node, root, ask, holes_of, walk, nodes, blocks) {
+				changed = true
+				break
 			}
-			walk.give_ups.rebound.insert(at.start as i64, changed)
-		} else if whole && viewer >= 0 && walk.lets.contains_key(root) {
-			// Given up in a nested block: the frame's keep.
-			let bound = walk.lets[root] ?? 0
-			walk.give_ups.kept.insert(bound, views[viewer].name.clone())
 		}
+		walk.give_ups.rebound.insert(at.start as i64, changed)
+	} else if whole && viewer >= 0 && walk.lets.contains_key(root) {
+		// Given up in a nested block: the frame's keep.
+		let bound = walk.lets[root] ?? 0
+		walk.give_ups.kept.insert(bound, views[viewer].name.clone())
+	}
 	if whole {
 		// The name holds other data now.
 		for mut view in views {
@@ -2649,8 +2701,8 @@ fn vc_last_pointing(views: ref Vec[VcView], root: ref String, moved: bool) -> i6
 			&& view.used != null
 			&& view.roots.contains(root)
 			&& (!moved || view.into_a_part) {
-				return i
-			}
+			return i
+		}
 		i -= 1
 	}
 	return -1
@@ -2769,6 +2821,239 @@ fn vc_refuse_pointer(
 		message: f"`{root}` is {verb} here, but the raw pointer `{name}` into it is used later.",
 		notes: [f"A pointer into `{root}` holds until `{root}` is moved, changed other than through the pointer, or ends."],
 		help: help,
+		warning: false,
+		labels: labels,
+	})
+}
+
+/// The pointer into a place that `expr` hands on, where it hands one on: a
+/// pointer variable, one made of it by `offset`, `reading` or `cast`, a
+/// `raw::address` of a place, or a literal that holds one of these.
+fn vc_pointer_carried(
+	expr: ref Expr,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	match expr {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				let carried = match field.value {
+					null => vc_pointer_named(ask.names.resolve(field.name), views),
+					value => vc_pointer_carried(value, at, views, ask),
+				}
+				if carried != null {
+					return carried
+				}
+			}
+			return null
+		}
+		Expr::Tuple(items, _) => {
+			for item in items {
+				let carried = vc_pointer_carried(item, at, views, ask)
+				if carried != null {
+					return carried
+				}
+			}
+			return null
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				let carried = vc_pointer_carried(item, at, views, ask)
+				if carried != null {
+					return carried
+				}
+			}
+			return null
+		}
+		else => {}
+	}
+	match vc_pointer_root(expr, ask) {
+		null => {}
+		root => return vc_pointer_named(root, views),
+	}
+	return vc_pointer_of(at, "", expr, views, ask)
+}
+
+/// The pointer into a place the variable `name` holds, where it holds one.
+fn vc_pointer_named(name: ref String, views: ref Vec[VcView]) -> VcView? {
+	let held = vc_last_named(views, name)
+	if held < 0 || !views[held].pointer {
+		return null
+	}
+	return views[held].clone()
+}
+
+/// **A pointer into a place does not leave the place's scope**
+/// (ADR-pointers-v1 D6): returned, kept in a parameter's place or by a
+/// callee's `keep` parameter, handed to an `extern` declaration or turned
+/// into an integer, it is `NK2307`. A task that uses one is `NK2501` (D9).
+fn vc_pointer_escapes(
+	stmt: ref Stmt,
+	at: ref Span,
+	views: ref Vec[VcView],
+	nodes: ref Vec[ref Expr],
+	ask: ref VcAsk,
+	mut walk: VcWalk,
+) {
+	match stmt {
+		Stmt::Return(value) => {
+			let returned = value ?? return
+			match vc_pointer_carried(returned, at, views, ask) {
+				null => {}
+				carried => {
+					vc_refuse_escape("returned", "return", at, carried, walk)
+					return
+				}
+			}
+		}
+		Stmt::Expr(value) => {
+			if walk.tails.contains(at.start as i64) {
+				match value {
+					Expr::Unsafe(_, _) => {}
+					else => {
+						match vc_pointer_carried(value, at, views, ask) {
+							null => {}
+							carried => {
+								vc_refuse_escape("handed back", "", at, carried, walk)
+								return
+							}
+						}
+					}
+				}
+			}
+		}
+		Stmt::Assign { target, value, .. } => {
+			let whole = match target {
+				Expr::Variable(_, _) => true,
+				else => false,
+			}
+			let root = root_of(ask.names, target) ?? ""
+			if !whole && walk.params.contains(root) {
+				match vc_pointer_carried(value, at, views, ask) {
+					null => {}
+					carried => {
+						vc_refuse_escape(f"kept in `{root}`", root, at, carried, walk)
+						return
+					}
+				}
+			}
+		}
+		else => {}
+	}
+	for node in nodes {
+		match node {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let called = ask.names.resolve(method)
+				if called == "to_address" {
+					match vc_pointer_carried(receiver, at, views, ask) {
+						null => {}
+						carried => {
+							vc_refuse_escape(
+								"turned into an integer",
+								"to_address",
+								at,
+								carried,
+								walk,
+							)
+							return
+						}
+					}
+				}
+				let kept_in = root_of(ask.names, receiver) ?? continue
+				if !walk.params.contains(kept_in) {
+					continue
+				}
+				for i in 0..<args.len() {
+					if !vc_method_keeps(called, i, ask, walk) {
+						continue
+					}
+					match vc_pointer_carried(args[i], at, views, ask) {
+						null => {}
+						carried => {
+							vc_refuse_escape(f"kept in `{kept_in}`", kept_in, at, carried, walk)
+							return
+						}
+					}
+				}
+			}
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Path(segments, _) => path_text(segments, ask.names),
+					Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+					else => "",
+				}
+				if callee == "" {
+					continue
+				}
+				let to_c = walk.externs.contains(callee)
+				for i in 0..<args.len() {
+					let keeps = vc_callee_keeps(callee, i, ask)
+					if !to_c && !keeps {
+						continue
+					}
+					match vc_pointer_carried(args[i], at, views, ask) {
+						null => {}
+						carried => {
+							let how = if to_c {
+								f"handed to the C function `{callee}`"
+							} else {
+								f"kept by `{callee}`"
+							}
+							vc_refuse_escape(how, callee, at, carried, walk)
+							return
+						}
+					}
+				}
+			}
+			else => {}
+		}
+	}
+}
+
+/// The refusal of a pointer into a place that would outlive the place
+/// (ADR-pointers-v1 D6): `NK2307`, naming the place and where.
+/// Whether `callee`'s contract keeps its `i`th argument (ADR-pointers-v1
+/// D6): a pointer handed there outlives the call.
+fn vc_callee_keeps(callee: ref String, i: i64, ask: ref VcAsk) -> bool {
+	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return false
+	let signature = contract.signature ?? return false
+	return i < signature.params.len() && contract.keeps.contains(signature.params[i].0)
+}
+
+fn vc_refuse_escape(
+	how: String,
+	word: ref String,
+	at: ref Span,
+	view: ref VcView,
+	mut walk: VcWalk,
+) {
+	let mut root: String = ""
+	for each in view.roots {
+		root = each.clone()
+		break
+	}
+	let name = view.name.clone()
+	let what = if name == "" {
+		f"a raw pointer into `{root}`"
+	} else {
+		f"the raw pointer `{name}` into `{root}`"
+	}
+	let shown = if word == "" {
+		name.clone()
+	} else {
+		word.clone()
+	}
+	let mut labels: Vec[CheckLabel] = [vc_label(at.clone(), shown, f"{what} is {how} here", true)]
+	if name != "" {
+		labels.push(vc_label(view.made.clone(), name, view.from.clone(), false))
+	}
+	walk.findings.push(Finding {
+		code: "NK2307",
+		span: at.clone(),
+		message: f"{what} is {how}, where it may outlive `{root}`.",
+		notes: [f"A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer."],
+		help: f"Memory that must outlive `{root}` is made with `raw::alloc` and given back with `raw::free`.",
 		warning: false,
 		labels: labels,
 	})
