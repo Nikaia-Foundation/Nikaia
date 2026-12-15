@@ -2747,11 +2747,201 @@ pub(crate) fn bounding_shift<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     let old = walk.arena.sub(now, by);
     let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     given.insert(nikaia_std::block::Text::from(name.to_string()), old);
-    for fact in facts.facts.iter_mut() { if walk.arena.mentions(*fact, name) { *fact = walk.arena.substitute(*fact, &given); } }
+    for fact in facts.facts.iter_mut() {
+        if walk.arena.mentions(*fact, name) {
+            let shifted = walk.arena.substitute(*fact, &given);
+            *fact = bounding_sums_folded(walk, shifted);
+        }
+    }
     let renamed = bounding_rename_axioms(walk, name, true);
     let was = match renamed.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
     let link = walk.arena.equal(was, old);
     bounding_push(&walk, facts, link);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct BoundsSum {
+    pub(crate) keys: Vec<String>,
+    pub(crate) parts: Vec<i64>,
+    pub(crate) times: Vec<i64>,
+    pub(crate) constant: i64,
+    pub(crate) leaves: i64,
+    pub(crate) fits: bool,
+}
+
+pub(crate) fn bounding_sums_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, fact: i64) -> i64 {
+    match walk.arena.at(fact) {
+        logic::SolverTerm::Le(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.le(x, y) }
+        },
+        logic::SolverTerm::Lt(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.lt(x, y) }
+        },
+        logic::SolverTerm::Ge(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.ge(x, y) }
+        },
+        logic::SolverTerm::Gt(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.gt(x, y) }
+        },
+        logic::SolverTerm::Eq(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.equal(x, y) }
+        },
+        logic::SolverTerm::Ne(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.unequal(x, y) }
+        },
+        logic::SolverTerm::Not(a) => {
+            let x = bounding_sums_folded(walk, a);
+            if x == a { fact } else { walk.arena.not(x) }
+        },
+        logic::SolverTerm::And(ref parts) => {
+            let (folded, changed) = bounding_parts_folded(walk, parts);
+            if changed { walk.arena.and(folded) } else { fact }
+        },
+        logic::SolverTerm::Or(ref parts) => {
+            let (folded, changed) = bounding_parts_folded(walk, parts);
+            if changed { walk.arena.or(folded) } else { fact }
+        },
+        _ => fact,
+    }
+}
+
+pub(crate) fn bounding_sides_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, a: i64, b: i64) -> (i64, i64) {
+    let x = bounding_sum_folded(walk, a);
+    let y = bounding_sum_folded(walk, b);
+    (x, y)
+}
+
+pub(crate) fn bounding_parts_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, parts: &[i64]) -> (Vec<i64>, bool) {
+    let mut folded: Vec<i64> = vec![];
+    let mut changed = false;
+    folded.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        let part = *part;
+        let x = bounding_sums_folded(walk, part);
+        if x != part { changed = true; }
+        folded.push(x);
+    }
+    (folded, changed)
+}
+
+pub(crate) fn bounding_sum_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, side: i64) -> i64 {
+    let mut sum = BoundsSum { keys: vec![], parts: vec![], times: vec![], constant: 0, leaves: 0, fits: true };
+    bounding_sum_parts(&walk, side, 1, &mut sum);
+    let mut distinct = sum.keys.len() as i64;
+    if sum.constant != 0 { distinct = unsafe { nikaia_std::proven::add::<i64>(distinct, 1) }; }
+    if !sum.fits || sum.leaves <= distinct { return side; }
+    let mut built: Option<i64> = None;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sum.parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+        let c = *(&sum.times[nikaia_std::index::at(at)]);
+        if c == 0 { continue; }
+        let size = match c.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return side };
+        let mut term = part;
+        if size != 1 {
+            let factor = walk.arena.int(size);
+            term = walk.arena.mul(factor, part);
+        }
+        let so_far = nikaia_std::index::or(built, || -1);
+        if built.is_none() { built = Some(if c > 0 { term } else { walk.arena.neg(term) }); } else if c > 0 { built = Some(walk.arena.add(so_far, term)); } else { built = Some(walk.arena.sub(so_far, term)); }
+    } } } }
+    let k = sum.constant;
+    if k != 0 {
+        let size = match k.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return side };
+        let n = walk.arena.int(size);
+        let so_far = nikaia_std::index::or(built, || -1);
+        if built.is_none() { built = Some(walk.arena.int(k)); } else if k > 0 { built = Some(walk.arena.add(so_far, n)); } else { built = Some(walk.arena.sub(so_far, n)); }
+    }
+    nikaia_std::index::or(built, || walk.arena.int(0).into())
+}
+
+pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, id: i64, sign: i64, sum: &mut BoundsSum) {
+    if !sum.fits { return; }
+    match walk.arena.at(id) {
+        logic::SolverTerm::Int(n) => {
+            let by = nikaia_std::index::or(n.checked_mul(sign), || 0);
+            let total = sum.constant.checked_add(by);
+            if n.checked_mul(sign).is_none() || total.is_none() {
+                sum.fits = false;
+                return;
+            }
+            sum.constant = nikaia_std::index::or(total, || 0);
+            if n != 0 { sum.leaves += 1; }
+            return;
+        },
+        logic::SolverTerm::Add(a, b) => {
+            bounding_sum_parts(walk, a, sign, sum);
+            bounding_sum_parts(walk, b, sign, sum);
+            return;
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            bounding_sum_parts(walk, a, sign, sum);
+            let minus = nikaia_std::index::or(sign.checked_neg(), || 0);
+            if sign.checked_neg().is_none() {
+                sum.fits = false;
+                return;
+            }
+            bounding_sum_parts(walk, b, minus, sum);
+            return;
+        },
+        logic::SolverTerm::Neg(a) => {
+            let minus = nikaia_std::index::or(sign.checked_neg(), || 0);
+            if sign.checked_neg().is_none() {
+                sum.fits = false;
+                return;
+            }
+            bounding_sum_parts(walk, a, minus, sum);
+            return;
+        },
+        logic::SolverTerm::Mul(a, b) => {
+            let mut factor: Option<i64> = None;
+            let mut rest = b;
+            match walk.arena.at(a) {
+                logic::SolverTerm::Int(n) => { factor = Some(n); },
+                _ => { },
+            }
+            if factor.is_none() {
+                match walk.arena.at(b) {
+                    logic::SolverTerm::Int(n) => {
+                        factor = Some(n);
+                        rest = a;
+                    },
+                    _ => { },
+                }
+            }
+            if factor.is_some() {
+                let times = sign.checked_mul(nikaia_std::index::or(factor, || 1));
+                if times.is_none() {
+                    sum.fits = false;
+                    return;
+                }
+                bounding_sum_parts(walk, rest, nikaia_std::index::or(times, || 0), sum);
+                return;
+            }
+        },
+        _ => { },
+    }
+    let key = walk.arena.text(id);
+    sum.leaves += 1;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sum.keys.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, known) = __nikaia_item; 
+        if AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) {
+            let total = (*(&sum.times[nikaia_std::index::at(at)])).checked_add(sign);
+            if total.is_none() {
+                sum.fits = false;
+                return;
+            }
+            { let __nikaia_stored = nikaia_std::index::or(total, || 0); unsafe { nikaia_std::proven::write(&mut sum.times, (at) as usize, __nikaia_stored) }; }
+            return;
+        }
+    } } } }
+    sum.keys.push(key);
+    sum.parts.push(id);
+    sum.times.push(sign);
 }
 
 pub(crate) fn bounding_after_change<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, changed: &BoundsChanged) {

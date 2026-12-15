@@ -4912,7 +4912,8 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 	given.insert(name.clone(), old)
 	for mut fact in facts.facts {
 		if walk.arena.mentions(fact, name) {
-			fact = walk.arena.substitute(fact, given)
+			let shifted = walk.arena.substitute(fact, given)
+			fact = bounding_sums_folded(walk, shifted)
 		}
 	}
 	// What an axiom said of the old value it says of `was#N` now
@@ -4922,6 +4923,224 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 	let was = renamed.get(name) ?? return
 	let link = walk.arena.equal(was, old)
 	bounding_push(walk, facts, link)
+}
+
+/// A side of a comparison as a sum: each part that is no sum, keyed by its
+/// text, with its coefficient, and the constant; how many parts and nonzero
+/// constants the side has; whether every coefficient fits.
+struct BoundsSum {
+	keys: Vec[String],
+	parts: Vec[i64],
+	times: Vec[i64],
+	constant: i64,
+	leaves: i64,
+	fits: bool,
+}
+
+/// **A shifted fact with its sums collected** (#3768): `s = s + k` turns
+/// `s == 0` into `s - k == 0`, the next into `s - k - k == 0`, so a chain of
+/// N additions asked N questions over terms of up to N parts, each copied,
+/// made linear and written out. Each side of a comparison (under `&&`, `||`
+/// and `!` too) whose sum names a part twice or holds two constants is
+/// written again with each part once: `s - 2 * k == 0`, the same fact. A
+/// side already that small stays the node it was.
+fn bounding_sums_folded(mut walk: BoundsWalk, fact: i64) -> i64 {
+	return match walk.arena.at(fact) {
+		logic::SolverTerm::Le(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.le(x, y) }
+		},
+		logic::SolverTerm::Lt(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.lt(x, y) }
+		},
+		logic::SolverTerm::Ge(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.ge(x, y) }
+		},
+		logic::SolverTerm::Gt(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.gt(x, y) }
+		},
+		logic::SolverTerm::Eq(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.equal(x, y) }
+		},
+		logic::SolverTerm::Ne(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.unequal(x, y) }
+		},
+		logic::SolverTerm::Not(a) => {
+			let x = bounding_sums_folded(walk, a)
+			if x == a { fact } else { walk.arena.not(x) }
+		},
+		logic::SolverTerm::And(parts) => {
+			let (folded, changed) = bounding_parts_folded(walk, parts)
+			if changed { walk.arena.and(folded) } else { fact }
+		},
+		logic::SolverTerm::Or(parts) => {
+			let (folded, changed) = bounding_parts_folded(walk, parts)
+			if changed { walk.arena.or(folded) } else { fact }
+		},
+		else => fact,
+	}
+}
+
+fn bounding_sides_folded(mut walk: BoundsWalk, a: i64, b: i64) -> (i64, i64) {
+	let x = bounding_sum_folded(walk, a)
+	let y = bounding_sum_folded(walk, b)
+	return (x, y)
+}
+
+fn bounding_parts_folded(mut walk: BoundsWalk, parts: ref Vec[i64]) -> (Vec[i64], bool) {
+	let mut folded: Vec[i64] = []
+	let mut changed = false
+	for part in parts {
+		let x = bounding_sums_folded(walk, part)
+		if x != part {
+			changed = true
+		}
+		folded.push(x)
+	}
+	return (folded, changed)
+}
+
+/// `side` with each part of its sum once, or `side` itself where it is no
+/// smaller so or a coefficient does not fit.
+fn bounding_sum_folded(mut walk: BoundsWalk, side: i64) -> i64 {
+	let mut sum = BoundsSum { keys: [], parts: [], times: [], constant: 0, leaves: 0, fits: true }
+	bounding_sum_parts(walk, side, 1, sum)
+	let mut distinct = sum.keys.len()
+	if sum.constant != 0 {
+		distinct += 1
+	}
+	if !sum.fits || sum.leaves <= distinct {
+		return side
+	}
+	let mut built: i64? = null
+	for (at, part) in sum.parts.iter().enumerate() {
+		let c = sum.times[at]
+		if c == 0 {
+			continue
+		}
+		let size = c.checked_abs() ?? return side
+		let mut term = part
+		if size != 1 {
+			let factor = walk.arena.int(size)
+			term = walk.arena.mul(factor, part)
+		}
+		let so_far = built ?? -1
+		if built == null {
+			built = if c > 0 { term } else { walk.arena.neg(term) }
+		} else if c > 0 {
+			built = walk.arena.add(so_far, term)
+		} else {
+			built = walk.arena.sub(so_far, term)
+		}
+	}
+	let k = sum.constant
+	if k != 0 {
+		let size = k.checked_abs() ?? return side
+		let n = walk.arena.int(size)
+		let so_far = built ?? -1
+		if built == null {
+			built = walk.arena.int(k)
+		} else if k > 0 {
+			built = walk.arena.add(so_far, n)
+		} else {
+			built = walk.arena.sub(so_far, n)
+		}
+	}
+	return built ?? walk.arena.int(0)
+}
+
+/// Adds `sign` times the sum `id` to `sum`.
+fn bounding_sum_parts(walk: ref BoundsWalk, id: i64, sign: i64, mut sum: BoundsSum) {
+	if !sum.fits {
+		return
+	}
+	match walk.arena.at(id) {
+		logic::SolverTerm::Int(n) => {
+			let by = n.checked_mul(sign) ?? 0
+			let total = sum.constant.checked_add(by)
+			if n.checked_mul(sign) == null || total == null {
+				sum.fits = false
+				return
+			}
+			sum.constant = total ?? 0
+			if n != 0 {
+				sum.leaves += 1
+			}
+			return
+		},
+		logic::SolverTerm::Add(a, b) => {
+			bounding_sum_parts(walk, a, sign, sum)
+			bounding_sum_parts(walk, b, sign, sum)
+			return
+		},
+		logic::SolverTerm::Sub(a, b) => {
+			bounding_sum_parts(walk, a, sign, sum)
+			let minus = sign.checked_neg() ?? 0
+			if sign.checked_neg() == null {
+				sum.fits = false
+				return
+			}
+			bounding_sum_parts(walk, b, minus, sum)
+			return
+		},
+		logic::SolverTerm::Neg(a) => {
+			let minus = sign.checked_neg() ?? 0
+			if sign.checked_neg() == null {
+				sum.fits = false
+				return
+			}
+			bounding_sum_parts(walk, a, minus, sum)
+			return
+		},
+		logic::SolverTerm::Mul(a, b) => {
+			let mut factor: i64? = null
+			let mut rest = b
+			match walk.arena.at(a) {
+				logic::SolverTerm::Int(n) => factor = n,
+				else => {},
+			}
+			if factor == null {
+				match walk.arena.at(b) {
+					logic::SolverTerm::Int(n) => {
+						factor = n
+						rest = a
+					},
+					else => {},
+				}
+			}
+			if factor != null {
+				let times = sign.checked_mul(factor ?? 1)
+				if times == null {
+					sum.fits = false
+					return
+				}
+				bounding_sum_parts(walk, rest, times ?? 0, sum)
+				return
+			}
+		},
+		else => {},
+	}
+	let key = walk.arena.text(id)
+	sum.leaves += 1
+	for (at, known) in sum.keys.iter().enumerate() {
+		if known == key {
+			let total = sum.times[at].checked_add(sign)
+			if total == null {
+				sum.fits = false
+				return
+			}
+			sum.times[at] = total ?? 0
+			return
+		}
+	}
+	sum.keys.push(key)
+	sum.parts.push(id)
+	sum.times.push(sign)
 }
 
 /// What holds again after a loop's body or a branch changed `changed`: a
