@@ -767,7 +767,7 @@ fn prover_function(
 				scope.locals.insert(option_name.clone())
 				scope.carry(option_name, option_name.clone())
 				let ty = words.resolve(option.ty.name)
-				if option.ty.generics.is_empty() && is_whole_number(ty) {
+				if option.ty.generics.is_empty() && !option.ty.is_nullable && is_whole_number(ty) {
 					scope.ints.insert(option_name.clone())
 					scope.loose.insert(option_name.clone())
 					params.insert(option_name.clone())
@@ -1635,7 +1635,7 @@ fn prover_resumable(
 					match method.node {
 						Item::Fn { name, body, .. } => {
 							if (prover_symbol_text(name, words) ?? "") == "len" {
-								len = prover_len_value(body)
+								len = prover_len_value(body, words)
 							}
 						},
 						else => {},
@@ -1666,12 +1666,18 @@ fn prover_resumable(
 }
 
 /// The value a `len` of one statement hands back: `self.left` of
-/// `fn len(self) -> i64 { self.left }` or of `return self.left`.
-fn prover_len_value(body: ref Block) -> Expr? sync {
-	if body.stmts.len() != 1 {
+/// `fn len(self) -> i64 { self.left }` or of `return self.left`. The claims
+/// before it, a type's rule given where `self` is read (ADR-369 D3), are no
+/// statement of its value (#3860).
+fn prover_len_value(body: ref Block, words: ref winnow_grammar::InternerContext) -> Expr? sync {
+	let mut first = 0
+	while first < body.stmts.len() && prover_a_claim_stmt(body.stmts[first].node, words) {
+		first += 1
+	}
+	if first + 1 != body.stmts.len() {
 		return null
 	}
-	return match body.stmts[0].node {
+	return match body.stmts[first].node {
 		Stmt::Return(value) => value?.clone(),
 		Stmt::Expr(expr) => match expr {
 			Expr::Return(value, _) => value?.clone(),
@@ -2401,6 +2407,12 @@ fn prover_let(
 		return
 	}
 	let name = words.resolve(names[0]).clone()
+	// **An optional is followed by whether it holds a value** (#3870), not
+	// as the whole number it may hold.
+	if (ty?.is_nullable ?? false) {
+		prover_null_bound(walk, name, value, scope, words)
+		return
+	}
 	prover_bind_condition(walk, name, value, scope, words)
 	match value {
 		Expr::StructLit { fields, .. } => prover_literal_fields(walk, scope, name, fields, words),
@@ -2515,10 +2527,9 @@ fn prover_result_fields(
 ) {
 	let mut declared: String = ""
 	if ty != null {
+		// **An instance of a generic struct has its fields too** (ADR-369
+		// D6): `g.mask` of `let g: Table[K] = table_of(n)`.
 		let t = ty ?? return
-		if !t.generics.is_empty() {
-			return
-		}
 		declared = words.resolve(t.name).clone()
 	} else {
 		declared = walk.state.whole_lets.get(span.start as i64)?.clone() ?? return
@@ -4544,6 +4555,29 @@ fn prover_expr_stmt(
 			}
 			return false
 		},
+		// **A block that ends in a `throw` or a `return` is walked as the
+		// statements it holds** (#3860): each at its own place, and the
+		// statement leaves.
+		Expr::Block(block, _) => if prover_block_leaves(expr) {
+			prover_block(
+				walk,
+				block,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				holes_of,
+				unaliased,
+				written_of,
+				condition,
+			)
+			return true
+		},
 		else => {},
 	}
 	prover_expr(
@@ -4565,6 +4599,28 @@ fn prover_expr_stmt(
 		condition,
 	)
 	return false
+}
+
+/// **A block that ends in a `throw` or a `return` leaves** (#3860):
+/// a type rule checked before a `throw` writes it as `{ assert(…); throw … }`
+/// (ADR-369 D3), and the branch it ends leaves as the bare `throw` did.
+fn prover_block_leaves(expr: ref Expr) -> bool sync {
+	let block = match expr {
+		Expr::Block(block, _) => block,
+		else => return false,
+	}
+	if block.stmts.is_empty() {
+		return false
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Return(_) => true,
+		Stmt::Expr(last) => match last {
+			Expr::Throw(_, _) => true,
+			Expr::Return(_, _) => true,
+			else => prover_block_leaves(last),
+		},
+		else => false,
+	}
 }
 
 /// An `if` as a statement: each branch knows its condition, and what a
@@ -4897,6 +4953,92 @@ fn prover_condition_parts(
 /// that `if ok` knows `xs.len() == 1`. Only over names no assignment changes
 /// (not the walk's mutable whole numbers), so the facts stay true while the
 /// name stands; one the facts read bound again drops them (`rebind`).
+/// **What a `let` of an optional knows of whether it is `null`** (#3870):
+/// `name.null` (`null_of`) is a whole number of the proof, `0` or `1`, and
+/// pinned where the value shows it (`prover_null_fact`).
+fn prover_null_bound(
+	mut walk: ProverWalk,
+	name: ref String,
+	value: ref Expr,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let flag = null_of(name)
+	scope.bounded_bits(walk.arena, flag, ProverBits { lo: 0, hi: 1 })
+	// The binding dropped what was known of an earlier `name`, so the
+	// value cannot read the flag it sets.
+	let fact = prover_null_fact(walk, flag, value, scope, words) ?? return
+	scope.loose.remove(flag)
+	scope.facts.push(fact)
+}
+
+/// **Whether a value is `null`, as a fact about `flag`** (#3870): `1` for
+/// `null`, `0` for a whole number the proof reads (never `null`), the flag
+/// of an optional it follows, and through `if c { a } else { b }` each
+/// branch under its condition. Nothing where the value does not show it.
+fn prover_null_fact(
+	mut walk: ProverWalk,
+	flag: ref String,
+	value: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let named = walk.arena.var(flag)
+	match value {
+		Expr::LitNull(_) => {
+			let one = walk.arena.int(1)
+			return walk.arena.equal(named, one)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let other = else_branch ?? return null
+			if then_branch.stmts.len() != 1 || other.stmts.len() != 1 {
+				return null
+			}
+			let yes = match then_branch.stmts[0].node {
+				Stmt::Expr(e) => prover_null_fact(walk, flag, e, scope, words) ?? return null,
+				else => return null,
+			}
+			let no = match other.stmts[0].node {
+				Stmt::Expr(e) => prover_null_fact(walk, flag, e, scope, words) ?? return null,
+				else => return null,
+			}
+			let c = claim_term(
+				cond,
+				words,
+				fn(n) { scope.ints.contains(n) },
+				fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+				walk.arena.nodes,
+			)
+				?? return null
+			let first = walk.arena.and([c, yes])
+			let not_c = walk.arena.not(c)
+			let second = walk.arena.and([not_c, no])
+			return walk.arena.or([first, second])
+		},
+		else => {},
+	}
+	let path = path_of(value, words)
+	if path != null {
+		let followed = null_of(path ?? "")
+		if scope.ints.contains(followed) {
+			let other = walk.arena.var(followed)
+			return walk.arena.equal(named, other)
+		}
+	}
+	let whole = lin_term(
+		value,
+		words,
+		fn(n) { scope.ints.contains(n) },
+		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+		walk.arena.nodes,
+	)
+	if whole == null {
+		return null
+	}
+	let zero = walk.arena.int(0)
+	return walk.arena.equal(named, zero)
+}
+
 fn prover_bind_condition(
 	mut walk: ProverWalk,
 	n: ref String,
@@ -15917,11 +16059,12 @@ fn prover_let_typed(
 fn prover_typed(ty: ref Type?, words: ref winnow_grammar::InternerContext, asked: i64) -> bool {
 	let t = ty ?? return false
 	let name = words.resolve(t.name)
+	// An optional whole number is no whole number of the proof (#3870).
 	if asked == 0 {
-		return t.generics.is_empty() && is_whole_number(name)
+		return t.generics.is_empty() && !t.is_nullable && is_whole_number(name)
 	}
 	if asked == 1 {
-		return name.starts_with("u")
+		return !t.is_nullable && name.starts_with("u")
 	}
 	if asked == 2 {
 		return has_a_length(name)

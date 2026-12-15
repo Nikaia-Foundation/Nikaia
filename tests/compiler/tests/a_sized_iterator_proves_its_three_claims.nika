@@ -1,0 +1,28 @@
+// **`sized` is proved, not believed** (ADR-iterator-v2 D6, #3860): the
+// ADR's `Countdown` keeps `0 <= self.len()` by its rule, hands back an
+// element with `len()` one less, and `null` exactly at 0, so all three
+// claims are proved and it runs.
+struct Countdown {
+	left: i64,
+	assert(left >= 0)
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		return null if self.left == 0
+		self.left -= 1
+		self.left
+	}
+
+	fn len(self) -> i64 {
+		self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 3 }
+	println(f"{c.len()}")
+	for n in c {
+		println(n)
+	}
+}

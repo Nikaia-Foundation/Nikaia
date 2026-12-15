@@ -734,7 +734,7 @@ impl ProverState {
 						term: term ?? 0,
 						written: written.clone(),
 						computed: computed,
-						message: message,
+						message: message?.clone(),
 						origin: null,
 						site: null,
 					}
@@ -789,6 +789,9 @@ impl ProverState {
 		if is_refuted && !self.collecting {
 			let mut notes: Vec[String] = [f"What is known before it rules the claim out: {shown(refuted_values)}."]
 			notes.extend(through_summaries)
+			if message != null {
+				notes.push(f"The claim says: {message ?? ""}")
+			}
 			outcome.findings.push(Finding {
 				code: "NK1207",
 				span: span,
@@ -808,11 +811,15 @@ impl ProverState {
 		let is_sometimes = sometimes != null
 		let sometimes_values = sometimes ?? collections::BTreeMap()
 		if is_sometimes && !self.collecting {
+			let mut sometimes_notes: Vec[String] = ["That state reaches it: what is known here pins every name the claim depends on."]
+			if message != null {
+				sometimes_notes.push(f"The claim says: {message ?? ""}")
+			}
 			outcome.findings.push(Finding {
 				code: "NK1207",
 				span: span,
 				message: f"`{written}` is false when {shown(sometimes_values)}.",
-				notes: ["That state reaches it: what is known here pins every name the claim depends on."],
+				notes: sometimes_notes,
 				help: "If the claim is right, the code before it is wrong; if the code is right, the claim is.",
 				warning: false,
 				labels: [],

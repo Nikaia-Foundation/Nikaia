@@ -456,7 +456,7 @@ impl MapTable[T] {
 	/// bucket order, the full buckets walked a group at a time where they
 	/// stand, and the old region given back.
 	fn resize(mut self, cap: i64, hasher: fn(ref T) -> u64 sync) sync {
-		let mut grown: MapTable[T] = map_table_with_capacity(cap)
+		let grown: MapTable[T] = map_table_with_capacity(cap)
 		// No memory was had, or more was asked than any table holds: a map
 		// that cannot take the entry handed to it stops, as hashbrown's
 		// `capacity_overflow` and `handle_alloc_error` do.

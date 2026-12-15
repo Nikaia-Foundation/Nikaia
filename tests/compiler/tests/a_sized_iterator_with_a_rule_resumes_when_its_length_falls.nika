@@ -1,0 +1,43 @@
+// **A type's rule does not hide a `sized` iterator's `len`** (ADR-iterator-v2
+// D9, ADR-369 D3, #3860): the rule given where `len` reads `self` stands
+// before its value, and `resumes(…)` still reads `len()` as `self.left`.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Countdown {
+	left: i64,
+	other: i64,
+	assert(other >= 0),
+}
+
+impl Iterator for Countdown resumes(Hiccup::Again) sized {
+	fn next(mut self) -> i64? throws {
+		if self.left <= 0 {
+			return null
+		}
+		self.left -= 1
+		if self.left == 1 {
+			throw Hiccup::Again
+		}
+		return self.left
+	}
+	fn len(self) -> i64 {
+		return self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 4, other: 0 }
+	for t in c {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => println("again")
+	}
+}
