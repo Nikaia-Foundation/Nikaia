@@ -12,9 +12,13 @@
 // `shrink_to`, `clone` and iteration in bucket order: a map iterates in the
 // order hashbrown's did. Ported from `benches/map/reference.nika`.
 //
-// The table allocates outside every block, with `raw::alloc` (`place::Outside`
-// of ADR-327 D19); a map in the block is #3587. `map.rs` keeps the Rust glue:
-// the borrows it hands out of a slot, the drop, the iterators' traits.
+// **The table grows where its map lives** (ADR-327 D19, ADR-pointers-v1
+// D18): each operation that allocates takes the place as a type parameter,
+// `[P: raw::Place]`, and allocates with `raw::alloc_in[T, P]`, so nothing of
+// the place is kept in the table; `raw::free` gives back by the address. The
+// empty table keeps D17's static group whatever its place. `map.rs` keeps
+// the Rust glue: the borrows it hands out of a slot, the drop, the
+// iterators' traits, and the address asked where the build cannot tell.
 use std::raw
 use std::simd
 
@@ -104,13 +108,13 @@ pub fn map_table_new[T]() -> MapTable[T] sync {
 	return MapTable { end, mask: 0, items: 0, growth_left: 0 }
 }
 
-/// An empty table with room for `cap` items, the empty singleton for none
-/// (`fallible_with_capacity`).
-pub fn map_table_with_capacity[T](cap: i64) -> MapTable[T] sync {
+/// An empty table with room for `cap` items in the place `P`, the empty
+/// singleton for none (`fallible_with_capacity`).
+pub fn map_table_with_capacity[T, P: raw::Place](cap: i64) -> MapTable[T] sync {
 	if cap < 1 {
 		return map_table_new()
 	}
-	let table: MapTable[T] = table_of(buckets_for(cap, raw::size_of[T]()))
+	let table: MapTable[T] = table_of[T, P](buckets_for(cap, raw::size_of[T]()))
 	// hashbrown's `capacity_overflow` and `handle_alloc_error`.
 	if table.is_empty_singleton() {
 		panic("the map's table cannot grow: no memory for it")
@@ -120,21 +124,21 @@ pub fn map_table_with_capacity[T](cap: i64) -> MapTable[T] sync {
 
 /// An empty table of `buckets` buckets: the slots, not written, and after
 /// them the control bytes, all `EMPTY`, in one allocation (ADR-pointers-v1
-/// D16). The region is counted in slots, the control bytes rounded up to
-/// whole ones; a slot of no size has a region of control bytes alone. The
-/// empty singleton where no memory was had.
-fn table_of[T](buckets: i64) -> MapTable[T] sync {
+/// D16), in the place `P` (D18). The region is counted in slots, the control
+/// bytes rounded up to whole ones; a slot of no size has a region of control
+/// bytes alone. The empty singleton where no memory was had.
+fn table_of[T, P: raw::Place](buckets: i64) -> MapTable[T] sync {
 	if buckets < 1 || buckets > 1_099_511_627_776 {
 		return map_table_new()
 	}
 	let slot = raw::size_of[T]()
 	let end: raw::PointerMut[T] = if slot == 0 {
-		let bytes: raw::PointerMut[u8]? = unsafe { raw::alloc(buckets + 16) }
+		let bytes: raw::PointerMut[u8]? = unsafe { raw::alloc_in[u8, P](buckets + 16) }
 		let base = bytes ?? return map_table_new()
 		unsafe { base.cast[T]() }
 	} else {
 		let room = buckets + (buckets + 16 + slot - 1) / slot
-		let slots: raw::PointerMut[T]? = unsafe { raw::alloc(room) }
+		let slots: raw::PointerMut[T]? = unsafe { raw::alloc_in[T, P](room) }
 		let base = slots ?? return map_table_new()
 		unsafe { base.offset(buckets) }
 	}
@@ -160,9 +164,9 @@ impl MapTable[T] {
 
 	/// **The bytes this table's region takes** (ADR-327 D9), exactly, so a
 	/// map handed over moves its whole weight and leaves nothing behind on
-	/// the giver: what `table_of` asked `raw::alloc` for, the slots and the
+	/// the giver: what `table_of` asked `raw::alloc_in` for, the slots and the
 	/// control bytes in whole slots (in bytes for a slot of no size), and the
-	/// header `raw::alloc` writes before them, two words or the alignment if
+	/// header `raw::alloc_in` writes before them, two words or the alignment if
 	/// larger (`raw.rs`, `header`). 0 for the empty singleton.
 	pub fn allocation_size(ref self) -> i64 sync {
 		if self.is_empty_singleton() {
@@ -343,13 +347,13 @@ impl MapTable[T] {
 	/// `find_or_find_insert_index`, whose `Ok(Bucket)` and `Err(index)` the
 	/// pair is, as `HashTable::entry` calls it.
 	@inline(always)
-	pub fn find_or_insert(
+	pub fn find_or_insert[P: raw::Place](
 		mut self,
 		hash: u64,
 		eq: fn(ref T) -> bool sync,
 		hasher: fn(ref T) -> u64 sync,
 	) -> (raw::PointerMut[T]?, i64) sync {
-		self.reserve(1, hasher)
+		self.reserve[P](1, hasher)
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
@@ -422,7 +426,7 @@ impl MapTable[T] {
 	/// `block_on` and kept its `lines()` state and the key's length on the
 	/// stack (#3754: 391.62 M instructions inlined, 383.86 M not).
 	@inline(never)
-	pub fn insert(
+	pub fn insert[P: raw::Place](
 		mut self,
 		hash: u64,
 		keep value: T,
@@ -437,7 +441,7 @@ impl MapTable[T] {
 			ctrl[index]
 		}
 		if self.growth_left == 0 && was == 0xFF {
-			index = self.insert_grown(hash, hasher)
+			index = self.insert_grown[P](hash, hasher)
 		}
 		self.insert_at(hash, index, value)
 		let grown = self.end
@@ -450,8 +454,8 @@ impl MapTable[T] {
 	/// around a map's `entry` so large that `benches/brc/naive.nika`'s
 	/// `lines()` lost its state to the stack and called `bcmp` once a row.
 	@inline(never)
-	fn insert_grown(mut self, hash: u64, hasher: fn(ref T) -> u64 sync) -> i64 sync {
-		self.reserve(1, hasher)
+	fn insert_grown[P: raw::Place](mut self, hash: u64, hasher: fn(ref T) -> u64 sync) -> i64 sync {
+		self.reserve[P](1, hasher)
 		let grown = self.end
 		return self.insert_index(unsafe { grown.cast[u8]() }, hash)
 	}
@@ -509,11 +513,12 @@ impl MapTable[T] {
 		return unsafe { self.slot(slots, index).read() }
 	}
 
-	/// Room for `additional` more (hashbrown's `reserve`).
+	/// Room for `additional` more (hashbrown's `reserve`), a new region in
+	/// the place `P`.
 	@inline(always)
-	pub fn reserve(mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
+	pub fn reserve[P: raw::Place](mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
 		if additional > self.growth_left {
-			self.reserve_rehash(additional, hasher)
+			self.reserve_rehash[P](additional, hasher)
 		}
 	}
 
@@ -521,21 +526,25 @@ impl MapTable[T] {
 	/// large enough (`reserve_rehash_inner`). Cold and never inlined, as
 	/// hashbrown's is (#3754).
 	@inline(never)
-	fn reserve_rehash(mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
+	fn reserve_rehash[P: raw::Place](
+		mut self,
+		additional: i64,
+		hasher: fn(ref T) -> u64 sync,
+	) sync {
 		let wanted = self.items + additional
 		let full = capacity_of(self.mask)
 		if wanted <= full / 2 {
 			self.rehash_in_place(hasher)
 			return
 		}
-		self.resize(if wanted > full + 1 { wanted } else { full + 1 }, hasher)
+		self.resize[P](if wanted > full + 1 { wanted } else { full + 1 }, hasher)
 	}
 
 	/// Every element moved into a table for `cap` items (`resize_inner`), in
 	/// bucket order, the full buckets walked a group at a time where they
-	/// stand, and the old region given back.
-	fn resize(mut self, cap: i64, hasher: fn(ref T) -> u64 sync) sync {
-		let grown: MapTable[T] = map_table_with_capacity(cap)
+	/// stand, and the old region given back: the new one is in the place `P`.
+	fn resize[P: raw::Place](mut self, cap: i64, hasher: fn(ref T) -> u64 sync) sync {
+		let grown: MapTable[T] = map_table_with_capacity[T, P](cap)
 		// No memory was had, or more was asked than any table holds: a map
 		// that cannot take the entry handed to it stops, as hashbrown's
 		// `capacity_overflow` and `handle_alloc_error` do.
@@ -653,8 +662,8 @@ impl MapTable[T] {
 
 	/// As little room as `min_size` items, and the items there are, need
 	/// (hashbrown's `shrink_to`): none, the empty singleton; fewer buckets, a
-	/// new table.
-	pub fn shrink_to(mut self, min_size: i64, hasher: fn(ref T) -> u64 sync) sync {
+	/// new table, in the place `P`.
+	pub fn shrink_to[P: raw::Place](mut self, min_size: i64, hasher: fn(ref T) -> u64 sync) sync {
 		let least = if self.items > min_size { self.items } else { min_size }
 		if least < 1 {
 			self.free()
@@ -667,7 +676,7 @@ impl MapTable[T] {
 		// With no items this is hashbrown's `*self = with_capacity(min_size)`:
 		// `resize` moves none, gives the old region back and leaves the same
 		// fresh table.
-		self.resize(least, hasher)
+		self.resize[P](least, hasher)
 	}
 
 	/// Every element dropped, the room kept (hashbrown's `clear`).
@@ -756,12 +765,12 @@ impl MapTable[T] {
 impl MapTable[T: Clone] {
 	/// A table of the same buckets, control bytes and room, each element
 	/// cloned into the bucket it stands in (`clone`, `clone_from_impl`); the
-	/// empty singleton for the empty singleton.
-	pub fn copy(ref self) -> MapTable[T] sync {
+	/// empty singleton for the empty singleton. The copy is in the place `P`.
+	pub fn copy[P: raw::Place](ref self) -> MapTable[T] sync {
 		if self.is_empty_singleton() {
 			return map_table_new()
 		}
-		let copy: MapTable[T] = table_of(self.mask + 1)
+		let copy: MapTable[T] = table_of[T, P](self.mask + 1)
 		if copy.mask != self.mask || copy.mask + 1 < self.items {
 			panic("the map's table cannot be copied: no memory for it")
 		}

@@ -1505,14 +1505,21 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **Raw memory is made and given back inside `unsafe`** (ADR-pointers-v1
 	// D2, D7), and the emitter writes the block's header around the call.
-	if name == "raw::alloc" || name == "raw::free" {
+	if name == "raw::alloc" || name == "raw::alloc_in" || name == "raw::free" {
 		state.a_pointer_operation_outside_unsafe(name, span)
-		// `raw::alloc[T](count)`: the emitter calls the path its type fills.
+		// `raw::alloc[T](count)`, `raw::alloc_in[T, P](count)` (D18): the
+		// emitter calls the path its types fill.
 		let called = match func {
 			Expr::Index { base, .. } => id_of(base),
 			else => id_of(func),
 		}
 		state.facts.raw_calls.insert(called as i64, name.clone())
+		// **Raw memory in a place may be the task's block** (ADR-pointers-v1
+		// D18, ADR-327 D13): a task that makes it can end over its budget.
+		// Whatever its `P`, also `raw::Outside` or a type parameter.
+		if name == "raw::alloc_in" {
+			state.facts.placed_in_block.insert(node_key(func))
+		}
 	}
 	// **A static run of bytes is laid down while building** (ADR-pointers-v1
 	// D17): inside `unsafe`, its byte and its length known, the length at

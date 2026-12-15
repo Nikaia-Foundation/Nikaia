@@ -222,7 +222,7 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
             Some(first) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("`{}` and `{}` are the same package: both are {}.\nThe same path is the same package, so two names for it would be two copies of every type it declares - name it once.", name, first, nikaia_std::fs::path::display(&(root)))), &"project_members_packages_in").into()); },
             None => { },
         }
-        seen.insert(nikaia_std::fs::path::clone(&(root)), nikaia_std::block::Text::from(name.to_string()));
+        seen.insert_in(nikaia_std::fs::path::clone(&(root)), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_packages_in").into()) };
         if announce && dependency.has_build { nikaia_std::io::eprintln(format_args!("note: `{}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.", nikaia_std::text::escape_control(&format!("{}", name))))?; }
         let mut reachable: collections::BTreeSet<String> = dependency.keys.iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
@@ -304,7 +304,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
             let manifest = match host.manifest_at(&nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_members_of").into()) };
             queue.push_in((manifest, project_members_canonical(&dependency.root)), nikaia_std::block::place::Block);
         }
-        seen.insert(nikaia_std::fs::path::clone(&(root)), out.len() as i64);
+        seen.insert_in(nikaia_std::fs::path::clone(&(root)), out.len() as i64, nikaia_std::block::place::Block);
         let found_as: Option<String> = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fetched.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.0) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,

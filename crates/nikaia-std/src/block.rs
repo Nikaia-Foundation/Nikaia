@@ -30,8 +30,8 @@
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
     BLOCK, Block, Boxed, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark, Where,
-    count, enter, extend, full, hand_over, held, leftover, list, outside, place, push, reserve,
-    take_over, turn_mark, turn_reset, zeroed_list,
+    count, enter, extend, full, hand_over, held, leftover, list, outside, place, push, raw_alloc,
+    raw_free, reserve, take_over, turn_mark, turn_reset, zeroed_list,
 };
 
 use std::cell::Cell;

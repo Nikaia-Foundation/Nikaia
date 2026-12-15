@@ -9,9 +9,9 @@ default build drops only the checks the compiler proves
 each problem has two rows: safe Nikaia (`speed.nika`) against the fastest
 Rust entry published with no `unsafe` (`rust-safe-N.rs`), and unsafe Nikaia
 (`speed-unsafe.nika`, else `speed.nika` again: no unsafe needed) against the
-fastest entry published (`rust-N.rs`), both as published on 2026-11-16 and
-2026-12-08, not Rust programs written here. Where the fastest entry is safe,
-one file serves both rows. The one exception is k-nucleotide: its entries #7
+fastest entry published (`rust-N.rs`), both as published on 2026-11-16,
+2026-12-08 and (mandelbrot) 2026-12-15, not Rust programs written here.
+Where the fastest entry is safe, one file serves both rows. The one exception is k-nucleotide: its entries #7
 and #6 link unmaintained crates (tokio-threadpool 0.1, fxhash; #2806), so it
 is counted against the fastest entry that does not, Rust #3, which is safe. The Rust entries are
 copied unchanged, with their header, the link to the entry and its revised
@@ -20,7 +20,8 @@ BSD licence.
 Beside Rust, each problem but json is counted against the fastest C (gcc)
 and C++ (g++) entry that needs no library beyond the compiler's own
 (`c-N.c`, `cpp-N.cpp`; #3744), copied the same way. They rank by the game's
-measurements of 2022-05-12, the last its repository mirror on GitHub holds.
+measurements of 2022-05-12, the last its repository mirror on GitHub holds;
+mandelbrot's, added later, by the measurements its pages showed on 2026-12-15.
 They are a line of their own on the chart and two more ratios in the table,
 not the row a Nikaia program is held to. Entries left out for a library:
 binary-trees gcc #2 and #3 (apr) and g++ #7 (Boost, oneTBB); fasta g++ #8
@@ -50,11 +51,11 @@ nikaia run benches/game/game.nika -- json     # json-small, -large, -deep
 | fasta | generated text, a random generator, output | [`speed.nika`](fasta/speed.nika): a letter table, `Bytes` written a block at a time | [`speed-unsafe.nika`](fasta/speed-unsafe.nika): one `assume` on the letter table's index | [Rust #9](fasta/rust-safe-9.rs), held to one core | [Rust #7](fasta/rust-7.rs), held to one core | [gcc #9](fasta/c-9.c) | [g++ #6](fasta/cpp-6.cpp), threads, held to one core |
 | k-nucleotide | hash maps keyed by short text | [`speed.nika`](k-nucleotide/speed.nika): two-bit codes as `u64` keys | no unsafe needed | [Rust #3](k-nucleotide/rust-3.rs), threads: the fastest entry without an unmaintained crate, safe | the same | none: gcc #1 needs khash | [g++ #2](k-nucleotide/cpp-2.cpp), threads |
 | reverse-complement | large byte buffers, table lookup | [`speed.nika`](reverse-complement/speed.nika): in place, `std::simd` load, lookup and store | no unsafe needed | [Rust #2](reverse-complement/rust-safe-2.rs), threads | [Rust #1](reverse-complement/rust-1.rs), threads | [gcc #7](reverse-complement/c-7.c), threads | [g++ #2](reverse-complement/cpp-2.cpp) |
+| mandelbrot | floats, bit packing, byte output | [`speed.nika`](mandelbrot/speed.nika): `simd::Fixed[f64, 8]`, eight pixels a byte, `print` of `Bytes` | no unsafe needed | [Rust #4](mandelbrot/rust-4.rs), threads, the fastest entry, safe | the same | [gcc #6](mandelbrot/c-6.c), OpenMP | [g++ #4](mandelbrot/cpp-4.cpp), threads |
 | json | reading and writing JSON | [`json/tree/src/main.nika`](json/tree/src/main.nika) | no unsafe needed | none: `serde_json`'s own source uses `unsafe` | [`serde_json`](json/rust-tree.rs), [its own README](json/README.md) | none | none |
 
-Not here yet: mandelbrot, whose binary image output waits for its program
-(#1616; `print` of `Bytes`, ADR-019 D7, is built since); regex-redux, which
-needs a regex package; pidigits, which needs integers of any size.
+Not here yet: regex-redux, which needs a regex package; pidigits, which needs
+integers of any size.
 
 ## How it is measured
 
@@ -111,6 +112,7 @@ against the fastest entry.
 | fasta | `fasta 2500000`, a letter | md5 `daf1153fded2bb87f2aa03d03990937f` |
 | k-nucleotide | fasta 250000's output on standard input, a letter of section THREE | the game's frequencies and counts |
 | reverse-complement | fasta 2500000's output on standard input, a letter | md5 `ce5a95c777fd3fe04a62294e69b231e9` |
+| mandelbrot | `mandelbrot 2000`, a pixel | md5 `520440dc03a35e6a4905061229e99a45` (a 2000 by 2000 PBM) |
 | json-small | `input.nika small` on standard input (1,046 bytes), a byte | md5 `b4abe7cc43bddbec2274cdb58c59c4c1` |
 | json-large | `input.nika large` (10,000,080 bytes), a byte | md5 `4bfb653cbee186e71e901b53dad9a32f` |
 | json-deep | `input.nika deep` (819,202 bytes), a byte | md5 `fcbb04950b38a0639d7dd636003ecf9e` |

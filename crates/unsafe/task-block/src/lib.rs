@@ -2033,6 +2033,35 @@ unsafe impl Allocator for Address {
     }
 }
 
+/// **Raw memory in a place** (ADR-pointers-v1 D18): `layout` from `place`'s
+/// allocator, null where the global allocator has none. A block that
+/// refuses ends the task with [`OverBudget`] in [`full`], as every growth in
+/// it does (D6, ADR-327 D13); outside, or where no task runs, a block place
+/// is the global allocator's.
+#[inline(always)]
+pub fn raw_alloc<P: Place>(place: P, layout: Layout) -> *mut u8 {
+    match place.allocate(layout) {
+        Ok(taken) => taken.cast::<u8>().as_ptr(),
+        Err(_) if place.at() != Where::Outside && current().is_some() => full(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// **Raw memory given back by its address** (ADR-pointers-v1 D18): the open
+/// turn's region keeps it until the turn ends, the block and its chain take
+/// it back, and anything else is the global allocator's, as [`Address`]
+/// frees.
+///
+/// # Safety
+///
+/// `ptr` and `layout` are what [`raw_alloc`] handed out and was asked for,
+/// not given back before.
+#[inline]
+pub unsafe fn raw_free(ptr: *mut u8, layout: Layout) {
+    // SAFETY: the caller's; `raw_alloc` never hands out null.
+    unsafe { Address.deallocate(NonNull::new_unchecked(ptr), layout) }
+}
+
 /// **A value with a block of its own** (D5, D6; #1536): what a shared value
 /// is below its lock. What is placed in the block while the value is
 /// [`inside`](Housed::inside) - a door, its construction, its rebuild - is

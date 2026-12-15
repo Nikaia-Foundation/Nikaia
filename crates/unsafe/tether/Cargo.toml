@@ -8,9 +8,6 @@ description = "Views that outlive the scope that read their buffer: a keep for b
 publish = false
 
 [dependencies]
-# Nikaia's maps are `hashbrown`'s table (`nikaia-std`'s `hash.rs`, #420), and a
-# map of views is rebased like `std`'s.
-hashbrown = { version = "0.17", default-features = false }
 # `held_text`: whether a key type is a `Held`, by its type id. No
 # dependencies.
 text-key = { path = "../text-key" }
