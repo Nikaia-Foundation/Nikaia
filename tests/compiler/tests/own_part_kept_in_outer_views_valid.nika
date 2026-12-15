@@ -1,0 +1,27 @@
+// A part kept as a view where the value outlives the list, or an element
+// that is a view itself, stays accepted beside #3462's refusal.
+
+struct Arm {
+	name: String,
+}
+
+fn make() -> Arm {
+	let mut s = String()
+	s.push_str("x")
+	return Arm { name: s }
+}
+
+fn words(text: String, mut out: Vec[ref String]) {
+	let parts: Vec[ref String] = text.split(" ").collect()
+	out.push(parts[0])
+}
+
+fn main() throws {
+	let local = make()
+	let mut names: Vec[ref String] = []
+	names.push(local.name)
+	let mut t = String()
+	t.push_str("a b")
+	words(t, names)
+	println(names.len())
+}
