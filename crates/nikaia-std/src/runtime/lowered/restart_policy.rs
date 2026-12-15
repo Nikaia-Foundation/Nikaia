@@ -12,7 +12,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let ceiling = 30i32.seconds();
     let mut last = 0i32.seconds();
     for n in 0..12 {
-        let next = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(n + 2, 0i32.seconds(), n.seconds())) };
+        let next = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(unsafe { nikaia_std::proven::add::<i64>(n, 2) }, 0i32.seconds(), n.seconds())) };
         match next {
             supervisor::Next::Delay(d) => {
                 if !(d <= ceiling) { nikaia_std::abort::assertion_failed("assert(d <= ceiling)", None, &[("d", (&&nikaia_std::abort::Operand(&(d))).shown()), ("ceiling", (&&nikaia_std::abort::Operand(&(ceiling))).shown()), ]) };
