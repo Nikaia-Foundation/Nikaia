@@ -1435,6 +1435,17 @@ fn check_core_expr_throw[H: CheckHost](
 	let thrown = check_core_expr(state, world, host, inner, span)
 	state.a_thrown_value_that_is_not_an_error(inner, thrown, span)
 	state.a_thrown_type_with_no_error(world, thrown, span)
+	// **The type it raises, for the error sets** (Part I 7.1, #3478): a
+	// local names none in the tree, so `throw e` would fail with the unnamed
+	// error, and the caller's `error.line` would read a field of that.
+	match thrown {
+		Ty::Named { name, args, view } => {
+			if args.len() == 0 && !view && !state.type_parameters.contains_key(name) {
+				state.facts.thrown_types.insert(id_of(inner) as i64, name.clone())
+			}
+		},
+		else => {},
+	}
 	// **A `throw` fails the lambda it is in** (ADR-277 D7, #1369), as a
 	// failing call there does; where the lambda's type says it never fails,
 	// that is the whole message (`NK2606`, `NK1102`).
