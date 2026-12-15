@@ -5,7 +5,7 @@ res match@0 | res mut@6 | res null@10 | name overlap@15 | res pub@23 | res retur
 == case3.txt
 res break@0 | res comptime@6 | res continue@15 | res trait@24 | res with@30 | res extern@35 | res unsafe@42 | res select@49 | res test@56 | res async@61
 == case4.txt
-kw boundary@0 | kw entry@9 | kw fold@15 | kw from@20 | kw par_fold@25 | kw rule@34 | kw self@39 | kw unchecked@44 | kw opaque@54 | kw type@61 | kw released@66 | kw by@75 | kw library@78
+kw boundary@0 | kw entry@9 | kw fold@15 | kw from@20 | kw par_fold@25 | kw rule@34 | kw self@39 | kw unchecked@44 | kw opaque@54 | kw type@61 | kw released@66 | kw by@75 | kw library@78 | kw keep@86 | kw emit@91
 == case5.txt
 name asx@0 | name fnord@4 | name iffy@10 | name let_@15 | name _let@20 | name in2@25 | name self_@29
 == case6.txt

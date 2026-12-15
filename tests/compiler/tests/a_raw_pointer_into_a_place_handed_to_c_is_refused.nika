@@ -1,0 +1,16 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a place is not handed to a C
+// function, which may keep it (NK2307).
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+}
+
+fn main() throws {
+	let mut buf: Vec[u8] = [1, 2, 3]
+	unsafe {
+		let p = raw::address_mut(buf[0])
+		free(p)
+	}
+	println(f"{buf.len()}")
+}
