@@ -1939,6 +1939,7 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let want = check_walked_declared(state, world, t, span)
+		check_core_stmt_an_empty_element_typed(state, world, value, want)
 		check_reflected_field_kept(state, world, t, span, false)
 		// **The annotation is no longer the constructor** (ADR-281 D2).
 		state.constant_fits(world, value, want, span)
@@ -4228,6 +4229,50 @@ fn check_core_stmt_walk_words_in(view: ref ParsedView, name: ref String) -> Vec[
 	return []
 }
 
+/// **A walked empty list's element, given where a type is declared**
+/// (ADR-135 D2, #3458): `let y: i64 = x` or `take(x)` of `for x in p` over
+/// `let p = []` is the first use that says what `p` holds. The type is
+/// written on `p`'s `let` (`Vec<i64>`), since the language below infers
+/// nothing through the generic read of an element.
+fn check_core_stmt_an_empty_element_typed(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	want: ref Ty,
+) sync {
+	let name: String = match value {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return,
+	}
+	let id: i64 = state.binding_id(name) ?? return
+	let marked: (i64, i64) = state.flow.empty_elements.get(id) ?? return
+	if state.facts.number_lets.contains_key(marked.0) {
+		return
+	}
+	let element: String = check_core_stmt_spelled_below(unviewed_type(want)) ?? return
+	state.facts.number_lets.insert(marked.0, f"Vec<{element}>")
+	// A walk that lends hands `&T` below: the element is read out of it where
+	// the body opens, as one of a typed list's is (ADR-182 D1).
+	if marked.1 >= 0 {
+		state.facts.copied_loop_bindings.insert((marked.1, name))
+	}
+}
+
+/// The Rust spelling of a number or a `bool`, the element types a walked
+/// empty list's typed use writes on its `let` (#3458); `null` for the others,
+/// which a view of the element does not fit or the language below infers.
+fn check_core_stmt_spelled_below(ty: ref Ty) -> String? sync {
+	return match ty {
+		Ty::Named { name, args, .. } => if args.len() == 0
+			&& (a_number_name(name) || name == "bool") {
+			name.clone()
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
 /// **`for`** (Part I 3.3).
 /// **The empty list a `for` walks** (ADR-135 D2, #3296): `p` or `p.iter()`
 /// of `let p = []`, its mark's key and entry; `-1` for anything else, a
@@ -4758,6 +4803,15 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 		if walked_empty.0 >= 0 {
 			local.empty_list = walked_empty.0
+			if bindings.len() == 1 {
+				// The list is walked as the place or by its `iter()`, which
+				// hands `&T` as well.
+				let mut walk: i64 = -1
+				if (lent || !is_a_place(iter)) && !mut_view && !mutable {
+					walk = id_of(iter) as i64
+				}
+				state.flow.empty_elements.insert(id, (walked_empty.0, walk))
+			}
 		}
 		frame.push(local)
 	}

@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1777] — 2026-12-15
+
+**Builders' changes (#3458, #3462)**
+- An empty list walked by `for` takes its element type from the first typed `let`, parameter or result that uses the element (ADR-135 D2), instead of failing in rustc.
+- Fixed: a part of a value the body owns (`local.body`, `items[0].name`) pushed into an outer list of views is refused with NK1102 naming `.clone()`, not by rustc
+
 ## [0.0.1776] — 2026-12-15
 
 **Builders' changes (#3440, #3453, #3587, #3878, #1616)**

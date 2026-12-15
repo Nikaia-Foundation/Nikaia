@@ -1041,6 +1041,9 @@ fn check_arguments[H: CheckHost](
 		if given_here != null {
 			let value = given_here ?? continue
 			state.a_map_read_kept(world, found_here, want, value, span)
+			// **A walked empty list's element handed to a typed parameter**
+			// says what the list holds (ADR-135 D2, #3458).
+			check_core_stmt_an_empty_element_typed(state, world, value, want)
 		}
 		// **An element or a field read off a place, handed to a `ref T?`
 		// slot (a `Vec` element), is lent and goes inside the option**
