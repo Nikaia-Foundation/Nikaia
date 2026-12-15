@@ -1785,9 +1785,8 @@ impl EmitState {
 				if code_fails {
 					out.push(self.box_into_channel(world, scope))
 				}
-				if paused {
-					out.push(emit_async_settle(walk))
-				}
+				// **A failure of a plain call waits too** (D21, #3440).
+				out.push(emit_async_settle(walk))
 				out.push("?")
 			}
 		out.push(result_close)
@@ -1912,9 +1911,7 @@ impl EmitState {
 				}
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
-					if pauses {
-						out.push(emit_async_settle(walk))
-					}
+					out.push(emit_async_settle(walk))
 					out.push("?")
 				}
 				return true
@@ -4216,9 +4213,7 @@ impl EmitState {
 		}
 		let fails = self.method_can_fail(on_node)
 		if flow.can_throw && !flow.caught && fails {
-			if self.method_pauses(on_node) {
-				out.push(emit_async_settle(walk))
-			}
+			out.push(emit_async_settle(walk))
 			out.push("?")
 		}
 		// **A length that can fail is already an `i64`** (`fs::File::len`, #546):

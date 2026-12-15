@@ -2282,9 +2282,9 @@ fn emit_async_wait_place(walk: ref EmitWalk, call: String) -> String {
 	return f".waits_at(&nikaia_std::task_view::Place {{ call: \"{call}\", file: file!(), line: line!() }})"
 }
 
-/// **A failure of a paused call on a gated group's main line waits for the
+/// **A failure of a call on a gated group's main line waits for the
 /// group's tasks first** (ADR-async-v7 D21, "Early exit waits; it does not
-/// cancel", #3267): written between the pause and its `?`, it runs every
+/// cancel", #3267, #3440): paused or plain, written before its `?`, it runs every
 /// task still running to its end, so their failures join this one with
 /// `and then:` instead of being dropped at their pause. `""` outside a gated
 /// main line, where a task's own groups settle in its body.
