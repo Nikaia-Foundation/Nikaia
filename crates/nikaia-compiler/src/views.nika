@@ -499,14 +499,14 @@ fn borrowing_types(
 						}
 					}
 				}
-				a_shape(names.resolve(name).clone(), types, borrowing, types_of)
+				a_shape(names, names.resolve(name).clone(), types, borrowing, types_of)
 			}
 			Item::Struct { name, fields, .. } => {
 				let mut types: Vec[Type] = []
 				for field in fields {
 					types.push(field.ty.clone())
 				}
-				a_shape(names.resolve(name).clone(), types, borrowing, types_of)
+				a_shape(names, names.resolve(name).clone(), types, borrowing, types_of)
 			}
 			else => {}
 		}
@@ -525,13 +525,14 @@ fn borrowing_types(
 }
 
 fn a_shape(
+	names: ref winnow_grammar::InternerContext,
 	name: String,
 	types: Vec[Type],
 	mut borrowing: collections::BTreeSet[String],
 	mut types_of: Vec[(String, Vec[Type])],
 ) {
 	for ty in types {
-		if holds_view(ty) {
+		if holds_view(ty) || holds_std_view(names, ty) {
 			borrowing.insert(name.clone())
 		}
 	}
@@ -594,6 +595,34 @@ fn holds_view_written(ty: ref Type) -> bool {
 		}
 	}
 	return false
+}
+
+/// **Whether a field's type is, or holds, one of `std`'s views of a text**
+/// (#3888): a `text::Match` (ADR-text-positions-v3 D2) and a `text::Cursor`
+/// (D6, what a scanner that keeps its place holds) are `Match<'s>` and
+/// `Cursor<'s>` below the language, so a struct or enum that holds one holds a
+/// view, as one with a `ref String` field does.
+fn holds_std_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	if ty.is_view || ty.code != null {
+		return false
+	}
+	if std_view_name(names.resolve(ty.name)) {
+		return true
+	}
+	for inner in ty.generics {
+		if holds_std_view(names, inner) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `name` is one of `std`'s views of a text, as a program writes it.
+fn std_view_name(name: ref String) -> bool {
+	return name == "text::Match"
+		|| name == "std::text::Match"
+		|| name == "text::Cursor"
+		|| name == "std::text::Cursor"
 }
 
 // Whether a type names a type that holds a view.

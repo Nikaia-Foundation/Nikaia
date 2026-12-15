@@ -83,6 +83,8 @@ pub(crate) fn emit_store_place(stores: &[EmitPair], name: &str) -> bool {
 
 pub(crate) fn emit_is_elided(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Elided) }
 
+pub(crate) fn emit_is_named(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Named) }
+
 pub(crate) fn emit_is_inner(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Inner) }
 
 pub(crate) fn emit_is_kept(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Kept) }

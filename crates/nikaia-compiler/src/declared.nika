@@ -627,7 +627,9 @@ fn declared_enum(
 						default: "",
 						attributes: [],
 					})
-					if holds_view(ty) || names_borrowing(names, ty, borrowing) {
+					if holds_view(ty)
+						|| holds_std_view(names, ty)
+						|| names_borrowing(names, ty, borrowing) {
 						views = true
 					}
 					at = at + 1
@@ -642,7 +644,9 @@ fn declared_enum(
 						default: "",
 						attributes: [],
 					})
-					if holds_view(field.ty) || names_borrowing(names, field.ty, borrowing) {
+					if holds_view(field.ty)
+						|| holds_std_view(names, field.ty)
+						|| names_borrowing(names, field.ty, borrowing) {
 						views = true
 					}
 				}
@@ -703,7 +707,9 @@ fn tethered_fields(
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for field in fields {
-		if holds_view(field.ty) || names_borrowing(names, field.ty, borrowing) {
+		if holds_view(field.ty)
+			|| holds_std_view(names, field.ty)
+			|| names_borrowing(names, field.ty, borrowing) {
 			out.push(names.resolve(field.name).clone())
 		}
 	}

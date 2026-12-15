@@ -6724,7 +6724,7 @@ pub(crate) fn viewed_param_arms(flows: &Flows, before: &collections::BTreeSet<i6
 }
 
 pub(crate) fn a_keeping_target(function: &FnDecl, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
-    if function.published || function.of_a_trait || ((at) as usize) >= function.params.len() { return false; }
+    if function.of_a_trait || ((at) as usize) >= function.params.len() { return false; }
     if ((at) as usize) < function.changes.len() && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { return false; }
     if ((at) as usize) < function.keeps.len() && *unsafe { nikaia_std::proven::read(&function.keeps, (at) as usize) } { return false; }
     let ty = (*unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }).clone();

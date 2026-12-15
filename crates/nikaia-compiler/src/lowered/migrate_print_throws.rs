@@ -26,7 +26,7 @@ pub(crate) fn print_throws_blocks(tokens: &[MigrateToken]) -> Vec<(i64, i64)> {
             let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             while j < tokens.len() as i64 && (&tokens[nikaia_std::index::at(j)]).text != "{" && (&tokens[nikaia_std::index::at(j)]).text != ";" {
                 if (&tokens[nikaia_std::index::at(j)]).kind == MigrateKind::Open { j = migrate_closing(tokens, j); }
-                j += 1;
+                j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             }
             if j < tokens.len() as i64 && (&tokens[nikaia_std::index::at(j)]).text == "{" { out.push((k, migrate_closing(tokens, j))); }
         }
@@ -64,17 +64,17 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
             back = unsafe { nikaia_std::proven::sub::<i64>(back, 1) };
         }
         let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
-        if migrate_text_at(tokens, j) == "[" { j = migrate_closing(tokens, j) + 1; }
+        if migrate_text_at(tokens, j) == "[" { j = unsafe { nikaia_std::proven::add::<i64>(migrate_closing(tokens, j), 1) }; }
         if migrate_text_at(tokens, j) != "(" {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             continue;
         }
-        j = migrate_closing(tokens, j) + 1;
+        j = unsafe { nikaia_std::proven::add::<i64>(migrate_closing(tokens, j), 1) };
         let mut says_throws = false;
         let mut open: i64 = -1;
-        let mut close: i64 = j - 1;
+        let mut close: i64 = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
         while j < tokens.len() as i64 {
-            let t = nikaia_std::block::Text::from((&tokens[nikaia_std::index::at(j)]).text.to_string());
+            let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text.to_string());
             let kind = unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind;
             if t == "{" {
                 open = j;
@@ -88,7 +88,7 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
             if kind == MigrateKind::Word && t == "throws" { says_throws = true; }
             if kind == MigrateKind::Open { j = migrate_closing(tokens, j); }
             close = j;
-            j += 1;
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
         out.push(PrintThrowsFn { name, method, public, open, close, says_throws });
         k = j;
@@ -100,14 +100,14 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
 // this was written - see `contracts::sync`.
 pub(crate) fn print_throws_caught(tokens: &[MigrateToken], paren: i64) -> bool {
     let end = migrate_closing(tokens, paren);
-    migrate_text_at(tokens, end + 1) == "catch"
+    migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(end, 1) }) == "catch"
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn print_throws_paren(tokens: &[MigrateToken], k: i64) -> i64 {
     let mut at = k + 1;
-    if migrate_text_at(tokens, at) == "[" { at = migrate_closing(tokens, at) + 1; }
+    if migrate_text_at(tokens, at) == "[" { at = unsafe { nikaia_std::proven::add::<i64>(migrate_closing(tokens, at), 1) }; }
     if migrate_text_at(tokens, at) == "(" { return at; }
     -1
 }
@@ -159,14 +159,14 @@ pub(crate) fn print_throws_lambdas(tokens: &[MigrateToken]) -> Vec<(i64, i64, i6
         if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind != MigrateKind::Word || unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text != "fn" || next != "(" && next != "{" { continue; }
         let mut j = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         if next == "(" {
-            j = migrate_closing(tokens, j) + 1;
-            while j < tokens.len() as i64 && (&tokens[nikaia_std::index::at(j)]).text != "{" {
-                if (&tokens[nikaia_std::index::at(j)]).kind == MigrateKind::Close || unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == ";" { break; }
+            j = unsafe { nikaia_std::proven::add::<i64>(migrate_closing(tokens, j), 1) };
+            while j < tokens.len() as i64 && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text != "{" {
+                if unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind == MigrateKind::Close || unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == ";" { break; }
                 if unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind == MigrateKind::Open { j = migrate_closing(tokens, j); }
-                j += 1;
+                j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             }
         }
-        if j < tokens.len() as i64 && (&tokens[nikaia_std::index::at(j)]).text == "{" { out.push((k, j, migrate_closing(tokens, j))); }
+        if j < tokens.len() as i64 && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == "{" { out.push((k, j, migrate_closing(tokens, j))); }
     }
     out
 }

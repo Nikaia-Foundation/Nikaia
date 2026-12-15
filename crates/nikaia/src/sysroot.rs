@@ -889,7 +889,7 @@ fn lower_package_in_book(
     {
         (false, Some(root)) => tools_inputs(root, paths)
             .ok()
-            .and_then(|inputs| cache.key("package-ledger-v1", &inputs)),
+            .and_then(|inputs| cache.key("package-ledger-v2", &inputs)),
         _ => None,
     };
     let mut kept_ledger = ledger_key
@@ -899,7 +899,7 @@ fn lower_package_in_book(
     let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
     let (own, inferred, provenance, graphs, names) = loop {
         let from_cache = kept_ledger.is_some();
-        let (inferred, provenance) = match kept_ledger.take() {
+        let (inferred, provenance, found) = match kept_ledger.take() {
             Some(kept) => kept,
             None => {
                 let (inferred, checked) =
@@ -914,12 +914,19 @@ fn lower_package_in_book(
                         .provenance;
                 drop(checked);
                 timer.lap("trust");
+                // **What each file's functions are found to return**
+                // (ADR-prover-found-facts-v1 D4, #3840), as the ledger's
+                // proof found them: a file that calls one is lowered by it.
+                let found: Vec<(String, String)> = units
+                    .iter()
+                    .flat_map(|unit| crate::bounds::found_rows(unit))
+                    .collect();
                 if let Some(key) = ledger_key.as_deref()
-                    && let Some(text) = ledger_to_cache(&inferred, provenance)
+                    && let Some(text) = ledger_to_cache(&inferred, provenance, &found)
                 {
                     cache.put(Some(key), &text);
                 }
-                (inferred, provenance)
+                (inferred, provenance, found)
             }
         };
         let mut own = inferred.clone();
@@ -961,6 +968,7 @@ fn lower_package_in_book(
                 &beside.fields,
                 &beside.fills,
                 &beside.calls,
+                &found,
             )
         });
         let all_kept = || {
@@ -1171,11 +1179,14 @@ fn lower_package_in_book(
 /// `nikaia.contracts` and `nikaia.derived` write them, then what the files
 /// do not hold, one entry a line: the parameters a function takes by value
 /// (`v`, `FnContract.by_value`), a function's lock (`l`, `code_locks`) and
-/// what it throws (`t`, `code_throws`); the three split by a NUL. Kept only
-/// where reading it back gives the same ledger.
+/// what it throws (`t`, `code_throws`); the three split by a NUL; then, after
+/// one more, what each function is found to return (`found`, #3840), a
+/// name and its row a line. Kept only where reading it back gives the same
+/// ledger.
 fn ledger_to_cache(
     ledger: &crate::contracts::Ledger,
     provenance: crate::contracts::Provenance,
+    found: &[(String, String)],
 ) -> Option<String> {
     let trust = match provenance {
         crate::contracts::Provenance::Trusted => "trusted",
@@ -1198,19 +1209,31 @@ fn ledger_to_cache(
     for (name, throws) in &ledger.code_throws {
         by_value.push_str(&format!("t\t{name}\t{}\n", throws.join(",")));
     }
+    let mut rows = String::new();
+    for (name, row) in found {
+        if name.contains(['\t', '\n', '\0']) || row.contains(['\n', '\0']) {
+            return None;
+        }
+        rows.push_str(&format!("{name}\t{row}\n"));
+    }
     let text = format!(
-        "{trust}\n{}\0{}\0{by_value}",
+        "{trust}\n{}\0{}\0{by_value}\0{rows}",
         ledger.render(),
         ledger.render_derived()
     );
-    let (back, _) = ledger_from_cache(&text)?;
-    (back == *ledger).then_some(text)
+    let (back, _, read) = ledger_from_cache(&text)?;
+    (back == *ledger && read == found).then_some(text)
 }
 
+/// A package's ledger, trust and found returns, as the cache keeps them.
+type KeptLedger = (
+    crate::contracts::Ledger,
+    crate::contracts::Provenance,
+    Vec<(String, String)>,
+);
+
 /// [`ledger_to_cache`] read back; `None` for a text it did not write.
-fn ledger_from_cache(
-    text: &str,
-) -> Option<(crate::contracts::Ledger, crate::contracts::Provenance)> {
+fn ledger_from_cache(text: &str) -> Option<KeptLedger> {
     let (trust, rest) = text.split_once('\n')?;
     let provenance = match trust {
         "trusted" => crate::contracts::Provenance::Trusted,
@@ -1218,7 +1241,13 @@ fn ledger_from_cache(
         _ => return None,
     };
     let mut parts = rest.split('\0');
-    let (written, derived, by_value) = (parts.next()?, parts.next()?, parts.next()?);
+    let (written, derived, by_value, rows) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let mut found = Vec::new();
+    for line in rows.lines() {
+        let (name, row) = line.split_once('\t')?;
+        found.push((name.to_text(), row.to_text()));
+    }
     let mut ledger = nikaia_compiler::contracts_core::contracts_read_beside(
         &written.to_text(),
         Some(derived.to_text()),
@@ -1249,7 +1278,7 @@ fn ledger_from_cache(
             _ => return None,
         }
     }
-    Some((ledger, provenance))
+    Some((ledger, provenance, found))
 }
 
 /// A file parsed with its `test` blocks as functions, their titles and the

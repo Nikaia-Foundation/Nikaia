@@ -800,7 +800,7 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
             let into = match *nikaia_std::index::get(&flows, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
             for i in into.iter() {
                 let i = *i;
-                if i < args.len() as i64 { emit_seeds_handed(tables, flows, words, (&args[nikaia_std::index::at(i)]), out); }
+                if i >= 0 && i < args.len() as i64 { emit_seeds_handed(tables, flows, words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, out); }
             }
         },
         _ => { },

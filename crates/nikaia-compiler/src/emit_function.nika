@@ -127,6 +127,13 @@ fn emit_is_elided(lifetimes: EmitLifetimes) -> bool {
 	}
 }
 
+fn emit_is_named(lifetimes: EmitLifetimes) -> bool {
+	return match lifetimes {
+		EmitLifetimes::Named => true,
+		else => false,
+	}
+}
+
 fn emit_is_inner(lifetimes: EmitLifetimes) -> bool {
 	return match lifetimes {
 		EmitLifetimes::Inner => true,

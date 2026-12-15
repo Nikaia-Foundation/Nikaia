@@ -109,22 +109,40 @@ pub fn infer(
         .map(|at| at as usize)
         .collect();
     let own: &Ledger = ledger;
-    let prove = |at: usize| {
-        let beside: Vec<&Parsed> = units
+    let beside_of = |at: usize| -> Vec<&Parsed> {
+        units
             .iter()
             .enumerate()
             .filter(|(other, _)| *other != at)
             .map(|(_, other)| *other)
-            .collect();
+            .collect()
+    };
+    // **Each unit's facts with its summaries, worked out once** (ADR-359
+    // D14): for the walks over its fields and returns and for its proof.
+    let summed_facts: Vec<std::sync::OnceLock<crate::check::CheckFacts>> = (0..units.len())
+        .map(|_| std::sync::OnceLock::new())
+        .collect();
+    let summed_of = |at: usize| -> &crate::check::CheckFacts {
+        summed_facts[at].get_or_init(|| {
+            let empty = crate::check::CheckFacts::empty();
+            let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
+            with_summaries(units[at], facts, own, library)
+        })
+    };
+    let published_of = |at: usize| -> Ledger {
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
+        nikaia_compiler::prove_run::prove_with_published(own, &facts.published)
+    };
+    let prove = |at: usize| {
+        let beside = beside_of(at);
         // **Through loops, with the unit's published contracts, as its
         // lowering asks** (ADR-prover-loops-v1 D16): the lowering takes this proof
         // rather than proving the unit a second time.
-        let published = nikaia_compiler::prove_run::prove_with_published(own, &facts.published);
+        let published = published_of(at);
         let proven = crate::proofs::in_unit(at, || {
-            let summed = with_summaries(units[at], facts, own, library);
-            crate::bounds::proven_for_lowering(units[at], &beside, &summed, &[&published, library])
+            let summed = summed_of(at);
+            crate::bounds::proven_for_lowering(units[at], &beside, summed, &[&published, library])
         });
         // **A file lowered with its tests takes this proof** (ADR-prover-loops-v1
         // D18, #3756): proved once with its `test` blocks left in, the parse
@@ -172,7 +190,7 @@ pub fn infer(
             unit,
             crate::bounds::Across {
                 foreign: foreign(at),
-                taken: BTreeMap::new(),
+                ..Default::default()
             },
         );
     }
@@ -180,6 +198,64 @@ pub fn infer(
     for at in 0..units.len() {
         if nikaia_compiler::bounds_derived::derived_asks(&offered, besides[at], at as i64) {
             proving.insert(at);
+        }
+    }
+    // **What each file's functions return, found before any file is
+    // proved** (ADR-prover-found-facts-v1 D4, #3840): a call in another
+    // file reads it as a call in the same file does, and each file's
+    // proof takes its own rather than walking it again. Walked are the
+    // files proved and those that declare a name another file says; the
+    // questions stay in the walked file's book.
+    let mut founds: BTreeMap<usize, crate::bounds::Found> = BTreeMap::new();
+    if units.len() > 1 {
+        let order: Vec<usize> = (0..units.len())
+            .filter(|at| {
+                proving.contains(at)
+                    || free_functions(units[*at]).iter().any(|name| {
+                        besides.iter().enumerate().any(|(other, b)| {
+                            other != *at && (b.called.contains(name) || b.names.contains(name))
+                        })
+                    })
+            })
+            .collect();
+        let found = |at: usize| {
+            let published = published_of(at);
+            crate::proofs::in_unit(at, || {
+                crate::bounds::found(
+                    units[at],
+                    &beside_of(at),
+                    summed_of(at),
+                    &[&published, library],
+                )
+            })
+        };
+        for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
+            founds.insert(at, one);
+        }
+        // A name two files find has none: a call is resolved by its name.
+        let mut said: BTreeMap<&String, usize> = BTreeMap::new();
+        for one in founds.values() {
+            for name in one.returns.keys() {
+                *said.entry(name).or_default() += 1;
+            }
+        }
+        for (at, unit) in units.iter().enumerate() {
+            let returns = founds
+                .iter()
+                .filter(|(other, _)| **other != at)
+                .flat_map(|(_, one)| one.returns.iter())
+                .filter(|(name, _)| said.get(name) == Some(&1))
+                .map(|(name, one)| (name.clone(), one.clone()))
+                .collect();
+            crate::bounds::set_across(
+                unit,
+                crate::bounds::Across {
+                    foreign: foreign(at),
+                    taken: BTreeMap::new(),
+                    own: founds.get(&at).cloned(),
+                    returns,
+                },
+            );
         }
     }
     let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; units.len()];
@@ -196,13 +272,7 @@ pub fn infer(
             let taken =
                 nikaia_compiler::bounds_derived::derived_taken(&offered[at], &others(at), &heard);
             if !taken.is_empty() {
-                crate::bounds::set_across(
-                    units[at],
-                    crate::bounds::Across {
-                        foreign: foreign(at),
-                        taken,
-                    },
-                );
+                crate::bounds::add_taken(units[at], taken);
             }
         }
         // The largest first, so no core is left with a long file at the end.
@@ -224,6 +294,24 @@ pub fn infer(
     // **Whether it builds a list in its task's block** (ADR-327 D13) and
     // its `panics`, callees first (ADR-100 D7).
     nika::panics_settle(&graph, ledger);
+}
+
+/// The names of `parsed`'s free functions: those another file may call by
+/// name alone, whose found returns it reads (#3840).
+fn free_functions(parsed: &Parsed) -> Vec<String> {
+    parsed
+        .program
+        .items
+        .iter()
+        .filter_map(|item| match &item.node {
+            crate::ast::Item::Fn {
+                name: Some(name),
+                receiver: None,
+                ..
+            } => Some(parsed.text(*name).to_text()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// **The unit proved as the build proves it, from the ledger's check**

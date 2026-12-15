@@ -1256,7 +1256,7 @@ fn emit_seeds_handed(
 			}
 			let into = flows[callee] ?? return
 			for i in into {
-				if i < args.len() {
+				if i >= 0 && i < args.len() {
 					emit_seeds_handed(tables, flows, words, args[i], out)
 				}
 			}
