@@ -320,7 +320,7 @@ pub(crate) fn sv_big_combine(x: &SvBigRow, mx: &bigint::BigInt, y: &SvBigRow, my
         let mut k = sv_big(0);
         let mut col: i64 = 0;
         if take_x {
-            col = *(&x.cols[(i) as usize]);
+            col = *unsafe { nikaia_std::proven::read(&x.cols, (i) as usize) };
             k = (*(&x.ks[(i) as usize])).mul(mx);
             work += dx * sv_big_digits(unsafe { nikaia_std::proven::read(&x.ks, (i) as usize) });
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

@@ -492,3 +492,111 @@ Where the rest goes (callgrind by source line, `debug = "line-tables-only"`):
   15.0 M new), `runtime/hash.nika` (25.6 M against 19.7 M) and a `memcmp`
   call (10.1 M) that hashbrown's build inlined. The loop with the Nikaia
   probe in it inlines less.
+
+## The table tuned, the switch measured again (2026-12-14, #3754)
+
+The table's checks on its hot paths are now proved or gone:
+
+* `fixed` and `set_ctrl` state their index as a precondition, `0 <= i <= mask`,
+  proved at every call: the probe's bucket is a mask of the hash by `mask`,
+  and the assert prover and the bounds walk now bound `a & m` by `m` where
+  one side is read, a call's result on the other side too (the commit
+  before this one). Where the bucket comes out of a loop the walk builds no
+  record for (`find_or_insert_index`'s `insert`) or out of `insert_index`,
+  it is masked once more, which changes no value.
+* `insert_index` is inlined, as hashbrown's `find_insert_index` is; the
+  growth on a full table is `insert_grown`, out of line.
+* `slot` computes `-1 - i` as `!i`, which cannot overflow (hashbrown's
+  `ptr.sub(i + 1)`); `remove_at` is inlined, as hashbrown's `erase` is, and
+  reads its two groups at the masked bucket.
+* `insert_at` keeps its guard: an `assert` at the top of a `mut self` method
+  reads fields the body changes, which the prover takes for no precondition
+  (`prover_walk.nika`, *No precondition reads them*, #2816), and a `pub`
+  method's precondition may not name private fields (ADR-269 D16).
+
+`nikaia check --bounds`: 23 of the table's 24 indexes proved (18 before; the
+reference 15 of 21), 184 of 200 operations; left is the cursor's
+`simd::load(ctrl, self.at)`. `--asserts` proves all 216 claims, two of them
+preconditions proved at every call.
+
+`map.rs` over the table (the patch kept in #3754) against hashbrown, as the
+section before: `std` before as a `git archive` of HEAD (bee8ec24) through
+`NIKAIA_SYSROOT`, after as the same with the patch and the tuned table, both
+built by the compiler of the commit before this one. V1 is the first three
+points (the preconditions of `fixed`, `insert_index` inlined); V2 all of them.
+The outputs are the same, byte for byte.
+
+| Workload | hashbrown | table, rules (da406960) | V1 | V2 |
+| :--- | ---: | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,970,525 | 161,325,968 (+7.6 %) | 151,596,289 (+1.1 %) | 154,697,728 (+3.2 %) |
+| `std_map.nika` churn | 16,140,847 | 18,064,972 (+11.9 %) | 17,273,879 (+7.0 %) | 16,663,348 (+3.2 %) |
+| `std_map.nika` brc | 297,733,133 | 311,630,598 (+4.7 %) | | 312,442,757 (+4.9 %) |
+| `examples/1brc.nika` | 149,557,083 | | 155,363,991 (+3.9 %) | 155,247,354 (+3.8 %) |
+| `benches/brc/naive.nika` | 372,147,651 | 419,972,993 (+12.9 %) | 408,684,562 (+9.8 %) | 410,568,318 (+10.3 %) |
+| game k-nucleotide | 1,168,979,436 | 1,181,721,737 (+1.1 %) | | 1,076,911,299 (-7.9 %) |
+| game binary-trees 16 | 1,172,314,342 | 1,172,314,342 | | 1,172,315,433 |
+
+naive is still past the 5 % line, so `map.rs` stays on hashbrown. Its
+table lines now count less than hashbrown's (13.1 M against `raw.rs`,
+`util.rs` and `bitmask.rs`'s 18.6 M, V1, `debug = "line-tables-only"`).
+The rest lies in the code around the map loop, which the table's build
+compiles otherwise: `str/pattern.rs` 25.0 M against 16.0 M, `str/iter.rs`
+11.0 M against 3.0 M, `cmp.rs` 15.1 M against 7.8 M and a `memcmp` called
+once a row (10.1 M), which hashbrown's build does not call. Which inlining
+decision moves them is not traced; a build of naive with the table's
+`@inline(always)` methods as `@inline` hints (hashbrown's `find_entry`,
+`find_or_find_insert_index` and `insert` are hints, and `map.rs`'s
+`with_key!` instantiates `find` five times, once per text class) would
+settle whether it is their size. knuc's V2 counts 3.1 M more than V1 with
+1.06 M fewer conditional branches; the cause is not traced either.
+
+## naive's extra work traced (2026-12-15, #3754)
+
+naive built with the switch and without it (`debug = "line-tables-only"`,
+otherwise as above; `std` before a `git archive` of e5b23d634c, after the same
+with the patch), counted by callgrind, `--tree=caller` and per instruction:
+
+* **The per-row `memcmp` is `str::lines()`'s.** The switched build calls
+  `bcmp` 1,000,000 times from `CharSearcher::next_match`
+  (`core/src/str/pattern.rs:463`, the `slice == utf8_encoded[..utf8_size]`
+  compare), reached through `Lines::next` at the program's `for line in
+  data.lines()`; hashbrown's build compares one byte inline. The searcher's
+  length is no longer a known constant, because its state lives on the stack.
+* **The cause is the growth path inlined into the loop.** `insert_grown`,
+  `reserve_rehash`, `resize` and `rehash_in_place` had no symbol in the
+  switched binary: all of them were inlined into `__nikaia_main`, where
+  hashbrown keeps `reserve_rehash` out of line (`#[cold]
+  #[inline(never)]`). `table.nika` now marks `insert_grown` and
+  `reserve_rehash` `@inline(never)`. naive goes from 407,377,054 to
+  394,065,927 (hashbrown 370,133,140): the `bcmp` call is gone and
+  `str/pattern.rs` counts 17.0 M against hashbrown's 16.0 M.
+* Turning the table's `@inline(always)` lookups (`find`,
+  `find_or_insert_index`, `insert`, `insert_at`) into `@inline` hints
+  changes nothing: 394,065,927 again.
+* **The +23.9 M left has no single caller.** Conditional branches are the same
+  in both builds (88.57 M), so it is all straight-line code. Per instruction:
+  the loop keeps the `lines()` state and the entry's flag on the stack
+  (`0x48(%rsp)`, `0xc0(%rsp)`, `0x130(%rsp)`, `0x138(%rsp)`), where
+  hashbrown's build keeps them in registers, and `and_modify` works out the
+  bucket's address again from its index (`not`, `lea`, `add`), where
+  hashbrown keeps the bucket pointer `find` returned. By line: `same_text`'s
+  `n != len` +3.7 M, `slot` +3.0 M, `find`'s `eq` call +4.7 M, core's
+  primitive `eq` +6.7 M.
+
+All seven workloads, hashbrown against the table with the growth out of line
+(`opt-level = 3`, one codegen unit, outputs byte for byte the same):
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,977,959 | 150,691,170 | +0.5 % |
+| `std_map.nika` churn | 16,148,281 | 16,667,527 | +3.2 % |
+| `std_map.nika` brc | 296,544,846 | 312,665,198 | +5.4 % |
+| `examples/1brc.nika` | 149,496,934 | 155,287,232 | +3.9 % |
+| `benches/brc/naive.nika` | 370,134,291 | 394,067,730 | +6.5 % |
+| game k-nucleotide | 1,169,147,705 | 1,174,970,153 | +0.5 % |
+| game binary-trees 16 | 931,659,278 | 931,659,286 | 0 |
+
+naive and `std_map.nika` brc are past the 5 % line, so `map.rs` stays on
+hashbrown. What is left is the next step: a lookup that hands back the
+bucket's pointer as hashbrown's `Bucket` does, so the entry does not work it
+out again, and fewer values live across the map call in the caller's loop.

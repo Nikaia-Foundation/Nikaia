@@ -4050,7 +4050,12 @@ fn rules_element_facts(
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 ) {
-	let base = rules_read_base(value, words) ?? return
+	// **A bare `m.get(k)` held under a nullable name** (ADR-prover-found-facts-v1
+	// D5, #2833): where it holds a value, the value is one the map holds,
+	// as `pick`'s found facts hold of a `let o = pick(xs)` (#1758); a
+	// `get` that found nothing says nothing of the map's emptiness.
+	let got = rules_got_base(value, words)
+	let base = rules_read_base(value, words) ?? got ?? return
 	let list = rules_list_named(base, words) ?? return
 	let element = bounding_element_of(list)
 	let n = walk.arena.var(name)
@@ -4073,8 +4078,10 @@ fn rules_element_facts(
 	facts.ints.insert(name.clone())
 	// The read stopped the program where `list` is empty, so the facts of
 	// every element, guarded by its emptiness, hold of `name` (#1483).
-	let present = bounding_each_present(walk, list)
-	bounding_push(walk, facts, present)
+	if got == null {
+		let present = bounding_each_present(walk, list)
+		bounding_push(walk, facts, present)
+	}
 	for fact in stated {
 		let fact = bounding_each_unguarded(walk, list, fact)
 		bounding_push(walk, facts, fact)
@@ -4371,6 +4378,21 @@ fn rules_read_base(value: ref Expr, words: ref winnow_grammar::InternerContext) 
 				},
 				else => rules_read_base(inner, words),
 			}
+		},
+		else => null,
+	}
+}
+
+/// **The map a bare `m.get(k)` reads**, which hands back `null` where `k`
+/// is not in it: only a `let` of a nullable name takes its facts
+/// (`rules_element_facts`), never an index or a comparison.
+fn rules_got_base(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() == 1 && words.resolve(method) == "get" {
+				return receiver
+			}
+			null
 		},
 		else => null,
 	}

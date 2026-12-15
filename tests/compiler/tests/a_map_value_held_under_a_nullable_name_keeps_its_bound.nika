@@ -1,0 +1,65 @@
+// **A map's value held under a nullable name keeps the map's found bound**
+// (ADR-prover-found-facts-v1 D5, #2833): `let known: i64? = self.of.get(k)`
+// holds a position of `xs` where it holds a value, and `known ?? 0` past a
+// `known != null` test is `known`, so what `var` and `col` hand back, and a
+// read after `known == null` left, index `xs`. Without the test the default
+// may be taken, and the read keeps its check.
+use std::collections
+
+pub struct T {
+	xs: Vec[i64],
+	of: collections::HashMap[i64, i64],
+}
+
+impl T {
+	pub fn var(ref mut self, k: i64) -> i64? {
+		let known: i64? = self.of.get(k)
+		if known != null {
+			return known ?? 0
+		}
+		self.xs.push(k)
+		let v = self.xs.len() - 1
+		self.of.insert(k, v)
+		return v
+	}
+
+	pub fn col(ref mut self, k: i64) -> i64 {
+		let known: i64? = self.of.get(k)
+		if known != null {
+			return known ?? 0
+		}
+		self.xs.push(k)
+		let v = self.xs.len() - 1
+		self.of.insert(k, v)
+		return v
+	}
+
+	pub fn read(ref mut self, k: i64) -> i64 {
+		let i = self.var(k) ?? return 0
+		return self.xs[i]
+	}
+
+	pub fn read_col(ref mut self, k: i64) -> i64 {
+		let i = self.col(k)
+		return self.xs[i]
+	}
+
+	pub fn held(ref self, k: i64) -> i64 {
+		let known: i64? = self.of.get(k)
+		if known == null {
+			return -1
+		}
+		return self.xs[known ?? 0]
+	}
+
+	pub fn unguarded(ref self, k: i64) -> i64 {
+		let known: i64? = self.of.get(k)
+		return self.xs[known ?? 0]
+	}
+}
+
+fn main() throws {
+	let mut t = T { xs: [], of: collections::HashMap() }
+	println(f"{t.read(3)} {t.read(5)} {t.read(3)} {t.read_col(7)} {t.read_col(5)}")
+	println(f"{t.held(5)} {t.held(9)} {t.unguarded(7)}")
+}

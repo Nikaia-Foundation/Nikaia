@@ -1953,7 +1953,7 @@ pub(crate) fn flow_whole(going: &TierGoing, value: &Expr, ask: &TierAsk<'_, '_, 
     match value {
         Expr::ListLit { items, .. } => {
             if !a_list { return; }
-            let element = (*(&ty.generics[0])).clone();
+            let element = (*unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }).clone();
             let beside_null = items_beside_null(items);
             let handed_back = match &going.owner {
                 TextOwner::Returned(_) => going.path.is_empty(),
