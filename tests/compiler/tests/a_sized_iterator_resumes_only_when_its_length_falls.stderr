@@ -1,0 +1,10 @@
+error[NK1300]: `resumes(Hiccup::Again)` of `impl Iterator for Countdown` is not proved at `throw Hiccup::Again`: `len()` is not shown one less than `next` found it.
+   --> tests/a_sized_iterator_resumes_only_when_its_length_falls.nika:25:4
+    |
+ 25 | 			throw Hiccup::Again
+    |    ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `resumes` promises that after the error the sequence is past the element that failed, so asking again never gives the same failure for ever; it is proved, never believed or checked at run time (ADR-iterator-v2 D9).
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = help: Move `self` past the element that failed before the throw, or leave the error out of `resumes(…)`.
+1 type error

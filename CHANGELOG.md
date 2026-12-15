@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1772] — 2026-12-15
+
+**`resumes(…)` is proved: a resumable throw needs progress (NK1300, ADR-iterator-v2 D9) (#3847)**
+- `resumes(…)` is proved, never believed: a throw of a resumable error in `next` must leave a field of `self` changed (with `sized`: `len()` one less), else NK1300 (ADR-iterator-v2 D9).
+
 ## [0.0.1771] — 2026-12-14
 
 **Builders' changes (#3838)**

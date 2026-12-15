@@ -55,6 +55,10 @@ pub struct ProverState {
 	/// Pass 1 records preconditions and says nothing.
 	pub collecting: bool,
 	pub in_test: bool,
+	/// **The `next` of an `impl Iterator … resumes(…)` being walked**
+	/// (ADR-iterator-v2 D9, #3847): each throw of a resumable error in it
+	/// is a claim of progress. Null in every other body.
+	pub resumable: ProverResumable?,
 	/// **The free functions a list handed to keeps its length** (#782,
 	/// #1385): those whose parameters are all read-only, and those whose
 	/// `mut` lists only have their elements written (`prover_length_keepers`).
@@ -237,6 +241,7 @@ impl ProverState {
 			before_return: collections::BTreeMap(),
 			collecting: true,
 			in_test: false,
+			resumable: null,
 			readers: collections::BTreeSet(),
 			value_readers: collections::BTreeSet(),
 			pinned: collections::BTreeMap(),
@@ -2050,6 +2055,20 @@ fn standing_posts(
 fn carrying_function(function: ref String?) -> String? {
 	let f = function ?? return null
 	return f.clone()
+}
+
+/// **The progress `resumes(…)` promises** (ADR-iterator-v2 D9, #3847):
+/// after a resumable error the sequence is past the element that failed.
+/// `names` as written in the clause; `len` the expression `len` hands
+/// back where the `impl` says `sized` (D6's step), else null; `fields` the
+/// whole-number paths of `self` whose entry values the walk keeps as
+/// `entry@` names.
+pub struct ProverResumable {
+	pub target: String,
+	pub names: Vec[String],
+	pub sized: bool,
+	pub len: Expr?,
+	pub fields: Vec[String],
 }
 
 /// **Where a function body is**, for what an `assert` there may become.
