@@ -1,0 +1,12 @@
+1. **What cost the most.** The first fixpoint build broke on a second defect: a rustc refusal in `lowered/prover_calls.rs`. Before fixing it I had to cut it down to a HEAD defect with the `get` form (generic element type plus nested match), and the reduction plus one more build cycle took the most turns. Tracing the real cause past the issue's suspected emitter function came second.
+2. **What I had to look up.** Where D30's `got_past_a_jump` is set (`check_core_stmt_got`, `check_core_stmt_got_by_a_match`) and where a match's binding mode is chosen (`by_reference`, `an_owned_place`, `emit_match_bound`). The brief pointed only at `emit_core_places.nika`, which was already correct.
+3. **Checks run.** I ran the old binary's probes for each shape, the lower-std / build / lower-std fixpoint cycle (twice), both new tests and about 20 related tests with `--both-settings`, and pre-push for each commit. Wasted: one probe that drew NK1117 because I left out `use std::collections`. No clippy or unit tests, since no hand-written Rust changed.
+4. **Change that would save the most.** builder.md should say: when a suspected emitter function already handles the case, look next at the checker's recording of it (`got_past_a_jump`, `lent_bindings`), because the emitter only writes what the checker decided.
+5. **What the issue lacked.**
+   - `wrong I7`: the suspected cause, `emit_place_already_lent`, already names `get`/`first`/`last`. The real cause is `check_core_stmt_got` / `check_core_stmt_got_by_a_match` matching only `get`.
+   - `knowledge: Lowering | a "cannot explicitly borrow within an implicitly-borrowing pattern" refusal means the checker recorded a binding as lent (`ref`) inside an arm it did not bind by reference; look at check_places/check_core_stmt, not the emitter.`
+6. **Traps for the next builder.**
+   - `Fact: Lowering | A checker fix can relower unrelated std files (here bounds_rules.rs, prover_calls.rs), and that relowering can expose a second defect only at the fixpoint build: budget one more cycle.`
+   - `Fact: Core | A probe that names collections::BTreeMap needs \`use std::collections\`, else NK1117/NK1339.`
+7. **Work area: the checker's D30 rule.**
+   - `Fact: Checker D30 (got past a jump) | the names live in state.got_past_a_jump, set in check_core_stmt.nika (check_core_stmt_got, _got_by_a_match, check_core_stmt_a_lending_read) and read by check_places.nika an_owned_place; tests first_last_past_a_jump_matched and a_nested_match_on_a_generic_element_got_past_a_jump_binds_by_reference (2026-11-22, 64c8d5af).`
