@@ -1,0 +1,21 @@
+Result: done
+Files: benches/game/game.nika benches/game/n-body/speed.nika
+Commit: benches/game: n-body written for speed with simd::Fixed[f64, 4], 1.27x Rust #9 at x86-64-v3
+Body: Four commits. 987e6576: float lanes (std simd.rs splits Lane into Lane + IntLane + FloatLane; Add/Sub/Mul/Div, sqrt, abs, pairwise sum on Fixed; ledger entries; check_simd.nika). 11814063 and d97c0cfe: a defect in the lane's area, fixed: simd::splat/load/Fixed::from (and a list of them) took a type only from a typed let; a field, a list, an argument, an assignment and a result drew NK1245, integer lanes too (test simd_made_where_it_stands). The last commit: the speed row; game.nika builds game.speed beside game.nikaia. Rust added: crates/nikaia-std/src/simd.rs (the float-lane runtime, std runtime by the specification-first exception) and one line of crates/nikaia/tests/it/simd.rs (its refusal probe had Lanes[f64], now Lanes[bool]).
+Fixes: #1806
+Tests: simd_float_lanes, simd_float_lanes_refused, simd_made_where_it_stands green --both-settings, each FAILED on the binary before its commit; a_bang_on_text_is_refused re-blessed (NK1191 note now says "integer vector"); it simd:: 5/5; nikaia-std --lib simd:: 6/6 (new float test); clippy and fmt clean; pre-push green; game.nika -- n-body: every row prints the same output at both settings; speed row 249.5 instr/step at x86-64-v3 (Rust #9 196.4, plain Nikaia 326.4), 510.5 at x86-64; every index and operation of speed.nika proved.
+Gate: green
+Deviation: none
+Found: n-body's speed row (benches/game/n-body/speed.nika, `NIKAIA=target/fast/nikaia nikaia run benches/game/game.nika -- n-body`) counts 249.5 instr/step at x86-64-v3 against Rust #9's 196.4 (1.27x). Opcode histogram per step from callgrind --dump-instr (ours vs Rust): shuffles 61 vs 28 (vshufpd, vunpcklpd, vextractf128, vinsertf128, vblendpd, vpermpd: `(d * d).sum()` per pair and `simd::Fixed::from([d2[at], ...])` gathering scalars into lanes, where Rust #9 transposes four pairs with vhaddpd/vperm2f128), broadcasts 15 vs 3 (`simd::splat(self.mass[i])` per pair; hoisting them into an Array field made it 372.5, worse), scalar vsqrtsd/vdivsd/vaddsd/vmulsd/vmovsd 22 vs 0 (two of four sqrt/div groups scalarised by LLVM's SLP). Rust #9's approximate rsqrt costs it about 22 instructions more a step than exact vsqrtpd/vdivpd (vmulpd 72 vs 59, plus vcvtpd2ps/vrsqrtps/vcvtps2pd 9), so its share of the gap is negative: no case for rsqrt by counts. Suspected cause: Fixed lowered as [T; N] with array::from_fn (crates/nikaia-std/src/simd.rs), whose sums and gathers LLVM shuffles lane by lane; a sum of four vectors at once (a transpose) is not expressible in std::simd today. no decision yet
+Needs: none
+Changelog: n-body written for speed with simd::Fixed[f64, 4] in benches/game (#1806): 249.5 instructions a step at x86-64-v3 against Rust #9's 196.4 (1.27x; the plain program 1.66x), the same output byte for byte.
+Issue: complete; wrong I5: "Lanes[f64].count the register width over 8" holds, but the issue did not say Lanes has no lane(i) (D9 gives lane(i) on Fixed only), which my first probe assumed
+Comment: #1611 n-body now has a "Nikaia for speed" row (simd::Fixed[f64, 4], benches/game/n-body/speed.nika): 249.5 instructions a step at x86-64-v3 against Rust #9's 196.4 (1.27x), 510.5 at x86-64; plain program unchanged at 326.4 (1.66x).
+Comment: #1806 Counted (callgrind, 1,000,000 steps): speed row 249.5 instr/step at x86-64-v3 (1.27x Rust #9), 510.5 at x86-64 (2.60x); the gap is shuffles (+33), per-pair broadcasts (+12) and two scalarised sqrt/div groups (+22); Rust's approximate rsqrt costs it +22, so rsqrt would not close the gap by counts.
+Owner: none
+Friction: the speed row's first two shapes counted worse than the plain program (938 with Vec fields and checked indexes, 451 with a counter `k` the bounds walk cannot bound, ADR-361 D13); only pair slots indexed `4 * i + j - 1` let every index prove, three harness runs of about 4 minutes each to find out
+Disk freed: target/game-bench 11M deleted; target/nikaia-project-tests 703M, / 19G free; new cache entries over 100 MB: rlib/df8bcfe6 363M, rlib/af187e66 340M
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Pushed: local 9595c4c59ed1a570d77eca560a8fc6f7d3c242ae
