@@ -36,8 +36,13 @@ path = "k-nucleotide/rust-3.rs"
 name = "reverse-complement"
 path = "reverse-complement/rust-1.rs"
 
+[[bin]]
+name = "mandelbrot"
+path = "mandelbrot/rust-4.rs"
+
 # The fastest entries with no `unsafe` in their own source, for the safe rows
-# (#3476); binary-trees' and k-nucleotide's entries above serve both rows.
+# (#3476); binary-trees', k-nucleotide's and mandelbrot's entries above serve
+# both rows.
 [[bin]]
 name = "n-body-safe"
 path = "n-body/rust-safe-3.rs"
@@ -67,7 +72,7 @@ path = "json/rust-tree.rs"
 # The game's Rust entries link against its `rust-libs`; spectral-norm's and
 # fannkuch-redux's need rayon, binary-trees' rayon and bumpalo, fasta's
 # num_cpus and spin, k-nucleotide's hashbrown, reverse-complement's memchr
-# and rayon; json's serde and serde_json, with the features
+# and rayon, mandelbrot's rayon; json's serde and serde_json, with the features
 # `json/rust-tree.rs` names.
 [dependencies]
 rayon = "1"

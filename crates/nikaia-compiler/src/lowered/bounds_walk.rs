@@ -380,7 +380,7 @@ pub(crate) fn bounding_kept_texts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
         }
         if !again {
             before.push_in(last, nikaia_std::block::place::Block);
-            latest.insert(length, out.len() as i64);
+            latest.insert_in(length, out.len() as i64, nikaia_std::block::place::Block);
             out.push(text);
         }
     }
@@ -5669,7 +5669,7 @@ pub(crate) fn bounding_past_trial(block: &Block, from: i64) -> bool {
 }
 
 pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> (i64, i64) {
-    let mut own = 0;
+    let mut own: i64 = 0;
     let mut all: i64 = 0;
     for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
         match &stmt.node {

@@ -704,8 +704,9 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
         Expr::Field { .. } => {
             let root = match keeps_field_root(receiver, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return };
             if keeps_text_view(receiver, interner, context) { return; }
-            let ours = receiver_taken_in(own, context.own_methods, method, None);
-            let theirs = receiver_taken_in(library, context.library_methods, method, None);
+            let owner = keeps_field_owner(receiver, method, interner, context, own, library);
+            let ours = receiver_taken_in(own, context.own_methods, method, (owner).as_deref());
+            let theirs = receiver_taken_in(library, context.library_methods, method, (owner).as_deref());
             if ours.hit || theirs.hit { walk.uses.kept.insert(root); }
             return;
         },
@@ -714,7 +715,7 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
     if names.is_empty() && viewed.is_empty() { return; }
     let by_literal = keeps_literal_owner((literal).as_deref(), method, own);
     let a_literal = by_literal.is_some();
-    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || by_literal);
+    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || by_literal); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut viewed = viewed;
     let ours = receiver_taken_in(own, context.own_methods, method, (owner).as_deref());
     let theirs = receiver_taken_in(library, context.library_methods, method, (owner).as_deref());
     let fails_closed = method != "clone" && (context.unresolved || !ours.any && !theirs.any);
@@ -862,6 +863,28 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
                 let by_bound = format!("{}::{}", bound, method);
                 if own.functions.contains_key(nikaia_std::index::as_text(&by_bound)) || library.functions.contains_key(nikaia_std::index::as_text(&by_bound)) { return Some(nikaia_std::block::Text::from(bound.to_string())); }
             }
+            return None;
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
+    match receiver {
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let root = match base {
+                Expr::Variable(ident, _) => { let ident = *ident; interner.resolve(ident) },
+                _ => return None,
+            };
+            let fields = match *nikaia_std::index::get(&context.fields, root) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let ty = match *nikaia_std::index::get(&fields, interner.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let written = match ty {
+                Ty::Named { name, .. } => keeps_ledger_owner(name),
+                _ => return None,
+            };
+            let key = format!("{}::{}", written, method);
+            if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(written); }
             return None;
         },
         _ => return None,

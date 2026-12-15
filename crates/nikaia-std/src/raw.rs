@@ -37,19 +37,39 @@ pub fn room<T>(count: i64) -> Option<(Layout, usize)> {
     Some((layout, offset))
 }
 
-/// What `raw::alloc[T](count)` asks the allocator for: the block, and where
-/// the first value stands in it. The emitter allocates it inside the
+/// **The places raw memory is made in** (D18, ADR-327 D19): types of no
+/// size, handed to `raw::alloc_in[T, P]` as a type, so nothing of the place
+/// is kept in a value or read while the program runs.
+pub use task_block::place::{Block, Outside, Turn};
+
+/// **A place `raw::alloc_in` takes** (D18): [`Outside`], [`Block`] or
+/// [`Turn`], and no other; the address's answer is not one.
+pub trait Place: task_block::Place + Default {}
+
+impl Place for Outside {}
+impl Place for Block {}
+impl Place for Turn {}
+
+/// What `raw::alloc_in[T, P](count)` asks the allocator for: the block, and
+/// where the first value stands in it. The emitter allocates it inside the
 /// program's `unsafe` and writes the header.
-pub struct Room<T> {
+pub struct Room<T, P = Outside> {
     layout: Option<(Layout, usize)>,
-    of: std::marker::PhantomData<T>,
+    of: std::marker::PhantomData<(T, P)>,
 }
 
-impl<T> Room<T> {
+impl<T, P: Place> Room<T, P> {
     /// The block and the offset of the first value, or `None` where it
     /// cannot be had.
     pub fn layout(&self) -> Option<(Layout, usize)> {
         self.layout
+    }
+
+    /// The block of `layout` in the place `P`, null where none is left; a
+    /// full task block ends its task (D18, `task_block::raw_alloc`).
+    #[inline(always)]
+    pub fn allocate(&self, layout: Layout) -> *mut u8 {
+        task_block::raw_alloc(P::default(), layout)
     }
 
     /// The pointer to the first value, `first` the address the emitter
@@ -59,8 +79,15 @@ impl<T> Room<T> {
     }
 }
 
-/// `raw::alloc[T](count)`: the room the emitter allocates (D7).
-pub fn alloc<T>(count: i64) -> Room<T> {
+/// `raw::alloc[T](count)`: the room the emitter allocates (D7), outside
+/// every block, `raw::alloc_in[T, raw::Outside]` (D18).
+pub fn alloc<T>(count: i64) -> Room<T, Outside> {
+    alloc_in::<T, Outside>(count)
+}
+
+/// `raw::alloc_in[T, P](count)`: the room the emitter allocates in the
+/// place `P` (D18).
+pub fn alloc_in<T, P: Place>(count: i64) -> Room<T, P> {
     Room {
         layout: room::<T>(count),
         of: std::marker::PhantomData,
@@ -68,7 +95,8 @@ pub fn alloc<T>(count: i64) -> Room<T> {
 }
 
 /// `raw::free(p)`: the address the emitter reads the header before and gives
-/// the block back from (D7).
+/// the block back from (D7), by the address, whatever the place it was made
+/// in (D18, `task_block::raw_free`).
 pub fn free<T>(p: NonNull<T>) -> *mut u8 {
     p.as_ptr().cast::<u8>()
 }

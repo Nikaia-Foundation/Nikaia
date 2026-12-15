@@ -327,7 +327,7 @@ fn magnitude_div_digit(a: &[u64], d: u64) -> (Vec<u64>, u64) {
     let mut at = a.len() as i64;
     while at > 0 {
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-        let (q, r) = match { let __wide = (((rest) as u128) << 64) | ((*unsafe { nikaia_std::proven::read(&a, (at) as usize) }) as u128); let __by = (d) as u128; match (__wide.checked_div(__by), __wide.checked_rem(__by)) { (Some(__q), Some(__r)) => u64::try_from(__q).ok().map(|__q| (__q, __r as u64)), _ => None } } { Some(__nikaia_value) => __nikaia_value, None => return (vec![], 0) };
+        let (q, r) = match { let __wide = (((rest) as u128) << 64) | ((*unsafe { nikaia_std::proven::read(&a, (at) as usize) }) as u128); let __by = (d) as u128; match (__wide.checked_div(__by), __wide.checked_rem(__by)) { (Some(__q), Some(__r)) => u64::try_from(__q).ok().map(|__q| (__q, __r as u64)), _ => None } } { Some(__nikaia_value) => __nikaia_value, None => return (vec![], 0u64) };
         { let __nikaia_stored = q; unsafe { nikaia_std::proven::write(&mut quotient, (at) as usize, __nikaia_stored) }; }
         rest = r;
     }

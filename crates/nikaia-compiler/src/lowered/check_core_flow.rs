@@ -1649,6 +1649,19 @@ pub(crate) fn check_core_flow_fallback_set(guarded: &Expr, answers: &Ty) -> Opti
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_written_literally(expr: &Expr) -> bool {
+    match expr {
+        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_written_literally(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::LitStr { .. } => true,
+        Expr::LitChar(_, _) => true,
+        Expr::LitBool(_, _) => true,
+        Expr::LitFloat(_, _) => true,
+        _ => written_in_literals(expr),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, whole: &Expr, guarded_expr: &Expr, handler: &Block, span: &Span) -> Ty {
     let outer = state.flow.caught;
     state.flow.caught = true;
@@ -1789,6 +1802,17 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         }
     }
     let value = nikaia_std::index::or(literal, || nikaia_std::index::or(parts_built, || handled.into()).into());
+    if !leaves {
+        match tail_value_of(handler) {
+            Some(tail) => {
+                if check_core_flow_written_literally(tail) {
+                    let want: Option<Ty> = Some(answers.clone());
+                    state.constant_fits(world, tail, (want).as_ref(), span);
+                }
+            },
+            None => { },
+        }
+    }
     match guarded_expr {
         Expr::Spawn { written_async, .. } => {
             let written_async = *written_async;

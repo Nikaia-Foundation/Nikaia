@@ -8,6 +8,21 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1777] — 2026-12-15
+
+**Builders' changes (#3458, #3462)**
+- An empty list walked by `for` takes its element type from the first typed `let`, parameter or result that uses the element (ADR-135 D2), instead of failing in rustc.
+- Fixed: a part of a value the body owns (`local.body`, `items[0].name`) pushed into an outer list of views is refused with NK1102 naming `.clone()`, not by rustc
+
+## [0.0.1776] — 2026-12-15
+
+**Builders' changes (#3440, #3453, #3587, #3878, #1616)**
+- Fixed: a failure of a plain (not pausing) call on an `async { }` group's main line now waits for the group's tasks still running and joins their failures with `and then:` (ADR-async-v7 D21), as a paused call already did.
+- A number literal in a tuple beside a tuple type, or standing as a `catch` fallback, that does not fit its type is refused as NK1116 instead of reaching rustc (#3453).
+- A map placed in a task's block or loop turn grows there: its table is allocated with raw::alloc_in[T, P] (new: raw::Place, raw::Outside, raw::Block, raw::Turn), told its place while building, nothing of it kept in the map; figures 1brc +0.1 %, k-nucleotide +0.4 %, binary-trees 0.0 % (callgrind, 1 unit, against HEAD).
+- tether no longer depends on hashbrown: std's map is its own Swiss table (#3754), so the `Rebase` impl for `hashbrown::HashMap` and the crate went.
+- benches/game: mandelbrot is counted against the fastest Rust entry (entry 4) and C and C++ entries; Nikaia's simd::Fixed[f64, 8] program counts 81.9 instructions a pixel, Rust 82.0
+
 ## [0.0.1775] — 2026-12-15
 
 **Builders' changes (#3427, #3429, #3754, #3823)**

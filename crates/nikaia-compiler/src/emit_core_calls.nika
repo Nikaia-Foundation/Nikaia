@@ -1523,7 +1523,11 @@ impl EmitState {
 			return
 		}
 		let raw_call = self.facts.raw_calls[node_key(func)] ?? ""
-		if raw_call == "raw::alloc" {
+		// `raw::alloc_in[T, P]` allocates in its place `P`, the room's type,
+		// and `raw::alloc` outside (D18); `raw::free` gives back by the
+		// address, whatever the place.
+		let allocates = raw_call == "raw::alloc" || raw_call == "raw::alloc_in"
+		if allocates {
 			out.push("{ let __room = ")
 		} else if raw_call == "raw::free" {
 			out.push("{ let __block = ")
@@ -1540,13 +1544,13 @@ impl EmitState {
 			flow,
 			scope,
 		)
-		if raw_call == "raw::alloc" {
+		if allocates {
 			out.push(
-				"; match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = ::std::alloc::alloc(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } }",
+				"; match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } }",
 			)
 		} else if raw_call == "raw::free" {
 			out.push(
-				"; let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }",
+				"; let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); nikaia_std::block::raw_free(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }",
 			)
 		}
 	}
@@ -1795,9 +1799,8 @@ impl EmitState {
 				if code_fails {
 					out.push(self.box_into_channel(world, scope))
 				}
-				if paused {
-					out.push(emit_async_settle(walk))
-				}
+				// **A failure of a plain call waits too** (D21, #3440).
+				out.push(emit_async_settle(walk))
 				out.push("?")
 			}
 		out.push(result_close)
@@ -1922,9 +1925,7 @@ impl EmitState {
 				}
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
-					if pauses {
-						out.push(emit_async_settle(walk))
-					}
+					out.push(emit_async_settle(walk))
 					out.push("?")
 				}
 				return true
@@ -2579,20 +2580,22 @@ impl EmitState {
 		}
 	}
 
-	/// **The place a call that grows a placed list or text is told**
+	/// **The place a call that grows a placed list, text or map is told**
 	/// (ADR-327 D19, `grown_in_block`, `grown_outside`): `Block`, `Turn` or
 	/// `Outside`, or `""` where the checker does not know it (the address
 	/// answers) or the program is not on the block types, whose `List` and
-	/// `Text` have the `_in` forms.
+	/// `Text` have the `_in` forms. A map's are `std`'s map's own.
 	fn grown_place(ref self, on_node: i64) -> String {
 		let outside = self.facts.grown_outside.contains(on_node)
 		if !self.on_block_types() || (!outside && !self.facts.grown_in_block.contains(on_node)) {
 			return ""
 		}
 		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
-		if !callee.starts_with("Vec::") && !callee.starts_with("String::") {
-			return ""
-		}
+		if !callee.starts_with("Vec::")
+			&& !callee.starts_with("String::")
+			&& !callee.starts_with("collections::HashMap::") {
+				return ""
+			}
 		if outside {
 			return "Outside"
 		}
@@ -3352,6 +3355,7 @@ impl EmitState {
 			&& receiver != null
 			&& self.facts.map_clones.contains(node_key(args[0])) {
 				let target = receiver ?? return
+				let grown = self.grown_place(on_node)
 				match args[0] {
 					Expr::MethodCall { receiver: source, .. } => {
 						self.emit_core_postfix_base(
@@ -3364,7 +3368,7 @@ impl EmitState {
 							flow,
 							scope,
 						)
-						out.push(".extend(")
+						out.push(if grown != "" { ".extend_in(" } else { ".extend(" })
 						self.emit_core_postfix_base(
 							world,
 							walk,
@@ -3375,7 +3379,8 @@ impl EmitState {
 							flow,
 							scope,
 						)
-						out.push(".iter().map(|(key, value)| (key.clone(), value.clone())))")
+						out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))")
+						out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
 						return
 					},
 					else => {},
@@ -4226,9 +4231,7 @@ impl EmitState {
 		}
 		let fails = self.method_can_fail(on_node)
 		if flow.can_throw && !flow.caught && fails {
-			if self.method_pauses(on_node) {
-				out.push(emit_async_settle(walk))
-			}
+			out.push(emit_async_settle(walk))
 			out.push("?")
 		}
 		// **A length that can fail is already an `i64`** (`fs::File::len`, #546):

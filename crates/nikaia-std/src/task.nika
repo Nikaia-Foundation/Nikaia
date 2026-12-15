@@ -51,7 +51,7 @@ pub struct Decision {
 /// asked again after the decision's `again`, or at the next round where that
 /// is `null`, so it delays a start and never withholds it.
 pub trait Admission {
-	fn decide(mut self, load: Load) -> Decision sync
+	fn decide(mut self, keep load: Load) -> Decision sync
 }
 
 /// **`std`'s strategy** (ADR-async-v7 D18, D51, ADR-327 D15): tasks start in
@@ -207,7 +207,7 @@ fn occupancy_over(load: Load, num: i64, den: i64) -> bool sync {
 impl Admission for Adaptive {
 	/// **`std`'s decision for `load`** (ADR-async-v7 D18, D51, ADR-327 D15),
 	/// as a task that wants to start asks it.
-	fn decide(mut self, load: Load) -> Decision sync {
+	fn decide(mut self, keep load: Load) -> Decision sync {
 		self.counted(load)
 		if load.memory_reported <= 0 {
 			let start = self.starts(load)

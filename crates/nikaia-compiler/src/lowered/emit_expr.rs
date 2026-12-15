@@ -456,7 +456,12 @@ impl EmitState {
                 self.emit_core_with(world, walk, out, host, node, base, fields, written_at, depth, flow, scope)?;
                 if checks.is_some() { out.push(&format!("; {}__nikaia_rule }}", nikaia_std::index::or(checks.as_deref(), || ""))); }
             },
-            Expr::Closure { params, mutable, body, .. } => { self.emit_core_closure(world, walk, out, host, node, params, mutable, body, depth, &flow, scope)?; },
+            Expr::Closure { params, mutable, body, .. } => {
+                let gates = walk.async_gates.copy_owned();
+                walk.async_gates = vec![];
+                self.emit_core_closure(world, walk, out, host, node, params, mutable, body, depth, &flow, scope)?;
+                walk.async_gates = gates;
+            },
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_expr_unary(world, walk, out, host, node, op, expr, depth, flow, scope)?; },
             Expr::Binary { op, lhs, rhs, span, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); self.emit_core_binary(world, walk, out, host, node, *op, lhs, rhs, span, depth, flow, scope)?; },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); self.emit_core_coalesce(world, walk, out, host, node, value, fallback, depth, flow, scope)?; },

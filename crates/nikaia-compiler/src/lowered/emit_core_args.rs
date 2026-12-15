@@ -2277,7 +2277,7 @@ impl EmitState {
             }
         }
         if self.emit_call_supervised(world, walk, out, host, func, args, config, depth, flow, scope)? { return Ok(true); }
-        if args.is_empty() && self.facts.placed_in_block.contains(&node_key(func)) {
+        if args.is_empty() && self.facts.placed_in_block.contains(&node_key(func)) && !self.facts.placed_maps.contains(&node_key(func)) {
             let turned = self.facts.placed_in_turn.contains(&node_key(func));
             let place: &'static str = if turned { "Turn" } else { "Block" };
             let made: &'static str = if turned { "_turn" } else { "" };
@@ -2293,6 +2293,20 @@ impl EmitState {
             if self.emit_call_room(world, walk, out, host, &format!("nikaia_std::block::Text::new_in{}", made), config, depth, flow, scope)? { return Ok(true); }
             out.push(&format!("nikaia_std::block::Text::new_in(nikaia_std::block::place::{})", place));
             return Ok(true);
+        }
+        if config.len() == 1 && self.facts.placed_maps.contains(&node_key(func)) {
+            let turned: &'static str = if self.facts.placed_in_turn.contains(&node_key(func)) { "_turn" } else { "" };
+            let made: String = match func {
+                Expr::Variable(name, _) => { let name = *name; self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(emit_text(world, name).to_string()), String::from("new")]) },
+                Expr::Path(segments, _) => {
+                    let written = emit_text(world, *(&segments[0]));
+                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
+                    let name = nikaia_std::block::Text::from(emit_text(world, *(&segments[1])).to_string());
+                    format!("{}::{}", module, self.path(world, walk.trusting, walk.unpinned, &vec![name, String::from("new")]))
+                },
+                _ => String::from(""),
+            };
+            if made != "" && self.emit_call_room(world, walk, out, host, &format!("{}_in{}", made, turned), config, depth, flow, scope)? { return Ok(true); }
         }
         match func {
             Expr::Variable(name, _) => {
@@ -2411,6 +2425,7 @@ impl EmitState {
             for part in parts.iter() {
                 match part {
                     Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                    Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                     Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                     _ => { return Ok(false); },
                 }
@@ -2634,8 +2649,13 @@ impl EmitState {
         let placed = nikaia_std::index::or_maybe(turned, || made.strip_suffix("::new_in"));
         let plain = made.strip_suffix("::new");
         let hashed = made.strip_suffix("::default");
+        let hashed_turn = made.strip_suffix("::default_in_turn");
+        let hashed_in = nikaia_std::index::or_maybe(hashed_turn, || made.strip_suffix("::default_in"));
         let mut after: &'static str = ")";
-        if placed.is_some() {
+        if hashed_in.is_some() {
+            out.push(&format!("{}::with_capacity_and_hasher_in(nikaia_std::count::of(", nikaia_std::index::or(hashed_in, || "")));
+            after = if hashed_turn.is_some() { "), ::std::default::Default::default(), nikaia_std::block::place::Turn)" } else { "), ::std::default::Default::default(), nikaia_std::block::place::Block)" };
+        } else if placed.is_some() {
             out.push(&format!("{}::with_capacity_in(nikaia_std::count::of(", nikaia_std::index::or(placed, || "")));
             after = if turned.is_some() { "), nikaia_std::block::place::Turn)" } else { "), nikaia_std::block::place::Block)" };
         } else if plain.is_some() {
