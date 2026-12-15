@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1774] — 2026-12-15
+
+**Builders' changes (#3860, #3870, #3417, #3428, #3859, #3851)**
+- A `sized` iterator proves its three claims (ADR-iterator-v2 D6): its length never below 0, an element leaves it one less, `null` only at 0; an unproved one is NK1300 naming it.
+- A type's rule is checked before the value a method that changes `self` ends with, as before a `return` (ADR-369 D2): it printed a broken value before.
+- The prover reads `x == null` and `x != null` of an optional `let` (bound from `null`, a whole number, another followed optional or an `if` of them, and past an `if` on it), so a `sized` `next` handing back a computed optional proves ADR-iterator-v2 D6 claim 3; a fully proved `sized` iterator no longer draws an unused-variable warning (#3870).
+- The prover reads `x == null` and `x != null` of an optional `let` bound from `null`, a whole number, another followed optional or an `if` of them, and past an `if` on it; a `sized` `next` handing back a computed optional proves its claims (#3870).
+- A `sized` iterator whose claims are all proved no longer draws rustc's unused-variable warning for its entry length.
+- Std records a program builds: `task::Crashed { message, site }` and `supervisor::Escalated { message }` build from a program's text, and a std record's private field is refused with NK1110.
+- A `let mut` bound to a struct literal has its whole-number fields followed by the prover: `assert(p.n > 0)` after `let mut p = P { n: 1 }`, or after `p.n = 5`, is proved.
+- Lists in nested loops keep their items | A list or text made in a loop's body and first grown inside an inner loop that built boxes could lose its first items to the inner loop's next turn; such a growth now takes room from the task's block.
+- A dependency's raw-pointer code builds into a program only where the program admits it with `unsafe-pointers = true` under `[allow.packages.NAME]` or `--allow=NAME:unsafe-pointers`, else NK1309 at its first pointer operation; `--trust` lists every pointer operation with its place and their number (ADR-pointers-v1 D10).
+
 ## [0.0.1773] — 2026-12-15
 
 **Builders' changes (#3370, #3857, #3858, #2833)**
