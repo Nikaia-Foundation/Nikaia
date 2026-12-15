@@ -131,6 +131,8 @@ fn refused(source: &str) -> Option<String> {
             reads: &nikaia::assets::Reads::none(),
             // …and it is no package's own test program (ADR-403 D1).
             tested: &std::collections::BTreeSet::new(),
+            // …and its facts are worked out by the check itself.
+            package: None,
         },
         Path::new("app.nika"),
         source,

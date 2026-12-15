@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1781] — 2026-12-15
+
+**Check the compiler package in 253 s: seeds as a worklist, the package's facts once per pass (#3110)**
+- `nikaia check` of a large package is about 2.5 times faster: emit seeds closed as a worklist, the package's facts made once per pass (#3110)
+
 ## [0.0.1780] — 2026-12-15
 
 **Builders' changes (#3887, #3888, #3840)**
