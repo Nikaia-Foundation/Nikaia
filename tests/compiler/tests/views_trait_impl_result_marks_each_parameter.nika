@@ -1,0 +1,46 @@
+// **An impl of a trait hands back what the trait's declaration names**
+// (ADR-views-v5 D14, D26; #585): a caller through the trait reads only the
+// declaration. Each refusal marks the parameter whose data the impl hands
+// back, and each one the trait names. An impl that writes a wider `from` than
+// the trait's is held against it too: before #585 it was taken at its word,
+// and a call through the trait reached rustc (NK1343).
+trait Picks {
+	fn pick(ref self, other: String) -> String from self
+}
+struct Holder { label: String }
+impl Picks for Holder {
+	fn pick(ref self, other: String) -> String {
+		return other.trim()
+	}
+}
+
+trait Chooses {
+	fn choose(x: String, y: String) -> String from x
+}
+impl Chooses for Holder {
+	fn choose(x: String, y: String) -> String {
+		return y.trim()
+	}
+}
+
+trait Narrow {
+	fn narrow(ref self, x: String, y: String) -> String from self | x
+}
+impl Narrow for Holder {
+	fn narrow(ref self, x: String, y: String) -> String from self | y {
+		return y.trim()
+	}
+}
+
+trait Owned {
+	fn owned(ref self, x: String) -> String
+}
+impl Owned for Holder {
+	fn owned(ref self, x: String) -> String from self {
+		return self.label
+	}
+}
+
+fn main() throws {
+	println("unreached")
+}

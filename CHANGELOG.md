@@ -8,6 +8,20 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1780] — 2026-12-15
+
+**Builders' changes (#3887, #3888, #3840)**
+- A `pub fn` whose text parameter goes into a struct that stays in its body no longer keeps the caller's argument: a caller that reads it again lends it, as for a function that is not published.
+- A struct or enum field of type text::Cursor or text::Match (also in a list or an option) now builds: it holds a view of its text, as a ref String field does (ADR-text-positions-v3 D6).
+- Found returns cross files: what a function is found to return (ADR-prover-found-facts-v1 D4, D9, D10) now holds at a call from another file of its package; each file's walks over fields and returns run once, before any file is proved.
+
+## [0.0.1779] — 2026-12-15
+
+**Builders' changes (#3886, #3059, #3865)**
+- A `keep` parameter of type `ref Bytes` that the body stores as a view (a `ref Bytes` map key or list element) now lowers: it takes the caller's bytes as they are instead of a copy that died with the call (NK1343 "temporary value dropped while borrowed").
+- simd::Fixed gains a.shuffle_with(b, of): a vector from the lanes of two by constant indices below 2N (NK1298 from 2N on); shuffle and shuffle_with also work on f32 and f64 lanes (ADR-377 D12, D16)
+- Boxes built by recursion read the task's block once | A function that builds boxes in the task's block, and cannot pause, now reads the block once and hands it to the calls that build boxes too. Before, every box read the thread-local. binary-trees' bottom_up does 9 % less work a node (33.9 -> 30.9 instructions).
+
 ## [0.0.1778] — 2026-12-15
 
 **Builders' changes (#2613, #2663, #585, #1402, #2946, #3309, #3369)**

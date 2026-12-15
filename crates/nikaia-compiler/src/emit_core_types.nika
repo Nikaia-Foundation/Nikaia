@@ -670,6 +670,10 @@ impl EmitState {
 		// A struct that holds a view carries the input lifetime with it.
 		if self.borrowing.contains(name) || self.tethered.contains(name) {
 			params.push(self.lifetime_args(name, lifetimes.params()))
+		} else if emit_is_named(lifetimes) && std_view_name(name) && !self.structs.contains(name) {
+			// **A field of `std`'s view of a text names the struct's
+			// lifetime** (#3888): `text::Cursor` is `Cursor<'s>` below.
+			params.push(lifetimes.params())
 		}
 		for part in ty.generics {
 			params.push(self.emit_core_ty_counted(

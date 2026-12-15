@@ -597,7 +597,8 @@ impl EmitState {
             return Ok(());
         }
         let boxed_here = ((i) as usize) < boxed_mask.len() && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) };
-        if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
+        let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
+        if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
             out.push("nikaia_std::index::AsKey::as_key(&");
@@ -753,7 +754,7 @@ impl EmitState {
         if !count { out.push(&after); }
         let copied = copies && !lend && !change && !self.facts.kept_args.contains(&node);
         if duplicate || copied { out.push(".clone()"); }
-        if boxed_here { out.push(")"); }
+        if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
         Ok(())
     }
     pub(crate) fn emit_arg_a_map_read(&self, arg: &Expr) -> bool {
@@ -1294,6 +1295,8 @@ impl EmitState {
         }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
+        let here_call = walk.here_block && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
+        if here_call { out.push("__here"); }
         out.push(&path_types);
         let callee_name = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
         let callee_parts: Vec<&str> = callee_name.split("::").collect::<Vec<_>>();
@@ -1339,8 +1342,18 @@ impl EmitState {
             if !args.is_empty() || !config.is_empty() || !deadline.is_empty() { out.push(", "); }
             out.push(&keep);
         }
+        if here_call {
+            if !args.is_empty() { out.push(", "); }
+            out.push("__here");
+        }
         out.push(")");
         Ok(())
+    }
+    pub(crate) fn emit_here_callee(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> bool {
+        match func {
+            Expr::Variable(name, _) => { let name = *name; self.here_functions.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) },
+            _ => false,
+        }
     }
     pub(crate) fn emit_call_callee(&self, world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -> String {
         match func {

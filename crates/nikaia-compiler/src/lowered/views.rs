@@ -260,13 +260,13 @@ pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[
                         VariantFields::Named(declared) => { types.reserve(declared.iter().size_hint().0); for field in declared.iter() { types.push(field.ty.clone()); } },
                     }
                 }
-                a_shape(nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
+                a_shape(names, nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
             },
             Item::Struct { name, fields, .. } => {
                 let name = *name;
                 let mut types: Vec<Type> = vec![];
                 types.reserve(fields.iter().size_hint().0); for field in fields.iter() { types.push(field.ty.clone()); }
-                a_shape(nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
+                a_shape(names, nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
             },
             _ => { },
         }
@@ -285,8 +285,8 @@ pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[
 }
 
 #[inline(always)]
-pub(crate) fn a_shape(name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
-    for ty in types.iter() { if holds_view(ty) { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
+pub(crate) fn a_shape(names: &winnow_grammar::InternerContext, name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
+    for ty in types.iter() { if holds_view(ty) || holds_std_view(names, ty) { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     types_of.push((name, types));
 }
 
@@ -317,6 +317,15 @@ pub(crate) fn holds_view_written(ty: &Type) -> bool {
     for inner in ty.generics.iter() { if holds_view(inner) { return true; } }
     false
 }
+
+pub(crate) fn holds_std_view(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    if ty.is_view || (*ty.code).is_some() { return false; }
+    if std_view_name(names.resolve(ty.name)) { return true; }
+    for inner in ty.generics.iter() { if holds_std_view(names, inner) { return true; } }
+    false
+}
+
+pub(crate) fn std_view_name(name: &str) -> bool { name == "text::Match" || name == "std::text::Match" || name == "text::Cursor" || name == "std::text::Cursor" }
 
 pub(crate) fn names_borrowing(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
     if (*ty.code).is_some() {
@@ -2789,9 +2798,18 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                     let position = *position;
                     if position < 0 { trait_from.push(nikaia_std::block::Text::from(self_name.to_string())); } else if position < args.len() as i64 { trait_from.push(nikaia_std::block::Text::from(asked.names.resolve(unsafe { nikaia_std::proven::read(&args, (position) as usize) }.name).to_string())); }
                 }
-                let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from;
-                for arg in args.iter() { if rsrc_text_or_none(asked, &arg.ty) { texts.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); } }
-                rsrc_report(asked, &of, &sources, &declared_views, &texts, &plain_ways, &rsrc_plain(&reach), (receiver).as_ref(), trait_name, declared_result, &trait_from, !ret_from.is_empty(), at, out);
+                #[allow(unused_mut)] let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from;
+                #[allow(unused_mut)] let mut written: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
+                written.reserve(ret_from.iter().size_hint().0); for named in ret_from.iter() {
+                    let named = *named;
+                    written.push(nikaia_std::block::Text::from(asked.names.resolve(named).to_string()));
+                }
+                let mut spans: collections::BTreeMap<String, Span> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts; #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+                for arg in args.iter() {
+                    if rsrc_text_or_none(asked, &arg.ty) { texts.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
+                    spans.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string()), arg.span.clone());
+                }
+                rsrc_report(asked, &of, &sources, &declared_views, &texts, &plain_ways, &rsrc_plain(&reach), (receiver).as_ref(), trait_name, declared_result, &trait_from, &written, &spans, at, out);
             }
             return changed;
         },
@@ -2903,7 +2921,7 @@ pub(crate) fn rsrc_tail(body: &Block, tail: &collections::BTreeSet<String>, flow
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String], declared_views: &[String], texts: &[String], ways: &[ResultSrcWay], reach: &collections::BTreeSet<String>, receiver: Option<&Receiver>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, trait_from: &[String], written_from: bool, at: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String], declared_views: &[String], texts: &[String], ways: &[ResultSrcWay], reach: &collections::BTreeSet<String>, receiver: Option<&Receiver>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, trait_from: &[String], written_from: &[String], spans: &collections::BTreeMap<String, Span>, at: &Span, out: &mut Vec<Finding>) {
     for way in ways.iter() {
         for each in way.reach.iter() {
             if each.starts_with('!') {
@@ -2927,13 +2945,17 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
     }
     let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for source in sources.iter() { if reach.contains(nikaia_std::index::as_text(&source)) { named.push_in(nikaia_std::block::Text::from(source.to_string()), nikaia_std::block::place::Block); } }
-    if trait_name.is_none() || written_from { return; }
+    if trait_name.is_none() { return; }
+    if !written_from.is_empty() {
+        if !declared_result.found { return; }
+        named = written_from.copy_owned();
+    }
     if declared_result.found && !declared_result.view {
         out.reserve(named.iter().size_hint().0); for source in named.iter() {
             let message = format!("{} implements a trait method whose result is text of its own, but this hands back a view of `{}`'s data.", of, source);
             let note: String = String::from("The trait's result writes no `from`, so whoever calls it through the trait gets a value of its own (ADR-views-v5 D14).");
             let help = format!("Hand back a copy with `.clone()`, or write `from {}` on the trait's result.", source);
-            out.push(refusal("NK2302", Span { start: at.start, end: at.end }, message, vec![note], help));
+            out.push(rsrc_d26(at, spans, source, &vec![], message, note, help));
             return;
         }
         return;
@@ -2945,7 +2967,7 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
                 let message = format!("{} implements a trait method that hands back views of `{}` only, but this hands back a view of `{}`'s data.", of, written, source);
                 let note = format!("Whoever calls it through the trait reads the trait's declaration, which says `from {}`.", written);
                 let help: String = String::from("Hand back a view of what the trait names, or a copy with `.clone()`.");
-                out.push(refusal("NK2302", Span { start: at.start, end: at.end }, message, vec![note], help));
+                out.push(rsrc_d26(at, spans, source, trait_from, message, note, help));
                 return;
             }
         }
@@ -2958,10 +2980,27 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
             let message = format!("{} implements a trait method that hands back views of `{}` only, but this hands back a view of `{}`'s data.", of, allowed, source);
             let note = format!("Whoever calls it through the trait reads the trait's declaration, which says the result points into `{}`.", allowed);
             let help: String = String::from("Hand back a view of the one the trait names, or a copy: declare `-> String` and write `.clone()`.");
-            out.push(refusal("NK2302", Span { start: at.start, end: at.end }, message, vec![note], help));
+            let mut also: Vec<String> = vec![];
+            if allowed != "" { also.push(nikaia_std::block::Text::from(allowed.to_string())); }
+            out.push(rsrc_d26(at, spans, source, &also, message, note, help));
             return;
         }
     }
+}
+
+pub(crate) fn rsrc_d26(at: &Span, spans: &collections::BTreeMap<String, Span>, source: &str, named: &[String], message: String, note: String, help: String) -> Finding {
+    let mut finding = refusal("NK2302", Span { start: at.start, end: at.end }, message, vec![note], help);
+    finding.labels.push(rsrc_d26_label(at, spans, source, format!("a view of `{}` is handed back", source), true));
+    for each in named.iter() { if each != source { finding.labels.push(rsrc_d26_label(at, spans, each, format!("the trait names `{}`", each), false)); } }
+    finding
+}
+
+pub(crate) fn rsrc_d26_label(at: &Span, spans: &collections::BTreeMap<String, Span>, name: &str, text: String, main: bool) -> CheckLabel {
+    let span = nikaia_std::index::or(match *nikaia_std::index::get(&spans, name) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || Span { start: at.start, end: at.end });
+    CheckLabel { span, word: nikaia_std::block::Text::from(name.to_string()), text, main }
 }
 
 pub(crate) fn rsrc_function_type(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Type, at: &Span, out: &mut Vec<Finding>) {

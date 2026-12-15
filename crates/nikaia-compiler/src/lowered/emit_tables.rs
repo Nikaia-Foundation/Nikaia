@@ -33,7 +33,7 @@ pub(crate) fn emit_tables_borrowing_plain(ty: &Type, borrowing: &[winnow_grammar
 
 #[inline(always)]
 pub(crate) fn emit_tables_any_holds(words: &winnow_grammar::InternerContext, types: &[Type], outside: &collections::BTreeSet<String>) -> bool {
-    for ty in types.iter() { if holds_view(ty) || emit_tables_names_outside(words, ty, outside) { return true; } }
+    for ty in types.iter() { if holds_view(ty) || holds_std_view(words, ty) || emit_tables_names_outside(words, ty, outside) { return true; } }
     false
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn emit_tables_view_slots(words: &winnow_grammar::InternerContext, it
                 let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
                 if errors.contains(nikaia_std::index::as_text(&text)) { continue; }
                 let mut held: Vec<String> = vec![];
-                for field in fields.iter() { if holds_view(&field.ty) || emit_tables_names_outside(words, &field.ty, borrowing) { held.push(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } }
+                for field in fields.iter() { if holds_view(&field.ty) || holds_std_view(words, &field.ty) || emit_tables_names_outside(words, &field.ty, borrowing) { held.push(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } }
                 if held.len() >= 2 { slots.push((text, held)); }
             },
             _ => { },
