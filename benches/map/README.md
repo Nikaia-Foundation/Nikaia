@@ -600,3 +600,46 @@ naive and `std_map.nika` brc are past the 5 % line, so `map.rs` stays on
 hashbrown. What is left is the next step: a lookup that hands back the
 bucket's pointer as hashbrown's `Bucket` does, so the entry does not work it
 out again, and fewer values live across the map call in the caller's loop.
+
+## The bucket handed back, measured in the repository (2026-12-15, on 07d4a6e7, #3754)
+
+`measure.nika` builds the seven workloads against two copies of `std` as the
+working tree has it, one with `switch.patch` applied (`map.rs` over the
+table, `hashbrown` gone from `Cargo.toml` and `Cargo.lock`), counts each with
+callgrind and prints the table below (method above: `opt-level = 3`, one
+codegen unit, `incremental = false`, one thread, `io-method = "blocking"`;
+k-nucleotide on fasta's output at 250000, so its figures are not the
+earlier sections'). The outputs are the same, byte for byte.
+
+`find`, `find_or_insert` (was `find_or_insert_index`) and `insert` of
+`runtime/table.nika` now hand back the slot, hashbrown's `Bucket`; the entry,
+`get`, `get_mut` and `insert` of `map.rs` read and write through it, and
+`remove` works the index out of it (`index_of`, hashbrown's
+`to_base_index`). `--bounds`: 24 indexes, 23 proved (as before); 207
+operations, 190 proved (200 and 184 before; the one more left is
+`index_of`'s division by the slot's size, an `if` value). `--asserts`: 228 of
+228.
+
+| Workload | hashbrown | table, index (224cfaf1) | table, bucket |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,361,538 | 150,700,012 (+0.9 %) | 149,801,121 (+0.3 %) |
+| `std_map.nika` churn | 16,173,401 | 16,679,665 (+3.1 %) | 16,886,608 (+4.4 %) |
+| `std_map.nika` brc | 296,544,429 | 312,667,081 (+5.4 %) | 309,246,991 (+4.3 %) |
+| `examples/1brc.nika` | 149,467,996 | 155,241,163 (+3.8 %) | 153,410,204 (+2.6 %) |
+| `benches/brc/naive.nika` | 370,130,488 | 394,063,873 (+6.5 %) | 416,038,019 (+12.4 %) |
+| game k-nucleotide | 391,104,099 | 399,050,671 (+2.0 %) | 399,050,603 (+2.0 %) |
+| game binary-trees 16 | 931,658,879 | 931,658,811 | 931,658,815 |
+
+naive is past the 5 % line, now further than before, so `map.rs` stays on
+hashbrown. Its loop calls `memcmp` once a row again (10.1 M,
+`CharSearcher::next_match` of `str::lines()`, as before the growth went out
+of line), and `__nikaia_main`'s closure counts 251.3 M against the index
+table's 239.3 M (hashbrown's build inlines it into `block_on`, 215.4 M). The
+cause is the entry's pointer: naive built with only the entry on the index
+again (`find` by index, `OccupiedEntry` holding it, the rest on the bucket)
+counts 394,974,140, the index table's figure; holding the bucket as a `*mut`
+in place of a `NonNull` (no niche in the `Entry` enum) changes nothing,
+416,037,309. Suspected, not traced per instruction: the bucket held from
+`find` to `and_modify` is one more value live across naive's loop, which
+then keeps `lines()`' state on the stack, so the searcher's needle length is
+no longer a constant (the check: the loop's `rsp` loads in both binaries).
