@@ -685,6 +685,10 @@ Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`
 
 * Probes of standard output (#3838): 1M × `print(Bytes)` of 64 B (`bytes64`), 100 × 64 KiB (`big`), 1M × `println(f"...")` (`fmt64`), 1M × plain text `println` (`text64`) and a mixed program (`mixed`). Count each with callgrind, `NIKAIA_RUNTIME_CONFIG` naming a file with `io-method = "blocking"`, stdout piped (`BIN | cat >/dev/null`). (issue-3838)
 * References in tuned Rust: ref64c 18,603,645 Ir, refbig 475,254, reftext 37,631,284. Base figures at a1f077ef8 that a change of the fast path must not raise: `fmt64` 380,124,746 and `mixed` 204,061,958. Run 1 of #3838 reached `big` 497,306 and `text64` 19.60M but raised `fmt64` to 411.0M and `mixed` to 212.3M (about 31 Ir per formatted call in `write_str` and the window's close/open). (issue-3838)
+* Files: `crates/nikaia-std/src/io.rs` (`WINDOW`, `out_mine`, `out_window_full`) and `crates/unsafe/byte-window`. Build probes with the `[build]` LTO table. (issue-3838)
+* Figures after #3838 (2026-12-14, ed37c366): bytes64 18,605,497 (ref64c 18,602,979), text64 19,604,535, big 494,871 (refbig 474,588), fmt64 380,042,248, mixed 197,325,043 Ir. Prints inside `whole` still take the slow path: "Standard output: prints inside a whole block take the fast path" (#3856). (issue-3838)
+* callgrind's program total includes the Nikaia runtime's start (about +2.5K Ir over a bare Rust `main`): for a per-call target, compare `main` inclusive (`--inclusive=yes`) too. (issue-3838)
+* In hot std Rust, a store after a `memcpy` call keeps callee-saved registers across the call (+12 Ir per `println` in #3838): store first, copy last. Small reshapes of a flush path moved inlining by 20K to 30K Ir; only callgrind on the built probe shows it. (issue-3838)
 
 ### CI and caches
 

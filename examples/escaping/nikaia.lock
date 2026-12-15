@@ -204,6 +204,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[dependencies]]
+name = "float-lanes"
+version = "0.1.0"
+
+[[dependencies]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -343,6 +347,7 @@ dependencies = [
  "child-usage",
  "crc32c",
  "file-ring",
+ "float-lanes",
  "hashbrown 0.17.2",
  "joined-borrow",
  "libc",
