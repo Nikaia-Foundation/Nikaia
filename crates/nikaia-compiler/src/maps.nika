@@ -594,7 +594,9 @@ impl MpBody {
 						Expr::Call { func, args, .. } => {
 							let name = mp_text(self.words, names[0])
 							let found = self.result_paths(func)
-							if found != null && !self.params.contains(name) && !self.roots.contains_key(name) {
+							if found != null
+								&& !self.params.contains(name)
+								&& !self.roots.contains_key(name) {
 								let paths = found ?? []
 								let mut held: Vec[(String, i64)] = []
 								let mut ids: Vec[i64] = []
@@ -641,9 +643,9 @@ impl MpBody {
 							if !self.params.contains(name)
 								&& !self.roots.contains_key(name)
 								&& !self.literals.contains_key(name) {
-									self.literals.insert(name, value)
-									return
-								}
+								self.literals.insert(name, value)
+								return
+							}
 						},
 						else => {},
 					}
@@ -874,12 +876,15 @@ impl MpBody {
 				let m = mp_text(self.words, method)
 				if args.is_empty() && m == "clone" {
 					self.flow_from(receiver, targets)
-				} else if self.place(receiver) == null && self.method_follows(receiver, m, args, targets) {
-					// Followed (#3781).
-				} else {
-					self.expr(e)
-					self.doubt()
-				}
+				} else if self.place(receiver) == null && self.method_follows(receiver,
+					m,
+					args,
+					targets) {
+						// Followed (#3781).
+					} else {
+						self.expr(e)
+						self.doubt()
+					}
 			},
 			Expr::StructLit { fields, .. } => {
 				for f in fields {
