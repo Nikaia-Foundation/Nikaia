@@ -3163,7 +3163,7 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_taken, derived_waves, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
@@ -3945,7 +3945,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
 pub mod threads {
     #[allow(unused_imports)]
@@ -4075,4 +4075,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "78e88b0e127d5856825821abe37d1a65933b971c4c9c1897ea7f904a36c177df";
+pub const LOWERED_DIGEST: &str = "8f111563d4fd4e03c6eb35317cca047f98d8dbb7765f64779ab8f5b6e9f4c0c9";
