@@ -481,7 +481,7 @@ impl<T> MapTable<T> {
     pub(crate) fn resize(&mut self, cap: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
-        let mut grown: MapTable<T> = map_table_with_capacity(cap);
+        let grown: MapTable<T> = map_table_with_capacity(cap);
         ();
         ();
         if grown.is_empty_singleton() { panic("the map's table cannot grow: no memory for it"); }
