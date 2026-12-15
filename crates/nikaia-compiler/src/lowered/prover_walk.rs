@@ -904,6 +904,10 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
     let mut staying: Vec<FieldInit> = vec![];
     for field in fields.iter() {
         let path = format!("{}.{}", name, words.resolve(field.name));
+        if scope.mutables.contains(nikaia_std::index::as_text(&path)) {
+            staying.push(field.clone());
+            continue;
+        }
         let mut stays = true;
         for later in unsafe { nikaia_std::proven::add::<i64>(index, 1) }..block.stmts.len() as i64 {
             if elements_change(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, &path, words) {
@@ -924,6 +928,7 @@ pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverSco
         let term = prover_field_value(walk, &scope, (field.value).as_ref(), field_name, words);
         if term.is_some() {
             scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
+            scope.loose.remove(nikaia_std::index::as_text(&path));
             let named = walk.arena.var(&path);
             let fact = walk.arena.equal(named, nikaia_std::index::or(term, || 0));
             scope.facts.push(fact);
@@ -6076,7 +6081,11 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                 let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 if !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_list(walk, &n, (ty).as_ref(), value, scope, words); }
                 let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. });
-                if of_a_call && !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_fields(walk, scope, &n, (ty).as_ref(), &span, program, words); }
+                let literal: Option<String> = match value {
+                    Expr::StructLit { name: struct_name, .. } => { let struct_name = *struct_name; Some(nikaia_std::block::Text::from(words.resolve(struct_name).to_string())) },
+                    _ => None,
+                };
+                if (of_a_call || literal.is_some()) && !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_fields(walk, scope, &n, (ty).as_ref(), (literal).as_deref(), &span, program, words); }
                 let term = value_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
                 let of_call = term.is_none() && match value {
                     Expr::Call { .. } => scope.ints.contains(nikaia_std::index::as_text(&n)),
@@ -7001,10 +7010,11 @@ pub(crate) fn prover_own_rules(owner: &str, program: &Program, words: &winnow_gr
     (names, claims)
 }
 
+#[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, literal: Option<&str>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
     let mut declared: String = String::from("");
-    if ty.is_some() {
+    if literal.is_some() { declared = nikaia_std::block::Text::from(match literal { Some(__nikaia_value) => __nikaia_value, None => return }.to_string()); } else if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
         if t.is_tuple || t.is_nullable { return; }
         declared = nikaia_std::block::Text::from(words.resolve(t.name).to_string());
