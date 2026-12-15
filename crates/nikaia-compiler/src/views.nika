@@ -5039,10 +5039,16 @@ fn rsrc_function(
 					}
 				}
 				let mut texts: Vec[String] = []
+				let mut written: Vec[String] = []
+				for named in ret_from {
+					written.push(asked.names.resolve(named).clone())
+				}
+				let mut spans: collections::BTreeMap[String, Span] = collections::BTreeMap()
 				for arg in args {
 					if rsrc_text_or_none(asked, arg.ty) {
 						texts.push(asked.names.resolve(arg.name).clone())
 					}
+					spans.insert(asked.names.resolve(arg.name).clone(), arg.span.clone())
 				}
 				rsrc_report(
 					asked,
@@ -5056,7 +5062,8 @@ fn rsrc_function(
 					trait_name,
 					declared_result,
 					trait_from,
-					!ret_from.is_empty(),
+					written,
+					spans,
 					at,
 					out,
 				)
@@ -5243,7 +5250,8 @@ fn rsrc_report(
 	trait_name: ref winnow_grammar::Symbol?,
 	declared_result: ref RsrcTraitResult,
 	trait_from: ref Vec[String],
-	written_from: bool,
+	written_from: ref Vec[String],
+	spans: ref collections::BTreeMap[String, Span],
 	at: ref Span,
 	mut out: Vec[Finding],
 ) {
@@ -5300,9 +5308,18 @@ fn rsrc_report(
 	// An `impl` of a trait hands back what the trait's declaration names
 	// (D26): the receiver, else the only view. A result that writes `from`
 	// names its sources itself, and the body is checked against that (D8,
-	// D14, #1230: `fn pick(self, a: String) -> String from a`).
-	if trait_name == null || written_from {
+	// D14, #1230: `fn pick(self, a: String) -> String from a`); what it names
+	// is then held against the trait's declaration, which a caller through
+	// the trait reads (#585: an impl's `from self | y` beside the trait's
+	// `from self` reached rustc).
+	if trait_name == null {
 		return
+	}
+	if !written_from.is_empty() {
+		if !declared_result.found {
+			return
+		}
+		named = written_from.clone()
 	}
 	// **The trait's declaration says it** (D14, #1224): without a body,
 	// `from` alone makes its result a view of what it names, and a result
@@ -5313,13 +5330,7 @@ fn rsrc_report(
 			let message = f"{of} implements a trait method whose result is text of its own, but this hands back a view of `{source}`'s data."
 			let note: String = "The trait's result writes no `from`, so whoever calls it through the trait gets a value of its own (ADR-views-v5 D14)."
 			let help = f"Hand back a copy with `.clone()`, or write `from {source}` on the trait's result."
-			out.push(refusal(
-				"NK2302",
-				Span { start: at.start, end: at.end },
-				message,
-				[note],
-				help,
-			))
+			out.push(rsrc_d26(at, spans, source, [], message, note, help))
 			return
 		}
 		return
@@ -5331,13 +5342,7 @@ fn rsrc_report(
 				let message = f"{of} implements a trait method that hands back views of `{written}` only, but this hands back a view of `{source}`'s data."
 				let note = f"Whoever calls it through the trait reads the trait's declaration, which says `from {written}`."
 				let help: String = "Hand back a view of what the trait names, or a copy with `.clone()`."
-				out.push(refusal(
-					"NK2302",
-					Span { start: at.start, end: at.end },
-					message,
-					[note],
-					help,
-				))
+				out.push(rsrc_d26(at, spans, source, trait_from, message, note, help))
 				return
 			}
 		}
@@ -5358,16 +5363,48 @@ fn rsrc_report(
 			let message = f"{of} implements a trait method that hands back views of `{allowed}` only, but this hands back a view of `{source}`'s data."
 			let note = f"Whoever calls it through the trait reads the trait's declaration, which says the result points into `{allowed}`."
 			let help: String = "Hand back a view of the one the trait names, or a copy: declare `-> String` and write `.clone()`."
-			out.push(refusal(
-				"NK2302",
-				Span { start: at.start, end: at.end },
-				message,
-				[note],
-				help,
-			))
+			let mut also: Vec[String] = []
+			if allowed != "" {
+				also.push(allowed.clone())
+			}
+			out.push(rsrc_d26(at, spans, source, also, message, note, help))
 			return
 		}
 	}
+}
+
+/// **A declaration-site refusal of D26** (#585): the caret is on the
+/// parameter whose data the result hands back, and a second mark on each the
+/// trait names, so the reader sees both sides of the mismatch where they are
+/// written. `self` is marked in the header `at`, where it is written.
+fn rsrc_d26(
+	at: ref Span,
+	spans: ref collections::BTreeMap[String, Span],
+	source: ref String,
+	named: ref Vec[String],
+	message: String,
+	note: String,
+	help: String,
+) -> Finding {
+	let mut finding = refusal("NK2302", Span { start: at.start, end: at.end }, message, [note], help)
+	finding.labels.push(rsrc_d26_label(at, spans, source, f"a view of `{source}` is handed back", true))
+	for each in named {
+		if each != source {
+			finding.labels.push(rsrc_d26_label(at, spans, each, f"the trait names `{each}`", false))
+		}
+	}
+	return finding
+}
+
+fn rsrc_d26_label(
+	at: ref Span,
+	spans: ref collections::BTreeMap[String, Span],
+	name: ref String,
+	text: String,
+	main: bool,
+) -> CheckLabel {
+	let span = spans[name]?.clone() ?? Span { start: at.start, end: at.end }
+	return CheckLabel { span: span, word: name.clone(), text: text, main: main }
 }
 
 // A function type that takes no view and hands one back has nothing to

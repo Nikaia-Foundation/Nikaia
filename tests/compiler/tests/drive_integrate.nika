@@ -90,4 +90,12 @@ fn main() throws {
     println("== once it is on develop")
     sh(red, "git push -q origin HEAD:develop")
     println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
+    // A batch whose generated files cannot be made again: the build fails
+    // from develop's compiler, and the lane's compiler does not build (no
+    // Cargo project here); the batch stays in HEAD, with the reset named.
+    println("== a batch that does not regenerate")
+    sh(base, f"git clone -q -b develop origin.git red2; cd red2; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2")
+    let red2 = f"{base}/red2"
+    let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
+    println(named(lane, named(red2, failed)))
 }
