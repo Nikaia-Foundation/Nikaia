@@ -859,3 +859,28 @@ caller's loop. The next candidate is the issue's item 3, a key of up to 16
 bytes kept as its words beside the slot, so a probe compares two words and
 the length without loading the stored key's pointer (about 3 instructions
 a row of naive's 8-to-16-byte keys).
+
+## A text key's words beside the slot: what the compare can save at most (2026-12-15, on d1bbddd4b, #3913)
+
+The compare of a stored text key, the issue's candidate, is not where the
+text-key workloads lose to hashbrown. Counted with `measure.nika`'s method,
+the table side alone changed in its copy of `std`
+(`target/map-measure/table`), the hashbrown side as before:
+
+| Table side's compare of a key of up to 16 bytes | `std_map.nika` brc | 1brc | naive |
+| :--- | ---: | ---: | ---: |
+| hashbrown (`same_text`, as before) | 294,800,332 | 149,507,058 | 370,131,301 |
+| `same_text`, as applied | 298,973,999 | 153,698,258 | 377,184,499 |
+| the lengths only (`same_text` returns after `n != len`) | 296,670,916 | 146,389,984 | 370,943,516 |
+| none (`eq` always true after the tag) | 290,764,743 | 145,331,761 | 365,282,366 |
+
+Any compare of a stored key loads something of the slot and tests it, as
+the lengths-only row does: that one load, compare and branch already counts
+more than hashbrown on brc (+0.6 %) and naive (+0.2 %). A key's words and
+length beside the slot would load the length and two words from the slot
+in place of the length, the pointer and two words through it: one load less
+a compared slot, about 1 M instructions of 1brc's 4.2 M gap, and none of
+the register pressure (naive counts 5.7 M more with the lengths-only
+compare than with none, for about one compare a row). Not built: it would
+not bring brc or naive under hashbrown, and it costs every text-keyed map
+24 bytes a bucket and the table a second layout.
