@@ -23,6 +23,8 @@
 //   `BLOCK_COMMENT` and the literals (so a `//` inside a string is text),
 //   each comment a `span`; it comes with the literal rules.
 
+use std::winnow_grammar
+
 // One token of the `tokens` scan: what it is and where it starts.
 pub struct PgToken {
 	pub kind: PgKind,
@@ -115,6 +117,7 @@ grammar ParserGrammar {
 		| KW_CONTINUE -> { }
 		| KW_DSL -> { }
 		| KW_ELSE -> { }
+		| KW_EMIT -> { }
 		| KW_ENUM -> { }
 		| KW_EXTERN -> { }
 		| KW_FALSE -> { }
@@ -146,6 +149,7 @@ grammar ParserGrammar {
 		| KW_UNCHECKED -> { }
 		| KW_UNSAFE -> { }
 		| KW_REF -> { }
+		| KW_KEEP -> { }
 		| KW_OPAQUE -> { }
 		| KW_TYPE -> { }
 		| KW_RELEASED -> { }
@@ -166,6 +170,7 @@ grammar ParserGrammar {
 	rule KW_CONTINUE = "continue" not(ident) -> { }
 	rule KW_DSL = "dsl" not(ident) -> { }
 	rule KW_ELSE = "else" not(ident) -> { }
+	rule KW_EMIT = "emit" not(ident) -> { }
 	rule KW_ENUM = "enum" not(ident) -> { }
 	rule KW_EXTERN = "extern" not(ident) -> { }
 	rule KW_FALSE = "false" not(ident) -> { }
@@ -197,6 +202,7 @@ grammar ParserGrammar {
 	rule KW_UNCHECKED = "unchecked" not(ident) -> { }
 	rule KW_UNSAFE = "unsafe" not(ident) -> { }
 	rule KW_REF = "ref" not(ident) -> { }
+	rule KW_KEEP = "keep" not(ident) -> { }
 	rule KW_OPAQUE = "opaque" not(ident) -> { }
 	rule KW_TYPE = "type" not(ident) -> { }
 	rule KW_RELEASED = "released" not(ident) -> { }
@@ -366,6 +372,184 @@ grammar ParserGrammar {
 	// What follows a hole's `:`, up to its `}`.
 	rule F_SPEC -> String = ":" s:text((not("}") any)*) -> { s.clone() }
 
+	// ---- a function's head and parameters (#557 step 4) -----------------
+	//
+	// The parts of a function item that need no `expr` and no `block`: the
+	// receiver, the generics, the types, the result and its `from`, and
+	// the promises. `fn_item`, `trait_method`, `fn_head`, `fn_params` and
+	// the parameters themselves (an `@` attribute before one, an option's
+	// default) follow with the expressions, and `kw_pub`, `kw_extern` and
+	// `kw_entry` with the items that read them.
+
+	rule kw_sync = KW_SYNC -> { }
+	rule kw_mut = KW_MUT -> { }
+
+	// **`async` before a function's declaration is read, and refused
+	// later** (`NK2115`, ADR-async-v7 D5): whether a function pauses is
+	// inferred. The grammar has no state to note it in (D3), so the rule
+	// yields where the word stands: the item carries that as a marker, and
+	// the checker reports the code from it.
+	rule async_before_fn -> u32 = at:here KW_ASYNC peek(KW_FN) -> { at }
+
+	// **`sync` and `throws` stand after the result type** (ADR-140 D4), in
+	// the order ADR-277 D6 fixes for a function type: `sync` first. The
+	// first alternative is the old order refused with a sentence.
+	rule promise_after_the_type -> (bool, Vec[winnow_grammar::Symbol], bool) =
+		kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.") -> {
+			(true, [], true)
+		}
+		| s:sync_promise? t:kw_throws? -> { pg_promise(s, t != null) }
+
+	// **`sync` or `sync(f, g)`** (ADR-288 D4): the second promises that the
+	// function pauses only where the lambdas handed to those parameters do.
+	rule sync_promise -> Vec[winnow_grammar::Symbol] = kw_sync by:sync_by? -> { by ?? [] }
+
+	rule sync_by -> Vec[winnow_grammar::Symbol] = "(" head:NAME tail:sync_by_tail* ")" -> {
+		pg_cons(head, tail)
+	}
+
+	rule sync_by_tail -> winnow_grammar::Symbol = "," n:NAME -> { n }
+
+	// A promise before the arrow is the form of a version ago; the cut
+	// after the arrow keeps `fn tick() sync { … }` legal.
+	rule promise_before_the_arrow =
+		kw_sync kw_throws? "->" => fail(
+			"`sync` comes after the result type. Write `fn f() -> String sync`, the same order a function type has."
+		) -> { }
+		| kw_throws kw_sync? "->" => fail(
+			"`throws` comes after the result type. Write `fn f() -> String throws`, the same order a function type has."
+		) -> { }
+
+	// ADR-023 D1: `throws` carries no type list. `not(kw_sync)`, because
+	// `sync` is an ordinary name to `type_ref`.
+	rule kw_throws =
+		KW_THROWS not(kw_sync) type_refs fail(
+			"`throws` doesn't take an error type. Write `throws` on its own: the compiler works out which errors a function can fail with from what it calls, so the list never goes out of date."
+		) -> { }
+		| KW_THROWS -> { }
+
+	// Kap 4.2: the subject, when there is one. `self` looks, `mut self`
+	// changes the object, `keep self` consumes it (ADR-views-v5 D1, D2).
+	// `self: i64` is refused before the bare arm takes the word (ADR-298
+	// D1); the colon is consumed so the arm reaches further than the bare
+	// one and its sentence wins.
+	rule receiver -> Receiver =
+		KW_REF KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+		| KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+		| KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+		| KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+		| KW_SELF ":" fail(
+			"A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type."
+		) -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+		| KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+
+	// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): `from` is no
+	// reserved word, and means the source only after a parameter's type.
+	rule param_from -> winnow_grammar::Symbol = KW_FROM name:NAME -> { name }
+
+	rule return_type_arrow -> Type = "->" ty:type_ref -> { ty }
+
+	// **`-> String from a | b`** (ADR-views-v5 D8): the parameters the
+	// result's views point into.
+	rule result_with_from -> (Type?, Vec[winnow_grammar::Symbol]) =
+		ty:return_type_arrow from:result_from? -> { (ty, from ?? []) }
+
+	rule result_from -> Vec[winnow_grammar::Symbol] = KW_FROM head:NAME tail:result_from_tail* -> {
+		pg_cons(head, tail)
+	}
+
+	rule result_from_tail -> winnow_grammar::Symbol = "|" name:NAME -> { name }
+
+	rule generic_list -> Vec[GenericParam] = "[" params:generic_params? "]" -> { params ?? [] }
+
+	rule generic_params -> Vec[GenericParam] = head:generic_param tail:generic_param_tail* -> {
+		pg_cons(head, tail)
+	}
+
+	rule generic_param_tail -> GenericParam = "," p:generic_param -> { p }
+
+	// Kap 4.7: `[T: Summarize]`, and `[T: A + B]` for several (ADR-295 D7).
+	rule generic_param -> GenericParam = name:NAME bounds:generic_bound? -> {
+		GenericParam { name: name, bounds: bounds ?? [] }
+	}
+
+	// A bound takes a path, as every position that names a type does
+	// (ADR-295 D10).
+	rule generic_bound -> Vec[winnow_grammar::Symbol] = ":" head:type_name tail:generic_bound_tail
+		* -> {
+			pg_cons(head, tail)
+		}
+
+	rule generic_bound_tail -> winnow_grammar::Symbol = "+" n:type_name -> { n }
+
+	// A type: a name with its arguments, `ref` and `?` (Part II 10.6,
+	// ADR-184 D1); an integer where a type argument stands (ADR-152 D1),
+	// named by its value; a tuple, where `(T)` is `T` (#1117); code
+	// (ADR-277 D6), whose trailing words and `from` are greedy.
+	rule type_ref -> Type # "type" =
+		view:amp? name:type_name generics:generic_type_args? nullable:question? -> {
+			Type {
+				name: name,
+				generics: generics ?? [],
+				is_view: view != null,
+				is_tuple: false,
+				is_nullable: nullable != null,
+				code: null,
+				count: null,
+				is_mut: view ?? false,
+				is_slice: false,
+				either: false,
+				lasting: false,
+			}
+		}
+		| n:number_lit -> { pg_count_type(intern(f"{n.0}"), n.0.checked_i64()) }
+		| "(" parts:type_refs ","? ")" nullable:question? -> {
+			pg_tuple(parts, nullable != null, intern("tuple"))
+		}
+		| KW_FN "(" params:code_params? ")" result:result_with_from? s:kw_sync? t:kw_throws? -> {
+			pg_code_type(intern("fn"), params ?? [], result, s != null, t != null)
+		}
+
+	// `ref`, and whether a `mut` followed it (ADR-c-boundary-v1 D5,
+	// ADR-184 D1).
+	rule amp -> bool = KW_REF m:kw_mut? -> { m != null }
+
+	// Part I 2.3: the trailing `?`; `Vec[i64]?` is a nullable list.
+	rule question = "?" -> { }
+
+	rule generic_type_args -> Vec[Type] = "[" args:type_refs? "]" -> { args ?? [] }
+
+	// A type named by a path is one name, the whole path interned
+	// (ADR-grammar-lowering-v1 D2, ADR-grammar-syntax-v1 D22).
+	rule type_name -> winnow_grammar::Symbol = head:text(NAME) tail:path_segment* -> {
+		intern(f"{head}{tail.join("")}")
+	}
+
+	// A segment after `::` may be a reserved word (`Self::dsl`); its text
+	// with the `::`, for the path it is interned in.
+	rule path_segment -> String = "::" n:text(SEGMENT) -> { f"::{n}" }
+
+	rule type_refs -> Vec[Type] = head:type_ref tail:type_ref_tail* -> { pg_cons(head, tail) }
+
+	rule type_ref_tail -> Type = "," t:type_ref -> { t }
+
+	// A function type's parameters: `fn(mut S)` keeps the `mut` as
+	// `is_mut` without `is_view` (#1134), `fn(keep r: Row)` keeps what it
+	// is handed (#1466); `keep` is no reserved word, so `fn(keep: i64)`
+	// names a parameter `keep`.
+	rule code_params -> Vec[(winnow_grammar::Symbol?, Type, bool)] =
+		head:code_param tail:code_param_tail* -> { pg_cons(head, tail) }
+
+	rule code_param_tail -> (winnow_grammar::Symbol?, Type, bool) = "," t:code_param -> { t }
+
+	rule code_param -> (winnow_grammar::Symbol?, Type, bool) =
+		KW_KEEP n:code_param_name? t:type_ref -> { (n, t, true) }
+		| m:kw_mut? n:code_param_name? t:type_ref -> { (n, pg_mut_type(t, m != null), false) }
+
+	// `s:` in `fn(s: String)` (ADR-views-v5 D14); `not(":")` keeps a
+	// path's `::` a type.
+	rule code_param_name -> winnow_grammar::Symbol = n:NAME ":" not(":") -> { n }
+
 	// ---- the pieces the scan does not reach, one entry each, for the tests
 
 	entry rule exponent -> String = e:EXPONENT eof -> { e }
@@ -376,6 +560,15 @@ grammar ParserGrammar {
 	entry rule float -> String = f:FLOAT eof -> { f }
 	entry rule number -> String = n:number_lit eof -> { pg_number_text(n) }
 	entry rule negative_number -> String = n:negative_number_lit eof -> { pg_number_text(n) }
+	entry rule a_type -> Type = t:type_ref eof -> { t }
+	entry rule a_receiver -> Receiver = r:receiver eof -> { r }
+	entry rule generics -> Vec[GenericParam] = g:generic_list eof -> { g }
+	entry rule a_from -> winnow_grammar::Symbol = f:param_from eof -> { f }
+	// What follows a function's parameters, up to its body.
+	entry rule fn_tail -> ((Type?, Vec[winnow_grammar::Symbol])?, (bool, Vec[winnow_grammar::Symbol], bool)) =
+		promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof -> { (r, p) }
+	// The marker an `async` before `fn` leaves, and where.
+	entry rule fn_word -> u32? = a:async_before_fn? KW_FN eof -> { a }
 }
 
 // A number the grammar refuses, in `parse_numbers.nika`'s words.
@@ -484,4 +677,258 @@ fn pg_kind_text(kind: ref PgKind) -> String {
 		PgKind::Doc(d) => f"doc {d.replace("\n", "\\n")}",
 		PgKind::Other(c) => f"other {c}",
 	}
+}
+
+// ---- what the function-head rules build -----------------------------------
+
+// A list from its first item and the rest, as `head tail*` reads one.
+fn pg_cons[T](head: T, tail: Vec[T]) -> Vec[T] sync {
+	let mut all: Vec[T] = [head]
+	all.extend(tail)
+	return all
+}
+
+// `sync` alone promises the function never pauses; `sync(f)` that it
+// pauses only where `f` does (ADR-288 D4).
+fn pg_promise(
+	s: Vec[winnow_grammar::Symbol]?,
+	can_throw: bool,
+) -> (bool, Vec[winnow_grammar::Symbol], bool) sync {
+	let by = s ?? return (false, [], can_throw)
+	return (by.is_empty(), by, can_throw)
+}
+
+// The `3` of `Array[f64, 3]` (ADR-152 D1): named by its digits, counted
+// where the value fits an `i64`.
+fn pg_count_type(name: winnow_grammar::Symbol, count: i64?) -> Type sync {
+	return Type {
+		name: name,
+		generics: [],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: count,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+// `(A, B)`, its parts where a named type's arguments go; `(T)` is `T`,
+// which is how a function type takes a `?` of its own (#1117).
+fn pg_tuple(parts: Vec[Type], nullable: bool, name: winnow_grammar::Symbol) -> Type sync {
+	if parts.len() == 1 {
+		let mut inner = parts[0].clone()
+		inner.is_nullable = inner.is_nullable || nullable
+		return inner
+	}
+	return Type {
+		name: name,
+		generics: parts,
+		is_view: false,
+		is_tuple: true,
+		is_nullable: nullable,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+// `fn(A, B) -> R sync throws` (ADR-277 D6): the parameters go where a
+// tuple's parts go, the rest into its `Code`.
+fn pg_code_type(
+	name: winnow_grammar::Symbol,
+	params: Vec[(winnow_grammar::Symbol?, Type, bool)],
+	result: (Type?, Vec[winnow_grammar::Symbol])?,
+	is_sync: bool,
+	can_throw: bool,
+) -> Type sync {
+	let mut names: Vec[winnow_grammar::Symbol?] = Vec()
+	let mut generics: Vec[Type] = Vec()
+	let mut keeps: Vec[bool] = Vec()
+	for p in params {
+		names.push(p.0)
+		generics.push(p.1.clone())
+		keeps.push(p.2)
+	}
+	let (ret, from) = result ?? (null, [])
+	return Type {
+		name: name,
+		generics: generics,
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: Code {
+			result: ret,
+			is_sync: is_sync,
+			can_throw: can_throw,
+			param_names: names,
+			result_from: from,
+			param_keeps: keeps,
+		},
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+// `fn(mut S)`: the word kept as `is_mut` without `is_view` (#1134).
+fn pg_mut_type(t: Type, written: bool) -> Type sync {
+	let mut out = t
+	if written {
+		out.is_mut = true
+	}
+	return out
+}
+
+// **One function-head rule run on a source, as text**, for the tests:
+// `kind` names the entry (`type`, `receiver`, `generics`, `from`, `tail`,
+// `fn`), and a refusal comes back as `refused: …`.
+pub fn pg_head(kind: String, source: String) -> String {
+	let input = Bytes(source.bytes().collect())
+	let words = winnow_grammar::InternerContext()
+	if kind == "type" {
+		let t = ParserGrammar::a_type(input; words: words) catch {
+			return pg_refused(f"{error}")
+		}
+		return pg_type_text(t, words)
+	}
+	if kind == "receiver" {
+		let r = ParserGrammar::a_receiver(input; words: words) catch {
+			return pg_refused(f"{error}")
+		}
+		return pg_receiver_text(r)
+	}
+	if kind == "generics" {
+		let gs = ParserGrammar::generics(input; words: words) catch {
+			return pg_refused(f"{error}")
+		}
+		let mut parts: Vec[String] = Vec()
+		for g in gs {
+			let mut bounds: Vec[String] = Vec()
+			for b in g.bounds {
+				bounds.push(words.resolve(b).clone())
+			}
+			let name = words.resolve(g.name)
+			parts.push(if bounds.is_empty() { f"{name}" } else { f"{name}: {bounds.join(" + ")}" })
+		}
+		return f"[{parts.join(", ")}]"
+	}
+	if kind == "from" {
+		let f = ParserGrammar::a_from(input; words: words) catch {
+			return pg_refused(f"{error}")
+		}
+		return f"from {words.resolve(f)}"
+	}
+	if kind == "tail" {
+		let (r, p) = ParserGrammar::fn_tail(input; words: words) catch {
+			return pg_refused(f"{error}")
+		}
+		let (ret, from) = r ?? (null, [])
+		return f"{pg_result_text(ret, from, words)}{pg_promise_text(p.0, p.1, p.2, words)}"
+	}
+	let a = ParserGrammar::fn_word(input; words: words) catch {
+		return pg_refused(f"{error}")
+	}
+	return match a {
+		null => "fn",
+		at => f"fn, async before it at {at}",
+	}
+}
+
+fn pg_receiver_text(r: Receiver) -> String {
+	if r.is_keep {
+		return "keep self"
+	}
+	let m = if r.is_mut { "mut " } else { "" }
+	let v = if r.is_ref { "ref " } else { "" }
+	return f"{v}{m}self"
+}
+
+fn pg_result_text(
+	ret: Type?,
+	from: Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let t = ret ?? return ""
+	let mut names: Vec[String] = Vec()
+	for f in from {
+		names.push(words.resolve(f).clone())
+	}
+	let tail = if names.is_empty() { "" } else { f" from {names.join(" | ")}" }
+	return f" -> {pg_type_text(t, words)}{tail}"
+}
+
+fn pg_promise_text(
+	is_sync: bool,
+	by: Vec[winnow_grammar::Symbol],
+	can_throw: bool,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let mut names: Vec[String] = Vec()
+	for b in by {
+		names.push(words.resolve(b).clone())
+	}
+	let s = if is_sync { " sync" } else if names.is_empty() { "" } else {
+		f" sync({names.join(", ")})"
+	}
+	let t = if can_throw { " throws" } else { "" }
+	return f"{s}{t}"
+}
+
+// A type as it is written, a count (ADR-152 D1) as `#3`.
+fn pg_type_text(t: Type, words: ref winnow_grammar::InternerContext) -> String {
+	let mut args: Vec[String] = Vec()
+	for g in t.generics {
+		args.push(pg_type_text(g, words))
+	}
+	let code = t.code ?? return pg_plain_type_text(t, args, words)
+	let mut params: Vec[String] = Vec()
+	let mut i = 0
+	for a in args {
+		let k = if code.param_keeps[i] { "keep " } else { "" }
+		let n = match code.param_names[i] {
+			null => "",
+			name => f"{words.resolve(name)}: ",
+		}
+		params.push(f"{k}{n}{a}")
+		i += 1
+	}
+	let tail = pg_result_text(code.result, code.result_from, words)
+	let s = if code.is_sync { " sync" } else { "" }
+	let c = if code.can_throw { " throws" } else { "" }
+	let code_text = f"fn({params.join(", ")}){tail}{s}{c}"
+	return if t.is_nullable { f"({code_text})?" } else { code_text }
+}
+
+// A type that is no function type: a tuple, a count or a name.
+fn pg_plain_type_text(
+	t: Type,
+	args: Vec[String],
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let q = if t.is_nullable { "?" } else { "" }
+	if t.is_tuple {
+		return f"({args.join(", ")}){q}"
+	}
+	let view = if t.is_view { "ref " } else { "" }
+	let m = if t.is_mut { "mut " } else { "" }
+	let list = if args.is_empty() { "" } else { f"[{args.join(", ")}]" }
+	return match t.count {
+		null => f"{view}{m}{words.resolve(t.name)}{list}{q}",
+		n => f"#{n}",
+	}
+}
+
+// A refusal's first line: the message and where.
+fn pg_refused(message: String) -> String {
+	let at = message.find("\n") ?? return f"refused: {message}"
+	return f"refused: {message.before(at.start)}"
 }
