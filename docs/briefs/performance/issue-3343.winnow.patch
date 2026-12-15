@@ -1,0 +1,384 @@
+From bcb8e5b7f97e499434f2fc6279fe8c46adae8c44 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:07:20 +0000
+Subject: [PATCH] =?UTF-8?q?A=20fixed-width=20run=20reads=20its=20first=20b?=
+ =?UTF-8?q?ytes=20as=20an=20array=20(ADR=2024=20=C2=A78e)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A run of §8's elements at most 64 bytes wide is generated twice: over a
+`&[u8; W]` head where W bytes are left, so LLVM drops the length test of
+every index, and over the slice as before where fewer are. The advance is
+part of each copy, so it does not test the byte before the cut again.
+
+Nikaia's examples/1brc.nika at 16 units, 1 M rows: optimized 199.9 ->
+193.1 instructions per row, safe 202.9 -> 196.1, same output
+(Nikaia-Language/Nikaia#3343). examples/fixed_profile.rs is the
+compare-perf case; tests/fixed_run_test.rs runs every string again with
+a tail, so both copies are taken.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+---
+ docs/adr/adr24-frames-and-bounded-formats.md | 36 ++++++++-
+ examples/fixed_profile.rs                    | 81 ++++++++++++++++++++
+ scripts/compare-perf.sh                      |  1 +
+ tests/fixed_run_test.rs                      | 20 +++--
+ winnow-grammar-macros/src/codegen/fixed.rs   | 68 +++++++++++++---
+ 5 files changed, 188 insertions(+), 18 deletions(-)
+ create mode 100644 examples/fixed_profile.rs
+
+diff --git a/docs/adr/adr24-frames-and-bounded-formats.md b/docs/adr/adr24-frames-and-bounded-formats.md
+index 88f508a..5501cea 100644
+--- a/docs/adr/adr24-frames-and-bounded-formats.md
++++ b/docs/adr/adr24-frames-and-bounded-formats.md
+@@ -1,7 +1,7 @@
+ # ADR 24: Frames — Parsing an Input in Pieces, and What a Bounded Format Buys the Parser
+ 
+ **Status:** Accepted. Part I is in force as implemented; Part II §8, §8a,
+-§8c, §8d, §12, §12a and §12b are implemented, §9 was measured and rejected, and
++§8c, §8d, §8e, §12, §12a and §12b are implemented, §9 was measured and rejected, and
+ §8b's rejection is superseded by §8c. **Date:** 2026-10-18.
+ **Supersedes:** ADR 16, now withdrawn. Everything of it that still holds is
+ here, brought up to date (§2 and §3 had drifted from the code). Its sections 1
+@@ -11,7 +11,9 @@ to 5 keep their numbers, so a reference to "ADR 16 §4" in the history reads as
+ sequential parse, the driver), `tests/ui/frames.rs` (what the check rejects),
+ `tests/fixed_run_test.rs` (§8: the indexed match against the element-by-element
+ parse on every string up to six characters, `dec<T>` included; §8d: a run
+-that takes in a called rule, against the same rule called),
++that takes in a called rule, against the same rule called; §8e: each string
++again with a tail no element matches, so that both copies of a run are
++taken),
+ `tests/lit_byte_test.rs` (§8a: every rule run with and without the fast pass,
+ on every string up to six characters), `tests/scan_cut_test.rs` (§12-§12b:
+ the scans against the position-by-position path, over text and bytes, short
+@@ -431,6 +433,36 @@ that may leave early is called (the generator's own tests).
+ instructions per row, mispredictions 1.08 → **1.06**, the output byte for
+ byte the same - what the hand-written variant of §8c came to (232.2).
+ 
++## 8e. A run reads its first bytes as an array
++
++**Decision.** A run whose elements match at most `W` bytes together - every
++element of §8 has a widest match, `W` at most 64 - is generated twice: where
++`W` bytes are left, it matches over the first `W` of them as a `&[u8; W]`;
++where fewer are, over the rest as a slice, as before. Each copy ends in the
++run's advance.
++
++**Why.** §8's indexed match tests the length before every byte it reads,
++`b.get(at)`: 1BRC's line, `;` to the line's end, tested it seven times a row.
++Over an array every index of the run is below `W`, which LLVM sees, so the
++copy for a long rest has one length test, `first_chunk::<W>()`, and none
++per byte. The advance inside the copy sees what the match compared - the byte
++before the cut is the `\n` it just matched - and drops its own test of it;
++after the two copies join, that is no longer known.
++
++**What it costs.** The run's code twice. Past 64 bytes that grows more than
++the tests it saves; such a run, or one with an element of no widest match,
++is generated once, as before. Nothing observable changes: both copies are the
++same match over the same bytes, and the short copy is the one §8 generated.
++
++**As built** (`codegen/fixed.rs`, `Fixed::width`, `indexed`). A literal is
++its length, a digit one, `digit{m,n}` and a bounded `dec` their `n`, a cut
++none, a rule taken in (§8d) the sum of its elements.
++
++**Measured** (1 M rows, callgrind, the setup of §8c, 16 units): optimized 199.9 →
++**193.1** instructions per row, safe 202.9 → **196.1**, six conditional
++branches a row fewer in each, the output byte for byte the same. The seven
++length tests of the line were one compare and one jump each; one is left.
++
+ ## 9. One search per input instead of one per frame — measured, rejected
+ 
+ **What was built.** `rt::par_fold_framed`: over a frame with a one-byte
+diff --git a/examples/fixed_profile.rs b/examples/fixed_profile.rs
+new file mode 100644
+index 0000000..b350b57
+--- /dev/null
++++ b/examples/fixed_profile.rs
+@@ -0,0 +1,81 @@
++//! Runs of fixed-shape elements matched by index (ADR 24 §8), each run at
++//! most a few bytes wide, so that it reads the input's first bytes as an
++//! array (§8e).
++//!
++//! An example of its own (`docs/performance.md`: a new case belongs in an
++//! example of its own).
++//!
++//! | case | what runs |
++//! |---|---|
++//! | `none` | nothing: the inputs are built and dropped |
++//! | `tenths` | 200 000 lines `station;-12.3\n`, the 1BRC line: a scan, then `";" => TENTHS "\n"` with `TENTHS` taken into the run (§8d) |
++//! | `dates` | 200 000 lines `2026-12-06\n`: `dec<u16>(digit{4}) "-" dec<u8>(digit{2}) "-" dec<u8>(digit{2}) "\n"` |
++
++use winnow::stream::LocatingSlice;
++use winnow::Parser;
++use winnow_grammar::{grammar, ParseContext, ParseInput};
++
++pub const ROWS: usize = 200_000;
++
++grammar! {
++    grammar Fixed {
++        pub LINES -> i64 = s:fold(LINE, || 0i64, |a: i64, v: i64| a + v) -> { s }
++        LINE -> i64 = until(";" | "\n") ";" => t:TENTHS "\n" -> { t as i64 }
++        TENTHS -> i32 =
++            neg:"-"? w:dec<i32>(digit{1,2}) "." f:dec<i32>(digit{1}) -> {
++                let v = w * 10 + f;
++                if neg.is_some() { -v } else { v }
++            }
++
++        pub DATES -> u64 = s:fold(DATE, || 0u64, |a: u64, v: u64| a + v) -> { s }
++        DATE -> u64 =
++            y:dec<u16>(digit{4}) "-" m:dec<u8>(digit{2}) "-" d:dec<u8>(digit{2}) "\n" -> {
++                y as u64 * 400 + m as u64 * 32 + d as u64
++            }
++    }
++}
++
++fn main() {
++    let mut lines = String::new();
++    let mut dates = String::new();
++    for k in 0..ROWS {
++        // -99.9 ..= 99.9, every width the field allows.
++        let t = (k as i64 * 37) % 1999 - 999;
++        let sign = if t < 0 { "-" } else { "" };
++        lines.push_str(&format!(
++            "station{};{sign}{}.{}\n",
++            k % 13,
++            t.abs() / 10,
++            t.abs() % 10
++        ));
++        dates.push_str(&format!(
++            "{:04}-{:02}-{:02}\n",
++            1900 + k % 200,
++            1 + k % 12,
++            1 + k % 28
++        ));
++    }
++    let case = std::env::args().nth(1).unwrap_or_default();
++    let sum = match case.as_str() {
++        "none" => 0i64,
++        "tenths" => {
++            let mut i = ParseInput {
++                input: LocatingSlice::new(lines.as_str()),
++                state: ParseContext::<()>::default(),
++            };
++            Fixed::parse_LINES().parse_next(&mut i).unwrap()
++        }
++        "dates" => {
++            let mut i = ParseInput {
++                input: LocatingSlice::new(dates.as_str()),
++                state: ParseContext::<()>::default(),
++            };
++            i64::try_from(Fixed::parse_DATES().parse_next(&mut i).unwrap()).unwrap()
++        }
++        _ => {
++            eprintln!("usage: fixed_profile none|tenths|dates");
++            std::process::exit(2);
++        }
++    };
++    println!("{sum}");
++}
+diff --git a/scripts/compare-perf.sh b/scripts/compare-perf.sh
+index 09dba08..5e6e31a 100755
+--- a/scripts/compare-perf.sh
++++ b/scripts/compare-perf.sh
+@@ -38,6 +38,7 @@ profiles=(
+     "held_profile none str each held held_keep held_view held_all each_flat held_flat held_view_flat"
+     "alt_profile none plain dual"
+     "shelve_profile none owned each str held held_keep"
++    "fixed_profile none tenths dates"
+ )
+ 
+ base_sha=$(git rev-parse --verify "$base_rev^{commit}")
+diff --git a/tests/fixed_run_test.rs b/tests/fixed_run_test.rs
+index 447002f..61b3c18 100644
+--- a/tests/fixed_run_test.rs
++++ b/tests/fixed_run_test.rs
+@@ -5,7 +5,9 @@
+ //! second is generated the way the first was before. Both are run on every
+ //! string up to six characters over an alphabet that hits each element's
+ //! edge, and must agree on the value, on how much was consumed, and on the
+-//! rendered error.
++//! rendered error. Each string is run once more with a tail of bytes that no
++//! element matches, so that a run reading its head as an array (§8e) takes
++//! that path as well as the one near the input's end.
+ 
+ use winnow::stream::{LocatingSlice, Stream};
+ use winnow::Parser;
+@@ -211,7 +213,7 @@ macro_rules! agree {
+         agree!($fast, $reference, ALPHABET)
+     };
+     ($fast:ident, $reference:ident, $alphabet:expr) => {
+-        for s in strings(&$alphabet, 6) {
++        for s in with_tails(strings(&$alphabet, 6)) {
+             let fast = run(Fixed::$fast(), &s);
+             let reference = run(Fixed::$reference(), &s);
+             assert_eq!(
+@@ -346,7 +348,7 @@ fn the_values_are_the_elements_own() {
+ 
+ #[test]
+ fn the_1brc_tail_over_bytes_agrees_with_text() {
+-    for s in strings(&ALPHABET, 6) {
++    for s in with_tails(strings(&ALPHABET, 6)) {
+         let text = run(Fixed::parse_TAIL(), &s);
+         let bytes = run_bytes(FixedB::parse_TAIL(), s.as_bytes());
+         assert_eq!(bytes.1, text.1, "{s:?}");
+@@ -359,12 +361,20 @@ fn the_1brc_tail_over_bytes_agrees_with_text() {
+ }
+ 
+ /// Every string of up to six characters, and each with the frame's end
+-/// after it.
++/// after it, each also with a tail (`with_tails`).
+ fn rows() -> Vec<String> {
+     let mut out = strings(&ALPHABET, 6);
+     let ended: Vec<String> = out.iter().map(|s| format!("{s}\n")).collect();
+     out.extend(ended);
+-    out
++    with_tails(out)
++}
++
++/// The strings, and each again followed by more bytes than the widest run
++/// that reads its head as an array (§8e), none of which an element matches.
++fn with_tails(strings: Vec<String>) -> Vec<String> {
++    let tail = "~".repeat(64);
++    let tailed: Vec<String> = strings.iter().map(|s| format!("{s}{tail}")).collect();
++    strings.into_iter().chain(tailed).collect()
+ }
+ 
+ #[test]
+diff --git a/winnow-grammar-macros/src/codegen/fixed.rs b/winnow-grammar-macros/src/codegen/fixed.rs
+index b46adc1..d8463f5 100644
+--- a/winnow-grammar-macros/src/codegen/fixed.rs
++++ b/winnow-grammar-macros/src/codegen/fixed.rs
+@@ -96,6 +96,17 @@ enum Fixed<'p> {
+ }
+ 
+ impl Fixed<'_> {
++    /// The most bytes the element matches.
++    fn width(&self) -> Option<usize> {
++        match self {
++            Fixed::Lit(bytes, _) | Fixed::OptLit(bytes, _) => Some(bytes.len()),
++            Fixed::Digit(..) | Fixed::OptDigit(..) => Some(1),
++            Fixed::Digits(_, _, max, _) | Fixed::Dec(_, _, max, _) => Some(*max),
++            Fixed::Cut => Some(0),
++            Fixed::Call(elements, _, _) => elements.iter().map(Fixed::width).sum(),
++        }
++    }
++
+     fn binding(&self) -> Option<&syn::Ident> {
+         match self {
+             Fixed::Lit(_, b)
+@@ -129,6 +140,11 @@ fn action_inlines(action: &TokenStream, input: &syn::Ident) -> bool {
+     })
+ }
+ 
++/// The widest run that reads its first bytes as an array (ADR 24 §8e):
++/// its match is generated twice, and past this the second copy costs more
++/// code than the length tests it saves.
++const MAX_HEAD: usize = 64;
++
+ /// Longer runs of digits than this are left to the repetition: the point is
+ /// a bounded field, not a number of any length.
+ const MAX_DIGITS: usize = 16;
+@@ -671,6 +687,28 @@ impl<'a> Codegen<'a> {
+         }
+     }
+ 
++    /// The indexed match `matches` ending in `ok`, as a block that breaks
++    /// out of `'fixed` with the failure. A run at most `head` bytes wide
++    /// (ADR 24 §8e) is matched twice over: over the first `head` bytes as an
++    /// array where that many are left, so that every index is below a
++    /// constant and LLVM drops its length test, and over the rest as a
++    /// slice, with the tests, where fewer are.
++    fn indexed(&self, head: Option<usize>, matches: &TokenStream, ok: &TokenStream) -> TokenStream {
++        let span = Span::mixed_site();
++        let block = quote_spanned! {span=> 'fixed: { #matches #ok } };
++        let Some(w) = head else { return block };
++        let b = format_ident!("__fixed_b", span = span);
++        quote_spanned! {span=>
++            match #b.first_chunk::<#w>() {
++                ::core::option::Option::Some(head) => {
++                    let #b: &[u8; #w] = head;
++                    #block
++                }
++                ::core::option::Option::None => #block,
++            }
++        }
++    }
++
+     /// The run's elements generated as they always were, a `=>` among them
+     /// included: what runs when the indexed match does not.
+     fn fixed_fallback(&self, patterns: &[ModelPattern], in_cut: bool) -> Vec<TokenStream> {
+@@ -696,6 +734,13 @@ impl<'a> Codegen<'a> {
+         let at = format_ident!("__fixed_at", span = span);
+ 
+         let slice_of_rest = self.slice_of_rest();
++        // The widest the run can match, where it reads its first bytes as an
++        // array (ADR 24 §8e).
++        let head = run
++            .iter()
++            .map(|f| f.width())
++            .sum::<Option<usize>>()
++            .filter(|w| (1..=MAX_HEAD).contains(w));
+         // What a failed match breaks out with: the run either yields its
+         // values or, with none, only whether it matched.
+         let fail = if run.iter().any(|f| Self::yields_values(f)) {
+@@ -730,17 +775,23 @@ impl<'a> Codegen<'a> {
+         // match has no reason to know about.
+         let fast_pass =
+             quote_spanned! {span=> !<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING };
++        // The advance is part of each copy of the match, where what the
++        // match compared is still known: LLVM then drops its test of the
++        // byte before the cut.
++        matches.extend(quote_spanned! {span=> #rts::advance(#input, #at); });
++        let indexed_bare = self.indexed(head, &matches, &quote_spanned! {span=> true });
++        let indexed_yields = self.indexed(
++            head,
++            &matches,
++            &quote_spanned! {span=> ::core::option::Option::Some((#(#yields,)*)) },
++        );
+         if yields.is_empty() {
+             // Nothing yielded: no tuple, so no `()` for Clippy to point at.
+             return quote_spanned! {span=>
+                 {
+                     #prelude
+-                    let found = #fast_pass && 'fixed: {
+-                        #matches
+-                        true
+-                    };
++                    let found = #fast_pass && #indexed_bare;
+                     if found {
+-                        #rts::advance(#input, #at);
+                         #after
+                     } else {
+                         #(#fallback)*
+@@ -751,10 +802,7 @@ impl<'a> Codegen<'a> {
+         let found = quote_spanned! {span=>
+             #prelude
+             let found = if #fast_pass {
+-                'fixed: {
+-                    #matches
+-                    ::core::option::Option::Some((#(#yields,)*))
+-                }
++                #indexed_yields
+             } else {
+                 ::core::option::Option::None
+             };
+@@ -765,7 +813,6 @@ impl<'a> Codegen<'a> {
+                     #found
+                     match found {
+                         ::core::option::Option::Some((#(#yields,)*)) => {
+-                            #rts::advance(#input, #at);
+                             #after
+                         }
+                         ::core::option::Option::None => {
+@@ -780,7 +827,6 @@ impl<'a> Codegen<'a> {
+                 #found
+                 match found {
+                     ::core::option::Option::Some((#(#yields,)*)) => {
+-                        #rts::advance(#input, #at);
+                         #after
+                         (#(#values,)*)
+                     }
+-- 
+2.43.0
+
