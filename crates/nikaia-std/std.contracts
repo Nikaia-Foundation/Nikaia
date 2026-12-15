@@ -10079,7 +10079,52 @@ panics = false
 sync = true
 signature = "[T](count: i64) -> raw::PointerMut[T]?"
 
-# Gives back what `raw::alloc` handed out (D7).
+# `raw::alloc` in the place `P` (D18): `raw::Outside`, `raw::Block` or
+# `raw::Turn`, a type known while building, so nothing of the place is kept
+# in the value. A task's block that has no room left ends the task with
+# `task::OverBudget` (ADR-327 D13); `null` where nothing is left outside.
+# `raw::alloc[T](count)` is `raw::alloc_in[T, raw::Outside](count)`.
+[fn."raw::alloc_in"]
+pub = true
+panics = false
+sync = true
+signature = "[T, P: raw::Place](count: i64) -> raw::PointerMut[T]?"
+
+# **Where raw memory is made** (D18, ADR-327 D19): what a function that
+# allocates for a collection takes as a type parameter, `[P: raw::Place]`,
+# so the build writes one copy per place.
+[trait."raw::Place"]
+
+# Outside every block, with the global allocator (ADR-327 D9).
+[type."raw::Outside"]
+pub = true
+compares = true
+equates = true
+copies = true
+
+# The running task's block; outside where no task runs (ADR-327 D19).
+[type."raw::Block"]
+pub = true
+compares = true
+equates = true
+copies = true
+
+# The open loop turn's region of the running task's block, given back whole
+# when the turn ends (ADR-327 D18, D19).
+[type."raw::Turn"]
+pub = true
+compares = true
+equates = true
+copies = true
+
+[impl."raw::Place for raw::Outside"]
+
+[impl."raw::Place for raw::Block"]
+
+[impl."raw::Place for raw::Turn"]
+
+# Gives back what `raw::alloc` or `raw::alloc_in` handed out (D7), by the
+# address, whatever its place (D18).
 [fn."raw::free"]
 pub = true
 panics = false

@@ -372,6 +372,15 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
                 }
             }
         },
+        Expr::Path(segments, _) => {
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
+                let segment = *segment;
+                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            }
+            let name = nikaia_std::block::Text::from(parts.join("::"));
+            if world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || check_reflect_a_type(&state, &name) { return Ty::Named { name, args: vec![], view: false }; }
+        },
         Expr::TypeArgument(ty, _) => { return check_walked_declared(state, world, ty, &check_span_at(world, arg, span)); },
         _ => { },
     }

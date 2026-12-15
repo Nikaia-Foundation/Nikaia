@@ -98,6 +98,8 @@ fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> St
 	return match func {
 		Expr::Variable(symbol, _) => names.resolve(symbol).clone(),
 		Expr::Path(segments, _) => written_path(names, segments),
+		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1 D9).
+		Expr::Index { base, .. } => called_name(names, base),
 		else => null,
 	}
 }

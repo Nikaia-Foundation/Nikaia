@@ -6797,6 +6797,49 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 								}
 							}
 					}
+				// **And a map made by its constructor** (ADR-327 D19, #3587):
+				// `HashMap()` and `HashMap(capacity: n)`, placed by the same
+				// rule and keyed by the constructor in `placed_maps`; each
+				// later `insert`, `entry` and `extend` on its name grows the
+				// table there.
+				if names.len() == 1 && check_core_placeable_map_call(world, value) {
+					let name = f"{world.words.resolve(names[0])}"
+					if check_core_a_plain_map(state, name) {
+						let mut local = true
+						let mut later = at + 1
+						while later < count && local {
+							local = check_core_stays_in_stmt(
+								state,
+								world,
+								block.stmts[later].node,
+								name,
+							)
+							later += 1
+						}
+						if local {
+							match value {
+								Expr::Call { func, .. } => {
+									// In `placed_in_block` too: a task that builds one
+									// can end over its budget (ADR-327 D13).
+									state.facts.placed_in_block.insert(node_key(func))
+									state.facts.placed_maps.insert(node_key(func))
+									check_core_place_in_turn(state, node_key(func))
+									let turned = state.facts.placed_in_turn.contains(node_key(func))
+									check_core_grown_at(
+										state,
+										world,
+										block,
+										at,
+										name,
+										turned,
+										false,
+									)
+								},
+								else => {},
+							}
+						}
+					}
+				}
 			},
 			else => {},
 		}
@@ -6845,12 +6888,14 @@ fn check_core_grown_at(
 }
 
 /// Whether `method` grows a list (`text` false) or a text, the calls
-/// `check_core_grown_at` hands a place.
+/// `check_core_grown_at` hands a place; a map's `insert`, `entry` and
+/// `extend` grow it too.
 fn check_core_a_growing_method(method: ref String, text: bool) -> bool sync {
 	if text {
 		return method == "push" || method == "push_str"
 	}
 	return method == "push"
+		|| method == "entry"
 		|| method == "reserve"
 		|| method == "insert"
 		|| method == "extend"
@@ -6981,6 +7026,60 @@ fn check_core_placeable_list_call(world: ref CheckWorld, value: ref Expr) -> boo
 			},
 		else => false,
 	}
+}
+
+/// Whether `value` is `collections::HashMap()` or `HashMap(capacity: n)`,
+/// an empty map the emitter can place.
+fn check_core_placeable_map_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Call { func, args, config, .. } => args.len() == 0
+			&& config.iter().all(fn(option) { world.words.resolve(option.name) == "capacity" })
+			&& match func {
+			Expr::Variable(found, _) => world.words.resolve(found) == "HashMap",
+			Expr::Path(segments, _) => segments.len() == 2
+				&& world.words.resolve(segments[1]) == "HashMap",
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether `name` is bound, in this scope, to a `HashMap` whose keys and
+/// values are not views.
+fn check_core_a_plain_map(state: ref CheckState, name: ref String) -> bool sync {
+	let found = state.binding(name) ?? return false
+	return match found.ty {
+		Ty::Named { name, args, view } => !view
+			&& (name == "collections::HashMap" || name == "HashMap")
+			&& args.len() == 2
+			&& args.iter().all(fn(arg) {
+				match arg {
+					Ty::Named { view, .. } => !view,
+					Ty::Tuple(_) => true,
+					else => false,
+				}
+			}),
+		else => false,
+	}
+}
+
+/// Whether a method of a map keeps it where it is: it reads it, changes it
+/// in place or hands out an entry or an element, never the map's table
+/// itself (`clone`, `drain`, `into_iter` and the rest are not here).
+fn check_core_kept_map_method(method: ref String) -> bool sync {
+	return method == "len"
+		|| method == "is_empty"
+		|| method == "insert"
+		|| method == "get"
+		|| method == "contains_key"
+		|| method == "remove"
+		|| method == "entry"
+		|| method == "extend"
+		|| method == "clear"
+		|| method == "iter"
+		|| method == "keys"
+		|| method == "values"
+		|| method == "retain"
 }
 
 /// Whether `value` is `String()`, an empty text the emitter can place.
@@ -7196,9 +7295,13 @@ fn check_core_stays_in(
 				let kept = if check_core_a_plain_text(
 					state,
 					name,
-				) { check_core_kept_text_method(called) } else {
-					check_core_kept_method(called) && (described?.starts_with("Vec::") ?? true)
-				}
+				) { check_core_kept_text_method(called) } else if check_core_a_plain_map(state,
+					name) {
+						check_core_kept_map_method(called)
+							&& (described?.starts_with("collections::HashMap::") ?? true)
+					} else {
+						check_core_kept_method(called) && (described?.starts_with("Vec::") ?? true)
+					}
 				kept && check_core_stays_in_all(state, world, args, name)
 			} else {
 				check_core_stays_in(state, world, receiver, name)

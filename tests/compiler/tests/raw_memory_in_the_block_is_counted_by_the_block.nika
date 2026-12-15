@@ -1,0 +1,91 @@
+// **Raw memory in a place** (ADR-pointers-v1 D18, #3587): `raw::alloc_in[T,
+// P](count)` makes raw memory in the place `P`, a type of no size. In
+// `raw::Block` and `raw::Turn` the running task's block counts it: a
+// megabyte ends a task of a 64 KiB budget with `task::OverBudget`, and fits a
+// task of 8 MiB. In `raw::Outside` the block does not count it. `raw::free`
+// gives it back by its address, so 40 KiB made and given back ten times stays
+// within the small budget.
+use std::raw
+
+struct Small {}
+
+impl task::Admission for Small {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 65536 }
+	}
+}
+
+struct Roomy {}
+
+impl task::Admission for Roomy {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 8388608 }
+	}
+}
+
+/// `n` bytes made in the place `P`, the last one written and read back, then
+/// given back.
+fn made_in[P: raw::Place](n: i64) -> i64 {
+	let made: raw::PointerMut[u8]? = unsafe { raw::alloc_in[u8, P](n) }
+	let p = made ?? return -1
+	unsafe {
+		let last = p.offset(n - 1)
+		last.write(7)
+		let read = last.read()
+		raw::free(p)
+		return read as i64
+	}
+}
+
+/// `n` bytes made and given back `times` times in the block.
+fn again(n: i64, times: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<times {
+		sum += made_in[raw::Block](n)
+	}
+	return sum
+}
+
+/// `n` bytes made in each of three loop turns.
+fn turns(n: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<3 {
+		sum += made_in[raw::Turn](n)
+	}
+	return sum
+}
+
+fn main() throws {
+	let roomy = async(admission: Roomy {}) made_in[raw::Block](1048576) catch { -1 }
+	let small = async(admission: Small {}) made_in[raw::Block](1048576) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let outside = async(admission: Small {}) made_in[raw::Outside](1048576) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let given_back = async(admission: Small {}) again(40960, 10) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let turned = async(admission: Roomy {}) turns(1048576) catch { -1 }
+	let turned_small = async(admission: Small {}) turns(1048576) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	println(f"a megabyte in the block of a large budget: {roomy}")
+	println(f"a megabyte in the block of a small budget, over budget is -2: {small}")
+	println(f"a megabyte outside, the small budget not counting it: {outside}")
+	println(f"40 KiB given back ten times in the small budget: {given_back}")
+	println(f"a megabyte in each of three turns: {turned}")
+	println(f"the same in the small budget: {turned_small}")
+}

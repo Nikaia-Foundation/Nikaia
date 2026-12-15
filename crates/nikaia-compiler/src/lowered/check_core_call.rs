@@ -807,13 +807,14 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     }
     check_core_call_names(state, world, func, name, args, span);
     if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
-    if name == "raw::alloc" || name == "raw::free" {
+    if name == "raw::alloc" || name == "raw::alloc_in" || name == "raw::free" {
         state.a_pointer_operation_outside_unsafe(name, span);
         let called = match func {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); id_of(base) },
             _ => id_of(func),
         };
         state.facts.raw_calls.insert(called as i64, nikaia_std::block::Text::from(name.to_string()));
+        if name == "raw::alloc_in" { state.facts.placed_in_block.insert(node_key(func)); }
     }
     if name == "raw::static_bytes" {
         state.a_pointer_operation_outside_unsafe(name, span);

@@ -38,6 +38,7 @@ pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) 
     match func {
         Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
         Expr::Path(segments, _) => Some(written_path(names, segments)),
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); called_name(names, base) },
         _ => None,
     }
 }

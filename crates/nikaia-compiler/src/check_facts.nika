@@ -647,6 +647,13 @@ pub struct CheckFacts {
 	/// form with `place::Outside`, which grows with the global allocator and
 	/// asks no address.
 	pub grown_outside: collections::BTreeSet[i64],
+	/// **The maps placed in the running task's block** (ADR-327 D9, D19,
+	/// #3587), by the constructor they call (`collections::HashMap()`,
+	/// `HashMap(capacity: n)`), in the turn's region where `placed_in_turn`
+	/// holds the key too: the emitter makes the room `capacity` asks for
+	/// there. An empty map points at the static group whatever its place
+	/// (ADR-pointers-v1 D18); its growing calls are in `grown_in_block`.
+	pub placed_maps: collections::BTreeSet[i64],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call
 	/// of a turn-local function. The emitter opens the body with a
@@ -1589,6 +1596,7 @@ impl CheckFacts {
 			grown_in_block: collections::BTreeSet(),
 			grown_in_turn: collections::BTreeSet(),
 			grown_outside: collections::BTreeSet(),
+			placed_maps: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),

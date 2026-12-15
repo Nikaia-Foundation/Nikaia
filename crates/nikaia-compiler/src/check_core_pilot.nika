@@ -643,6 +643,20 @@ fn check_core_type_argument(
 				}
 			}
 		},
+		// **A type of a module, written by its path** (`size[raw::Block]()`):
+		// the type that path names, as `raw::PointerMut[u8]` already is.
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(world.words.resolve(segment).clone())
+			}
+			let name = parts.join("::")
+			if world.library.types.contains_key(name)
+				|| world.own.types.contains_key(name)
+				|| check_reflect_a_type(state, name) {
+				return Ty::Named { name: name, args: [], view: false }
+			}
+		},
 		// A type no expression spells, `id[i64?](null)` (ADR-type-kinds-v1 D9, #1079).
 		Expr::TypeArgument(ty, _) => {
 			return check_walked_declared(state, world, ty, check_span_at(world, arg, span))

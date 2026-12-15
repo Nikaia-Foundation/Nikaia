@@ -854,9 +854,10 @@ impl EmitState {
             return Ok(());
         }
         let raw_call = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.raw_calls, &(node_key(func))), || "");
-        if raw_call == "raw::alloc" { out.push("{ let __room = "); } else if raw_call == "raw::free" { out.push("{ let __block = "); }
+        let allocates = raw_call == "raw::alloc" || raw_call == "raw::alloc_in";
+        if allocates { out.push("{ let __room = "); } else if raw_call == "raw::free" { out.push("{ let __block = "); }
         self.emit_core_call_unwrapped(world, walk, out, host, func, args, config, depth, flow, scope)?;
-        if raw_call == "raw::alloc" { out.push("; match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = ::std::alloc::alloc(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } }"); } else if raw_call == "raw::free" { out.push("; let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }"); }
+        if allocates { out.push("; match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } }"); } else if raw_call == "raw::free" { out.push("; let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); nikaia_std::block::raw_free(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1340,7 +1341,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        if !callee.starts_with("Vec::") && !callee.starts_with("String::") { return String::from(""); }
+        if !callee.starts_with("Vec::") && !callee.starts_with("String::") && !callee.starts_with("collections::HashMap::") { return String::from(""); }
         if outside { return String::from("Outside"); }
         if self.facts.grown_in_turn.contains(&on_node) { String::from("Turn") } else { String::from("Block") }
     }
@@ -1694,13 +1695,15 @@ impl EmitState {
         }
         if name == "extend" && args.len() == 1 && receiver.is_some() && self.facts.map_clones.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
             let target = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let grown = self.grown_place(on_node);
             match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                 Expr::MethodCall { receiver: source, .. } => {
                     let source = nikaia_std::boxed::open(source);
                     self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)?;
-                    out.push(".extend(");
+                    out.push(if grown != "" { ".extend_in(" } else { ".extend(" });
                     self.emit_core_postfix_base(world, walk, out, host, source, depth, flow, scope)?;
-                    out.push(".iter().map(|(key, value)| (key.clone(), value.clone())))");
+                    out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))");
+                    out.push(&if grown != "" { format!(", nikaia_std::block::place::{})", grown) } else { String::from(")") });
                     return Ok(());
                 },
                 _ => { },
@@ -3505,8 +3508,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple255119| {
-        let (i, word) = __nikaia_tuple255119;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple255602| {
+        let (i, word) = __nikaia_tuple255602;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

@@ -37,14 +37,19 @@ use std::iter::FusedIterator;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 
+use crate::block::Where;
 use crate::hash::{Fast, Keyed};
+use crate::raw::{self, Place};
 use crate::runtime;
 use crate::runtime::{MapCursor, MapTable};
 
 /// A table from keys to values, with the hasher `S`.
 ///
-/// **Its table is outside every block** (ADR-327 D4, D19), allocated with
-/// `raw::alloc` by `runtime/table.nika`; a map in the block is #3587.
+/// **Its table is where the map lives** (ADR-327 D19, ADR-pointers-v1 D18):
+/// nothing of the place is kept in the map. An operation that may grow it
+/// has an `_in` form the emitter tells the place, a type of no size
+/// (`insert_in`, `entry_in`, `extend_in`, `with_capacity_and_hasher_in`);
+/// the plain form asks the table's address, only where it grows ([`Asked`]).
 pub struct HashMap<K, V, S = Keyed> {
     table: MapTable<(K, V)>,
     hash_builder: S,
@@ -213,6 +218,159 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
+/// **Where the build cannot tell a map's place, the address answers**
+/// (ADR-327 D19): the plain operations' place, of no size. Asked only where
+/// the table grows, it is the place its region is in, or outside for the
+/// empty table, whose static group is no place's memory (ADR-pointers-v1
+/// D18).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asked;
+
+/// **How an operation that may grow a table is told its place** (ADR-327
+/// D19): one of `raw`'s places, known while building, or [`Asked`]. Each
+/// calls the table's operation for its place; only [`Asked`] reads
+/// anything, and only on the way to a growth.
+pub trait Grows: Copy {
+    /// The table's `find_or_insert`, room for one more made in this place.
+    fn find_or_insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        eq: &mut impl FnMut(&T) -> bool,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> (Option<NonNull<T>>, i64);
+    /// The table's `insert`, grown in this place where it must.
+    fn insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        value: T,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> NonNull<T>;
+    /// The table's `reserve`, a new region in this place.
+    fn reserve<T>(
+        self,
+        table: &mut MapTable<T>,
+        additional: i64,
+        hasher: &mut impl FnMut(&T) -> u64,
+    );
+}
+
+impl<P: Place> Grows for P {
+    #[inline(always)]
+    fn find_or_insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        eq: &mut impl FnMut(&T) -> bool,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> (Option<NonNull<T>>, i64) {
+        table.find_or_insert::<P>(hash, eq, hasher)
+    }
+
+    #[inline(always)]
+    fn insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        value: T,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> NonNull<T> {
+        table.insert::<P>(hash, value, hasher)
+    }
+
+    #[inline(always)]
+    fn reserve<T>(
+        self,
+        table: &mut MapTable<T>,
+        additional: i64,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) {
+        table.reserve::<P>(additional, hasher)
+    }
+}
+
+/// The place a table's region is in, as its address answers: the empty
+/// table's static group is outside.
+#[inline]
+fn asked<T>(table: &MapTable<T>) -> Where {
+    Where::of_address(table.end.as_ptr().cast::<u8>())
+}
+
+impl Grows for Asked {
+    /// Room made first where none is left, in the place the address
+    /// answers, as `find_or_insert` makes it; then nothing grows.
+    #[inline(always)]
+    fn find_or_insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        eq: &mut impl FnMut(&T) -> bool,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> (Option<NonNull<T>>, i64) {
+        self.reserve(table, 1, hasher);
+        table.find_or_insert::<raw::Outside>(hash, eq, hasher)
+    }
+
+    /// The table's `insert`, which grows only where no room is left: there
+    /// the address is asked, out of line. Where room is left the table's
+    /// own `insert` is called as the told places call it: a vacant entry's
+    /// insert is hot where most keys are new (`benches/game` k-nucleotide's
+    /// longer fragments), and a call more there cost it 1.5 % (#3587).
+    #[inline(always)]
+    fn insert<T>(
+        self,
+        table: &mut MapTable<T>,
+        hash: u64,
+        value: T,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) -> NonNull<T> {
+        if table.growth_left > 0 {
+            return table.insert::<raw::Outside>(hash, value, hasher);
+        }
+        insert_asked(table, hash, value, hasher)
+    }
+
+    #[inline(always)]
+    fn reserve<T>(
+        self,
+        table: &mut MapTable<T>,
+        additional: i64,
+        hasher: &mut impl FnMut(&T) -> u64,
+    ) {
+        if additional > table.growth_left {
+            reserve_asked(table, additional, hasher);
+        }
+    }
+}
+
+/// [`Asked`]'s insert into a table with no room left, in the place the
+/// address answers.
+#[cold]
+#[inline(never)]
+fn insert_asked<T>(
+    table: &mut MapTable<T>,
+    hash: u64,
+    value: T,
+    hasher: &mut impl FnMut(&T) -> u64,
+) -> NonNull<T> {
+    match asked(table) {
+        Where::Block => table.insert::<raw::Block>(hash, value, hasher),
+        Where::Turn => table.insert::<raw::Turn>(hash, value, hasher),
+        Where::Outside => table.insert::<raw::Outside>(hash, value, hasher),
+    }
+}
+
+/// [`Asked`]'s growth, out of line as the table's own is.
+#[inline(never)]
+fn reserve_asked<T>(table: &mut MapTable<T>, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    match asked(table) {
+        Where::Block => table.reserve::<raw::Block>(additional, hasher),
+        Where::Turn => table.reserve::<raw::Turn>(additional, hasher),
+        Where::Outside => table.reserve::<raw::Outside>(additional, hasher),
+    }
+}
+
 impl<K, V, S> HashMap<K, V, S> {
     /// An empty map with the hasher given.
     #[inline]
@@ -226,8 +384,18 @@ impl<K, V, S> HashMap<K, V, S> {
     /// An empty map with room for `capacity` entries.
     #[inline]
     pub fn with_capacity_and_hasher(capacity: usize, hash_builder: S) -> Self {
+        Self::with_capacity_and_hasher_in(capacity, hash_builder, raw::Outside)
+    }
+
+    /// An empty map with room for `capacity` entries in the place `P`.
+    #[inline]
+    pub fn with_capacity_and_hasher_in<P: Place>(
+        capacity: usize,
+        hash_builder: S,
+        _place: P,
+    ) -> Self {
         Self {
-            table: runtime::map_table_with_capacity(count(capacity)),
+            table: runtime::map_table_with_capacity::<(K, V), P>(count(capacity)),
             hash_builder,
         }
     }
@@ -372,19 +540,32 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     /// Room for `additional` more entries.
     #[inline]
     pub fn reserve(&mut self, additional: usize) {
-        let hash_builder = &self.hash_builder;
-        self.table
-            .reserve(count(additional), &mut |(k, _): &(K, V)| {
-                hash_of(hash_builder, k)
-            });
+        self.reserve_in(additional, Asked);
     }
 
-    /// As little room as the entries need.
+    /// Room for `additional` more entries, grown in the place `G`.
+    #[inline]
+    pub fn reserve_in<G: Grows>(&mut self, additional: usize, place: G) {
+        let hash_builder = &self.hash_builder;
+        place.reserve(&mut self.table, count(additional), &mut |(k, _): &(
+            K,
+            V,
+        )| {
+            hash_of(hash_builder, k)
+        });
+    }
+
+    /// As little room as the entries need, the smaller region where the
+    /// address answers.
     #[inline]
     pub fn shrink_to_fit(&mut self) {
         let hash_builder = &self.hash_builder;
-        self.table
-            .shrink_to(0, &mut |(k, _): &(K, V)| hash_of(hash_builder, k));
+        let hasher = &mut |(k, _): &(K, V)| hash_of(hash_builder, k);
+        match asked(&self.table) {
+            Where::Block => self.table.shrink_to::<raw::Block>(0, hasher),
+            Where::Turn => self.table.shrink_to::<raw::Turn>(0, hasher),
+            Where::Outside => self.table.shrink_to::<raw::Outside>(0, hasher),
+        }
     }
 
     /// The place `key` names, filled or not.
@@ -394,6 +575,12 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     /// the search.
     #[inline(always)]
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V, S> {
+        self.entry_in(key, Asked)
+    }
+
+    /// The place `key` names, whose insert grows the table in the place `G`.
+    #[inline(always)]
+    pub fn entry_in<G: Grows>(&mut self, key: K, place: G) -> Entry<'_, K, V, S, G> {
         let hash_builder = &self.hash_builder;
         let table = &mut self.table;
         let (found, hash) = with_key!(hash_builder, &key, |hash, eq| {
@@ -407,6 +594,7 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
                 key,
                 table,
                 hash_builder,
+                place,
             }),
         }
     }
@@ -489,13 +677,20 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     /// for one more made first, then one search (`HashTable::entry`).
     #[inline]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        self.insert_in(key, value, Asked)
+    }
+
+    /// [`insert`](Self::insert), the table grown in the place `G`.
+    #[inline]
+    pub fn insert_in<G: Grows>(&mut self, key: K, value: V, place: G) -> Option<V> {
         let hash_builder = &self.hash_builder;
         let table = &mut self.table;
         let (found, index, hash) = with_key!(hash_builder, &key, |hash, eq| {
             let mut eq = eq;
-            let (found, index) = table.find_or_insert(hash, &mut eq, &mut |(k, _): &(K, V)| {
-                hash_of(hash_builder, k)
-            });
+            let (found, index) =
+                place.find_or_insert(table, hash, &mut eq, &mut |(k, _): &(K, V)| {
+                    hash_of(hash_builder, k)
+                });
             (found, index, hash)
         });
         match found {
@@ -543,12 +738,12 @@ impl<K, V, S: Default> Default for HashMap<K, V, S> {
     }
 }
 
-/// **A copy of a map is built outside** (ADR-327 D9), as the map is: the same
-/// buckets, each entry cloned where it stands.
+/// **A copy of a map is built outside** (ADR-327 D9), whatever the place of
+/// the map: the same buckets, each entry cloned where it stands.
 impl<K: Clone, V: Clone, S: Clone> Clone for HashMap<K, V, S> {
     fn clone(&self) -> Self {
         Self {
-            table: self.table.copy(),
+            table: self.table.copy::<raw::Outside>(),
             hash_builder: self.hash_builder.clone(),
         }
     }
@@ -603,17 +798,24 @@ impl<K: Eq + Hash, V, S: BuildHasher + Default, const N: usize> From<[(K, V); N]
 
 impl<K: Eq + Hash, V, S: BuildHasher> Extend<(K, V)> for HashMap<K, V, S> {
     fn extend<T: IntoIterator<Item = (K, V)>>(&mut self, iter: T) {
-        // As `hashbrown` reserves: the whole hint into an empty map, half of
-        // it otherwise, since keys may already be there.
+        self.extend_in(iter, Asked);
+    }
+}
+
+impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
+    /// `extend`, the table grown in the place `G`. As `hashbrown` reserves:
+    /// the whole hint into an empty map, half of it otherwise, since keys may
+    /// already be there.
+    pub fn extend_in<T: IntoIterator<Item = (K, V)>, G: Grows>(&mut self, iter: T, place: G) {
         let iter = iter.into_iter();
         let reserve = if self.is_empty() {
             iter.size_hint().0
         } else {
             iter.size_hint().0.div_ceil(2)
         };
-        self.reserve(reserve);
+        self.reserve_in(reserve, place);
         iter.for_each(move |(k, v)| {
-            self.insert(k, v);
+            self.insert_in(k, v, place);
         });
     }
 }
@@ -661,11 +863,11 @@ impl<'a, K, V, S> IntoIterator for &'a mut HashMap<K, V, S> {
 // ---------------------------------------------------------------------------
 
 /// The place in a [`HashMap`] a key names, filled or not.
-pub enum Entry<'a, K, V, S> {
+pub enum Entry<'a, K, V, S, G = Asked> {
     /// The key is there.
     Occupied(OccupiedEntry<'a, K, V>),
     /// It is not.
-    Vacant(VacantEntry<'a, K, V, S>),
+    Vacant(VacantEntry<'a, K, V, S, G>),
 }
 
 /// A place that holds an entry: its bucket's index, not its slot (#3754:
@@ -676,14 +878,16 @@ pub struct OccupiedEntry<'a, K, V> {
     index: i64,
 }
 
-/// A place a key names that holds nothing yet.
-pub struct VacantEntry<'a, K, V, S> {
+/// A place a key names that holds nothing yet; its insert grows the table
+/// in the place `G`, of no size.
+pub struct VacantEntry<'a, K, V, S, G = Asked> {
     hash: u64,
     key: K,
     table: &'a mut MapTable<(K, V)>,
     hash_builder: &'a S,
+    place: G,
 }
-impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
+impl<'a, K: Hash, V, S: BuildHasher, G: Grows> Entry<'a, K, V, S, G> {
     // The combinators are **always inlined**, as `HashMap::entry` is: a
     // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
     // else (ADR-grammar-lowering-v1 D4), and at 16 codegen units rustc left
@@ -807,7 +1011,7 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     }
 }
 
-impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
+impl<'a, K: Hash, V, S: BuildHasher, G: Grows> VacantEntry<'a, K, V, S, G> {
     /// The key this place is for.
     #[inline]
     pub fn key(&self) -> &K {
@@ -831,11 +1035,12 @@ impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
     #[inline]
     pub fn insert_entry(self, value: V) -> OccupiedEntry<'a, K, V> {
         let hash_builder = self.hash_builder;
-        let bucket = self
-            .table
-            .insert(self.hash, (self.key, value), &mut |(k, _): &(K, V)| {
-                hash_of(hash_builder, k)
-            });
+        let bucket = self.place.insert(
+            self.table,
+            self.hash,
+            (self.key, value),
+            &mut |(k, _): &(K, V)| hash_of(hash_builder, k),
+        );
         let index = self.table.index_of(bucket);
         OccupiedEntry {
             table: self.table,
@@ -844,7 +1049,7 @@ impl<'a, K: Hash, V, S: BuildHasher> VacantEntry<'a, K, V, S> {
     }
 }
 
-impl<K: fmt::Debug, V: fmt::Debug, S> fmt::Debug for Entry<'_, K, V, S> {
+impl<K: fmt::Debug, V: fmt::Debug, S, G> fmt::Debug for Entry<'_, K, V, S, G> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Entry::Occupied(found) => f.debug_tuple("Entry").field(found).finish(),
@@ -862,7 +1067,7 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for OccupiedEntry<'_, K, V> {
     }
 }
 
-impl<K: fmt::Debug, V, S> fmt::Debug for VacantEntry<'_, K, V, S> {
+impl<K: fmt::Debug, V, S, G> fmt::Debug for VacantEntry<'_, K, V, S, G> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("VacantEntry").field(&self.key).finish()
     }
@@ -1144,7 +1349,7 @@ pub trait Slot<'a>: Sized {
     fn put(self, value: Self::Value) -> &'a mut Self::Value;
 }
 
-impl<'a, K, V, S> Slot<'a> for Entry<'a, K, V, S>
+impl<'a, K, V, S, G: Grows> Slot<'a> for Entry<'a, K, V, S, G>
 where
     K: std::hash::Hash,
     S: std::hash::BuildHasher,
