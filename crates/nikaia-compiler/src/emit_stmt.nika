@@ -2762,6 +2762,16 @@ impl EmitState {
 		if !place {
 			return false
 		}
+		// **A `mut` parameter is written through** (ADR-views-v5 D3, #3427),
+		// as an unproved assignment is: below it is a `&mut T`.
+		match target {
+			Expr::Variable(name, _) => {
+				if self.changes_in_place(scope.function, emit_text(world, name)) {
+					out.push("*")
+				}
+			},
+			else => {},
+		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
 		out.push(" = ")
 		out.open_unsafe()
