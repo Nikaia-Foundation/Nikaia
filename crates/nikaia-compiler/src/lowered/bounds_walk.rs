@@ -379,7 +379,7 @@ pub(crate) fn bounding_kept_texts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
         }
         if !again {
             before.push_in(last, nikaia_std::block::place::Block);
-            latest.insert(length, out.len() as i64);
+            latest.insert_in(length, out.len() as i64, nikaia_std::block::place::Block);
             out.push(text);
         }
     }

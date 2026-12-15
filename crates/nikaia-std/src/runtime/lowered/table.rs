@@ -58,9 +58,9 @@ pub fn map_table_new<T>() -> MapTable<T> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn map_table_with_capacity<T>(cap: i64) -> MapTable<T> {
+pub fn map_table_with_capacity<T, P: raw::Place>(cap: i64) -> MapTable<T> {
     if cap < 1 { return map_table_new(); }
-    let table: MapTable<T> = table_of(buckets_for(cap, raw::size_of::<T>()));
+    let table: MapTable<T> = table_of::<T, P>(buckets_for(cap, raw::size_of::<T>()));
     ();
     ();
     if table.is_empty_singleton() { panic("the map's table cannot grow: no memory for it"); }
@@ -69,16 +69,16 @@ pub fn map_table_with_capacity<T>(cap: i64) -> MapTable<T> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn table_of<T>(buckets: i64) -> MapTable<T> {
+pub(crate) fn table_of<T, P: raw::Place>(buckets: i64) -> MapTable<T> {
     if buckets < 1 || buckets > 1099511627776i64 { return map_table_new(); }
     let slot = raw::size_of::<T>();
     let end: raw::PointerMut<T> = if slot == 0 {
-        let bytes: Option<raw::PointerMut<u8>> = unsafe { { let __room = raw::alloc(unsafe { nikaia_std::proven::add::<i64>(buckets, 16) }); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = ::std::alloc::alloc(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
+        let bytes: Option<raw::PointerMut<u8>> = unsafe { { let __room = raw::alloc_in::<u8, P>(unsafe { nikaia_std::proven::add::<i64>(buckets, 16) }); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
         let base = match bytes { Some(__nikaia_value) => __nikaia_value, None => return map_table_new() };
         unsafe { base.cast::<T>() }
     } else {
         let room = buckets + (unsafe { nikaia_std::proven::add::<i64>(buckets, 16) } + slot - 1) / slot;
-        let slots: Option<raw::PointerMut<T>> = unsafe { { let __room = raw::alloc(room); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = ::std::alloc::alloc(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
+        let slots: Option<raw::PointerMut<T>> = unsafe { { let __room = raw::alloc_in::<T, P>(room); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
         let base = match slots { Some(__nikaia_value) => __nikaia_value, None => return map_table_new() };
         unsafe { (base).offset((buckets) as isize) }
     };
@@ -270,13 +270,13 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find_or_insert(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
+    pub fn find_or_insert<P: raw::Place>(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
         ();
         ();
         {
             ();
             ();
-            self.reserve(1, &mut *hasher)
+            self.reserve::<P>(1, &mut *hasher)
         };
         ();
         ();
@@ -359,7 +359,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub fn insert(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
+    pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         let slots = self.end;
@@ -377,7 +377,7 @@ impl<T> MapTable<T> {
             index = {
                 ();
                 ();
-                self.insert_grown(hash, &mut *hasher)
+                self.insert_grown::<P>(hash, &mut *hasher)
             };
             ();
             ();
@@ -401,13 +401,13 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn insert_grown(&mut self, hash: u64, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
+    pub(crate) fn insert_grown<P: raw::Place>(&mut self, hash: u64, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
         ();
         ();
         {
             ();
             ();
-            self.reserve(1, &mut *hasher)
+            self.reserve::<P>(1, &mut *hasher)
         };
         ();
         ();
@@ -499,14 +499,14 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn reserve(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub fn reserve<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
         if additional > self.growth_left {
             {
                 ();
                 ();
-                self.reserve_rehash(additional, &mut *hasher)
+                self.reserve_rehash::<P>(additional, &mut *hasher)
             };
             ();
             ();
@@ -517,7 +517,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn reserve_rehash(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub(crate) fn reserve_rehash<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
         let wanted = self.items + additional;
@@ -537,7 +537,7 @@ impl<T> MapTable<T> {
         {
             ();
             ();
-            self.resize(if wanted > unsafe { nikaia_std::proven::add::<i64>(full, 1) } { wanted } else { unsafe { nikaia_std::proven::add::<i64>(full, 1) } }, &mut *hasher)
+            self.resize::<P>(if wanted > unsafe { nikaia_std::proven::add::<i64>(full, 1) } { wanted } else { unsafe { nikaia_std::proven::add::<i64>(full, 1) } }, &mut *hasher)
         };
         ();
         ();
@@ -546,10 +546,10 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn resize(&mut self, cap: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub(crate) fn resize<P: raw::Place>(&mut self, cap: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
-        let grown: MapTable<T> = map_table_with_capacity(cap);
+        let grown: MapTable<T> = map_table_with_capacity::<T, P>(cap);
         ();
         ();
         if grown.is_empty_singleton() { panic("the map's table cannot grow: no memory for it"); }
@@ -557,7 +557,7 @@ impl<T> MapTable<T> {
         let into_ctrl = unsafe { into.cast::<u8>() };
         let mask = grown.mask;
         if unsafe { nikaia_std::proven::add::<i64>(mask, 1) } < self.items {
-            unsafe { { let __block = raw::free(grown.slot(into, mask)); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) } };
+            unsafe { { let __block = raw::free(grown.slot(into, mask)); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); nikaia_std::block::raw_free(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) } };
             ();
             ();
             return;
@@ -595,7 +595,7 @@ impl<T> MapTable<T> {
                     ();
                     ();
                     self.slot(old, self.mask)
-                }); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }
+                }); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); nikaia_std::block::raw_free(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }
             };
         }
         self.end = grown.end;
@@ -710,7 +710,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn shrink_to(&mut self, min_size: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub fn shrink_to<P: raw::Place>(&mut self, min_size: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
         let least = if self.items > min_size { self.items } else { min_size };
@@ -735,7 +735,7 @@ impl<T> MapTable<T> {
         {
             ();
             ();
-            self.resize(least, &mut *hasher)
+            self.resize::<P>(least, &mut *hasher)
         };
         ();
         ();
@@ -843,7 +843,7 @@ impl<T> MapTable<T> {
                     ();
                     ();
                     self.slot(slots, self.mask)
-                }); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }
+                }); let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); nikaia_std::block::raw_free(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }
             };
         }
         let empty: MapTable<T> = map_table_new();
@@ -870,11 +870,11 @@ impl<T> MapTable<T> {
 impl<T: Clone> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn copy(&self) -> MapTable<T> {
+    pub fn copy<P: raw::Place>(&self) -> MapTable<T> {
         ();
         ();
         if self.is_empty_singleton() { return map_table_new(); }
-        let copy: MapTable<T> = table_of(unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) });
+        let copy: MapTable<T> = table_of::<T, P>(unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) });
         ();
         ();
         if copy.mask != self.mask || unsafe { nikaia_std::proven::add::<i64>(copy.mask, 1) } < self.items { panic("the map's table cannot be copied: no memory for it"); }
