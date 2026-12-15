@@ -135,6 +135,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn constant_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>, span: &Span) {
+        if self.tuple_parts_fit(world, value, want, span) { return; }
         self.number_asked_beside(world, value, want, span);
         let open = self.open_numbers_in(world, value);
         if want.is_none() && !open.is_empty() { return; }
@@ -152,6 +153,29 @@ impl CheckState {
         let before = self.findings.len() as i64;
         self.a_number_not_fitting(&folded, a_lit_int(value), &ty, span, None);
         if (self.findings.len() as i64) > before { self.labelled_with_its_comptime(world, value, &ty, span); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn tuple_parts_fit(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>, span: &Span) -> bool {
+        let ty = match want { Some(__nikaia_value) => __nikaia_value, None => return false };
+        match value {
+            Expr::Tuple(parts, _) => {
+                match ty {
+                    Ty::Tuple(wanted) => {
+                        if (wanted.len() as i64) != parts.len() as i64 { return false; }
+                        for (part, beside) in parts.iter().zip(wanted.iter()) {
+                            let one: Option<Ty> = Some(beside.clone());
+                            self.constant_fits(world, part, (one).as_ref(), span);
+                        }
+                        return true;
+                    },
+                    _ => { },
+                }
+            },
+            _ => { },
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -175,6 +199,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn an_open_shift_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         for number in self.open_numbers_in(world, value) {
             let root = self.open_root(number);
@@ -187,6 +212,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_shift_asked_as(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &str, span: &Span) {
         let literals = literals_in(value);
         let mut done = !literals.is_empty();

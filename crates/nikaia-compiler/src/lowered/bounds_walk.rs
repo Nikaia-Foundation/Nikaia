@@ -5406,7 +5406,7 @@ pub(crate) fn bounding_past_trial(block: &Block, from: i64) -> bool {
 }
 
 pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> (i64, i64) {
-    let mut own = 0;
+    let mut own: i64 = 0;
     let mut all: i64 = 0;
     for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
         match &stmt.node {

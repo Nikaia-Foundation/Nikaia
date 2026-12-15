@@ -1,0 +1,31 @@
+// A literal in a tuple beside a tuple type, or standing as a `catch`
+// fallback, fits the type beside it (ADR-285 D24, #3453): each is `NK1116`,
+// as `let x: u8 = 300` is, not a refusal of the language below.
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn one(n: i64) -> u8 throws {
+	if n > 3 {
+		throw Bad {}
+	}
+	return 1
+}
+
+fn small(n: i64) -> (i64, u8) throws {
+	if n > 3 {
+		throw Bad {}
+	}
+	return (1, 300)
+}
+
+fn main() throws {
+	let t: (i64, u8) = (1, 300)
+	let a = small(5) catch { (2, 256) }
+	let b = one(5) catch { 300 }
+	println(t.0 + a.0 + b as i64)
+}

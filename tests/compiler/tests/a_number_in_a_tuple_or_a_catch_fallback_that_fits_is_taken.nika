@@ -1,0 +1,30 @@
+// A literal in a tuple beside a tuple type, or standing as a `catch`
+// fallback, that fits the type beside it is taken (ADR-285 D24, #3453).
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn one(n: i64) -> u8 throws {
+	if n > 3 {
+		throw Bad {}
+	}
+	return 1
+}
+
+fn small(n: i64) -> (String, u8) throws {
+	if n > 3 {
+		throw Bad {}
+	}
+	return ("one", 255)
+}
+
+fn main() throws {
+	let t: (i64, u8) = (1, 255)
+	let a = small(5) catch { ("two", 254) }
+	let b = one(5) catch { 253 }
+	println(f"{t.1} {a.0} {a.1} {b}")
+}

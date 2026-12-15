@@ -212,6 +212,12 @@ impl CheckState {
 		want: ref Ty?,
 		span: ref Span,
 	) sync {
+		// **A tuple beside a tuple type: each part fits its own** (ADR-285
+		// D24, #3453): `let t: (i64, u8) = (1, 300)` is `NK1116`, as
+		// `let x: u8 = 300` is.
+		if self.tuple_parts_fit(world, value, want, span) {
+			return
+		}
 		// **A type beside a value is a use of the numbers in it** (ADR-285
 		// D24), whether or not the value folds.
 		self.number_asked_beside(world, value, want, span)
@@ -252,6 +258,38 @@ impl CheckState {
 		if self.findings.len() > before {
 			self.labelled_with_its_comptime(world, value, ty, span)
 		}
+	}
+
+	/// **Each part of a tuple measured against the part type beside it**
+	/// (ADR-285 D24, #3453), where `value` is a tuple and `want` a tuple type
+	/// of as many parts; whether it was.
+	fn tuple_parts_fit(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty?,
+		span: ref Span,
+	) -> bool sync {
+		let ty = want ?? return false
+		match value {
+			Expr::Tuple(parts, _) => {
+				match ty {
+					Ty::Tuple(wanted) => {
+						if wanted.len() != parts.len() {
+							return false
+						}
+						for (part, beside) in parts.iter().zip(wanted.iter()) {
+							let one: Ty? = beside.clone()
+							self.constant_fits(world, part, one, span)
+						}
+						return true
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		return false
 	}
 
 	/// `NK1116` for each shift of literals alone in `value` whose count the
