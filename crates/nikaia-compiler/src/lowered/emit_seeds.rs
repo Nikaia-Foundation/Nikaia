@@ -285,7 +285,7 @@ pub(crate) fn emit_seeds_private(tables: &EmitSeedsTables, words: &winnow_gramma
 }
 
 pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
-    #[allow(unused_mut)] let mut items: Vec<(String, bool, Vec<String>)> = vec![];
+    #[allow(unused_mut)] let mut items: Vec<(String, bool, Vec<String>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for unit in units.iter() {
         for item in unit.items.iter() {
             match &item.node {
@@ -293,13 +293,13 @@ pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
                     let is_public = *is_public; let name = *name;
                     let mut words: Vec<String> = vec![];
                     for f in fields.iter() { emit_seeds_words(unit.words, &f.ty, &mut words); }
-                    items.push((unit.text(name), is_public, words));
+                    items.push_in((unit.text(name), is_public, words), nikaia_std::block::place::Block);
                 },
                 Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
                     let is_public = *is_public; let name = *name;
                     if receiver.is_some() { continue; }
                     let called = unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                    items.push((called, is_public, emit_seeds_named(unit, args, (ret_type).as_ref(), body)));
+                    items.push_in((called, is_public, emit_seeds_named(unit, args, (ret_type).as_ref(), body)), nikaia_std::block::place::Block);
                 },
                 Item::Impl { target, methods, .. } => {
                     let mut words: Vec<String> = vec![];
@@ -309,50 +309,49 @@ pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
                             _ => { },
                         }
                     }
-                    items.push((format!("impl {}", emit_seeds_last(&unit.text(target.name))), false, words));
+                    items.push_in((format!("impl {}", emit_seeds_last(&unit.text(target.name))), false, words), nikaia_std::block::place::Block);
                 },
                 _ => { },
             }
         }
     }
+    let mut publics: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
+    let mut privates: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
+    let mut opens: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
+    for at in 0..items.len() as i64 {
+        let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&items, (at) as usize) }.0.to_string());
+        if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.1 { publics.insert(nikaia_std::block::Text::from(name.to_string())); } else { privates.insert(nikaia_std::block::Text::from(name.to_string())); }
+        let key = match name.strip_prefix("impl ") {
+            Some(target) => nikaia_std::block::Text::from(target.to_string()),
+            None => nikaia_std::block::Text::from(name.to_string()),
+        };
+        opens.entry(String::from(key)).or_insert(vec![]).push(at as i64);
+    }
+    let mut todo: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for at in 0..items.len() as i64 {
+        let open = match unsafe { nikaia_std::proven::read(&items, (at) as usize) }.0.strip_prefix("impl ") {
+            Some(target) => publics.contains(nikaia_std::index::as_text(&target)),
+            None => unsafe { nikaia_std::proven::read(&items, (at) as usize) }.1,
+        };
+        if open { todo.push_in(at as i64, nikaia_std::block::place::Block); }
+    }
+    let mut opened: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (name, is_public, words) in items.iter() {
-            let is_public = *is_public;
-            let open = match name.strip_prefix("impl ") {
-                Some(target) => reached.contains(nikaia_std::index::as_text(&target)) || emit_seeds_public(&items, target),
-                None => is_public || reached.contains(nikaia_std::index::as_text(&name)),
-            };
-            if !open { continue; }
-            for w in words.iter() {
-                if !reached.contains(nikaia_std::index::as_text(&w)) && emit_seeds_declared_private(&items, w) {
-                    reached.insert(nikaia_std::block::Text::from(w.to_string()));
-                    changed = true;
-                }
+    while !todo.is_empty() {
+        let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if opened.contains(&at) { continue; }
+        opened.insert(at);
+        for w in (&items[nikaia_std::index::at(at)]).2.iter() {
+            if reached.contains(nikaia_std::index::as_text(&w)) || !privates.contains(nikaia_std::index::as_text(&w)) { continue; }
+            reached.insert(nikaia_std::block::Text::from(w.to_string()));
+            let nexts = match opens.get(nikaia_std::index::as_text(&w)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            for next in nexts.iter() {
+                let next = *next;
+                if !opened.contains(&next) { todo.push_in(next, nikaia_std::block::place::Block); }
             }
         }
     }
     reached
-}
-
-#[inline(always)]
-pub(crate) fn emit_seeds_public(items: &[(String, bool, Vec<String>)], name: &str) -> bool {
-    for (n, is_public, _) in items.iter() {
-        let is_public = *is_public;
-        if n == name && is_public { return true; }
-    }
-    false
-}
-
-#[inline(always)]
-pub(crate) fn emit_seeds_declared_private(items: &[(String, bool, Vec<String>)], name: &str) -> bool {
-    for (n, is_public, _) in items.iter() {
-        let is_public = *is_public;
-        if n == name && !is_public { return true; }
-    }
-    false
 }
 
 pub(crate) fn emit_seeds_named(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Vec<String> {
