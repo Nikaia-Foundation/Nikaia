@@ -427,8 +427,17 @@ fn keep_marks_of_body(
 				let a_copy = !arg.ty.is_view
 					&& !arg.mutable
 					&& keeps_a_copy_type(written_ty(view.words, view.aliases, arg.ty), copies)
-				if kept && !arg.keep && opted && !a_copy {
-					let at = keep_marks_keeping_statement(
+				// **A struct literal that stays in the function keeps no text
+				// parameter moved into it** (ADR-views-v5 D5, #3930): the
+				// ledger's column keeps it, since the Rust takes the `String`
+				// whole where every caller hands it over, but the mark asks
+				// whether the body keeps it past the call, which the walk
+				// that lends literals answers.
+				if kept
+					&& !arg.keep
+					&& opted
+					&& !a_copy
+					&& keep_marks_body_keeps(
 						view,
 						item,
 						target?.clone(),
@@ -438,19 +447,30 @@ fn keep_marks_of_body(
 						indexes,
 						resolved,
 						holes_of,
-					)
-						?? arg.span.clone()
-					out.push(check_refusal(
-						"NK2302",
-						at,
-						f"`{found.key}` keeps `{parameter}`, but `{parameter}` is not marked `keep`.",
-						[
-							"A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).",
-							"Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).",
-						],
-						keep_marks_help(view, item, parameter, found.key),
-					))
-				}
+					) {
+						let at = keep_marks_keeping_statement(
+							view,
+							item,
+							target?.clone(),
+							parameter,
+							own,
+							library,
+							indexes,
+							resolved,
+							holes_of,
+						)
+							?? arg.span.clone()
+						out.push(check_refusal(
+							"NK2302",
+							at,
+							f"`{found.key}` keeps `{parameter}`, but `{parameter}` is not marked `keep`.",
+							[
+								"A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).",
+								"Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).",
+							],
+							keep_marks_help(view, item, parameter, found.key),
+						))
+					}
 				if arg.keep && !kept {
 					let mut warned = check_refusal(
 						"NK1334",
@@ -557,8 +577,68 @@ fn keep_marks_keeping_statement(
 	return null
 }
 
+/// **Whether the whole body keeps `parameter` past the call**, a struct
+/// literal that stays in it lending the text moved into it (#3930).
+fn keep_marks_body_keeps(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	parameter: ref String,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	let mut visited: collections::BTreeSet[String] = collections::BTreeSet()
+	return keep_marks_body_keeps_from(
+		view,
+		item,
+		target,
+		parameter,
+		own,
+		library,
+		indexes,
+		resolved,
+		holes_of,
+		visited,
+	)
+}
+
+fn keep_marks_body_keeps_from(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	parameter: ref String,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut visited: collections::BTreeSet[String],
+) -> bool {
+	return match item.node {
+		Item::Fn { body, .. } => keep_marks_prefix_keeps_from(
+			view,
+			item,
+			target?.clone(),
+			parameter,
+			body.stmts,
+			own,
+			library,
+			indexes,
+			resolved,
+			holes_of,
+			visited,
+		),
+		else => true,
+	}
+}
+
 /// Whether the body cut to `stmts` keeps `parameter` on its own evidence:
-/// what it keeps itself, and what it hands to a callee the ledger says keeps.
+/// what it keeps itself, and what it hands to a callee that keeps it.
+/// Walked as the marks are judged (`keeps_uses_lending`): a struct literal
+/// keeps the text moved into it only where it leaves (ADR-views-v5 D5).
 fn keep_marks_prefix_keeps(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
@@ -571,7 +651,35 @@ fn keep_marks_prefix_keeps(
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
-	let settling: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut visited: collections::BTreeSet[String] = collections::BTreeSet()
+	return keep_marks_prefix_keeps_from(
+		view,
+		item,
+		target,
+		parameter,
+		stmts,
+		own,
+		library,
+		indexes,
+		resolved,
+		holes_of,
+		visited,
+	)
+}
+
+fn keep_marks_prefix_keeps_from(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	parameter: ref String,
+	stmts: ref Vec[Spanned[Stmt]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut visited: collections::BTreeSet[String],
+) -> bool {
 	match item.node {
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, is_sync, sync_by, is_public, can_throw, is_extern, ret_from, .. } => {
 			let prefix = Item::Fn {
@@ -590,7 +698,7 @@ fn keep_marks_prefix_keeps(
 				is_extern: is_extern,
 				ret_from: ret_from.clone(),
 			}
-			let found = keeps_uses_of(
+			let found = keeps_uses_lending(
 				view,
 				prefix,
 				target?.clone(),
@@ -601,15 +709,114 @@ fn keep_marks_prefix_keeps(
 				holes_of,
 			)
 				?? return false
-			return found.uses.kept.contains(parameter)
-				|| found.counted.contains(parameter)
-				|| found.uses.passed.iter().any(fn(passed) {
-					passed.parameter == parameter
-						&& keeps_its(passed.callee, passed.at, settling, own, library)
-				})
+			if found.uses.kept.contains(parameter) || found.counted.contains(parameter) {
+				return true
+			}
+			for passed in found.uses.passed {
+				if passed.parameter == parameter
+					&& keep_marks_callee_keeps(
+						view,
+						passed.callee,
+						passed.at,
+						own,
+						library,
+						indexes,
+						resolved,
+						holes_of,
+						visited,
+					) {
+						return true
+					}
+			}
+			return false
 		},
 		else => return false,
 	}
+}
+
+/// **Whether a callee keeps what it is handed at `at`**, as the marks are
+/// judged: the ledger's answer, but for a function or an inherent method of
+/// this file, whose body is walked again the same way, so a text it only
+/// moves into a struct literal that stays is not kept through it either
+/// (ADR-views-v5 D5, #3930). A callee met again on the way keeps nothing
+/// more there, as in the ledger's least fixpoint (`kept_by`).
+fn keep_marks_callee_keeps(
+	view: ref ParsedView,
+	callee: ref String,
+	at: i64,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut visited: collections::BTreeSet[String],
+) -> bool {
+	let settling: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	if !keeps_its(callee, at, settling, own, library) {
+		return false
+	}
+	let contract = own.functions[callee] ?? return true
+	let parameter = parameter_at(contract, at) ?? return true
+	let (item, target) = keep_marks_declared(view, callee) ?? return true
+	match item.node {
+		Item::Fn { args, .. } => {
+			for arg in args {
+				if view.text(arg.name) == parameter && arg.keep {
+					return true
+				}
+			}
+		},
+		else => return true,
+	}
+	let seen = f"{callee} {at}"
+	if visited.contains(seen) {
+		return false
+	}
+	visited.insert(seen)
+	return keep_marks_body_keeps_from(
+		view,
+		item,
+		target,
+		parameter,
+		own,
+		library,
+		indexes,
+		resolved,
+		holes_of,
+		visited,
+	)
+}
+
+/// The function or inherent method of this file a ledger key names, with
+/// the type it is a method of.
+fn keep_marks_declared(view: ref ParsedView, key: ref String) -> (Spanned[Item], String?)? {
+	for item in view.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				if view.text(name ?? continue) == key {
+					return (item.clone(), null)
+				}
+			},
+			Item::Impl { trait_name, target, methods, .. } => {
+				if trait_name != null {
+					continue
+				}
+				let target_name = view.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							if f"{target_name}::{view.text(name ?? continue)}" == key {
+								return (method.clone(), target_name.clone())
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// **Where the body keeps `parameter`**: the statement

@@ -31,7 +31,7 @@ fn parse_again(text: String) -> u8 {
 	return first(r)
 }
 
-fn made(from: ref String) -> String {
+fn made(from: String) -> String {
 	let mut t = String()
 	t.push_str(from)
 	return t
