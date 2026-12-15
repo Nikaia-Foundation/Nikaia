@@ -77,6 +77,7 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
         let mut declared = declared_trait_method(words, aliases, "", &declaration.node, false);
         declared.contract.sync_claim = Sync::Asserted;
         declared.contract.fails_with = vec![];
+        declared.contract.touches_a_lock = Lock::Undecided;
         out.push(DeclaredFn { key: nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), contract: declared.contract });
     }
     out

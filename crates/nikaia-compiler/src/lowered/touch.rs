@@ -179,7 +179,7 @@ pub(crate) fn touches_of_graph(graph: &TouchGraph) -> collections::BTreeMap<Stri
 pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) {
     let mut graph = TouchGraph { methods: collections::BTreeMap::new(), reaches: collections::BTreeMap::new() };
     for (key, calls) in resolved.iter() {
-        let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() };
+        let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.unchecked_pointer, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() };
         graph.methods.insert(nikaia_std::block::Text::from(key.to_string()), called);
     }
     for unit in 0..units.len() as i64 {

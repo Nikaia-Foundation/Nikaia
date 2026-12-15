@@ -763,6 +763,10 @@ pub struct CheckMethodCalls {
 	/// **What the handles it joins outside a `catch` throw** (ADR-async-v7
 	/// D40): the sets their types carry, which the `join`'s contract does not.
 	pub joined: collections::BTreeSet[String],
+	/// **Whether it reads or writes through memory nobody checks**
+	/// (ADR-pointers-v1 D8): a pointer from `raw::alloc`, C or
+	/// `raw::from_address`, which touches everything and may take a lock.
+	pub unchecked_pointer: bool,
 }
 
 impl CheckMethodCalls {
@@ -777,6 +781,7 @@ impl CheckMethodCalls {
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
+			unchecked_pointer: false,
 		}
 	}
 }

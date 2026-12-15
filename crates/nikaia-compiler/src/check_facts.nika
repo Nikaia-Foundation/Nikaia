@@ -1151,6 +1151,10 @@ pub struct CheckFacts {
 	/// **Each call that hands a path from outside to `fs::Root::Anywhere`
 	/// unproved** (ADR-raw-sinks-1 D7), by the id of the root it writes.
 	pub raw_paths: collections::BTreeMap[i64, RawPathCheck],
+	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D2,
+	/// D10), by its first byte: `project_check_check` refuses a dependency's
+	/// first one the application does not admit, and `--trust` lists them.
+	pub pointer_operations: collections::BTreeMap[i64, PointerOperation],
 	/// **Each function's result summary, as the bounds walk asks it**
 	/// (ADR-359 D14, #1904), by the ledger's key, from the prover's last
 	/// walk: the bounds walk assumes it of a call as a ledger's `ensures`.
@@ -1379,6 +1383,13 @@ fn check_facts_line_of(source: ref String, offset: i64) -> i64 {
 	return line
 }
 
+/// **An operation on a raw pointer** (ADR-pointers-v1 D2): how it was
+/// written (`raw::alloc`, `.read()`) and where.
+pub struct PointerOperation {
+	pub what: String,
+	pub span: Span,
+}
+
 impl CheckFacts {
 	/// **The rows of `nikaia build --races`** (ADR-races-v1 D6) for one unit,
 	/// one meeting a line, its fields split by a tab: the kind, the resource,
@@ -1407,6 +1418,53 @@ impl CheckFacts {
 				seen.insert(place)
 				out.push_str(row)
 			}
+		}
+		return out
+	}
+
+	/// **The operations on a raw pointer the walk met**, in source order
+	/// (ADR-pointers-v1 D10), each as the `NK1309` that would refuse it in a
+	/// dependency: what `ProjectCheckHost::pointer_operations` hands through.
+	pub fn pointer_operations_found(ref self) -> Vec[CheckFinding] {
+		let mut out: Vec[CheckFinding] = []
+		for (_, operation) in self.pointer_operations {
+			out.push(check_refusal(
+				"NK1309",
+				operation.span,
+				f"`{operation.what}` is an operation on a raw pointer.",
+				[
+					"Nothing checks where a raw pointer points, so a dependency's pointer code builds only where the application admits it.",
+				],
+				null,
+			))
+		}
+		return out
+	}
+
+	/// **What `--trust` lists of the pointer code in one unit**
+	/// (ADR-pointers-v1 D10): each operation as `path:line:column` and how
+	/// it was written, and their number; `package` is empty for the
+	/// application's own code, and `admitted` says whether the application
+	/// admits a dependency's.
+	pub fn pointer_operations_report(
+		ref self,
+		source: ref String,
+		path: ref String,
+		package: ref String,
+		admitted: bool,
+	) -> String {
+		let whose = if package.is_empty() {
+			"the application's own"
+		} else if admitted {
+			f"package `{package}`, admitted"
+		} else {
+			f"package `{package}`, not admitted"
+		}
+		let mut out = f"pointer operations ({whose}): {self.pointer_operations.len()}\n"
+		let lines: Vec[ref String] = source.split("\n").collect()
+		for (_, found) in self.pointer_operations {
+			let (line, column) = line_column(lines, found.span.start)
+			out.push_str(f"    {path}:{line}:{column}  {found.what}\n")
 		}
 		return out
 	}
@@ -1755,6 +1813,7 @@ impl CheckFacts {
 			published: collections::BTreeMap(),
 			outside_indices: collections::BTreeMap(),
 			raw_paths: collections::BTreeMap(),
+			pointer_operations: collections::BTreeMap(),
 			summaries: collections::BTreeMap(),
 			mut_args: collections::BTreeSet(),
 			mut_receivers: collections::BTreeSet(),

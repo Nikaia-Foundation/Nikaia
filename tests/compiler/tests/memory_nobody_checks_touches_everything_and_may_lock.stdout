@@ -1,0 +1,6 @@
+abs: locks = "?", -
+from_c: locks = "?", -
+on_the_heap: locks = "?", -
+calls_the_heap: locks = "?", -
+through: locks = "?", -
+own_place: -, touches = []
