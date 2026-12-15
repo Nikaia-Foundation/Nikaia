@@ -638,6 +638,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.flow.option_written = vec![];
     state.flow.call_written = String::from("");
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
+    check_core_call_copied_whole(state, world, key, args, found, name, span);
     let bound = argument_bindings(contract, found);
     check_crossings_a_call_that_hands_its_number_back(state, world, contract, &bound, args);
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
@@ -646,6 +647,34 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     let typed: Ty = nikaia_std::index::or(constructed, || substitute(&result, &bound).into());
     state.stamped_through(contract, found, false, typed)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_copied_whole(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, args: &[Expr], found: &[Ty], name: &str, span: &Span) {
+    if state.reading_only { return; }
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if contract.copies_whole.is_empty() { return; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut at: i64 = 0;
+    for given in args.iter() {
+        if at >= signature.params.len() as i64 || at >= found.len() as i64 { return; }
+        let parameter = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        if !check_core_call_made_for_the_call(given) || (*unsafe { nikaia_std::proven::read(&found, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).is_a_view() { continue; }
+        for copy in contract.copies_whole.iter() {
+            let parts: Vec<&str> = copy.split(':').collect::<Vec<_>>();
+            if parts.len() != 3 || *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } != parameter { continue; }
+            let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
+            let element = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).to_string());
+            let at_given = check_span_at(world, given, span);
+            let mut help = format!("Let `{}` keep `{}` (`keep {}: …`) and hand it over itself: write `{} = {}` or `{}.push({})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, place, parameter, place, parameter);
+            if element != "" { help = format!("Let `{}` keep `{}` (`keep {}: …`) and push its elements themselves: `for {} in {} {{ {}.push({}) }}`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, element, parameter, place, element); }
+            state.a_copy_whole_of_a_made_value(&at_given, format!("This argument is made for this call, and `{}` copies all of it into `{}`.", name, place), vec![format!("`{}` only lends `{}` and copies it whole, so the value made here is copied and then dropped; handed over, it would cost nothing.", name, parameter)], help);
+        }
+    }
+}
+
+pub(crate) fn check_core_call_made_for_the_call(given: &Expr) -> bool { matches!(given, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::ListLit { .. } | Expr::StructLit { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
