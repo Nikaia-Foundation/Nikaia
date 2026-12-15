@@ -805,6 +805,13 @@ fn prover_function(
 				public: is_public && !was_a_test && (key ?? "") != "main",
 			}
 			walk.state.in_test = was_a_test
+			// **`resumes(…)` is a claim of progress** (ADR-iterator-v2 D9,
+			// #3847): the `next` of such an `impl` keeps its fields' entry
+			// values, and each resumable throw in it asks for a change.
+			walk.state.resumable = null
+			if of_a_trait && receiver != null && key != null && (key ?? "").ends_with("::next") {
+				walk.state.resumable = prover_resumable(walk, scope, owner ?? "", program, words)
+			}
 			// **A result summary** (ADR-359 D1, D14): every exit of the body
 			// of a free function, or of a method no trait's call can reach,
 			// that the walk reads in full.
@@ -832,6 +839,7 @@ fn prover_function(
 				condition,
 			)
 			walk.state.in_test = false
+			walk.state.resumable = null
 			let summed_key = key?.clone() ?? ""
 			if !summed_key.is_empty() {
 				if leaves && !walk.state.unsummed && !walk.state.summing.is_empty() {
@@ -1596,6 +1604,211 @@ fn prover_private_fields(
 		}
 	}
 	return hidden
+}
+
+/// **What `resumes(…)` asks of `target`'s `next`** (ADR-iterator-v2 D9,
+/// #3847), where its `impl Iterator` names any: each whole-number path of
+/// `self` the walk follows is tied at the entry to a name of its own,
+/// `entry@self.f`, which no write reaches - an assignment moves what is known
+/// of the old value to the history, so the tie stands there, and a change the
+/// walk cannot see drops it, which leaves the claim unproved.
+fn prover_resumable(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	target: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> ProverResumable? {
+	for item in program.items {
+		match item.node {
+			Item::Impl { trait_name, target: of, methods, words: said, .. } => {
+				let symbol = trait_name ?? continue
+				if words.resolve(symbol) != "Iterator" || words.resolve(of.name) != target {
+					continue
+				}
+				let names = iterator_resumed(said)
+				if names.is_empty() {
+					return null
+				}
+				let mut len: Expr? = null
+				for method in methods {
+					match method.node {
+						Item::Fn { name, body, .. } => {
+							if (prover_symbol_text(name, words) ?? "") == "len" {
+								len = prover_len_value(body)
+							}
+						},
+						else => {},
+					}
+				}
+				let mut fields: Vec[String] = []
+				for path in scope.ints.clone() {
+					if !path.starts_with("self.") || path.contains("#") {
+						continue
+					}
+					let now = walk.arena.var(path)
+					let at_entry = walk.arena.var(f"entry@{path}")
+					scope.facts.push(walk.arena.equal(at_entry, now))
+					fields.push(path.clone())
+				}
+				return ProverResumable {
+					target: target.clone(),
+					names: names,
+					sized: said.contains("sized"),
+					len: len,
+					fields: fields,
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// The value a `len` of one statement hands back: `self.left` of
+/// `fn len(self) -> i64 { self.left }` or of `return self.left`.
+fn prover_len_value(body: ref Block) -> Expr? sync {
+	if body.stmts.len() != 1 {
+		return null
+	}
+	return match body.stmts[0].node {
+		Stmt::Return(value) => value?.clone(),
+		Stmt::Expr(expr) => match expr {
+			Expr::Return(value, _) => value?.clone(),
+			else => expr.clone(),
+		},
+		else => null,
+	}
+}
+
+/// **Whether `written`, the value a `throw` hands on, is an error
+/// `resumes(…)` names** (ADR-iterator-v2 D9): a variant named, or one of a
+/// type named. A value the text does not tell - a binding, a call's result -
+/// may be one, so it counts as one: `resumes` is never believed unproved.
+fn prover_resumed_error(written: ref String, names: ref Vec[String]) -> bool sync {
+	let mut head = written.clone()
+	for stop in ["(", " ", "{"] {
+		let at = head.find(stop) ?? continue
+		head = head.before(at.start).clone()
+	}
+	if head.is_empty() || (!head.contains("::") && head.to_lowercase() == head) {
+		return true
+	}
+	for name in names {
+		if head == name || head.starts_with(f"{name}::") {
+			return true
+		}
+		if head.ends_with(f"::{name}") || name.ends_with(f"::{head}") {
+			return true
+		}
+	}
+	return false
+}
+
+/// **A throw of a resumable error is a claim of progress** (ADR-iterator-v2
+/// D9, #3847): before it, some whole-number field of `self` holds a value
+/// other than the one `next` found in it - or, where the `impl` says
+/// `sized`, `len()` is one less than `next` found it, as D6 proves a step.
+/// Not proved is `NK1300` at the throw; nothing is checked at run time.
+fn prover_resumed_throw(
+	mut walk: ProverWalk,
+	value: ref Expr,
+	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	written_of: fn(ref Expr) -> String sync,
+) {
+	if walk.state.collecting || at.lambda {
+		return
+	}
+	let resumable = walk.state.resumable?.clone() ?? return
+	let written = written_of(value)
+	if !prover_resumed_error(written, resumable.names) {
+		return
+	}
+	let mut goal: i64? = null
+	let mut unproved = "no field of `self` is shown to hold a value other than the one `next` found in it"
+	if resumable.sized {
+		unproved = "`len()` is not shown one less than `next` found it"
+		let len = resumable.len?.clone() ?? {
+			prover_resumed_refused(walk, resumable, written, unproved, span)
+			return
+		}
+		let now = lin_term(
+			len,
+			words,
+			fn(name) { scope.ints.contains(name) },
+			fn(name) { null },
+			walk.arena.nodes,
+		)
+		if now != null {
+			let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+			for path in resumable.fields {
+				given.insert(path.clone(), walk.arena.var(f"entry@{path}"))
+			}
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			walk.arena.variables(now ?? 0, read)
+			let mut known = true
+			for name in read {
+				if !given.contains_key(name) {
+					known = false
+				}
+			}
+			if known {
+				let then = walk.arena.substitute(now ?? 0, given)
+				let one = walk.arena.int(1)
+				let less = walk.arena.sub(then, one)
+				goal = walk.arena.equal(now ?? 0, less)
+			}
+		}
+	} else {
+		let mut changed: Vec[i64] = []
+		for path in resumable.fields {
+			if !scope.ints.contains(path) {
+				continue
+			}
+			let now = walk.arena.var(path)
+			let then = walk.arena.var(f"entry@{path}")
+			let same = walk.arena.equal(now, then)
+			changed.push(walk.arena.not(same))
+		}
+		if !changed.is_empty() {
+			goal = walk.arena.or(changed)
+		}
+	}
+	let asked = goal ?? {
+		prover_resumed_refused(walk, resumable, written, unproved, span)
+		return
+	}
+	match ask(walk.arena, scope.with_history(), asked) {
+		SolverAnswer::Proved => {},
+		else => prover_resumed_refused(walk, resumable, written, unproved, span),
+	}
+}
+
+/// The `NK1300` of a resumable throw whose progress is not proved.
+fn prover_resumed_refused(
+	mut walk: ProverWalk,
+	resumable: ref ProverResumable,
+	written: ref String,
+	unproved: ref String,
+	span: Span,
+) {
+	let clause = resumable.names.join(", ")
+	walk.findings.push(Finding {
+		code: "NK1300",
+		span: span,
+		message: f"`resumes({clause})` of `impl Iterator for {resumable.target}` is not proved at `throw {written}`: {unproved}.",
+		notes: [
+			"`resumes` promises that after the error the sequence is past the element that failed, so asking again never gives the same failure for ever; it is proved, never believed or checked at run time (ADR-iterator-v2 D9).",
+			"Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.",
+		],
+		help: "Move `self` past the element that failed before the throw, or leave the error out of `resumes(…)`.",
+		warning: false,
+		labels: [],
+	})
 }
 
 /// The fields of the struct `ty` declares, as names of the parameter `name`:
@@ -4234,6 +4447,7 @@ fn prover_expr_stmt(
 			)
 		},
 		Expr::Throw(value, _) => {
+			prover_resumed_throw(walk, value, span, scope, at, words, ask, written_of)
 			prover_expr(
 				walk,
 				value,
@@ -6240,24 +6454,27 @@ fn prover_calls_in(
 			written_of,
 			condition,
 		),
-		Expr::Throw(inner, _) => prover_calls_in(
-			walk,
-			inner,
-			span,
-			scope,
-			at,
-			program,
-			words,
-			own,
-			library,
-			ask,
-			model,
-			escape,
-			holes_of,
-			unaliased,
-			written_of,
-			condition,
-		),
+		Expr::Throw(inner, _) => {
+			prover_resumed_throw(walk, inner, span, scope, at, words, ask, written_of)
+			prover_calls_in(
+				walk,
+				inner,
+				span,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				holes_of,
+				unaliased,
+				written_of,
+				condition,
+			)
+		},
 		Expr::Cast { expr, .. } => prover_calls_in(
 			walk,
 			expr,
