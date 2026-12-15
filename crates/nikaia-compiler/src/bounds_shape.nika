@@ -83,6 +83,10 @@ pub struct RulesChecked {
 pub struct Around {
 	pub functions: collections::BTreeMap[String, Vec[bool]],
 	pub changing_methods: collections::BTreeSet[String],
+	/// Of each of `changing_methods`, which arguments it takes `mut`
+	/// (`bm_changing_params`, #2946): only those may change; a method not
+	/// here may change every argument.
+	pub changing_params: collections::BTreeMap[String, Vec[bool]],
 	/// The methods of this program that take their receiver `mut`: they
 	/// may change any field of it (ADR-prover-walk-v1 D3).
 	pub changing_receivers: collections::BTreeSet[String],
@@ -550,10 +554,25 @@ fn lose_by_method(
 	}
 	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if !writes && around.changing_methods.contains(method) {
+		let mut at = 0
 		for arg in args {
-			lose(arg, words, seen)
+			if changes_argument(around, method, at) {
+				lose(arg, words, seen)
+			}
+			at += 1
 		}
 	}
+}
+
+/// **Whether the changing method `method` may change its argument at
+/// `at`** (ADR-views-v5 D3, #2946): only one it takes `mut` does, where
+/// `changing_params` knows the method; every one where it does not.
+fn changes_argument(around: ref Around, method: ref String, at: i64) -> bool {
+	let params = around.changing_params.get(method) ?? return true
+	if at < params.len() {
+		return params[at]
+	}
+	return true
 }
 
 /// A call handed a list: lost unless the callee is a function of this

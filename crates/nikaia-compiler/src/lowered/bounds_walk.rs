@@ -2518,6 +2518,7 @@ pub(crate) fn bounding_forget_length<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         if !walk.arena.mentions(fact, &length) { kept.push(fact); }
     }
     facts.facts = kept;
+    bounding_forget_literal_tests(&walk, facts, name);
     bounding_rename_axioms(walk, &length, true);
 }
 
@@ -4282,7 +4283,66 @@ pub(crate) fn bounding_claim<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     if empty.is_some() { return std::convert::identity(empty); }
     let present = bounding_nullness(walk, expr, facts, words, true);
     if present.is_some() { return std::convert::identity(present); }
+    let named = bounding_literal_test(walk, expr, facts, words, true);
+    if named.is_some() { return std::convert::identity(named); }
     bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+pub(crate) fn bounding_literal_test<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, holds: bool) -> Option<i64> {
+    let (op, lhs, rhs) = match expr {
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
+        _ => return None,
+    };
+    let mut equal = match op {
+        BinaryOp::Eq => true,
+        BinaryOp::Ne => false,
+        _ => return None,
+    };
+    if !holds { equal = !equal; }
+    let (named, text) = match rhs {
+        Expr::LitStr { text, .. } => (lhs, text),
+        _ => match lhs {
+            Expr::LitStr { text, .. } => (rhs, text),
+            _ => return None,
+        },
+    };
+    let marked = match bounding_text_mark(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let path = match path_of(named, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if facts.ints.contains(nikaia_std::index::as_text(&path)) || walk.shape.constants.contains_key(nikaia_std::index::as_text(&path)) { return None; }
+    let named_as = walk.arena.var(&format!("{}.is#", path));
+    let mark = walk.arena.int(marked);
+    if equal { return Some(walk.arena.equal(named_as, mark)); }
+    Some(walk.arena.unequal(named_as, mark))
+}
+
+pub(crate) fn bounding_text_mark(text: &str) -> Option<i64> {
+    let codes: Vec<scalar> = nikaia_std::list::scalars(text.chars());
+    if codes.is_empty() || codes.len() > 10 { return None; }
+    let mut mark: i64 = 0;
+    let mut scale: i64 = 1;
+    for c in codes.iter() {
+        let c = *c;
+        let code = if c >= '0' && c <= '9' { unsafe { nikaia_std::proven::add::<i64>(1, nikaia_std::proven::sub::<i64>(c as i64, '0' as i64)) } } else if c >= 'A' && c <= 'Z' { unsafe { nikaia_std::proven::add::<i64>(11, nikaia_std::proven::sub::<i64>(c as i64, 'A' as i64)) } } else if c >= 'a' && c <= 'z' { unsafe { nikaia_std::proven::add::<i64>(37, nikaia_std::proven::sub::<i64>(c as i64, 'a' as i64)) } } else if c == '_' { 63 } else { return None; };
+        mark += code * scale;
+        scale *= 64;
+    }
+    Some(mark)
+}
+
+#[inline(always)]
+pub(crate) fn bounding_forget_literal_tests<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str) {
+    let under = format!("{}.is#", name);
+    let mut kept: Vec<i64> = vec![];
+    for fact in facts.facts.iter() {
+        let fact = *fact;
+        let mut touched = false;
+        for n in walk.arena.variable_ids(fact) {
+            let n = *n;
+            if walk.arena.variable_name(n).starts_with(&*under) { touched = true; }
+        }
+        if !touched { kept.push(fact); }
+    }
+    facts.facts = kept;
 }
 
 pub(crate) fn bounding_nullness<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, holds: bool) -> Option<i64> {
@@ -4372,6 +4432,8 @@ pub(crate) fn bounding_denial<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
             }
             let absent = bounding_nullness(walk, expr, facts, words, false);
             if absent.is_some() { return std::convert::identity(absent); }
+            let unnamed = bounding_literal_test(walk, expr, facts, words, false);
+            if unnamed.is_some() { return std::convert::identity(unnamed); }
             let compares = matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::Eq | BinaryOp::Ne);
             if compares {
                 let (a, b) = match bounding_compared_sides(walk, lhs, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -8410,7 +8472,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     if walk.checking {
         let mut handed: Vec<String> = vec![];
         if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { handed.push(nikaia_std::index::or(path_of(receiver, words), || nikaia_std::index::or(rules_inner_of(receiver, words), || "self".into()).into())); }
-        if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { handed.reserve(args.iter().size_hint().0); for arg in args.iter() { handed.push(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
+        if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { handed.push(match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } } }
         let changed = rules_changed_by((frame).as_ref(), (receiver_path).as_deref(), &frame_handed(args, words), &handed);
         rules_at_call(walk, call, (receiver_path).as_deref(), method, args, &changed, &facts, context, program, words, &mut &mut *ask);
     }
@@ -8431,7 +8493,10 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         if pushed.is_some() {
             bounding_forget_pushed(&walk, facts, &name);
             bounding_push(&walk, facts, nikaia_std::index::or(pushed, || 0));
-        } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_parts(&walk, facts, &name); } else if !keeps_items(method) { bounding_forget_element(&walk, facts, &format!("{}|*|", name), false); }
+        } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_parts(&walk, facts, &name); } else if !keeps_items(method) {
+            bounding_forget_element(&walk, facts, &format!("{}|*|", name), false);
+            bounding_forget_literal_tests(&walk, facts, &name);
+        }
         bounding_append_room(walk, facts, &name, receiver, method, args, context, program, words, &mut &mut *ask);
         bounding_method(walk, facts, &name, method, args, context, program, words, &mut &mut *ask);
         for fact in left.iter() {
@@ -8441,9 +8506,10 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         rules_capped_call(walk, &name, method);
     }
     if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
-        for arg in args.iter() {
-            bounding_forget_aliases(&walk, facts, arg, words);
-            let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for at in 0..args.len() as i64 {
+            if !changes_argument(&context.around, method, at) { continue; }
+            bounding_forget_aliases(&walk, facts, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words);
+            let text = match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             bounding_forget(walk, facts, &text);
         }
     }
@@ -9078,7 +9144,9 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
         if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { out.parts.insert(name); } else if !keeps_items(method) { out.elements.insert(format!("{}|*|", name)); }
     }
     if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
-        for arg in args.iter() {
+        for at in 0..args.len() as i64 {
+            if !changes_argument(&context.around, method, at) { continue; }
+            let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
             bounding_element_changed(arg, words, out);
             let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             out.values.insert(nikaia_std::block::Text::from(text.to_string()));

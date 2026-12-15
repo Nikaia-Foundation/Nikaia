@@ -21,8 +21,8 @@ pub(crate) fn sv_row_keys(r: &SvRow) -> (i64, i64) {
     while ((i) as usize) < r.cols.len() {
         let c = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64;
         let k = *(&r.ks[(i) as usize]) & mask;
-        s = (s * 31 + c) * 31 + k & mask;
-        n = (n * 31 + c) * 31 + (unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(mask, 1), k) } & mask) & mask;
+        s = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(s, 31), c), 31), k) } & mask;
+        n = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(n, 31), c), 31), nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(mask, 1), k) & mask) } & mask;
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     (s, n)

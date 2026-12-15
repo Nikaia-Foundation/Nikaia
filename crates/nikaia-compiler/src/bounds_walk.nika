@@ -4539,6 +4539,7 @@ fn bounding_forget_length(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 		}
 	}
 	facts.facts = kept
+	bounding_forget_literal_tests(walk, facts, name)
 	bounding_rename_axioms(walk, length, true)
 }
 
@@ -7483,7 +7484,110 @@ fn bounding_claim(
 	if present != null {
 		return present
 	}
+	let named = bounding_literal_test(walk, expr, facts, words, true)
+	if named != null {
+		return named
+	}
 	return bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+/// **`name == "join"` as a fact of the walk** (#2946): of a path that is
+/// no whole number compared to a text literal, a number of its own,
+/// `name.is#`, equal to the literal's mark where they are equal and unequal
+/// to it where they are not, so a guard `name == "join" && args.len() != 1`
+/// read on the way out of a `return` tells the branch `if name == "join"`
+/// the length, and that branch knows `name` is no other literal either. A
+/// literal's mark is its text read as a number (`bounding_text_mark`), the
+/// same for the same text and another for any other. As a part of
+/// `name`, any change of `name` forgets it (`bounding_forget`,
+/// `bounding_forget_parts`, `bounding_forget_length` and, for a change
+/// that keeps the length, `bounding_forget_literal_tests`).
+fn bounding_literal_test(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	holds: bool,
+) -> i64? {
+	let (op, lhs, rhs) = match expr {
+		Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+		else => return null,
+	}
+	let mut equal = match op {
+		BinaryOp::Eq => true,
+		BinaryOp::Ne => false,
+		else => return null,
+	}
+	if !holds {
+		equal = !equal
+	}
+	let (named, text) = match rhs {
+		Expr::LitStr { text, .. } => (lhs, text),
+		else => match lhs {
+			Expr::LitStr { text, .. } => (rhs, text),
+			else => return null,
+		},
+	}
+	let marked = bounding_text_mark(text) ?? return null
+	let path = path_of(named, words) ?? return null
+	if facts.ints.contains(path) || walk.shape.constants.contains_key(path) {
+		return null
+	}
+	let named_as = walk.arena.var(f"{path}.is#")
+	let mark = walk.arena.int(marked)
+	if equal {
+		return walk.arena.equal(named_as, mark)
+	}
+	return walk.arena.unequal(named_as, mark)
+}
+
+/// **A text literal as a number**: each of at most 10 ASCII letters,
+/// digits or `_` a digit from 1 to 63 in base 64, so two texts have the
+/// same number only where they are the same text, below 2^60. `null` for
+/// any other literal: one with an escape can spell the same text another
+/// way, and two numbers for one text would contradict.
+fn bounding_text_mark(text: ref String) -> i64? {
+	let codes: Vec[scalar] = text.scalars.collect()
+	if codes.is_empty() || codes.len() > 10 {
+		return null
+	}
+	let mut mark = 0
+	let mut scale = 1
+	for c in codes {
+		let code = if c >= '0' && c <= '9' {
+			1 + (c as i64 - '0' as i64)
+		} else if c >= 'A' && c <= 'Z' {
+			11 + (c as i64 - 'A' as i64)
+		} else if c >= 'a' && c <= 'z' {
+			37 + (c as i64 - 'a' as i64)
+		} else if c == '_' {
+			63
+		} else {
+			return null
+		}
+		mark += code * scale
+		scale *= 64
+	}
+	return mark
+}
+
+/// Forgets the flags `bounding_literal_test` holds of `name`, which a
+/// change of its text that keeps its length moves too.
+fn bounding_forget_literal_tests(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+	let under = f"{name}.is#"
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		let mut touched = false
+		for n in walk.arena.variable_ids(fact) {
+			if walk.arena.variable_name(n).starts_with(under) {
+				touched = true
+			}
+		}
+		if !touched {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
 }
 
 /// **`x != null` as a fact of the walk** (#2833): of a nullable whole
@@ -7627,6 +7731,10 @@ fn bounding_denial(
 			let absent = bounding_nullness(walk, expr, facts, words, false)
 			if absent != null {
 				return absent
+			}
+			let unnamed = bounding_literal_test(walk, expr, facts, words, false)
+			if unnamed != null {
+				return unnamed
 			}
 			// **A denied comparison is its opposite** (#1482): `n <= 0`
 			// false states `n > 0`, which the range of `n % 3` reads, where
@@ -14949,8 +15057,10 @@ fn bounding_method_call(
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
 		}
 		if context.around.changing_methods.contains(method) {
-			for arg in args {
-				handed.push(path_of(arg, words) ?? continue)
+			for at in 0..<args.len() {
+				if changes_argument(context.around, method, at) {
+					handed.push(path_of(args[at], words) ?? continue)
+				}
 			}
 		}
 		let changed = rules_changed_by(frame, receiver_path, frame_handed(args, words), handed)
@@ -15018,6 +15128,7 @@ fn bounding_method_call(
 			// One that moves or overwrites its items (`sort`, `fill`) changes
 			// each element read by its index (ADR-prover-walk-v1 D5).
 			bounding_forget_element(walk, facts, f"{name}|*|", false)
+			bounding_forget_literal_tests(walk, facts, name)
 		}
 		bounding_append_room(
 			walk,
@@ -15041,9 +15152,12 @@ fn bounding_method_call(
 	// every other argument is `ref`, or a `Bytes` or a text view that no
 	// method changes (ADR-320), and keeps its length and its values.
 	if context.around.changing_methods.contains(method) {
-		for arg in args {
-			bounding_forget_aliases(walk, facts, arg, words)
-			let text = path_of(arg, words) ?? continue
+		for at in 0..<args.len() {
+			if !changes_argument(context.around, method, at) {
+				continue
+			}
+			bounding_forget_aliases(walk, facts, args[at], words)
+			let text = path_of(args[at], words) ?? continue
 			bounding_forget(walk, facts, text)
 		}
 	}
@@ -16037,7 +16151,11 @@ fn changed_by_method(
 	}
 	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if context.around.changing_methods.contains(method) {
-		for arg in args {
+		for at in 0..<args.len() {
+			if !changes_argument(context.around, method, at) {
+				continue
+			}
+			let arg = args[at]
 			bounding_element_changed(arg, words, out)
 			let text = path_of(arg, words) ?? continue
 			out.values.insert(text.clone())

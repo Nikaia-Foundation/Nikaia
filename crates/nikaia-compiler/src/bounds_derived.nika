@@ -530,7 +530,10 @@ pub fn derived_taken(
 /// places into `offered` (each file's `bounds_offered`) and `beside` (each
 /// file's `bounds_beside`), every file after the files that call its
 /// candidates, so their answers are in when it is proved; where a cycle
-/// leaves none ready, all the files left make one wave. Files with no
+/// leaves none ready, it is cut at its files with the fewest callers
+/// (`derived_cycle_cut`), not every file left made one wave (#2946: that
+/// put 67 of the compiler's files in one wave, and their private functions
+/// derived nothing from the others' calls). Files with no
 /// candidate another calls and no call of one are in the first.
 pub fn derived_waves(
 	offered: ref Vec[Vec[DerivedFunction]],
@@ -560,11 +563,7 @@ pub fn derived_waves(
 			}
 		}
 		if wave.is_empty() {
-			for at in 0..<n {
-				if !done.contains(at) {
-					wave.push(at)
-				}
-			}
+			wave = derived_cycle_cut(callers, done)
 		}
 		for at in wave {
 			done.insert(at)
@@ -572,6 +571,80 @@ pub fn derived_waves(
 		waves.push(wave)
 	}
 	return waves
+}
+
+/// **Where a cycle is broken** (#2946), when every file left has a caller
+/// left: in a cycle no file left calls into (each file whose callers left,
+/// and theirs, all reach it again), the files with the fewest callers left.
+/// They are proved before those callers and take nothing from them (their
+/// reports are not in, `derived_taken`), so the cycle is cut there and the
+/// rest of it follows in order, each taking what the files before it
+/// proved: the same walks, none twice. Were no such file found, every file
+/// left.
+fn derived_cycle_cut(
+	callers: ref Vec[collections::BTreeSet[i64]],
+	done: ref collections::BTreeSet[i64],
+) -> Vec[i64] {
+	let n = callers.len()
+	// Of each file left, the files left that call it, directly or not.
+	let mut reach: Vec[collections::BTreeSet[i64]] = []
+	for at in 0..<n {
+		let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+		if !done.contains(at) {
+			let mut next: Vec[i64] = [at]
+			while next.len() > 0 {
+				let file = next.pop() ?? break
+				if file < 0 || file >= n {
+					continue
+				}
+				for caller in callers[file] {
+					if !done.contains(caller) && !seen.contains(caller) {
+						seen.insert(caller)
+						next.push(caller)
+					}
+				}
+			}
+		}
+		reach.push(seen)
+	}
+	let mut wave: Vec[i64] = []
+	let mut fewest = n
+	for at in 0..<n {
+		if done.contains(at) {
+			continue
+		}
+		let mut closed = true
+		for caller in reach[at] {
+			if caller < 0 || caller >= n || !reach[caller].contains(at) {
+				closed = false
+				break
+			}
+		}
+		if !closed {
+			continue
+		}
+		let mut left = 0
+		for caller in callers[at] {
+			if !done.contains(caller) {
+				left += 1
+			}
+		}
+		if left < fewest {
+			fewest = left
+			wave = []
+		}
+		if left == fewest {
+			wave.push(at)
+		}
+	}
+	if wave.is_empty() {
+		for at in 0..<n {
+			if !done.contains(at) {
+				wave.push(at)
+			}
+		}
+	}
+	return wave
 }
 
 /// **Whether the file at `at` calls a candidate of another** (#1402):

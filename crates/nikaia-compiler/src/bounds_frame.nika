@@ -54,6 +54,7 @@ fn bounds_around(
 	let mut around = Around {
 		functions: bm_free_functions(ledgers),
 		changing_methods: bm_changing_methods(ledgers),
+		changing_params: bm_changing_params(ledgers),
 		changing_receivers: collections::BTreeSet(),
 		frames: collections::BTreeMap(),
 		rules: [],
@@ -76,6 +77,11 @@ fn bounds_around(
 							let written = name ?? continue
 							if args.iter().any(fn(a) { a.mutable }) {
 								around.changing_methods.insert(words.resolve(written).clone())
+								changing_params_join(
+									around.changing_params,
+									words.resolve(written).clone(),
+									args.iter().map(fn(a) { a.mutable }).collect(),
+								)
 							}
 							if receiver?.is_mut ?? false {
 								around.changing_receivers.insert(words.resolve(written).clone())

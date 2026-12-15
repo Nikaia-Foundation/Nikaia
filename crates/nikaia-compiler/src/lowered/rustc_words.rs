@@ -147,7 +147,7 @@ pub(crate) fn word_in(line: &str, column: i64, word: &str) -> (i64, i64) {
     if w.is_empty() { return (column, 1); }
     let starts_wordy = a_wordy_char(*unsafe { nikaia_std::proven::read(&w, (0) as usize) });
     let ends_wordy = a_wordy_char(*unsafe { nikaia_std::proven::read(&w, (nikaia_std::proven::sub::<i64>(w.len() as i64, 1)) as usize) });
-    let mut from = column - 1;
+    let mut from = unsafe { nikaia_std::proven::sub::<i64>(column, 1) };
     if from < 0 { from = 0; }
     if from > c.len() as i64 { from = c.len() as i64; }
     for start in [from, 0] {
