@@ -34,6 +34,7 @@ pub struct DerivedFunction {
     pub claims: Vec<DerivedClaim>,
     pub sites: Vec<(i64, i64)>,
     pub leaves: Vec<DerivedGrowth>,
+    pub across: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -54,6 +55,7 @@ pub struct Derived {
     pub answers: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
     pub entry: collections::BTreeMap<i64, Vec<DerivedClaim>>,
     pub gates: collections::BTreeMap<String, String>,
+    pub foreign: collections::BTreeMap<String, DerivedFunction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -62,15 +64,17 @@ pub(crate) struct DerivedScan {
     pub(crate) values: collections::BTreeSet<String>,
     pub(crate) locals: Vec<collections::BTreeSet<String>>,
     pub(crate) reads: collections::BTreeMap<String, Vec<DerivedClaim>>,
+    pub(crate) beside: collections::BTreeSet<String>,
+    pub(crate) taken: collections::BTreeMap<String, Vec<String>>,
 }
 
 pub(crate) fn most_claims() -> i64 { 12 }
 
-pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new() } }
+pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new() } }
 
-pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new() } }
+pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), foreign: collections::BTreeMap::new() } }
 
-pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> Derived {
+pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Derived {
     let mut derived = no_derived();
     let mut everywhere = derived_scan();
     let mut called: Vec<collections::BTreeSet<String>> = vec![];
@@ -105,8 +109,9 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
     let own_values = everywhere.values.copy_owned();
     for other in beside.iter() {
         let other = *other;
-        for name in other.names.iter() { everywhere.values.insert(nikaia_std::block::Text::from(name.to_string())); }
+        for name in other.names.iter() { if other.called.contains(nikaia_std::index::as_text(&name)) { everywhere.beside.insert(nikaia_std::block::Text::from(name.to_string())); } else { everywhere.values.insert(nikaia_std::block::Text::from(name.to_string())); } }
     }
+    everywhere.taken = taken.copy_owned();
     everywhere.reads = derived_guards(program, words);
     let steps = derived_step_functions(program, words);
     let mut gated: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -177,7 +182,116 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
     for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(nikaia_std::index::as_text(&name)) { beside_only.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
     for name in beside_only.iter() { derived.gates.insert(nikaia_std::block::Text::from(name.to_string()), String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)")); }
     derived.order = derived_callers_first(&derived, &called);
+    for offer in foreign.iter() {
+        let offer = *offer;
+        if defined.contains_key(nikaia_std::index::as_text(&offer.name)) || derived.foreign.contains_key(nikaia_std::index::as_text(&offer.name)) { continue; }
+        let sites = match *nikaia_std::index::get(&everywhere.calls, &offer.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut asked = offer.clone();
+        asked.sites = sites.copy_owned();
+        asked.key = -1;
+        asked.position = -1;
+        asked.across = None;
+        derived.foreign.insert(nikaia_std::block::Text::from(offer.name.to_string()), asked);
+    }
     derived
+}
+
+pub fn bounds_offered(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> Vec<DerivedFunction> {
+    let mut taken: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for other in beside.iter() {
+        let other = *other;
+        for name in other.called.iter() { taken.insert(nikaia_std::block::Text::from(name.to_string()), vec![]); }
+    }
+    let none: Vec<&DerivedFunction> = vec![];
+    let derived = derived_of(program, beside, &none, &taken, words);
+    let mut out: Vec<DerivedFunction> = vec![];
+    for (name, function) in derived.functions.iter() { if taken.contains_key(nikaia_std::index::as_text(&name)) { out.push(function.clone()); } }
+    out
+}
+
+pub(crate) fn derived_across(around: &Around) -> collections::BTreeMap<String, Vec<String>> {
+    let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for (name, function) in around.derived.foreign.iter() {
+        let mut held: Vec<String> = vec![];
+        for k in 0..function.claims.len() as i64 {
+            let mut everywhere = true;
+            for site in function.sites.iter() {
+                let site = *site;
+                let answer = match around.derived.answers.get(&site.0) { Some(__nikaia_value) => __nikaia_value, None => {
+                    everywhere = false;
+                    break;
+                } };
+                if !answer.contains(&k) {
+                    everywhere = false;
+                    break;
+                }
+            }
+            if everywhere { held.push(derived_written(unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) })); }
+        }
+        out.insert(nikaia_std::block::Text::from(name.to_string()), held);
+    }
+    out
+}
+
+pub fn derived_taken(offered: &[DerivedFunction], beside: &[&BoundsBeside], reports: &[Option<collections::BTreeMap<String, Vec<String>>>]) -> collections::BTreeMap<String, Vec<String>> {
+    let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for function in offered.iter() {
+        let mut held: Option<Vec<String>> = None;
+        let mut complete = true;
+        for k in 0..beside.len() as i64 {
+            if !unsafe { nikaia_std::proven::read(&beside, (k) as usize) }.called.contains(nikaia_std::index::as_text(&function.name)) { continue; }
+            if ((k) as usize) >= reports.len() {
+                complete = false;
+                break;
+            }
+            let report = match unsafe { nikaia_std::proven::read(&reports, (k) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => {
+                complete = false;
+                break;
+            } };
+            let proved = match report.get(nikaia_std::index::as_text(&function.name)) { Some(__nikaia_value) => __nikaia_value, None => {
+                complete = false;
+                break;
+            } };
+            let was = nikaia_std::index::or(held, || proved.copy_owned().into());
+            let mut kept: Vec<String> = vec![];
+            for claim in was.iter() { if nikaia_std::list::contains(&proved, &claim) { kept.push(nikaia_std::block::Text::from(claim.to_string())); } }
+            held = Some(kept);
+        }
+        if !complete { continue; }
+        out.insert(nikaia_std::block::Text::from(function.name.to_string()), match held { Some(__nikaia_value) => __nikaia_value, None => continue });
+    }
+    out
+}
+
+pub fn derived_waves(offered: &[Vec<DerivedFunction>], beside: &[&BoundsBeside]) -> Vec<Vec<i64>> {
+    let n = (offered.len() as i64).min(beside.len() as i64);
+    let mut callers: Vec<collections::BTreeSet<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for at in 0..n {
+        let mut those: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for function in (*unsafe { nikaia_std::proven::read(&offered, (at) as usize) }).iter() { for other in 0..n { if other != at && unsafe { nikaia_std::proven::read(&beside, (other) as usize) }.called.contains(nikaia_std::index::as_text(&function.name)) { those.insert(other); } } }
+        callers.push_in(those, nikaia_std::block::place::Block);
+    }
+    let mut done: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut waves: Vec<Vec<i64>> = vec![];
+    while (done.len() as i64) < n {
+        let mut wave: Vec<i64> = vec![];
+        for at in 0..n { if !done.contains(&at) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*unsafe { nikaia_std::proven::read(&callers, (at) as usize) }).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |c| { done.contains(&c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { wave.push(at); } }
+        if wave.is_empty() { for at in 0..n { if !done.contains(&at) { wave.push(at); } } }
+        for at in wave.iter() {
+            let at = *at;
+            done.insert(at);
+        }
+        waves.push(wave);
+    }
+    waves
+}
+
+pub fn derived_asks(offered: &[Vec<DerivedFunction>], beside: &BoundsBeside, at: i64) -> bool {
+    for k in 0..offered.len() as i64 {
+        if k == at { continue; }
+        for function in (*unsafe { nikaia_std::proven::read(&offered, (k) as usize) }).iter() { if beside.called.contains(nikaia_std::index::as_text(&function.name)) { return true; } }
+    }
+    false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -192,7 +306,17 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
                 derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), gate);
                 return;
             }
-            let sites = match *nikaia_std::index::get(&everywhere.calls, &text) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let across = match *nikaia_std::index::get(&everywhere.taken, &text) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            let mut sites: Vec<(i64, i64)> = vec![];
+            if everywhere.calls.contains_key(nikaia_std::index::as_text(&text)) {
+                sites = nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, &text) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+            } else if across.is_none() { return; }
             let counted = nikaia_std::index::or(match *nikaia_std::index::get(&counts, &text) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -214,10 +338,10 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             }
             let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { c.room }) { __nikaia_found = false; break; } } __nikaia_found } } }) { derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)")); }
-            let mut params: Vec<String> = vec![];
+            let mut params: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let across = across;
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
             let leaves = derived_leaves(&claims, &counted);
-            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned(), leaves });
+            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned(), leaves, across });
         },
         _ => { },
     }
@@ -317,10 +441,10 @@ pub(crate) fn derived_gate(item: &Item, text: &str, method: bool, defined: &coll
     match item {
         Item::Fn { receiver, args, config, spread, is_public, is_extern, .. } => {
             let is_extern = *is_extern; let is_public = *is_public; let spread = *spread;
-            return if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(nikaia_std::index::as_text(&text)) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, text) {
+            return if is_public { String::from("a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)") } else if is_extern { String::from("an `extern` function") } else if (receiver.is_some()) != method { String::from("a function of an `impl` that takes no `self`") } else if spread.is_some() || !config.is_empty() { String::from("a function with a spread or settings") } else if args.is_empty() && !method { String::from("a function without parameters") } else if nikaia_std::index::or(*nikaia_std::index::get(&defined, text), || 0) != 1 { String::from("a name defined more than once in the file") } else if everywhere.values.contains(nikaia_std::index::as_text(&text)) { String::from("a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)") } else if everywhere.beside.contains(nikaia_std::index::as_text(&text)) && !everywhere.taken.contains_key(nikaia_std::index::as_text(&text)) { String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)") } else if nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.calls, text) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
-            }, || 0) == 0 { String::from("a function no body of the package calls") } else { String::from("") };
+            }, || 0) == 0 && !everywhere.taken.contains_key(nikaia_std::index::as_text(&text)) { String::from("a function no body of the package calls") } else { String::from("") };
         },
         _ => return String::from(""),
     }
@@ -1500,7 +1624,7 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
         if function.position != next { continue; }
         let mut held: Vec<DerivedClaim> = vec![];
         for k in 0..function.claims.len() as i64 {
-            let mut everywhere = true;
+            let mut everywhere = derived_across_holds(function, k);
             for site in function.sites.iter() {
                 let site = *site;
                 let answer = nikaia_std::index::or(match *nikaia_std::index::get(&around.derived.answers, &site.0) {
@@ -1545,7 +1669,7 @@ pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
         }, || 0);
         let mut held: Vec<DerivedClaim> = vec![];
         for k in 0..function.claims.len() as i64 {
-            let mut everywhere = !function.sites.is_empty();
+            let mut everywhere = (!function.sites.is_empty() || function.across.is_some()) && derived_across_holds(function, k);
             for site in function.sites.iter() {
                 let site = *site;
                 let answer = match around.derived.answers.get(&site.0) { Some(__nikaia_value) => __nikaia_value, None => {
@@ -1565,6 +1689,12 @@ pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
         }
     }
     grew
+}
+
+pub(crate) fn derived_across_holds(function: &DerivedFunction, k: i64) -> bool {
+    let across = match function.across.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let written = derived_written((&function.claims[(k) as usize]));
+    nikaia_std::list::contains(&across, &written)
 }
 
 pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
@@ -1598,12 +1728,13 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
         let held = match *nikaia_std::index::get(&around.derived.entry, &function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         claims.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Turn); for claim in held.iter() { claims.push_in(derived_written(claim), nikaia_std::block::place::Turn); }
-        let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
+        #[allow(unused_mut)] let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
         sites.reserve_in(function.sites.iter().size_hint().0, nikaia_std::block::place::Turn); for site in function.sites.iter() {
             let site = *site;
             sites.push_in(nikaia_std::block::Text::from(site.1.to_string()), nikaia_std::block::place::Turn);
         }
-        rows.push(format!("{}\t{}\t{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" "))));
+        let beside = if function.across.is_some() { "\tbeside" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
+        rows.push(format!("{}\t{}\t{}{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" ")), beside));
     }
     rows
 }

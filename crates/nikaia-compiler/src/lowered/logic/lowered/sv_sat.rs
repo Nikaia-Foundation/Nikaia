@@ -417,10 +417,10 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn refute(&mut self, c: i64) {
         let mut hints: Vec<u32> = vec![];
-        let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+        let size = *(&self.arena[(c) as usize]) as i64;
         let mut k: i64 = 0;
         while k < size {
-            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[(c + 3 + k) as usize])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hints.push(self.clause_id(c));
@@ -561,7 +561,7 @@ impl SvSat {
         }
         out
     }
-    pub(crate) fn set_phase(&mut self, v: i64, phase: bool) { if v >= 0 && v < self.phase.len() as i64 { { let __nikaia_stored = phase; unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } } }
+    pub(crate) fn set_phase(&mut self, v: i64, phase: bool) { if v >= 0 && ((v) as usize) < self.phase.len() { { let __nikaia_stored = phase; unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } } }
     #[inline(always)]
     pub(crate) fn pick(&mut self) -> Option<u32> {
         while !self.heap.is_empty() {

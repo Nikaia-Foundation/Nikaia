@@ -60,6 +60,10 @@ pub struct BoundsAllProven {
 	/// **What keeps each function from its callers' bounds** (#1863), for
 	/// `--bounds`: `derived_gates`, `""` where they bound it (ADR-prover-found-facts-v1 D11).
 	pub gates: collections::BTreeMap[String, String],
+	/// **What this file's calls proved of the other files' candidates**
+	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
+	/// claims every call proved, for `derived_taken`.
+	pub across: collections::BTreeMap[String, Vec[String]],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
@@ -71,11 +75,15 @@ pub struct BoundsAllProven {
 /// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
-/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).
+/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11):
+/// `foreign` their candidates, asked at this file's calls, and `taken` what
+/// their calls proved of this file's (`derived_taken`, #1402).
 pub fn bounds_proven(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
@@ -100,6 +108,7 @@ pub fn bounds_proven(
 		calls: collections::BTreeMap(),
 		derived: [],
 		gates: collections::BTreeMap(),
+		across: collections::BTreeMap(),
 		trace: [],
 		rules: [],
 	}
@@ -108,6 +117,8 @@ pub fn bounds_proven(
 	let around = bounds_around(
 		program,
 		beside,
+		foreign,
+		taken,
 		ledgers,
 		facts.std_receivers,
 		facts.simd_loads,
@@ -293,6 +304,7 @@ pub fn bounds_proven(
 	context.owner = ""
 	out.derived = derived_rows(context.around)
 	out.gates = derived_gates(context.around.derived)
+	out.across = derived_across(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {

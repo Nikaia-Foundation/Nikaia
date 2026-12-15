@@ -3366,7 +3366,7 @@ pub(crate) fn bounding_derived_call<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 pub(crate) fn bounding_derived_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, name: &str, on: Option<&str>, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeSet<i64> {
     let mut proved: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if walk.collecting { return proved; }
-    let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return proved };
+    let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&context.around.derived.foreign, name) { Some(__nikaia_value) => __nikaia_value, None => return proved } };
     if (args.len() as i64) == callee.params.len() as i64 {
         for k in 0..callee.claims.len() as i64 {
             let claim = (*unsafe { nikaia_std::proven::read(&callee.claims, (k) as usize) }).clone();

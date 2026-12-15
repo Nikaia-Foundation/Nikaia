@@ -5939,7 +5939,12 @@ fn bounding_derived_asked(
 	if walk.collecting {
 		return proved
 	}
-	let callee = context.around.derived.functions[name] ?? return proved
+	// A candidate of another file of the package is asked as this file's
+	// are, its answers handed back to that file (ADR-prover-found-facts-v1
+	// D11, #1402).
+	let callee = context.around.derived.functions[name]
+		?? context.around.derived.foreign[name]
+		?? return proved
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
