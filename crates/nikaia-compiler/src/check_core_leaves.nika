@@ -1339,6 +1339,9 @@ fn check_core_returns[H: CheckHost](
 		}
 		let want: Ty? = expected.clone()
 		state.constant_fits(world, given, want, span)
+		// **A walked empty list's element handed back** says what the list
+		// holds (ADR-135 D2, #3458).
+		check_core_stmt_an_empty_element_typed(state, world, given, expected)
 		if in_an_expression {
 			let how = check_widened_slot(state, world, host, found, expected, value, span)
 			if how != null {

@@ -2025,11 +2025,43 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let want = unsafe { nikaia_std::proven::read(&expected, (i) as usize) };
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, given: &Expr, have: &Ty, want: &Ty, span: &Span) {
+    if have.is_unknown() || check_core_call_on_holds_a_view(have) { return; }
+    let part = check_peeled(given);
+    let is_a_part = matches!(part, Expr::Field { .. } | Expr::Index { .. });
+    if !is_a_part { return; }
+    let root: String = match check_core_call_on_place_root(world, part) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let held: String = match check_core_call_on_place_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if root == "self" || root == held { return; }
+    let made = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let holder = match state.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if made.id <= holder.id || made.lent || made.ty.is_a_view() || made.changing || !made.view_of.is_empty() || state.lent_here(&root) { return; }
+    let kind: CheckKind = nikaia_std::index::or(made.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let);
+    if kind != CheckKind::Let { return; }
+    let said = spoken_in(&format!("This value is a part of `{}`, which this body owns, but `{}` keeps a view of it where `{}` is declared, and `{}` outlives `{}`.", root, written, want.text(), held, root), want, None);
+    state.findings.push(check_refusal("NK1102", &check_span_at(world, given, span), said, vec![], Some(String::from("Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4)."))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_place_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(format!("{}", world.words.resolve(name))) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_call_on_place_root(world, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_call_on_place_root(world, base) },
+        _ => None,
     }
 }
 
