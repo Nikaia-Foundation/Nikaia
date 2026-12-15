@@ -1,0 +1,16 @@
+/home/user/Nikaia/docs/briefs/map/issue-3684.md 634568 5 626942 4627 2989
+/home/user/Nikaia/docs/briefs/map/issue-3690.md 1958358 17 1933120 17012 8192
+/home/user/Nikaia/docs/briefs/map/issue-3698.md 1356627 14 1337588 11600 7411
+/home/user/Nikaia/docs/briefs/map/issue-3697.md 579113 9 566864 7421 4810
+/home/user/Nikaia/docs/briefs/map/issue-3699.md 505838 8 497929 5126 2767
+/home/user/Nikaia/docs/briefs/map/issue-3700.md 6230637 36 6177232 32535 20798
+/home/user/Nikaia/docs/briefs/map/issue-3707.md 503595 5 495450 5227 2908
+/home/user/Nikaia/docs/briefs/map/issue-3713.md 544881 5 533953 7730 3188
+/home/user/Nikaia/docs/briefs/map/qa/qa-task.md 519147 14 473205 42890 3024
+/home/user/Nikaia/docs/briefs/map/issue-3708.md 1919392 12 1897547 12917 8904
+/home/user/Nikaia/docs/briefs/map/issue-3625.md 510485 6 503070 4709 2694
+/home/user/Nikaia/docs/briefs/map/issue-3754.md 40075729 195 39609997 315007 150349
+/home/user/Nikaia/docs/briefs/map/issue-3764.md 517050 6 507899 5813 3326
+/home/user/Nikaia/docs/briefs/map/issue-3754-switch.md 1200484 6 1190288 5191 4993
+/home/user/Nikaia/docs/briefs/map/issue-3754-tune.md 28232634 167 27875695 262423 94190
+/home/user/Nikaia/docs/briefs/map/qa/qa-task.md 235272 4 230529 2942 1793
