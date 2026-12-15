@@ -1,0 +1,11 @@
+1. **Most time:** waiting, not thinking. The first build (about 4 min, because the binary predated HEAD), the lower-std/build/fixpoint cycle, the `it` filter run (about 3 min) and clippy took most of the clock. My own turns were few, about 35.
+2. **Looked up:** where the help string lives (`prover_walk.nika` `raw_sink_finding`). Also where `--trust` is printed, a chain across three files: `trust.nika` `render`, then `contracts/trust.rs` `render_with_escapes`, then `project.rs` `ExplainHost` `"trust"`. And where the resolved `[allow]` words are (`settings.words.allow`). The brief could have named all of these.
+3. **Checks run:** the issue's probe, the grep for existing tests, the cycle, the new test with `--bless`, 17 touched programs, `it` `map_trust::`/`single_file_verbs::`/`project::` (88 ok), `--lib project::`, clippy, fmt, pre-push, and fails-before on the old binary. Wasted: probably the `it project::` part, which only had to be ruled out, and an empty `.bounds` file I created and then deleted.
+4. **Change that would have saved the most:** have each *To build* item name its source location (function and file); the supervisor's probe had already found them. That saves the location turns of item 2.
+5. **What the issue lacked:**
+   - `wrong I5`: item 3 says `--trust` lists "the other `[allow]` keys", but it listed none, so the item was a new section, not one more key.
+   - `rules-gap`: the issue does not say that item 3 needs a few lines of Rust adapter in `project.rs`, which is the only place holding the resolved settings, despite "no new Rust".
+   - `knowledge: Core | the --trust report is assembled in project.rs ExplainHost::explain "trust" from trust.nika render plus render_escapes, and the manifest's [allow] words are settings.words.allow there`.
+6. **Traps for the next builder:**
+   - `Fact: Tests and the gate | a change to an NK help's wording also changes the help printed by scripts' own warnings (pre-push, probe), and the .stderr tests are re-recorded with one sed over "grep -rl OLD tests/", without any --bless run.`
+   - `Fact: Core | nikaia check --trust needs a FILE argument even inside a project; nikaia build --trust prints the report and then starts a cargo build.`
