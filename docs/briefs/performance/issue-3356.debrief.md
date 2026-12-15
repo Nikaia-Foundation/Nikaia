@@ -1,0 +1,15 @@
+1. **What cost the most.** Waiting on builds: one `lower-std` plus build cycle, and one clippy and test run. Working out how to count speed.nika by hand also took a few turns: the game's unit is 25,000,000 letters, not the input's 25.4 MB of bytes. So did deciding whether "at most 10.6" holds for a measured 10.64. I settled that by counting the pre-vector program again with today's compiler.
+2. **What I had to look up.** Where the old unit test went (`target_has_answers_…` program). How speed.nika looked before the vector commit (`git show 3449d8ae0`). The work directory, input and unit `game.nika` uses. The pattern for `comptime target::has` (in `benches/brc/fast-unsafe.nika`). Whether `runtime/*.nika` follows `fmt` style: it does not, and `nikaia fmt` changed its spaces to tabs throughout the file, so I put the spaces back by hand.
+3. **Checks.** I ran the cycle, the target test, two callgrind counts plus one before-count, `nm`, clippy, fmt and pre-push. The wasted one was `cargo test -p nikaia-std --lib target::`: it runs 0 tests.
+4. **One change that would have saved the most.** The issue's probe should give the exact by-hand count command (game work dir, `io-blocking.toml`, input path, unit 25,000,000) instead of "callgrind each on the game's input".
+5. **What the issue lacked.**
+   - `broke I5`: "at most 10.6" is a rounded figure. The exact before count (266,085,061 Ir, 10.64) is not in the issue, so 10.64 reads as a miss when it equals the scalar figure.
+   - `knowledge: Measuring | reverse-complement's unit is 25,000,000 letters, not the 25,416,745 bytes of target/game-bench/out/reverse-complement.input.`
+   - `knowledge: Core | crates/nikaia-std/src/runtime/*.nika is mostly not in fmt style (spaces), so nikaia fmt rewrites the whole file; keep the file's indentation.`
+6. **Traps.**
+   - `Fact: Core | nikaia fmt on a crates/nikaia-std/src/runtime/*.nika rewrites the whole file to tabs; 16 of the 19 files indent with spaces, so keep the file's spaces and do not commit fmt's rewrite.`
+   - `Fact: Tests and the gate | cargo test -p nikaia-std --lib target:: runs 0 tests; target::has is tested by tests/compiler/tests/target_has_answers_each_named_level_at_build_time.nika.`
+7. **For the next builder in this area.**
+   - `Fact: Game benchmarks | count one program by hand: copy it to target/game-bench/<game>-speed/src/main.nika, run RUSTFLAGS='-C overflow-checks=off' nikaia build --cpu=CPU there, then NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind --branch-sim=yes BIN < target/game-bench/out/<game>.input, and divide Ir by game.nika's units.`
+   - `Fact: Game benchmarks | reverse-complement speed.nika, checks off, 2026-12-06 at b3b76122: x86-64 266,085,725 Ir = 10.64 a letter (the scalar program 3449d8ae0 gives 266,085,061), x86-64-v3 203,564,708 = 8.14; md5 ce5a95c7.`
+   - `Fact: Game benchmarks | target::has(target::Instruction::ByteLookup) in a comptime picks a std::simd lookup path only where pshufb/tbl exist (x86-64-v2 and up, AArch64), since 2026-12-06 at b3b76122.`
