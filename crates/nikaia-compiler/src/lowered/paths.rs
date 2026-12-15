@@ -52,7 +52,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let open = find_text(&c, 0, "::{");
     if open >= 0 && whole.ends_with('}') {
         let prefix = slice(&c, 0, open);
-        let inside = slice(&c, open + 3, unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, 1) });
+        let inside = slice(&c, unsafe { nikaia_std::proven::add::<i64>(open, 3) }, unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, 1) });
         for one in split_top_level(&inside) { if !one.is_empty() { out.push(Export { at: nikaia_std::block::Text::from(at.to_string()), prefix: nikaia_std::block::Text::from(prefix.to_string()), name: Some(named(&one)) }); } }
         return out;
     }
@@ -65,7 +65,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let space = find_text(&c, 0, " as ");
     if space >= 0 {
         let before = slice(&c, 0, space);
-        let after_it = slice(&c, space + 4, c.len() as i64);
+        let after_it = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 4) }, c.len() as i64);
         path = nikaia_std::block::Text::from(before.trim().to_string());
         alias = Some(nikaia_std::block::Text::from(after_it.trim().to_string()));
     }
@@ -89,7 +89,7 @@ pub fn named(written: &str) -> Named {
     let space = find_text(&c, 0, " as ");
     if space < 0 { return Named { name: nikaia_std::block::Text::from(one.to_string()), alias: nikaia_std::block::Text::from(one.to_string()) }; }
     let before = slice(&c, 0, space);
-    let after_it = slice(&c, space + 4, c.len() as i64);
+    let after_it = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 4) }, c.len() as i64);
     Named { name: nikaia_std::block::Text::from(before.trim().to_string()), alias: nikaia_std::block::Text::from(after_it.trim().to_string()) }
 }
 

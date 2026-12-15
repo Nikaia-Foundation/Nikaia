@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1780] — 2026-12-15
+
+**Builders' changes (#3887, #3888, #3840)**
+- A `pub fn` whose text parameter goes into a struct that stays in its body no longer keeps the caller's argument: a caller that reads it again lends it, as for a function that is not published.
+- A struct or enum field of type text::Cursor or text::Match (also in a list or an option) now builds: it holds a view of its text, as a ref String field does (ADR-text-positions-v3 D6).
+- Found returns cross files: what a function is found to return (ADR-prover-found-facts-v1 D4, D9, D10) now holds at a call from another file of its package; each file's walks over fields and returns run once, before any file is proved.
+
 ## [0.0.1779] — 2026-12-15
 
 **Builders' changes (#3886, #3059, #3865)**

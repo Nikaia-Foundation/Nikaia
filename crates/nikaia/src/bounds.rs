@@ -242,11 +242,70 @@ pub fn hand_over(proved: &Parsed, lowered: &Parsed) {
 
 /// **What a unit's walk is handed of the package's other files**
 /// (ADR-prover-found-facts-v1 D11, #1402): their candidates its calls are
-/// asked about, and what their calls proved of its own.
+/// asked about, and what their calls proved of its own; what its own walks
+/// over fields and returns found before any file was proved (`own`, from
+/// [`found`]) and what the other files' functions are found to return
+/// (`returns`, ADR-prover-found-facts-v1 D4, #3840).
 #[derive(Clone, Default, Debug)]
 pub struct Across {
     pub foreign: Vec<nikaia_compiler::bounds_derived::DerivedFunction>,
     pub taken: BTreeMap<String, Vec<String>>,
+    pub own: Option<Found>,
+    pub returns: BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>,
+}
+
+/// What a file's walks over fields and returns found
+/// (`tools/bounds_proven.nika`'s `bounds_found`).
+pub use nikaia_compiler::bounds_proven::BoundsFound as Found;
+
+/// **What `parsed`'s walks over fields and returns find** (ADR-prover-found-facts-v1
+/// D4, #3840), with the questions kept in its book: worked out for every
+/// file of a package before any is proved, so each file's proof takes the
+/// other files' found returns and its own (`Across`).
+pub fn found(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) -> Found {
+    let across = across_of(parsed);
+    nikaia_compiler::bounds_proven::bounds_found(
+        &parsed.program,
+        &parsed.interner,
+        &beside
+            .iter()
+            .filter(|p| !std::ptr::eq(**p, parsed))
+            .map(|p| p.bounds_beside())
+            .collect::<Vec<_>>(),
+        &across.foreign.iter().collect::<Vec<_>>(),
+        &across.taken,
+        facts,
+        ledgers,
+        &mut |text, names| crate::prove::condition_nodes(text, names),
+        &mut |function, at, how, arena, known, goal| {
+            crate::proofs::in_function(function, at as usize, || {
+                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+            })
+        },
+        &mut |function, at, texts, how| {
+            crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
+        },
+    )
+}
+
+/// **The found returns of `parsed`'s own functions**, one line each, by
+/// name (#3840): what the lowering cache keys a file that calls one on
+/// (`sysroot_names`), as the callee's body is not in that key.
+pub fn found_rows(parsed: &Parsed) -> Vec<(String, String)> {
+    across_of(parsed)
+        .own
+        .map(|own| {
+            own.returns
+                .iter()
+                .map(|(name, found)| (name.clone(), format!("{found:?}")))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Each unit's [`Across`], set by the package's proof
@@ -258,6 +317,17 @@ pub fn set_across(parsed: &Parsed, across: Across) {
     if let Ok(mut all) = ACROSS.lock() {
         all.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), across);
+    }
+}
+
+/// Hands `parsed` what the other files' calls proved of its functions,
+/// beside the rest of its [`Across`].
+pub fn add_taken(parsed: &Parsed, taken: BTreeMap<String, Vec<String>>) {
+    if let Ok(mut all) = ACROSS.lock() {
+        all.get_or_insert_with(HashMap::new)
+            .entry(unit_of(parsed))
+            .or_default()
+            .taken = taken;
     }
 }
 
@@ -295,6 +365,8 @@ fn question_of(
     // What the other files' calls proved, and what they ask (#1402).
     let across = across_of(parsed);
     let _ = write!(files, " {:?}", across.taken);
+    // What the walks over fields and returns found, handed (#3840).
+    let _ = write!(files, " {:?} {:?}", across.own, across.returns);
     for function in &across.foreign {
         let _ = write!(files, " {:?}", function.name);
     }
@@ -453,6 +525,11 @@ pub fn proven_asked(
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
     let across = across_of(parsed);
+    let none = Found {
+        field_bounds: BTreeMap::new(),
+        returning: BTreeSet::new(),
+        returns: BTreeMap::new(),
+    };
     let all = nikaia_compiler::bounds_proven::bounds_proven(
         &parsed.program,
         &parsed.interner,
@@ -467,6 +544,9 @@ pub fn proven_asked(
             .collect::<Vec<_>>(),
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
+        across.own.is_some(),
+        across.own.as_ref().unwrap_or(&none),
+        &across.returns,
         facts,
         ledgers,
         nonnegative,

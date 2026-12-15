@@ -335,14 +335,21 @@ jobs:
       # (ADR-021 D14); both live in `target/nikaia-project-tests`, removed
       # again before the build is saved. The wrapper's trace says per crate
       # whether rustc ran or its outputs were reused from the store.
+      # **No near tree in the build job** (red run 49643949544): a tree
+      # restored from an older key kept units this run did not build; the
+      # step "Keep only the std of this run" removed those of the unsafe
+      # crates (tether, ...) but not the run bundle built on them, and the
+      # tree was saved under the new key. Every shard then hit exactly,
+      # dated the sources back and linked a bundle whose crates were gone
+      # ("can't find crate for `tether`"). Built from nothing, a saved tree
+      # holds only what this run built. `rlib2-` leaves that tree behind.
       - name: Restore the program std
         if: inputs.tests
         id: rlib
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
-          restore-keys: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
 
       - name: Restore the solver's rustc store
         if: inputs.tests
@@ -853,8 +860,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
-          restore-keys: rlib-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          restore-keys: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
 
       # **What `rustc` wrote for a crate is kept by the crate's emitted Rust**
       # (#2005, ADR-021 D14): `$NIKAIA_CACHE_DIR/rustc/<key>`, the key the

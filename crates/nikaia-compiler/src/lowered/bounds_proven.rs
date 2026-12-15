@@ -22,21 +22,15 @@ pub struct BoundsAllProven {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, trace: &[i64], rules_asked: bool, file: &str, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl FnMut() -> collections::BTreeSet<i64>) -> BoundsAllProven {
+pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, trace: &[i64], rules_asked: bool, file: &str, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl FnMut() -> collections::BTreeSet<i64>) -> BoundsAllProven {
     #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![] };
-    let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, words);
-    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple6530| {
-        let (_, kind) = __nikaia_tuple6530;
-        match kind {
-            FactNarrowing::Integer => true,
-            FactNarrowing::FromFloat => false,
-        }
-    }).map(|__nikaia_tuple6656| {
-        let (at, _) = __nikaia_tuple6656; let at = nikaia_std::num::value(at);
-        at
-    }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
-    bp_summed(&mut context, &facts.summaries);
-    bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep);
+    let mut context = bp_context(program, words, beside, foreign, taken, facts, ledgers, nonnegative, through_loops, trace, &mut *read);
+    if handed {
+        context.around.field_bounds = found.field_bounds.copy_owned();
+        context.around.returning = found.returning.copy_owned();
+        context.returns = found.returns.copy_owned();
+    } else { bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep); }
+    bp_returned(&mut context, returned);
     let mut bodies: Vec<&Spanned<Item>> = vec![];
     #[allow(unused_mut)] let mut owners: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     for item in program.items.iter() {
@@ -164,6 +158,47 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
     for at in folded() { out.arithmetic.insert(at); }
     bp_work_log(file, &work);
     out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BoundsFound {
+    pub field_bounds: collections::BTreeMap<String, Range>,
+    pub returning: collections::BTreeSet<String>,
+    pub returns: collections::BTreeMap<String, BoundsReturns>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) -> BoundsFound {
+    let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let lines: Vec<i64> = vec![];
+    let mut context = bp_context(program, words, beside, foreign, taken, facts, ledgers, &none, true, &lines, &mut *read);
+    bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep);
+    BoundsFound { field_bounds: context.around.field_bounds.copy_owned(), returning: context.around.returning.copy_owned(), returns: context.returns.copy_owned() }
+}
+
+pub(crate) fn bp_returned(context: &mut BoundsContext, returned: &collections::BTreeMap<String, BoundsReturns>) {
+    for (name, found) in returned.iter() {
+        if context.returns.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+        context.returns.insert(nikaia_std::block::Text::from(name.to_string()), found.clone());
+        if found.each { context.around.returning.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, trace: &[i64], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> BoundsContext {
+    let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, words);
+    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple17260| {
+        let (_, kind) = __nikaia_tuple17260;
+        match kind {
+            FactNarrowing::Integer => true,
+            FactNarrowing::FromFloat => false,
+        }
+    }).map(|__nikaia_tuple17386| {
+        let (at, _) = __nikaia_tuple17386; let at = nikaia_std::num::value(at);
+        at
+    }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
+    bp_summed(&mut context, &facts.summaries);
+    context
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -234,7 +234,7 @@ pub(crate) fn sysroot_row(rows: &mut Vec<SysrootDeclared>, key: &str, more: &[St
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String], declared: &[Vec<SysrootDeclared>], wholes: &[String], own: &Ledger, graphs: &EmitReachGraphs, fields: &collections::BTreeMap<String, Vec<FieldContract>>, fills: &SliceFills, calls: &collections::BTreeSet<String>) -> SysrootNames {
+pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String], declared: &[Vec<SysrootDeclared>], wholes: &[String], own: &Ledger, graphs: &EmitReachGraphs, fields: &collections::BTreeMap<String, Vec<FieldContract>>, fills: &SliceFills, calls: &collections::BTreeSet<String>, found: &[(String, String)]) -> SysrootNames {
     let mut read: Vec<u8> = vec![];
     sysroot_part(&mut read, "nikaia-lower-file-v2");
     sysroot_part(&mut read, compiler);
@@ -266,6 +266,7 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     for (key, row) in fills.filled.iter() { sysroot_row(&mut all, key, &none, format!("filled {} {}", key, row)); }
     for (key, row) in fills.pieces.iter() { sysroot_row(&mut all, key, &none, format!("pieces {} {}", key, row)); }
     for key in calls.iter() { sysroot_row(&mut all, key, &none, format!("called beside {}", key)); }
+    for (key, row) in found.iter() { sysroot_row(&mut all, key, &none, format!("found returns {} {}", key, row)); }
     let mut word_ids: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut word_decls: Vec<Vec<i64>> = vec![];
     for at in 0..all.len() as i64 {

@@ -2049,10 +2049,10 @@ impl SvSimplex {
         let fail = match sv_row_sum(-1, &hold, 1, &sv_row_constant(1)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let split_l = match book.split(le, ge) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let split_c = match book.split(hold, fail) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let s1 = *(&split_l.lits[0]);
-        let s2 = *(&split_l.lits[1]);
-        let a_hold = *(&split_c.lits[0]);
-        let a_fail = *(&split_c.lits[1]);
+        let s1 = *unsafe { nikaia_std::proven::read(&split_l.lits, (0) as usize) };
+        let s2 = *unsafe { nikaia_std::proven::read(&split_l.lits, (1) as usize) };
+        let a_hold = *unsafe { nikaia_std::proven::read(&split_c.lits, (0) as usize) };
+        let a_fail = *unsafe { nikaia_std::proven::read(&split_c.lits, (1) as usize) };
         let mut clauses: Vec<SvClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (side, f, weights) in [(s1, f0.clone(), side1), (s2, rest.clone(), side2)] {
             let mut parts: Vec<SvPart> = vec![SvPart { src: SvSrc::Lit(a_fail), num: f.num, scale: match f.den.checked_mul(den) { Some(__nikaia_value) => __nikaia_value, None => return None }, neg: false }, SvPart { src: SvSrc::Lit(side), num: 1, scale: 1, neg: false }];
