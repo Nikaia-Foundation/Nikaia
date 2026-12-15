@@ -1,0 +1,39 @@
+// An early `return` in a `mut self` method of a struct with a rule: the rule
+// is claimed before each return and proved from the field's entry value
+// (ADR-369 D2; #3403, which the fix for #3652 made pass).
+struct Countdown { left: i64, assert(left >= 0) }
+
+impl Countdown {
+	fn step(mut self) -> i64 {
+		if self.left == 0 { return 0 }
+		self.left
+	}
+
+	fn step_or_null(mut self) -> i64? {
+		return null if self.left == 0
+		self.left
+	}
+
+	fn step_or_null_in_a_block(mut self) -> i64? {
+		if self.left == 0 { return null }
+		self.left
+	}
+
+	fn count_down(mut self) -> i64 {
+		if self.left == 0 { return 0 }
+		self.left = self.left - 1
+		self.left
+	}
+}
+
+fn main() throws {
+	let mut c = Countdown { left: 3 }
+	println(c.step())
+	println(c.step_or_null() ?? -1)
+	println(c.step_or_null_in_a_block() ?? -1)
+	println(c.count_down())
+	let mut z = Countdown { left: 0 }
+	println(z.step())
+	println(z.step_or_null() ?? -1)
+	println(z.count_down())
+}

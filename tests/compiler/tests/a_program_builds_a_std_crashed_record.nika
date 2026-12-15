@@ -1,0 +1,25 @@
+// #3417: a program builds `task::Crashed`, a std record its contract declares
+// with `pub message: String, pub site: String`; its text fields take the
+// program's text, and the runtime's private fields their defaults (ADR-331 D5).
+// `supervisor::Escalated` (`pub message: String`) too. Both drew NK1343
+// (mismatched types, private fields) before.
+use std::supervisor
+use std::task
+
+fn crash_of(said: String) -> task::Crashed {
+	return task::Crashed { message: said, site: "src/main.nika:4" }
+}
+
+fn main() throws {
+	let c = task::Crashed { message: "a", site: "b" }
+	println(c.message)
+	println(c.site)
+	println(c.message())
+	let mut said = String()
+	said.push_str("built")
+	let d = crash_of(said)
+	println(f"{d.message} at {d.site}")
+	println(c == d)
+	let e = supervisor::Escalated { message: "gave up" }
+	println(e.message)
+}

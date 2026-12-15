@@ -1,0 +1,21 @@
+// A `let mut` local struct's field paths are names of the prover (#3428,
+// ADR-prover-walk-v1 D3, D15): a struct literal's fields start at what is
+// written, follow each write, and a claim on them is proved.
+struct P {
+	n: i64,
+	m: i64,
+}
+
+fn main() throws {
+	let mut p = P { n: 1, m: 2 }
+	if p.n > 0 {
+		assert(p.n > 0)
+	}
+	assert(p.n + p.m == 3)
+	println(p.n)
+	p.n = 5
+	assert(p.n == 5)
+	p.m += p.n
+	assert(p.m == 7)
+	println(f"{p.n} {p.m}")
+}
