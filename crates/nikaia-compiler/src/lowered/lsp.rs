@@ -268,15 +268,15 @@ pub(crate) fn lsp_hex(b: u8) -> i64 {
 
 #[inline(always)]
 pub(crate) fn lsp_position(source: &str, at: i64) -> (i64, i64) {
-    let mut line = 0;
-    let mut column = 0;
+    let mut line: i64 = 0;
+    let mut column: i64 = 0;
     let mut byte: i64 = 0;
     for c in source.chars() {
         if byte >= at { break; }
         let code = c as i64;
         byte += if code < 128 { 1 } else if code < 2048 { 2 } else if code < 65536 { 3 } else { 4 };
         if c == '\n' {
-            line += 1;
+            line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
             column = 0;
         } else { column += if code < 65536 { 1 } else { 2 }; }
     }

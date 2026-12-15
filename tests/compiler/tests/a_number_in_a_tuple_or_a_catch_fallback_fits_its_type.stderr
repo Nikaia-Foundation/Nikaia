@@ -1,0 +1,33 @@
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_number_in_a_tuple_or_a_catch_fallback_fits_its_type.nika:23:2
+    |
+ 23 | 	return (1, 300)
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_number_in_a_tuple_or_a_catch_fallback_fits_its_type.nika:27:2
+    |
+ 27 | 	let t: (i64, u8) = (1, 300)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `256` doesn't fit in a `u8`.
+   --> tests/a_number_in_a_tuple_or_a_catch_fallback_fits_its_type.nika:28:2
+    |
+ 28 | 	let a = small(5) catch { (2, 256) }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_number_in_a_tuple_or_a_catch_fallback_fits_its_type.nika:29:2
+    |
+ 29 | 	let b = one(5) catch { 300 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+4 type errors
