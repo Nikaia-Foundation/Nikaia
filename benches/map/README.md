@@ -765,3 +765,97 @@ unchanged, the order of iteration included.
 `switch.patch` is now the switch itself, the diff from `map.rs` over
 hashbrown to `map.rs` over the table: `measure.nika` reverses it to build
 the hashbrown side, and `std` as the working tree has it is the table side.
+
+## No map slower than on hashbrown: word keys done, text keys left (2026-12-15, on e3881f46, #3905)
+
+`switch.patch` no longer reversed onto `map.rs` after "A map placed in the
+block or the turn grows there" (896526e1): it is made again, from the
+hashbrown `map.rs` of bfdf830b with that commit's places merged in (the
+`_in` forms, `Asked` and `Grows` as markers, every place outside, since
+hashbrown grows only through the allocator it keeps). The figures before
+this round, on e3881f46 with the new patch (`measure.nika`'s method):
+
+| Workload | hashbrown | Nikaia table (e3881f46) | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,364,511 | 152,685,213 | +2.2 % |
+| `std_map.nika` churn | 16,178,839 | 17,021,196 | +5.2 % |
+| `std_map.nika` brc | 294,800,998 | 305,704,464 | +3.7 % |
+| `examples/1brc.nika` | 149,479,678 | 154,535,378 | +3.4 % |
+| `benches/brc/naive.nika` | 370,131,967 | 381,069,662 | +3.0 % |
+| game k-nucleotide | 391,104,616 | 405,551,953 | +3.7 % |
+| game binary-trees 16 | 804,543,598 | 804,543,544 | 0.0 % |
+
+**By function** (callgrind, self): for a word key the whole gap was the
+vacant insert kept out of line. k-nucleotide's `count` was even
+(350,550,680 against 350,473,230), and `MapTable::insert` counted
+15,881,440 more; knuc's `insert` 16,606,387, churn's 2,562,787. With the
+table's insert inlined, `VacantEntry::insert_entry` (`#[inline]`) stayed
+out of line instead: 13,609,260 in knuc. For a text key the gap is in the
+caller's loop (`__nikaia_main`'s closure, `accepted` of `1brc.nika`'s
+fold): naive 226,317,786 against 215,403,120, 1brc 142,844,283 against
+139,121,142.
+
+**Per instruction** (`debug = "line-tables-only"`, `--dump-instr=yes`,
+naive's loop): the entry held the bucket's index and worked its slot out
+again after the probe had it (`not`, `lea`, `lea`, `add`, 4 instructions a
+row); the rest is register allocation in the program's own loop (more
+`mov`s around `lines()` and `find`, the `0xfefe..` constant held in a
+register), and in the probe `movzx r8d, r8w; jmp` before the first set bit
+and `jne; jmp` where hashbrown, whose `eq` is `likely`, has one `je` (1brc,
+about 3 instructions a row of a key of 8 to 16 bytes).
+
+What changed:
+
+* **A word key's vacant insert is inlined** (`MapTable::insert_here`,
+  `runtime::insert_inlined`: where the map does not read the key), and a
+  vacant entry's `insert` and `insert_entry` are `#[inline(always)]`.
+* **A text key's vacant insert is one call** (`vacant_insert_out` in
+  `map.rs`: the growth check, the insert and the slot), not the `Asked`
+  growth test and the table's call inlined into the loop.
+* **The occupied entry holds its slot as the bytes from it to the control
+  bytes** (`gap_of`, a number), not the bucket's index: the slot is not
+  worked out again. `find_index` is gone; the entry calls `find`.
+
+Each variant, `brc` / `1brc` / `naive` against hashbrown:
+
+| Entry holds | Vacant insert of a text key | `std_map.nika` brc | 1brc | naive |
+| :--- | :--- | ---: | ---: | ---: |
+| index (word keys inlined only) | table's call, inlined test | +4.0 % | +3.4 % | +3.0 % |
+| index | one call | +2.8 % | +3.3 % | +3.7 % |
+| slot pointer (`NonNull`) | table's call, inlined test | +1.0 % | +2.8 % | +8.1 % |
+| slot pointer (`NonNull`) | one call | +0.9 % | +2.8 % | +8.6 % |
+| slot as an integer address | one call | +0.9 % | +2.8 % | +1.6 % |
+| slot's distance from `end` (applied) | one call | +1.4 % | +2.8 % | +1.9 % |
+| distance by `offset_from_unsigned` | one call | +1.4 % | +2.8 % | +1.9 % |
+
+The slot held as a pointer brings naive's per-row `bcmp` back: the loop
+keeps `lines()`' `CharSearcher` on the stack (`[rsp+0x80]`), so its
+needle's length is read from memory and the compare is a call; held as a
+number it is not. The integer address saves the `mov; sub` of the distance
+but needs an exposed provenance; it is not applied. `byte_blocks::high_bits`
+cutting the movemask to `u32` in place of `u16` changes no count.
+
+All seven, as applied (`nikaia run benches/map/measure.nika`, the outputs
+the same, byte for byte):
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,364,509 | 143,791,889 | -3.6 % |
+| `std_map.nika` churn | 16,178,836 | 15,858,934 | -1.9 % |
+| `std_map.nika` brc | 294,800,998 | 298,974,665 | +1.4 % |
+| `examples/1brc.nika` | 149,487,987 | 153,709,398 | +2.8 % |
+| `benches/brc/naive.nika` | 370,131,967 | 377,185,168 | +1.9 % |
+| game k-nucleotide | 391,104,612 | 381,532,392 | -2.3 % |
+| game binary-trees 16 | 804,543,598 | 804,543,544 | 0.0 % |
+
+`--bounds` of `runtime/table.nika`: 24 indexes, 23 proved (the one fewer
+was `find_index`'s, proved); 210 operations, 193 proved. `--asserts`: 234
+of 234.
+
+Left, the three text-key workloads: the probe's layout (`movzx; jmp`
+before the first bit, the match not the fall-through: Nikaia has no
+branch weight to give `eq`'s answer) and the register pressure of the
+caller's loop. The next candidate is the issue's item 3, a key of up to 16
+bytes kept as its words beside the slot, so a probe compares two words and
+the length without loading the stored key's pointer (about 3 instructions
+a row of naive's 8-to-16-byte keys).

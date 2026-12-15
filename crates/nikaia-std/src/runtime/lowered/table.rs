@@ -245,31 +245,6 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find_index(&self, hash: u64, eq: &mut impl FnMut(&T) -> bool) -> Option<i64> {
-        ();
-        ();
-        let tag = tag_of(hash);
-        let mut pos = (hash & self.mask as u64) as i64;
-        let mut stride: i64 = 0;
-        let slots = self.end;
-        let control = unsafe { slots.cast::<u8>() };
-        unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            loop {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (pos) as usize) });
-                for bit in group.eq(simd::splat(tag)).positions() {
-                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
-                    if eq(&(*(self.slot(slots, index)).as_ptr().add((0) as usize))) { return Some(index); }
-                }
-                if group.eq(simd::splat(255u8)).any() { return None; }
-                stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
-                pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
-            }
-        }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub fn find_or_insert<P: raw::Place>(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
         ();
         ();
@@ -360,6 +335,20 @@ impl<T> MapTable<T> {
     // this was written - see `contracts::sync`.
     #[inline(never)]
     pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
+        ();
+        ();
+        ();
+        ();
+        {
+            ();
+            ();
+            self.insert_here::<P>(hash, value, &mut *hasher)
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub fn insert_here<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         let slots = self.end;
