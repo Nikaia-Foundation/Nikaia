@@ -1,0 +1,51 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 4 tests
+program "a_list_read_is_rusts_own_index" (tests/a_list_read_is_rusts_own_index.nika) ... ok
+program "a_proved_check_at_off_is_the_language_check" (tests/a_proved_check_at_off_is_the_language_check.nika) ... ok
+program "a_wrong_proof_at_off_stops_naming_the_compiler" (tests/a_wrong_proof_at_off_stops_naming_the_compiler.nika) ... FAILED
+program "lower_std_tested_file_proved_once" (tests/lower_std_tested_file_proved_once.nika) ... ok
+
+failures:
+
+--- program "a_wrong_proof_at_off_stops_naming_the_compiler" (tests/a_wrong_proof_at_off_stops_naming_the_compiler.nika)
+standard output (- expected, + printed):
+  as proved: exit 0: 3, exit 0: 6
++ cache entries edited: false
++ wrong read: exit 0: 3
++ wrong sum: exit 0: 6
+- cache entries edited: true
+- wrong read: exit 101: src/main.nika:5: the program stopped: the compiler proved this index inside the list and it does not hold: index out of bounds: the len is 3 but the index is 3 (a defect of the compiler, not of the program)
+- wrong sum: exit 101: src/main.nika:12: the program stopped: the compiler proved this sum inside i64 and it does not hold: attempt to add with overflow (a defect of the compiler, not of the program)
+  unproved: exit 101: src/main.nika:23: the program stopped: index out of bounds: the len is 3 but the index is 3
+
+test result: FAILED. 3 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+dec60a1c3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+72f85138f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5dc1b7a94 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4fb0f81eb Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8e239e298 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+87b2bc917 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+fe65c4983 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c686ff6b2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+398802d1b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ce01907d0 task-block: a box built in the block or a turn is cut without a call, inlined where it is built (binary-trees 76.4 -> 55.9 Ir a node)
+babd329c0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8909e604c docs/generated-code.md: the helpers the emitter writes, their counts, cost and fate
+3b5445b1f A list's read is Rust's own &xs[i], not index::get (callgrind O0 89 -> 59 Ir/read, O3 10 -> 10)
+753a5bbb6 ADR-output-buffering-v1: a task's end and suspension order the output, no registry
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-3558.md
+/home/user/Nikaia/docs/briefs/performance/issue-3558.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-3560.md
+/home/user/Nikaia/docs/briefs/performance/issue-3560.md.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
