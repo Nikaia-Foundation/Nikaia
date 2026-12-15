@@ -375,7 +375,11 @@ impl MapTable[T] {
 	}
 
 	/// Room for one more made, out of line, and the bucket its probe finds
-	/// first: `insert`'s cold path.
+	/// first: `insert`'s cold path. Never inlined, as hashbrown's
+	/// `reserve_rehash` is not (#3754): inlined, the growth made the loop
+	/// around a map's `entry` so large that `benches/brc/naive.nika`'s
+	/// `lines()` lost its state to the stack and called `bcmp` once a row.
+	@inline(never)
 	fn insert_grown(mut self, hash: u64, hasher: fn(ref T) -> u64 sync) -> i64 sync {
 		self.reserve(1, hasher)
 		let grown = self.end
@@ -435,7 +439,9 @@ impl MapTable[T] {
 	}
 
 	/// An in-place rehash where half the capacity would do, else a table
-	/// large enough (`reserve_rehash_inner`).
+	/// large enough (`reserve_rehash_inner`). Cold and never inlined, as
+	/// hashbrown's is (#3754).
+	@inline(never)
 	fn reserve_rehash(mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
 		let wanted = self.items + additional
 		let full = capacity_of(self.mask)

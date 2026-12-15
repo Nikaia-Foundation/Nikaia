@@ -351,6 +351,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(never)]
     pub(crate) fn insert_grown(&mut self, hash: u64, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
         ();
         ();
@@ -447,6 +448,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(never)]
     pub(crate) fn reserve_rehash(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
