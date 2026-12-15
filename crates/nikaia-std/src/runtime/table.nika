@@ -214,9 +214,11 @@ impl MapTable[T] {
 
 	/// The bucket whose slot `bucket` is, a pointer `find`, `find_or_insert`
 	/// or `insert` handed out (hashbrown's `Bucket::to_base_index`): the
-	/// slots between it and the control bytes, counted from 1.
+	/// slots between it and the control bytes, counted from 1. `map.rs`'s
+	/// vacant entry turns `insert`'s slot into the bucket its occupied entry
+	/// holds.
 	@inline(always)
-	fn index_of(ref self, bucket: raw::PointerMut[T]) -> i64 sync {
+	pub fn index_of(ref self, bucket: raw::PointerMut[T]) -> i64 sync {
 		let step = if raw::size_of[T]() == 0 { raw::align_of[T]() } else { raw::size_of[T]() }
 		let slots = self.end
 		let gap = unsafe { slots.to_address().wrapping_sub(bucket.to_address()) }
@@ -294,6 +296,37 @@ impl MapTable[T] {
 					let bucket = self.slot(slots, index)
 					if eq(bucket[0]) {
 						return bucket
+					}
+				}
+				if group.eq(simd::splat(0xFF)).any() {
+					return null
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// The bucket of the element `eq` says yes to, or nothing: `find` by
+	/// index, for `map.rs`'s entry, which holds the bucket's index and not
+	/// its slot (#3754: the slot held from `entry` to `and_modify` is one
+	/// more value live across the caller's loop, and cost
+	/// `benches/brc/naive.nika` 5 %).
+	@inline(always)
+	pub fn find_index(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> i64? sync {
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					if eq(self.slot(slots, index)[0]) {
+						return index
 					}
 				}
 				if group.eq(simd::splat(0xFF)).any() {

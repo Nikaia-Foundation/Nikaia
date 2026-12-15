@@ -643,3 +643,56 @@ in place of a `NonNull` (no niche in the `Entry` enum) changes nothing,
 `find` to `and_modify` is one more value live across naive's loop, which
 then keeps `lines()`' state on the stack, so the searcher's needle length is
 no longer a constant (the check: the loop's `rsp` loads in both binaries).
+
+## The entry back on the index (2026-12-15, on 53be7bce, #3754)
+
+`find` and `find_or_insert` of `runtime/table.nika` still hand back the slot;
+the entry holds the bucket's index again: `HashMap::entry` calls the new
+`find_index` (the probe of `find`, answering the index), and a vacant entry's
+`insert_entry` turns `insert`'s slot into its index with `index_of`, now
+`pub`. `switch.patch` holds the change. `--bounds`: 25 indexes, 24 proved;
+212 operations, 195 proved. `--asserts`: 230 of 230. Counted with
+`measure.nika` (method as the section before), the outputs the same, byte
+for byte:
+
+| Workload | hashbrown | table, bucket (53be7bce) | table, entry on the index |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,361,536 | 149,801,121 (+0.3 %) | 154,775,463 (+3.6 %) |
+| `std_map.nika` churn | 16,173,401 | 16,886,608 (+4.4 %) | 16,903,347 (+4.5 %) |
+| `std_map.nika` brc | 296,544,429 | 309,246,991 (+4.3 %) | 309,032,466 (+4.2 %) |
+| `examples/1brc.nika` | 149,474,986 | 153,410,204 (+2.6 %) | 154,551,834 (+3.4 %) |
+| `benches/brc/naive.nika` | 370,130,488 | 416,038,019 (+12.4 %) | 394,974,859 (+6.7 %) |
+| game k-nucleotide | 391,104,099 | 399,050,603 (+2.0 %) | 390,583,073 (0.0 %) |
+| game binary-trees 16 | 931,658,877 | 931,658,815 | 931,658,811 |
+
+naive is still past the 5 % line, so `map.rs` stays on hashbrown.
+
+**Where naive's 24.8 M go** (both builds with `debug =
+"line-tables-only"`, callgrind `--dump-instr=yes`, per instruction of the
+loop): all of it is in the program's main closure (240.2 M against 215.4 M;
+hashbrown's build inlines the closure into `block_on`, the table's does not).
+Conditional branches are the same, so it is straight-line work, about 25
+instructions a row:
+
+* about 10 are stack traffic (21.8 against 11.6 a row): the rest of the
+  text `lines()` walks (`[rsp+0x40]`, read four times a row, where
+  hashbrown's build keeps it in `r14`), the key's length (`[rsp]`, spilled
+  in the reading's digit loop and compared from memory in `same_text`),
+  `[rsp+0x48]` and `[rsp+0x130]` stored and reloaded once a row;
+* about 6 work the found bucket's address out of the index again (`not`,
+  `lea`, `add`, `lea`, `add`) and reload a constant whose register the index
+  took (`movabs r13, 0xfefe...`); hashbrown's `and_modify` writes through
+  the `Bucket` pointer `find` left in a register;
+* about 4 are `same_text`'s `n < 8`, which hashbrown's build folds away
+  (the query's length is known to be 8 or more there, and `n == len`), and
+  the table's build merges into the `n != len` branch;
+* the rest spread over `str/mod.rs`, `str/iter.rs` and `pattern.rs` (+3.0,
+  +2.6, +1.0 M), the same register pressure around `lines()`.
+
+Ruled out, each a build of naive against the switched copy: the equality
+handed to `find_index` by value, as hashbrown's `find` takes it, not `&mut`
+(396,541,687, worse); the entry holding the slot made from `find_index`'s
+index after the probe, as hashbrown's `find` makes its `Bucket`
+(394,060,041, 0.9 M better). Why the table's loop holds more values than
+hashbrown's, and why the closure is not inlined into `block_on`, is not
+traced.
