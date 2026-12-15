@@ -49,8 +49,10 @@ row check.gate compile 1361648687 2 bb497b1bbbf77925 {nikaia} check --bounds scr
 count perf-aarch64 check.gate 878423148
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
-# the chain. Recorded by the supervisor's first `--bless`.
-row check.chain compile 0 2 - {nikaia} check --bounds benches/sum-chain.nika
+# the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
+# 49666958592.
+row check.chain compile 1082438762 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+count perf-aarch64 check.chain 508458007
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 #
