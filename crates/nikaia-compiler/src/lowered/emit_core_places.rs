@@ -623,7 +623,10 @@ impl EmitState {
             let boxed = self.is_boxed_field(&owner, &plain);
             let mut before = nikaia_std::block::Text::from(around_before.to_string());
             let mut after = nikaia_std::block::Text::from(around_after.to_string());
-            if boxed {
+            if boxed && walk.here_block && boxed_built != "new" {
+                before = format!("nikaia_std::block::Boxed::{}_in({}", boxed_built, around_before);
+                after = format!("{}, __here)", around_after);
+            } else if boxed {
                 before = format!("nikaia_std::block::Boxed::{}({}", boxed_built, around_before);
                 after = format!("{})", around_after);
             }

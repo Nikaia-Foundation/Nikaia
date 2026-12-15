@@ -84,7 +84,7 @@ fn main() throws {
     println("== the integrator merges it")
     let said = drive(nikaia, repo, red, ["--queue-merge-using", "echo regenerated > crates/nikaia-compiler/src/lowered/a.rs", "true", "true", "briefs/red", "bugs", "solver", "map"])
     println(named(lane, named(red, said)))
-    println(named(red, sh(red, "git log --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
+    println(named(red, sh(red, "git log --first-parent --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
     println("== merged again")
     println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", "false", "false", "true", "briefs/red", "bugs"]))))
     println("== once it is on develop")

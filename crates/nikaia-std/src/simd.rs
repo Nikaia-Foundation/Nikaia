@@ -462,6 +462,19 @@ impl<T: Lane, const N: usize> Fixed<T, N> {
         Fixed(std::array::from_fn(|i| self.0[of.0[i] as usize & (N - 1)]))
     }
 
+    /// The lanes of `self` and `other` written one after the other, in the
+    /// order `of` names them: below `N` a lane of `self`, from `N` on lane
+    /// `of[i] - N` of `other` (ADR-377 D12). The checker has proved each index
+    /// constant and below `2N` (`NK1298`), so the mask only keeps the lowering
+    /// free of a check; the backend matches the pattern (D6).
+    #[inline(always)]
+    pub fn shuffle_with(self, other: Self, of: Fixed<u8, N>) -> Self {
+        Fixed(std::array::from_fn(|i| {
+            let k = of.0[i] as usize & (2 * N - 1);
+            if k < N { self.0[k] } else { other.0[k - N] }
+        }))
+    }
+
     /// The number of lanes.
     #[inline(always)]
     pub fn count(self) -> i64 {

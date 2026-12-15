@@ -86,6 +86,23 @@ fn slot_mut<'a, K, V>(table: &MapTable<(K, V)>, index: i64) -> &'a mut (K, V) {
     unsafe { &mut *table.bucket(index).as_ptr() }
 }
 
+/// The bytes from the slot `bucket` to the table's control bytes, which an
+/// occupied entry holds in place of the slot (#3905).
+#[inline(always)]
+fn gap_of<T>(table: &MapTable<T>, bucket: NonNull<T>) -> usize {
+    (table.end.as_ptr() as usize).wrapping_sub(bucket.as_ptr() as usize)
+}
+
+/// The slot `gap` bytes below the table's control bytes, `gap_of` of it.
+/// Wrapping, as the table's `slot` is for a slot of no size, whose address
+/// lies below the region.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn at_gap<T>(table: &MapTable<T>, gap: usize) -> NonNull<T> {
+    // SAFETY: `gap` is `gap_of` of a slot the table handed out, never null.
+    unsafe { NonNull::new_unchecked(table.end.as_ptr().wrapping_byte_sub(gap)) }
+}
+
 /// The element of the slot `bucket`, which the table's `find`, `find_or_insert`
 /// or `insert` handed out (hashbrown's `Bucket::as_ref`), borrowed for the
 /// borrow `'a` the caller holds of the table.
@@ -239,13 +256,16 @@ pub trait Grows: Copy {
         eq: &mut impl FnMut(&T) -> bool,
         hasher: &mut impl FnMut(&T) -> u64,
     ) -> (Option<NonNull<T>>, i64);
-    /// The table's `insert`, grown in this place where it must.
+    /// The table's `insert`, grown in this place where it must; inlined
+    /// (`insert_here`) where `here`, a constant at each call
+    /// (`runtime::insert_inlined`).
     fn insert<T>(
         self,
         table: &mut MapTable<T>,
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
+        here: bool,
     ) -> NonNull<T>;
     /// The table's `reserve`, a new region in this place.
     fn reserve<T>(
@@ -275,7 +295,11 @@ impl<P: Place> Grows for P {
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
+        here: bool,
     ) -> NonNull<T> {
+        if here {
+            return table.insert_here::<P>(hash, value, hasher);
+        }
         table.insert::<P>(hash, value, hasher)
     }
 
@@ -324,8 +348,12 @@ impl Grows for Asked {
         hash: u64,
         value: T,
         hasher: &mut impl FnMut(&T) -> u64,
+        here: bool,
     ) -> NonNull<T> {
         if table.growth_left > 0 {
+            if here {
+                return table.insert_here::<raw::Outside>(hash, value, hasher);
+            }
             return table.insert::<raw::Outside>(hash, value, hasher);
         }
         insert_asked(table, hash, value, hasher)
@@ -585,10 +613,13 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         let table = &mut self.table;
         let (found, hash) = with_key!(hash_builder, &key, |hash, eq| {
             let mut eq = eq;
-            (table.find_index(hash, &mut eq), hash)
+            (table.find(hash, &mut eq), hash)
         });
         match found {
-            Some(index) => Entry::Occupied(OccupiedEntry { table, index }),
+            Some(bucket) => Entry::Occupied(OccupiedEntry {
+                bucket: gap_of(table, bucket),
+                table,
+            }),
             None => Entry::Vacant(VacantEntry {
                 hash,
                 key,
@@ -870,12 +901,15 @@ pub enum Entry<'a, K, V, S, G = Asked> {
     Vacant(VacantEntry<'a, K, V, S, G>),
 }
 
-/// A place that holds an entry: its bucket's index, not its slot (#3754:
-/// a slot pointer held from `entry` to `and_modify` is one more value live
-/// across the caller's loop, and cost `benches/brc/naive.nika` 5 %).
+/// A place that holds an entry: its slot as the bytes from it to the
+/// control bytes (`gap_of`), a number. Held as a pointer from `entry` to
+/// `and_modify`, the slot made `benches/brc/naive.nika`'s loop keep the
+/// state of `lines()` on the stack and call `bcmp` once a row (+8.6 %); held
+/// as the bucket's index, the address was worked out again, 4 instructions
+/// a row (#3754, #3905).
 pub struct OccupiedEntry<'a, K, V> {
     table: &'a mut MapTable<(K, V)>,
-    index: i64,
+    bucket: usize,
 }
 
 /// A place a key names that holds nothing yet; its insert grows the table
@@ -965,29 +999,30 @@ impl<'a, K: Hash, V, S: BuildHasher, G: Grows> Entry<'a, K, V, S, G> {
     }
 }
 
+#[allow(unsafe_code)]
 impl<'a, K, V> OccupiedEntry<'a, K, V> {
     /// The key as stored.
     #[inline]
     pub fn key(&self) -> &K {
-        &slot(self.table, self.index).0
+        &held::<K, V>(at_gap(self.table, self.bucket)).0
     }
 
     /// The value.
     #[inline]
     pub fn get(&self) -> &V {
-        &slot(self.table, self.index).1
+        &held::<K, V>(at_gap(self.table, self.bucket)).1
     }
 
     /// The value, changeable.
     #[inline]
     pub fn get_mut(&mut self) -> &mut V {
-        &mut slot_mut(self.table, self.index).1
+        &mut held_mut::<K, V>(at_gap(self.table, self.bucket)).1
     }
 
     /// The value, changeable for as long as the map is borrowed.
     #[inline]
     pub fn into_mut(self) -> &'a mut V {
-        &mut slot_mut(self.table, self.index).1
+        &mut held_mut::<K, V>(at_gap(self.table, self.bucket)).1
     }
 
     /// Puts `value` there, handing back the one that was.
@@ -1006,7 +1041,7 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     #[inline]
     pub fn remove_entry(self) -> (K, V) {
         self.table
-            .remove_at(self.index)
+            .remove_at(self.table.index_of(at_gap(self.table, self.bucket)))
             .expect("an occupied entry holds its pair")
     }
 }
@@ -1025,28 +1060,62 @@ impl<'a, K: Hash, V, S: BuildHasher, G: Grows> VacantEntry<'a, K, V, S, G> {
     }
 
     /// Puts `value` there.
-    #[inline]
+    #[inline(always)]
     pub fn insert(self, value: V) -> &'a mut V {
         self.insert_entry(value).into_mut()
     }
 
     /// Puts `value` there, handing back the filled place
-    /// (`HashTable::insert_unique`).
-    #[inline]
+    /// (`HashTable::insert_unique`). Always inlined, as the combinators are:
+    /// where the key is not read the table's insert is inlined here too
+    /// (`runtime::insert_inlined`), and a call to this one cost `std_map.nika`
+    /// knuc 13.6 M instructions (#3905).
+    #[inline(always)]
     pub fn insert_entry(self, value: V) -> OccupiedEntry<'a, K, V> {
-        let hash_builder = self.hash_builder;
-        let bucket = self.place.insert(
-            self.table,
-            self.hash,
-            (self.key, value),
-            &mut |(k, _): &(K, V)| hash_of(hash_builder, k),
-        );
-        let index = self.table.index_of(bucket);
+        let pair = (self.key, value);
+        let bucket = if runtime::insert_inlined::<K>() {
+            vacant_insert(self.table, self.hash, pair, self.hash_builder, self.place)
+        } else {
+            vacant_insert_out(self.table, self.hash, pair, self.hash_builder, self.place)
+        };
+        let bucket = gap_of(self.table, bucket);
         OccupiedEntry {
             table: self.table,
-            index,
+            bucket,
         }
     }
+}
+
+/// A vacant entry's insert: the pair put in, grown in the place `G` where
+/// it must, and its bucket.
+#[inline(always)]
+fn vacant_insert<K: Hash, V, S: BuildHasher, G: Grows>(
+    table: &mut MapTable<(K, V)>,
+    hash: u64,
+    pair: (K, V),
+    hash_builder: &S,
+    place: G,
+) -> NonNull<(K, V)> {
+    place.insert(
+        table,
+        hash,
+        pair,
+        &mut |(k, _): &(K, V)| hash_of(hash_builder, k),
+        true,
+    )
+}
+
+/// `vacant_insert` out of line, one call, where the table keeps a vacant
+/// insert out of the caller's loop (`runtime::insert_inlined`).
+#[inline(never)]
+fn vacant_insert_out<K: Hash, V, S: BuildHasher, G: Grows>(
+    table: &mut MapTable<(K, V)>,
+    hash: u64,
+    pair: (K, V),
+    hash_builder: &S,
+    place: G,
+) -> NonNull<(K, V)> {
+    vacant_insert(table, hash, pair, hash_builder, place)
 }
 
 impl<K: fmt::Debug, V: fmt::Debug, S, G> fmt::Debug for Entry<'_, K, V, S, G> {

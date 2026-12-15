@@ -197,168 +197,168 @@ impl EmitState {
 		if group == 0
 			&& widened.len() > 0
 			&& (widened.len() == 1 || self.sums.get(widened) != null) {
-				let held_channel = self.channel_of(world, widened, true, "", "", false)
-				let narrowing = self.group_narrowing(world, key, widened, channel)
-				let held_ret = f" -> {self.rust_result()}<{returned}, {held_channel}>"
-				let mut inner = EmitOut::empty()
-				self.emit_function_body(
-					world,
-					walk,
-					inner,
-					host,
-					body,
-					depth,
-					throws_,
-					returns_value,
-					awaited,
-					key,
-					held_channel,
-					host.counts_steps(),
-					host.skip_free_at_exit(),
-				)
-				if pausing != "" {
-					out.push(f"{{ {narrowing.0}(async ||{held_ret} ")
-					out.append(inner)
-					out.push(f")().await{narrowing.1} }}")
-				} else {
-					out.push(f"{{ {narrowing.0}(||{held_ret} ")
-					out.append(inner)
-					out.push(f")(){narrowing.1} }}")
-				}
-				walk.async_pausing = outer_pausing
-			} else if group == 0 {
-				self.emit_function_body(
-					world,
-					walk,
-					out,
-					host,
-					body,
-					depth,
-					throws_,
-					returns_value,
-					awaited,
-					key,
-					channel,
-					host.counts_steps(),
-					host.skip_free_at_exit(),
-				)
-				walk.async_pausing = outer_pausing
+			let held_channel = self.channel_of(world, widened, true, "", "", false)
+			let narrowing = self.group_narrowing(world, key, widened, channel)
+			let held_ret = f" -> {self.rust_result()}<{returned}, {held_channel}>"
+			let mut inner = EmitOut::empty()
+			self.emit_function_body(
+				world,
+				walk,
+				inner,
+				host,
+				body,
+				depth,
+				throws_,
+				returns_value,
+				awaited,
+				key,
+				held_channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			if pausing != "" {
+				out.push(f"{{ {narrowing.0}(async ||{held_ret} ")
+				out.append(inner)
+				out.push(f")().await{narrowing.1} }}")
 			} else {
-				// **The body is the group of its `async e`** (ADR-async-v7
-				// D9, D21, #988): it runs as `task::group`'s function,
-				// so a `return` or a failure leaves only after every
-				// task it started has ended.
-				let mut inner = EmitOut::empty()
-				let outer_groups = walk.async_groups.clone()
-				walk.async_groups = [group]
-				// **Its gate** (ADR-async-v7 D18, D37): std's
-				// strategy decides when each task starts, where
-				// the function pauses; one that never pauses
-				// runs each task to its end where it starts, so
-				// every start is admitted.
-				let outer_gates = walk.async_gates.clone()
-				walk.async_gates = []
-				if pausing != "" {
-					walk.async_gates = [group]
-				}
-				// **The group carries its handles' sets to their
-				// joins** (ADR-async-v7 D40): where a task fails
-				// with more than the function does, the body
-				// fails in the sum of both, and the group's end
-				// hands on the function's own.
-				let widened = self.group_widened(world, key)
-				let mut narrowing: (String, String) = ("", "")
-				let mut group_channel: String = channel.clone()
-				let mut group_ret: String = ret.clone()
-				if widened.len() == 1 || self.sums.get(widened) != null {
-					group_channel = self.channel_of(world, widened, true, "", "", false)
-					narrowing = self.group_narrowing(world, key, widened, channel)
-					group_ret = f" -> {self.rust_result()}<{returned}, {group_channel}>"
-				}
-				let group_throws = throws_ || narrowing.0 != ""
-				// A pausing group's body finishes its rests where it leaves
-				// early (ADR-async-v7 D21, #3103), in functions of this type.
-				if pausing != "" {
-					walk.async_body_ret = group_ret.clone()
-				}
-				self.emit_function_body(
-					world,
-					walk,
-					inner,
-					host,
-					body,
-					depth,
-					group_throws,
-					returns_value,
-					awaited,
-					key,
-					group_channel,
-					host.counts_steps(),
-					host.skip_free_at_exit(),
-				)
-				walk.async_body_ret = null
-				walk.async_gates = outer_gates
-				walk.async_groups = outer_groups
-				walk.async_pausing = outer_pausing
-				walk.async_pending = []
-				walk.async_handles.clear()
-				if pausing == "" && inner.buf.contains(".await") {
-					throw EmitRefused {
-						message: "The compiler can't translate `async e` yet in a function that pauses.",
-						at: body.stmts[0].span.start,
-					}
-				}
-				let name = emit_async_group_name(group)
-				// **A channel that cannot carry a crash** (ADR-328
-				// D8, #1360, ADR-async-v7 D35): no task can panic,
-				// or each reads its own crash, so the tasks fail
-				// in `task::OrCrash` of it and the function's
-				// failures leave through the group's value.
-				let grouped = group_throws
-					&& self.emit_async_tasks_channel(group_channel) == group_channel
-				let raised = group_throws && !grouped
-				// **A failure of a task nobody read arrives at
-				// the group's end** (ADR-async-v7 D23): the
-				// function's own name, as its raise sites are.
-				let named = key.rsplit("::").next() ?? ""
-				let site = f"&{rust_string(named)}"
-				let mut arriving: String = ""
-				let mut arrived: String = ""
-				if grouped || raised {
-					arriving = "nikaia_std::error::arrived("
-					arrived = f", {site})"
-				}
-				if pausing != "" {
-					// **A function that pauses** (D20, #1226): its
-					// body is a future over the group, polled
-					// where the function is awaited.
-					if grouped {
-						out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused::<_, {group_channel}>({name}, (async ||{group_ret} ")
-					} else if raised {
-						out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused_raised({name}, (async ||{group_ret} ")
-					} else {
-						out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, (async ||{group_ret} ")
-					}
-					// The gate and its tasks' line are made inside
-					// the group's function, before its body, so
-					// the rests they keep never outlive what they
-					// borrow.
-					let made = emit_gate_made(inner.buf)
-					out.push(f"{{ let {name}_gate = nikaia_std::task::Gate::{made}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); let {name}_waiting = nikaia_std::task::Waiting::new(&{name}_gate); ")
-					out.append(inner)
-					out.push(f" }})()).await{arrived}{narrowing.1} }}")
-				} else {
-					if grouped {
-						out.push(f"{{ {narrowing.0}{arriving}nikaia_std::task::group::<_, {group_channel}>(|{name}|{group_ret} ")
-					} else if raised {
-						out.push(f"{{ {narrowing.0}{arriving}nikaia_std::task::group_raised(|{name}|{group_ret} ")
-					} else {
-						out.push(f"{{ nikaia_std::task::group_plain(|{name}|{group_ret} ")
-					}
-					out.append(inner)
-					out.push(f"){arrived}{narrowing.1} }}")
+				out.push(f"{{ {narrowing.0}(||{held_ret} ")
+				out.append(inner)
+				out.push(f")(){narrowing.1} }}")
+			}
+			walk.async_pausing = outer_pausing
+		} else if group == 0 {
+			self.emit_function_body(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				throws_,
+				returns_value,
+				awaited,
+				key,
+				channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			walk.async_pausing = outer_pausing
+		} else {
+			// **The body is the group of its `async e`** (ADR-async-v7
+			// D9, D21, #988): it runs as `task::group`'s function,
+			// so a `return` or a failure leaves only after every
+			// task it started has ended.
+			let mut inner = EmitOut::empty()
+			let outer_groups = walk.async_groups.clone()
+			walk.async_groups = [group]
+			// **Its gate** (ADR-async-v7 D18, D37): std's
+			// strategy decides when each task starts, where
+			// the function pauses; one that never pauses
+			// runs each task to its end where it starts, so
+			// every start is admitted.
+			let outer_gates = walk.async_gates.clone()
+			walk.async_gates = []
+			if pausing != "" {
+				walk.async_gates = [group]
+			}
+			// **The group carries its handles' sets to their
+			// joins** (ADR-async-v7 D40): where a task fails
+			// with more than the function does, the body
+			// fails in the sum of both, and the group's end
+			// hands on the function's own.
+			let widened = self.group_widened(world, key)
+			let mut narrowing: (String, String) = ("", "")
+			let mut group_channel: String = channel.clone()
+			let mut group_ret: String = ret.clone()
+			if widened.len() == 1 || self.sums.get(widened) != null {
+				group_channel = self.channel_of(world, widened, true, "", "", false)
+				narrowing = self.group_narrowing(world, key, widened, channel)
+				group_ret = f" -> {self.rust_result()}<{returned}, {group_channel}>"
+			}
+			let group_throws = throws_ || narrowing.0 != ""
+			// A pausing group's body finishes its rests where it leaves
+			// early (ADR-async-v7 D21, #3103), in functions of this type.
+			if pausing != "" {
+				walk.async_body_ret = group_ret.clone()
+			}
+			self.emit_function_body(
+				world,
+				walk,
+				inner,
+				host,
+				body,
+				depth,
+				group_throws,
+				returns_value,
+				awaited,
+				key,
+				group_channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			walk.async_body_ret = null
+			walk.async_gates = outer_gates
+			walk.async_groups = outer_groups
+			walk.async_pausing = outer_pausing
+			walk.async_pending = []
+			walk.async_handles.clear()
+			if pausing == "" && inner.buf.contains(".await") {
+				throw EmitRefused {
+					message: "The compiler can't translate `async e` yet in a function that pauses.",
+					at: body.stmts[0].span.start,
 				}
 			}
+			let name = emit_async_group_name(group)
+			// **A channel that cannot carry a crash** (ADR-328
+			// D8, #1360, ADR-async-v7 D35): no task can panic,
+			// or each reads its own crash, so the tasks fail
+			// in `task::OrCrash` of it and the function's
+			// failures leave through the group's value.
+			let grouped = group_throws
+				&& self.emit_async_tasks_channel(group_channel) == group_channel
+			let raised = group_throws && !grouped
+			// **A failure of a task nobody read arrives at
+			// the group's end** (ADR-async-v7 D23): the
+			// function's own name, as its raise sites are.
+			let named = key.rsplit("::").next() ?? ""
+			let site = f"&{rust_string(named)}"
+			let mut arriving: String = ""
+			let mut arrived: String = ""
+			if grouped || raised {
+				arriving = "nikaia_std::error::arrived("
+				arrived = f", {site})"
+			}
+			if pausing != "" {
+				// **A function that pauses** (D20, #1226): its
+				// body is a future over the group, polled
+				// where the function is awaited.
+				if grouped {
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused::<_, {group_channel}>({name}, (async ||{group_ret} ")
+				} else if raised {
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused_raised({name}, (async ||{group_ret} ")
+				} else {
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, (async ||{group_ret} ")
+				}
+				// The gate and its tasks' line are made inside
+				// the group's function, before its body, so
+				// the rests they keep never outlive what they
+				// borrow.
+				let made = emit_gate_made(inner.buf)
+				out.push(f"{{ let {name}_gate = nikaia_std::task::Gate::{made}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); let {name}_waiting = nikaia_std::task::Waiting::new(&{name}_gate); ")
+				out.append(inner)
+				out.push(f" }})()).await{arrived}{narrowing.1} }}")
+			} else {
+				if grouped {
+					out.push(f"{{ {narrowing.0}{arriving}nikaia_std::task::group::<_, {group_channel}>(|{name}|{group_ret} ")
+				} else if raised {
+					out.push(f"{{ {narrowing.0}{arriving}nikaia_std::task::group_raised(|{name}|{group_ret} ")
+				} else {
+					out.push(f"{{ nikaia_std::task::group_plain(|{name}|{group_ret} ")
+				}
+				out.append(inner)
+				out.push(f"){arrived}{narrowing.1} }}")
+			}
+		}
 	}
 }
 
@@ -554,8 +554,8 @@ impl EmitState {
 		if !self.carries_a_view(world, source.ty)
 			|| !self.borrows(world, source.ty.name)
 			|| !source.ty.generics.is_empty() {
-				return false
-			}
+			return false
+		}
 		for pair in stores {
 			if pair.second != name {
 				continue
@@ -569,8 +569,8 @@ impl EmitState {
 			if held.name == source.ty.name
 				|| held.is_view
 				|| emit_holds_a_ref_of_a_type(world, held) {
-					return false
-				}
+				return false
+			}
 		}
 		return true
 	}
@@ -686,22 +686,22 @@ impl EmitState {
 										&& emit_text(world, ty.name) == "String"
 										&& ty.generics.is_empty()
 										&& !ty.is_nullable {
-											let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
-											callers.insert(f"S|{own_name}#{one}")
-											own_text = emit_lends_own_text(
-												world,
-												body,
-												emit_text(world, args[one].name),
-												args[one].ty,
-												callers,
-											)
-										}
+										let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+										callers.insert(f"S|{own_name}#{one}")
+										own_text = emit_lends_own_text(
+											world,
+											body,
+											emit_text(world, args[one].name),
+											args[one].ty,
+											callers,
+										)
+									}
 									if !args[one].ty.is_view
 										&& !args[one].ty.either
 										&& !own_text
 										&& (lent || changed) {
-											inner_views.push(args[one].name)
-										}
+										inner_views.push(args[one].name)
+									}
 								} else if carrying.len() > 1 {
 									// **Several lent parameters that hold views**
 									// (ADR-views-v5 D16, #3197): a result that
@@ -756,24 +756,24 @@ impl EmitState {
 								&& !other
 								&& input_empty
 								&& self.carries_a_view(world, ty) {
-									match emit_struct_named(world, target) {
-										owner => {
-											let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
-											callers.insert(f"S|{key}#self")
-											if changed_self {
-												callers.insert("|mut")
-											}
-											self_views = !emit_lends_own_text(
-												world,
-												body,
-												"self",
-												owner,
-												callers,
-											)
-										},
-										null => {},
-									}
+								match emit_struct_named(world, target) {
+									owner => {
+										let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+										callers.insert(f"S|{key}#self")
+										if changed_self {
+											callers.insert("|mut")
+										}
+										self_views = !emit_lends_own_text(
+											world,
+											body,
+											"self",
+											owner,
+											callers,
+										)
+									},
+									null => {},
 								}
+							}
 						},
 						null => {},
 					}
@@ -881,8 +881,8 @@ impl EmitState {
 				for each in args {
 					if self.emit_fn_lowered_as_a_view(world, key, recv, index, each)
 						|| emit_fn_a_match_by_value(world, each.ty) {
-							lowered_views += 1
-						}
+						lowered_views += 1
+					}
 					index += 1
 				}
 				let mut source_at: i64? = null
@@ -939,60 +939,60 @@ impl EmitState {
 					&& receiver_is_shared
 					&& !has_kept
 					&& source_at == null {
-						let mut wanted: Vec[String] = []
-						for each in named {
-							if receiver == null || each != "self" {
-								wanted.push(each.clone())
-							}
-						}
-						let mut found: Vec[i64] = []
-						for each in wanted {
-							let mut position: i64? = null
-							for k in 0..<args.len() {
-								if position == null && emit_text(world, args[k].name) == each {
-									position = k
-								}
-							}
-							let at = position ?? -1
-							// **A struct of views handed over** (#1523): `fn
-							// pair<'r>(k: Node<'r, 'r>, v: Node<'r, 'r>) ->
-							// Node<'r, 'r>`, one lifetime over all its views, as
-							// the single parameter of #1380 has.
-							let mut owned_views = false
-							if at >= 0 {
-								owned_views = !args[at].ty.is_view
-									&& !self.emit_fn_lends(world, key, at + recv)
-									&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
-									&& self.carries_a_view(world, args[at].ty)
-									&& args[at].ty.generics.is_empty()
-							}
-							if at >= 0
-								&& self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at])
-								&& (!self.borrows(world, args[at].ty.name) || owned_views) {
-									// A parameter whose type arguments hold views of
-									// their own has two lifetimes, which one cannot
-									// name; a `ref Vec[E]` of plain elements has one.
-									let mut inside = false
-									for g in args[at].ty.generics {
-										if self.carries_a_view(world, g) {
-											inside = true
-										}
-									}
-									if !inside {
-										found.push(at)
-									}
-								}
-						}
-						if found.len() == wanted.len() {
-							several_at = found
+					let mut wanted: Vec[String] = []
+					for each in named {
+						if receiver == null || each != "self" {
+							wanted.push(each.clone())
 						}
 					}
+					let mut found: Vec[i64] = []
+					for each in wanted {
+						let mut position: i64? = null
+						for k in 0..<args.len() {
+							if position == null && emit_text(world, args[k].name) == each {
+								position = k
+							}
+						}
+						let at = position ?? -1
+						// **A struct of views handed over** (#1523): `fn
+						// pair<'r>(k: Node<'r, 'r>, v: Node<'r, 'r>) ->
+						// Node<'r, 'r>`, one lifetime over all its views, as
+						// the single parameter of #1380 has.
+						let mut owned_views = false
+						if at >= 0 {
+							owned_views = !args[at].ty.is_view
+								&& !self.emit_fn_lends(world, key, at + recv)
+								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+								&& self.carries_a_view(world, args[at].ty)
+								&& args[at].ty.generics.is_empty()
+						}
+						if at >= 0
+							&& self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at])
+							&& (!self.borrows(world, args[at].ty.name) || owned_views) {
+							// A parameter whose type arguments hold views of
+							// their own has two lifetimes, which one cannot
+							// name; a `ref Vec[E]` of plain elements has one.
+							let mut inside = false
+							for g in args[at].ty.generics {
+								if self.carries_a_view(world, g) {
+									inside = true
+								}
+							}
+							if !inside {
+								found.push(at)
+							}
+						}
+					}
+					if found.len() == wanted.len() {
+						several_at = found
+					}
+				}
 				if receiver != null
 					&& !several_at.is_empty()
 					&& named.contains("self")
 					&& params[0] == "&self" {
-						params[0] = "&'r self"
-					}
+					params[0] = "&'r self"
+				}
 				// **An option is a parameter too**: a view among them is the
 				// source where the body hands it back.
 				let mut source_option: i64? = null
@@ -1073,21 +1073,21 @@ impl EmitState {
 					if self.carries_a_view(world, args[at].ty)
 						&& self.borrows(world, args[at].ty.name)
 						&& args[at].ty.generics.is_empty() {
-							match ret_type {
-								each => {
-									// A result both kinds flow into may hand back
-									// the parameter's own text, so it is a borrow
-									// of the parameter (#1341).
-									source_nested = !lends_own
-										&& !source_mixed
-										&& (each.name != args[at].ty.name || !emit_holds_a_ref_of_a_type(
-											world,
-											each,
-										))
-								},
-								null => {},
-							}
+						match ret_type {
+							each => {
+								// A result both kinds flow into may hand back
+								// the parameter's own text, so it is a borrow
+								// of the parameter (#1341).
+								source_nested = !lends_own
+									&& !source_mixed
+									&& (each.name != args[at].ty.name || !emit_holds_a_ref_of_a_type(
+										world,
+										each,
+									))
+							},
+							null => {},
 						}
+					}
 					// **A list of such structs** (#1000): `ns: ref Vec[Node]`,
 					// where the result is no `Node` itself, points into what
 					// the elements view, and the list is written `&[Node<'r>]`.
@@ -1096,22 +1096,22 @@ impl EmitState {
 						&& emit_text(world, list.name) == "Vec"
 						&& !list.is_nullable
 						&& !list.is_slice {
-							let element = list.generics[0].clone()
-							if self.carries_a_view(world, element)
-								&& self.borrows(world, element.name)
-								&& element.generics.is_empty()
-								&& !element.is_view
-								&& !element.is_nullable {
-									match ret_type {
-										each => {
-											source_nested = each.name != element.name
-												&& !source_mixed
-												&& !emit_holds_a_ref_of_a_type(world, each)
-										},
-										null => {},
-									}
-								}
+						let element = list.generics[0].clone()
+						if self.carries_a_view(world, element)
+							&& self.borrows(world, element.name)
+							&& element.generics.is_empty()
+							&& !element.is_view
+							&& !element.is_nullable {
+							match ret_type {
+								each => {
+									source_nested = each.name != element.name
+										&& !source_mixed
+										&& !emit_holds_a_ref_of_a_type(world, each)
+								},
+								null => {},
+							}
 						}
+					}
 				}
 				let mut source_name: winnow_grammar::Symbol? = null
 				if source_at != null {
@@ -1137,28 +1137,28 @@ impl EmitState {
 					&& emit_is_elided(lifetimes)
 					&& inner_views.is_empty()
 					&& stores.is_empty() {
-						match source_at {
-							at => {
-								let ty = args[at].ty.clone()
-								if self.carries_a_view(world, ty)
-									&& self.borrows(world, ty.name)
-									&& ty.generics.is_empty()
-									&& !ty.is_nullable {
-										match ret_type {
-											each => {
-												lifted_whole = emit_text(world, each.name)
-													== emit_text(world, ty.name)
-													&& each.generics.is_empty()
-													&& !each.is_nullable
-													&& (each.is_view || !source_mixed)
-											},
-											null => {},
-										}
-									}
-							},
-							null => {},
-						}
+					match source_at {
+						at => {
+							let ty = args[at].ty.clone()
+							if self.carries_a_view(world, ty)
+								&& self.borrows(world, ty.name)
+								&& ty.generics.is_empty()
+								&& !ty.is_nullable {
+								match ret_type {
+									each => {
+										lifted_whole = emit_text(world, each.name)
+											== emit_text(world, ty.name)
+											&& each.generics.is_empty()
+											&& !each.is_nullable
+											&& (each.is_view || !source_mixed)
+									},
+									null => {},
+								}
+							}
+						},
+						null => {},
 					}
+				}
 				// **No parameter at all**: the literal outlives everything. A
 				// struct that may hold views counts as a written view does
 				// (#2836): `E { value: "" }` beside two `ref` parameters.
@@ -1168,21 +1168,21 @@ impl EmitState {
 					&& !has_kept
 					&& has_borrows
 					&& named.is_empty() {
-						match ret_type {
-							ty => {
-								if holds_view(ty) || self.carries_a_view(world, ty) {
-									let mut any_view = receiver != null || lowered_views > 0
-									for each in args {
-										if self.carries_a_view(world, each.ty) {
-											any_view = true
-										}
+					match ret_type {
+						ty => {
+							if holds_view(ty) || self.carries_a_view(world, ty) {
+								let mut any_view = receiver != null || lowered_views > 0
+								for each in args {
+									if self.carries_a_view(world, each.ty) {
+										any_view = true
 									}
-									nothing_borrowed = any_view
 								}
-							},
-							null => {},
-						}
+								nothing_borrowed = any_view
+							}
+						},
+						null => {},
 					}
+				}
 				let sig = EmitSig {
 					key: key.clone(),
 					lifetimes: lifetimes,
@@ -1317,8 +1317,8 @@ impl EmitState {
 						&& emit_store_source(stores, pname)
 						&& !emit_store_place(stores, pname)
 						&& self.carries_a_view(world, ty) {
-							how = EmitLifetimes::Inner
-						}
+						how = EmitLifetimes::Inner
+					}
 					let mut spelled: String = ""
 					if lengths[k] != "" || runs[k] {
 						// **An array of any length is written with the length
@@ -1366,16 +1366,16 @@ impl EmitState {
 						if reference == ""
 							&& spelled.starts_with("&'a Vec<")
 							&& emit_stores_its_elements(world, args, stores, each) {
-								spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
-							}
+							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+						}
 						if on_a_cycle
 							&& runs
 							&& reference.starts_with("&")
 							&& !reference.starts_with("&mut")
 							&& (spelled.starts_with("impl Fn(") || spelled.starts_with("impl for<")) {
-								let bound = (spelled.strip_prefix("impl ") ?? "").clone()
-								spelled = f"dyn {bound}"
-							}
+							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
+							spelled = f"dyn {bound}"
+						}
 						// **Code run one call at a time changes what it
 						// captures** (ADR-views-v5 D17), whoever calls:
 						// `&mut impl FnMut`, `&mut impl AsyncFnMut`. Code run
@@ -1386,9 +1386,9 @@ impl EmitState {
 							&& reference.starts_with("&")
 							&& !reference.contains("mut")
 							&& !self.emit_fn_code_at_once(key, pname) {
-								spelled = emit_fn_code_that_changes(spelled)
-								reference = f"{reference}mut "
-							}
+							spelled = emit_fn_code_that_changes(spelled)
+							reference = f"{reference}mut "
+						}
 						// **Code run from tasks at once is shared between
 						// threads** where user code overlaps (ADR-views-v5
 						// D17, ADR-292 D6): `&(impl Fn(..) + Send + Sync)`.
@@ -1397,8 +1397,8 @@ impl EmitState {
 							&& !ty.is_nullable
 							&& host.overlaps_user_code()
 							&& self.emit_fn_code_at_once(key, pname) {
-								spelled = emit_fn_code_that_crosses(spelled)
-							}
+							spelled = emit_fn_code_that_crosses(spelled)
+						}
 						walk.in_parameter = inside
 						walk.code_parameter_runs = held
 					}
@@ -1467,17 +1467,17 @@ impl EmitState {
 						&& each.ty.either
 						&& each.ty.generics.is_empty()
 						&& reference == "" {
-							let mut by: String = "IntoEither"
-							let mut into: String = "into_either"
-							if each.ty.is_nullable {
-								by = "IntoEitherMaybe"
-								into = "into_either_maybe"
-							}
-							either_first.push(f"let {local} = {local}.{into}();")
-							params.push(f"{local}: impl nikaia_std::either_text::{by}<Either = nikaia_std::either_text::EitherText<'e>>")
-						} else {
-							params.push(f"{local}: {reference}{spelled}")
+						let mut by: String = "IntoEither"
+						let mut into: String = "into_either"
+						if each.ty.is_nullable {
+							by = "IntoEitherMaybe"
+							into = "into_either_maybe"
 						}
+						either_first.push(f"let {local} = {local}.{into}();")
+						params.push(f"{local}: impl nikaia_std::either_text::{by}<Either = nikaia_std::either_text::EitherText<'e>>")
+					} else {
+						params.push(f"{local}: {reference}{spelled}")
+					}
 					k += 1
 				}
 				// Kap 5.1: an option becomes an ordinary parameter here.
@@ -1526,51 +1526,51 @@ impl EmitState {
 				let mut declared: Vec[String] = []
 				if walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
-						if has_dsl {
-							declared.push("NikaiaDsl")
-						}
-						for each in open {
-							declared.push(each.clone())
-						}
-					} else {
-						for each in generics {
-							let mut bounded = emit_bounded(world, each)
-							// A copy that makes `T()` asks for `T`'s empty value
-							// (ADR-grammar-typed-read-v2 D14).
-							if walk.specialising != null
-								&& self.facts.constructs_by_kind.contains((
-									key.clone(),
-									emit_text(world, each.name),
-								)) {
-									if bounded.contains(": ") {
-										bounded = f"{bounded} + ::core::default::Default"
-									} else {
-										bounded = f"{bounded}: ::core::default::Default"
-									}
-								}
-							if walk.specialising == null
-								&& self.emit_kind_tested_by_ref(
-									world,
-									emit_text(world, each.name),
-									args,
-									ret_type,
-									body,
-								) {
-									if bounded.contains(": ") {
-										bounded = f"{bounded} + ?Sized"
-									} else {
-										bounded = f"{bounded}: ?Sized"
-									}
-								}
-							declared.push(bounded)
-						}
-						if has_dsl {
-							declared.push("NikaiaDsl")
-						}
-						for each in open {
-							declared.push(each.clone())
-						}
+					if has_dsl {
+						declared.push("NikaiaDsl")
 					}
+					for each in open {
+						declared.push(each.clone())
+					}
+				} else {
+					for each in generics {
+						let mut bounded = emit_bounded(world, each)
+						// A copy that makes `T()` asks for `T`'s empty value
+						// (ADR-grammar-typed-read-v2 D14).
+						if walk.specialising != null
+							&& self.facts.constructs_by_kind.contains((
+								key.clone(),
+								emit_text(world, each.name),
+							)) {
+								if bounded.contains(": ") {
+									bounded = f"{bounded} + ::core::default::Default"
+								} else {
+									bounded = f"{bounded}: ::core::default::Default"
+								}
+							}
+						if walk.specialising == null
+							&& self.emit_kind_tested_by_ref(
+								world,
+								emit_text(world, each.name),
+								args,
+								ret_type,
+								body,
+							) {
+								if bounded.contains(": ") {
+									bounded = f"{bounded} + ?Sized"
+								} else {
+									bounded = f"{bounded}: ?Sized"
+								}
+							}
+						declared.push(bounded)
+					}
+					if has_dsl {
+						declared.push("NikaiaDsl")
+					}
+					for each in open {
+						declared.push(each.clone())
+					}
+				}
 				if has_kept && emit_is_kept(kept_lt) {
 					declared.insert(0, "'k")
 				}
@@ -1578,8 +1578,8 @@ impl EmitState {
 				// function** where no `impl` names it already.
 				if emit_is_elided(lifetimes)
 					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty()) {
-						declared.insert(0, "'a")
-					}
+					declared.insert(0, "'a")
+				}
 				if lifted_whole && !declared.contains("'a") {
 					declared.insert(0, "'a")
 				}
@@ -1646,8 +1646,8 @@ impl EmitState {
 							for each in args {
 								if self.carries_a_view(world, each.ty)
 									&& !(each.ty.either && each.ty.generics.is_empty()) {
-										lifetimes_of_args = true
-									}
+									lifetimes_of_args = true
+								}
 							}
 							let mut result: EmitLifetimes = lifetimes
 							if has_kept && self.tethered_position(key, "<result>") {
@@ -1708,8 +1708,8 @@ impl EmitState {
 					for each in args {
 						if self.carries_a_view(world, each.ty)
 							|| (each.ty.is_view && each.ty.lasting) {
-								references += 1
-							}
+							references += 1
+						}
 					}
 					for each in args {
 						if !self.carries_a_view(world, each.ty) {
@@ -1878,8 +1878,8 @@ impl EmitState {
 				if (owner_bridged ?? false)
 					|| is_public
 					|| (self.every_item_public && !answers_a_trait) {
-						vis = "pub "
-					}
+					vis = "pub "
+				}
 				// ADR-303 D4: `fn main` is the runtime's, and the program's own
 				// entry point is called from inside it.
 				let mut emitted: String = escaped_name(own_name)
@@ -1928,8 +1928,8 @@ impl EmitState {
 				if call_pauses(self.own_contracts, key)
 					|| declared_pausing
 					|| self.lambda_decides(key) {
-						pausing = "async "
-					}
+					pausing = "async "
+				}
 				// **What only a tools file's tests reach is built with them**
 				// (#1160, `modules_only_tests_package`).
 				let only_in_tests = emit_fn_only_in_tests(world.words, written.attributes)
@@ -1965,8 +1965,8 @@ impl EmitState {
 					&& !is_public
 					&& pausing == ""
 					&& self.loop_callees.contains(own_name) {
-						hint = "#[inline(always)]"
-					}
+					hint = "#[inline(always)]"
+				}
 				match hint {
 					text => {
 						out.push(text)
@@ -2001,10 +2001,53 @@ impl EmitState {
 					&& checks.is_empty()
 					&& params.len() == args.len()
 					&& self.kani_all_proved(written, body) {
-						harness = emit_kani_harness(world, emitted, params, args)
-					}
+					harness = emit_kani_harness(world, emitted, params, args)
+				}
 				let mut pending: String? = null
-				out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+				// **A function that cuts boxes reads the running block once**
+				// (#3865, `emit_here_functions`): under its name it hands the
+				// block to its twin, which cuts in it and hands it on.
+				let here_twin = depth == 0
+					&& !has_owner
+					&& walk.specialising == null
+					&& !walk.instance
+					&& pausing == ""
+					&& checks.is_empty()
+					&& params.len() == args.len()
+					&& emitted == escaped_name(own_name)
+					&& self.here_functions.contains(own_name)
+				let outer_here = walk.here_block
+				if here_twin {
+					let mut forwarded: Vec[String] = []
+					for each in params {
+						forwarded.push((each.split(": ").next() ?? "").clone())
+					}
+					forwarded.push("__here")
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					out.push(
+						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
+					)
+					let mut handed = params.clone()
+					handed.push("__here: &nikaia_std::block::Block")
+					if handed.len() > 7 {
+						out.push("#[allow(clippy::too_many_arguments)]\n")
+						out.push(pad)
+					}
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__here",
+						declared,
+						handed,
+						ret,
+					))
+					walk.here_block = true
+				} else {
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					walk.here_block = false
+				}
 				if !checks.is_empty() && copy {
 					out.push("{ ")
 					out.push(check_lines)
@@ -2099,6 +2142,7 @@ impl EmitState {
 				walk.unpinned = outer_unpinned
 				walk.returned_names = outer_returned
 				walk.pinned_values = outer_pinned
+				walk.here_block = outer_here
 				// The brace that closes a copy's checks around its body.
 				match pending {
 					closing => {
@@ -2594,20 +2638,20 @@ fn emit_lends_own_text(
 							&& !ty.is_nullable
 							&& bound != param
 							&& !callers.contains(mark) {
-								callers.insert(mark.clone())
-								let lends = emit_lends_own_text(
-									world,
-									body,
-									bound,
-									ty.generics[0],
-									callers,
-								)
-								callers.remove(mark)
-								if lends {
-									return true
-								}
-								fine.insert(id)
+							callers.insert(mark.clone())
+							let lends = emit_lends_own_text(
+								world,
+								body,
+								bound,
+								ty.generics[0],
+								callers,
+							)
+							callers.remove(mark)
+							if lends {
+								return true
 							}
+							fine.insert(id)
+						}
 					},
 					null => {},
 				}
@@ -2728,19 +2772,19 @@ fn emit_arm_lends_own_text(
 															let mark = f"M|{bound}"
 															if !names_a_type(bound)
 																&& !callers.contains(mark) {
-																	callers.insert(mark.clone())
-																	let lends = emit_lends_own_text(
-																		world,
-																		body,
-																		bound,
-																		types[at],
-																		callers,
-																	)
-																	callers.remove(mark)
-																	if lends {
-																		return true
-																	}
+																callers.insert(mark.clone())
+																let lends = emit_lends_own_text(
+																	world,
+																	body,
+																	bound,
+																	types[at],
+																	callers,
+																)
+																callers.remove(mark)
+																if lends {
+																	return true
 																}
+															}
 														}
 													},
 													else => {},
@@ -2945,6 +2989,135 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		return contract.at_once.contains(param)
+	}
+}
+
+/// **What a function body holds for its twin** (#3865): whether it cuts a
+/// box in the task's block, and whether it holds code that may run later or
+/// elsewhere (a lambda, a task, a group, a `dsl` block, a literal's holes,
+/// which this walk does not see into), where a block handed in would not be
+/// the one in place.
+struct EmitHereScan {
+	cuts: bool,
+	escapes: bool,
+}
+
+impl EmitState {
+	/// **The functions handed the block at hand** (#3865, supervisor
+	/// decision 2026-12-15 under ADR-327 D9): a free function of the file
+	/// that cuts boxes in the task's block, cannot pause, and holds no code
+	/// that may run after it returns. Each is written twice
+	/// (`emit_function`): under its name, reading the running block once and
+	/// handing it to the twin, `name__here`, whose body cuts in it and hands
+	/// it on to the twins it calls. A function that pauses or keeps code
+	/// reads it at each cut, as before: a block read before a pause may not
+	/// be in place after it.
+	fn emit_here_functions(ref self, world: ref EmitWorld) -> collections::BTreeSet[String] {
+		let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in world.items {
+			let own = self.emit_here_fits(world, item) ?? continue
+			found.insert(own)
+		}
+		// **A name bound inside, or a parameter's, may hide one of them**:
+		// such a body calls what the name holds, so it is left as it is.
+		let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, args, body, .. } => {
+					let own = emit_text(world, name ?? continue)
+					if !found.contains(own) {
+						continue
+					}
+					let mut hidden = rebinds_any(body, found, world.words)
+					for each in args {
+						if found.contains(emit_text(world, each.name)) {
+							hidden = true
+						}
+					}
+					if !hidden {
+						kept.insert(own)
+					}
+				},
+				else => {},
+			}
+		}
+		return kept
+	}
+
+	/// The name of `item` where it may be written as a twin
+	/// (`emit_here_functions`).
+	fn emit_here_fits(ref self, world: ref EmitWorld, item: ref Spanned[Item]) -> String? {
+		match item.node {
+			Item::Fn { name, generics, receiver, args, config, spread, body, sync_by, .. } => {
+				let own = emit_text(world, name ?? return null)
+				if own == "main"
+					|| !generics.is_empty()
+					|| receiver != null
+					|| !config.is_empty()
+					|| spread != null
+					|| !sync_by.is_empty()
+					|| emit_fn_only_in_tests(world.words, item.attributes) {
+					return null
+				}
+				// A parameter that is a type, or code, is left to `emit_function`.
+				for each in args {
+					if emit_text(world, each.name) == "" || each.ty.code != null {
+						return null
+					}
+				}
+				if call_pauses(self.own_contracts, own)
+					|| self.lambda_decides(own)
+					|| self.kept_lifetimes(own, EmitLifetimes::Elided) != null
+					|| self.seeded_calls.contains_key(own)
+					|| self.facts.entries.contains_key(own)
+					|| self.facts.settle_fns.contains_key(own) {
+					return null
+				}
+				let scan = self.emit_here_scan(body)
+				if !scan.cuts || scan.escapes {
+					return null
+				}
+				return own
+			},
+			else => return null,
+		}
+	}
+
+	/// What `body` holds for its twin (`EmitHereScan`).
+	fn emit_here_scan(ref self, body: ref Block) -> EmitHereScan {
+		let mut scan = EmitHereScan { cuts: false, escapes: false }
+		let mut nodes: Vec[ref Expr] = []
+		for block in check_visit_blocks_within(body) {
+			for stmt in block.stmts {
+				nodes.clear()
+				check_visit_stmt_into(stmt.node, nodes)
+				for node in nodes {
+					match node {
+						Expr::Call { func, args, .. } => {
+							if args.len() > 0
+								&& self.facts.placed_in_block.contains(node_key(func)) {
+								scan.cuts = true
+							}
+						},
+						Expr::StructLit { .. } => {
+							if self.facts.placed_in_block.contains(node_key(node)) {
+								scan.cuts = true
+							}
+						},
+						Expr::Closure { .. } => scan.escapes = true,
+						Expr::Spawn { .. } => scan.escapes = true,
+						Expr::Async(_, _, _, _, _) => scan.escapes = true,
+						Expr::AsyncGroup(_, _, _, _, _) => scan.escapes = true,
+						Expr::Select(_, _, _, _, _, _) => scan.escapes = true,
+						Expr::Dsl { .. } => scan.escapes = true,
+						Expr::LitInterpolated { .. } => scan.escapes = true,
+						Expr::Asm { .. } => scan.escapes = true,
+						else => {},
+					}
+				}
+			}
+		}
+		return scan
 	}
 }
 

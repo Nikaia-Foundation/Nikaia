@@ -139,6 +139,11 @@ pub struct EmitState {
 	pub sums: collections::BTreeMap[Vec[String], String],
 	/// The sums this file writes, by name (`emit_sums_written`, #1360).
 	pub sums_written: collections::BTreeSet[String],
+	/// **The functions handed the block at hand** (#3865, supervisor
+	/// decision 2026-12-15 under ADR-327 D9), by name: each is written as
+	/// a twin that takes the running task's block, read once by the
+	/// function of its name (`emit_here_functions`).
+	pub here_functions: collections::BTreeSet[String],
 	/// The names of the `dsl` drivers this file uses.
 	pub dsl_drivers: collections::BTreeSet[String],
 	/// Each `extern` function's parameter types.
@@ -372,6 +377,10 @@ pub struct EmitWalk {
 	/// **And in its loop turn's region** (ADR-327 D18, #3551): set with
 	/// `boxed_placed`, the boxes are `Boxed::turned`.
 	pub boxed_turned: bool,
+	/// **The body being written has the running task's block at hand as
+	/// `__here`** (#3865): a box is cut in it, and a call to another of
+	/// `here_functions` hands it on.
+	pub here_block: bool,
 	/// **The call being written is a `par_iter` fold of failing elements**
 	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
 	/// lambdas to carry each element's `Result`; taken there.
@@ -649,6 +658,7 @@ impl EmitWalk {
 			boxed_args: null,
 			boxed_placed: false,
 			boxed_turned: false,
+			here_block: false,
 			kept_fold: false,
 			method_callee: null,
 			hoisted_args: null,

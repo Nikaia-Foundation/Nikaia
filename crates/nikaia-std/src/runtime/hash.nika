@@ -238,6 +238,18 @@ pub fn reads_key[K]() -> bool sync {
     }
 }
 
+/// **Whether a vacant entry's insert of a key of type `K` is inlined**
+/// (`MapTable::insert_here`) rather than called (`MapTable::insert`): where
+/// the map does not read the key itself. A text key's lookup is large
+/// already, and the second probe inlined beside it made the loop around
+/// `entry(k).and_modify(..).or_insert(..)` spill its values
+/// (`benches/brc/naive.nika`, #3754); a word key's loop stays small, and
+/// there the call cost more than it kept out (#3905).
+@inline(always)
+pub fn insert_inlined[K]() -> bool sync {
+    return !reads_key[K]()
+}
+
 /// **A key's length class, its length and its two words** (`text_words`),
 /// where a map reads its type; `TEXT_NONE` for every other type. A lookup
 /// asks this once and serves the hash and every compare with it (#3346).
