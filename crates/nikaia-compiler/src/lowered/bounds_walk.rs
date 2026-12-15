@@ -2046,6 +2046,14 @@ pub(crate) fn bounding_not_negative<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
     bounding_proves(walk, facts, goal, &mut *ask)
 }
 
+pub(crate) fn bounding_is_element_read(expr: &Expr) -> bool {
+    match expr {
+        Expr::Index { .. } => return true,
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return bounding_is_element_read(inner) },
+        _ => return false,
+    }
+}
+
 pub(crate) fn bounding_mask<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, side: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let term = match bounding_lin(walk, side, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let c = match walk.arena.constant(term) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -3070,10 +3078,15 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
                     ({ let __nikaia_arg1 = mask_facts(&mut walk.arena, v, nikaia_std::index::or(mask, || 0)); walk.defining.insert(name, __nikaia_arg1) });
                     return Some(v);
                 }
-                let a = match bounding_lin(walk, lhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let b = match bounding_lin(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let a = bounding_lin(walk, lhs, facts, context, program, words);
+                let b = bounding_lin(walk, rhs, facts, context, program, words);
+                if a.is_none() && b.is_none() { return None; }
+                if a.is_none() && bounding_is_element_read(lhs) || b.is_none() && bounding_is_element_read(rhs) { return None; }
                 let (name, v) = bounding_defined(walk, "masked");
-                ({ let __nikaia_arg1 = and_facts(&mut walk.arena, v, a, b); walk.defining.insert(name, __nikaia_arg1) });
+                if a.is_some() && b.is_some() { ({ let __nikaia_arg1 = and_facts(&mut walk.arena, v, nikaia_std::index::or(a, || 0), nikaia_std::index::or(b, || 0)); walk.defining.insert(name, __nikaia_arg1) }); } else {
+                    let side = nikaia_std::index::or(a, || nikaia_std::index::or(b, || 0).into());
+                    ({ let __nikaia_arg1 = and_facts(&mut walk.arena, v, side, side); walk.defining.insert(name, __nikaia_arg1) });
+                }
                 return Some(v);
             }
             if *op == BinaryOp::Shl { return bounding_doubled(walk, lhs, rhs, span.start as i64, facts, context, program, words); }

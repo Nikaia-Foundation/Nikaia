@@ -3741,6 +3741,16 @@ fn bounding_not_negative(
 	return bounding_proves(walk, facts, goal, ask)
 }
 
+/// Whether `expr` is a read of a list's element, through casts: its range is
+/// the element type's (`data[0] as i64`).
+fn bounding_is_element_read(expr: ref Expr) -> bool {
+	match expr {
+		Expr::Index { .. } => return true,
+		Expr::Cast { expr: inner, .. } => return bounding_is_element_read(inner),
+		else => return false,
+	}
+}
+
 /// A side of `&` that is a constant not below zero: the mask.
 fn bounding_mask(
 	mut walk: BoundsWalk,
@@ -5414,10 +5424,26 @@ fn bounding_lin(
 				}
 				// **`x & m` of a term `m` lies in `0..=m` where `m` is not
 				// negative** (#3637), as `i & self.mask` of a table's mask.
-				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
-				let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+				// Each side read bounds it on its own: the other may be any
+				// number, a call's result too (#3754).
+				let a = bounding_lin(walk, lhs, facts, context, program, words)
+				let b = bounding_lin(walk, rhs, facts, context, program, words)
+				if a == null && b == null {
+					return null
+				}
+				// An element read has a range of its own, which `bounding_range`
+				// takes where the other side is no number to read from.
+				if (a == null && bounding_is_element_read(lhs))
+					|| (b == null && bounding_is_element_read(rhs)) {
+						return null
+					}
 				let (name, v) = bounding_defined(walk, "masked")
-				walk.defining.insert(name, and_facts(walk.arena, v, a, b))
+				if a != null && b != null {
+					walk.defining.insert(name, and_facts(walk.arena, v, a ?? 0, b ?? 0))
+				} else {
+					let side = a ?? b ?? 0
+					walk.defining.insert(name, and_facts(walk.arena, v, side, side))
+				}
 				return v
 			}
 			if op == BinaryOp::Shl {
