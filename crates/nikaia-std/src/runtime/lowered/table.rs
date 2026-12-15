@@ -146,24 +146,24 @@ impl<T> MapTable<T> {
     pub(crate) fn slot(&self, slots: raw::PointerMut<T>, i: i64) -> raw::PointerMut<T> {
         ();
         ();
-        unsafe { return (slots).offset(((-1 - i)) as isize); }
+        unsafe { return (slots).offset((!i) as isize); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn set_ctrl(&mut self, control: raw::PointerMut<u8>, i: i64, tag: u8) {
+    pub(crate) fn set_ctrl(&self, control: raw::PointerMut<u8>, i: i64, tag: u8) {
+        ();
         ();
         ();
         unsafe {
             let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
-            { let __nikaia_stored = tag; (ctrl)[nikaia_std::index::at(i)] = __nikaia_stored; }
-            { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(i - 16 & self.mask, 16)) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (i) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 16) & self.mask, 16)) as usize, __nikaia_stored) }; }
         };
-        ();
-        ();
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn insert_index(&self, control: raw::PointerMut<u8>, hash: u64) -> i64 {
         ();
         ();
@@ -174,7 +174,10 @@ impl<T> MapTable<T> {
             loop {
                 let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (pos) as usize) });
                 let bit = group.ge(simd::splat(128u8)).first();
-                if bit.is_some() { return self.fixed(control, unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask); }
+                if bit.is_some() {
+                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask;
+                    return self.fixed(control, index);
+                }
                 stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
                 pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
             }
@@ -186,11 +189,12 @@ impl<T> MapTable<T> {
     pub(crate) fn fixed(&self, control: raw::PointerMut<u8>, index: i64) -> i64 {
         ();
         ();
+        ();
         unsafe {
             let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            if *(&ctrl[(index) as usize]) < 128 {
+            if *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) } < 128 {
                 let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (0) as usize) });
-                return nikaia_std::index::or(group.ge(simd::splat(128u8)).first(), || 0);
+                return nikaia_std::index::or(group.ge(simd::splat(128u8)).first(), || 0) & self.mask;
             }
         };
         index
@@ -260,12 +264,13 @@ impl<T> MapTable<T> {
                     if bit.is_some() { insert = unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask; }
                 }
                 if insert >= 0 && group.eq(simd::splat(255u8)).any() {
+                    let at = insert & self.mask;
                     ();
                     ();
                     return (false, {
                         ();
                         ();
-                        self.fixed(control, insert)
+                        self.fixed(control, at)
                     });
                 }
                 stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
@@ -286,7 +291,10 @@ impl<T> MapTable<T> {
         }
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
-        let was = unsafe { *unsafe { nikaia_std::proven::read(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) }, (index) as usize) } };
+        let was = unsafe {
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
+        };
         if was == 255 { self.growth_left -= 1; }
         self.items = unsafe { nikaia_std::proven::add::<i64>(self.items, 1) };
         {
@@ -294,8 +302,6 @@ impl<T> MapTable<T> {
             ();
             self.set_ctrl(control, index, tag_of(hash))
         };
-        ();
-        ();
         unsafe {
             ({
                 ();
@@ -318,22 +324,19 @@ impl<T> MapTable<T> {
             ();
             ();
             self.insert_index(control, hash)
+        } & self.mask;
+        let was = unsafe {
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
         };
-        let was = unsafe { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
         if self.growth_left == 0 && was == 255 {
-            {
-                ();
-                ();
-                self.reserve(1, &mut *hasher)
-            };
-            ();
-            ();
-            let grown = self.end;
             index = {
                 ();
                 ();
-                self.insert_index(unsafe { grown.cast::<u8>() }, hash)
+                self.insert_grown(hash, &mut *hasher)
             };
+            ();
+            ();
         }
         {
             ();
@@ -348,6 +351,29 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn insert_grown(&mut self, hash: u64, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
+        ();
+        ();
+        {
+            ();
+            ();
+            self.reserve(1, &mut *hasher)
+        };
+        ();
+        ();
+        let grown = self.end;
+        ();
+        ();
+        {
+            ();
+            ();
+            self.insert_index(unsafe { grown.cast::<u8>() }, hash)
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
     pub fn remove_at(&mut self, index: i64) -> Option<T> {
         ();
         ();
@@ -356,34 +382,32 @@ impl<T> MapTable<T> {
             ();
             return None;
         }
+        let at = index & self.mask;
+        let back = unsafe { nikaia_std::proven::sub::<i64>(at, 16) } & self.mask;
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
         self.items = unsafe { nikaia_std::proven::sub::<i64>(self.items, 1) };
-        let (leading, trailing) = unsafe {
+        let run = unsafe {
             let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            let before: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (index - 16 & self.mask) as usize) });
-            let after: simd::Fixed<u8, 16> = simd::load(ctrl, index);
+            let before: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (back) as usize) });
+            let after: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (at) as usize) });
             let empty_before = before.eq(simd::splat(255u8)).last();
-            let empty_after = after.eq(simd::splat(255u8)).first();
-            (if empty_before.is_none() { 16 } else { unsafe { nikaia_std::proven::sub::<i64>(15, nikaia_std::index::or(empty_before, || 0)) } }, nikaia_std::index::or(empty_after, || 16))
+            let leading = if empty_before.is_none() { 16 } else { unsafe { nikaia_std::proven::sub::<i64>(15, nikaia_std::index::or(empty_before, || 0)) } };
+            unsafe { nikaia_std::proven::add::<i64>(leading, nikaia_std::index::or(after.eq(simd::splat(255u8)).first(), || 16)) }
         };
-        if leading + trailing >= 16 {
+        if run >= 16 {
             {
                 ();
                 ();
-                self.set_ctrl(control, index, 128)
+                self.set_ctrl(control, at, 128)
             };
-            ();
-            ();
         } else {
             self.growth_left += 1;
             {
                 ();
                 ();
-                self.set_ctrl(control, index, 255)
+                self.set_ctrl(control, at, 255)
             };
-            ();
-            ();
         }
         ();
         ();
@@ -391,7 +415,7 @@ impl<T> MapTable<T> {
             ({
                 ();
                 ();
-                self.slot(slots, index)
+                self.slot(slots, at)
             }).read()
         })
     }
@@ -424,6 +448,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(never)]
     pub(crate) fn reserve_rehash(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
         ();
         ();
@@ -491,10 +516,8 @@ impl<T> MapTable<T> {
                                 self.slot(old, i)
                             }).read();
                             let hash = hash_with(&mut *hasher, &element);
-                            let index = grown.insert_index(into_ctrl, hash);
+                            let index = grown.insert_index(into_ctrl, hash) & mask;
                             grown.set_ctrl(into_ctrl, index, tag_of(hash));
-                            ();
-                            ();
                             grown.slot(into, index).write(element);
                         }
                     }
@@ -550,34 +573,31 @@ impl<T> MapTable<T> {
                     ();
                     ();
                     self.insert_index(control, hash)
-                };
-                let probe = i64::try_from(hash & self.mask as u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"));
-                if (unsafe { nikaia_std::proven::sub::<i64>(at, probe) } & self.mask) / 16 == (index - probe & self.mask) / 16 {
+                } & self.mask;
+                let probe = (hash & self.mask as u64) as i64;
+                if (unsafe { nikaia_std::proven::sub::<i64>(at, probe) } & self.mask) / 16 == (unsafe { nikaia_std::proven::sub::<i64>(index, probe) } & self.mask) / 16 {
                     {
                         ();
                         ();
                         self.set_ctrl(control, at, tag_of(hash))
                     };
-                    ();
-                    ();
                     settled = true;
                 } else {
-                    let previous = unsafe { *(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) }[nikaia_std::index::at(index)]) };
+                    let previous = unsafe {
+                        let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+                        *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
+                    };
                     {
                         ();
                         ();
                         self.set_ctrl(control, index, tag_of(hash))
                     };
-                    ();
-                    ();
                     if previous == 255 {
                         {
                             ();
                             ();
                             self.set_ctrl(control, at, 255)
                         };
-                        ();
-                        ();
                         unsafe {
                             ({
                                 ();

@@ -676,6 +676,7 @@ pub(crate) fn check_core_ops_a_boxed_move(state: &mut CheckState, world: &CheckW
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let found = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return };
+                    if found.changing || check_core_ops_a_lent_parameter(&state, world, &found) { return; }
                     match found.ty {
                         Ty::Named { view, .. } => { if !view { state.facts.boxed_moves.insert(id_of(value) as i64); } },
                         _ => { },
@@ -686,6 +687,15 @@ pub(crate) fn check_core_ops_a_boxed_move(state: &mut CheckState, world: &CheckW
         },
         _ => { },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_lent_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &CheckLocal) -> bool {
+    let held = match found.without_mut.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if held.kind != CheckKind::Parameter { return false; }
+    let key = match state.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    !nikaia_std::list::contains(&check_function_keeps(world, key), &found.name)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

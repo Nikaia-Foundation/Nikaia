@@ -1155,7 +1155,10 @@ fn check_core_ops_a_word(ty: ref Ty) -> bool {
 /// **A boxed field of a value of its own, taken by `??`, leaves its box**
 /// (ADR-327 D16, #2406): `read.code ?? return …` moves the field, which the
 /// box's `open` does (`boxed_moves`); a field read off a view, or one that
-/// copies, is read through the box as before.
+/// copies, is read through the box as before. **A parameter is a value of
+/// its own only where the function keeps it** (ADR-views-v5 D2): one it
+/// lends, or a `mut` one, is the caller's, and a move out of it is refused
+/// below.
 fn check_core_ops_a_boxed_move(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1170,6 +1173,9 @@ fn check_core_ops_a_boxed_move(
 			match base {
 				Expr::Variable(name, _) => {
 					let found = state.binding(world.words.resolve(name)) ?? return
+					if found.changing || check_core_ops_a_lent_parameter(state, world, found) {
+						return
+					}
 					match found.ty {
 						Ty::Named { view, .. } => {
 							if !view {
@@ -1184,6 +1190,21 @@ fn check_core_ops_a_boxed_move(
 		},
 		else => {},
 	}
+}
+
+// A parameter the function does not keep, so it reads it through the
+// caller's value (ADR-views-v5 D2).
+fn check_core_ops_a_lent_parameter(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	found: ref CheckLocal,
+) -> bool sync {
+	let held = found.without_mut ?? return false
+	if held.kind != CheckKind::Parameter {
+		return false
+	}
+	let key = state.current ?? return true
+	return !check_function_keeps(world, key).contains(found.name)
 }
 
 fn check_core_ops_coalesce[H: CheckHost](

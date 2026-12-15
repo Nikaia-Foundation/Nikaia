@@ -2210,7 +2210,7 @@ signature = "(lin: ref LgLin) -> String"
 
 [fn."lg_atom_at"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> String"
@@ -2435,7 +2435,7 @@ signature = "(list: ref Vec[String], text: ref String) -> bool"
 
 [fn."lg_head"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp]) -> String"
@@ -2483,14 +2483,14 @@ signature = "(rest: ref Vec[LgPart], at: i64, keep part: LgPart) -> Vec[LgPart]"
 
 [fn."lg_is_atom"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"
 
 [fn."lg_is_empty_list"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"

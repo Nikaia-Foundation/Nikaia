@@ -825,16 +825,16 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     }
     let open = check_core_call_on_open(&state, &pushed_name);
     let one_pushed = entry == "push" && found.len() == 1 && args.len() == 1;
-    if open < 0 && one_pushed && (*(&found[0])).is_open() && state.number_shaped(world, (&args[0])) && check_core_call_on_empty_list(&state, &pushed_name) {
+    if open < 0 && one_pushed && (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() && state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && check_core_call_on_empty_list(&state, &pushed_name) {
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let id = local.id;
         let at = span.start as i64;
         state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
-        state.open_number_given(world, at, (&args[0]), span);
+        state.open_number_given(world, at, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
         state.flow.open_elements.insert(id, at);
     } else if open >= 0 && one_pushed {
-        let ty: Option<String> = integer_named(&value_of_a_copy(&(*(&found[0])).unseen()));
-        if ty.is_some() { if state.flow.open_numbers.contains_key(&open) { check_core_call_on_ask(state, open, nikaia_std::index::or(ty, || "".into()), span); } } else if state.number_shaped(world, (&args[0])) { state.open_number_given(world, open, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
+        let ty: Option<String> = integer_named(&value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen()));
+        if ty.is_some() { if state.flow.open_numbers.contains_key(&open) { check_core_call_on_ask(state, open, nikaia_std::index::or(ty, || "".into()), span); } } else if state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.open_number_given(world, open, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     }
     let mut have = false;
     let mut kind: Option<String> = None;

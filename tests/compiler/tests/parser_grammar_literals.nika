@@ -56,6 +56,14 @@ fn slice_fn(ledger: String) -> String {
     return f"{rest.before(end.start)}\n}}\n"
 }
 
+// A struct of the tree the function-head rules build, from `ast.nika`.
+fn tree_struct(ast: String, name: String) -> String {
+    let at = ast.find(f"\npub struct {name} {{") ?? return ""
+    let rest = ast.after(at.start)
+    let end = rest.find("\n}\n") ?? return ""
+    return f"{rest.before(end.start)}\n}}\n"
+}
+
 fn main() throws {
     let repo = root()
     let nikaia = toolchain(repo.clone())
@@ -64,7 +72,12 @@ fn main() throws {
     let rules = fs::read_to_string("parser_grammar.nika", tools)
     let numbers = fs::read_to_string("parse_numbers.nika", tools)
     let slice = slice_fn(fs::read_to_string("ledger.nika", tools))
-    fs::write("main.nika", tmp, f"use std::cli\nuse std::fs\n{rules}\n{numbers}\n{slice}\n{driver()}\n")
+    let ast = fs::read_to_string("ast.nika", tools)
+    let mut tree = ""
+    for name in ["Type", "Code", "GenericParam", "Receiver"] {
+        tree = f"{tree}{tree_struct(ast, name)}"
+    }
+    fs::write("main.nika", tmp, f"use std::cli\nuse std::fs\n{rules}\n{numbers}\n{slice}\n{tree}\n{driver()}\n")
     let q = "\""
     let b = "\\"
     let cases: Vec[String] = [

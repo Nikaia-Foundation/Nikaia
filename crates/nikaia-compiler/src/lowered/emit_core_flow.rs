@@ -252,7 +252,7 @@ impl EmitState {
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
-        if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *(&names[0]))); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *(&names[0]))); }
+        if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };
         let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
@@ -277,7 +277,7 @@ impl EmitState {
         }
         self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &return_tail)?;
         if blocked { out.push(")"); }
-        if copied && pauses { out.push(&format!(".await; *__nikaia_slot = {}; }}", *(&names[0]))); } else if copied { out.push(&format!(")(); *__nikaia_slot = {}; }}", *(&names[0]))); }
+        if copied && pauses { out.push(&format!(".await; *__nikaia_slot = {}; }}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!(")(); *__nikaia_slot = {}; }}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
