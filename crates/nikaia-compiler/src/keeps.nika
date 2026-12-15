@@ -895,7 +895,31 @@ fn keeps_its_bytes(contract: ref FnContract, at: i64) -> bool {
 		Ty::Named { name, args, view } => view && args.len() == 0 && name == "Bytes",
 		else => false,
 	}
-	return is_bytes && contract.keeps.contains(parameter) && !points_into_at(contract, at)
+	return is_bytes
+		&& contract.keeps.contains(parameter)
+		&& !points_into_at(contract, at)
+		&& !stored_as_a_view(contract, parameter)
+}
+
+/// **Whether the body keeps the view `parameter` itself in a place**
+/// (ADR-tether-v1 D27, the contract's `stores`, `v:parameter`): a `ref Bytes`
+/// pushed, inserted or assigned as it is into a place that holds views. That
+/// place is written over the caller's lifetime, `&'a [u8]`, and the caller's
+/// loan keeps the bytes alive as long as it, so the parameter is that run of
+/// bytes too, with no owner to hand over; a copy made for the call would die
+/// with the call (#3886).
+fn stored_as_a_view(contract: ref FnContract, parameter: ref String) -> bool {
+	for entry in contract.stores {
+		match entry.split_once(":") {
+			pair => {
+				if pair.1 == parameter {
+					return true
+				}
+			},
+			null => {},
+		}
+	}
+	return false
 }
 
 fn points_into_at(contract: ref FnContract, at: i64) -> bool {
