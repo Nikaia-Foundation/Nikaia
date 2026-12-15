@@ -243,8 +243,8 @@ impl EmitState {
 		let mut lent: String = ""
 		if self.facts.lent_reaches.contains(node_key(receiver))
 			&& !emit_place_already_lent(world, receiver) {
-				lent = ".as_ref()"
-			}
+			lent = ".as_ref()"
+		}
 		out.push("match ")
 		let name = (walk.held.get(node_key(receiver)) ?? "").clone()
 		let mut_lend: String? = self.facts.mut_reaches.get(node_key(receiver))?.clone()
@@ -676,20 +676,20 @@ impl EmitState {
 					&& !self.slices(at)
 					&& self.map_key(at, false) == null
 					&& !self.reads_through_handle(world, walk, scope.function, inner) {
-						through = true
-						self.emit_core_index_read(
-							world,
-							walk,
-							out,
-							host,
-							inner,
-							at,
-							false,
-							depth,
-							flow,
-							scope,
-						)
-					}
+					through = true
+					self.emit_core_index_read(
+						world,
+						walk,
+						out,
+						host,
+						inner,
+						at,
+						false,
+						depth,
+						flow,
+						scope,
+					)
+				}
 			},
 			else => {},
 		}
@@ -1301,8 +1301,8 @@ impl EmitState {
 					if inner.buf == written
 						&& !self.facts.lent_fields.contains(node_key(value))
 						&& !self.facts.stored_handles.contains(node_key(value)) {
-							continue
-						}
+						continue
+					}
 				}
 				out.push(": ")
 				out.push(before)
@@ -1317,8 +1317,8 @@ impl EmitState {
 				// back as owned text is (#1993).
 				if self.ledger_either_result(world, value)
 					&& self.owned_text_field(world, owner, plain) {
-						out.push(".into()")
-					}
+					out.push(".into()")
+				}
 				// **A handle stored by value is duplicated** (ADR-312 D1,
 				// #1411), so the name can be read again.
 				if self.facts.stored_handles.contains(node_key(value)) {
