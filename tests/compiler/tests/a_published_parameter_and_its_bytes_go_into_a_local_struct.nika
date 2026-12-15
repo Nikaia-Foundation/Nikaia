@@ -1,0 +1,20 @@
+// A `pub fn`'s text parameter moved into a local struct beside a view of its
+// bytes is lent, not kept (ADR-views-v5 D5, ADR-text-representation-v2 D23, #3887).
+struct R {
+	t: String,
+	bs: ref Bytes,
+	pos: i64,
+}
+fn first(r: R) -> u8 {
+	return r.bs[r.pos]
+}
+pub fn parse(text: String) -> u8 {
+	let r = R { t: text, bs: text.bytes, pos: 0 }
+	return first(r)
+}
+fn main() throws {
+	let mut t = String()
+	t.push_str("abc")
+	println(parse(t))
+	println(t)
+}

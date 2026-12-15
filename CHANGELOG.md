@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1782] — 2026-12-15
+
+**n-body speed.nika takes the shuffle_with reduction back with its scratch local: 163 instructions a step at x86-64-v3, 313 on aarch64 against 324 (#3921)**
+- n-body speed.nika gets the shuffle_with reduction of #3881 back without the arm64 loss (#3921): the step's scratch is local, 163 instructions a step at x86-64-v3 (Rust #9 196.4), 313 on aarch64 against 324 before
+
+## [0.0.1781] — 2026-12-15
+
+**Check the compiler package in 253 s: seeds as a worklist, the package's facts once per pass (#3110)**
+- `nikaia check` of a large package is about 2.5 times faster: emit seeds closed as a worklist, the package's facts made once per pass (#3110)
+
+## [0.0.1780] — 2026-12-15
+
+**Builders' changes (#3887, #3888, #3840)**
+- A `pub fn` whose text parameter goes into a struct that stays in its body no longer keeps the caller's argument: a caller that reads it again lends it, as for a function that is not published.
+- A struct or enum field of type text::Cursor or text::Match (also in a list or an option) now builds: it holds a view of its text, as a ref String field does (ADR-text-positions-v3 D6).
+- Found returns cross files: what a function is found to return (ADR-prover-found-facts-v1 D4, D9, D10) now holds at a call from another file of its package; each file's walks over fields and returns run once, before any file is proved.
+
 ## [0.0.1779] — 2026-12-15
 
 **Builders' changes (#3886, #3059, #3865)**

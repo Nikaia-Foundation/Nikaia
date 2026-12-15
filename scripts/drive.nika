@@ -1856,7 +1856,7 @@ fn drive_proved(dir: String, sha: String) throws {
 	if !fs::exists(exe, drive_here()) {
 		let built = process::run(
 			"sh",
-			["-c", f"cd '{tree}' && CARGO_TARGET_DIR='{base}/target' cargo build -q --profile fast -p nikaia 2>&1"],
+			["-c", f"cd '{tree}' && CARGO_TARGET_DIR='{base}/target' cargo build -q --color never --manifest-path '{tree}/Cargo.toml' --profile fast -p nikaia 2>&1"],
 		)
 		if !built.ok {
 			drive_append(out, f"PROVED {short} not measured: the compiler did not build: {drive_tail(built.stdout, 1)}")
@@ -3620,9 +3620,13 @@ fn drive_tree_exe(tree: String) -> String throws {
 	// gone while a build runs, so a failed one is never taken for the tree.
 	let stamp = f"{target}/fast/nikaia.crates"
 	process::run("rm", ["-f", stamp.clone()])
+	// The tree's own manifest, never a Cargo.toml above it: a worktree under
+	// a checkout would otherwise build that checkout (red run 49649507306).
+	// No colour: its errors go into reports, and CI sets CARGO_TERM_COLOR
+	// (red run 49657429880).
 	let built = process::run(
 		"sh",
-		["-c", f"cd '{want}' && CARGO_TARGET_DIR='{target}' cargo build -q --profile fast -p nikaia 2>&1"],
+		["-c", f"cd '{want}' && CARGO_TARGET_DIR='{target}' cargo build -q --color never --manifest-path '{want}/Cargo.toml' --profile fast -p nikaia 2>&1"],
 	)
 	if !built.ok {
 		drive_log(f"LEDGERS not refreshed: the compiler of {tree} did not build")

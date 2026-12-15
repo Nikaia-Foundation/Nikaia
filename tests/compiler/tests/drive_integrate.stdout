@@ -42,6 +42,6 @@ solver landed
 QUEUE-MERGED solver <the solver lane work>: 0 reports
 
 LEDGERS not refreshed: the compiler of 4ea11d56fa0426e1ce97f66aef6d34f91d30687f did not build
-error: could not find `Cargo.toml` in `TMP/red2/target/ledger-tree` or any parent directory
+error: manifest path `TMP/red2/target/ledger-tree/Cargo.toml` does not exist
 QUEUE timing ...
 QUEUE-REGENERATE failed (develop's compiler: the build of the re-lowered files; solver: its compiler did not build) for the batch of solver; HEAD holds its merges with the generated files not made again; `git reset --keep <Merge queue/bugs into develop>` takes the batch back

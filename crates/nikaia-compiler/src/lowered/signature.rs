@@ -111,7 +111,7 @@ pub fn sends(bounds: &str) -> Vec<String> {
         if colon < 0 { continue; }
         let head = __keep_frame.put(slice(&c, 0, colon));
         let name = head.trim();
-        let bound = slice(&c, colon + 1, c.len() as i64);
+        let bound = slice(&c, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }, c.len() as i64);
         if bounds_send(&bound) && !name.is_empty() && !name.starts_with('\'') && !nikaia_std::list::contains(&out, &nikaia_std::block::Text::from(name.to_string())) { out.push(nikaia_std::block::Text::from(name.to_string())); }
     }
     out.sort();

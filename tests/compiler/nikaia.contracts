@@ -269,7 +269,7 @@ signature = "() -> LimitsBeside"
 [fn."list_beside_by_method"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(m: ListBesideMaker, a: String) -> ref String"
@@ -277,7 +277,7 @@ signature = "(m: ListBesideMaker, a: String) -> ref String"
 [fn."list_beside_first"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"
@@ -308,7 +308,7 @@ signature = "(a: String) -> ref String"
 [fn."list_beside_private"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"
@@ -316,7 +316,7 @@ signature = "(a: String) -> ref String"
 [fn."list_beside_through_a_let"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"

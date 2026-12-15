@@ -3179,7 +3179,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{BoundsAllProven, bounds_proven, WORK_LOG};
+    pub use super::{BoundsAllProven, bounds_proven, BoundsFound, bounds_found, WORK_LOG};
 }
 pub mod bounds_reasons {}
 pub mod bounds_report {
@@ -4075,4 +4075,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0e79a9938edd6a83e48a0a47a432b518410544dae8a0b8f718b3c8b14d5a92cf";
+pub const LOWERED_DIGEST: &str = "e73d8462189a51a74e98b82bc7eea0460ec22c872cb63768b2e4765228a81d57";
