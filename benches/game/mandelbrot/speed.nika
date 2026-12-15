@@ -1,0 +1,82 @@
+// The Benchmarks Game's `mandelbrot` written for speed: eight pixels of a row
+// at once in one `simd::Fixed[f64, 8]`, as the fastest Rust entry holds them,
+// so each step of the iteration multiplies and adds eight lanes at once.
+// Like that entry it iterates 49 times after the first, looks whether all
+// eight have escaped only every fourth step, and not at all while the byte
+// before it on the row had a pixel inside the set; so the image is the same
+// byte for byte. Each pixel inside is a 1 bit, the row's first pixel the
+// byte's highest bit, and the image is printed as a binary PBM.
+//
+//     nikaia run speed.nika -- 200 | md5sum
+//
+// The argument is the size of the image (200 if left out), rounded down to a
+// multiple of 8, as the Rust entry does.
+use std::cli
+use std::simd
+use std::text
+
+// The byte of the eight pixels `cr` of the row at `ci`; `last` is the byte
+// before it on the row, 0 at the row's start.
+fn mand8(cr: simd::Fixed[f64, 8], ci: f64, last: u8) -> u8 sync {
+	let civ: simd::Fixed[f64, 8] = simd::splat(ci)
+	let four: simd::Fixed[f64, 8] = simd::splat(4.0)
+	let mut zr = cr
+	let mut zi = civ
+	let mut tr = zr * zr
+	let mut ti = zi * zi
+	for _ in 0..<12 {
+		for _ in 0..<4 {
+			zi = (zr + zr) * zi + civ
+			zr = tr - ti + cr
+			tr = zr * zr
+			ti = zi * zi
+		}
+		if last == 0 && (tr + ti).gt(four).all() {
+			return 0
+		}
+	}
+	zi = (zr + zr) * zi + civ
+	zr = tr - ti + cr
+	tr = zr * zr
+	ti = zi * zi
+	let absz = tr + ti
+	let mut byte: u8 = 0
+	for k in 0..<8 {
+		if absz.lane(k) <= 4.0 {
+			byte = byte | (128 as u8 >> k)
+		}
+	}
+	return byte
+}
+
+fn main() throws {
+	let n = text::parse_i64(cli::args().nth(1) ?? "200") ?? 200
+	let size = n / 8 * 8
+	let inv = 2.0 / size as f64
+	let mut xloc: Vec[simd::Fixed[f64, 8]] = []
+	for i in 0..<size / 8 {
+		let x = (i * 8) as f64
+		let lanes: simd::Fixed[f64, 8] = simd::Fixed::from([
+			x,
+			x + 1.0,
+			x + 2.0,
+			x + 3.0,
+			x + 4.0,
+			x + 5.0,
+			x + 6.0,
+			x + 7.0,
+		])
+		xloc.push(lanes * simd::splat(inv) - simd::splat(1.5))
+	}
+	let mut image: Vec[u8] = []
+	for y in 0..<size {
+		let ci = y as f64 * inv - 1.0
+		let mut last: u8 = 0
+		for cr in xloc {
+			last = mand8(cr, ci, last)
+			image.push(last)
+		}
+	}
+	print(f"P4\n{size} {size}\n")
+	print(Bytes(image))
+}
