@@ -3742,6 +3742,7 @@ pub(crate) struct TierLate {
     pub(crate) params_upto: i64,
     pub(crate) branch_args: Vec<TierLateArm>,
     pub(crate) branches: i64,
+    pub(crate) alone: Vec<(i64, i64)>,
     pub(crate) viewing: collections::BTreeSet<String>,
     pub(crate) viewing_methods: collections::BTreeSet<String>,
     pub(crate) viewing_library: collections::BTreeMap<String, collections::BTreeSet<i64>>,
@@ -3764,7 +3765,7 @@ pub(crate) struct TierLate {
 }
 
 pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> TierLateFound {
-    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
+    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], alone: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
     for (key, function) in declared.fns.iter() {
         let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if late_holds_text(result, declared, ask, 0) && !function.makes_its_text { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -3849,6 +3850,7 @@ pub(crate) fn late_body(body: &Block, names: &[String], ask: &TierAsk<'_, '_, '_
     late.pending = vec![];
     late.branch_args = vec![];
     late.branches = 0;
+    late.alone = vec![];
     late.views.clear();
     late.viewers.clear();
     late.held.clear();
@@ -3946,6 +3948,18 @@ pub(crate) fn late_written(name: &str, late: &mut TierLate) {
 
 pub(crate) fn late_defer(arm: TierLateArm, late: &mut TierLate) { if late.branches > 0 { late.branch_args.push(arm); } else { late.pending.push(arm); } }
 
+pub(crate) fn late_returned(late: &mut TierLate) {
+    if late.leaving > 0 { return; }
+    let mut inside: i64 = -1;
+    let mut waited: i64 = 0;
+    if !late.alone.is_empty() {
+        let (branches, before) = *unsafe { nikaia_std::proven::read(&late.alone, (nikaia_std::proven::sub::<i64>(late.alone.len() as i64, 1)) as usize) };
+        inside = branches;
+        waited = before;
+    }
+    if inside == late.branches && inside > 0 { late.branch_args.truncate(nikaia_std::count::of(waited)); } else if inside == late.branches && inside == 0 { late.pending.truncate(nikaia_std::count::of(waited)); } else if late.branches > 0 { late.branch_args = vec![]; }
+}
+
 pub(crate) fn late_branches_opened(late: &mut TierLate) -> Vec<TierLateArm> {
     let outer = late.branch_args.copy_owned();
     late.branch_args = vec![];
@@ -4031,6 +4045,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             late.leaving += 1;
             late_maybe((value).as_ref(), ask, late);
             late.leaving -= 1;
+            late_returned(late);
         },
         Stmt::Expr(inner) => { late_expr(inner, leaf, ask, late); },
         _ => { },
@@ -4066,7 +4081,10 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             let cond = nikaia_std::boxed::open(cond);
             late_expr(cond, false, ask, late);
             if else_branch.is_none() {
+                let waited = if late.branches > 0 { late.branch_args.len() as i64 } else { late.pending.len() as i64 };
+                late.alone.push((late.branches, waited));
                 late_block(then_branch, false, ask, late);
+                late.alone.pop();
                 return;
             }
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };

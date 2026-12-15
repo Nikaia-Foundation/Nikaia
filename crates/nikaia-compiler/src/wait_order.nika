@@ -391,7 +391,7 @@ fn wait_order_let(
 	}
 	wait_order_expr(walk, world, value)
 	for word in words {
-		wait_order_bind(walk, word.clone(), -1)
+		wait_order_bind(walk, word, -1)
 	}
 }
 
@@ -453,7 +453,7 @@ fn wait_order_new_end(
 }
 
 fn wait_order_bind(mut walk: WaitOrderWalk, name: String, id: i64) sync {
-	walk.names.push(name.clone())
+	walk.names.push(name)
 	walk.bound.push(id)
 	if id >= 0 {
 		wait_order_event(walk, WaitOrderStep::Bind, id, "", "")

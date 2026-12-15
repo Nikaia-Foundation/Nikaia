@@ -225,7 +225,7 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             let mark = walk.names.len() as i64;
             for binding in bindings.iter() {
                 let binding = *binding;
-                wait_order_bind(walk, &nikaia_std::block::Text::from(world.words.resolve(binding).to_string()), -1);
+                wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(binding).to_string()), -1);
             }
             wait_order_block(walk, world, body);
             walk.names.truncate(nikaia_std::count::of(mark));
@@ -259,16 +259,16 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
         wait_order_expr(walk, world, value);
         let sender = wait_order_new_end(walk, WaitOrderKind::Sender, &nikaia_std::block::Text::from(site.to_string()), &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()));
         let receiver = wait_order_new_end(walk, WaitOrderKind::Receiver, &site, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()));
-        wait_order_bind(walk, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()), sender);
-        wait_order_bind(walk, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), receiver);
+        wait_order_bind(walk, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()), sender);
+        wait_order_bind(walk, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), receiver);
         return;
     }
     if words.len() == 2 && wait_order_made_by(world, value, "reply") {
         wait_order_expr(walk, world, value);
         let slot = wait_order_new_end(walk, WaitOrderKind::Slot, &nikaia_std::block::Text::from(site.to_string()), &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()));
         let answer = wait_order_new_end(walk, WaitOrderKind::Answer, &site, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()));
-        wait_order_bind(walk, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()), slot);
-        wait_order_bind(walk, &nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), answer);
+        wait_order_bind(walk, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string()), slot);
+        wait_order_bind(walk, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), answer);
         return;
     }
     if words.len() == 1 {
@@ -279,26 +279,26 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
                 let task = wait_order_task(walk, world, started, &nikaia_std::block::Text::from(name.to_string()));
                 let node = nikaia_std::block::Text::from((&walk.tasks[nikaia_std::index::at(task)]).node.to_string());
                 let handle = wait_order_new_end(walk, WaitOrderKind::Handle, &node, &nikaia_std::block::Text::from(name.to_string()));
-                wait_order_bind(walk, &name, handle);
+                wait_order_bind(walk, name, handle);
                 return;
             },
             Expr::Async(_, _, _, _, _) => {
                 let task = wait_order_task(walk, world, started, &nikaia_std::block::Text::from(name.to_string()));
                 let node = nikaia_std::block::Text::from((&walk.tasks[nikaia_std::index::at(task)]).node.to_string());
                 let future = wait_order_new_end(walk, WaitOrderKind::Future, &node, &nikaia_std::block::Text::from(name.to_string()));
-                wait_order_bind(walk, &name, future);
+                wait_order_bind(walk, name, future);
                 return;
             },
             _ => { },
         }
         wait_order_expr(walk, world, value);
         if nikaia_std::list::contains(&walk.assigned, &name) {
-            wait_order_bind(walk, &name, -1);
+            wait_order_bind(walk, name, -1);
             return;
         }
         let moved = wait_order_variable(&walk, world, value);
         if moved >= 0 {
-            wait_order_bind(walk, &name, moved);
+            wait_order_bind(walk, name, moved);
             return;
         }
         match value {
@@ -309,17 +309,17 @@ pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_
                     let kind = (&walk.ends[nikaia_std::index::at(cloned)]).kind.clone();
                     let site = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (cloned) as usize) }.site.to_string());
                     let copy = wait_order_new_end(walk, kind, &site, &nikaia_std::block::Text::from(name.to_string()));
-                    wait_order_bind(walk, &name, copy);
+                    wait_order_bind(walk, name, copy);
                     return;
                 }
             },
             _ => { },
         }
-        wait_order_bind(walk, &name, -1);
+        wait_order_bind(walk, name, -1);
         return;
     }
     wait_order_expr(walk, world, value);
-    for word in words.iter() { wait_order_bind(walk, &nikaia_std::block::Text::from(word.to_string()), -1); }
+    for word in words { wait_order_bind(walk, word, -1); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -379,8 +379,8 @@ pub(crate) fn wait_order_new_end(walk: &mut WaitOrderWalk, kind: WaitOrderKind, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_bind(walk: &mut WaitOrderWalk, name: &str, id: i64) {
-    walk.names.push(nikaia_std::block::Text::from(name.to_string()));
+pub(crate) fn wait_order_bind(walk: &mut WaitOrderWalk, name: String, id: i64) {
+    walk.names.push(name);
     walk.bound.push(id);
     if id >= 0 { wait_order_event(walk, WaitOrderStep::Bind, id, "", ""); }
 }
@@ -583,7 +583,7 @@ pub(crate) fn wait_order_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: Option<&winnow_grammar::Symbol>) {
     let given = match name { Some(__nikaia_value) => __nikaia_value, None => return };
-    wait_order_bind(walk, &nikaia_std::block::Text::from(world.words.resolve(*given).to_string()), -1);
+    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(*given).to_string()), -1);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -630,7 +630,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
                 let mut k: i64 = 0;
                 for param in params.iter() {
                     let id = if ((k) as usize) < ids.len() { *unsafe { nikaia_std::proven::read(&ids, (k) as usize) } } else { -1 };
-                    wait_order_bind(walk, &nikaia_std::block::Text::from(world.words.resolve(param.name).to_string()), id);
+                    wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(param.name).to_string()), id);
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
                 wait_order_block(walk, world, body);
