@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1773] — 2026-12-15
+
+**Builders' changes (#3370, #3857, #3858, #2833)**
+- Bounds: a comparison held in a `bool` let (`let all = xs.len() == n`) now proves under `if all` / `if !all` what the comparison proves written there (ADR-prover-loops-v1 D13).
+- std's map table (not yet under the map) proves 23 of its 24 indexes; the map's switch onto it counts within 5 % of hashbrown except naive 1brc (+10.3 %)
+- A boxed field of a lent or `mut` parameter taken by `??` (`t.code ?? return …`) is read through the caller's value instead of moved out of it, which drew an internal compiler error (NK1343).
+- n-body counts 1.02x the fastest Rust entry (was 1.27x): `simd::Fixed[f64, 4]`'s `+ - * /` are one AVX instruction each where the build has AVX, so LLVM keeps the lanes one register (new unsafe crate float-lanes, ADR-371 D2)
+- fannkuch-redux for speed with unsafe counts 76.0 instructions a permutation, 1.01x Rust #6 instead of 1.23x | speed-unsafe.nika writes its flip and turn tables out, so a lookup needs no mask (ADR-377 D10), and bounds n by 16, so the counts are indexed without a check.
+- Bounds walk: a map's value held under a nullable name (`let known: i64? = m.get(k)`) keeps the map's found bound, and `x ?? d` past an `x != null` test reads as `x`, so a method handing back `known ?? 0` bounds its result (ADR-prover-found-facts-v1 D5)
+
 ## [0.0.1772] — 2026-12-15
 
 **`resumes(…)` is proved: a resumable throw needs progress (NK1300, ADR-iterator-v2 D9) (#3847)**
