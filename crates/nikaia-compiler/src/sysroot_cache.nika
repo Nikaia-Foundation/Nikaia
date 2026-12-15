@@ -377,7 +377,8 @@ fn sysroot_row(
 /// Split per name: the ledger's `functions`, `types`, `code_locks` and
 /// `code_throws`, both call graphs (a row is reached by its key and by every
 /// function in it), and the text tiers' facts beside (`fields`, `fills`,
-/// `calls`). What stays whole, and why: the compiler, the salt and `setting`
+/// `calls`), and what each function is found to return (`found`, #3840).
+/// What stays whole, and why: the compiler, the salt and `setting`
 /// (the build, the package's one trust answer and whether facts are reused:
 /// one value for the package, no name reads it); the ledger's head
 /// (`version`, `toolchain`, `inference`, `sources`) and its `traits` and
@@ -396,6 +397,7 @@ pub fn sysroot_names(
 	fields: ref collections::BTreeMap[String, Vec[FieldContract]],
 	fills: ref SliceFills,
 	calls: ref collections::BTreeSet[String],
+	found: ref Vec[(String, String)],
 ) -> SysrootNames sync {
 	let mut read: Vec[u8] = []
 	sysroot_part(read, "nikaia-lower-file-v2")
@@ -448,6 +450,12 @@ pub fn sysroot_names(
 	for key in calls {
 		sysroot_row(all, key, none, f"called beside {key}")
 	}
+	// **What each function is found to return** (ADR-prover-found-facts-v1
+	// D4, #3840): a file's proof reads it at a call, and the callee's body,
+	// which it is found from, is cut out of the callee's row.
+	for (key, row) in found {
+		sysroot_row(all, key, none, f"found returns {key} {row}")
+	}
 	let mut word_ids: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	let mut word_decls: Vec[Vec[i64]] = []
 	for at in 0..<all.len() {
@@ -478,7 +486,10 @@ pub fn sysroot_names(
 
 /// The numbers of the words of `text` some declaration declares, each once,
 /// in the order first met.
-fn sysroot_word_ids(word_ids: ref collections::BTreeMap[String, i64], text: ref String) -> Vec[i64] sync {
+fn sysroot_word_ids(
+	word_ids: ref collections::BTreeMap[String, i64],
+	text: ref String,
+) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for word in sysroot_words(text) {
 		out.push(word_ids.get(word) ?? continue)
@@ -867,7 +878,11 @@ pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String,
 /// the walk and removed before their copy. Such a file is no part of `std`:
 /// it is left out. One that is still there and does not copy is tried once
 /// more, as it may have been between its writer's removal and a new one.
-fn sysroot_seed_copied[H: SysrootHost](from: ref fs::Path, to: ref fs::Path, host: ref H) -> bool sync {
+fn sysroot_seed_copied[H: SysrootHost](
+	from: ref fs::Path,
+	to: ref fs::Path,
+	host: ref H,
+) -> bool sync {
 	if host.copy_kept(from, to) {
 		return true
 	}

@@ -118,7 +118,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         if ret.is_some() { types.push(match ret { Some(__nikaia_value) => __nikaia_value, None => continue }.clone()); }
         for ty in types.iter() {
             let at = cx_handle_of(words, &handles, ty);
-            if at.is_some() { { let __nikaia_stored = true; (held)[nikaia_std::index::at(nikaia_std::index::or(at, || 0))] = __nikaia_stored; } }
+            if at.is_some() { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut held, (nikaia_std::index::or(at, || 0)) as usize, __nikaia_stored) }; } }
         }
     }
     let mut all: Vec<CxEntry> = found.copy_owned();
