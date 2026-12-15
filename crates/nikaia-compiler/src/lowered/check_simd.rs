@@ -145,7 +145,7 @@ pub(crate) fn check_simd_method_result(on: &Ty, method: &str) -> Option<Ty> {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_literal(value: &Expr) -> i64 {
     match value {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { -1 } else if value > 64u64 { 64 } else { i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { -1 } else if value > 64u64 { 64 } else { value as i64 } },
         _ => -1,
     }
 }

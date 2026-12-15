@@ -596,7 +596,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if child {
                 state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
                 match ty {
-                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, (&args[0]), reads_from, floor); },
+                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, reads_from, floor); },
                     _ => { },
                 }
             }

@@ -74,7 +74,7 @@ pub(crate) fn sv_reading(row: &SvRow, rel: &SvRel) -> Option<SvReading> {
     Some(SvReading { form, upper: eq || up, lower: eq || !up, value: sv_delta(c, k), scale })
 }
 
-pub(crate) fn sv_sx_not(l: u32) -> u32 { if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 } }
+pub(crate) fn sv_sx_not(l: u32) -> u32 { if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSimplex {

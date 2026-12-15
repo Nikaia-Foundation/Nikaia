@@ -115,7 +115,7 @@ impl SvAssumes {
                     SvSrc::Fact(id) => {
                         let at = id as i64;
                         if at >= self.seen.len() as i64 { return None; }
-                        if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                        if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                             { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                             queue.push_in(id, nikaia_std::block::place::Block);
                         }
@@ -139,7 +139,7 @@ impl SvAssumes {
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
-                                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                                    if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                                         queue.push_in(id, nikaia_std::block::place::Block);
                                     }
@@ -153,7 +153,7 @@ impl SvAssumes {
                     let id = *id;
                     let at = id as i64;
                     if at >= self.seen.len() as i64 { return None; }
-                    if *(&self.seen[nikaia_std::index::at(at)]) != self.stamp {
+                    if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
                         queue.push_in(id, nikaia_std::block::place::Block);
                     }
@@ -396,7 +396,7 @@ impl SvBook {
         let mut lits: Vec<u32> = vec![];
         lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
             let l = *l;
-            let negation = if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 };
+            let negation = if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } };
             lits.push(negation);
         }
         lits.sort();

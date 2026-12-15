@@ -150,7 +150,7 @@ impl SvReplay {
                 let l = *l;
                 let at = (l / 2u32) as i64;
                 if at >= self.atoms.len() as i64 { return SvSum { bound: None, why: format!("literal {} names no atom", l) }; }
-                let atom = (*(&self.atoms[nikaia_std::index::at(at)])).clone();
+                let atom = (*unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }).clone();
                 let negated = match atom.rel {
                     SvRel::Eq => l % 2u32 == 1u32,
                     _ => false,
@@ -164,7 +164,7 @@ impl SvReplay {
                 let id = *id;
                 let at = id as i64;
                 if at >= self.entries.len() as i64 { return SvSum { bound: None, why: format!("entry {} is no earlier entry", id) }; }
-                match (&self.entries[nikaia_std::index::at(at)]) {
+                match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
                     SvEntry::Bound(b) => SvSum { bound: Some(b.clone()), why: String::from("") },
                     _ => SvSum { bound: None, why: format!("entry {} is no bound", id) },
                 }

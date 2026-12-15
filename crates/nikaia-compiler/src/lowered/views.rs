@@ -793,7 +793,7 @@ pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block:
     let mut through: i64 = 0;
     let mut handed: i64 = 0;
     for j in at + 1..block.stmts.len() as i64 {
-        if returns_named(names, &(&block.stmts[nikaia_std::index::at(j)]).node, name) { handed += 1; }
+        if returns_named(names, &unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node, name) { handed = unsafe { nikaia_std::proven::add::<i64>(handed, 1) }; }
         for each in visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node) {
             match each {
                 Expr::Variable(n, _) => {

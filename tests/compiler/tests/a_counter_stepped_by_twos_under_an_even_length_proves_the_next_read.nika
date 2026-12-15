@@ -1,0 +1,52 @@
+/// A remainder by a constant is a term of the bounds walk (#3369): `n % 2 ==
+/// 0` says `n == 2 * q` (Part I 2.2), so `n` is even. A counter every change
+/// of a turn moves by a multiple of 2 keeps its remainder by 2
+/// (ADR-prover-loops-v1 D5 item 4, D13): from an even start, below an even
+/// length, it is at most two less than the length, and `a[i + 1]` is in.
+/// From an odd start it is not, and that read keeps its check.
+fn pairs(a: ref Vec[i64]) -> i64 {
+	assert(a.len() % 2 == 0)
+	let mut i = 0
+	let mut s = 0
+	while i < a.len() {
+		s += a[i + 1]
+		i += 2
+	}
+	return s
+}
+
+fn mixed(a: ref Vec[i64], skip: i64) -> i64 {
+	assert(a.len() % 2 == 0)
+	let mut i = 0
+	let mut s = 0
+	while i < a.len() {
+		if a[i] == skip {
+			i += 4
+		} else {
+			s += a[i + 1]
+			i += 2
+		}
+	}
+	return s
+}
+
+fn odd_start(a: ref Vec[i64], skip: i64) -> i64 {
+	assert(a.len() % 2 == 0)
+	let mut i = 1
+	let mut s = 0
+	while i < a.len() {
+		if a[i] == skip {
+			i += 4
+		} else {
+			s += a[i + 1]
+			i += 2
+		}
+	}
+	return s
+}
+
+fn main() throws {
+	let a = [1, 2, 3, 4, 5, 6]
+	let none: Vec[i64] = []
+	println(f"{pairs(a)} {mixed(a, 3)} {odd_start(none, 0)}")
+}
