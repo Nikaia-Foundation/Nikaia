@@ -277,7 +277,10 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
                         let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
                         let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
-                        if found.without_mut.is_none() { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); } else { state.a_changed_binding_says_mut(&root, "a mutable view of the field is taken here", span.clone()); }
+                        if found.without_mut.is_none() {
+                            state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
+                            state.facts.boxed_moves.remove(&(id_of(read) as i64));
+                        } else { state.a_changed_binding_says_mut(&root, "a mutable view of the field is taken here", span.clone()); }
                     }
                 },
                 Expr::MethodCall { receiver, .. } => {
