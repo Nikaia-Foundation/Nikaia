@@ -520,6 +520,11 @@ fn property_mark() -> String {
 fn property_base(name: ref String) -> String? {
 	// `.` and `property_mark()` written as one literal: most names asked are
 	// no property, and the miss then allocates nothing (#2382).
+	// `contains` first (#3768): the walk asks this of every name it holds,
+	// on every statement, and `find` sets a searcher up each time.
+	if !name.contains(".prop@") {
+		return null
+	}
 	let at = name.find(".prop@") ?? return null
 	return name.before(at.start).clone()
 }

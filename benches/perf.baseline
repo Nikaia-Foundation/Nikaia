@@ -47,6 +47,10 @@ row check.drive compile 51970703322 2 46c565e8994da174 {nikaia} check --bounds s
 count perf-aarch64 check.drive 24174679575
 row check.gate compile 1361648687 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 878423148
+# A chain of 256 additions to one variable (#3768): the walk's fact over the
+# sum grew by a part per line, and the check cost more per line the longer
+# the chain. Recorded by the supervisor's first `--bless`.
+row check.chain compile 0 2 - {nikaia} check --bounds benches/sum-chain.nika
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 #

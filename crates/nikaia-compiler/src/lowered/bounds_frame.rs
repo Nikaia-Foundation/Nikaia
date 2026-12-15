@@ -5,8 +5,9 @@ pub(crate) fn frame_depth() -> i64 { 4 }
 
 pub(crate) fn frame_rounds() -> i64 { 64 }
 
-pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, words: &winnow_grammar::InternerContext) -> Around {
-    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_receivers: collections::BTreeSet::new(), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new() };
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, words: &winnow_grammar::InternerContext) -> Around {
+    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new() };
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { methods, .. } => {
@@ -15,7 +16,10 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers
                         Item::Fn { name, args, receiver, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { around.changing_methods.insert(nikaia_std::block::Text::from(words.resolve(written).to_string())); }
+                            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                                around.changing_methods.insert(nikaia_std::block::Text::from(words.resolve(written).to_string()));
+                                changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(words.resolve(written).to_string()), &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { a.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                            }
                             if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { around.changing_receivers.insert(nikaia_std::block::Text::from(words.resolve(written).to_string())); }
                         },
                         _ => { },
@@ -52,14 +56,14 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers
     let rules = rules_candidates(program, beside, &context, words);
     context.around.rules = rules.0;
     context.around.rules_unread = rules.1;
-    context.around.derived = derived_of(program, beside, words);
+    context.around.derived = derived_of(program, beside, foreign, taken, words);
     let seen = fields_seen(program, beside, words);
     context.around.fields = seen.keys;
     context.around.field_writers = seen.writers;
     context.around
 }
 
-pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeSet::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
+pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeSet::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
 
 pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsChanged> {
     let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
@@ -316,6 +320,7 @@ pub(crate) struct FieldsScan {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsBeside {
     pub names: collections::BTreeSet<String>,
+    pub called: collections::BTreeSet<String>,
     pub declared: collections::BTreeSet<String>,
     pub reached: collections::BTreeSet<String>,
     pub has_main: bool,
@@ -350,6 +355,24 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() { derived_item_names(&item.node, words, &mut names); }
     for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut names); }
+    let mut calls = derived_scan();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { args, config, body, .. } => { derived_body(args, config, body, words, &mut calls); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { args, config, body, .. } => { derived_body(args, config, body, words, &mut calls); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { derived_item_names(&item.node, words, &mut calls.values); },
+        }
+    }
+    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut calls.values); }
+    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (name, _) in calls.calls.iter() { if !calls.values.contains(nikaia_std::index::as_text(&name)) { called.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words) };
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new();
     let has_main = fields_declared(program, words, false, &mut scan, &mut reached);
@@ -360,7 +383,7 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for item in program.set_aside.iter() { fields_item(item, words, &mut scan, &mut ignored); }
     let mut constructors: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     bounds_constructors(program, words, &mut constructors);
-    BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
+    BoundsBeside { names, called, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
 }
 
 pub fn bounds_tests_changed(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {

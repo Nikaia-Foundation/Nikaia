@@ -221,7 +221,7 @@ pub fn received_reads(block: &Block, words: &winnow_grammar::InternerContext) ->
 pub(crate) fn diamond_bare_binding(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<String> {
     match stmt {
         Stmt::Let { names, value, .. } => match value {
-            Expr::Async(_, _, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string())),
+            Expr::Async(_, _, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())),
             _ => None,
         },
         _ => None,

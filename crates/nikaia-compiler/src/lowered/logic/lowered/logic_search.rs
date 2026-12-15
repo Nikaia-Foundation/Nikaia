@@ -318,16 +318,16 @@ pub(crate) fn lg_replayed(indexed: &LgIndexed, branch: &LgChecking, step: &LgSte
         },
         LgStep::Tighten(from) => {
             if from < 0 || from >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            return LgReplayed { lin: Some(lg_tightened((&made[nikaia_std::index::at(from)]))), rejected: None };
+            return LgReplayed { lin: Some(lg_tightened(unsafe { nikaia_std::proven::read(&made, (from) as usize) })), rejected: None };
         },
         LgStep::Combine { left, by_left, right, by_right } => {
             if by_left <= 0 || by_right <= 0 { return LgReplayed { lin: None, rejected: Some(LgRejected::Multiplier { case, step: at }) }; }
             let overflow = LgRejected::Overflow { case, step: at };
             if left < 0 || left >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            let l = lg_scale((&made[nikaia_std::index::at(left)]), by_left);
+            let l = lg_scale(unsafe { nikaia_std::proven::read(&made, (left) as usize) }, by_left);
             if l.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }
             if right < 0 || right >= at { return LgReplayed { lin: None, rejected: Some(reference) }; }
-            let r = lg_scale((&made[nikaia_std::index::at(right)]), by_right);
+            let r = lg_scale(unsafe { nikaia_std::proven::read(&made, (right) as usize) }, by_right);
             if r.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }
             let sum = lg_add(nikaia_std::index::or(l, || lg_constant(0).into()), &nikaia_std::index::or(r, || lg_constant(0).into()));
             if sum.is_none() { return LgReplayed { lin: None, rejected: Some(overflow) }; }

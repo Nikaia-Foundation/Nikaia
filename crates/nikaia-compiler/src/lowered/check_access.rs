@@ -121,7 +121,7 @@ pub(crate) fn names_the_argument(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let prose: String = match expr {
         Expr::Variable(name, _) => { let name = *name; format!("`{}`", world.words.resolve(name)) },
         Expr::Field { name, .. } => { let name = *name; format!("the `{}` this passes", world.words.resolve(name)) },
-        _ => format!("argument {}", at + 1),
+        _ => format!("argument {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }),
     };
     (prose, dotted_path(world, expr))
 }
