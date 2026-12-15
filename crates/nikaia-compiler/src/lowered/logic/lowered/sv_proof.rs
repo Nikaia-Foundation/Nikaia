@@ -396,7 +396,7 @@ impl SvBook {
         let mut lits: Vec<u32> = vec![];
         lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
             let l = *l;
-            let negation = if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 };
+            let negation = if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } };
             lits.push(negation);
         }
         lits.sort();

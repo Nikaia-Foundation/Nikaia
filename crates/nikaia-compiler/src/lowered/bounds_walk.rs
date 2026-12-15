@@ -3958,6 +3958,7 @@ pub(crate) fn bounding_combined<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
         BinaryOp::Sub => { return Some(walk.arena.sub(l, r)); },
         BinaryOp::Mul => { return bounding_product(walk, l, r); },
         BinaryOp::Div => { return bounding_quotient(walk, l, r); },
+        BinaryOp::Rem => { return bounding_remainder_term(walk, l, r); },
         BinaryOp::Shr => { return bounding_halved(walk, l, r); },
         BinaryOp::BitXor => {
             if nikaia_std::index::or(walk.arena.constant(l), || 0) == 1 { return Some(bounding_flipped(walk, r)); }
@@ -4011,6 +4012,15 @@ pub(crate) fn bounding_quotient<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let either = walk.arena.or(vec![not_negative, negative]);
     walk.defining.insert(name, vec![either]);
     Some(q)
+}
+
+pub(crate) fn bounding_remainder_term<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, l: i64, r: i64) -> Option<i64> {
+    let c = match walk.arena.constant(r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if c < 1 { return None; }
+    let q = match bounding_quotient(walk, l, r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let k = walk.arena.int(c);
+    let cq = walk.arena.mul(k, q);
+    Some(walk.arena.sub(l, cq))
 }
 
 pub(crate) fn bounding_halved<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, l: i64, r: i64) -> Option<i64> {
@@ -5855,6 +5865,21 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         for fact in bounding_turn_bounds(walk, facts, &others, t) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
     }
     for fact in bounding_pair_bounds(walk, facts, &pairs, &counter) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
+    for (name, low, high, floor) in steps.iter() {
+        let low = *low;let high = *high;let floor = *floor;
+        if floor.is_some() || low == high { continue; }
+        let k = bounding_turn_multiple(body, name, words);
+        if k < 2 { continue; }
+        let e = bounding_entry_value(walk, facts, name);
+        let now = walk.arena.var(name);
+        let moved = walk.arena.sub(now, e);
+        let m = walk.arena.var(&format!("#multiple{}", walk.entries));
+        walk.entries += 1;
+        let by = walk.arena.int(k);
+        let times = walk.arena.mul(by, m);
+        turn_facts.push_in(walk.arena.le(moved, times), nikaia_std::block::place::Block);
+        turn_facts.push_in(walk.arena.ge(moved, times), nikaia_std::block::place::Block);
+    }
     let mut followed = String::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut step = step;
     if !step.is_empty() && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.1 == 1 && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.2 == 1 { followed = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&step, (0) as usize) }.0.to_string()); }
     let followers = bounding_while_followers(walk, body, &followed, changed, &facts, words, &mut &mut *ask);
@@ -5918,6 +5943,41 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
             bounding_push(&walk, facts, below);
         }
     }
+}
+
+pub(crate) fn bounding_turn_multiple(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> i64 {
+    let mut g: i64 = 0;
+    for each in block.stmts.iter() {
+        match &each.node {
+            Stmt::Assign { target, op, value } => {
+                let place = match path_of(target, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if place != name { continue; }
+                let by = match bounding_step_by(&place, (op).as_ref(), value, words) { Some(__nikaia_value) => __nikaia_value, None => return 1 };
+                g = bounding_gcd(g, by.abs());
+            },
+            Stmt::Expr(expr) => { match expr {
+                Expr::If { then_branch, else_branch, .. } => {
+                    g = bounding_gcd(g, bounding_turn_multiple(then_branch, name, words));
+                    let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    g = bounding_gcd(g, bounding_turn_multiple(other, name, words));
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    g
+}
+
+pub(crate) fn bounding_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
 }
 
 pub(crate) fn bounding_compared(cond: &Expr, words: &winnow_grammar::InternerContext) -> String {

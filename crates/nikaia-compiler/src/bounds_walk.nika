@@ -7017,6 +7017,7 @@ fn bounding_combined(mut walk: BoundsWalk, op: ref BinaryOp, l: i64, r: i64) -> 
 		BinaryOp::Sub => return walk.arena.sub(l, r),
 		BinaryOp::Mul => return bounding_product(walk, l, r),
 		BinaryOp::Div => return bounding_quotient(walk, l, r),
+		BinaryOp::Rem => return bounding_remainder_term(walk, l, r),
 		BinaryOp::Shr => return bounding_halved(walk, l, r),
 		BinaryOp::BitXor => {
 			if (walk.arena.constant(l) ?? 0) == 1 {
@@ -7099,6 +7100,20 @@ fn bounding_quotient(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
 	let either = walk.arena.or([not_negative, negative])
 	walk.defining.insert(name, [either])
 	return q
+}
+
+/// **`l % c` for a constant `c >= 1`** (#3369): `l - c * q`, `q` the
+/// quotient `bounding_quotient` names (Part I 2.2: both truncated toward
+/// zero), so `n % 2 == 0` says `n == 2 * q` and `n` is even.
+fn bounding_remainder_term(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
+	let c = walk.arena.constant(r) ?? return null
+	if c < 1 {
+		return null
+	}
+	let q = bounding_quotient(walk, l, r) ?? return null
+	let k = walk.arena.int(c)
+	let cq = walk.arena.mul(k, q)
+	return walk.arena.sub(l, cq)
 }
 
 /// **`l >> k` for a constant `k`** (#1631): a shift right rounds down,
@@ -10308,6 +10323,30 @@ fn bounding_while(
 	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
 		turn_facts.push(fact)
 	}
+	// **A name every change of a turn moves by a multiple of `k > 1` keeps
+	// its remainder by `k`** (ADR-prover-loops-v1 D5 item 4, as D13's `%`
+	// candidates; #3369): `n - n@ == k * m` for some whole `m`, at each
+	// head and past a loop without `break`, so `i += 2` and `i += 4` from an
+	// even `i` under an even length prove `a[i + 1]`. A step that is the
+	// same on every path already says so through the turns.
+	for (name, low, high, floor) in steps {
+		if floor != null || low == high {
+			continue
+		}
+		let k = bounding_turn_multiple(body, name, words)
+		if k < 2 {
+			continue
+		}
+		let e = bounding_entry_value(walk, facts, name)
+		let now = walk.arena.var(name)
+		let moved = walk.arena.sub(now, e)
+		let m = walk.arena.var(f"#multiple{walk.entries}")
+		walk.entries += 1
+		let by = walk.arena.int(k)
+		let times = walk.arena.mul(by, m)
+		turn_facts.push(walk.arena.le(moved, times))
+		turn_facts.push(walk.arena.ge(moved, times))
+	}
 	// **A name that only takes the counter's values follows it** (ADR-prover-loops-v1
 	// D13, #3261), as one follows a `for` binding: at each head it holds
 	// its value from before the loop or one the counter had, so it lies at
@@ -10379,6 +10418,54 @@ fn bounding_while(
 			bounding_push(walk, facts, below)
 		}
 	}
+}
+
+/// **The greatest step every change of `name` in `block` is a multiple
+/// of** (#3369): the greatest common divisor of the constants its
+/// assignments add or take, at any depth of the `if`s; 1 where one is no
+/// such step, 0 where none changes it. Only for a name
+/// `bounding_turn_steps` took as a counter, which nothing else changes.
+fn bounding_turn_multiple(
+	block: ref Block,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let mut g = 0
+	for each in block.stmts {
+		match each.node {
+			Stmt::Assign { target, op, value } => {
+				let place = path_of(target, words) ?? continue
+				if place != name {
+					continue
+				}
+				let by = bounding_step_by(place, op, value, words) ?? return 1
+				g = bounding_gcd(g, by.abs())
+			},
+			Stmt::Expr(expr) => match expr {
+				Expr::If { then_branch, else_branch, .. } => {
+					g = bounding_gcd(g, bounding_turn_multiple(then_branch, name, words))
+					let other = else_branch ?? continue
+					g = bounding_gcd(g, bounding_turn_multiple(other, name, words))
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return g
+}
+
+/// The greatest common divisor of two numbers not below zero, `a` where
+/// `b` is zero.
+fn bounding_gcd(a: i64, b: i64) -> i64 {
+	let mut x = a
+	let mut y = b
+	while y != 0 {
+		let r = x % y
+		x = y
+		y = r
+	}
+	return x
 }
 
 /// The name `while x < e` compares, or nothing.

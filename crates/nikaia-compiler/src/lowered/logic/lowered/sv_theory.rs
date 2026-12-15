@@ -186,7 +186,7 @@ impl SvTh for SvTheory {
         let mut i: i64 = 0;
         while ((i) as usize) < self.implied.len() {
             if *unsafe { nikaia_std::proven::read(&self.implied, (i) as usize) } == lit {
-                let negation = if lit % 2u32 == 0u32 { lit + 1u32 } else { lit - 1u32 };
+                let negation = if lit % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(lit, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(lit, 1u32) } };
                 return book.farkas(vec![SvSrc::Lit(*(&self.implied_by[(i) as usize])), SvSrc::Lit(negation)], vec![1, 1]);
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
