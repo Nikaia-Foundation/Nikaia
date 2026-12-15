@@ -1,4 +1,4 @@
-// Known defect: A struct field of type `text::Cursor` lowers without its lifetime (#3888)
+// A struct field of type `text::Cursor` lowers without its lifetime (#3888)
 // A scanner that keeps its place holds a `text::Cursor` (ADR-text-positions-v3
 // D6), and a found `text::Match` is a view of the searched text (D2): a struct
 // with a field of either holds a view, as one with a `ref String` field does.

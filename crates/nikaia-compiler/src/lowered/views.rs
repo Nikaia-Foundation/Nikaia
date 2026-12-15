@@ -260,13 +260,13 @@ pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[
                         VariantFields::Named(declared) => { types.reserve(declared.iter().size_hint().0); for field in declared.iter() { types.push(field.ty.clone()); } },
                     }
                 }
-                a_shape(nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
+                a_shape(names, nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
             },
             Item::Struct { name, fields, .. } => {
                 let name = *name;
                 let mut types: Vec<Type> = vec![];
                 types.reserve(fields.iter().size_hint().0); for field in fields.iter() { types.push(field.ty.clone()); }
-                a_shape(nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
+                a_shape(names, nikaia_std::block::Text::from(names.resolve(name).to_string()), types, &mut borrowing, &mut types_of);
             },
             _ => { },
         }
@@ -285,8 +285,8 @@ pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[
 }
 
 #[inline(always)]
-pub(crate) fn a_shape(name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
-    for ty in types.iter() { if holds_view(ty) { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
+pub(crate) fn a_shape(names: &winnow_grammar::InternerContext, name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
+    for ty in types.iter() { if holds_view(ty) || holds_std_view(names, ty) { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     types_of.push((name, types));
 }
 
@@ -317,6 +317,15 @@ pub(crate) fn holds_view_written(ty: &Type) -> bool {
     for inner in ty.generics.iter() { if holds_view(inner) { return true; } }
     false
 }
+
+pub(crate) fn holds_std_view(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    if ty.is_view || (*ty.code).is_some() { return false; }
+    if std_view_name(names.resolve(ty.name)) { return true; }
+    for inner in ty.generics.iter() { if holds_std_view(names, inner) { return true; } }
+    false
+}
+
+pub(crate) fn std_view_name(name: &str) -> bool { name == "text::Match" || name == "std::text::Match" || name == "text::Cursor" || name == "std::text::Cursor" }
 
 pub(crate) fn names_borrowing(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
     if (*ty.code).is_some() {

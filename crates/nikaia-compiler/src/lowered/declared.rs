@@ -330,14 +330,14 @@ pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &c
                 let mut at = 0;
                 holds.reserve(types.iter().size_hint().0); for ty in types.iter() {
                     holds.push(FieldContract { name: format!("{}", at), ty: written_ty(names, aliases, ty), public: true, default: String::from(""), attributes: vec![] });
-                    if holds_view(ty) || names_borrowing(names, ty, borrowing) { views = true; }
+                    if holds_view(ty) || holds_std_view(names, ty) || names_borrowing(names, ty, borrowing) { views = true; }
                     at = at + 1;
                 }
             },
             VariantFields::Named(fields) => {
                 holds.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     holds.push(FieldContract { name: nikaia_std::block::Text::from(names.resolve(field.name).to_string()), ty: written_ty(names, aliases, &field.ty), public: true, default: String::from(""), attributes: vec![] });
-                    if holds_view(&field.ty) || names_borrowing(names, &field.ty, borrowing) { views = true; }
+                    if holds_view(&field.ty) || holds_std_view(names, &field.ty) || names_borrowing(names, &field.ty, borrowing) { views = true; }
                 }
             },
         }
@@ -362,7 +362,7 @@ pub(crate) fn declared_fields(names: &winnow_grammar::InternerContext, aliases: 
 
 pub(crate) fn tethered_fields(names: &winnow_grammar::InternerContext, fields: &[FieldDef], borrowing: &collections::BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for field in fields.iter() { if holds_view(&field.ty) || names_borrowing(names, &field.ty, borrowing) { out.push(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); } }
+    for field in fields.iter() { if holds_view(&field.ty) || holds_std_view(names, &field.ty) || names_borrowing(names, &field.ty, borrowing) { out.push(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); } }
     out
 }
 

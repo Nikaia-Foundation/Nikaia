@@ -80,7 +80,9 @@ fn emit_tables_any_holds(
 	outside: ref collections::BTreeSet[String],
 ) -> bool {
 	for ty in types {
-		if holds_view(ty) || emit_tables_names_outside(words, ty, outside) {
+		if holds_view(ty)
+			|| holds_std_view(words, ty)
+			|| emit_tables_names_outside(words, ty, outside) {
 			return true
 		}
 	}
@@ -180,6 +182,7 @@ fn emit_tables_view_slots(
 				let mut held: Vec[String] = []
 				for field in fields {
 					if holds_view(field.ty)
+						|| holds_std_view(words, field.ty)
 						|| emit_tables_names_outside(words, field.ty, borrowing) {
 							held.push(words.resolve(field.name).clone())
 						}
