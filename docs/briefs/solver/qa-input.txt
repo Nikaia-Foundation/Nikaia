@@ -1,0 +1,41 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/solver/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 1 test
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... FAILED
+
+failures:
+
+--- program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika)
+standard output (- expected, + printed):
+  lowered.rs names a digest: true
++ it is the committed set's: false
+- it is the committed set's: true
+
+test result: FAILED. 0 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+d9bc92d3c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+009fb63bb Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dd39e1492 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a92980b91 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+91839c3a3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+405095509 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+bdc4524da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b6014547a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6d2791659 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7920e4ec4 Re-bless a_min_read_before_its_name_moves_bounds_nothing_after: two overflow rows at line 22 are proved now
+d15ff96a5 Two lists every caller hands equally long are found so at the callee's entry
+9437ae806 A counter set to a call's linear result keeps growing and its bound past the if
+
+Briefs and reports of this batch (docs/briefs/solver/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/solver/issue-3368.md
+/home/user/Nikaia/docs/briefs/solver/issue-3368.md.report.md
+/home/user/Nikaia/docs/briefs/solver/issue-3366.md
+/home/user/Nikaia/docs/briefs/solver/issue-3366.md.report.md
+docs/briefs/solver/qa/qa-task.md
+docs/briefs/solver/qa/qa-task.md.report.md
