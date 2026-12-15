@@ -1,0 +1,11 @@
+1. **Most cost:** tracing where the `*` gets added. The emitter's `truncating`/`bits_as` branch sends the receiver to `emit_core_receiver`, which has no type information. The real lever, `copied_views` in the checker, only turned up after I grepped `push("*")` across `emit_*.nika`. That took about 8 turns. The build cycle itself took about 15 minutes of wall time.
+2. **What I looked up:** that ADR-387 D1 (`copied_views` / `a_view_that_copies`) is how a reference to a copy type gets dereferenced at a read. Also which function the checker routes std number methods through (`check_core_call_on`, not the `_undescribed` fallback).
+3. **Checks run:** the old-binary probe matrix (5 shapes plus loop and closure), `lower` to read the Rust, one build cycle, the new test with `--both-settings`, the fails-before run on `$NIKAIA_OLD`, `pre-push` including expectations, and the commit dry-run. Wasted: the first probe through `scripts/probe.nika --file` with a `/tmp` path, which was refused (the file must sit below the working directory), and one shape that called a `widen` method that doesn't exist.
+4. **One change:** the brief's emitter hint could have pointed at the checker instead: "a lent copy is dereferenced via `copied_views` (ADR-387 D1); find who marks it".
+5. **Issue judgement:**
+   - `wrong I7`: the issue says the emitter fails to dereference, which is true at the emitter, but the decision belongs to the checker (`copied_views`). The cause was not marked suspected or traced.
+   - `broke I7`: it didn't say whether `checked_*` also failed, and it did. "Check the other conversions" was left as a task, not a finding.
+   - `knowledge: Lowering | A Variable that is a view of a copy type is written `*name` only when the checker puts its id in `facts.copied_views` (ADR-387 D1); method receivers are not marked by default.`
+6. `Fact: Probes | scripts/probe.nika --file needs a path below the working directory (copy probes to target/<dir>/), a /tmp path is refused.`
+   `Fact: Lowering | For-loop items and closure parameters over a Vec[i64] are already owned copies in the Rust, so only `ref self` and `ref` parameters show reference-to-number defects (`ref i64` parameters are NK1257).`
+7. `Fact: none`
