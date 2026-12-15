@@ -2515,10 +2515,9 @@ fn prover_result_fields(
 ) {
 	let mut declared: String = ""
 	if ty != null {
+		// **An instance of a generic struct has its fields too** (ADR-369
+		// D6): `g.mask` of `let g: Table[K] = table_of(n)`.
 		let t = ty ?? return
-		if !t.generics.is_empty() {
-			return
-		}
 		declared = words.resolve(t.name).clone()
 	} else {
 		declared = walk.state.whole_lets.get(span.start as i64)?.clone() ?? return
