@@ -302,6 +302,37 @@ pub fn bounds_proven(
 		}
 	}
 	context.owner = ""
+	let none: Vec[FnArg] = []
+	// **A `test` block's body, walked for what it proves of itself**
+	// (ADR-prover-loops-v1 D18): set aside, it changes no rule and derives no
+	// precondition; walked last, like a function no one calls, so `nikaia
+	// test`, which compiles it as one, keeps the facts its own lines prove.
+	for item in program.set_aside {
+		match item.node {
+			Item::Test { body, .. } => {
+				for at in basic_indices(body, words) {
+					out.indices.insert(at)
+				}
+				let counters = nonnegative_locals(body)
+				counted(body, counters)
+				let walked = bp_walk_adopted(
+					none,
+					body,
+					bp_names(counters, words),
+					context,
+					program,
+					words,
+					"test",
+					item.span.start as i64,
+					ask_in,
+					keep,
+				)
+				bp_work_add(work, "test", walked)
+				bp_add(out, walked)
+			},
+			else => {},
+		}
+	}
 	out.derived = derived_rows(context.around)
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
@@ -312,7 +343,6 @@ pub fn bounds_proven(
 	}
 	// **A grammar's actions, walked like a function's body** (ADR-prover-stated-facts-v1 D1),
 	// from what each binding matched.
-	let none: Vec[FnArg] = []
 	// What a grammar binding matched changes every walk: each finds the
 	// rules that hold itself.
 	rules_held_clear(context)
@@ -649,8 +679,8 @@ fn bp_rule_ranges(
 				|| ty.is_nullable
 				|| !ty.generics.is_empty()
 				|| !is_whole_number(words.resolve(ty.name)) {
-					continue
-				}
+				continue
+			}
 			let mut joined: Range? = null
 			let mut every = !rule.alts.is_empty()
 			for alt in rule.alts {
