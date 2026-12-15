@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1775] — 2026-12-15
+
+**Builders' changes (#3427, #3429, #3754, #3823)**
+- Proofs follow `mut` parameters: a `mut x: i64` parameter is now followed by the prover the way a `let mut` is, so `fn k(mut x: i64) { if x > 0 { assert(x > 0) } }` proves; a proved compound assignment to a `mut` parameter now compiles (was NK1343).
+- scripts/commit.nika lists the hunks of a file whose diff holds bytes that are not UTF-8 instead of stopping.
+- std's map runs on its own Swiss table, hashbrown's RawTable written in Nikaia (runtime/table.nika); hashbrown leaves nikaia-std; within 3.7 % of hashbrown's instructions on every map workload, outputs and iteration order unchanged.
+- `NK1394` (warning): a call's result, a list or a struct literal handed to a parameter of a function of the package that only copies it whole into a `mut` parameter (`for t in ts { out.push(t.clone()) }`, or one `.clone()` of the whole) is copied and dropped where handing it over would cost nothing; the warning stands at the argument and the help asks the callee to `keep` the parameter and push its elements themselves. A name, a kept parameter and a method's parameter are not said.
+
 ## [0.0.1774] — 2026-12-15
 
 **Builders' changes (#3860, #3870, #3417, #3428, #3859, #3851)**
