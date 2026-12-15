@@ -349,7 +349,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
                 let key = format!("{} {}", *(&r.row.cols[0]), r.row.constant);
                 if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
             }
-            rows.push_in(r, nikaia_std::block::place::Turn);
+            rows.push_in(r, nikaia_std::block::place::Block);
         }
         let mut found = false;
         let mut i: i64 = 0;

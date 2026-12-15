@@ -6,7 +6,6 @@
 # Every entry is checked when it is read; a wrong one is searched again.
 !-h`]mP5(GL.J@@TY.d#i59T2M)-=zZK(DEPW*zR proved R(h9,h32,c1:1:0:1)
 (`/9{egx*(}T]mnjU]km)LsvbCN*gsGVFQBRK1M1 refuted b2.0
-(iZ=_0p/BBOm0h+ftwk)Iwt9sUqAFSNkbiFM4z^d proved S0[R(h3)|R(h2,h4,c1:1:0:1)]
 *0!l+bj$dwm}XxQ6rSYt*f^[QR#jqj=IhKvfJkw` refuted d-4611686018427387904
 *Xxkaq`6G/-WlPZs+9MjE]U^W8ZMN0QTvw9i[wlO proved S0[R(h6,h10,c0:1:1:1)|R(h5,h11,c1:1:0:1)]
 *{_ByctI3N)]lKDQFB3Wz882/q#vu-!J*Yb-^TVK refuted b3.1
@@ -30,7 +29,7 @@ trace 4oPvn)+[+M@ydAxz@*Q@?AZI}r4OaSZr]hW!H`:/
 809U!jN(7)QqtFKEUoBRJACJ#vnWX1`X!^3bNb*` refuted b1.0
 trace 8e6yDcfwS_a{=g^Zairn]8$RsoVi8hPt^gU{QYqR
 8rea(^JPR3mTy~(K[UdcJg=w?-%4r0M_Az=.}ftC refuted d-1,0
-:y+.lleZu*9^@]yUT}{lUV9fvxF0hUeT~)h1Oh`( refuted b2.2
+95IGwQ+lERI8.Q=H$$.mElnz~6-0BDAYQc6r1141 proved S0[R(h5)|R(h4,h6,c1:1:0:1)]
 trace =_FEfl[b^X]wq7ckow#^b5t_tS*/4Si+mXrZ:v!Z
 ?9C?f1%]gw/:FLQDiPfrmy)uH2{-AJ4a2xB9-opN unknown fourier-motzkin-1+sv-1
 @Q#!1huu}M5qTC?7am[VCn}/1q!kDK)G7V0Cvq`u refuted d0,-1
@@ -102,6 +101,7 @@ o~xWhAisP-pgHLL}QF[^Mtud]O}kj4u42+s/:+j+ refuted b2.3
 qTbf#^8`8hDOf?2NzEjD?KJXTZnV1zLj~*o@DCZd unknown fourier-motzkin-2+sv-1
 q_z@iILeOA6~d3i`b!vY)w]oL.Nr]iplRj:bq4@d unknown fourier-motzkin-2+sv-1
 t-3sOWfn)]4y.8!AXdA:Cg#qT{v=8vfr`W~r`[cG proved R(h1,h32,c1:1:0:1)
+u/+A.yz^Lb9KB6YGtlo{(SH9%!5C#3zK%}@d#%ls refuted b3.4
 trace u2@8{g*Girc_A3zmYR3^*gYeqCTT.!mdW)~=rvjk
 u8)h2f@U2%qc_o^wy_lAKm0Y3x`E}i5#R.PS1s1o refuted d0,0,-1
 uQhb2ICuRdbR}[dukI3-@:WA9o._+U+)UMT13Q3c proved R(h2,h3,c1:1:0:1)

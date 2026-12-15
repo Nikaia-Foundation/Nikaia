@@ -118,9 +118,9 @@ pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &
                     Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
                     Expr::Path(segments, _) => {
                         let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                        joined.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Turn); for segment in segments.iter() {
+                        joined.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                             let segment = *segment;
-                            joined.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Turn);
+                            joined.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Block);
                         }
                         reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(joined.join("::")), &mut out);
                     },

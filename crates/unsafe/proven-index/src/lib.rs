@@ -14,7 +14,21 @@
 //! `README.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
+#![allow(unexpected_cfgs)]
 #![no_std]
+
+/// **A debug build's check of the caller's proof**, with its message; under
+/// `cargo kani` the check alone (#2724): the message's number formatting
+/// ran CBMC out of memory on a three-line loop over `read` or `add`, and
+/// Kani names the failed check by its place.
+macro_rules! proved {
+    ($holds:expr, $($message:tt)+) => {
+        #[cfg(not(kani))]
+        debug_assert!($holds, $($message)+);
+        #[cfg(kani)]
+        debug_assert!($holds);
+    };
+}
 
 extern crate alloc;
 
@@ -27,7 +41,7 @@ use alloc::vec::Vec;
 /// `at < items.len()`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn read<T>(items: &[T], at: usize) -> &T {
-    debug_assert!(
+    proved!(
         at < items.len(),
         "a proved index is outside: {at} of {}",
         items.len()
@@ -43,7 +57,7 @@ pub unsafe fn read<T>(items: &[T], at: usize) -> &T {
 /// `start <= end <= items.len()`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn cut<T>(items: &[T], start: usize, end: usize) -> &[T] {
-    debug_assert!(
+    proved!(
         start <= end && end <= items.len(),
         "a proved cut is outside: {start}..{end} of {}",
         items.len()
@@ -61,7 +75,7 @@ pub unsafe fn cut<T>(items: &[T], start: usize, end: usize) -> &[T] {
 /// of `text` or at either end. A debug build checks it.
 #[inline(always)]
 pub unsafe fn text_cut(text: &str, start: usize, end: usize) -> &str {
-    debug_assert!(
+    proved!(
         start <= end && text.is_char_boundary(start) && text.is_char_boundary(end),
         "a proved cut of a text is not at its boundaries: {start}..{end} of {}",
         text.len()
@@ -80,7 +94,7 @@ pub unsafe fn text_cut(text: &str, start: usize, end: usize) -> &str {
 /// or at either end. A debug build checks it.
 #[inline(always)]
 pub unsafe fn text_from(text: &str, start: usize) -> &str {
-    debug_assert!(
+    proved!(
         text.is_char_boundary(start),
         "a proved cut of a text is not at its boundaries: {start}.. of {}",
         text.len()
@@ -97,7 +111,7 @@ pub unsafe fn text_from(text: &str, start: usize) -> &str {
 /// `at <= items.len()` and `N <= items.len() - at`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn array<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
-    debug_assert!(
+    proved!(
         at <= items.len() && N <= items.len() - at,
         "a proved word is outside: {N} from {at} of {}",
         items.len()
@@ -115,7 +129,7 @@ pub unsafe fn array<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
 /// `at <= items.len()` and `N <= items.len() - at`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn array_mut<T, const N: usize>(items: &mut [T], at: usize) -> &mut [T; N] {
-    debug_assert!(
+    proved!(
         at <= items.len() && N <= items.len() - at,
         "a proved store is outside: {N} from {at} of {}",
         items.len()
@@ -133,7 +147,7 @@ pub unsafe fn array_mut<T, const N: usize>(items: &mut [T], at: usize) -> &mut [
 /// `at < items.len()`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn slot<T>(items: &mut [T], at: usize) -> &mut T {
-    debug_assert!(
+    proved!(
         at < items.len(),
         "a proved index is outside: {at} of {}",
         items.len()
@@ -163,7 +177,7 @@ pub unsafe fn write<T>(items: &mut [T], at: usize, value: T) {
 /// build checks it.
 #[inline(always)]
 pub unsafe fn copy<T: Copy>(into: &mut [T], start: usize, end: usize, items: &[T]) {
-    debug_assert!(
+    proved!(
         start <= end && end <= into.len() && items.len() == end - start,
         "a proved copy is outside: {} items into {start}..{end} of {}",
         items.len(),
@@ -238,7 +252,7 @@ unsafe impl<T> Room<T> for Vec<T> {
 #[inline(always)]
 pub unsafe fn push<T, L: Room<T>>(items: &mut L, value: T) {
     let len = items.length();
-    debug_assert!(
+    proved!(
         len < items.room(),
         "a proved append is past the room: 1 onto {len} of {}",
         items.room()
@@ -264,7 +278,7 @@ pub unsafe fn push<T, L: Room<T>>(items: &mut L, value: T) {
 #[inline(always)]
 pub unsafe fn extend<T: Copy, L: Room<T>>(items: &mut L, more: &[T]) {
     let len = items.length();
-    debug_assert!(
+    proved!(
         more.len() <= items.room() - len,
         "a proved append is past the room: {} onto {len} of {}",
         more.len(),
@@ -381,10 +395,15 @@ signed!(i8, i16, i32, i64, i128, isize);
 
 #[inline(always)]
 unsafe fn operation<T: Whole>(a: T, b: T, op: u8, written: &str) -> T {
+    // Under `cargo kani` the check is Kani's own, of `unchecked_add` and its
+    // twins: `checked_add` beside it ran CBMC out of memory on a loop (#2724).
+    #[cfg(not(kani))]
     debug_assert!(
         a.checked(b, op),
         "a proved operation overflows: {a:?} {written} {b:?}"
     );
+    #[cfg(kani)]
+    let _ = written;
     // SAFETY: the caller guarantees the operation does not overflow.
     unsafe { a.unchecked(b, op) }
 }
@@ -429,7 +448,7 @@ pub unsafe fn mul<T: Whole>(a: T, b: T) -> T {
 /// `k < T::BITS`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn shl<T: Whole>(a: T, k: u32) -> T {
-    debug_assert!(
+    proved!(
         k < T::BITS,
         "a proved shift counts past the width: {a:?} << {k}"
     );
@@ -444,7 +463,7 @@ pub unsafe fn shl<T: Whole>(a: T, k: u32) -> T {
 /// `k < T::BITS`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn shr<T: Whole>(a: T, k: u32) -> T {
-    debug_assert!(
+    proved!(
         k < T::BITS,
         "a proved shift counts past the width: {a:?} >> {k}"
     );
@@ -459,7 +478,7 @@ pub unsafe fn shr<T: Whole>(a: T, k: u32) -> T {
 /// `a` is not `T::MIN`. A debug build checks it.
 #[inline(always)]
 pub unsafe fn neg<T: Signed>(a: T) -> T {
-    debug_assert!(a.negates(), "a proved negation overflows: -({a:?})");
+    proved!(a.negates(), "a proved negation overflows: -({a:?})");
     // SAFETY: the caller guarantees `a` is not the least value.
     unsafe { a.unchecked_negation() }
 }

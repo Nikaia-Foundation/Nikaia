@@ -381,8 +381,8 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
         let mut stored = CheckStoredCode::empty();
         check_core_places_code_into(&state, world, host, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut stored);
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        names.reserve_in(stored.free.iter().size_hint().0, nikaia_std::block::place::Turn); for name in stored.free.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
-        names.reserve_in(stored.resolved.iter().size_hint().0, nikaia_std::block::place::Turn); for name in stored.resolved.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
+        names.reserve_in(stored.free.iter().size_hint().0, nikaia_std::block::place::Block); for name in stored.free.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
+        names.reserve_in(stored.resolved.iter().size_hint().0, nikaia_std::block::place::Block); for name in stored.resolved.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         for name in names.iter() {
             if world.newly_throws.contains_key(nikaia_std::index::as_text(&name)) {
                 let list = match world.newly_throws.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };

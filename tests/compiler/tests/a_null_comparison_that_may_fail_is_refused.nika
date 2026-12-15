@@ -1,0 +1,12 @@
+// **A comparison with `null` the prover cannot show stays refused** (#3870):
+// `g` is bound from `null`, so `g != null` holds only where `a == 7`, which
+// nothing before it shows.
+fn f(a: i64) -> i64? {
+	let g: i64? = null
+	assert(g != null || a == 7; message: "two")
+	return g
+}
+
+fn main() throws {
+	println(f"{f(3) ?? 0}")
+}

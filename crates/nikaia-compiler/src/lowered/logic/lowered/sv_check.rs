@@ -355,7 +355,7 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
             let l = *l;
             let v = sv_value(&value, l);
             if v > 0 { return format!("hint {} is already true", h); }
-            if v == 0 { open.push_in(l, nikaia_std::block::place::Turn); }
+            if v == 0 { open.push_in(l, nikaia_std::block::place::Block); }
         }
         if open.is_empty() { return String::from(""); }
         if open.len() > 1 { return format!("hint {} is not unit: {} literals open", h, open.len() as i64); }

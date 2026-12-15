@@ -1,0 +1,52 @@
+// ADR-327 D18, D19 (#3859): a list placed in a loop's turn and first grown
+// in an inner loop, whose turn cuts boxes of its own, keeps its items. Its
+// first room is not cut from the inner turn, whose end would give it back
+// to the next turn's boxes: a growth inside an inner loop is told the
+// block's pages. A `while` and a text alike.
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn main() throws {
+	for round in 0..<2 {
+		let mut numbers: Vec[i64] = []
+		let mut trees = 0
+		for i in 0..<200 {
+			numbers.push(i)
+			trees = trees + count(build(1))
+		}
+		let mut sum = 0
+		for n in numbers {
+			sum = sum + n
+		}
+		let mut more: Vec[i64] = []
+		let mut j = 0
+		while j < 50 {
+			more.push(j)
+			trees = trees + count(build(1))
+			j += 1
+		}
+		for n in more {
+			sum = sum + n
+		}
+		let mut text = String()
+		for _ in 0..<20 {
+			text.push_str("ab")
+			trees = trees + count(build(1))
+		}
+		println(f"round {round}: trees {trees}, sum {sum}, text {text}")
+	}
+}

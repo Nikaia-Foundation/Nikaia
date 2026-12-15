@@ -133,7 +133,8 @@ fn is_a_number(expr: ref Expr) -> bool {
 /// unlike a trait method** (ADR-c-boundary-v1 D2): `sync`, asserted rather than inferred,
 /// because the body is in another language and C has no suspension point at
 /// all; and no `throws`, which is what a body-less declaration carries anyway.
-/// `touches` and `locks` stay absent, which is D4 and is fail-closed.
+/// What C does not say is fail-closed (D4): `touches` stays absent, which is
+/// everything, and `locks` is `may`, since a C body can take any lock.
 fn declared_extern(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
@@ -144,6 +145,7 @@ fn declared_extern(
 		let mut declared = declared_trait_method(words, aliases, "", declaration.node, false)
 		declared.contract.sync_claim = Sync::Asserted
 		declared.contract.fails_with = []
+		declared.contract.touches_a_lock = Lock::Undecided
 		out.push(DeclaredFn {
 			key: words.resolve(declaration.node.name).clone(),
 			contract: declared.contract,
@@ -252,8 +254,8 @@ fn grammar_entry_interns(
 					for alt in r.alts {
 						if grammar_pattern_interns(words, alt.pattern.node, rules, todo)
 							|| grammar_action_interns(words, alt.action) {
-								return true
-							}
+							return true
+						}
 					}
 				}
 			}

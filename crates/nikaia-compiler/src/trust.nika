@@ -573,13 +573,18 @@ pub fn render(
 /// **The raw sinks the build lets data from outside reach unproved**, as
 /// `--trust` lists them (ADR-raw-sinks-1 D4, D5, D10, D15): each word of the
 /// application's `[allow]`, a dependency's as `NAME:key`, then each
-/// `--allow`, as the build resolved them.
+/// `--allow`, as the build resolved them. A dependency's admitted pointer
+/// code (`NAME:unsafe-pointers`, ADR-pointers-v1 D10) is no raw sink: its
+/// own list says it.
 pub fn render_allowed(allow: ref Vec[String]) -> String {
 	let mut out: String = "raw sinks allowed data from outside unproved ([allow] and --allow):\n"
-	if allow.len() == 0 {
+	let sinks: Vec[String] = allow.iter().filter(fn(word) {
+		!word.ends_with(":unsafe-pointers")
+	}).map(fn(word) { word.clone() }).collect()
+	if sinks.len() == 0 {
 		out.push_str("    none - every raw sink asks for a proof\n")
 	}
-	for word in allow {
+	for word in sinks {
 		out.push_str(ref f"    {word}\n")
 	}
 	return out

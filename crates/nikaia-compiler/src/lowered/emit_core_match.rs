@@ -585,7 +585,7 @@ impl EmitState {
                 held.push_in((nikaia_std::block::Text::from(name.to_string()), match walk.type_names.get(nikaia_std::index::as_text(&name)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }), nikaia_std::block::place::Turn);
+                }), nikaia_std::block::place::Block);
                 let part: String = nikaia_std::index::or(match parts.get(nikaia_std::count::of(at)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -1067,7 +1067,7 @@ impl EmitState {
                 let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let guard_read = self.emit_holes_names_read(world, host, guard);
                 let mut guard_copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let guard_read = guard_read;
-                for name in self.emit_copied_bindings(node_key(&arm.body)) { if nikaia_std::list::contains(&guard_read, &name) { guard_copied.push_in(name, nikaia_std::block::place::Turn); } }
+                for name in self.emit_copied_bindings(node_key(&arm.body)) { if nikaia_std::list::contains(&guard_read, &name) { guard_copied.push_in(name, nikaia_std::block::place::Block); } }
                 if nests == 0 && !guard_copied.is_empty() {
                     out.push(" if { ");
                     for name in guard_copied.iter() {

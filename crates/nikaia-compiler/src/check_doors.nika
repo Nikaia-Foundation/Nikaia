@@ -217,8 +217,13 @@ impl CheckState {
 
 	/// `NK1143`: an operation on a raw pointer outside an `unsafe` block
 	/// (ADR-pointers-v1 D2): `what` is how it was written, `raw::alloc` or
-	/// `.read()`.
+	/// `.read()`. Each is kept in the facts, for D10's key of a dependency
+	/// and for `--trust`.
 	fn a_pointer_operation_outside_unsafe(ref mut self, what: ref String, span: ref Span) sync {
+		self.facts.pointer_operations.insert(
+			span.start as i64,
+			PointerOperation { what: what.clone(), span: span.clone() },
+		)
 		if self.inside_unsafe {
 			return
 		}

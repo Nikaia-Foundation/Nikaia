@@ -12,6 +12,6 @@ asserts in tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_tha
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  fail: 0 <= n, proved at the calls on lines 31
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  written  the rule of `Ring`: four slots: checked at 4 points
     tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:33  where a method that changes it ends  proved
-    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:36  after a write to its fields  proved
+    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:38  at a `throw` of a method that changes it  proved
     tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:41  where a method that changes it ends  proved
     tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:49  where a value of it is built  proved

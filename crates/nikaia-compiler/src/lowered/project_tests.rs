@@ -1083,7 +1083,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
         let programs = fs::Root::Dir(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))));
-        lines.reserve_in(chunk.iter().size_hint().0, nikaia_std::block::place::Turn); for program in chunk.iter() {
+        lines.reserve_in(chunk.iter().size_hint().0, nikaia_std::block::place::Block); for program in chunk.iter() {
             let at: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(program.name.to_string()));
             fs::create_dir(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src"))), &programs, true)?;
             fs::write(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml"))), &programs, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
@@ -1098,7 +1098,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                 Ok(_) => {},
                 Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_batches")); },
             };
-            lines.push_in(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))), nikaia_std::block::place::Turn);
+            lines.push_in(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))), nikaia_std::block::place::Block);
         }
         let list = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.list")));
         fs::write(&list, &fs::Root::Anywhere, nikaia_std::block::Text::from(lines.join("")), false, true).await?;

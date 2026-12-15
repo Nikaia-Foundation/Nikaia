@@ -310,7 +310,7 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if asking.payloads.contains_key(nikaia_std::index::as_text(&name)) { parts = match asking.payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match asking.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Turn); for field in fields.iter() { parts.push_in(field.ty.clone(), nikaia_std::block::place::Turn); }
+            parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in fields.iter() { parts.push_in(field.ty.clone(), nikaia_std::block::place::Block); }
         }
         let mut compares = true;
         let mut totally = true;

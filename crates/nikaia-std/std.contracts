@@ -7238,11 +7238,13 @@ compares = true
 # **What a task that panicked hands its joiner**
 # ([ADR-328](../../docs/specification/adr/adr-328.md) D8): what the panic said,
 # and where, as `src/main.nika:4` - empty where no line of the program is known.
+# A program may build one (#3417); the runtime's own three fields are private
+# and a literal is given their defaults (ADR-331 D5).
 [type."task::Crashed"]
 pub = true
 crosses = true
 compares = true
-fields = ["pub message: String", "pub site: String"]
+fields = ["pub message: String", "pub site: String", "over_budget: bool = false", "cancelled: bool = false", "abandoned: task::Abandoned? = null"]
 
 # What went wrong, in words: `Error`'s `message` (Part I 7.1), what the
 # failure prints as.
@@ -10093,20 +10095,25 @@ signature = "[T](p: raw::PointerMut[T])"
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T](self: raw::Pointer[T]) -> T"
 
 [fn."raw::PointerMut::read"]
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T](self: raw::PointerMut[T]) -> T"
 
 # `v` moved in where `p` points, over whatever was there, which is not
-# dropped (D2, D7, D13): raw memory may hold nothing.
+# dropped (D2, D7, D13): raw memory may hold nothing. A pointer's own
+# operations touch nothing; a body using one into memory nobody checks
+# touches everything by its own entry (D8).
 [fn."raw::PointerMut::write"]
 pub = true
 panics = false
 sync = true
+touches = []
 keeps = ["v"]
 signature = "[T](self: raw::PointerMut[T], v: T)"
 
@@ -10115,12 +10122,14 @@ signature = "[T](self: raw::PointerMut[T], v: T)"
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T](self: raw::Pointer[T], n: i64) -> raw::Pointer[T]"
 
 [fn."raw::PointerMut::offset"]
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T](self: raw::PointerMut[T], n: i64) -> raw::PointerMut[T]"
 
 # The same address, read as a pointer to `U` (D2).
@@ -10128,12 +10137,14 @@ signature = "[T](self: raw::PointerMut[T], n: i64) -> raw::PointerMut[T]"
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T, U](self: raw::Pointer[T]) -> raw::Pointer[U]"
 
 [fn."raw::PointerMut::cast"]
 pub = true
 panics = false
 sync = true
+touches = []
 signature = "[T, U](self: raw::PointerMut[T]) -> raw::PointerMut[U]"
 
 # The bytes one `T` takes in raw memory, the step of `offset(1)` (D16). Known

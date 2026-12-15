@@ -210,7 +210,7 @@ pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         let mut prefix: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut at: i64 = 0;
         while at < take {
-            prefix.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }).to_string()), nikaia_std::block::place::Turn);
+            prefix.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }).to_string()), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let qualified = format!("{}::{}", nikaia_std::block::Text::from(prefix.join("::")), trait_name);

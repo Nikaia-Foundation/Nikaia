@@ -276,23 +276,31 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
 ///
 /// `message` is what the panic said; `site` is where, as the hook named it
 /// (`src/main.nika:4`), or empty where no `.nika` line is known.
+///
+/// A program may build one (`task::Crashed { message: "a", site: "b" }`,
+/// #3417), so its text is `block::Text`, as a program's own text is, and the
+/// runtime's fields below are public but hidden: the contract declares them
+/// non-`pub` with their defaults, which the literal is given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crashed {
-    pub message: String,
-    pub site: String,
+    pub message: crate::block::Text,
+    pub site: crate::block::Text,
     /// The task did not panic, its block was full (ADR-327 D13): a channel
     /// that names `task::OverBudget` takes it as that.
-    pub(crate) over_budget: bool,
+    #[doc(hidden)]
+    pub over_budget: bool,
     /// The task did not panic: it waited for a pending value another task
     /// waited for first, which received that value's failure (ADR-async-v7
     /// D8), so it was cancelled. Not a failure (D22): no group records it,
     /// no fallback takes it.
-    pub(crate) cancelled: bool,
+    #[doc(hidden)]
+    pub cancelled: bool,
     /// **Why the waiter was cancelled** (ADR-async-v7 D41): the pending value
     /// it waited for failed. On a cancelled waiter's crash, what its unwind
     /// carried; on the crash its reader receives, what that reader throws as
     /// [`Abandoned`].
-    pub(crate) abandoned: Option<Box<Abandoned>>,
+    #[doc(hidden)]
+    pub abandoned: Option<Box<Abandoned>>,
 }
 
 impl Crashed {
@@ -303,8 +311,8 @@ impl Crashed {
         let payload = match payload.downcast::<group::WaitCancelled>() {
             Ok(waited) => {
                 return Crashed {
-                    message: "the task was cancelled: a pending value it waited for failed, and an earlier mention received the failure".to_string(),
-                    site: String::new(),
+                    message: "the task was cancelled: a pending value it waited for failed, and an earlier mention received the failure".into(),
+                    site: crate::block::Text::default(),
                     over_budget: false,
                     cancelled: true,
                     abandoned: Some(waited.0),
@@ -314,15 +322,15 @@ impl Crashed {
         };
         match payload.is::<task_block::OverBudget>() {
             true => Crashed {
-                message: OverBudget.to_string(),
-                site: String::new(),
+                message: OverBudget.to_string().into(),
+                site: crate::block::Text::default(),
                 over_budget: true,
                 cancelled: false,
                 abandoned: None,
             },
             false => Crashed {
-                message: panic_message(payload.as_ref()),
-                site,
+                message: panic_message(payload.as_ref()).into(),
+                site: site.into(),
                 over_budget: false,
                 cancelled: false,
                 abandoned: None,
@@ -335,8 +343,8 @@ impl Crashed {
     /// a channel naming `task::Abandoned` takes as that.
     pub(crate) fn abandoned(why: Box<Abandoned>) -> Crashed {
         Crashed {
-            message: why.to_string(),
-            site: String::new(),
+            message: why.to_string().into(),
+            site: crate::block::Text::default(),
             over_budget: false,
             cancelled: false,
             abandoned: Some(why),
@@ -364,8 +372,8 @@ impl Crashed {
     /// A crash that says only `message`, nowhere in the program.
     pub(crate) fn said(message: &str) -> Crashed {
         Crashed {
-            message: message.to_string(),
-            site: String::new(),
+            message: message.into(),
+            site: crate::block::Text::default(),
             over_budget: false,
             cancelled: false,
             abandoned: None,

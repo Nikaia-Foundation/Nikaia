@@ -1,0 +1,27 @@
+// **The prover reads a comparison with `null`** (#3870): an optional bound
+// from a plain whole number holds a value, and past `if g == null { return
+// … }` it holds one too, so both claims are proved and the program runs.
+fn f(a: i64) -> i64? {
+	let g: i64? = a
+	assert(g != null || a == 7; message: "two")
+	return g
+}
+
+fn maybe(a: i64) -> i64? {
+	return null if a > 5
+	return a
+}
+
+fn kept(a: i64) -> i64 {
+	let g: i64? = maybe(a)
+	if g == null {
+		return 0
+	}
+	assert(g != null; message: "held")
+	return g ?? 0
+}
+
+fn main() throws {
+	println(f"{f(3) ?? 0}")
+	println(f"{kept(4)} {kept(9)}")
+}

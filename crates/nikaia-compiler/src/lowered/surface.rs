@@ -74,11 +74,11 @@ pub fn resolve(surface: &mut Surface) {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for path in surface.offers.iter() {
                         let rest = directly_under(path, &under);
-                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Turn); }
+                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Block); }
                     }
                     for path in surface.types.iter() {
                         let rest = directly_under(path, &under);
-                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Turn); }
+                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Block); }
                     }
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);

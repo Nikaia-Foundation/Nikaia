@@ -161,17 +161,17 @@ impl CxNode {
                     for part in lent.iter() {
                         match part {
                             CxLent::Value(shape) => {
-                                c_params.push_in(format!("{} a{}", shape.c, number), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("handed[{}] = nk_from_{}(call->env, a{});", number, cx_node_scalar(shape), number), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("{} a{}", shape.c, number), nikaia_std::block::place::Block);
+                                handed.push_in(format!("handed[{}] = nk_from_{}(call->env, a{});", number, cx_node_scalar(shape), number), nikaia_std::block::place::Block);
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
-                                c_params.push_in(format!("{}_{} a{}", prefix, (&ctx.plains[nikaia_std::index::at(which)]).name, number), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("handed[{}] = nk_from_i32(call->env, (int32_t)a{});", number, number), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("{}_{} a{}", prefix, (&ctx.plains[nikaia_std::index::at(which)]).name, number), nikaia_std::block::place::Block);
+                                handed.push_in(format!("handed[{}] = nk_from_i32(call->env, (int32_t)a{});", number, number), nikaia_std::block::place::Block);
                             },
                             CxLent::Text => {
-                                c_params.push_in(format!("const uint8_t *a{}, size_t a{}_len", number, number), nikaia_std::block::place::Turn);
-                                handed.push_in(format!("napi_create_string_utf8(call->env, (const char *)a{}, a{}_len, &handed[{}]);", number, number, number), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("const uint8_t *a{}, size_t a{}_len", number, number), nikaia_std::block::place::Block);
+                                handed.push_in(format!("napi_create_string_utf8(call->env, (const char *)a{}, a{}_len, &handed[{}]);", number, number, number), nikaia_std::block::place::Block);
                             },
                         }
                         number += 1;
@@ -429,7 +429,7 @@ impl CxNode {
             let own = *nikaia_std::index::get(&self.members, &ty); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
             if own.is_some() {
                 let held = match own { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-                members.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Turn); for one in held.iter() { members.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Turn); }
+                members.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for one in held.iter() { members.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); }
             }
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {{\n        napi_property_descriptor members[] = {{\n            {}\n        }};\n        napi_value class;\n        napi_define_class(env, \"{}\", NAPI_AUTO_LENGTH, nk_class_{}, NULL, sizeof members / sizeof *members, members, &class);\n        napi_create_reference(env, class, 1, &state->{});\n        napi_set_named_property(env, exports, \"{}\", class);\n    }}\n", nikaia_std::block::Text::from(members.join(",\n            ")), ty, ty, ty, ty)); };
         }
@@ -445,7 +445,7 @@ impl CxNode {
         for (owner, methods) in self.methods.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let mut listed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            listed.reserve_in(methods.iter().size_hint().0, nikaia_std::block::place::Turn); for (name, function) in methods.iter() { listed.push_in(format!("{{ \"{}\", NULL, {}, NULL, NULL, NULL, napi_enumerable, NULL }}", name, function), nikaia_std::block::place::Turn); }
+            listed.reserve_in(methods.iter().size_hint().0, nikaia_std::block::place::Block); for (name, function) in methods.iter() { listed.push_in(format!("{{ \"{}\", NULL, {}, NULL, NULL, NULL, napi_enumerable, NULL }}", name, function), nikaia_std::block::place::Block); }
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {{\n        napi_value methods;\n        napi_property_descriptor listed[] = {{\n            {}\n        }};\n        napi_create_object(env, &methods);\n        napi_define_properties(env, methods, sizeof listed / sizeof *listed, listed);\n        napi_object_freeze(env, methods);\n        napi_set_named_property(env, exports, \"{}\", methods);\n    }}\n", nikaia_std::block::Text::from(listed.join(",\n            ")), owner)); };
         }
         out.push_str("    return exports;\n}\n");

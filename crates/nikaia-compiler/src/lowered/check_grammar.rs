@@ -825,7 +825,7 @@ impl CheckState {
                 for element in seq.iter() {
                     let (called, read) = grammar_repeated_call(world, &element.node);
                     if found.is_none() && called != "" { for (name, ty) in bound.iter() { if found.is_none() && nikaia_std::list::contains(&read, &name) && grammar_ty_views(ty, &borrowing) { found = Some(grammar_viewing_label_refusal(name, ty, book, entry, &called, span)); } } }
-                    for local in self.bindings_of(world, &element.node, &rules) { bound.push_in((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone()), nikaia_std::block::place::Turn); }
+                    for local in self.bindings_of(world, &element.node, &rules) { bound.push_in((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone()), nikaia_std::block::place::Block); }
                 }
             }
         }

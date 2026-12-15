@@ -1,0 +1,23 @@
+// ADR-pointers-v1 D4, #3868: the other side of NK2306 for an ended place.
+// A pointer a block hands out into a place declared around it holds, one an
+// inner block takes into its own place and uses there holds, and one given a
+// new value before its next use holds.
+use std::raw
+
+fn main() throws {
+	let ys: Vec[i64] = [3, 4]
+	let a = {
+		let at = 1
+		unsafe { raw::address(ys[at]) }
+	}
+	println(f"{unsafe { a.read() }}")
+
+	let mut b = unsafe { raw::address(ys[0]) }
+	for i in 0..<2 {
+		let ws: Vec[i64] = [i + 10]
+		b = unsafe { raw::address(ws[0]) }
+		println(f"{unsafe { b.read() }}")
+	}
+	b = unsafe { raw::address(ys[1]) }
+	println(f"{unsafe { b.read() }}")
+}

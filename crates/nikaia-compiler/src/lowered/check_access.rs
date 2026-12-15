@@ -21,10 +21,12 @@ impl CheckState {
         let shown = ty.trim_start_matches('&');
         let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&shown, 0, __nikaia_at) } }.to_string());
-        if !self.modules.contains(nikaia_std::index::as_text(&package)) { return; }
+        let of_std = self.std_modules.contains(nikaia_std::index::as_text(&package)) && !self.modules.contains(nikaia_std::index::as_text(&package));
+        if !self.modules.contains(nikaia_std::index::as_text(&package)) && !of_std { return; }
         let name = nikaia_std::block::Text::from(field.name.to_string());
-        self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string()));
-        self.findings.push(check_refusal("NK1110", span, format!("You can't reach `{}.{}` from here: it's private to `{}`.", ty, name, package), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package))));
+        if of_std { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string())); }
+        let help: String = if of_std { format!("`{}` is the runtime's own; use what `{}` makes public.", name, package) } else { format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package) };
+        self.findings.push(check_refusal("NK1110", span, format!("You can't reach `{}.{}` from here: it's private to `{}`.", ty, name, package), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -92,8 +94,8 @@ impl CheckState {
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
-                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
+                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
+                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
                         missing.sort();
                         self.findings.push(check_refusal("NK1155", span, format!("The alternatives of this pattern don't all bind the same names: `{}`.", nikaia_std::block::Text::from(missing.join("`, `"))), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
                         break;
