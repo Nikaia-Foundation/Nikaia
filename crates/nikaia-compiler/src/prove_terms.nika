@@ -668,11 +668,51 @@ pub fn claim_term(
 			BinaryOp::Le => compared(op, lhs, rhs, words, var, pinned, out),
 			BinaryOp::Gt => compared(op, lhs, rhs, words, var, pinned, out),
 			BinaryOp::Ge => compared(op, lhs, rhs, words, var, pinned, out),
-			BinaryOp::Eq => compared(op, lhs, rhs, words, var, pinned, out),
-			BinaryOp::Ne => compared(op, lhs, rhs, words, var, pinned, out),
+			BinaryOp::Eq => null_compared(true, lhs, rhs, words, var, out)
+				?? compared(op, lhs, rhs, words, var, pinned, out),
+			BinaryOp::Ne => null_compared(false, lhs, rhs, words, var, out)
+				?? compared(op, lhs, rhs, words, var, pinned, out),
 			else => null,
 		},
 		else => null,
+	}
+}
+
+/// **A comparison with `null`** (#3870): `x == null` is `x.null == 1` and
+/// `x != null` is `x.null == 0`, where the walk follows whether the optional
+/// `x` holds a value (`null_of`); nothing for any other optional.
+fn null_compared(
+	is_null: bool,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	var: fn(ref String) -> bool sync,
+	mut out: Vec[logic::SolverTerm],
+) -> i64? {
+	let mut path: String? = null
+	if a_null_literal(rhs) {
+		path = path_of(lhs, words)
+	} else if a_null_literal(lhs) {
+		path = path_of(rhs, words)
+	}
+	let flag = null_of(path ?? return null)
+	if !var(flag) {
+		return null
+	}
+	let named = built(logic::SolverTerm::Var(flag), out)
+	let mut wanted = 0
+	if is_null {
+		wanted = 1
+	}
+	let value = built(logic::SolverTerm::Int(wanted), out)
+	return built(logic::SolverTerm::Eq(named, value), out)
+}
+
+/// Whether the expression is the literal `null`.
+fn a_null_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitNull(_) => true,
+		else => false,
 	}
 }
 

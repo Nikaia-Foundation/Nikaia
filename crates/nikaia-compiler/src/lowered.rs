@@ -3870,7 +3870,7 @@ pub mod prover_results {
 }
 pub mod prover_scope {
     #[allow(unused_imports)]
-    pub use super::{ProverScope, ProverBits, length_of};
+    pub use super::{ProverScope, ProverBits, length_of, null_of};
 }
 pub mod prover_solver {
     #[allow(unused_imports)]
@@ -4073,4 +4073,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "abc2e2819189a72f0ff5ca896e89edb034527e6b799dc4b905ed22feb0dea5fd";
+pub const LOWERED_DIGEST: &str = "c0adebc95b05956a46f6f5d4f5323abbf2cfc06f9bd2fcedc46cf725f6a3cdfa";

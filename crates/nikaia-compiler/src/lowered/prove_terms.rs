@@ -423,13 +423,27 @@ pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mu
             BinaryOp::Le => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
             BinaryOp::Gt => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
             BinaryOp::Ge => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
-            BinaryOp::Eq => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
-            BinaryOp::Ne => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
+            BinaryOp::Eq => nikaia_std::index::or_maybe(null_compared(true, lhs, rhs, words, &mut &mut *var, out), || compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out)),
+            BinaryOp::Ne => nikaia_std::index::or_maybe(null_compared(false, lhs, rhs, words, &mut &mut *var, out), || compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out)),
             _ => None,
         } },
         _ => None,
     }
 }
+
+pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+    let mut path: Option<String> = None;
+    if a_null_literal(rhs) { path = path_of(lhs, words); } else if a_null_literal(lhs) { path = path_of(rhs, words); }
+    let flag = null_of(&match path { Some(__nikaia_value) => __nikaia_value, None => return None });
+    if !var(&flag) { return None; }
+    let named = built(logic::SolverTerm::Var(flag), out);
+    let mut wanted = 0;
+    if is_null { wanted = 1; }
+    let value = built(logic::SolverTerm::Int(wanted), out);
+    Some(built(logic::SolverTerm::Eq(named, value), out))
+}
+
+pub(crate) fn a_null_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitNull(_)) }
 
 pub(crate) fn claim_parts(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
