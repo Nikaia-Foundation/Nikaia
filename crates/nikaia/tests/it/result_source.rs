@@ -14,6 +14,11 @@
 //! ledger's, #580 steps 5 and 6. Every accepted program is also compiled with
 //! `rustc`: a program the checker accepts and `rustc` refuses is a compiler
 //! defect (Part III C.1).
+//!
+//! The cases that need no Rust API are test programs now (#585):
+//! `tests/compiler/tests/views_result_source_accepted.nika`,
+//! `views_result_source_dangle.nika` and
+//! `views_trait_impl_result_marks_each_parameter.nika`.
 
 use crate::common;
 use nikaia::check::{self, Finding};
@@ -101,102 +106,6 @@ fn says_a_lifetime(text: &str) -> bool {
 
 // --- accepted ------------------------------------------------------------------
 
-/// A function with two views that hands back `a` (or a view cut from `a`) on every way out points into `a` alone.
-#[test]
-fn pick_every_path_is_accepted() {
-    let source = r#"fn pick(a: ref String, b: ref String) -> ref String {
-    if a.len() > 3 {
-        return a
-    }
-    return a.trim()
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("pick_every_path_is_accepted", source);
-}
-
-/// The receiver counts as a source, and an index reads only its base: `world.names[self.at]` points into `world`, and `self` is free again.
-#[test]
-fn label_world_is_accepted() {
-    let source = r#"struct World { names: Vec[String] }
-struct Checker { at: i64 }
-impl Checker {
-    fn label(ref self, world: ref World) -> ref String {
-        return world.names[self.at]
-    }
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("label_world_is_accepted", source);
-}
-
-/// #585 item 4: a std entry with no `ref(..)` whose result is typed by the receiver's type parameter points into the receiver alone, whatever the key was.
-#[test]
-fn a_map_lookup_beside_a_second_view_is_accepted() {
-    let source = r#"use std::collections
-struct World { key: String }
-struct Cache { cache: collections::HashMap[String, String] }
-impl Cache {
-    fn lookup(ref self, world: ref World) -> ref String {
-        return self.cache.get(world.key) ?? "none"
-    }
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("a_map_lookup_beside_a_second_view_is_accepted", source);
-}
-
-/// A `ref String?` built from a loop over `a.split(..)`, with `return null` as the other way out.
-#[test]
-fn loop_split_null_is_accepted() {
-    let source = r#"fn first_long(a: ref String, b: ref String) -> ref String? {
-    for w in a.split(" ") {
-        if w.len() > 3 {
-            return w
-        }
-    }
-    return null
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("loop_split_null_is_accepted", source);
-}
-
-/// A struct literal of the result type pointing into one parameter, beside a `ref self` it only reads a scalar from.
-#[test]
-fn struct_beside_self_is_accepted() {
-    let source = r#"struct Reading { name: ref String, temp: i32 }
-struct Factory { n: i32 }
-impl Factory {
-    fn make(ref self, name: ref String) -> Reading {
-        return Reading { name: name, temp: self.n }
-    }
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("struct_beside_self_is_accepted", source);
-}
-
-/// One way out a parameter, the other a literal: the literal outlives everything.
-#[test]
-fn a_or_literal_is_accepted() {
-    let source = r#"fn name_or_none(a: ref String, b: ref String) -> ref String {
-    if a.len() > 3 {
-        return a
-    }
-    return "none"
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("a_or_literal_is_accepted", source);
-}
-
 /// One way out a parameter, the other a view of a buffer the body made (a rustc refusal before D25).
 #[test]
 fn a_or_local_buffer_is_accepted() {
@@ -213,122 +122,7 @@ fn a_or_local_buffer_is_accepted() {
     compiled("a_or_local_buffer_is_accepted", source);
 }
 
-/// Only literals handed back: the result points into no parameter.
-#[test]
-fn literals_only_is_accepted() {
-    let source = r#"fn kind(a: ref String, b: ref String) -> ref String {
-    if a.len() > b.len() {
-        return "long"
-    }
-    return "short"
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("literals_only_is_accepted", source);
-}
-
-/// A recursive function whose recursive call is handed `a` cut down and `b`: the least fixpoint from no parameter gives `a`.
-#[test]
-fn recursive_is_accepted() {
-    let source = r#"fn skip(a: ref String, b: ref String, n: i64) -> ref String {
-    if n == 0 {
-        return a
-    }
-    return skip(a.trim(), b, n - 1)
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("recursive_is_accepted", source);
-}
-
-/// A call to a function whose result points into its first argument reaches only that argument.
-#[test]
-fn calls_ledger_is_accepted() {
-    let source = r#"fn first(a: ref String, b: ref String) -> ref String {
-    return a
-}
-fn wrap(x: ref String, y: ref String) -> ref String {
-    return first(x, y)
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("calls_ledger_is_accepted", source);
-}
-
-/// Parameters written `String` that are only read are lowered as views (ADR-tether-v1 D24) and count as sources like any other.
-#[test]
-fn plain_params_is_accepted() {
-    let source = r#"fn first_of(a: String, b: String) -> ref String {
-    return ref a
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("plain_params_is_accepted", source);
-}
-
-/// A copy (`b.clone()`) reaches no parameter.
-#[test]
-fn copy_is_none_is_accepted() {
-    let source = r#"fn first_copy(a: ref String, b: ref String) -> ref String {
-    let c = b.clone()
-    return a
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("copy_is_none_is_accepted", source);
-}
-
-/// The accepted program of a `ref self` method: the receiver is not reached by
-/// the one way out, which hands back the parameter.
-#[test]
-fn a_method_handing_back_its_parameter_is_accepted() {
-    let source = r#"
-struct Summary { label: ref String }
-impl Summary {
-    fn pick(ref self, name: ref String) -> ref String sync {
-        return name
-    }
-}
-"#;
-    assert!(all_findings(source).is_empty());
-}
-
 // --- what stays NK2302 ---------------------------------------------------------
-
-/// ADR-views-v5 D8: the ledger writes every parameter a result may point into,
-/// and the lowering ties them and the result to one buffer group.
-#[test]
-fn longest_and_pair_lower_with_every_source() {
-    let source = r#"struct Pair { left: ref String, right: ref String }
-fn pair(a: ref String, b: ref String) -> Pair {
-    return Pair { left: a, right: b }
-}
-fn longest(a: ref String, b: ref String) -> ref String {
-    if a.len() >= b.len() {
-        return a
-    }
-    return b
-}
-pub fn total(x: ref String, y: ref String) -> i64 {
-    let p = pair(x, y)
-    return p.left.len() + p.right.len() + longest(x, y).len()
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("longest_and_pair_lower_with_every_source", source);
-    let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    for (key, want) in [("pair", vec!["a", "b"]), ("longest", vec!["a", "b"])] {
-        let contract = own.functions.get(key).expect("an entry");
-        assert_eq!(contract.borrows, want, "{key}");
-    }
-}
 
 /// ADR-views-v5 D8: a call handing back a view of its arguments makes no buffer, so
 /// `longest(longest(x, y), z)` points into all three and takes no keep; and a
@@ -376,58 +170,6 @@ pub fn use_all() -> i64 {
 }
 
 #[test]
-fn two_ways_is_accepted() {
-    let source = r#"fn longest(a: ref String, b: ref String) -> ref String {
-    if a.len() >= b.len() {
-        return a
-    }
-    return b
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn loop_best_is_accepted() {
-    let source = r#"fn last_piece(a: ref String, b: ref String) -> ref String {
-    let mut best = a
-    for w in b.split(" ") {
-        best = w
-    }
-    return best
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn coalesce_is_accepted() {
-    let source = r#"fn either(opt_a: ref String?, b: ref String) -> ref String {
-    return opt_a ?? b
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn struct_field_then_a_is_accepted() {
-    let source = r#"struct Pair { l: ref String }
-fn pick_l(a: ref String, b: ref String) -> ref String {
-    if a.len() > 2 {
-        return a
-    }
-    let p = Pair { l: b }
-    return p.l
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
 fn lambda_is_accepted() {
     let source = r#"fn via_lambda(a: ref String, b: ref String) -> ref String {
     let pick = fn() { b }
@@ -442,61 +184,6 @@ fn lambda_is_accepted() {
 }
 
 #[test]
-fn call_either_is_accepted() {
-    let source = r#"fn either(x: ref String, y: ref String) -> ref String {
-    if x.len() > y.len() {
-        return x
-    }
-    return y
-}
-fn through(a: ref String, b: ref String) -> ref String {
-    return either(a, b)
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn recursion_swapped_is_accepted() {
-    let source = r#"fn swap(a: ref String, b: ref String, n: i64) -> ref String {
-    if n == 0 {
-        return a
-    }
-    return swap(b, a, n - 1)
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn struct_of_both_is_accepted() {
-    let source = r#"struct Pair { l: ref String, r: ref String }
-fn both(a: ref String, b: ref String) -> Pair {
-    return Pair { l: a, r: b }
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn self_and_world_is_accepted() {
-    let source = r#"use std::collections
-struct World { default: String }
-struct Checker { cache: collections::HashMap[String, String] }
-impl Checker {
-    fn find(ref self, world: ref World, k: ref String) -> ref String {
-        return ref (self.cache[k] ?? world.default)
-    }
-}
-"#;
-    let found = result_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
 fn function_type_is_accepted() {
     let source = r#"fn apply(f: fn(ref String, ref String) -> ref String sync) -> i64 {
     return 1
@@ -504,29 +191,6 @@ fn function_type_is_accepted() {
 "#;
     let found = result_findings(source);
     assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn trait_impl_stays_nk2302() {
-    let source = r#"trait Picks {
-    fn pick(ref self, other: ref String) -> ref String
-}
-struct Holder { label: String }
-impl Picks for Holder {
-    fn pick(ref self, other: ref String) -> ref String {
-        return other
-    }
-}
-"#;
-    let found = result_findings(source);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    for finding in &found {
-        let shown = nikaia::diagnostics::render_finding(finding, "p.nika", source);
-        assert!(!says_a_lifetime(&shown), "{shown}");
-    }
-    let shown = nikaia::diagnostics::render_finding(&found[0], "p.nika", source);
-    assert!(shown.contains("--> p.nika:6:5"), "{shown}");
-    assert!(shown.contains("fn pick(ref self, other"), "{shown}");
 }
 
 #[test]
@@ -636,58 +300,6 @@ fn the_ledger_names_the_source() {
 // --- holes the review found: a view that reaches a second parameter by a way the
 // walk has to follow, each one found (ADR-views-v5 D8) -------------------------------------------
 
-/// A method that changes a local list may keep its argument: `v.push(b)` makes `v` carry `b`.
-#[test]
-fn hole_push_into_a_local_list() {
-    let source = r#"fn f(a: ref String, b: ref String) -> ref String {
-    if a.len() > 9 {
-        return a
-    }
-    let mut v: Vec[ref String] = []
-    v.push(b)
-    return v[0]
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
-/// Same for a map: `m.insert(1, b)`.
-#[test]
-fn hole_insert_into_a_local_map() {
-    let source = r#"use std::collections
-fn f(a: ref String, b: ref String) -> ref String {
-    if a.len() > 9 {
-        return a
-    }
-    let mut m: collections::HashMap[i64, ref String] = collections::HashMap()
-    m.insert(1, b)
-    return m[1] ?? a
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
-/// `fill(v, b)` with a `mut` parameter: the local passed to it carries `b`.
-#[test]
-fn hole_a_mut_parameter_keeps_the_other_argument() {
-    let source = r#"fn fill(mut v: Vec[ref String], b: ref String) {
-    v.push(b)
-}
-fn f(a: ref String, b: ref String) -> ref String {
-    if a.len() > 9 {
-        return a
-    }
-    let mut v: Vec[ref String] = []
-    fill(v, b)
-    return v[0]
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
 /// A copy of a value whose type is not known may hold views: it reaches what the value did.
 #[test]
 fn hole_clone_of_an_unknown_type() {
@@ -751,107 +363,6 @@ fn hole_a_view_option() {
     assert!(two_sources(source), "the walk lost a source");
 }
 
-/// A chain of reassignments longer than a few rounds of the walk still reaches `b`.
-#[test]
-fn hole_a_long_reassignment_chain() {
-    let source = r#"fn f(a: ref String, b: ref String) -> ref String {
-    let mut x1: ref String = a
-    let mut x2: ref String = a
-    let mut x3: ref String = a
-    let mut x4: ref String = a
-    let mut x5: ref String = a
-    let mut x6: ref String = a
-    let mut x7: ref String = a
-    let mut x8: ref String = a
-    let mut i = 0
-    while i < 10 {
-        x8 = x7
-        x7 = x6
-        x6 = x5
-        x5 = x4
-        x4 = x3
-        x3 = x2
-        x2 = x1
-        x1 = b
-        i += 1
-    }
-    return x8
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
-/// A chain of twelve functions that ends in `b` is followed to its end.
-#[test]
-fn hole_a_long_call_chain() {
-    let source = r#"fn f(a: ref String, b: ref String) -> ref String {
-    if a.len() > 9 {
-        return a
-    }
-    return g1(a, b)
-}
-fn g1(a: ref String, b: ref String) -> ref String {
-    return g2(a, b)
-}
-fn g2(a: ref String, b: ref String) -> ref String {
-    return g3(a, b)
-}
-fn g3(a: ref String, b: ref String) -> ref String {
-    return g4(a, b)
-}
-fn g4(a: ref String, b: ref String) -> ref String {
-    return g5(a, b)
-}
-fn g5(a: ref String, b: ref String) -> ref String {
-    return g6(a, b)
-}
-fn g6(a: ref String, b: ref String) -> ref String {
-    return g7(a, b)
-}
-fn g7(a: ref String, b: ref String) -> ref String {
-    return g8(a, b)
-}
-fn g8(a: ref String, b: ref String) -> ref String {
-    return g9(a, b)
-}
-fn g9(a: ref String, b: ref String) -> ref String {
-    return g10(a, b)
-}
-fn g10(a: ref String, b: ref String) -> ref String {
-    return g11(a, b)
-}
-fn g11(a: ref String, b: ref String) -> ref String {
-    return g12(a, b)
-}
-fn g12(a: ref String, b: ref String) -> ref String {
-    return b
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
-/// `let p = mk(b)` hides the parameter `p`: the field read is of the local, not of the declared `Num`.
-#[test]
-fn hole_a_local_hides_a_parameter_of_the_same_name() {
-    let source = r#"struct Num { n: i64 }
-struct Txt { n: ref String }
-fn mk(x: ref String) -> Txt {
-    return Txt { n: x }
-}
-fn f(p: ref Num, a: ref String, b: ref String) -> ref String {
-    if a.len() > 9 {
-        return a
-    }
-    let p = mk(b)
-    return p.n
-}
-"#;
-    assert!(result_findings(source).is_empty());
-    assert!(two_sources(source), "the walk lost a source");
-}
-
 /// `fn() -> ref String` says nothing about whose data the result is, and has nothing to be elided from.
 #[test]
 fn a_function_type_that_takes_no_view_and_hands_one_back() {
@@ -870,90 +381,7 @@ fn a_function_type_that_takes_no_view_and_hands_one_back() {
     }
 }
 
-/// No receiver: the declaration's only view is `x`; a plain `y` the body reads is not part of the declaration.
-#[test]
-fn a_trait_impl_hands_back_only_what_the_declaration_names() {
-    let source = r#"trait Picks {
-    fn pick(x: ref String, y: String) -> ref String
-}
-struct Holder { n: i64 }
-impl Picks for Holder {
-    fn pick(x: ref String, y: String) -> ref String {
-        return ref y
-    }
-}
-"#;
-    let found = all_findings(source);
-    assert!(!found.is_empty(), "accepted, and it should not be");
-    for finding in &found {
-        let shown = nikaia::diagnostics::render_finding(finding, "p.nika", source);
-        assert!(!says_a_lifetime(&shown), "{shown}");
-    }
-}
-
-/// **A method's parameter it does not keep is lent, as a free function's is**
-/// (ADR-views-v5 D1): `b` is the caller's text, not moved into the method, so a
-/// view of it outlives the call. Before the method lent it, `b` ended with the
-/// call and the walk refused the view; the free function never did.
-#[test]
-fn a_view_of_a_parameter_a_method_does_not_keep_is_the_callers() {
-    let method = r#"struct S { name: String }
-impl S {
-    fn get(ref self, b: String) -> ref String {
-        if b.len() > 9 {
-            return self.name
-        }
-        return ref b
-    }
-}
-"#;
-    let function = r#"struct S { name: String }
-fn get(s: ref S, b: String) -> ref String {
-    if b.len() > 9 {
-        return s.name
-    }
-    return ref b
-}
-"#;
-    assert!(
-        all_findings(function).is_empty(),
-        "{:#?}",
-        all_findings(function)
-    );
-    assert!(
-        all_findings(method).is_empty(),
-        "{:#?}",
-        all_findings(method)
-    );
-}
-
 // --- accepted shapes the review found failing in rustc ------------------------------
-
-/// `t: ref Txt` has a loan and a buffer, and the result is the buffer's:
-/// `fn name_of(t: &Txt<'r>) -> &'r str`.
-#[test]
-fn the_buffer_of_a_struct_parameter_is_the_source() {
-    let source = r#"struct Txt { n: ref String }
-fn mk(x: ref String) -> Txt {
-    return Txt { n: x }
-}
-fn name_of(t: ref Txt) -> ref String {
-    return t.n
-}
-fn f(b: ref String) -> ref String {
-    let t = mk(b)
-    return name_of(t)
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("the_buffer_of_a_struct_parameter_is_the_source", source);
-    let rust = lowered(source);
-    assert!(
-        rust.contains("fn name_of<'r>(t: &Txt<'r>) -> &'r str"),
-        "{rust}"
-    );
-}
 
 /// A view of a text the body formats, beside a view of a parameter.
 #[test]
@@ -969,29 +397,6 @@ fn a_formatted_text_beside_a_parameter_is_kept() {
     let found = all_findings(source);
     assert!(found.is_empty(), "{found:#?}");
     compiled("a_formatted_text_beside_a_parameter_is_kept", source);
-}
-
-/// A caller may change what the result does not point into.
-#[test]
-fn a_caller_may_change_the_argument_the_result_does_not_point_into() {
-    let source = r#"fn pick(a: ref String, b: ref String) -> ref String {
-    if b.len() > 100 {
-        return a
-    }
-    return a.trim()
-}
-fn main() throws {
-    let x = f" ab "
-    let mut y = f"c"
-    let r = pick(x, y)
-    y = f"dd"
-    println(r)
-    println(y)
-}
-"#;
-    let found = all_findings(source);
-    assert!(found.is_empty(), "{found:#?}");
-    compiled("a_caller_may_change_the_argument", source);
 }
 
 // --- the message: Part III's catalogue row, reproduced -------------------------------
