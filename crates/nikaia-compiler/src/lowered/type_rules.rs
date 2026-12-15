@@ -866,6 +866,13 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
             let end = Span { start: at.end, end: at.end };
             body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, &type_name, &base, &end));
         }
+        if returns {
+            tr_tails(body, spans, &mut |value, at| {
+                let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, &type_name, &base, at);
+                stmts.push(Spanned::new(Stmt::Expr(value.clone()), *at));
+                stmts
+            });
+        }
     }
     let mut holders: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     if receiver.is_some() { holders.insert(String::from("self"), nikaia_std::block::Text::from(type_name.to_string())); }
@@ -1371,6 +1378,53 @@ pub(crate) fn tr_nested_returns(words: &winnow_grammar::InternerContext, intern:
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tr_returns_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Option<Block>) { if block.is_some() { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, block.as_mut().unwrap()); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_tails(block: &mut Block, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) {
+    let last = match block.stmts.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !tr_is_value(&last.node) {
+        block.stmts.push(last);
+        return;
+    }
+    let at = tr_span(&last.span);
+    match last.node {
+        Stmt::Expr(value) => {
+            let mut value = value;
+            if tr_tail_in(&mut value, &at, spans, &mut &mut *tail) { block.stmts.extend(tail(&value.clone(), &at)); } else { block.stmts.push(Spanned::new(Stmt::Expr(value.clone()), at)); }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn tr_is_value(stmt: &Stmt) -> bool { matches!(stmt, Stmt::Expr(_)) }
+
+pub(crate) fn tr_tail_in(expr: &mut Expr, at: &Span, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) -> bool {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            tr_tails(&mut *then_branch, spans, &mut &mut *tail);
+            tr_tails_else(&mut *else_branch, spans, &mut &mut *tail);
+        },
+        Expr::Block(block, _) => { tr_tails(&mut *block, spans, &mut &mut *tail); },
+        Expr::Unsafe(block, _) => { tr_tails(&mut *block, spans, &mut &mut *tail); },
+        Expr::Match { arms, .. } => {
+            for arm in arms.iter_mut() {
+                let place = tr_at(spans, id_of(&(*arm).body), &at);
+                if tr_tail_in(&mut (*arm).body, &place, spans, &mut &mut *tail) { (*arm).body = Expr::Block(Block { stmts: tail(&(*arm).body.clone(), &place) }, node_id::NodeId::fresh()); }
+            }
+        },
+        Expr::Return(_, _) => { },
+        Expr::Throw(_, _) => { },
+        Expr::Break(_) => { },
+        Expr::Continue(_) => { },
+        _ => { return true; },
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_tails_else(block: &mut Option<Block>, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) { if block.is_some() { tr_tails(block.as_mut().unwrap(), spans, &mut &mut *tail); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

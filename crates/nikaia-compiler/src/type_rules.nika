@@ -1456,6 +1456,24 @@ fn tr_rewrite_body(
 				end,
 			))
 		}
+		// **A method that hands a value back keeps the rule there too**
+		// (#3860): before each value its body ends with.
+		if returns {
+			tr_tails(body, spans, fn(value, at) {
+				let mut stmts = tr_leaving_asserts(
+					words,
+					intern,
+					renew,
+					checked,
+					kept,
+					type_name,
+					base,
+					at,
+				)
+				stmts.push(Spanned(Stmt::Expr(value.clone()), at))
+				stmts
+			})
+		}
 	}
 	// **An element taken from a list holds its rule too** (D3, #2890): the
 	// top of a `for` over a parameter or a field whose list holds the type.
@@ -2548,6 +2566,85 @@ fn tr_returns_in_else(
 ) sync {
 	if block != null {
 		tr_before_returns(words, intern, renew, rules, type_name, base, given, block)
+	}
+}
+
+/// **Each value a block ends with, written as `tail` makes it** (#3860):
+/// the last statement's value, and where that is an `if`, a block or a
+/// `match`, the values its branches end with. A `return`, `throw`, `break`
+/// or `continue` at the end hands no value there and is left as it is.
+fn tr_tails(
+	mut block: Block,
+	spans: ref collections::BTreeMap[u32, Span],
+	tail: fn(Expr, Span) -> Vec[Spanned[Stmt]] sync,
+) sync {
+	let last = block.stmts.pop() ?? return
+	if !tr_is_value(last.node) {
+		block.stmts.push(last)
+		return
+	}
+	let at = tr_span(last.span)
+	match last.node {
+		Stmt::Expr(value) => {
+			if tr_tail_in(value, at, spans, tail) {
+				block.stmts.extend(tail(value.clone(), at))
+			} else {
+				block.stmts.push(Spanned(Stmt::Expr(value.clone()), at))
+			}
+		},
+		else => {},
+	}
+}
+
+fn tr_is_value(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Expr(_) => true,
+		else => false,
+	}
+}
+
+/// Whether `expr` is itself the value; where it holds branches, their
+/// values are written instead.
+fn tr_tail_in(
+	mut expr: Expr,
+	at: Span,
+	spans: ref collections::BTreeMap[u32, Span],
+	tail: fn(Expr, Span) -> Vec[Spanned[Stmt]] sync,
+) -> bool {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			tr_tails(then_branch, spans, tail)
+			tr_tails_else(else_branch, spans, tail)
+		},
+		Expr::Block(block, _) => tr_tails(block, spans, tail),
+		Expr::Unsafe(block, _) => tr_tails(block, spans, tail),
+		Expr::Match { arms, .. } => {
+			for mut arm in arms {
+				let place = tr_at(spans, id_of(arm.body), at)
+				if tr_tail_in(arm.body, place, spans, tail) {
+					arm.body = Expr::Block(
+						Block { stmts: tail(arm.body.clone(), place) },
+						node_id::NodeId::fresh(),
+					)
+				}
+			}
+		},
+		Expr::Return(_, _) => {},
+		Expr::Throw(_, _) => {},
+		Expr::Break(_) => {},
+		Expr::Continue(_) => {},
+		else => return true,
+	}
+	return false
+}
+
+fn tr_tails_else(
+	mut block: Block?,
+	spans: ref collections::BTreeMap[u32, Span],
+	tail: fn(Expr, Span) -> Vec[Spanned[Stmt]] sync,
+) sync {
+	if block != null {
+		tr_tails(block, spans, tail)
 	}
 }
 
