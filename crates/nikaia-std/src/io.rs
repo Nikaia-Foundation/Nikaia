@@ -381,40 +381,12 @@ pub fn print_bytes(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoEr
 /// (D5.1, D5.2): by block, the thread in no call, `whole` block, held unit or
 /// kept failure, and room for the bytes and the line end. The call is then a
 /// unit by itself, as in [`out_mine`]'s common end, and nothing is written;
-/// otherwise `false`, and [`print_bytes_full`] takes the call.
+/// otherwise `false`, and [`print_bytes_full`] takes the call. The buffer's
+/// [`WINDOW`] is open exactly when its state was 0 at the last borrow's end
+/// ([`OutBorrow`]), so the borrow flag and the state are not read here.
 #[inline(always)]
 fn out_put_fast(data: &[u8], newline: bool) -> bool {
-    MINE.try_with(|mine| {
-        let Ok(mut buf) = mine.buf.try_borrow_mut() else {
-            return false;
-        };
-        // A state of 0 with the buffer free means no print is nested either:
-        // [`Mine::nested`] is set only under a call's borrow and cleared at
-        // that call's end or by [`Mine::recovered`].
-        if buf.state != 0 || MODE.load(std::sync::atomic::Ordering::Relaxed) != BLOCK {
-            return false;
-        }
-        let room = &mut buf.bytes;
-        let start = room.used;
-        let text_end = start.wrapping_add(data.len());
-        let end = text_end.wrapping_add(usize::from(newline));
-        let Some(into) = room.mem.get_mut(start..end) else {
-            return false;
-        };
-        match newline {
-            true => {
-                let Some((last, text)) = into.split_last_mut() else {
-                    return false;
-                };
-                text.copy_from_slice(data);
-                *last = b'\n';
-            }
-            false => into.copy_from_slice(data),
-        }
-        room.used = end;
-        true
-    })
-    .unwrap_or(false)
+    WINDOW.with(|window| window.put(data, newline, &MODE))
 }
 
 /// [`print_bytes`] off the common case: standard error, or standard output
@@ -432,8 +404,38 @@ fn print_bytes_full(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoE
             }
             wrote.map_err(|error| print_error(error, STDERR))
         }
-        false => out_append(bytes, newline),
+        false => match out_window_full(bytes, newline) {
+            Some(wrote) => wrote,
+            None => out_append(bytes, newline),
+        },
     }
+}
+
+/// **A print the open [`WINDOW`] has no room for** (D5.1, D5.2): by block,
+/// the buffer outside every call, so the call is a unit by itself. The
+/// buffer's text and the bytes go out in one `writev`, the bytes not copied,
+/// and the buffer is empty again; `None` where the window is closed or the
+/// mode is not by block, for [`out_append`].
+#[inline]
+fn out_window_full(data: &[u8], newline: bool) -> Option<Result<(), IoError>> {
+    if MODE.get() != BLOCK {
+        return None;
+    }
+    WINDOW
+        .try_with(|window| {
+            if !window.is_open() {
+                return None;
+            }
+            // Open, so this thread holds no unit ([`HOLDING`]): any id but
+            // another thread's [`Mine::id`] waits for the holder's end, and
+            // the window's own address is one, distinct from every `Mine`.
+            let id = std::ptr::from_ref(window).addr();
+            let end: &[u8] = if newline { b"\n" } else { b"" };
+            let wrote = window.emptied(|text| fd(id).write([text, data, end]));
+            Some(wrote.map_err(|error| print_error(error, STDOUT)))
+        })
+        .ok()
+        .flatten()
 }
 
 /// A failed write's error: the stream's name and what the operating system
@@ -468,9 +470,11 @@ struct Mine {
     thrown: std::cell::Cell<Option<IoError>>,
 }
 
-/// **A buffer's memory**: all of it written once, so a print stores the new
-/// length before its copy and the copy is the print's last step; `used` is
-/// what was written and not yet emptied.
+/// **A buffer's memory, while the buffer borrows it** ([`OutBorrow`]): its
+/// capacity is the room; the `Vec`'s length is what was ever initialized,
+/// grown in steps of [`OUT_UNCOPIED`] where a piece reaches past it; `used`
+/// is what was written and not yet emptied. Prints on the common way never
+/// zero the room: [`WINDOW`] writes into the capacity.
 struct Room {
     mem: Vec<u8>,
     used: usize,
@@ -486,7 +490,7 @@ impl Room {
     }
 
     fn capacity(&self) -> usize {
-        self.mem.len()
+        self.mem.capacity()
     }
 
     fn text(&self) -> &[u8] {
@@ -509,32 +513,44 @@ impl Room {
 
     /// At least `size` bytes of memory.
     fn grown_to(&mut self, size: usize) {
-        if self.mem.len() < size {
-            self.mem.resize(size, 0);
+        if self.mem.capacity() < size {
+            self.mem.reserve_exact(size - self.mem.len());
         }
     }
 
     /// The memory back to `size` bytes when it grew past them.
     fn shrunk_to(&mut self, size: usize) {
-        if self.mem.len() > size && self.used <= size {
+        if self.mem.capacity() > size && self.used <= size {
             self.mem.truncate(size);
-            self.mem.shrink_to_fit();
+            self.mem.shrink_to(size);
         }
     }
 
     fn extend_from_slice(&mut self, data: &[u8]) {
         let end = self.used + data.len();
-        if end > self.mem.len() {
-            self.grown_to(end.max(self.mem.len() * 2));
-        }
+        self.written_to(end);
         self.mem[self.used..end].copy_from_slice(data);
         self.used = end;
+    }
+
+    /// Room for `end` bytes in the length, which grows by at least
+    /// [`OUT_UNCOPIED`] (zeroed where nothing was written), so the prints
+    /// after it find theirs there ([`Buffered::put`]), and a program that
+    /// prints a few lines zeroes no more.
+    fn written_to(&mut self, end: usize) {
+        if end > self.mem.capacity() {
+            self.grown_to(end.max(self.mem.capacity() * 2));
+        }
+        if end > self.mem.len() {
+            let len = (end + OUT_UNCOPIED).min(self.mem.capacity());
+            self.mem.resize(len, 0);
+        }
     }
 
     /// `text` put in at `at`, what followed moved after it.
     fn inserted(&mut self, at: usize, text: &[u8]) {
         let end = self.used + text.len();
-        self.grown_to(end);
+        self.written_to(end);
         self.mem.copy_within(at..self.used, at + text.len());
         self.mem[at..at + text.len()].copy_from_slice(text);
         self.used = end;
@@ -607,7 +623,104 @@ thread_local! {
     };
 }
 
+thread_local! {
+    /// **This thread's buffer's memory between its borrows** (D5.1): open,
+    /// its free room is where [`out_put_fast`] copies a print of text or
+    /// bytes. No destructor, so reaching it costs no check; [`Mine`]'s frees
+    /// the memory.
+    static WINDOW: byte_window::Window = const { byte_window::Window::new() };
+}
+
+/// **The thread's buffer, borrowed**, its memory lent to it by [`WINDOW`]
+/// for the borrow and given back at its end ([`lent_in`], [`lent_out`]).
+/// Between borrows the window holds the memory, and a call on the common way
+/// ([`out_mine`]) writes there without taking it. A panic inside a call
+/// leaves the state [`IN_CALL`], so the window stays closed until
+/// [`Mine::recovered`].
+struct OutBorrow<'a>(std::cell::RefMut<'a, Buf>);
+
+impl<'a> OutBorrow<'a> {
+    #[inline]
+    fn new(mut buf: std::cell::RefMut<'a, Buf>) -> OutBorrow<'a> {
+        lent_in(&mut buf);
+        OutBorrow(buf)
+    }
+}
+
+impl Drop for OutBorrow<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        lent_out(&mut self.0);
+    }
+}
+
+impl std::ops::Deref for OutBorrow<'_> {
+    type Target = Buf;
+    fn deref(&self) -> &Buf {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for OutBorrow<'_> {
+    fn deref_mut(&mut self) -> &mut Buf {
+        &mut self.0
+    }
+}
+
+/// [`OutBorrow`] of a buffer already borrowed, inside a call.
+struct Lent<'b>(&'b mut Buf);
+
+impl<'b> Lent<'b> {
+    fn new(buf: &'b mut Buf) -> Lent<'b> {
+        lent_in(buf);
+        Lent(buf)
+    }
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        lent_out(self.0);
+    }
+}
+
+/// **The memory moved from [`WINDOW`] to the buffer**, where the window
+/// holds it. The memory is the window's or the buffer's, never both's: the
+/// buffer's is empty where the window holds some (a panic between
+/// [`lent_in`] and [`lent_out`] leaves it in the buffer, and the next borrow
+/// finds it there).
+#[inline]
+fn lent_in(buf: &mut Buf) {
+    if let Some((mem, used)) = WINDOW.with(byte_window::Window::taken) {
+        buf.bytes.mem = mem;
+        buf.bytes.used = used;
+    }
+}
+
+/// **The memory given back to [`WINDOW`]**, the window open where the
+/// buffer is in no call, `whole` block, held unit or kept failure (state 0).
+#[inline]
+fn lent_out(buf: &mut Buf) {
+    let open = buf.state == 0;
+    let used = std::mem::take(&mut buf.bytes.used);
+    let mem = std::mem::take(&mut buf.bytes.mem);
+    WINDOW.with(|window| window.give(mem, used, open));
+}
+
+impl Drop for Mine {
+    /// The buffer's memory freed with its thread; a print after this finds
+    /// the window closed and [`MINE`] gone, and writes unbuffered.
+    fn drop(&mut self) {
+        drop(WINDOW.with(byte_window::Window::take));
+    }
+}
+
 impl Mine {
+    /// The buffer, unless it is borrowed: inside a call of this thread. Its
+    /// memory goes back to the window at the end.
+    fn held(&self) -> Option<OutBorrow<'_>> {
+        self.buf.try_borrow_mut().ok().map(OutBorrow::new)
+    }
+
     /// What the descriptor's lock knows this thread's buffer by.
     fn id(&self) -> usize {
         std::ptr::from_ref(self) as usize
@@ -616,8 +729,8 @@ impl Mine {
     /// The buffer, unless this thread is inside a call of its own (a
     /// `Display` that prints or writes to standard error); a call that
     /// panicked is cleared first.
-    fn outside(&self) -> Option<std::cell::RefMut<'_, Buf>> {
-        let mut buf = self.buf.try_borrow_mut().ok()?;
+    fn outside(&self) -> Option<OutBorrow<'_>> {
+        let mut buf = self.held()?;
         if buf.in_call() {
             self.recovered(&mut buf);
         }
@@ -708,15 +821,15 @@ impl Fd {
         }
     }
 
-    /// The pieces, in order, in as few `writev` calls as the system takes.
-    fn write(&mut self, pieces: &[&[u8]]) -> std::io::Result<()> {
+    /// The pieces, in order, in as few `writev` calls as the system takes;
+    /// nothing to write is no call.
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
         use std::io::Write;
         let file = self.file()?;
-        let mut slices: Vec<std::io::IoSlice<'_>> = pieces
-            .iter()
-            .filter(|piece| !piece.is_empty())
-            .map(|piece| std::io::IoSlice::new(piece))
-            .collect();
+        if pieces.iter().all(|piece| piece.is_empty()) {
+            return Ok(());
+        }
+        let mut slices = pieces.map(std::io::IoSlice::new);
         let mut left = &mut slices[..];
         while !left.is_empty() {
             match file.write_vectored(left) {
@@ -730,20 +843,22 @@ impl Fd {
     }
 }
 
-/// `MODE`'s values: `Auto` not yet decided, by line, by block (D1).
-const AUTO: u8 = 0;
+/// `MODE`'s values: by block, by line, `Auto` not yet decided (D1). By block
+/// is the gate's open state, so [`out_put_fast`] tests the mode and the room
+/// in one compare.
+const BLOCK: u8 = 0;
 const LINE: u8 = 1;
-const BLOCK: u8 = 2;
+const AUTO: u8 = 2;
 
 /// **The buffering mode** (D1), one for the process: `io::stdout().buffering`
 /// sets it, the first write decides `Auto`.
-static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(AUTO);
+static MODE: byte_window::Gate = byte_window::Gate::new(AUTO);
 
 /// Whether every call is emptied at its end (D1 `Line`, D5.4); `Auto`
 /// decided where undecided, by the Nikaia rule (`runtime/stdout.nika`).
 #[inline]
 fn by_line() -> bool {
-    match MODE.load(std::sync::atomic::Ordering::Relaxed) {
+    match MODE.get() {
         LINE => true,
         BLOCK => false,
         _ => by_line_decided(),
@@ -754,14 +869,13 @@ fn by_line() -> bool {
 #[inline(never)]
 fn by_line_decided() -> bool {
     use std::io::IsTerminal;
-    use std::sync::atomic::Ordering;
     let line = crate::runtime::line_buffered(
         &crate::runtime::Buffering::Auto,
         std::io::stdout().is_terminal(),
     );
     let mode = if line { LINE } else { BLOCK };
-    let _ = MODE.compare_exchange(AUTO, mode, Ordering::Relaxed, Ordering::Relaxed);
-    MODE.load(Ordering::Relaxed) == LINE
+    MODE.set_if(AUTO, mode);
+    MODE.get() == LINE
 }
 
 impl Buf {
@@ -799,7 +913,7 @@ impl Buf {
         if cut == 0 {
             return Ok(());
         }
-        let wrote = fd(id).write(&[&self.bytes.text()[..cut]]);
+        let wrote = fd(id).write([&self.bytes.text()[..cut]]);
         self.dropped(cut);
         wrote
     }
@@ -828,20 +942,22 @@ impl Buf {
     #[cold]
     #[inline(never)]
     fn spill(&mut self, id: usize, data: &[u8]) -> std::io::Result<()> {
-        // The thread's first print: the buffer's memory taken.
+        // The thread's first print: the buffer's memory taken. A piece that
+        // fits the capacity, but not yet the length ([`Room`]), goes in as
+        // [`Buffered::put`] would put it.
         if self.bytes.capacity() < OUT_SIZE {
             self.bytes.grown_to(OUT_SIZE);
-            if !self.holding() && self.bytes.len() + data.len() <= OUT_SIZE {
-                self.bytes.extend_from_slice(data);
-                return Ok(());
-            }
+        }
+        if data.len() < OUT_UNCOPIED && self.bytes.len() + data.len() <= self.bytes.capacity() {
+            self.bytes.extend_from_slice(data);
+            return Ok(());
         }
         if self.holding() {
             if self.bytes.len() + data.len() <= OUT_SIZE {
                 self.bytes.extend_from_slice(data);
                 return Ok(());
             }
-            let wrote = fd(id).write(&[self.bytes.text(), data]);
+            let wrote = fd(id).write([self.bytes.text(), data]);
             let all = self.bytes.len();
             self.dropped(all);
             return wrote;
@@ -865,7 +981,7 @@ impl Buf {
         let mut fd = fd(id);
         fd.holder = id;
         self.state |= HOLDING;
-        let wrote = fd.write(&[self.bytes.text(), data]);
+        let wrote = fd.write([self.bytes.text(), data]);
         let all = self.bytes.len();
         self.dropped(all);
         wrote
@@ -876,7 +992,7 @@ impl Buf {
     fn unit_ended(&mut self, id: usize) -> std::io::Result<()> {
         if self.holding() {
             let mut fd = fd(id);
-            let wrote = fd.write(&[self.bytes.text()]);
+            let wrote = fd.write([self.bytes.text()]);
             self.bytes.clear();
             self.call_start = 0;
             self.whole_start = 0;
@@ -897,6 +1013,12 @@ impl Buf {
 /// print nested in another, memory of its own ([`Staged`]).
 trait Put: std::fmt::Write {
     fn put(&mut self, data: &[u8]) -> std::fmt::Result;
+
+    /// [`Put::put`] of a piece of [`OUT_UNCOPIED`] bytes or more, which the
+    /// thread's buffer writes uncopied.
+    fn put_long(&mut self, data: &[u8]) -> std::fmt::Result {
+        self.put(data)
+    }
 }
 
 /// **What a print writes**: formatted text or bytes as they are.
@@ -913,30 +1035,34 @@ impl Fill for std::fmt::Arguments<'_> {
 
 impl Fill for &[u8] {
     fn fill<W: Put>(self, into: &mut W) -> std::fmt::Result {
-        into.put(self)
+        match self.len() < OUT_UNCOPIED {
+            true => into.put(self),
+            false => into.put_long(self),
+        }
     }
 }
 
-/// **The formatter's target**: the thread's buffer, appended to in place.
+/// **The formatter's target**: the thread's buffer, appended to in place,
+/// in its memory where [`WINDOW`] holds it, the window closed for the call.
 struct Buffered<'a> {
     buf: &'a mut Buf,
     id: usize,
+    window: &'a byte_window::Window,
 }
 
 impl Put for Buffered<'_> {
     #[inline]
     fn put(&mut self, data: &[u8]) -> std::fmt::Result {
-        // Where it fits, the new length first and the copy last ([`Room`]):
-        // the buffer's memory is [`OUT_SIZE`] outside a `whole` block
-        // ([`Buf::dropped`]).
-        let room = &mut self.buf.bytes;
-        let start = room.used;
-        let end = start.wrapping_add(data.len());
-        if let Some(into) = room.mem.get_mut(start..end) {
-            room.used = end;
-            into.copy_from_slice(data);
+        // The buffer's memory is [`OUT_SIZE`] outside a `whole` block
+        // ([`Buf::dropped`]). A piece that does not fit [`Buf::spill`]
+        // writes uncopied where it is long.
+        if self.window.put_in(data) {
             return Ok(());
         }
+        put_spilled(self.buf, self.id, data)
+    }
+
+    fn put_long(&mut self, data: &[u8]) -> std::fmt::Result {
         put_spilled(self.buf, self.id, data)
     }
 }
@@ -946,6 +1072,8 @@ impl Put for Buffered<'_> {
 #[cold]
 #[inline(never)]
 fn put_spilled(buf: &mut Buf, id: usize, data: &[u8]) -> std::fmt::Result {
+    let buf = Lent::new(buf);
+    let buf = &mut *buf.0;
     match buf.spill(id, data) {
         Ok(()) => Ok(()),
         Err(error) => {
@@ -1033,6 +1161,11 @@ fn out_throws(mine: &Mine, result: Result<(), IoError>) -> bool {
 /// **A call on its thread's buffer** (D5.1, D5.2). No guard of its own: a
 /// panic in a `Display` leaves the buffer inside the call, and whoever takes
 /// it next drops the call's text ([`Mine::recovered`]).
+///
+/// The buffer's memory stays in it, except that the second print of text or
+/// bytes in a row lends it to [`WINDOW`], whose next such print then copies
+/// there: a run of either kind moves no memory, and prints that alternate
+/// move none either.
 #[inline(always)]
 fn out_mine<const NEWLINE: bool>(mine: &Mine, what: impl Fill) -> bool {
     let Ok(mut buf) = mine.buf.try_borrow_mut() else {
@@ -1043,25 +1176,36 @@ fn out_mine<const NEWLINE: bool>(mine: &Mine, what: impl Fill) -> bool {
     {
         return out_throws(mine, Err(kept));
     }
-    buf.state |= IN_CALL;
-    buf.call_start = buf.bytes.len();
-    let mut into = Buffered {
-        buf: &mut buf,
-        id: mine.id(),
-    };
-    if what.fill(&mut into).is_err() || (NEWLINE && into.put(b"\n").is_err()) {
-        return out_throws(mine, out_ended_call(mine, &mut buf, Err(std::fmt::Error)));
-    }
-    // The common end: by block, nothing nested, outside `whole`, nothing
-    // held or kept.
-    if buf.state == IN_CALL
-        && !mine.nested.get()
-        && MODE.load(std::sync::atomic::Ordering::Relaxed) == BLOCK
-    {
-        buf.state = 0;
-        return WRITTEN;
-    }
-    out_throws(mine, out_ended_call(mine, &mut buf, Ok(())))
+    WINDOW.with(|window| {
+        // Closed for the call, so a print nested in it goes its own way.
+        window.close();
+        buf.state |= IN_CALL;
+        buf.call_start = window.used();
+        let mut into = Buffered {
+            buf: &mut buf,
+            id: mine.id(),
+            window,
+        };
+        if what.fill(&mut into).is_err() || (NEWLINE && into.put(b"\n").is_err()) {
+            return out_throws(mine, out_ended_lent(mine, &mut buf, Err(std::fmt::Error)));
+        }
+        // The common end: by block, nothing nested, outside `whole`, nothing
+        // held or kept.
+        if buf.state == IN_CALL && !mine.nested.get() && MODE.get() == BLOCK {
+            buf.state = 0;
+            window.open();
+            return WRITTEN;
+        }
+        out_throws(mine, out_ended_lent(mine, &mut buf, Ok(())))
+    })
+}
+
+/// [`out_ended_call`] with the buffer's memory lent to it.
+#[cold]
+#[inline(never)]
+fn out_ended_lent(mine: &Mine, buf: &mut Buf, formatted: std::fmt::Result) -> Result<(), IoError> {
+    let buf = Lent::new(buf);
+    out_ended_call(mine, buf.0, formatted)
 }
 
 /// Before a call, off the common case: a call of this thread that panicked
@@ -1069,6 +1213,8 @@ fn out_mine<const NEWLINE: bool>(mine: &Mine, what: impl Fill) -> bool {
 #[cold]
 #[inline(never)]
 fn out_unusual(mine: &Mine, buf: &mut Buf) -> Option<IoError> {
+    let buf = Lent::new(buf);
+    let buf = &mut *buf.0;
     if buf.in_call() {
         mine.recovered(buf);
     }
@@ -1091,7 +1237,7 @@ fn out_unbuffered(what: impl Fill, newline: bool) -> Result<(), IoError> {
         text.0.push(b'\n');
     }
     fd(usize::MAX)
-        .write(&[&text.0])
+        .write([&text.0])
         .map_err(|error| print_error(error, STDOUT))
 }
 
@@ -1177,14 +1323,14 @@ pub(crate) fn out_point() {
 /// descriptor the call holds is let go, since another thread may wait for it
 /// (D5.2); the call's text is dropped when the buffer is next taken.
 pub(crate) fn out_panicked() {
-    let _ = MINE.try_with(|mine| match mine.buf.try_borrow_mut() {
-        Ok(mut buf) => {
+    let _ = MINE.try_with(|mine| match mine.held() {
+        Some(mut buf) => {
             if buf.in_call() {
                 mine.recovered(&mut buf);
             }
             kept_on_failure(mine, &mut buf);
         }
-        Err(_) => fd_let_go(mine.id()),
+        None => fd_let_go(mine.id()),
     });
 }
 
@@ -1244,7 +1390,7 @@ pub fn out_set(line: Option<bool>) {
         Some(true) => LINE,
         Some(false) => BLOCK,
     };
-    MODE.store(mode, std::sync::atomic::Ordering::Relaxed);
+    MODE.set(mode);
 }
 
 /// **A `whole` block begins** (D5.3): the calls until its end are one unit.
