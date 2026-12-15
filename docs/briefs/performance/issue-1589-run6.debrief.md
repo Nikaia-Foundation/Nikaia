@@ -1,0 +1,12 @@
+1. **Most turns:** I built the shrink in the wrong place. The escape analysis, facts, emitter branch, test and a full lower/build cycle were all done before I measured. The measurement showed that shrinking at the cut adds a reallocation on the next `+=`, so I took it all out and re-lowered: two wasted cycles. Earlier, before the summary, test probes drew NK1131 (returning a `mut` parameter) and NK1214 (a cut at a literal number).
+2. **Looked up:** where the given-cut machinery from runs 3 and 4 lives (`check_core_stmt_given_cut`, the `emit_stmt` branch, `GivenText` in `index.rs`), and that `crate::block::Text` is task-block's `PlacedVec` text. I also had to find that `Text::drain` copies the drained bytes into a new Text, and how each `crates/unsafe/*` workspace is checked (`--manifest-path`, `--target-dir target/unsafe`).
+3. **Checks:** lower-std plus build plus fixpoint, twice; the new test, plus its fails-before run on the old binary; tests/compiler filters (cut, trim, given, text_, changed, replace); task-block unit tests and clippy; fmt, clippy and pre-push; memcheck and callgrind. Wasted: the first cycle, the new test and its fails-before, and the std `index::` unit-test run (it ran 0 tests).
+4. **Change that would have saved most:** a builder.md line saying "with a *Measure* line, measure each sub-step on its smallest program before building its compiler side." Here a hand-edited generated `.rs` with `shrink_to_fit` would have shown the regression in one run.
+5. **What the issue lacked:**
+   - `broke I7`: it puts the D2 shrink "where the cut leaves" without saying at which node (cut or escape site) or why. Placing it was a design choice the issue should have settled.
+   - `rules-gap`: the D5 ledger key and place are not decided in the ADR, and the issue does not say so. No rule asks an issue to flag a part that waits for a decision.
+   - `knowledge: Core | task-block's Text::drain copies the drained range into a new Text, so truncate + drain(..start) allocates once per call.`
+6. Traps the next builder will meet:
+   - `Fact: Core | cargo test --manifest-path crates/unsafe/task-block/Cargo.toml rewrites that crate's Cargo.lock (winnow-grammar rev); leave it out of the commit.`
+   - `Fact: Lowering | A generated test program builds against the working tree's nikaia-std, so a change to index.rs can be measured on a program without rebuilding the compiler.`
+   - `Fact: Core | Shrinking a buffer that is grown again afterwards costs a reallocation; shrink only where the value leaves the function.`
