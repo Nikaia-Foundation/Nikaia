@@ -1,0 +1,20 @@
+Gate: red short-checks
+running 4 tests
+program "an_empty_list_walked_by_for_typed_by_a_declared_use" (tests/an_empty_list_walked_by_for_typed_by_a_declared_use.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... FAILED
+program "own_part_kept_in_outer_views" (tests/own_part_kept_in_outer_views.nika) ... ok
+program "own_part_kept_in_outer_views_valid" (tests/own_part_kept_in_outer_views_valid.nika) ... ok
+
+failures:
+
+--- program "drive_integrate" (tests/drive_integrate.nika)
+standard output (- expected, + printed):
+  …
+  Merge queue/solver into develop
+  Merge queue/bugs into develop
++ develop moves
+- the solver lane work
+  regenerated
+  red
+
+test result: FAILED. 3 passed; 1 failed

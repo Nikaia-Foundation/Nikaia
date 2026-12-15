@@ -1,0 +1,39 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 4 tests
+program "an_empty_list_walked_by_for_typed_by_a_declared_use" (tests/an_empty_list_walked_by_for_typed_by_a_declared_use.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... FAILED
+program "own_part_kept_in_outer_views" (tests/own_part_kept_in_outer_views.nika) ... ok
+program "own_part_kept_in_outer_views_valid" (tests/own_part_kept_in_outer_views_valid.nika) ... ok
+
+failures:
+
+--- program "drive_integrate" (tests/drive_integrate.nika)
+standard output (- expected, + printed):
+  …
+  Merge queue/solver into develop
+  Merge queue/bugs into develop
++ develop moves
+- the solver lane work
+  regenerated
+  red
+
+test result: FAILED. 3 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+2ef9cfac5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+73efd75c5 A function that cuts boxes reads the running block once and hands it to its twin (binary-trees bottom_up 33.9 -> 30.9 Ir a node)
+c1bdf8831 emit_core_args, emit_core_places, emit_function: nikaia fmt alone, before the change for #3865
+2845a29e2 simd: a.shuffle_with(b, of) builds a Fixed from the lanes of two vectors, indices below 2N (ADR-377 D12); shuffle and shuffle_with on float lanes (D16)
+1cdf9b60f check_simd.nika: nikaia fmt alone, before the shuffle_with change
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-3059.md
+/home/user/Nikaia/docs/briefs/performance/issue-3059.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-3865.md
+/home/user/Nikaia/docs/briefs/performance/issue-3865.md.report.md
