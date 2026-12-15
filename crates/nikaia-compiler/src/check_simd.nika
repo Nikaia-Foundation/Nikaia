@@ -236,9 +236,9 @@ fn check_simd_a_buffer(key: ref String, ty: ref Ty) -> bool sync {
 		} else if name == "Vec" || name == "Array" {
 			args.len() > 0
 				&& match args[0] {
-					Ty::Named { name: lane, args: none, .. } => lane == "u8" && none.len() == 0,
-					else => false,
-				}
+				Ty::Named { name: lane, args: none, .. } => lane == "u8" && none.len() == 0,
+				else => false,
+			}
 		} else {
 			false
 		},
@@ -288,10 +288,10 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 			&& (name == "Vec" || name == "Array")
 			&& args.len() > 0
 			&& check_simd_kind(args[0]).len() > 0 {
-				args[0].clone()
-			} else {
-				null
-			},
+			args[0].clone()
+		} else {
+			null
+		},
 		else => null,
 	}
 }
@@ -437,8 +437,9 @@ impl CheckState {
 	}
 
 	/// **`NK1298`: a shuffle whose indices are not constant, or not within
-	/// the lanes** (D3): `of` is a `simd::Fixed::from([…])` of literals each
-	/// below `N`.
+	/// the lanes** (D3, D12): `of` is a `simd::Fixed::from([…])` of literals
+	/// each below `N`, below `2N` for `shuffle_with`, whose indices read the
+	/// two vectors written one after the other.
 	fn a_shuffle_out_of_lanes(
 		ref mut self,
 		world: ref CheckWorld,
@@ -447,18 +448,24 @@ impl CheckState {
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
-		if method != "shuffle" || args.len() != 1 || check_simd_kind(on) != "Fixed" {
+		let two = method == "shuffle_with"
+		if (method != "shuffle" && !two) || check_simd_kind(on) != "Fixed" {
 			return
 		}
-		let count = check_simd_count_of(on)
-		let indices = check_simd_constant_indices(world, args[0])
+		let wanted = if two { 2 } else { 1 }
+		if args.len() != wanted {
+			return
+		}
+		let lanes = check_simd_count_of(on)
+		let count = if two { 2 * lanes } else { lanes }
+		let indices = check_simd_constant_indices(world, args[wanted - 1])
 		if indices == null {
 			self.findings.push(check_refusal(
 				"NK1298",
 				span,
 				"A shuffle's indices are written as constants.",
 				["The indices of a shuffle become part of the instruction: a `pshufb` takes them as a constant table, and the checker proves each within the lanes."],
-				"Write them as `simd::Fixed::from([…])` of literals, each below the lane count.",
+				"Write them as `simd::Fixed::from([…])` of literals, each below the lane count, or below twice it for `shuffle_with`.",
 			))
 			return
 		}
@@ -467,8 +474,8 @@ impl CheckState {
 				self.findings.push(check_refusal(
 					"NK1298",
 					span,
-					f"The shuffle index {index} is outside the {count} lanes of a `{on.shown()}`.",
-					[f"Each index names a lane, from 0 to {count - 1}.".clone()],
+					check_simd_shuffle_outside(two, index, count, on),
+					[check_simd_shuffle_names(two, lanes)],
 					f"Write an index below {count}.".clone(),
 				))
 				return
@@ -687,15 +694,32 @@ fn check_simd_least(a: i64?, b: i64?) -> i64? sync {
 	return if left < right { left } else { right }
 }
 
+/// What `NK1298` says of a shuffle index from `count` on (D3, D12).
+fn check_simd_shuffle_outside(two: bool, index: i64, count: i64, on: ref Ty) -> String sync {
+	if two {
+		return f"The shuffle index {index} is outside the {count} lanes of two `{on.shown()}`."
+	}
+	return f"The shuffle index {index} is outside the {count} lanes of a `{on.shown()}`."
+}
+
+/// What a shuffle index names (D3, D12): a lane of one vector, or of the two
+/// written one after the other.
+fn check_simd_shuffle_names(two: bool, lanes: i64) -> String sync {
+	if two {
+		return f"Each index names a lane of the two vectors written one after the other: 0 to {lanes - 1} one of `self`, {lanes} to {2 * lanes - 1} one of the other."
+	}
+	return f"Each index names a lane, from 0 to {lanes - 1}."
+}
+
 /// **The methods only integer lanes have** (D3, D4): not offered on float
-/// lanes (D9).
+/// lanes (D9); a shuffle moves bits and is offered on both (D16).
 fn check_simd_integer_only(method: ref String) -> bool sync {
 	return match method {
 		"wrapping_add" => true,
 		"wrapping_sub" => true,
 		"wrapping_mul" => true,
 		"saturating_add" => true,
-		"saturating_sub" => true, "wrapping_sum" => true, "shuffle" => true, "dot_pairs" => true,
+		"saturating_sub" => true, "wrapping_sum" => true, "dot_pairs" => true,
 		"widen" => true, "narrow_saturating" => true,
 		else => false,
 	}
@@ -793,15 +817,15 @@ fn simd_written(
 	if (fixed && ty.generics.len() != 2)
 		|| (!fixed && !mask && ty.generics.len() != 1)
 		|| ty.generics.len() > 2 {
-			out.push(refusal(
-				"NK1297",
-				span.clone(),
-				f"`{name}` is written with the wrong number of arguments.",
-				["`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes."],
-				help,
-			))
-			return
-		}
+		out.push(refusal(
+			"NK1297",
+			span.clone(),
+			f"`{name}` is written with the wrong number of arguments.",
+			["`simd::Lanes[T]` takes the lane type, `simd::Fixed[T, N]` the lane type and the count, `simd::Mask[T]` or `simd::Mask[T, N]` what the vector it compares takes."],
+			help,
+		))
+		return
+	}
 	if ty.generics.len() == 2 {
 		let n = ty.generics[1].count ?? -1
 		let mut power = n >= 2 && n <= 64

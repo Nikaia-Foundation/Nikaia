@@ -57,6 +57,7 @@ pub(crate) fn emit_renamed_lifetime(text: &str, from: &str, to: &str) -> String 
     out
 }
 
+#[inline(always)]
 pub(crate) fn emit_fn_only_in_tests(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
     let mark = modules_test_only_mark();
     for attribute in attributes.iter() { if words.resolve(attribute.name) == mark { return true; } }
@@ -902,7 +903,28 @@ impl EmitState {
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) { harness = Some(emit_kani_harness(world, &emitted, &params, &args)); }
                 let mut pending: Option<&'static str> = None;
-                out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
+                let outer_here = walk.here_block;
+                if here_twin {
+                    let mut forwarded: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                    forwarded.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for each in params.iter() { forwarded.push_in(nikaia_std::block::Text::from(nikaia_std::index::or(each.split(": ").next(), || "").to_string()), nikaia_std::block::place::Block); }
+                    forwarded.push_in(String::from("__here"), nikaia_std::block::place::Block);
+                    out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
+                    let mut handed = params.copy_owned();
+                    handed.push(String::from("__here: &nikaia_std::block::Block"));
+                    if handed.len() > 7 {
+                        out.push("#[allow(clippy::too_many_arguments)]\n");
+                        out.push(&pad);
+                    }
+                    out.push(&emit_fn_signature("", &pausing, &format!("{}__here", emitted), &declared, &handed, &ret));
+                    walk.here_block = true;
+                } else {
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    walk.here_block = false;
+                }
                 if !checks.is_empty() && copy {
                     out.push("{ ");
                     out.push(&check_lines);
@@ -945,6 +967,7 @@ impl EmitState {
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;
                 walk.pinned_values = outer_pinned;
+                walk.here_block = outer_here;
                 match pending {
                     Some(closing) => {
                         out.push(" ");
@@ -1446,6 +1469,84 @@ impl EmitState {
         if self.facts.code_at_once.contains(nikaia_std::index::as_text(&(format!("{}::{}", key, param)))) { return true; }
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.at_once, &param)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct EmitHereScan {
+    pub(crate) cuts: bool,
+    pub(crate) escapes: bool,
+}
+
+impl EmitState {
+    pub(crate) fn emit_here_functions(&self, world: &EmitWorld<'_, '_, '_, '_>) -> collections::BTreeSet<String> {
+        let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for item in world.items.iter() {
+            let own = match self.emit_here_fits(world, item) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            found.insert(own);
+        }
+        let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Fn { name, args, body, .. } => {
+                    let name = *name;
+                    let own = emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    if !found.contains(nikaia_std::index::as_text(&own)) { continue; }
+                    let mut hidden = rebinds_any(body, &found, world.words);
+                    for each in args.iter() { if found.contains(nikaia_std::index::as_text(&(emit_text(world, each.name)))) { hidden = true; } }
+                    if !hidden { kept.insert(own); }
+                },
+                _ => { },
+            }
+        }
+        kept
+    }
+    #[inline(always)]
+    pub(crate) fn emit_here_fits(&self, world: &EmitWorld<'_, '_, '_, '_>, item: &Spanned<Item>) -> Option<String> {
+        match &item.node {
+            Item::Fn { name, generics, receiver, args, config, spread, body, sync_by, .. } => {
+                let name = *name; let spread = *spread;
+                let own = emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return None });
+                if own == "main" || !generics.is_empty() || receiver.is_some() || !config.is_empty() || spread.is_some() || !sync_by.is_empty() || emit_fn_only_in_tests(world.words, &item.attributes) { return None; }
+                for each in args.iter() { if emit_text(world, each.name) == "" || (*each.ty.code).is_some() { return None; } }
+                if call_pauses(&self.own_contracts, &own) || self.lambda_decides(&own) || self.kept_lifetimes(&own, &EmitLifetimes::Elided).is_some() || self.seeded_calls.contains_key(nikaia_std::index::as_text(&own)) || self.facts.entries.contains_key(nikaia_std::index::as_text(&own)) || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&own)) { return None; }
+                let scan = self.emit_here_scan(body);
+                if !scan.cuts || scan.escapes { return None; }
+                return Some(own);
+            },
+            _ => return None,
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn emit_here_scan(&self, body: &Block) -> EmitHereScan {
+        let mut scan = EmitHereScan { cuts: false, escapes: false };
+        let mut nodes: Vec<&Expr> = vec![];
+        for block in check_visit_blocks_within(body) {
+            for stmt in block.stmts.iter() {
+                nodes.clear();
+                check_visit_stmt_into(&stmt.node, &mut nodes);
+                for node in nodes.iter() {
+                    let node = *node;
+                    match node {
+                        Expr::Call { func, args, .. } => {
+                            let func = nikaia_std::boxed::open(func);
+                            if !args.is_empty() && self.facts.placed_in_block.contains(&node_key(func)) { scan.cuts = true; }
+                        },
+                        Expr::StructLit { .. } => { if self.facts.placed_in_block.contains(&node_key(node)) { scan.cuts = true; } },
+                        Expr::Closure { .. } => { scan.escapes = true; },
+                        Expr::Spawn { .. } => { scan.escapes = true; },
+                        Expr::Async(_, _, _, _, _) => { scan.escapes = true; },
+                        Expr::AsyncGroup(_, _, _, _, _) => { scan.escapes = true; },
+                        Expr::Select(_, _, _, _, _, _) => { scan.escapes = true; },
+                        Expr::Dsl { .. } => { scan.escapes = true; },
+                        Expr::LitInterpolated { .. } => { scan.escapes = true; },
+                        Expr::Asm { .. } => { scan.escapes = true; },
+                        _ => { },
+                    }
+                }
+            }
+        }
+        scan
     }
 }
 

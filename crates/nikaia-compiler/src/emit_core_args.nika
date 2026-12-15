@@ -47,10 +47,10 @@ fn emit_arg_opening_inside(inner: ref Ty) -> String {
 			|| emit_base(name) == "str"
 			|| emit_base(name) == "Bytes"
 			|| name == "fs::Path" {
-				".as_deref()"
-			} else {
-				".as_ref()"
-			},
+			".as_deref()"
+		} else {
+			".as_ref()"
+		},
 		else => ".as_ref()",
 	}
 }
@@ -297,10 +297,10 @@ fn emit_arg_opening_plain(ty: ref Ty) -> String {
 			Ty::Named { name, .. } => if emit_base(name) == "String"
 				|| emit_base(name) == "Bytes"
 				|| name == "fs::Path" {
-					".as_deref()"
-				} else {
-					".as_ref()"
-				},
+				".as_deref()"
+			} else {
+				".as_ref()"
+			},
 			else => ".as_ref()",
 		},
 		else => "",
@@ -546,8 +546,8 @@ impl EmitState {
 			|| self.facts.mut_args.contains(node)
 			|| self.facts.changing_code_args.contains_key(node)
 			|| self.facts.nullable_args.contains_key(node) {
-				return false
-			}
+			return false
+		}
 		let collected = match arg {
 			Expr::MethodCall { receiver, method, args, .. } => {
 				if emit_text(world, method) != "collect" || args.len() != 0 {
@@ -568,8 +568,8 @@ impl EmitState {
 		}
 		if (self.facts.method_callees[node_key(collected)]?.clone() ?? "") != "Seq::collect"
 			|| self.facts.collected_into.contains(node_key(collected)) {
-				return false
-			}
+			return false
+		}
 		let bytes = self.facts.method_callees[node_key(text)]?.clone() ?? ""
 		if bytes != "String::bytes" && bytes != "str::bytes" {
 			return false
@@ -638,8 +638,8 @@ impl EmitState {
 					if self.escaped_holes.contains(node_key(expr))
 						|| self.hole_wraps.contains_key(at as i64)
 						|| self.emit_leaf_calls_a_changing_method(world, expr) {
-							return false
-						}
+						return false
+					}
 					let name = f"__nikaia_f{pieces.len()}"
 					names.push_str(f"{name}, ")
 					pieces.push(name)
@@ -854,8 +854,8 @@ impl EmitState {
 		let key = emit_arg_function_key(world, arg) ?? return -1
 		if self.error_channel(world, key, true, "", "", false)
 			== "std::boxed::Box<dyn std::error::Error>" {
-				return -1
-			}
+			return -1
+		}
 		return arity
 	}
 
@@ -1045,14 +1045,14 @@ impl EmitState {
 		// `Describe` for `String`), and toward Rust text crosses as it is.
 		if self.described.functions.contains_key(callee)
 			&& self.facts.owned_texts.contains(node_key(arg)) {
-				match arg {
-					Expr::LitStr { text, .. } => {
-						out.push(f"std::string::String::from(\"{text}\")")
-						return
-					},
-					else => {},
-				}
+			match arg {
+				Expr::LitStr { text, .. } => {
+					out.push(f"std::string::String::from(\"{text}\")")
+					return
+				},
+				else => {},
 			}
+		}
 		// **`entry`'s key built into the map's text** (#676).
 		if self.facts.owned_entry_keys.contains(node_key(arg)) {
 			out.push("String::from(")
@@ -1101,13 +1101,17 @@ impl EmitState {
 		if emit_arg_is_null(arg)
 			&& method_callee == null
 			&& self.takes_either_by_impl(world, callee, i) {
-				out.push("None::<&str>")
-				return
-			}
+			out.push("None::<&str>")
+			return
+		}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
 		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
-		if boxed_here {
+		// **In the block at hand** (#3865): no read of the running one.
+		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
+		if boxed_in {
+			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in(")
+		} else if boxed_here {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}(")
 		}
 		let node = node_key(arg)
@@ -1238,10 +1242,10 @@ impl EmitState {
 			&& !change
 			&& !emit_arg_is_null(arg)
 			&& !self.own_contracts.functions.contains_key(owner_key) {
-				emit_rust_owner_param(self.described, owner_key, i, before == "Some(")
-			} else {
-				null
-			}
+			emit_rust_owner_param(self.described, owner_key, i, before == "Some(")
+		} else {
+			null
+		}
 		// **And it leaves the task's account at the call** (ADR-327 D9,
 		// #1541): the Rust owner keeps it.
 		let mut owner_open: String = String()
@@ -1308,8 +1312,8 @@ impl EmitState {
 			&& !change
 			&& !self.emit_arg_calls_itself(scope.function, callee)
 			&& self.emit_arg_code_handed_on(world, scope.function, callee, i, arg) {
-				lend = true
-			}
+			lend = true
+		}
 		// **A `&dyn Fn` handed on is lent once more** (ADR-277 D11, #1023):
 		// `&impl Fn` takes a sized lambda, which a `&dyn Fn` is and a `dyn Fn`
 		// is not; a `&dyn Fn` taker coerces the `&&dyn Fn`.
@@ -1318,8 +1322,8 @@ impl EmitState {
 			&& walk.dyn_code
 			&& !self.emit_arg_calls_itself(walk.keep_function, callee)
 			&& self.emit_arg_dyn_code_handed_on(world, walk.keep_function, arg) {
-				lend = true
-			}
+			lend = true
+		}
 		if emit_arg_is_null(arg) && has_how {
 			out.push("None")
 			out.push(after)
@@ -1392,15 +1396,15 @@ impl EmitState {
 									if self.facts.unwalked_in_turn.contains(node)
 										&& how == ""
 										&& !count {
-											// **Built whole in the turn** (ADR-327 D18): the turn's
-											// region frees it at the turn's end, no drop walks it.
-											out.push("&*::core::mem::ManuallyDrop::new(")
-											unwalked = true
-										} else {
-											out.push("&")
-											lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
-												|| self.emits_as_cast(world, arg)
-										}
+										// **Built whole in the turn** (ADR-327 D18): the turn's
+										// region frees it at the turn's end, no drop walks it.
+										out.push("&*::core::mem::ManuallyDrop::new(")
+										unwalked = true
+									} else {
+										out.push("&")
+										lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
+											|| self.emits_as_cast(world, arg)
+									}
 								}
 						}
 		}
@@ -1455,12 +1459,12 @@ impl EmitState {
 			&& in_place == 0
 			&& !future
 			&& !self.facts.lent_reads.contains(node) {
-				out.push(emit_pending_read_caught(shared, inside.breaks_to))
-			} else if future {
-				self.emit_arg_future(world, walk, out, host, arg, i, depth, inside, scope)
-			} else {
-				self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)
-			}
+			out.push(emit_pending_read_caught(shared, inside.breaks_to))
+		} else if future {
+			self.emit_arg_future(world, walk, out, host, arg, i, depth, inside, scope)
+		} else {
+			self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)
+		}
 		if in_place > 0 {
 			out.push("); __nk_acc }")
 		}
@@ -1522,7 +1526,9 @@ impl EmitState {
 			// so it cannot disagree with the type the position was lowered to.
 			out.push(".clone()")
 		}
-		if boxed_here {
+		if boxed_in {
+			out.push(", __here)")
+		} else if boxed_here {
 			out.push(")")
 		}
 	}
@@ -1967,8 +1973,8 @@ impl EmitState {
 						|| !generics.is_empty()
 						|| emit_text(world, declared) != wanted
 						|| args.len() != names.len() {
-							continue
-						}
+						continue
+					}
 					let mut typed: Vec[String] = []
 					for at in 0..<args.len() {
 						if at >= generic.len() || !generic[at] {
@@ -2032,8 +2038,8 @@ impl EmitState {
 						|| !generics.is_empty()
 						|| emit_text(world, declared) != wanted
 						|| args.len() != lent.len() {
-							continue
-						}
+						continue
+					}
 					for arg in args {
 						written.push(self.emit_core_ty(
 							world,
@@ -2248,8 +2254,8 @@ fn emit_async_erased(
 		&& line != ""
 		&& walk.async_top >= 0
 		&& walk.statements_open - 1 > walk.async_top {
-			return body.clone()
-		}
+		return body.clone()
+	}
 	return f"{{ let __body = {body}; /* ADR-async-v7 D8: no main-line change or move of what the task names before its join */ unsafe {{ nikaia_std::joined::erase(__body) }} }}"
 }
 
@@ -2611,6 +2617,16 @@ impl EmitState {
 				out.push("__atomic")
 			}
 		}
+		// **A function that cuts boxes is handed the block at hand** (#3865):
+		// inside another, which has it, the call is the twin's.
+		let here_call = walk.here_block
+			&& routed == null
+			&& read_into == null
+			&& deadline.is_empty()
+			&& self.emit_here_callee(world, func)
+		if here_call {
+			out.push("__here")
+		}
 		out.push(path_types)
 		// **A hidden map parameter no argument fixes is filled here** (ADR-010
 		// D9): the call names the hasher of the package it stands in.
@@ -2706,7 +2722,22 @@ impl EmitState {
 			}
 			out.push(keep)
 		}
+		if here_call {
+			if args.len() > 0 {
+				out.push(", ")
+			}
+			out.push("__here")
+		}
 		out.push(")")
+	}
+
+	/// Whether `func` names one of the functions handed the block at hand
+	/// (`here_functions`, #3865).
+	fn emit_here_callee(ref self, world: ref EmitWorld, func: ref Expr) -> bool {
+		return match func {
+			Expr::Variable(name, _) => self.here_functions.contains(emit_text(world, name)),
+			else => false,
+		}
 	}
 
 	/// The callee as the source wrote it, which is what the checker keyed its
@@ -2805,9 +2836,9 @@ impl EmitState {
 			&& !made.contains("(")
 			&& !world.library.functions.contains_key(made)
 			&& world.library.functions.contains_key(f"{made}::new") {
-				out.push(f"{made}::new()")
-				return
-			}
+			out.push(f"{made}::new()")
+			return
+		}
 		out.push(option.default)
 	}
 
@@ -2866,8 +2897,8 @@ impl EmitState {
 			|| channel == "nikaia_std::task::OverBudget"
 			|| channel == "std::boxed::Box<dyn std::error::Error>"
 			|| channel == "nikaia_std::task::Boxed" {
-				return true
-			}
+			return true
+		}
 		if channel.starts_with("nikaia_std::error::Thrown<") {
 			return channel.ends_with("task::Crashed>") || channel.ends_with("task::OverBudget>")
 		}
@@ -2883,8 +2914,8 @@ impl EmitState {
 					if member == "task::Crashed"
 						|| member == "task::OverBudget"
 						|| member == "task::Abandoned" {
-							return true
-						}
+						return true
+					}
 				}
 				return false
 			}
@@ -3189,8 +3220,8 @@ impl EmitState {
 			&& !body.buf.contains(".await")
 			&& !body.buf.contains("__group")
 			&& self.emit_async_pools(walk, id) {
-				body = self.emit_async_on_pool(walk, body, id, own, value_ok)
-			} else if host.overlaps_user_code()
+			body = self.emit_async_on_pool(walk, body, id, own, value_ok)
+		} else if host.overlaps_user_code()
 			&& on == ""
 			&& walk.async_pausing
 			&& hold == ""
@@ -3957,8 +3988,8 @@ impl EmitState {
 							&& named.contains(other.0)
 							&& !self.facts.async_pooled.contains(other.1)
 							&& !self.facts.async_pooled_lent.contains(other.1) {
-								paused = true
-							}
+							paused = true
+						}
 					}
 					if !self.emit_async_movable_over(
 						world,
@@ -4020,8 +4051,8 @@ impl EmitState {
 	) sync {
 		if self.facts.async_shared.contains(id)
 			|| block.stmts[to].span.start as i64 != self.emit_async_waits_before(id) {
-				return
-			}
+			return
+		}
 		let mut owned: Vec[String] = []
 		match self.facts.async_pool_shared.get(id) {
 			null => {},
@@ -5181,23 +5212,23 @@ impl EmitState {
 				if emit_text(world, segments[0]) == "SharedMut"
 					&& emit_text(world, segments[1]) == "any_order"
 					&& config.len() == 0 {
-						return self.emit_call_by_name(
-							world,
-							walk,
-							out,
-							host,
-							"SharedMut",
-							args,
-							config,
-							depth,
-							flow,
-							scope,
-						)
-					}
+					return self.emit_call_by_name(
+						world,
+						walk,
+						out,
+						host,
+						"SharedMut",
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+				}
 				if emit_text(world, segments[0]) != "SharedMut"
 					|| emit_text(world, segments[1]) != "supervised" {
-						return false
-					}
+					return false
+				}
 				let count = self.emit_call_hull_count(host, walk, scope, args[0])
 				let hulls = self.hull_new(
 					world,
@@ -5255,10 +5286,10 @@ impl EmitState {
 			// Over two values that copy, the block works on copies (ADR-327 D11).
 			let copied = if text == "update_all"
 				&& self.facts.copied_doors.contains(node_key(args[0])) {
-					"_copied"
-				} else {
-					""
-				}
+				"_copied"
+			} else {
+				""
+			}
 			// Quiet only where no `wait_until` can see either lock (D39).
 			let quiet = if text == "update_all" && args.len() == 3 && self.quiet_lock(
 				world,
@@ -5447,13 +5478,13 @@ impl EmitState {
 			if fails
 				&& self.facts.printed_text.contains(key)
 				&& !self.escaped_wholes.contains(key) {
-					let to_err = text.starts_with("e")
-					let newline = text.ends_with("ln")
-					out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
-					self.emit_expr(world, walk, out, host, given, depth, flow, scope)
-					out.push(f"))), {to_err}, {newline})")
-					return
-				}
+				let to_err = text.starts_with("e")
+				let newline = text.ends_with("ln")
+				out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+				self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+				out.push(f"))), {to_err}, {newline})")
+				return
+			}
 		}
 		out.push(f"{callee}(\"{{}}\", ")
 		self.emit_core_args(world, walk, out, host, text, args, [], depth, flow, scope)
