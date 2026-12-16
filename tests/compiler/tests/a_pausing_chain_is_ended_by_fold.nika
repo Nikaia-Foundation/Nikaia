@@ -1,4 +1,4 @@
-// Known defect: A chain whose step pauses over a list, ended by fold, sum, any, all or find, fails in rustc (NK1343) (#2992)
+// A chain whose step pauses over a list, ended by fold, sum, any, all or find, compiles (#2992)
 use std::time
 
 fn p(x: i64) -> i64 {
