@@ -109,6 +109,8 @@ pub fn infer(
         .map(|at| at as usize)
         .collect();
     let own: &Ledger = ledger;
+    // Read here: the workers below do not see this thread's build.
+    let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
         units
             .iter()
@@ -142,7 +144,13 @@ pub fn infer(
         let published = published_of(at);
         let proven = crate::proofs::in_unit(at, || {
             let summed = summed_of(at);
-            crate::bounds::proven_for_lowering(units[at], &beside, summed, &[&published, library])
+            crate::bounds::proven_for_lowering(
+                units[at],
+                &beside,
+                summed,
+                &[&published, library],
+                book_written,
+            )
         });
         // **A file lowered with its tests takes this proof** (ADR-prover-loops-v1
         // D18, #3756): proved once with its `test` blocks left in, the parse
@@ -226,6 +234,7 @@ pub fn infer(
                     &beside_of(at),
                     summed_of(at),
                     &[&published, library],
+                    book_written,
                 )
             })
         };

@@ -40,6 +40,15 @@ use std::fs
 use std::text
 use logic
 
+/// **The walk's version, `x.y`** (ADR-prover-loops-v1 D19, owner,
+/// 2026-12-15): `x` is raised by a change after which a walk kept from
+/// before may hold what is not so (a soundness fix, a fact that means
+/// something else, a walk that proves less), and every kept walk is walked
+/// again; `y` by a change that only proves more, after which a kept walk
+/// still holds and walking again is optional. A change to the walk's files
+/// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
+pub comptime WALK_VERSION: ref String = "1.0"
+
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
 /// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
@@ -373,6 +382,279 @@ pub struct BoundsFound {
 	pub field_bounds: collections::BTreeMap[String, Range],
 	pub returning: collections::BTreeSet[String],
 	pub returns: collections::BTreeMap[String, BoundsReturns],
+}
+
+/// **A file's found returns as the user cache keeps them**
+/// (ADR-prover-loops-v1 D19): a line per list field's bound, per function
+/// found returning, and per field of each function's returns, after an
+/// `e` line naming it; each word escaped (`bf_word`).
+pub fn bounds_found_text(found: ref BoundsFound) -> String {
+	let mut out = "found 1\n"
+	for (name, range) in found.field_bounds {
+		out.push_str(f"b {bf_word(name)} {bf_bound(range.lo)} {bf_bound(range.hi)}\n")
+	}
+	for name in found.returning {
+		out.push_str(f"r {bf_word(name)}\n")
+	}
+	for (name, r) in found.returns {
+		out.push_str(f"e {bf_word(name)}\n")
+		out.push_str(f"each {r.each}\npending {r.pending}\nplain {r.plain}\nscale {r.scale}\n")
+		let range = r.range
+		if range == null {
+			out.push_str("range\n")
+		} else {
+			let held = range ?? Range::open()
+			out.push_str(f"range {bf_bound(held.lo)} {bf_bound(held.hi)}\n")
+		}
+		bf_numbers(out, "below", r.below)
+		bf_numbers(out, "sized", r.sized)
+		bf_numbers(out, "at_least", r.at_least)
+		bf_numbers(out, "within", r.within)
+		bf_numbers(out, "under", r.under)
+		bf_numbers(out, "scaled", r.scaled)
+		bf_numbers(out, "at_most", r.at_most)
+		bf_numbers(out, "listed", r.listed)
+		bf_numbers(out, "guards", r.guards)
+		bf_list(out, "wholes", r.wholes)
+		bf_list(out, "fields", r.fields)
+		bf_list(out, "measures", r.measures)
+		bf_set(out, "alike", r.alike)
+		bf_set(out, "filled", r.filled)
+		for (key, set) in r.lengths {
+			bf_numbers(out, f"lengths {bf_word(key)}", set)
+		}
+		for (key, set) in r.reaches {
+			bf_numbers(out, f"reaches {bf_word(key)}", set)
+		}
+		for (key, n) in r.fixed {
+			out.push_str(f"fixed {bf_word(key)} {n}\n")
+		}
+		out.push_str(f"projected {bf_word(r.projected)}\n")
+	}
+	return out
+}
+
+/// What [`bounds_found_text`] wrote, read back; `null` where `text` is not
+/// one.
+pub fn bounds_found_of_text(text: ref String) -> BoundsFound? {
+	let mut out = BoundsFound {
+		field_bounds: collections::BTreeMap(),
+		returning: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+	}
+	let mut name: String = ""
+	let mut r = bf_returns_empty()
+	let mut open = false
+	let mut first = true
+	for line in text.lines() {
+		if first {
+			if line != "found 1" {
+				return null
+			}
+			first = false
+			continue
+		}
+		let mut words: Vec[String] = []
+		for word in line.split(" ") {
+			words.push(bf_unword(word))
+		}
+		let tag = words[0].clone()
+		if tag == "b" && words.len() == 4 {
+			let range = Range { lo: bf_unbound(words[2]), hi: bf_unbound(words[3]) }
+			out.field_bounds.insert(words[1].clone(), range)
+		} else if tag == "r" && words.len() == 2 {
+			out.returning.insert(words[1].clone())
+		} else if tag == "e" && words.len() == 2 {
+			if open {
+				out.returns.insert(name.clone(), r.clone())
+			}
+			name = words[1].clone()
+			r = bf_returns_empty()
+			open = true
+		} else if !open {
+			return null
+		} else if tag == "each" && words.len() == 2 {
+			r.each = words[1] == "true"
+		} else if tag == "pending" && words.len() == 2 {
+			r.pending = words[1] == "true"
+		} else if tag == "plain" && words.len() == 2 {
+			r.plain = words[1] == "true"
+		} else if tag == "scale" && words.len() == 2 {
+			r.scale = text::parse_i64(words[1]) ?? return null
+		} else if tag == "range" && words.len() == 1 {
+			r.range = null
+		} else if tag == "range" && words.len() == 3 {
+			r.range = Range { lo: bf_unbound(words[1]), hi: bf_unbound(words[2]) }
+		} else if tag == "below" {
+			r.below = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "sized" {
+			r.sized = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "at_least" {
+			r.at_least = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "within" {
+			r.within = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "under" {
+			r.under = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "scaled" {
+			r.scaled = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "at_most" {
+			r.at_most = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "listed" {
+			r.listed = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "guards" {
+			r.guards = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "wholes" {
+			r.wholes = bf_rest(words)
+		} else if tag == "fields" {
+			r.fields = bf_rest(words)
+		} else if tag == "measures" {
+			r.measures = bf_rest(words)
+		} else if tag == "alike" {
+			for word in bf_rest(words) {
+				r.alike.insert(word)
+			}
+		} else if tag == "filled" {
+			for word in bf_rest(words) {
+				r.filled.insert(word)
+			}
+		} else if tag == "lengths" && words.len() >= 2 {
+			let set = bf_numbers_of(words, 2) ?? return null
+			r.lengths.insert(words[1].clone(), set)
+		} else if tag == "reaches" && words.len() >= 2 {
+			let set = bf_numbers_of(words, 2) ?? return null
+			r.reaches.insert(words[1].clone(), set)
+		} else if tag == "fixed" && words.len() == 3 {
+			let n = text::parse_i64(words[2]) ?? return null
+			r.fixed.insert(words[1].clone(), n)
+		} else if tag == "projected" && words.len() == 2 {
+			r.projected = words[1].clone()
+		} else {
+			return null
+		}
+	}
+	if first {
+		return null
+	}
+	if open {
+		out.returns.insert(name, r)
+	}
+	return out
+}
+
+/// A returns entry with nothing found, for [`bounds_found_of_text`] to fill.
+fn bf_returns_empty() -> BoundsReturns {
+	return BoundsReturns {
+		each: false,
+		below: collections::BTreeSet(),
+		sized: collections::BTreeSet(),
+		range: null,
+		pending: false,
+		at_least: collections::BTreeSet(),
+		within: collections::BTreeSet(),
+		under: collections::BTreeSet(),
+		scale: 0,
+		scaled: collections::BTreeSet(),
+		at_most: collections::BTreeSet(),
+		wholes: [],
+		fields: [],
+		plain: false,
+		measures: [],
+		lengths: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+		listed: collections::BTreeSet(),
+		alike: collections::BTreeSet(),
+		filled: collections::BTreeSet(),
+		fixed: collections::BTreeMap(),
+		guards: collections::BTreeSet(),
+		projected: "",
+	}
+}
+
+/// A bound as a word: the number, or `-` for none.
+fn bf_bound(bound: i64?) -> String {
+	let n = bound ?? return "-"
+	return f"{n}"
+}
+
+/// A word [`bf_bound`] wrote, read back.
+fn bf_unbound(word: ref String) -> i64? {
+	if word == "-" {
+		return null
+	}
+	return text::parse_i64(word)
+}
+
+/// One line: `tag` and the numbers of `set`.
+fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i64]) {
+	out.push_str(tag)
+	for n in set {
+		out.push_str(f" {n}")
+	}
+	out.push_str("\n")
+}
+
+/// One line: `tag` and the words of `list`, in order.
+fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
+	out.push_str(tag)
+	for word in list {
+		out.push_str(f" {bf_word(word)}")
+	}
+	out.push_str("\n")
+}
+
+/// One line: `tag` and the words of `set`.
+fn bf_set(mut out: String, tag: ref String, set: ref collections::BTreeSet[String]) {
+	out.push_str(tag)
+	for word in set {
+		out.push_str(f" {bf_word(word)}")
+	}
+	out.push_str("\n")
+}
+
+/// The numbers of `words` from `from` on; `null` where one is not a number.
+fn bf_numbers_of(words: ref Vec[String], from: i64) -> collections::BTreeSet[i64]? {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	for at in from..<words.len() {
+		out.insert(text::parse_i64(words[at]) ?? return null)
+	}
+	return out
+}
+
+/// The words after the tag.
+fn bf_rest(words: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for at in 1..<words.len() {
+		out.push(words[at].clone())
+	}
+	return out
+}
+
+/// A word of a kept text: `\`, a space and a line break escaped.
+fn bf_word(text: ref String) -> String {
+	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
+}
+
+/// A word [`bf_word`] wrote, read back.
+fn bf_unword(word: ref String) -> String {
+	let mut out = ""
+	let mut escaped = false
+	for c in word.scalars {
+		if escaped {
+			if c == 's' {
+				out.push_str(" ")
+			} else if c == 'n' {
+				out.push_str("\n")
+			} else {
+				out.push_str(f"{c}")
+			}
+			escaped = false
+		} else if c == '\\' {
+			escaped = true
+		} else {
+			out.push_str(f"{c}")
+		}
+	}
+	return out
 }
 
 /// **The walks over fields and returns of one file, on their own**
