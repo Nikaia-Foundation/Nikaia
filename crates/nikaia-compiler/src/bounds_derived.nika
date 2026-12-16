@@ -3046,8 +3046,8 @@ fn derived_step_functions(
 
 /// **The claims on every value of a list the body reads positions out of**
 /// (ADR-prover-found-facts-v1 D2, #1397): where a value read out of `s` (`let atom =
-/// s[k]`, or `s[k]` itself) indexes `m`, `0 <= s[..]` and `s[..] <
-/// m.len()`. `s` is a parameter the body never changes - not `mut`, never
+/// s[k]`, `for atom in s`, or `s[k]` itself) indexes `m`, `0 <= s[..]` and
+/// `s[..] < m.len()`. `s` is a parameter the body never changes - not `mut`, never
 /// bound again - or a path of fields from one; `m` a parameter or a path
 /// from one.
 fn derived_element_claims(
@@ -3149,7 +3149,8 @@ fn derived_element_claims(
 
 /// The names `block` binds by a `let`, in it and in the loops inside it,
 /// how often each is bound, and of those bound to a value read out of a
-/// list (`let atom = s[k]`), the list's path.
+/// list (`let atom = s[k]`, or a `for atom in s` over a path), the list's
+/// path.
 fn derived_element_lets(
 	block: ref Block,
 	words: ref winnow_grammar::InternerContext,
@@ -3173,7 +3174,18 @@ fn derived_element_lets(
 					}
 				}
 			},
-			Stmt::For { body: inner, .. } => derived_element_lets(inner, words, read, bound),
+			// `for atom in s` binds `atom` to each value read out of `s`, as
+			// `let atom = s[k]` does (#3910).
+			Stmt::For { bindings, mutable, mut_names, iter, body: inner, .. } => {
+				derived_element_lets(inner, words, read, bound)
+				if bindings.len() != 1 || mutable || mut_names.contains(true) {
+					continue
+				}
+				let list = path_of(iter, words) ?? continue
+				let text = words.resolve(bindings[0]).clone()
+				bound.insert(text.clone(), (bound[text] ?? 0) + 1)
+				read.insert(text, list)
+			},
 			Stmt::While { body: inner, .. } => derived_element_lets(inner, words, read, bound),
 			else => {},
 		}
