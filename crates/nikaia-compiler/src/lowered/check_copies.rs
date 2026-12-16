@@ -177,7 +177,11 @@ impl CheckState {
         match ty {
             Ty::Named { name, args, view } => {
                 let view = *view;
-                if view { return None; }
+                if view {
+                    let own = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enum_payloads.contains_key(nikaia_std::index::as_text(&name));
+                    if args.is_empty() && (own || copies_scalar_bytes(name) > 0) { return Some((8, 8)); }
+                    return Some((16, 8));
+                }
                 if name == "Array" {
                     if args.len() != 2 { return None; }
                     let count: i64 = match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
@@ -203,6 +207,7 @@ impl CheckState {
                 return self.copy_layout_of_parts(&parts, depth);
             },
             Ty::Tuple(parts) => { return self.copy_layout_of_parts(parts, depth); },
+            Ty::Pointed { mutable: false, .. } => { return Some((16, 8)); },
             Ty::Nullable(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
                 let held = match self.copy_layout(inner, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };

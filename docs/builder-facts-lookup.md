@@ -833,8 +833,10 @@ Paths: `host.rs`, `host trait`, `lowered/`, `crates/nikaia/src/`
   supervisor decision 2026-12-16): in the type's own `impl` (no trait's, no
   `impl[T]`), where the type copies and takes at most 16 bytes (two machine
   words, which rustc hands over in registers; `copy_layout` in
-  `check_copies.nika`, laid out as `#[repr(C)]`, so never under Rust's size),
-  the result copies or is none, and no `mut` parameter is `from self`. The
+  `check_copies.nika`, laid out as `#[repr(C)]`, so never under Rust's size;
+  a shared view counts 8 bytes, or 16 for a run, text or a `std` type, #3938),
+  the result copies and holds no view (`copy_holds_a_view`), or is none, and
+  no `mut` parameter is `from self`. The
   checker decides it (`lent_by_value`), reads `self` as an owned copy in the
   body and records the key in `facts.by_value_self`; `emit_function` writes
   `self`. Every other read-only `self` stays `&self`; the ledger still lends it.

@@ -267,15 +267,24 @@ impl CheckState {
 	/// **The bytes a copy takes and its alignment, at most** (#3939): its
 	/// parts laid out in the order written, as `#[repr(C)]` does, which is
 	/// never less than Rust's own order. `null` where a part is not known:
-	/// an enum with a payload, a type `std` declares, a view.
+	/// an enum with a payload, a type `std` declares.
 	fn copy_layout(ref self, ty: ref Ty, depth: i64) -> (i64, i64)? sync {
 		if depth > 8 {
 			return null
 		}
 		match ty {
 			Ty::Named { name, args, view } => {
+				// **A shared view is a pointer** (#3938): one word to a
+				// sized value the program declares or a number, two to
+				// anything else (text, a type `std` declares), which is
+				// never less than Rust's.
 				if view {
-					return null
+					let own = self.structs.contains_key(name)
+						|| self.enum_payloads.contains_key(name)
+					if args.is_empty() && (own || copies_scalar_bytes(name) > 0) {
+						return (8, 8)
+					}
+					return (16, 8)
 				}
 				if name == "Array" {
 					if args.len() != 2 {
@@ -318,6 +327,10 @@ impl CheckState {
 			},
 			Ty::Tuple(parts) => {
 				return self.copy_layout_of_parts(parts, depth)
+			},
+			// `ref Array[T]`: a pointer and a length.
+			Ty::Pointed { mutable: false, .. } => {
+				return (16, 8)
 			},
 			Ty::Nullable(inner) => {
 				// The tag takes at most one more alignment.

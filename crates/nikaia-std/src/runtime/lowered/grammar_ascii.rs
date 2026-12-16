@@ -33,7 +33,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn contains(&self, b: u8) -> bool {
+    pub fn contains(self, b: u8) -> bool {
         let mut i: i64 = 0;
         while ((i) as usize) < self.ranges.len() {
             let (lo, hi) = *unsafe { nikaia_std::proven::read(&self.ranges, (i) as usize) };
@@ -45,7 +45,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub(crate) fn out_mask(&self, w: u64) -> u64 {
+    pub(crate) fn out_mask(self, w: u64) -> u64 {
         let guarded = w & !HIGH | HIGH;
         let mut inside: u64 = 0u64;
         let mut i: i64 = 0;
@@ -61,7 +61,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn run(&self, b: &[u8]) -> i64 {
+    pub fn run(self, b: &[u8]) -> i64 {
         if b.is_empty() || !self.contains(*unsafe { nikaia_std::proven::read(&b, (0) as usize) }) { return 0; }
         if b.len() == 1 || !self.contains(*unsafe { nikaia_std::proven::read(&b, (1) as usize) }) { return 1; }
         self.run_words(&b)
@@ -69,7 +69,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn run_words(&self, b: &[u8]) -> i64 {
+    pub(crate) fn run_words(self, b: &[u8]) -> i64 {
         let mut n: i64 = 0;
         while unsafe { nikaia_std::proven::add::<i64>(n, 8) } <= b.len() as i64 {
             let out = self.out_mask(u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&b, (n) as usize) }));
@@ -82,7 +82,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn run_not(&self, b: &[u8]) -> i64 {
+    pub fn run_not(self, b: &[u8]) -> i64 {
         if b.is_empty() || self.contains(*unsafe { nikaia_std::proven::read(&b, (0) as usize) }) { return 0; }
         let mut n: i64 = 0;
         while unsafe { nikaia_std::proven::add::<i64>(n, 8) } <= b.len() as i64 {
@@ -96,7 +96,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn run_or_wide(&self, s: &str, wide: &mut impl FnMut(scalar) -> bool) -> i64 {
+    pub fn run_or_wide(self, s: &str, wide: &mut impl FnMut(scalar) -> bool) -> i64 {
         let b = s.as_bytes();
         let mut n: i64 = 0;
         loop {
