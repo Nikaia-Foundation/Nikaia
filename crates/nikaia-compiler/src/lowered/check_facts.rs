@@ -47,6 +47,7 @@ pub struct CheckPosText {
     pub text: Expr,
     pub chosen: bool,
     pub cursor: bool,
+    pub inline: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

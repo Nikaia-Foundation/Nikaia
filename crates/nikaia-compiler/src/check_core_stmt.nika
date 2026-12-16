@@ -2423,7 +2423,7 @@ fn check_core_stmt_let[H: CheckHost](
 			let text: CheckPosText = held ?? return check_core_stmt_unit()
 			// **While it is used, its text stays as it was** (ADR-text-positions-v3
 			// D9, #2523): a view of the text for `NK2305`.
-			if !text.chosen && !text.cursor {
+			if !text.chosen && !text.cursor && !text.inline {
 				state.facts.pos_views.insert(
 					span.start as i64,
 					[(world.words.resolve(names[0]).clone(), text.text.clone())],

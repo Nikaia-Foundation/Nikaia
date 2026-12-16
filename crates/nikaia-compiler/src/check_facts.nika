@@ -66,12 +66,14 @@ pub enum FactPausing {
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
 /// `cursor` where `text` names a `text::Cursor` and the position is one of
-/// the text it holds (D6), `c.at()`.
+/// the text it holds (D6), `c.at()`. `inline` where `text` is a cut written
+/// inline, `t.after(p)`, which no name holds: another text than `t` (#3936).
 pub struct CheckPosText {
 	pub key: String,
 	pub text: Expr,
 	pub chosen: bool,
 	pub cursor: bool,
+	pub inline: bool,
 }
 
 /// One `assert` (ADR-269 D2): what its failure says, which only the compiler

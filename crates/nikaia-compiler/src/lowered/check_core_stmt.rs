@@ -1467,7 +1467,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let held: Option<CheckPosText> = check_pos_text_of(&state, world, value);
         if held.is_some() {
             let text: CheckPosText = match held { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
-            if !text.chosen && !text.cursor { state.facts.pos_views.insert(span.start as i64, vec![(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), text.text.clone())]); }
+            if !text.chosen && !text.cursor && !text.inline { state.facts.pos_views.insert(span.start as i64, vec![(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), text.text.clone())]); }
             state.facts.pos_texts.insert(id, text);
         }
     }
