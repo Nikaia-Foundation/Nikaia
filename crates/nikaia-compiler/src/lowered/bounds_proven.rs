@@ -5,6 +5,8 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
+pub const WALK_VERSION: &str = "1.0";
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
     pub indices: collections::BTreeSet<i64>,
@@ -167,6 +169,146 @@ pub struct BoundsFound {
     pub returns: collections::BTreeMap<String, BoundsReturns>,
 }
 
+pub fn bounds_found_text(found: &BoundsFound) -> String {
+    let mut out: String = String::from("found 1\n");
+    for (name, range) in found.field_bounds.iter() {
+        let range = *range;
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("b {} {} {}\n", bf_word(name), bf_bound(range.lo), bf_bound(range.hi))); };
+    }
+    for name in found.returning.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("r {}\n", bf_word(name))); }; }
+    for (name, r) in found.returns.iter() {
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("e {}\n", bf_word(name))); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("each {}\npending {}\nplain {}\nscale {}\n", r.each, r.pending, r.plain, r.scale)); };
+        let range = r.range;
+        if range.is_none() { out.push_str("range\n"); } else {
+            let held = nikaia_std::index::or(range, || Range::open());
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("range {} {}\n", bf_bound(held.lo), bf_bound(held.hi))); };
+        }
+        bf_numbers(&mut out, "below", &r.below);
+        bf_numbers(&mut out, "sized", &r.sized);
+        bf_numbers(&mut out, "at_least", &r.at_least);
+        bf_numbers(&mut out, "within", &r.within);
+        bf_numbers(&mut out, "under", &r.under);
+        bf_numbers(&mut out, "scaled", &r.scaled);
+        bf_numbers(&mut out, "at_most", &r.at_most);
+        bf_numbers(&mut out, "listed", &r.listed);
+        bf_numbers(&mut out, "guards", &r.guards);
+        bf_list(&mut out, "wholes", &r.wholes);
+        bf_list(&mut out, "fields", &r.fields);
+        bf_list(&mut out, "measures", &r.measures);
+        bf_set(&mut out, "alike", &r.alike);
+        bf_set(&mut out, "filled", &r.filled);
+        for (key, set) in r.lengths.iter() { bf_numbers(&mut out, &format!("lengths {}", bf_word(key)), set); }
+        for (key, set) in r.reaches.iter() { bf_numbers(&mut out, &format!("reaches {}", bf_word(key)), set); }
+        for (key, n) in r.fixed.iter() {
+            let n = *n;
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("fixed {} {}\n", bf_word(key), n)); };
+        }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("projected {}\n", bf_word(&r.projected))); };
+    }
+    out
+}
+
+pub fn bounds_found_of_text(text: &str) -> Option<BoundsFound> {
+    let mut out = BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns: collections::BTreeMap::new() };
+    let mut name: String = String::from("");
+    let mut r = bf_returns_empty();
+    let mut open = false;
+    let mut first = true;
+    for line in text.lines() {
+        if first {
+            if AsRef::<str>::as_ref(&(line)) != AsRef::<str>::as_ref(&("found 1")) { return None; }
+            first = false;
+            continue;
+        }
+        let mut words: Vec<String> = vec![];
+        for word in line.split(' ') { words.push(bf_unword(word)); }
+        let tag = nikaia_std::block::Text::from((*(&words[0])).to_string());
+        if tag == "b" && words.len() == 4 {
+            let range = Range { lo: bf_unbound(unsafe { nikaia_std::proven::read(&words, (2) as usize) }), hi: bf_unbound(unsafe { nikaia_std::proven::read(&words, (3) as usize) }) };
+            out.field_bounds.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), range);
+        } else if tag == "r" && words.len() == 2 { out.returning.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string())); } else if tag == "e" && words.len() == 2 {
+            if open { out.returns.insert(nikaia_std::block::Text::from(name.to_string()), r.clone()); }
+            name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string());
+            r = bf_returns_empty();
+            open = true;
+        } else if !open { return None; } else if tag == "each" && words.len() == 2 { r.each = *unsafe { nikaia_std::proven::read(&words, (1) as usize) } == "true"; } else if tag == "pending" && words.len() == 2 { r.pending = *unsafe { nikaia_std::proven::read(&words, (1) as usize) } == "true"; } else if tag == "plain" && words.len() == 2 { r.plain = *unsafe { nikaia_std::proven::read(&words, (1) as usize) } == "true"; } else if tag == "scale" && words.len() == 2 { r.scale = match text::parse_i64(unsafe { nikaia_std::proven::read(&words, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "range" && words.len() == 1 { r.range = None; } else if tag == "range" && words.len() == 3 { r.range = Some(Range { lo: bf_unbound(unsafe { nikaia_std::proven::read(&words, (1) as usize) }), hi: bf_unbound(unsafe { nikaia_std::proven::read(&words, (2) as usize) }) }); } else if tag == "below" { r.below = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "sized" { r.sized = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "at_least" { r.at_least = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "within" { r.within = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "under" { r.under = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "scaled" { r.scaled = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "at_most" { r.at_most = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "listed" { r.listed = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "guards" { r.guards = match bf_numbers_of(&words, 1) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else if tag == "wholes" { r.wholes = bf_rest(&words); } else if tag == "fields" { r.fields = bf_rest(&words); } else if tag == "measures" { r.measures = bf_rest(&words); } else if tag == "alike" { for word in bf_rest(&words) { r.alike.insert(word); } } else if tag == "filled" { for word in bf_rest(&words) { r.filled.insert(word); } } else if tag == "lengths" && words.len() >= 2 {
+            let set = match bf_numbers_of(&words, 2) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            r.lengths.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), set);
+        } else if tag == "reaches" && words.len() >= 2 {
+            let set = match bf_numbers_of(&words, 2) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            r.reaches.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), set);
+        } else if tag == "fixed" && words.len() == 3 {
+            let n = match text::parse_i64(unsafe { nikaia_std::proven::read(&words, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            r.fixed.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), n);
+        } else if tag == "projected" && words.len() == 2 { r.projected = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()); } else { return None; }
+    }
+    if first { return None; }
+    if open { out.returns.insert(name, r); }
+    Some(out)
+}
+
+pub(crate) fn bf_returns_empty() -> BoundsReturns { BoundsReturns { each: false, below: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), range: None, pending: false, at_least: collections::BTreeSet::new(), within: collections::BTreeSet::new(), under: collections::BTreeSet::new(), scale: 0, scaled: collections::BTreeSet::new(), at_most: collections::BTreeSet::new(), wholes: vec![], fields: vec![], plain: false, measures: vec![], lengths: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), listed: collections::BTreeSet::new(), alike: collections::BTreeSet::new(), filled: collections::BTreeSet::new(), fixed: collections::BTreeMap::new(), guards: collections::BTreeSet::new(), projected: String::from("") } }
+
+pub(crate) fn bf_bound(bound: Option<i64>) -> String {
+    let n = match bound { Some(__nikaia_value) => __nikaia_value, None => return String::from("-") };
+    format!("{}", n)
+}
+
+pub(crate) fn bf_unbound(word: &str) -> Option<i64> {
+    if word == "-" { return None; }
+    text::parse_i64(word)
+}
+
+pub(crate) fn bf_numbers(out: &mut String, tag: &str, set: &collections::BTreeSet<i64>) {
+    out.push_str(tag);
+    for n in set.iter() {
+        let n = *n;
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" {}", n)); };
+    }
+    out.push_str("\n");
+}
+
+pub(crate) fn bf_list(out: &mut String, tag: &str, list: &[String]) {
+    out.push_str(tag);
+    for word in list.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" {}", bf_word(word))); }; }
+    out.push_str("\n");
+}
+
+#[inline(always)]
+pub(crate) fn bf_set(out: &mut String, tag: &str, set: &collections::BTreeSet<String>) {
+    out.push_str(tag);
+    for word in set.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" {}", bf_word(word))); }; }
+    out.push_str("\n");
+}
+
+pub(crate) fn bf_numbers_of(words: &[String], from: i64) -> Option<collections::BTreeSet<i64>> {
+    let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for at in from..words.len() as i64 { out.insert(match text::parse_i64((&words[nikaia_std::index::at(at)])) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
+}
+
+pub(crate) fn bf_rest(words: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for at in 1..words.len() as i64 { out.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).to_string())); }
+    out
+}
+
+pub(crate) fn bf_word(text: &str) -> String { nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace("\\", "\\\\")), &" ", &"\\s"), &"\n", &"\\n") }
+
+#[inline(always)]
+pub(crate) fn bf_unword(word: &str) -> String {
+    let mut out: String = String::from("");
+    let mut escaped = false;
+    for c in word.chars() {
+        if escaped {
+            if c == 's' { out.push_str(" "); } else if c == 'n' { out.push_str("\n"); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}", c)); }; }
+            escaped = false;
+        } else if c == '\\' { escaped = true; } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}", c)); }; }
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool) -> BoundsFound {
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -187,14 +329,14 @@ pub(crate) fn bp_returned(context: &mut BoundsContext, returned: &collections::B
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, trace: &[i64], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> BoundsContext {
     let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, words);
-    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple17260| {
-        let (_, kind) = __nikaia_tuple17260;
+    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple25837| {
+        let (_, kind) = __nikaia_tuple25837;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
         }
-    }).map(|__nikaia_tuple17386| {
-        let (at, _) = __nikaia_tuple17386; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple25963| {
+        let (at, _) = __nikaia_tuple25963; let at = nikaia_std::num::value(at);
         at
     }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);

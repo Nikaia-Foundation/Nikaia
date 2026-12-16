@@ -1760,6 +1760,30 @@ impl LoweredBefore {
     }
 }
 
+/// **A text the user cache holds under `root` by `key`**, marked as used
+/// (`sysroot_lowered_get`): a file's walk kept across compilers of one walk
+/// version (ADR-prover-loops-v1 D19, `bounds::proven_for_lowering`).
+pub(crate) fn kept_get(root: &std::path::Path, key: &str) -> Option<String> {
+    block_on(sysroot_cache::sysroot_lowered_get(
+        root,
+        true,
+        Some(key),
+        &Host,
+    ))
+}
+
+/// Keeps `text` under `root` by `key`, whole or not at all
+/// (`sysroot_lowered_put`).
+pub(crate) fn kept_put(root: &std::path::Path, key: &str, text: &str) {
+    block_on(sysroot_cache::sysroot_lowered_put(
+        root,
+        true,
+        Some(key),
+        text,
+        &Host,
+    ))
+}
+
 /// **What `sysroot_cache.nika` asks of the compiler**: SHA-256, the user
 /// cache's marks, a name no other writer takes, and `rustc`.
 struct Host;
