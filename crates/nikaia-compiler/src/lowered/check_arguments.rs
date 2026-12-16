@@ -24,6 +24,32 @@ pub(crate) fn check_arguments_var_name(ty: &Ty) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_names_a_var(ty: &Ty) -> bool {
+    match ty {
+        Ty::Var { .. } => true,
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_names_a_var(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_names_a_var(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_names_a_var(inner) },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_names_a_var(item) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_holds_a_sequence(ty: &Ty) -> bool {
+    match ty {
+        Ty::Seq { .. } => true,
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_holds_a_sequence(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_holds_a_sequence(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_holds_a_sequence(inner) },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_a_sequence(item) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn string_ty() -> Ty { Ty::Named { name: String::from("String"), args: vec![], view: false } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -371,6 +397,11 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut found_here = argument.found.clone();
         if is_a_view_of_a_string(&found_here) { found_here = text_view.clone(); }
         if at == 0 && check_simd_a_buffer(key, &found_here) { want = found_here.clone(); }
+        if own && given_here.is_some() && check_arguments_names_a_var(&declared) && check_arguments_holds_a_sequence(&argument.found) {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.findings.push(check_refusal("NK1102", &check_span_at(world, value, span), format!("`{}` expects `{}` to be `{}`, but you're passing `{}`, which is or holds a sequence.", key, name, declared.shown(), argument.found.shown()), vec![String::from("A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is."), format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))], Some(String::from("Collect the sequence into a list first and pass the list: `.collect()`."))));
+            continue;
+        }
         let var_here = check_arguments_var_name(&declared);
         if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
             let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };

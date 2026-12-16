@@ -34,6 +34,30 @@ fn check_arguments_var_name(ty: ref Ty) -> String? sync {
 	}
 }
 
+/// Whether a declared type names a type variable, bare or inside it.
+fn check_arguments_names_a_var(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Var { .. } => true,
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_arguments_names_a_var(arg) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_arguments_names_a_var(part) }),
+		Ty::Nullable(inner) => check_arguments_names_a_var(inner),
+		Ty::Pointed { item, .. } => check_arguments_names_a_var(item),
+		else => false,
+	}
+}
+
+/// Whether a value's type is a sequence (`Seq` or `Par`), or holds one.
+fn check_arguments_holds_a_sequence(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Seq { .. } => true,
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_arguments_holds_a_sequence(arg) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_arguments_holds_a_sequence(part) }),
+		Ty::Nullable(inner) => check_arguments_holds_a_sequence(inner),
+		Ty::Pointed { item, .. } => check_arguments_holds_a_sequence(item),
+		else => false,
+	}
+}
+
 fn string_ty() -> Ty sync {
 	return Ty::Named { name: "String", args: [], view: false }
 }
@@ -633,6 +657,27 @@ fn check_arguments[H: CheckHost](
 		if at == 0 && check_simd_a_buffer(key, found_here) {
 			want = found_here.clone()
 		}
+		// **No sequence is handed to a function of the program's own**
+		// (ADR-105 D4, #2922): a program cannot write `Seq[T]` or `Par[T]`,
+		// so none comes in through a type parameter either, bare (`T`) or
+		// inside a type (`Holder[T]`).
+		if own
+			&& given_here != null
+			&& check_arguments_names_a_var(declared)
+			&& check_arguments_holds_a_sequence(argument.found) {
+				let value = given_here ?? continue
+				state.findings.push(check_refusal(
+					"NK1102",
+					check_span_at(world, value, span),
+					f"`{key}` expects `{name}` to be `{declared.shown()}`, but you're passing `{argument.found.shown()}`, which is or holds a sequence.",
+					[
+						"A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.",
+						f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`.",
+					],
+					"Collect the sequence into a list first and pass the list: `.collect()`.",
+				))
+				continue
+			}
 		let var_here = check_arguments_var_name(declared)
 		if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
 			let var = var_here ?? continue
