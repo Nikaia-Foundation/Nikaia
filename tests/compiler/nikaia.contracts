@@ -759,6 +759,7 @@ fields = ["pub xs: ref Array[i64]"]
 compares = true
 equates = true
 hashes = true
+copies = true
 tethered = ["xs"]
 
 [type."TierBesideParams"]
