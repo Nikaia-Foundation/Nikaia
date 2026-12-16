@@ -1168,6 +1168,29 @@ impl EmitState {
 		return plan.places.get((at, bound.clone()))?.get(0)
 	}
 
+	/// **The `Held` type of a name that holds its text with a handle**
+	/// (ADR-tether-v1 D12, ADR-stream-buffers-v1 D2, #3499): a name a loop
+	/// over a stream counts, or one assigned held views whole; null for
+	/// another.
+	fn emit_stmt_held_type_of(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		name: ref String,
+	) -> String? {
+		if self.stream_counted(walk, function, name) {
+			return self.stream_held_type(walk, function, name)
+		}
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		for (place, _) in plan.holds {
+			if place.1 == name {
+				return self.held_type(walk)
+			}
+		}
+		return null
+	}
+
 	fn emit_stmt_held_keeps(
 		ref self,
 		walk: ref EmitWalk,
@@ -1995,6 +2018,55 @@ impl EmitState {
 						},
 						else => {},
 					}
+				},
+				else => {},
+			}
+		}
+		// **A held name assigned whole to another of its type is taken as
+		// it is** (ADR-tether-v1 D12, ADR-stream-buffers-v1 D2, #3499): both
+		// are `Held`, so the tier pass's `prev.into_either()` would hand the
+		// target a borrow of `prev`'s text, not the `Held` its type is.
+		if op == null && !own_view {
+			match target {
+				Expr::Variable(assigned, _) => match value {
+					Expr::MethodCall { receiver, method, args, .. } => match receiver {
+						Expr::Variable(read, _) => {
+							let into = self.emit_stmt_held_type_of(
+								walk,
+								scope.function,
+								emit_text(world, assigned),
+							) ?? ""
+							let from = self.emit_stmt_held_type_of(
+								walk,
+								scope.function,
+								emit_text(world, read),
+							) ?? ""
+							if args.len() == 0
+								&& emit_text(world, method) == "into_either"
+								&& into != ""
+								&& into == from {
+								self.emit_expr(
+									world,
+									walk,
+									out,
+									host,
+									receiver,
+									depth,
+									flow,
+									scope,
+								)
+								// A handle that counts is duplicated: `prev` may be read
+								// again (Part I: a `String` assigned is a value of its
+								// own). A cursor's turn is no count, and moves.
+								if !into.contains("Turn") {
+									out.push(".clone()")
+								}
+								own_view = true
+							}
+						},
+						else => {},
+					},
+					else => {},
 				},
 				else => {},
 			}

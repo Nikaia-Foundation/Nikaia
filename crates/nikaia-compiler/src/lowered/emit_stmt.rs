@@ -572,6 +572,13 @@ impl EmitState {
             None => None,
         }.copied()
     }
+    pub(crate) fn emit_stmt_held_type_of(&self, walk: &EmitWalk, function: &str, name: &str) -> Option<String> {
+        if self.stream_counted(walk, function, name) { return Some(self.stream_held_type(walk, function, name)); }
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for (place, _) in plan.holds.iter() { if place.1 == name { return Some(self.held_type(walk)); } }
+        None
+    }
     pub(crate) fn emit_stmt_held_keeps(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -965,6 +972,27 @@ impl EmitState {
                         _ => { },
                     }
                 },
+                _ => { },
+            }
+        }
+        if op.is_none() && !own_view {
+            match target {
+                Expr::Variable(assigned, _) => { let assigned = *assigned; match value {
+                    Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; match receiver {
+                        Expr::Variable(read, _) => {
+                            let read = *read;
+                            let into = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, assigned)), || "".into());
+                            let from = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, read)), || "".into());
+                            if args.is_empty() && emit_text(world, method) == "into_either" && into != "" && into == from {
+                                self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
+                                if !into.contains("Turn") { out.push(".clone()"); }
+                                own_view = true;
+                            }
+                        },
+                        _ => { },
+                    }; },
+                    _ => { },
+                }; },
                 _ => { },
             }
         }
