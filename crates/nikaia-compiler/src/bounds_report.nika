@@ -69,6 +69,9 @@ struct BoundsReportWalk {
 	gate: String,
 	/// The statement walked, where a site has no span of its own.
 	at: Span,
+	/// The statement of the function's body holding each node
+	/// ([`site_holders`], #3768).
+	holders: collections::BTreeMap[i64, i64],
 }
 
 /// The gate `gates` names for the function `name`; a function it does not
@@ -180,6 +183,7 @@ fn bounds_report_sites(
 		sites: [],
 		gate: bounds_report_no_function(),
 		at: Span { start: 0, end: 0 },
+		holders: collections::BTreeMap(),
 	}
 	let none: Vec[FnArg] = []
 	for item in program.items {
@@ -365,6 +369,7 @@ fn bounds_report_function(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
 ) {
+	walk.holders = site_holders(body)
 	bounds_report_block(body, args, body, words, source, facts, holes_of, walk)
 }
 
@@ -547,6 +552,7 @@ fn bounds_report_stmt(
 						value,
 						args,
 						body,
+						walk.holders,
 						words,
 						source,
 						walk.gate,
@@ -637,7 +643,16 @@ fn bounds_report_site(
 				let proved = facts.proven_indices.contains(key)
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_index(base, index, args, body, words, source, walk.gate)
+					blocked = blocked_index(
+						base,
+						index,
+						args,
+						body,
+						walk.holders,
+						words,
+						source,
+						walk.gate,
+					)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),
@@ -665,6 +680,7 @@ fn bounds_report_site(
 						given[1],
 						args,
 						body,
+						walk.holders,
 						words,
 						source,
 						walk.gate,
@@ -706,6 +722,7 @@ fn bounds_report_site(
 						given[0],
 						args,
 						body,
+						walk.holders,
 						words,
 						source,
 						walk.gate,
@@ -729,7 +746,17 @@ fn bounds_report_site(
 				let proved = facts.proven_arithmetic.contains(at)
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_operation(op, lhs, rhs, args, body, words, source, walk.gate)
+					blocked = blocked_operation(
+						op,
+						lhs,
+						rhs,
+						args,
+						body,
+						walk.holders,
+						words,
+						source,
+						walk.gate,
+					)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, at),

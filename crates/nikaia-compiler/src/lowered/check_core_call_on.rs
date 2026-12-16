@@ -693,7 +693,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
     for at in through.iter() {
         let at = *at;
         if at >= args.len() as i64 { continue; }
-        let arg = (&args[nikaia_std::index::at(at)]);
+        let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
         let a_lambda = matches!(arg, Expr::Closure { .. });
         if !a_lambda || !state.flow.last_lambda_fails { continue; }
         failed = true;

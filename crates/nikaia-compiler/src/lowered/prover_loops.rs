@@ -88,6 +88,9 @@ pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state:
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn loop_record_walked(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, gone: &mut impl FnMut(&Expr) -> bool, appended: &mut impl FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_of(arena, start, state, facts, ints, &mut *pinned, None, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, condition: Option<i64>, way_out: Option<i64>, counter: &str, low: i64, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, gone: &mut impl FnMut(&Expr) -> bool, appended: &mut impl FnMut(&Expr) -> Option<i64>, typed: &mut impl FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
     let mut state = outer.copy_owned();
     if counter != "" { state.push(nikaia_std::block::Text::from(counter.to_string())); }
@@ -1245,20 +1248,22 @@ pub(crate) fn loop_alike(arena: &mut logic::TermArena, record: &LoopRecord) -> V
             if record.steps.contains_key(nikaia_std::index::as_text(&x)) && record.steps.contains_key(nikaia_std::index::as_text(&y)) { continue; }
             let mut fits = !record.turns.is_empty();
             let mut made_up = false;
+            let mut x_stays = false;
+            let mut y_stays = false;
             for turn in record.turns.iter() {
                 let vx = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, &x), || arena.var(&x).into());
                 let vy = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, &y), || arena.var(&y).into());
                 let dx = loop_constant_step(arena, &x, vx);
                 let dy = loop_constant_step(arena, &y, vy);
-                if dx.is_none() && dy.is_none() { made_up = true; } else if dx.is_none() || dy.is_none() || dx.unwrap() != dy.unwrap() {
+                if dx.is_none() && dy.is_none() { made_up = true; } else if nikaia_std::index::or(dx, || 1) == 0 && dy.is_none() { x_stays = true; } else if nikaia_std::index::or(dy, || 1) == 0 && dx.is_none() { y_stays = true; } else if dx.is_none() || dy.is_none() || dx.unwrap() != dy.unwrap() {
                     fits = false;
                     break;
                 }
             }
-            if !fits || !made_up { continue; }
+            if !fits || !made_up || x_stays && y_stays { continue; }
             let left = loop_scaled_offset(arena, record, &x, 1);
             let right = loop_scaled_offset(arena, record, &y, 1);
-            found.push((arena.equal(left, right), nikaia_std::block::Text::from(origin.to_string())));
+            if x_stays { found.push((arena.le(left, right), nikaia_std::block::Text::from(origin.to_string()))); } else if y_stays { found.push((arena.ge(left, right), nikaia_std::block::Text::from(origin.to_string()))); } else { found.push((arena.equal(left, right), nikaia_std::block::Text::from(origin.to_string()))); }
         }
     }
     found

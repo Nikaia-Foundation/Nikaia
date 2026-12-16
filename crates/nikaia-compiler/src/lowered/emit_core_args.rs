@@ -2210,7 +2210,7 @@ impl EmitState {
         let mut index: i64 = 0;
         for id in ids.iter() {
             let id = *id;
-            let mut joined = nikaia_std::block::Text::from((*(&joins[nikaia_std::index::at(index)])).to_string());
+            let mut joined = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&joins, (index) as usize) }).to_string());
             if pauses {
                 let mut later: String = String::from("");
                 let mut each = unsafe { nikaia_std::proven::add::<i64>(index, 1) };

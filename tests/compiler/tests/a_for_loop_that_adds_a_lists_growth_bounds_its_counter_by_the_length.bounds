@@ -1,0 +1,3 @@
+bounds in tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+    14  of_params + positions.len() - before  proved
+    14  of_params + positions.len()           proved
