@@ -2708,6 +2708,7 @@ pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_,
         }
     } ::core::mem::drop(arms);
     let mut handed = handed_kinds(value, kinds, ask, walk);
+    if plain_string(ask.names, &result) && !result.is_view && !function.of_a_trait && kind_text_arms_lent(value, ask, &walk) { handed = view_kinds(); }
     let through = lent_through_code(value, ask, &walk);
     if through.is_some() {
         let argument = match through { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -2736,6 +2737,50 @@ pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_,
         }
     }
     flow_value(&going_into(&TextOwner::Returned(nikaia_std::block::Text::from(key.to_string())), &result, vec![], false), Some(value), &handed, ask, walk);
+}
+
+#[inline(always)]
+pub(crate) fn kind_text_arms_lent(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
+    let (subject, arms) = match value {
+        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, arms) },
+        _ => return false,
+    };
+    let kind = match subject {
+        Expr::Path(segments, _) => {
+            if segments.len() != 2 || ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "kind" { return false; }
+            nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())
+        },
+        _ => return false,
+    };
+    let mut lent = false;
+    for arm in arms.iter() {
+        if tier_a_jump(&arm.body) { continue; }
+        let mut tails: Vec<&Expr> = vec![];
+        match &arm.body {
+            Expr::Block(block, _) => { tails.extend(block_tail(block)); },
+            body => { tails.push(body); },
+        }
+        let read: Option<(String, Vec<String>)> = check_reflect_arm(ask.names, &arm.pattern);
+        let (case, names) = match read { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for tail in tails.iter() {
+            let tail = *tail;
+            if tier_a_jump(tail) || a_null(tail) || a_literal_text(tail) { continue; }
+            if case != "Text" || !names.is_empty() || !a_lent_parameter_of(tail, &kind, ask, walk) { return false; }
+            lent = true;
+        }
+    }
+    lent
+}
+
+pub(crate) fn a_lent_parameter_of(value: &Expr, of: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
+    let name = match value {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+        _ => return false,
+    };
+    let local = match tier_local(&name, walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let declared = match local.declared { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let a_parameter = matches!(declared.owner, TextOwner::Param(_, _));
+    a_parameter && declared.ty.is_view && !declared.ty.is_nullable && declared.ty.generics.is_empty() && ask.names.resolve(declared.ty.name) == of
 }
 
 #[inline(always)]

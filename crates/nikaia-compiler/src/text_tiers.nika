@@ -4442,6 +4442,16 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 	// is handed back (ADR-text-representation-v2 D2, D12, #663): `return self.path` from a
 	// `ref self` method points into `self`, as `-> ref String` would.
 	let mut handed = handed_kinds(value, kinds, ask, walk)
+	// **A `Text` arm of a `match` on a type parameter's kind handing back a
+	// `ref` parameter of that type** is a view of it (ADR-type-kinds-v1 D10,
+	// ADR-text-representation-v2 D2, #3986), as `key` of `key: ref String`
+	// is: the result points into the parameter.
+	if plain_string(ask.names, result)
+		&& !result.is_view
+		&& !function.of_a_trait
+		&& kind_text_arms_lent(value, ask, walk) {
+			handed = view_kinds()
+		}
 	// **A call through a function value written `from`** hands back what
 	// the argument its `from` names is (ADR-views-v5 D14, #1254): static text
 	// given there comes back static, as `return s` hands it back.
@@ -4487,6 +4497,68 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 		ask,
 		walk,
 	)
+}
+
+/// **A `match` on a type parameter's kind whose `Text` arms hand back a
+/// `ref` parameter of that type, and whose other arms hand back `null`, a
+/// literal or nothing** (ADR-type-kinds-v1 D10, #3986): the narrowed read is
+/// a view of the parameter. False where any arm is something else.
+fn kind_text_arms_lent(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let (subject, arms) = match value {
+		Expr::Match { value: subject, arms, .. } => (subject, arms),
+		else => return false,
+	}
+	let kind = match subject {
+		Expr::Path(segments, _) => {
+			if segments.len() != 2 || ask.names.resolve(segments[1]) != "kind" {
+				return false
+			}
+			ask.names.resolve(segments[0]).clone()
+		},
+		else => return false,
+	}
+	let mut lent = false
+	for arm in arms {
+		if tier_a_jump(arm.body) {
+			continue
+		}
+		let mut tails: Vec[ref Expr] = []
+		match arm.body {
+			Expr::Block(block, _) => tails.extend(block_tail(block)),
+			body => tails.push(body),
+		}
+		let read: (String, Vec[String])? = check_reflect_arm(ask.names, arm.pattern)
+		let (case, names) = read ?? return false
+		for tail in tails {
+			if tier_a_jump(tail) || a_null(tail) || a_literal_text(tail) {
+				continue
+			}
+			if case != "Text" || names.len() != 0 || !a_lent_parameter_of(tail, kind, ask, walk) {
+				return false
+			}
+			lent = true
+		}
+	}
+	return lent
+}
+
+/// Whether a value is a parameter written `ref` of the type parameter `of`.
+fn a_lent_parameter_of(value: ref Expr, of: ref String, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let name = match value {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return false,
+	}
+	let local = tier_local(name, walk) ?? return false
+	let declared = local.declared ?? return false
+	let a_parameter = match declared.owner {
+		TextOwner::Param(_, _) => true,
+		else => false,
+	}
+	return a_parameter
+		&& declared.ty.is_view
+		&& !declared.ty.is_nullable
+		&& declared.ty.generics.len() == 0
+		&& ask.names.resolve(declared.ty.name) == of
 }
 
 /// **The arms of a tail choice, an arm that hands its binding on being the
