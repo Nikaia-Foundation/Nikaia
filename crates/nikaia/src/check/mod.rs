@@ -339,6 +339,9 @@ pub(crate) fn check_for_the_ledger<'a>(
     own: &'a Ledger,
     library: &'a Ledger,
     reads: &'a Reads,
+    // **The package's facts made once for all its units** (#2685, #3110):
+    // without them each unit's walk reads every file beside it again.
+    package: Option<&'a PackageFacts>,
 ) -> Checked {
     walked(
         parsed,
@@ -350,7 +353,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         reads,
         false,
         false,
-        None,
+        package,
     )
 }
 
@@ -541,7 +544,32 @@ pub fn propagation_against(
     described: &Ledger,
     reads: &Reads,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, true)
+    propagation(parsed, beside, own, described, reads, true, None)
+}
+
+/// [`propagation_against`] handed the package's facts, made once for all its
+/// units against [`propagation_library`] (#2685, #3110).
+pub fn propagation_against_in(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    own: &Ledger,
+    described: &Ledger,
+    reads: &Reads,
+    package: Option<&PackageFacts>,
+) -> CheckFacts {
+    propagation(parsed, beside, own, described, reads, true, package)
+}
+
+/// **The library a propagation walks against**: `std`'s, and the described
+/// crates' boundary beside it, as the check that refused had it
+/// (`project::Foreign::library`, `std` winning a collision): what a call into
+/// `hyper_shim` keeps decides how its argument is written, and a walk that
+/// could not resolve the callee lowered a literal it had been told to build
+/// as text of its own (0.0.230, issue #155 before it).
+pub fn propagation_library(described: &Ledger) -> Ledger {
+    let mut library = crate::contracts::std_library();
+    check_walked::check_walked_with_described(&mut library, described);
+    library
 }
 
 /// **The same, with build-time values left alone**: for a caller that asks what
@@ -553,7 +581,7 @@ pub(crate) fn propagation_leaving_values(
     described: &Ledger,
     reads: &Reads,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, false)
+    propagation(parsed, beside, own, described, reads, false, None)
 }
 
 fn propagation(
@@ -563,14 +591,9 @@ fn propagation(
     described: &Ledger,
     reads: &Reads,
     computes: bool,
+    package: Option<&PackageFacts>,
 ) -> CheckFacts {
-    let mut library = crate::contracts::std_library();
-    // **And the described crates' boundary**, as the check that refused had it
-    // (`project::Foreign::library`, `std` winning a collision): what a call
-    // into `hyper_shim` keeps decides how its argument is written, and a walk
-    // that could not resolve the callee lowered a literal it had been told to
-    // build as text of its own (0.0.230, issue #155 before it).
-    check_walked::check_walked_with_described(&mut library, described);
+    let library = propagation_library(described);
     // **The same walk the refusal ran**, `beside` included: a `comptime` that
     // calls across a file boundary is answered by the checker, and what the
     // emitter writes is that answer. Handing it fewer files than the check had
@@ -590,7 +613,7 @@ fn propagation(
         reads,
         false,
         computes,
-        None,
+        package,
     );
     checked.facts
 }

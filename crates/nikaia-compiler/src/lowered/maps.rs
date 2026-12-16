@@ -687,10 +687,13 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             _ => String::from(""),
         };
         let known = match *nikaia_std::index::get(&self.callees, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let from = known.shape.start + known.shape.of_params;
-        if from >= known.paths.len() as i64 { return None; }
+        let start = known.shape.start;
+        let of_params = known.shape.of_params;
+        let length = known.paths.len() as i64;
+        if start < 0 || of_params < 0 || start > length || of_params >= unsafe { nikaia_std::proven::sub::<i64>(length, start) } { return None; }
+        let from = unsafe { nikaia_std::proven::add::<i64>(start, of_params) };
         let mut out: Vec<String> = vec![];
-        for at in from..known.paths.len() as i64 { out.push(nikaia_std::block::Text::from((*(&known.paths[nikaia_std::index::at(at)])).to_string())); }
+        for at in from..known.paths.len() as i64 { out.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&known.paths, (at) as usize) }).to_string())); }
         Some(out)
     }
     #[inline(always)]
@@ -712,19 +715,24 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     pub(crate) fn shape_follows(&mut self, known: &MpFnMaps, own: &[i64], args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
         if (known.counts.len() as i64) != args.len() as i64 || (own.len() as i64) != known.shape.start { return false; }
         let groups = known.shape.groups.copy_owned();
+        if (own.len() as i64) > groups.len() as i64 { return false; }
         let mut links: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
         for j in 0..own.len() as i64 {
             let made = self.callee_adds(&known, j, args);
             self.add(*unsafe { nikaia_std::proven::read(&own, (j) as usize) }, &made);
-            let g = *(&groups[nikaia_std::index::at(j)]);
+            let g = *unsafe { nikaia_std::proven::read(&groups, (j) as usize) };
             match (*nikaia_std::index::get(&links, &g)).copied() {
                 Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
                 None => { links.insert(g, *unsafe { nikaia_std::proven::read(&own, (j) as usize) }); },
             }
         }
-        let mut at = known.shape.start;
+        let mut at = own.len() as i64;
         for i in 0..args.len() as i64 {
             let n = *unsafe { nikaia_std::proven::read(&known.counts, (i) as usize) };
+            if n < 0 || n > unsafe { nikaia_std::proven::sub::<i64>(groups.len() as i64, at) } {
+                self.doubt();
+                return true;
+            }
             if n == 0 {
                 self.expr(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
                 continue;
@@ -732,37 +740,42 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             let found = self.roots_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
             if found.is_none() {
                 self.expr(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
-                at += n;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, n) };
                 continue;
             }
             let roots = nikaia_std::index::or(found, || vec![].into());
             if (roots.len() as i64) != n {
                 self.doubt();
-                at += n;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, n) };
                 continue;
             }
             for j in 0..n {
-                let made = self.callee_adds(&known, at + j, args);
+                let made = self.callee_adds(&known, unsafe { nikaia_std::proven::add::<i64>(at, j) }, args);
                 self.add(*unsafe { nikaia_std::proven::read(&roots, (j) as usize) }, &made);
-                let g = *(&groups[nikaia_std::index::at(at + j)]);
+                let g = *unsafe { nikaia_std::proven::read(&groups, (nikaia_std::proven::add::<i64>(at, j)) as usize) };
                 match (*nikaia_std::index::get(&links, &g)).copied() {
                     Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
                     None => { links.insert(g, *unsafe { nikaia_std::proven::read(&roots, (j) as usize) }); },
                 }
             }
-            at += n;
+            at = unsafe { nikaia_std::proven::add::<i64>(at, n) };
         }
         match into {
             Some(targets) => {
-                let result_at = known.shape.start + known.shape.of_params;
-                if groups.len() as i64 - result_at != targets.len() as i64 {
+                let of_params = known.shape.of_params;
+                if of_params < 0 || of_params > unsafe { nikaia_std::proven::sub::<i64>(groups.len() as i64, own.len() as i64) } {
+                    self.doubt();
+                    return true;
+                }
+                let result_at = unsafe { nikaia_std::proven::add::<i64>(own.len() as i64, of_params) };
+                if unsafe { nikaia_std::proven::sub::<i64>(groups.len() as i64, result_at) } != targets.len() as i64 {
                     self.doubt();
                     return true;
                 }
                 for j in 0..targets.len() as i64 {
                     let made = self.callee_adds(&known, unsafe { nikaia_std::proven::add::<i64>(result_at, j) }, args);
                     self.add(*unsafe { nikaia_std::proven::read(&targets, (j) as usize) }, &made);
-                    let g = *(&groups[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(result_at, j) })]);
+                    let g = *unsafe { nikaia_std::proven::read(&groups, (nikaia_std::proven::add::<i64>(result_at, j)) as usize) };
                     match (*nikaia_std::index::get(&links, &g)).copied() {
                         Some(other) => { self.union(other, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
                         None => { links.insert(g, *unsafe { nikaia_std::proven::read(&targets, (j) as usize) }); },
@@ -774,8 +787,8 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         true
     }
     pub(crate) fn callee_adds(&self, known: &MpFnMaps, at: i64, args: &[Expr]) -> MpDep {
-        if at >= known.adds.len() as i64 { return mp_unknown(); }
-        let names = match (&known.adds[nikaia_std::index::at(at)]).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return mp_unknown() };
+        if at < 0 || ((at) as usize) >= known.adds.len() { return mp_unknown(); }
+        let names = match unsafe { nikaia_std::proven::read(&known.adds, (at) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return mp_unknown() };
         let mut all = mp_nothing();
         for n in names.iter() {
             let mut found = false;
@@ -1093,11 +1106,12 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         let before = positions.len() as i64;
         let at = MpAt { owner: nikaia_std::block::Text::from(p.name.to_string()), label: nikaia_std::block::Text::from(p.name.to_string()), scope: String::from(""), path: String::from(""), within: -1 };
         mp_of(&mut g, held, structs, &mut *key, &mut *arity, unit, &p.ty, &at, &mut positions, 0);
-        if p.name == mp_self() { start = positions.len() as i64 - before; } else {
+        if p.name == mp_self() { start = unsafe { nikaia_std::proven::sub::<i64>(positions.len() as i64, before) }; } else {
             of_params = of_params + positions.len() as i64 - before;
-            counts.push(positions.len() as i64 - before);
+            counts.push(unsafe { nikaia_std::proven::sub::<i64>(positions.len() as i64, before) });
         }
     }
+    let params_end = positions.len() as i64;
     if ret.is_some() {
         let at = MpAt { owner: mp_result(), label: mp_result(), scope: String::from(""), path: String::from(""), within: -1 };
         mp_of(&mut g, held, structs, &mut *key, &mut *arity, unit, match ret { Some(__nikaia_value) => __nikaia_value, None => return None }, &at, &mut positions, 0);
@@ -1204,16 +1218,21 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         within.push(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.within);
     }
     let mut result_groups: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for at in start + of_params..groups.len() as i64 { result_groups.insert(*unsafe { nikaia_std::proven::read(&groups, (at) as usize) }); }
+    for at in params_end..groups.len() as i64 { result_groups.insert(*(&groups[nikaia_std::index::at(at)])); }
     let mut paths: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut param_names = param_names;
     paths.reserve(positions.iter().size_hint().0); for p in positions.iter() { paths.push(nikaia_std::block::Text::from(p.path.to_string())); }
     let mut into_result: Vec<i64> = vec![];
     let mut at: i64 = start;
     for i in 0..counts.len() as i64 {
+        let n = *unsafe { nikaia_std::proven::read(&counts, (i) as usize) };
+        if n < 0 || at < 0 || at > groups.len() as i64 || n > unsafe { nikaia_std::proven::sub::<i64>(groups.len() as i64, at) } {
+            for k in i..counts.len() as i64 { into_result.push(k as i64); }
+            break;
+        }
         let mut joined = false;
-        for j in 0..*unsafe { nikaia_std::proven::read(&counts, (i) as usize) } { if result_groups.contains((&groups[nikaia_std::index::at(at + j)])) { joined = true; } }
+        for j in 0..n { if result_groups.contains(unsafe { nikaia_std::proven::read(&groups, (nikaia_std::proven::add::<i64>(at, j)) as usize) }) { joined = true; } }
         if joined { into_result.push(i as i64); }
-        at += *unsafe { nikaia_std::proven::read(&counts, (i) as usize) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, n) };
     }
     Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict, into_result }, counts, paths, adds, params: param_names })
 }

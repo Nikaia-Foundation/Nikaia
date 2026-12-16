@@ -908,11 +908,12 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
         },
         _ => return,
     };
+    if names.len() != 1 { return; }
     let fields = match value {
         Expr::StructLit { fields, .. } => fields,
         _ => return,
     };
-    let name = nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string());
+    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
     let mut staying: Vec<FieldInit> = vec![];
     for field in fields.iter() {
         let path = format!("{}.{}", name, words.resolve(field.name));
@@ -1905,8 +1906,8 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            if prover_an_assert_call(func, args, &span, &walk.claims) {
-                let cond = (&args[0]);
+            if prover_an_assert_call(func, args, &span, &walk.claims) && args.len() == 1 {
+                let cond = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
                 prover_read_properties(cond, scope, &walk.state, program, words);
                 if prover_a_given_rule(config, words) {
                     let given = claim_term(cond, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
@@ -3272,7 +3273,7 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
         if (walk.findings.len() as i64) > before {
             let mut said = match walk.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
             let function = nikaia_std::index::or(carrying_function((at.function).as_deref()), || "this function".into());
-            { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); (said.notes)[0usize] = __nikaia_stored; }
+            if !said.notes.is_empty() { { let __nikaia_stored = format!("`{}` is a parameter of the `pub` function `{}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.", from, function); unsafe { nikaia_std::proven::write(&mut said.notes, (0) as usize, __nikaia_stored) }; } }
             walk.findings.push(said);
         }
         return;
@@ -5641,7 +5642,8 @@ pub(crate) fn prover_properties_in(expr: &Expr, scope: &ProverScope, state: &Pro
             let func = nikaia_std::boxed::open(func);
             if !prover_a_property_callee(func, scope, state, program, words) { return; }
             let name = match property_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let on = match path_through_clone((&args[0]), words) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if args.is_empty() { return; }
+            let on = match path_through_clone(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => return };
             out.push((name, on));
         },
         Expr::MethodCall { receiver, method, .. } => {
@@ -6016,7 +6018,7 @@ pub(crate) fn prover_entry_properties(walk: &mut ProverWalk, scope: &mut ProverS
         if !prover_a_claim_stmt(&stmt.node, words) { return; }
         let cond = match &stmt.node {
             Stmt::Expr(inner) => match inner {
-                Expr::Call { args, .. } => (*(&args[0])).clone(),
+                Expr::Call { args, .. } if !args.is_empty() => (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(),
                 _ => continue,
             },
             _ => continue,

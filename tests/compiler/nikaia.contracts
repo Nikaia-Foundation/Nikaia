@@ -9,6 +9,14 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."FieldsInterner::resolve"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self, id: i64) -> String from self"
+
 [fn."ListBesideMaker::list_beside_made"]
 pub = true
 sync = "inferred"
@@ -189,6 +197,38 @@ panics = true
 touches = []
 signature = "(xs: Vec[i64], n: i64) -> i64"
 
+[fn."fields_beside_first"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["w: borrowed", "<result>: borrowed"]
+signature = "(w: ref FieldsInterner) -> String from w"
+
+[fn."fields_beside_key"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+views = ["w: borrowed", "<result>: borrowed"]
+signature = "(w: ref FieldsWorld) -> String from w"
+
+[fn."fields_beside_word"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["w: borrowed", "<result>: borrowed"]
+signature = "(w: ref FieldsWorld, id: i64) -> String from w"
+
+[fn."fields_beside_word_or"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["w: borrowed", "other: borrowed", "<result>: borrowed"]
+signature = "(w: ref FieldsWorld, other: String) -> String from w"
+
 [fn."fmt_holds"]
 pub = true
 throws = ["?", "io::IoError"]
@@ -229,7 +269,7 @@ signature = "() -> LimitsBeside"
 [fn."list_beside_by_method"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(m: ListBesideMaker, a: String) -> ref String"
@@ -237,7 +277,7 @@ signature = "(m: ListBesideMaker, a: String) -> ref String"
 [fn."list_beside_first"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"
@@ -268,7 +308,7 @@ signature = "(a: String) -> ref String"
 [fn."list_beside_private"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"
@@ -276,7 +316,7 @@ signature = "(a: String) -> ref String"
 [fn."list_beside_through_a_let"]
 pub = true
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["a: borrowed", "<result>: tethered"]
 signature = "(a: String) -> ref String"
@@ -576,6 +616,20 @@ signature = "(text: String) -> Vec[String]"
 [type."Branching"]
 pub = true
 variants = ["Leaf(i64)", "Fork { left: Branching, right: Branching, id: i64 }"]
+compares = true
+equates = true
+hashes = true
+
+[type."FieldsInterner"]
+pub = true
+fields = ["pub names: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
+[type."FieldsWorld"]
+pub = true
+fields = ["pub words: FieldsInterner", "pub key: String"]
 compares = true
 equates = true
 hashes = true

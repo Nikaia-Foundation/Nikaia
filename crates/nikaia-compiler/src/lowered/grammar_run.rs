@@ -118,10 +118,10 @@ pub trait GrammarDriverHost {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
     let lowered = match host.lowered_own() {
         Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::raise(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver")) },
+        Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver")) },
     };
     let mut out: String = nikaia_std::index::or(match lowered.split("\nfn main() {").next() {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -130,18 +130,18 @@ pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar
     for index in 0..host.beside() {
         let body = match host.lowered_beside(index) {
             Ok(value) => value,
-            Err(error) => { return Err(nikaia_std::error::raise(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver")) },
+            Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver")) },
         };
         out.push_str(&body);
         out.push_str("\n");
     }
-    let modules = match host.dependency_modules() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(CheckWall::DidNotBuild { detail: String::from("lowering a dependency the grammar's actions call") }, &"grammar_run_driver")) };
+    let modules = match host.dependency_modules() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: String::from("lowering a dependency the grammar's actions call") }, &"grammar_run_driver")) };
     out.push_str(&modules);
     out.push_str(&gr_dump_helpers());
     let mut dump: String = String::from("");
     match grammar_run_dump(names, aliases, program, ledger, result, &mut dump) {
         None => { },
-        Some(ref wall) => { return Err(nikaia_std::error::raise(wall.clone(), &"grammar_run_driver")); },
+        Some(ref wall) => { return Err(nikaia_std::error::throwing(wall.clone(), &"grammar_run_driver")); },
     }
     out.push_str(&gr_main(named, rule, &dump));
     Ok(out)

@@ -1,0 +1,75 @@
+// A function that cuts boxes reads the running task's block once and hands
+// it on to the functions it calls that cut boxes too (#3865, supervisor
+// decision 2026-12-15 under ADR-327 D9): a tree built by recursion in a
+// loop's turn, a chain of structs built by two functions that call each
+// other, and a builder that can fail, whose boxes go to the block's pages.
+// Each box is still one request, cut where it was cut before.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+struct Chain {
+	value: i64,
+	next: Chain?,
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn even(n: i64) -> Chain sync {
+	if n == 0 { return Chain { value: 0, next: null } }
+	return Chain { value: n, next: odd(n - 1) }
+}
+
+fn odd(n: i64) -> Chain sync {
+	return Chain { value: n * 10, next: even(n - 1) }
+}
+
+fn sum(chain: Chain) -> i64 sync {
+	return chain.value + (match chain.next { null => 0, rest => sum(rest) })
+}
+
+struct TooShallow {
+	depth: i64,
+}
+
+impl Error for TooShallow {
+	fn message(ref self) -> String {
+		return f"depth {self.depth}"
+	}
+}
+
+fn checked(depth: i64) -> Tree throws {
+	if depth < 0 { throw TooShallow { depth: depth } }
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(checked(depth - 1), checked(depth - 1))
+}
+
+fn main() throws {
+	let mut nodes = 0
+	let mut requests = 0
+	for _ in 0..<3 {
+		let asked = mem::allocations()
+		let tree = build(4)
+		requests = mem::allocations() - asked
+		nodes = nodes + count(tree)
+	}
+	println(f"nodes: {nodes}")
+	println(f"requests a turn: {requests}")
+	for n in 1..<4 {
+		println(f"chain: {sum(even(n * 2))}")
+	}
+	println(f"checked: {count(checked(3))}")
+}

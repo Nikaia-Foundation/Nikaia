@@ -227,6 +227,10 @@ pub struct TierAsk {
 	/// a list a call of one in another file hands back is one the body
 	/// made, as a call of one in this file is (`made_list_local`, #1510).
 	pub beside_lists: ref collections::BTreeSet[String],
+	/// **The package's methods whose text result writes `from self`**, by
+	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
+	/// a lent receiver hands back a view of it, as one of this file's does.
+	pub beside_views: ref collections::BTreeSet[String],
 }
 
 /// **The functions of the package's files declared to hand back a list of
@@ -270,6 +274,48 @@ pub fn tier_beside_lists(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 			}
 		}
 	}
+	for (key, seen) in methods {
+		if seen.len() == 1 && seen[0] {
+			out.insert(key.clone())
+		}
+	}
+	return out
+}
+
+/// **The package's methods whose text result is a view of their subject
+/// alone** (ADR-views-v5 D8, #585): `fn resolve(ref self, id: i64) -> String
+/// from self`, by `.name`, kept where it is the only method of that name, as
+/// `tier_beside_lists` keeps one. Read before any file is decided.
+pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut methods: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Impl { methods: declared, .. } => {
+					for method in declared {
+						match method.node {
+							Item::Fn { name, ret_type, ret_from, .. } => {
+								let key = f".{own_name(name, file.words)}"
+								let text = match ret_type {
+									null => false,
+									returned => plain_string(file.words, returned)
+										&& !returned.is_nullable
+										&& !returned.is_view,
+								}
+								let of_self = ret_from.len() == 1 && file.words.resolve(ret_from[0]) == "self"
+								let mut seen = methods[key]?.clone() ?? []
+								seen.push(text && of_self)
+								methods.insert(key, seen)
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for (key, seen) in methods {
 		if seen.len() == 1 && seen[0] {
 			out.insert(key.clone())
@@ -3945,7 +3991,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 				if map != null {
 					let found = map?.clone() ?? continue
 					local = plain_local(element_kinds(found, at == 0, ask, walk))
-					if at == 0 && plain_string(ask.names, found.ty.generics[0]) {
+					if at == 0
+						&& found.ty.generics.len() > 0
+						&& plain_string(ask.names, found.ty.generics[0]) {
 						local.from = seen(found.owner, [0], walk)
 					}
 				}
@@ -4961,10 +5009,29 @@ fn tie_bound(
 	}
 }
 
+/// A call of a method `tier_beside_views` names, which this file does not
+/// declare, on a lent receiver (#585).
+fn lent_beside_view(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			let word = ask.names.resolve(method)
+			!walk.declared.methods.contains_key(word)
+				&& ask.beside_views.contains(f".{word}")
+				&& lent_root(receiver, ask, walk)
+		},
+		else => false,
+	}
+}
+
 fn lent_field(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	return match value {
-		Expr::Field { base, .. } => {
-			let place = place_of(value, ask, walk) ?? return false
+		Expr::Field { base, name, .. } => {
+			// **A text field of a struct another file of the package
+			// declares** is read through a lent root as one of this file's
+			// is (#585): by the type that file publishes it with.
+			let place = place_of(value, ask, walk)
+				?? return beside_text(base, ask.names.resolve(name), false, ask, walk)
+					&& lent_root(base, ask, walk)
 			plain_string(ask.names, place.ty) && !place.ty.is_nullable && lent_root(base, ask, walk)
 		},
 		Expr::Index { base, .. } => lent_element(base, false, ask, walk),
@@ -5009,7 +5076,12 @@ fn lent_element(base: ref Expr, made: bool, ask: ref TierAsk, mut walk: TierWalk
 	if made && untyped_text_list(base, ask, walk) {
 		return true
 	}
-	let list = list_place(base, ask, walk) ?? return false
+	let list = list_place(base, ask, walk) ?? return match base {
+		// A list field of a struct another file declares (#585).
+		Expr::Field { base: inner, name, .. } => beside_text(inner, ask.names.resolve(name), true, ask, walk)
+			&& lent_root(inner, ask, walk),
+		else => false,
+	}
 	if list.ty.is_nullable
 		|| list.ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(list.ty.name)) {
@@ -5237,6 +5309,12 @@ fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: T
 	if same_kinds(kinds, owned_kinds()) && lent_field(value, ask, walk) {
 		return view_kinds()
 	}
+	// **A method of another file of the package whose text result writes
+	// `from self`**, called on a lent receiver, is a view of it (#585), as
+	// `return w.words.resolve(id)` is where `Interner` is this file's.
+	if result_plain_text(ask, walk) && lent_beside_view(value, ask, walk) {
+		return view_kinds()
+	}
 	// **An element of a list the body made, handed back as the result** is
 	// a view of the list, which moves into the caller's keep (#1368,
 	// ADR-tether-v1 D23): `return xs[0]`, a last value, or a name bound to it.
@@ -5367,8 +5445,11 @@ fn lent_root(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	return match base {
 		Expr::Variable(name, _) => lent_parameter(ask.names.resolve(name), walk)
 			|| lent_walked(ask.names.resolve(name), walk),
-		Expr::Field { base: inner, .. } => {
-			let place = place_of(base, ask, walk) ?? return false
+		Expr::Field { base: inner, name, .. } => {
+			// A struct field of a struct another file declares (#585).
+			let place = place_of(base, ask, walk)
+				?? return beside_struct(inner, ask.names.resolve(name), ask, walk) != null
+					&& lent_root(inner, ask, walk)
 			!place.ty.is_view && !place.ty.is_nullable && lent_root(inner, ask, walk)
 		},
 		// **An element of a lent list** (ADR-views-v5 D5, #2478): `ns[0]` of
@@ -5486,7 +5567,7 @@ fn element_struct(list: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 	let ty = through_ref(found.ty)
 	// **The value behind a raw pointer** (ADR-pointers-v1 D14): `p[i]` of a
 	// `raw::PointerMut[P]` is a `P`, its fields `P`'s positions.
-	if a_raw_pointer(ask.names, ty) {
+	if a_raw_pointer(ask.names, ty) && ty.generics.len() > 0 {
 		return plain_type_name(ty.generics[0], ask)
 	}
 	if !a_container(ask.names, ty) {
@@ -5700,6 +5781,36 @@ fn beside_field(base: ref Expr, field: ref String, ask: ref TierAsk, mut walk: T
 		}
 	}
 	return null
+}
+
+/// **Whether a field of a struct another file declares holds plain text**
+/// (#585): `String`, or with `list` a list of it, `Vec[String]`, as that
+/// file publishes it (`beside_field`). Neither a view nor nullable.
+fn beside_text(
+	base: ref Expr,
+	field: ref String,
+	list: bool,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> bool {
+	let ty = beside_field(base, field, ask, walk) ?? return false
+	let held = if list {
+		match ty {
+			Ty::Named { name, args, view } => {
+				if view || args.len() != 1 || !is_a_container_name(name) || is_a_map_name(last_segment(name)) {
+					return false
+				}
+				args[0].clone()
+			},
+			else => return false,
+		}
+	} else {
+		ty
+	}
+	return match held {
+		Ty::Named { name, args, view } => name == "String" && args.len() == 0 && !view,
+		else => false,
+	}
 }
 
 /// The struct such a field holds, where its type is one plain name.
@@ -6334,6 +6445,9 @@ fn late_bind(name: String, mut late: TierLate) {
 /// hands back no part of it.
 fn late_hands_back_an_element(signature: ref Signature) -> bool {
 	let result = signature.result ?? return false
+	if signature.params.len() == 0 {
+		return false
+	}
 	let mut held: Vec[String] = []
 	match signature.params[0].1 {
 		Ty::Named { args, .. } => {
@@ -10774,13 +10888,14 @@ fn viewed_param_arms(
 }
 
 /// **A `String` parameter of a function of this file that keeps its text**
-/// (#716): not published - a published one is decided for the package
-/// (ADR-text-representation-v2 D22) - nor a trait's, `mut`, `String?` or written `ref`. **Nor
+/// (#716), published or not: a published parameter takes either kind from
+/// its own package as from every other (ADR-text-representation-v2 D23,
+/// #3887). Not a trait's, `mut`, `String?` or written `ref`. **Nor
 /// one written `keep`** (ADR-views-v5 D2, #1491): it owns what it is handed,
 /// so a caller that reads its argument again is refused with `.clone()`,
 /// never handed a view in its place.
 fn a_keeping_target(function: ref FnDecl, at: i64, ask: ref TierAsk) -> bool {
-	if function.published || function.of_a_trait || at >= function.params.len() {
+	if function.of_a_trait || at >= function.params.len() {
 		return false
 	}
 	if at < function.changes.len() && function.changes[at] {

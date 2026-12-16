@@ -141,7 +141,7 @@ impl EmitState {
     }
     pub(crate) fn takes_a_size(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64) -> bool {
         let params = match self.foreign_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if at < 0 || at >= params.len() as i64 { return false; }
+        if at < 0 || ((at) as usize) >= params.len() { return false; }
         let ty = (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone();
         !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
     }

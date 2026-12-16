@@ -596,7 +596,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if child {
                 state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
                 match ty {
-                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, (&args[0]), reads_from, floor); },
+                    Ty::Named { ref args, .. } if args.len() == 1 => { check_core_task_pools(state, world, id_of(expr) as i64, body, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, reads_from, floor); },
                     _ => { },
                 }
             }
@@ -859,6 +859,10 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
     let thrown = check_core_expr(state, world, host, inner, span);
     state.a_thrown_value_that_is_not_an_error(inner, &thrown, span);
     state.a_thrown_type_with_no_error(world, &thrown, span);
+    match thrown {
+        Ty::Named { ref name, ref args, view } => { if args.is_empty() && !view && !state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { state.facts.thrown_types.insert(id_of(inner) as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        _ => { },
+    }
     let mut stops_at_the_lambda = false;
     if state.handed_over.is_some() {
         let held = match match state.handed_over.as_ref() {
@@ -1014,7 +1018,7 @@ pub(crate) fn check_core_task_small(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); check_core_task_small(world, lhs, depth) && check_core_task_small(world, rhs, depth) },
         Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_task_small(world, part, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::Closure { params, body, .. } => params.is_empty() && check_core_task_small_block(world, body, depth),
-        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); depth > 0 && config.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { check_core_task_small(world, arg, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && check_core_task_small_callee(world, func, depth - 1) },
+        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); depth > 0 && config.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { check_core_task_small(world, arg, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && check_core_task_small_callee(world, func, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) },
         _ => false,
     }
 }

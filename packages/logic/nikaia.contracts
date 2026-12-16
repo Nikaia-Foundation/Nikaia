@@ -944,6 +944,13 @@ places = true
 views = ["limit: borrowed"]
 signature = "(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
 
+[fn."SvSimplex::check_node"]
+sync = "inferred"
+panics = true
+places = true
+views = ["limit: borrowed"]
+signature = "(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
+
 [fn."SvSimplex::column_var"]
 sync = "inferred"
 panics = false
@@ -1282,6 +1289,21 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> Vec[u32]"
+
+[fn."SvSimplex::split_learned"]
+sync = "inferred"
+keeps = ["at"]
+panics = true
+touches = []
+views = ["at: borrowed"]
+signature = "(ref self, keep at: ref SvBranch, mut book: SvBook) -> SvChecked"
+
+[fn."SvSimplex::split_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["got: borrowed"]
+signature = "(ref self, got: ref SvChecked) -> SvClause?"
 
 [fn."SvSimplex::split_point"]
 sync = "inferred"
@@ -2210,7 +2232,7 @@ signature = "(lin: ref LgLin) -> String"
 
 [fn."lg_atom_at"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> String"
@@ -2435,7 +2457,7 @@ signature = "(list: ref Vec[String], text: ref String) -> bool"
 
 [fn."lg_head"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp]) -> String"
@@ -2483,14 +2505,14 @@ signature = "(rest: ref Vec[LgPart], at: i64, keep part: LgPart) -> Vec[LgPart]"
 
 [fn."lg_is_atom"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"
 
 [fn."lg_is_empty_list"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"
@@ -4383,7 +4405,7 @@ signature = "(run: ref SvEngineRun, work: i64) -> SvEngineRun"
 
 [fn."sv_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
@@ -5113,6 +5135,12 @@ panics = true
 places = true
 signature = "() -> String"
 
+[fn."sv_simplex_test_branch_deep"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(cases: i64) -> String"
+
 [fn."sv_simplex_test_calls"]
 sync = "inferred"
 panics = true
@@ -5568,7 +5596,7 @@ signature = "(parts: ref Vec[SvPart]) -> SvMult?"
 
 [fn."sv_sx_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
@@ -6395,6 +6423,12 @@ hashes = true
 [type."SvBound"]
 pub = true
 fields = ["pub row: SvRow", "pub rel: SvRel"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvBranch"]
+fields = ["split: SvClause", "side: i64", "level: i64", "refuted: Vec[SvClause]"]
 compares = true
 equates = true
 hashes = true

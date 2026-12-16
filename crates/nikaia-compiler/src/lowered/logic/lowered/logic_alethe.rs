@@ -347,15 +347,15 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
     Some(match step.clone() {
         LgStep::Hypothesis(i) => {
             if i < 0 || i >= bounds.len() as i64 { return None; }
-            let bound = (*(&bounds[nikaia_std::index::at(i)])).clone();
-            let negation = nikaia_std::block::Text::from((*(&source_text[nikaia_std::index::at(i)])).to_string());
-            let weight = *(&source_weight[nikaia_std::index::at(i)]);
+            let bound = (*unsafe { nikaia_std::proven::read(&bounds, (i) as usize) }).clone();
+            let negation = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&source_text, (i) as usize) }).to_string());
+            let weight = *unsafe { nikaia_std::proven::read(&source_weight, (i) as usize) };
             if !lg_has(&used, &negation) { used.push(nikaia_std::block::Text::from(negation.to_string())); }
             LgMade { bound: bound.clone(), lemma: format!("(cl {} {}) :rule la_generic :args ({} 1)", negation, lg_atom(&bound), weight) }
         },
         LgStep::Tighten(from) => {
             if from < 0 || from >= made_lin.len() as i64 { return None; }
-            let before = (*(&made_lin[nikaia_std::index::at(from)])).clone();
+            let before = (*unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) }).clone();
             let before_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string());
             let mut factor: i64 = 0;
             for (_, k) in before.terms.iter() {
@@ -367,9 +367,9 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
         },
         LgStep::Combine { left, by_left, right, by_right } => {
             if left < 0 || left >= made_lin.len() as i64 || right < 0 || right >= made_lin.len() as i64 { return None; }
-            let l = (*(&made_lin[nikaia_std::index::at(left)])).clone();
+            let l = (*unsafe { nikaia_std::proven::read(&made_lin, (left) as usize) }).clone();
             let l_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(left)])).to_string());
-            let r = (*(&made_lin[nikaia_std::index::at(right)])).clone();
+            let r = (*unsafe { nikaia_std::proven::read(&made_lin, (right) as usize) }).clone();
             let r_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(right)])).to_string());
             let scaled_left = match lg_scale(&l, by_left) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let scaled_right = match lg_scale(&r, by_right) { Some(__nikaia_value) => __nikaia_value, None => return None };

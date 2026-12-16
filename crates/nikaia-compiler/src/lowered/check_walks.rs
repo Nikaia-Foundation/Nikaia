@@ -758,7 +758,7 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Span, beside: &Span, rows: &[CheckRace], from: i64, out: &mut Vec<CheckFinding>) {
     let mut at = from;
     while at < rows.len() as i64 {
-        let row = (*(&rows[nikaia_std::index::at(at)])).clone();
+        let row = (*unsafe { nikaia_std::proven::read(&rows, (at) as usize) }).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if !row.status.starts_with("allowed") { continue; }
         let mut key = nikaia_std::block::Text::from(row.kind.to_string());

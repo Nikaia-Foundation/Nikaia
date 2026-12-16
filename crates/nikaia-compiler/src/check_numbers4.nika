@@ -794,10 +794,10 @@ impl CheckState {
 	}
 
 	fn add_ask(ref mut self, number: i64, ty: String, at: ref Span, beside: bool) sync {
-		let found = self.flow.open_numbers[number] ?? return
-		let mut entry = found.clone()
+		// In place (#3768): a copy of the entry, its asks growing with each
+		// use, made a chain of uses quadratic.
+		let mut entry = self.flow.open_numbers.get(number) ?? return
 		entry.asks.push((ty, at.clone(), beside))
-		self.flow.open_numbers.insert(number, entry)
 	}
 
 	/// **One operation, one type**: the open numbers on both sides of it are one
@@ -832,17 +832,13 @@ impl CheckState {
 			return
 		}
 		let head = self.open_root(numbers[0])
-		let found = self.flow.open_numbers[head] ?? return
-		let mut entry = found.clone()
+		let mut entry = self.flow.open_numbers.get(head) ?? return
 		entry.sites.push(site)
-		self.flow.open_numbers.insert(head, entry)
 	}
 
 	fn join_number(ref mut self, number: i64, head: i64) sync {
-		let found = self.flow.open_numbers[number] ?? return
-		let mut entry = found.clone()
+		let mut entry = self.flow.open_numbers.get(number) ?? return
 		entry.joined = head
-		self.flow.open_numbers.insert(number, entry)
 	}
 
 	/// **An open number put where no number fits** (#554): `let n = 12` and then
@@ -937,7 +933,7 @@ impl CheckState {
 /// **The type variable a signature's receiver holds**: the `T` of
 /// `self: Seq[T]` or of `self: ref Vec[T]`.
 fn open_walk_variable(signature: ref Signature) -> String? sync {
-	if !signature.takes_a_receiver() {
+	if !signature.takes_a_receiver() || signature.params.len() == 0 {
 		return null
 	}
 	let item: Ty = open_walk_held(signature.params[0].1) ?? return null

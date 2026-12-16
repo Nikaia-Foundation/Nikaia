@@ -1400,8 +1400,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         None => None,
     }, || collections::BTreeMap::new().into());
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
-    if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) {
-        state.facts.slice_extends.insert(id_of((&args[0])) as i64);
+    if key == "Vec::extend" && found.len() == 1 && args.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) {
+        state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64);
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
@@ -1865,7 +1865,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let door = witness >= 0 && locked_content_of(&inner).is_some() && name == "set";
     if witness >= 0 && !within && !door { check_core_expr(state, world, host, &(&config[nikaia_std::index::at(witness)]).value, span); }
     let timeout_at = check_core_method_on_timeout(world, &name, config, witness);
-    if timeout_at >= 0 && !within { check_core_expr(state, world, host, &(&config[nikaia_std::index::at(timeout_at)]).value, span); }
+    if timeout_at >= 0 && !within { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (timeout_at) as usize) }.value, span); }
     let mut given: Vec<Expr> = args.copy_owned();
     let mut written: String = nikaia_std::block::Text::from(name.to_string());
     if door {
@@ -1877,7 +1877,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         given.push((&config[nikaia_std::index::at(witness)]).value.clone());
         written = String::from("join(within)");
         if form_within { written = format!("{}(within)", name); } else if timeout_at >= 0 {
-            given.push((&config[nikaia_std::index::at(timeout_at)]).value.clone());
+            given.push(unsafe { nikaia_std::proven::read(&config, (timeout_at) as usize) }.value.clone());
             written = String::from("join(within, on_timeout)");
         }
     }

@@ -40,6 +40,15 @@ use std::fs
 use std::text
 use logic
 
+/// **The walk's version, `x.y`** (ADR-prover-loops-v1 D19, owner,
+/// 2026-12-15): `x` is raised by a change after which a walk kept from
+/// before may hold what is not so (a soundness fix, a fact that means
+/// something else, a walk that proves less), and every kept walk is walked
+/// again; `y` by a change that only proves more, after which a kept walk
+/// still holds and walking again is optional. A change to the walk's files
+/// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
+pub comptime WALK_VERSION: ref String = "1.1"
+
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
 /// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
@@ -60,6 +69,10 @@ pub struct BoundsAllProven {
 	/// **What keeps each function from its callers' bounds** (#1863), for
 	/// `--bounds`: `derived_gates`, `""` where they bound it (ADR-prover-found-facts-v1 D11).
 	pub gates: collections::BTreeMap[String, String],
+	/// **What this file's calls proved of the other files' candidates**
+	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
+	/// claims every call proved, for `derived_taken`.
+	pub across: collections::BTreeMap[String, Vec[String]],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
@@ -71,11 +84,22 @@ pub struct BoundsAllProven {
 /// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
-/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).
+/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11):
+/// `foreign` their candidates, asked at this file's calls, and `taken` what
+/// their calls proved of this file's (`derived_taken`, #1402). `found`,
+/// where `handed`, is what [`bounds_found`] found of this file before any
+/// file of the package was proved, taken instead of walking it again;
+/// `returned` is what the other files' functions are found to return
+/// (ADR-prover-found-facts-v1 D4, #3840).
 pub fn bounds_proven(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	handed: bool,
+	found: ref BoundsFound,
+	returned: ref collections::BTreeMap[String, BoundsReturns],
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
@@ -100,71 +124,35 @@ pub fn bounds_proven(
 		calls: collections::BTreeMap(),
 		derived: [],
 		gates: collections::BTreeMap(),
+		across: collections::BTreeMap(),
 		trace: [],
 		rules: [],
 	}
-	// What each call may change, each function's frame among it (ADR-prover-walk-v1
-	// D3, ADR-prover-found-facts-v1 D12): `tools/bounds_frame.nika`.
-	let around = bounds_around(
+	let mut context = bp_context(
 		program,
-		beside,
-		ledgers,
-		facts.std_receivers,
-		facts.simd_loads,
 		words,
+		beside,
+		foreign,
+		taken,
+		facts,
+		ledgers,
+		nonnegative,
+		through_loops,
+		trace,
+		read,
 	)
-	let mut context = BoundsContext {
-		lengths: facts.std_lengths.clone(),
-		sized: facts.sized_lengths.clone(),
-		char_codes: facts.char_codes.clone(),
-		ensured: bm_ensured(ledgers, read),
-		required: bm_required(ledgers, read),
-		each: bm_each(ledgers, read),
-		collected: bm_collected(ledgers, read),
-		std_receivers: facts.std_receivers.clone(),
-		wide_calls: facts.wide_calls.clone(),
-		simd_loads: facts.simd_loads.clone(),
-		shifts: facts.shifts.clone(),
-		divisions: facts.divisions.clone(),
-		arithmetic: facts.arithmetic.clone(),
-		nonnegative: nonnegative.clone(),
-		given: collections::BTreeMap(),
-		negations: facts.negations.clone(),
-		conversions: facts.narrowing_casts
-			.iter()
-			.filter(fn((_, kind)) {
-				match kind {
-					FactNarrowing::Integer => true,
-					FactNarrowing::FromFloat => false,
-				}
-			}).map(fn((at, _)) { at }).collect(),
-		classes: collections::BTreeMap(),
-		text_lengths: collections::BTreeMap(),
-		text_classes: collections::BTreeMap(),
-		around: around,
-		whole_fields: facts.whole_fields.clone(),
-		whole_types: facts.whole_types.clone(),
-		whole_loops: facts.whole_loops.clone(),
-		whole_parts: facts.whole_parts.clone(),
-		array_lengths: facts.array_lengths.clone(),
-		through_loops: through_loops,
-		trace: trace.clone(),
-		decided: bp_decided(program, words, facts.comptime_values),
-		computed: bp_computed(program, words, facts.comptime_values),
-		list_indices: facts.list_indices.clone(),
-		text_bytes: facts.text_bytes.clone(),
-		text_scalars: facts.text_scalars.clone(),
-		returns: collections::BTreeMap(),
-		owner: "",
-		questions: [],
-	}
-	// **What each function's result summary says** (ADR-359 D14, #1904),
-	// the prover's, assumed of a call as a ledger's `ensures` is.
-	bp_summed(context, facts.summaries)
 	// **The list fields' bounds and what each function returns, found
 	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
-	// kept in the book as a body's walk is.
-	bp_pre_walks(context, program, words, ask_in, keep)
+	// kept in the book as a body's walk is; handed where the package's
+	// files were walked so first (#3840).
+	if handed {
+		context.around.field_bounds = found.field_bounds.clone()
+		context.around.returning = found.returning.clone()
+		context.returns = found.returns.clone()
+	} else {
+		bp_pre_walks(context, program, words, ask_in, keep)
+	}
+	bp_returned(context, returned)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
 	let mut owners: Vec[String] = []
@@ -324,6 +312,7 @@ pub fn bounds_proven(
 	}
 	out.derived = derived_rows(context.around)
 	out.gates = derived_gates(context.around.derived)
+	out.across = derived_across(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
@@ -381,6 +370,428 @@ pub fn bounds_proven(
 	}
 	bp_work_log(file, work)
 	return out
+}
+
+/// **What a file's walks over fields and returns found**
+/// (ADR-prover-found-facts-v1 D2, D4, D5): the bounds of its list fields'
+/// values, the functions found to return a list of whole numbers, and what
+/// each function returns. Worked out for every file of a package before
+/// any is proved (#3840), so a call in another file reads what its callee
+/// returns, and the file's own proof takes it rather than walking again.
+pub struct BoundsFound {
+	pub field_bounds: collections::BTreeMap[String, Range],
+	pub returning: collections::BTreeSet[String],
+	pub returns: collections::BTreeMap[String, BoundsReturns],
+}
+
+/// **A file's found returns as the user cache keeps them**
+/// (ADR-prover-loops-v1 D19): a line per list field's bound, per function
+/// found returning, and per field of each function's returns, after an
+/// `e` line naming it; each word escaped (`bf_word`).
+pub fn bounds_found_text(found: ref BoundsFound) -> String {
+	let mut out = "found 1\n"
+	for (name, range) in found.field_bounds {
+		out.push_str(f"b {bf_word(name)} {bf_bound(range.lo)} {bf_bound(range.hi)}\n")
+	}
+	for name in found.returning {
+		out.push_str(f"r {bf_word(name)}\n")
+	}
+	for (name, r) in found.returns {
+		out.push_str(f"e {bf_word(name)}\n")
+		out.push_str(f"each {r.each}\npending {r.pending}\nplain {r.plain}\nscale {r.scale}\n")
+		let range = r.range
+		if range == null {
+			out.push_str("range\n")
+		} else {
+			let held = range ?? Range::open()
+			out.push_str(f"range {bf_bound(held.lo)} {bf_bound(held.hi)}\n")
+		}
+		bf_numbers(out, "below", r.below)
+		bf_numbers(out, "sized", r.sized)
+		bf_numbers(out, "at_least", r.at_least)
+		bf_numbers(out, "within", r.within)
+		bf_numbers(out, "under", r.under)
+		bf_numbers(out, "scaled", r.scaled)
+		bf_numbers(out, "at_most", r.at_most)
+		bf_numbers(out, "listed", r.listed)
+		bf_numbers(out, "guards", r.guards)
+		bf_list(out, "wholes", r.wholes)
+		bf_list(out, "fields", r.fields)
+		bf_list(out, "measures", r.measures)
+		bf_set(out, "alike", r.alike)
+		bf_set(out, "filled", r.filled)
+		for (key, set) in r.lengths {
+			bf_numbers(out, f"lengths {bf_word(key)}", set)
+		}
+		for (key, set) in r.reaches {
+			bf_numbers(out, f"reaches {bf_word(key)}", set)
+		}
+		for (key, n) in r.fixed {
+			out.push_str(f"fixed {bf_word(key)} {n}\n")
+		}
+		out.push_str(f"projected {bf_word(r.projected)}\n")
+	}
+	return out
+}
+
+/// What [`bounds_found_text`] wrote, read back; `null` where `text` is not
+/// one.
+pub fn bounds_found_of_text(text: ref String) -> BoundsFound? {
+	let mut out = BoundsFound {
+		field_bounds: collections::BTreeMap(),
+		returning: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+	}
+	let mut name: String = ""
+	let mut r = bf_returns_empty()
+	let mut open = false
+	let mut first = true
+	for line in text.lines() {
+		if first {
+			if line != "found 1" {
+				return null
+			}
+			first = false
+			continue
+		}
+		let mut words: Vec[String] = []
+		for word in line.split(" ") {
+			words.push(bf_unword(word))
+		}
+		let tag = words[0].clone()
+		if tag == "b" && words.len() == 4 {
+			let range = Range { lo: bf_unbound(words[2]), hi: bf_unbound(words[3]) }
+			out.field_bounds.insert(words[1].clone(), range)
+		} else if tag == "r" && words.len() == 2 {
+			out.returning.insert(words[1].clone())
+		} else if tag == "e" && words.len() == 2 {
+			if open {
+				out.returns.insert(name.clone(), r.clone())
+			}
+			name = words[1].clone()
+			r = bf_returns_empty()
+			open = true
+		} else if !open {
+			return null
+		} else if tag == "each" && words.len() == 2 {
+			r.each = words[1] == "true"
+		} else if tag == "pending" && words.len() == 2 {
+			r.pending = words[1] == "true"
+		} else if tag == "plain" && words.len() == 2 {
+			r.plain = words[1] == "true"
+		} else if tag == "scale" && words.len() == 2 {
+			r.scale = text::parse_i64(words[1]) ?? return null
+		} else if tag == "range" && words.len() == 1 {
+			r.range = null
+		} else if tag == "range" && words.len() == 3 {
+			r.range = Range { lo: bf_unbound(words[1]), hi: bf_unbound(words[2]) }
+		} else if tag == "below" {
+			r.below = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "sized" {
+			r.sized = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "at_least" {
+			r.at_least = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "within" {
+			r.within = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "under" {
+			r.under = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "scaled" {
+			r.scaled = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "at_most" {
+			r.at_most = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "listed" {
+			r.listed = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "guards" {
+			r.guards = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "wholes" {
+			r.wholes = bf_rest(words)
+		} else if tag == "fields" {
+			r.fields = bf_rest(words)
+		} else if tag == "measures" {
+			r.measures = bf_rest(words)
+		} else if tag == "alike" {
+			for word in bf_rest(words) {
+				r.alike.insert(word)
+			}
+		} else if tag == "filled" {
+			for word in bf_rest(words) {
+				r.filled.insert(word)
+			}
+		} else if tag == "lengths" && words.len() >= 2 {
+			let set = bf_numbers_of(words, 2) ?? return null
+			r.lengths.insert(words[1].clone(), set)
+		} else if tag == "reaches" && words.len() >= 2 {
+			let set = bf_numbers_of(words, 2) ?? return null
+			r.reaches.insert(words[1].clone(), set)
+		} else if tag == "fixed" && words.len() == 3 {
+			let n = text::parse_i64(words[2]) ?? return null
+			r.fixed.insert(words[1].clone(), n)
+		} else if tag == "projected" && words.len() == 2 {
+			r.projected = words[1].clone()
+		} else {
+			return null
+		}
+	}
+	if first {
+		return null
+	}
+	if open {
+		out.returns.insert(name, r)
+	}
+	return out
+}
+
+/// A returns entry with nothing found, for [`bounds_found_of_text`] to fill.
+fn bf_returns_empty() -> BoundsReturns {
+	return BoundsReturns {
+		each: false,
+		below: collections::BTreeSet(),
+		sized: collections::BTreeSet(),
+		range: null,
+		pending: false,
+		at_least: collections::BTreeSet(),
+		within: collections::BTreeSet(),
+		under: collections::BTreeSet(),
+		scale: 0,
+		scaled: collections::BTreeSet(),
+		at_most: collections::BTreeSet(),
+		wholes: [],
+		fields: [],
+		plain: false,
+		measures: [],
+		lengths: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+		listed: collections::BTreeSet(),
+		alike: collections::BTreeSet(),
+		filled: collections::BTreeSet(),
+		fixed: collections::BTreeMap(),
+		guards: collections::BTreeSet(),
+		projected: "",
+	}
+}
+
+/// A bound as a word: the number, or `-` for none.
+fn bf_bound(bound: i64?) -> String {
+	let n = bound ?? return "-"
+	return f"{n}"
+}
+
+/// A word [`bf_bound`] wrote, read back.
+fn bf_unbound(word: ref String) -> i64? {
+	if word == "-" {
+		return null
+	}
+	return text::parse_i64(word)
+}
+
+/// One line: `tag` and the numbers of `set`.
+fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i64]) {
+	out.push_str(tag)
+	for n in set {
+		out.push_str(f" {n}")
+	}
+	out.push_str("\n")
+}
+
+/// One line: `tag` and the words of `list`, in order.
+fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
+	out.push_str(tag)
+	for word in list {
+		out.push_str(f" {bf_word(word)}")
+	}
+	out.push_str("\n")
+}
+
+/// One line: `tag` and the words of `set`.
+fn bf_set(mut out: String, tag: ref String, set: ref collections::BTreeSet[String]) {
+	out.push_str(tag)
+	for word in set {
+		out.push_str(f" {bf_word(word)}")
+	}
+	out.push_str("\n")
+}
+
+/// The numbers of `words` from `from` on; `null` where one is not a number.
+fn bf_numbers_of(words: ref Vec[String], from: i64) -> collections::BTreeSet[i64]? {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	for at in from..<words.len() {
+		out.insert(text::parse_i64(words[at]) ?? return null)
+	}
+	return out
+}
+
+/// The words after the tag.
+fn bf_rest(words: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for at in 1..<words.len() {
+		out.push(words[at].clone())
+	}
+	return out
+}
+
+/// A word of a kept text: `\`, a space and a line break escaped.
+fn bf_word(text: ref String) -> String {
+	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
+}
+
+/// A word [`bf_word`] wrote, read back.
+fn bf_unword(word: ref String) -> String {
+	let mut out = ""
+	let mut escaped = false
+	for c in word.scalars {
+		if escaped {
+			if c == 's' {
+				out.push_str(" ")
+			} else if c == 'n' {
+				out.push_str("\n")
+			} else {
+				out.push_str(f"{c}")
+			}
+			escaped = false
+		} else if c == '\\' {
+			escaped = true
+		} else {
+			out.push_str(f"{c}")
+		}
+	}
+	return out
+}
+
+/// **The walks over fields and returns of one file, on their own**
+/// (ADR-prover-found-facts-v1 D4, #3840): what [`bounds_proven`] would
+/// find of them first, with its questions kept in the file's book.
+pub fn bounds_found(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+) -> BoundsFound {
+	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+	let lines: Vec[i64] = []
+	let mut context = bp_context(
+		program,
+		words,
+		beside,
+		foreign,
+		taken,
+		facts,
+		ledgers,
+		none,
+		true,
+		lines,
+		read,
+	)
+	bp_pre_walks(context, program, words, ask_in, keep)
+	return BoundsFound {
+		field_bounds: context.around.field_bounds.clone(),
+		returning: context.around.returning.clone(),
+		returns: context.returns.clone(),
+	}
+}
+
+/// **What the other files' functions return, beside the file's own**
+/// (ADR-prover-found-facts-v1 D4, #3840): a call is resolved by its name,
+/// and a name the file finds itself keeps its own entry.
+fn bp_returned(
+	mut context: BoundsContext,
+	returned: ref collections::BTreeMap[String, BoundsReturns],
+) {
+	for (name, found) in returned {
+		if context.returns.contains_key(name) {
+			continue
+		}
+		context.returns.insert(name.clone(), found.clone())
+		if found.each {
+			context.around.returning.insert(name.clone())
+		}
+	}
+}
+
+/// **What every walk of a file starts from**: the frames of its calls, the
+/// checker's facts and what the ledgers say (ADR-prover-found-facts-v1 D3,
+/// D11, ADR-prover-stated-facts-v1 D3), before the walks over fields and
+/// returns.
+fn bp_context(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	through_loops: bool,
+	trace: ref Vec[i64],
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) -> BoundsContext {
+	// What each call may change, each function's frame among it (ADR-prover-walk-v1
+	// D3, ADR-prover-found-facts-v1 D12): `tools/bounds_frame.nika`.
+	let around = bounds_around(
+		program,
+		beside,
+		foreign,
+		taken,
+		ledgers,
+		facts.std_receivers,
+		facts.simd_loads,
+		words,
+	)
+	let mut context = BoundsContext {
+		lengths: facts.std_lengths.clone(),
+		sized: facts.sized_lengths.clone(),
+		char_codes: facts.char_codes.clone(),
+		ensured: bm_ensured(ledgers, read),
+		required: bm_required(ledgers, read),
+		each: bm_each(ledgers, read),
+		collected: bm_collected(ledgers, read),
+		std_receivers: facts.std_receivers.clone(),
+		wide_calls: facts.wide_calls.clone(),
+		simd_loads: facts.simd_loads.clone(),
+		shifts: facts.shifts.clone(),
+		divisions: facts.divisions.clone(),
+		arithmetic: facts.arithmetic.clone(),
+		nonnegative: nonnegative.clone(),
+		given: collections::BTreeMap(),
+		negations: facts.negations.clone(),
+		conversions: facts.narrowing_casts
+			.iter()
+			.filter(fn((_, kind)) {
+				match kind {
+					FactNarrowing::Integer => true,
+					FactNarrowing::FromFloat => false,
+				}
+			}).map(fn((at, _)) { at }).collect(),
+		classes: collections::BTreeMap(),
+		text_lengths: collections::BTreeMap(),
+		text_classes: collections::BTreeMap(),
+		around: around,
+		whole_fields: facts.whole_fields.clone(),
+		whole_types: facts.whole_types.clone(),
+		whole_loops: facts.whole_loops.clone(),
+		whole_parts: facts.whole_parts.clone(),
+		whole_arms: facts.whole_arms.clone(),
+		array_lengths: facts.array_lengths.clone(),
+		through_loops: through_loops,
+		trace: trace.clone(),
+		decided: bp_decided(program, words, facts.comptime_values),
+		computed: bp_computed(program, words, facts.comptime_values),
+		list_indices: facts.list_indices.clone(),
+		text_bytes: facts.text_bytes.clone(),
+		text_scalars: facts.text_scalars.clone(),
+		returns: collections::BTreeMap(),
+		owner: "",
+		questions: [],
+	}
+	// **What each function's result summary says** (ADR-359 D14, #1904),
+	// the prover's, assumed of a call as a ledger's `ensures` is.
+	bp_summed(context, facts.summaries)
+	return context
 }
 
 /// **The bodies walked again with the rules found last** (#2777): a body

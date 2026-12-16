@@ -202,6 +202,7 @@ impl CheckState {
             _ => return None,
         };
         let wanted = named_arguments_of(want);
+        if wanted.is_empty() { return None; }
         let items = items_of(value);
         let mut has_count = false;
         let mut count: i64 = 0;
@@ -241,7 +242,7 @@ impl CheckState {
         let mut agreed: Option<Ty> = None;
         for item in items.iter() {
             let item = *item;
-            let inner = self.array_literal(world, &held, (&wanted[0]), item, span);
+            let inner = self.array_literal(world, &held, unsafe { nikaia_std::proven::read(&wanted, (0) as usize) }, item, span);
             if agreed.is_none() && inner.is_some() { agreed = std::convert::identity(inner); }
         }
         let element = nikaia_std::index::or(agreed.as_ref(), || &held).clone();

@@ -32,6 +32,7 @@ pub struct BoundsContext {
     pub whole_types: collections::BTreeMap<i64, String>,
     pub whole_loops: collections::BTreeMap<i64, String>,
     pub whole_parts: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
+    pub whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub array_lengths: collections::BTreeMap<i64, i64>,
     pub through_loops: bool,
     pub trace: Vec<i64>,
@@ -446,7 +447,12 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
 }
 
 pub(crate) fn bounding_new<__S0: nikaia_std::hash::Seed>(args: &[FnArg], body: &Block, nonnegative: collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> BoundsWalk<__S0> {
-    let pinned = pinned_in(body, words);
+    let mut pinned = pinned_in(body, words);
+    let bound = shape_bound_counts(args, body, &context.around, words);
+    for arg in args.iter() {
+        let name = words.resolve(arg.name);
+        if !arg.mutable && !arg.keep && nikaia_std::index::or(bound.get(nikaia_std::index::as_text(&name)), || 0) <= 1 { pinned.remove(nikaia_std::index::as_text(&name)); }
+    }
     let mut shape = shape_of(args, body, &pinned, &context.around, words);
     for item in program.items.iter() {
         match &item.node {
@@ -1447,7 +1453,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     }
     let goal_names = walk.arena.variable_ids(asked);
     for k in 0..held {
-        if *(&starts[nikaia_std::index::at(k)]) < *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })]) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+        if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } < *unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
             bounding_open_push(&mut open, bounding_open_key(0, k));
         }
@@ -1490,7 +1496,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
         }
     }
     let mut out: Vec<bool> = vec![];
-    for k in 0..held { out.push(*(&taken[nikaia_std::index::at(k)])); }
+    for k in 0..held { out.push(*unsafe { nikaia_std::proven::read(&taken, (k) as usize) }); }
     out
 }
 
@@ -2518,6 +2524,7 @@ pub(crate) fn bounding_forget_length<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         if !walk.arena.mentions(fact, &length) { kept.push(fact); }
     }
     facts.facts = kept;
+    bounding_forget_literal_tests(&walk, facts, name);
     bounding_rename_axioms(walk, &length, true);
 }
 
@@ -2713,9 +2720,10 @@ pub(crate) fn bounding_forget_element<__S0: nikaia_std::hash::Seed>(walk: &Bound
 
 pub(crate) fn bounding_element_hit(v: &str, place: &str, keep_own: bool) -> bool {
     let parts: Vec<&str> = place.split('|').collect::<Vec<_>>();
+    if parts.len() < 3 { return true; }
     let list = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
-    let at = *(&parts[1]);
-    let rest = *(&parts[2]); ::core::mem::drop(parts);
+    let at = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
+    let rest = *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }; ::core::mem::drop(parts);
     if keep_own && !at.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(v)), AsRef::<str>::as_ref(&(list)), AsRef::<str>::as_ref(&(at)), AsRef::<str>::as_ref(&(rest)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, __nikaia_f4, ) => __nikaia_t.len() == __nikaia_f0.len() + "[".len() + __nikaia_f2.len() + "]".len() + __nikaia_f4.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).and_then(|__nikaia_r| __nikaia_r.strip_prefix("]")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f4)).is_some() }) { return false; }
     if at == "*" { return ::core::convert::identity(match (AsRef::<str>::as_ref(&(v)), AsRef::<str>::as_ref(&(list)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }); }
     if v == bounding_element_of(list) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(v)), AsRef::<str>::as_ref(&(bounding_element_of(list))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { return true; }
@@ -2745,11 +2753,201 @@ pub(crate) fn bounding_shift<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     let old = walk.arena.sub(now, by);
     let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     given.insert(nikaia_std::block::Text::from(name.to_string()), old);
-    for fact in facts.facts.iter_mut() { if walk.arena.mentions(*fact, name) { *fact = walk.arena.substitute(*fact, &given); } }
+    for fact in facts.facts.iter_mut() {
+        if walk.arena.mentions(*fact, name) {
+            let shifted = walk.arena.substitute(*fact, &given);
+            *fact = bounding_sums_folded(walk, shifted);
+        }
+    }
     let renamed = bounding_rename_axioms(walk, name, true);
     let was = match renamed.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
     let link = walk.arena.equal(was, old);
     bounding_push(&walk, facts, link);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct BoundsSum {
+    pub(crate) keys: Vec<String>,
+    pub(crate) parts: Vec<i64>,
+    pub(crate) times: Vec<i64>,
+    pub(crate) constant: i64,
+    pub(crate) leaves: i64,
+    pub(crate) fits: bool,
+}
+
+pub(crate) fn bounding_sums_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, fact: i64) -> i64 {
+    match walk.arena.at(fact) {
+        logic::SolverTerm::Le(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.le(x, y) }
+        },
+        logic::SolverTerm::Lt(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.lt(x, y) }
+        },
+        logic::SolverTerm::Ge(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.ge(x, y) }
+        },
+        logic::SolverTerm::Gt(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.gt(x, y) }
+        },
+        logic::SolverTerm::Eq(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.equal(x, y) }
+        },
+        logic::SolverTerm::Ne(a, b) => {
+            let (x, y) = bounding_sides_folded(walk, a, b);
+            if x == a && y == b { fact } else { walk.arena.unequal(x, y) }
+        },
+        logic::SolverTerm::Not(a) => {
+            let x = bounding_sums_folded(walk, a);
+            if x == a { fact } else { walk.arena.not(x) }
+        },
+        logic::SolverTerm::And(ref parts) => {
+            let (folded, changed) = bounding_parts_folded(walk, parts);
+            if changed { walk.arena.and(folded) } else { fact }
+        },
+        logic::SolverTerm::Or(ref parts) => {
+            let (folded, changed) = bounding_parts_folded(walk, parts);
+            if changed { walk.arena.or(folded) } else { fact }
+        },
+        _ => fact,
+    }
+}
+
+pub(crate) fn bounding_sides_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, a: i64, b: i64) -> (i64, i64) {
+    let x = bounding_sum_folded(walk, a);
+    let y = bounding_sum_folded(walk, b);
+    (x, y)
+}
+
+pub(crate) fn bounding_parts_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, parts: &[i64]) -> (Vec<i64>, bool) {
+    let mut folded: Vec<i64> = vec![];
+    let mut changed = false;
+    folded.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        let part = *part;
+        let x = bounding_sums_folded(walk, part);
+        if x != part { changed = true; }
+        folded.push(x);
+    }
+    (folded, changed)
+}
+
+pub(crate) fn bounding_sum_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, side: i64) -> i64 {
+    let mut sum = BoundsSum { keys: vec![], parts: vec![], times: vec![], constant: 0, leaves: 0, fits: true };
+    bounding_sum_parts(&walk, side, 1, &mut sum);
+    let mut distinct = sum.keys.len() as i64;
+    if sum.constant != 0 { distinct = unsafe { nikaia_std::proven::add::<i64>(distinct, 1) }; }
+    if !sum.fits || sum.leaves <= distinct { return side; }
+    let mut built: Option<i64> = None;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sum.parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+        let c = *(&sum.times[nikaia_std::index::at(at)]);
+        if c == 0 { continue; }
+        let size = match c.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return side };
+        let mut term = part;
+        if size != 1 {
+            let factor = walk.arena.int(size);
+            term = walk.arena.mul(factor, part);
+        }
+        let so_far = nikaia_std::index::or(built, || -1);
+        if built.is_none() { built = Some(if c > 0 { term } else { walk.arena.neg(term) }); } else if c > 0 { built = Some(walk.arena.add(so_far, term)); } else { built = Some(walk.arena.sub(so_far, term)); }
+    } } } }
+    let k = sum.constant;
+    if k != 0 {
+        let size = match k.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return side };
+        let n = walk.arena.int(size);
+        let so_far = nikaia_std::index::or(built, || -1);
+        if built.is_none() { built = Some(walk.arena.int(k)); } else if k > 0 { built = Some(walk.arena.add(so_far, n)); } else { built = Some(walk.arena.sub(so_far, n)); }
+    }
+    nikaia_std::index::or(built, || walk.arena.int(0).into())
+}
+
+pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, id: i64, sign: i64, sum: &mut BoundsSum) {
+    if !sum.fits { return; }
+    match walk.arena.at(id) {
+        logic::SolverTerm::Int(n) => {
+            let by = nikaia_std::index::or(n.checked_mul(sign), || 0);
+            let total = sum.constant.checked_add(by);
+            if n.checked_mul(sign).is_none() || total.is_none() {
+                sum.fits = false;
+                return;
+            }
+            sum.constant = nikaia_std::index::or(total, || 0);
+            if n != 0 { sum.leaves += 1; }
+            return;
+        },
+        logic::SolverTerm::Add(a, b) => {
+            bounding_sum_parts(walk, a, sign, sum);
+            bounding_sum_parts(walk, b, sign, sum);
+            return;
+        },
+        logic::SolverTerm::Sub(a, b) => {
+            bounding_sum_parts(walk, a, sign, sum);
+            let minus = nikaia_std::index::or(sign.checked_neg(), || 0);
+            if sign.checked_neg().is_none() {
+                sum.fits = false;
+                return;
+            }
+            bounding_sum_parts(walk, b, minus, sum);
+            return;
+        },
+        logic::SolverTerm::Neg(a) => {
+            let minus = nikaia_std::index::or(sign.checked_neg(), || 0);
+            if sign.checked_neg().is_none() {
+                sum.fits = false;
+                return;
+            }
+            bounding_sum_parts(walk, a, minus, sum);
+            return;
+        },
+        logic::SolverTerm::Mul(a, b) => {
+            let mut factor: Option<i64> = None;
+            let mut rest = b;
+            match walk.arena.at(a) {
+                logic::SolverTerm::Int(n) => { factor = Some(n); },
+                _ => { },
+            }
+            if factor.is_none() {
+                match walk.arena.at(b) {
+                    logic::SolverTerm::Int(n) => {
+                        factor = Some(n);
+                        rest = a;
+                    },
+                    _ => { },
+                }
+            }
+            if factor.is_some() {
+                let times = sign.checked_mul(nikaia_std::index::or(factor, || 1));
+                if times.is_none() {
+                    sum.fits = false;
+                    return;
+                }
+                bounding_sum_parts(walk, rest, nikaia_std::index::or(times, || 0), sum);
+                return;
+            }
+        },
+        _ => { },
+    }
+    let key = walk.arena.text(id);
+    sum.leaves += 1;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sum.keys.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, known) = __nikaia_item; 
+        if AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) {
+            let total = (*(&sum.times[nikaia_std::index::at(at)])).checked_add(sign);
+            if total.is_none() {
+                sum.fits = false;
+                return;
+            }
+            { let __nikaia_stored = nikaia_std::index::or(total, || 0); unsafe { nikaia_std::proven::write(&mut sum.times, (at) as usize, __nikaia_stored) }; }
+            return;
+        }
+    } } } }
+    sum.keys.push(key);
+    sum.parts.push(id);
+    sum.times.push(sign);
 }
 
 pub(crate) fn bounding_after_change<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, changed: &BoundsChanged) {
@@ -2770,6 +2968,7 @@ pub(crate) fn bounding_after_change<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 }
 
 pub(crate) fn bounding_halves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, names: &[winnow_grammar::Symbol], value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    if names.len() != 2 { return None; }
     match bounding_unwrapped(value) {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -2781,7 +2980,7 @@ pub(crate) fn bounding_halves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
             let a = match bounding_lin(walk, receiver, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let b = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let first = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-            let second = nikaia_std::block::Text::from(words.resolve(*(&names[1])).to_string());
+            let second = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
             for side in [a, b] { if walk.arena.mentions(side, &first) || walk.arena.mentions(side, &second) { return None; } }
             let product = picked == "overflowing_mul" || picked == "widening_mul";
             if product && walk.arena.constant(a).is_none() && walk.arena.constant(b).is_none() { return None; }
@@ -2814,13 +3013,14 @@ pub(crate) fn bounding_halves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_division_halves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, names: &[winnow_grammar::Symbol], call: &Expr, receiver: &Expr, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    if names.len() != 2 || args.len() != 2 { return None; }
     let ty = nikaia_std::index::or(*nikaia_std::index::get(&context.std_receivers, &(node_key(call))), || "");
     if !is_whole_number(ty) { return None; }
     let high = match bounding_lin(walk, receiver, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let low = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let by = match bounding_lin(walk, (&args[1]), facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let by = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let first = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-    let second = nikaia_std::block::Text::from(words.resolve(*(&names[1])).to_string());
+    let second = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
     for side in [high, low, by] { if walk.arena.mentions(side, &first) || walk.arena.mentions(side, &second) { return None; } }
     let quotient = walk.arena.var(&first);
     let rest = walk.arena.var(&second);
@@ -3379,7 +3579,7 @@ pub(crate) fn bounding_derived_call<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 pub(crate) fn bounding_derived_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, name: &str, on: Option<&str>, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeSet<i64> {
     let mut proved: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if walk.collecting { return proved; }
-    let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return proved };
+    let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&context.around.derived.foreign, name) { Some(__nikaia_value) => __nikaia_value, None => return proved } };
     if (args.len() as i64) == callee.params.len() as i64 {
         for k in 0..callee.claims.len() as i64 {
             let claim = (*unsafe { nikaia_std::proven::read(&callee.claims, (k) as usize) }).clone();
@@ -3956,6 +4156,7 @@ pub(crate) fn bounding_combined<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
         BinaryOp::Sub => { return Some(walk.arena.sub(l, r)); },
         BinaryOp::Mul => { return bounding_product(walk, l, r); },
         BinaryOp::Div => { return bounding_quotient(walk, l, r); },
+        BinaryOp::Rem => { return bounding_remainder_term(walk, l, r); },
         BinaryOp::Shr => { return bounding_halved(walk, l, r); },
         BinaryOp::BitXor => {
             if nikaia_std::index::or(walk.arena.constant(l), || 0) == 1 { return Some(bounding_flipped(walk, r)); }
@@ -4009,6 +4210,15 @@ pub(crate) fn bounding_quotient<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let either = walk.arena.or(vec![not_negative, negative]);
     walk.defining.insert(name, vec![either]);
     Some(q)
+}
+
+pub(crate) fn bounding_remainder_term<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, l: i64, r: i64) -> Option<i64> {
+    let c = match walk.arena.constant(r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if c < 1 { return None; }
+    let q = match bounding_quotient(walk, l, r) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let k = walk.arena.int(c);
+    let cq = walk.arena.mul(k, q);
+    Some(walk.arena.sub(l, cq))
 }
 
 pub(crate) fn bounding_halved<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, l: i64, r: i64) -> Option<i64> {
@@ -4282,7 +4492,66 @@ pub(crate) fn bounding_claim<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     if empty.is_some() { return std::convert::identity(empty); }
     let present = bounding_nullness(walk, expr, facts, words, true);
     if present.is_some() { return std::convert::identity(present); }
+    let named = bounding_literal_test(walk, expr, facts, words, true);
+    if named.is_some() { return std::convert::identity(named); }
     bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+pub(crate) fn bounding_literal_test<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, holds: bool) -> Option<i64> {
+    let (op, lhs, rhs) = match expr {
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
+        _ => return None,
+    };
+    let mut equal = match op {
+        BinaryOp::Eq => true,
+        BinaryOp::Ne => false,
+        _ => return None,
+    };
+    if !holds { equal = !equal; }
+    let (named, text) = match rhs {
+        Expr::LitStr { text, .. } => (lhs, text),
+        _ => match lhs {
+            Expr::LitStr { text, .. } => (rhs, text),
+            _ => return None,
+        },
+    };
+    let marked = match bounding_text_mark(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let path = match path_of(named, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if facts.ints.contains(nikaia_std::index::as_text(&path)) || walk.shape.constants.contains_key(nikaia_std::index::as_text(&path)) { return None; }
+    let named_as = walk.arena.var(&format!("{}.is#", path));
+    let mark = walk.arena.int(marked);
+    if equal { return Some(walk.arena.equal(named_as, mark)); }
+    Some(walk.arena.unequal(named_as, mark))
+}
+
+pub(crate) fn bounding_text_mark(text: &str) -> Option<i64> {
+    let codes: Vec<scalar> = nikaia_std::list::scalars(text.chars());
+    if codes.is_empty() || codes.len() > 10 { return None; }
+    let mut mark: i64 = 0;
+    let mut scale: i64 = 1;
+    for c in codes.iter() {
+        let c = *c;
+        let code = if c >= '0' && c <= '9' { unsafe { nikaia_std::proven::add::<i64>(1, nikaia_std::proven::sub::<i64>(c as i64, '0' as i64)) } } else if c >= 'A' && c <= 'Z' { unsafe { nikaia_std::proven::add::<i64>(11, nikaia_std::proven::sub::<i64>(c as i64, 'A' as i64)) } } else if c >= 'a' && c <= 'z' { unsafe { nikaia_std::proven::add::<i64>(37, nikaia_std::proven::sub::<i64>(c as i64, 'a' as i64)) } } else if c == '_' { 63 } else { return None; };
+        mark += code * scale;
+        scale *= 64;
+    }
+    Some(mark)
+}
+
+#[inline(always)]
+pub(crate) fn bounding_forget_literal_tests<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str) {
+    let under = format!("{}.is#", name);
+    let mut kept: Vec<i64> = vec![];
+    for fact in facts.facts.iter() {
+        let fact = *fact;
+        let mut touched = false;
+        for n in walk.arena.variable_ids(fact) {
+            let n = *n;
+            if walk.arena.variable_name(n).starts_with(&*under) { touched = true; }
+        }
+        if !touched { kept.push(fact); }
+    }
+    facts.facts = kept;
 }
 
 pub(crate) fn bounding_nullness<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, holds: bool) -> Option<i64> {
@@ -4372,6 +4641,8 @@ pub(crate) fn bounding_denial<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
             }
             let absent = bounding_nullness(walk, expr, facts, words, false);
             if absent.is_some() { return std::convert::identity(absent); }
+            let unnamed = bounding_literal_test(walk, expr, facts, words, false);
+            if unnamed.is_some() { return std::convert::identity(unnamed); }
             let compares = matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::Eq | BinaryOp::Ne);
             if compares {
                 let (a, b) = match bounding_compared_sides(walk, lhs, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -5792,6 +6063,21 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         for fact in bounding_turn_bounds(walk, facts, &others, t) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
     }
     for fact in bounding_pair_bounds(walk, facts, &pairs, &counter) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
+    for (name, low, high, floor) in steps.iter() {
+        let low = *low;let high = *high;let floor = *floor;
+        if floor.is_some() || low == high { continue; }
+        let k = bounding_turn_multiple(body, name, words);
+        if k < 2 { continue; }
+        let e = bounding_entry_value(walk, facts, name);
+        let now = walk.arena.var(name);
+        let moved = walk.arena.sub(now, e);
+        let m = walk.arena.var(&format!("#multiple{}", walk.entries));
+        walk.entries += 1;
+        let by = walk.arena.int(k);
+        let times = walk.arena.mul(by, m);
+        turn_facts.push_in(walk.arena.le(moved, times), nikaia_std::block::place::Block);
+        turn_facts.push_in(walk.arena.ge(moved, times), nikaia_std::block::place::Block);
+    }
     let mut followed = String::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut step = step;
     if !step.is_empty() && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.1 == 1 && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.2 == 1 { followed = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&step, (0) as usize) }.0.to_string()); }
     let followers = bounding_while_followers(walk, body, &followed, changed, &facts, words, &mut &mut *ask);
@@ -5855,6 +6141,41 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
             bounding_push(&walk, facts, below);
         }
     }
+}
+
+pub(crate) fn bounding_turn_multiple(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> i64 {
+    let mut g: i64 = 0;
+    for each in block.stmts.iter() {
+        match &each.node {
+            Stmt::Assign { target, op, value } => {
+                let place = match path_of(target, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if place != name { continue; }
+                let by = match bounding_step_by(&place, (op).as_ref(), value, words) { Some(__nikaia_value) => __nikaia_value, None => return 1 };
+                g = bounding_gcd(g, by.abs());
+            },
+            Stmt::Expr(expr) => { match expr {
+                Expr::If { then_branch, else_branch, .. } => {
+                    g = bounding_gcd(g, bounding_turn_multiple(then_branch, name, words));
+                    let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    g = bounding_gcd(g, bounding_turn_multiple(other, name, words));
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    g
+}
+
+pub(crate) fn bounding_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
 }
 
 pub(crate) fn bounding_compared(cond: &Expr, words: &winnow_grammar::InternerContext) -> String {
@@ -6199,11 +6520,12 @@ pub(crate) fn bounding_steps_block(block: &Block, state: &mut BoundsSteps, ends:
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_steps_push(each: &Spanned<Stmt>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], state: &mut BoundsSteps, bad: &mut collections::BTreeSet<String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> bool {
     let named = words.resolve(method);
-    if (args.len() as i64) != if named == "insert" { 2 } else { 1 } { return false; }
+    let wanted: i64 = if named == "insert" { 2 } else { 1 };
+    if (args.len() as i64) != wanted || args.is_empty() { return false; }
     let by = match AsRef::<str>::as_ref(&named) {
         "push" => 1,
         "insert" => 1,
-        "extend" => match bounding_steps_extended((&args[0]), context) { Some(__nikaia_value) => __nikaia_value, None => return false },
+        "extend" => match bounding_steps_extended(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context) { Some(__nikaia_value) => __nikaia_value, None => return false },
         _ => return false,
     };
     let list = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -6343,8 +6665,8 @@ pub(crate) fn bounding_step_literal(expr: &Expr) -> Option<i64> {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
             if value > 1048576u64 { return None; }
-            if negative { return Some(0 - i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))); }
-            Some(i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))
+            if negative { return Some(unsafe { nikaia_std::proven::sub::<i64>(0, value as i64) }); }
+            Some(value as i64)
         },
         _ => None,
     }
@@ -6688,9 +7010,9 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         bounding_forget(walk, facts, name);
         facts.ints.remove(nikaia_std::index::as_text(&name));
     }
-    if wide_term.is_some() {
+    if wide_term.is_some() && names.len() == 1 {
         let exact = nikaia_std::index::or(wide_term, || 0);
-        let held = words.resolve(*(&names[0]));
+        let held = words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
         if !walk.arena.mentions(exact, held) {
             facts.ints.insert(nikaia_std::block::Text::from(held.to_string()));
             let v = walk.arena.var(held);
@@ -6698,13 +7020,13 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             bounding_push(&walk, facts, fact);
         }
     }
-    if halves.is_some() {
-        facts.ints.insert(nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string()));
+    if halves.is_some() && names.len() == 2 {
+        facts.ints.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
         match bounding_unwrapped(value) {
             Expr::MethodCall { method, .. } => {
                 let method = *method;
                 let named = words.resolve(method);
-                if named == "widening_mul" || named == "narrowing_div_rem" { facts.ints.insert(nikaia_std::block::Text::from(words.resolve(*(&names[1])).to_string())); }
+                if named == "widening_mul" || named == "narrowing_div_rem" { facts.ints.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string())); }
             },
             _ => { },
         }
@@ -7897,6 +8219,7 @@ pub(crate) fn bounding_expr_leaves<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn bounding_if_leaves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
     bounding_expr(walk, cond, facts, context, program, words, &mut &mut *ask);
     let mut changed = bounding_changed(then_branch, context, words);
@@ -8076,11 +8399,24 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
                     },
                     _ => { },
                 }
+                let wholes: collections::BTreeMap<String, String> = nikaia_std::index::or(match context.whole_arms.get(&node_key(&arm.body)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || collections::BTreeMap::new().into());
+                for (name, ty) in wholes.iter() {
+                    inner.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+                    let held = Range::held_by_type(ty);
+                    if held.is_some() { bounding_bounded(walk, &mut inner, name, &nikaia_std::index::or(held, || Range::open())); }
+                }
                 bounding_maybe_expr(walk, (arm.guard).as_ref(), &mut inner, context, program, words, &mut &mut *ask);
+                match &arm.guard {
+                    None => { },
+                    Some(guard) => { bounding_assume(walk, &mut inner, guard, context, program, words); },
+                }
                 let mut leaves = false;
                 match &arm.body {
                     Expr::Block(block, _) => { leaves = bounding_block(walk, block, &mut inner, context, program, words, &mut &mut *ask); },
-                    _ => { bounding_expr(walk, &arm.body, &mut inner, context, program, words, &mut &mut *ask); },
+                    _ => { leaves = bounding_expr_leaves(walk, &arm.body, &mut inner, context, program, words, &mut &mut *ask); },
                 }
                 bounding_extend(&mut changed, &bounding_changed_in_expr(&arm.body, context, words));
                 if !leaves {
@@ -8206,6 +8542,15 @@ pub(crate) fn bounding_hull_join<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 
 #[inline(always)]
 pub(crate) fn bounding_match_join<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, changed: &BoundsChanged, ends: &[BoundsFacts], bound: &[Vec<String>], ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    if ends.len() == 1 && bound.len() == 1 {
+        facts.ints = unsafe { nikaia_std::proven::read(&ends, (0) as usize) }.ints.copy_owned();
+        facts.facts = unsafe { nikaia_std::proven::read(&ends, (0) as usize) }.facts.copy_owned();
+        for name in (*unsafe { nikaia_std::proven::read(&bound, (0) as usize) }).iter() {
+            bounding_forget(walk, facts, name);
+            facts.ints.remove(nikaia_std::index::as_text(&name));
+        }
+        return;
+    }
     if changed.values.is_empty() && changed.lengths.is_empty() || ends.len() < 2 { return; }
     let mut kept: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for k in 0..ends.len() as i64 {
@@ -8410,7 +8755,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     if walk.checking {
         let mut handed: Vec<String> = vec![];
         if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { handed.push(nikaia_std::index::or(path_of(receiver, words), || nikaia_std::index::or(rules_inner_of(receiver, words), || "self".into()).into())); }
-        if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { handed.reserve(args.iter().size_hint().0); for arg in args.iter() { handed.push(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
+        if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { handed.push(match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } } }
         let changed = rules_changed_by((frame).as_ref(), (receiver_path).as_deref(), &frame_handed(args, words), &handed);
         rules_at_call(walk, call, (receiver_path).as_deref(), method, args, &changed, &facts, context, program, words, &mut &mut *ask);
     }
@@ -8431,7 +8776,10 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         if pushed.is_some() {
             bounding_forget_pushed(&walk, facts, &name);
             bounding_push(&walk, facts, nikaia_std::index::or(pushed, || 0));
-        } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_parts(&walk, facts, &name); } else if !keeps_items(method) { bounding_forget_element(&walk, facts, &format!("{}|*|", name), false); }
+        } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_parts(&walk, facts, &name); } else if !keeps_items(method) {
+            bounding_forget_element(&walk, facts, &format!("{}|*|", name), false);
+            bounding_forget_literal_tests(&walk, facts, &name);
+        }
         bounding_append_room(walk, facts, &name, receiver, method, args, context, program, words, &mut &mut *ask);
         bounding_method(walk, facts, &name, method, args, context, program, words, &mut &mut *ask);
         for fact in left.iter() {
@@ -8441,9 +8789,10 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         rules_capped_call(walk, &name, method);
     }
     if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
-        for arg in args.iter() {
-            bounding_forget_aliases(&walk, facts, arg, words);
-            let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for at in 0..args.len() as i64 {
+            if !changes_argument(&context.around, method, at) { continue; }
+            bounding_forget_aliases(&walk, facts, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words);
+            let text = match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             bounding_forget(walk, facts, &text);
         }
     }
@@ -9078,7 +9427,9 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
         if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { out.parts.insert(name); } else if !keeps_items(method) { out.elements.insert(format!("{}|*|", name)); }
     }
     if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
-        for arg in args.iter() {
+        for at in 0..args.len() as i64 {
+            if !changes_argument(&context.around, method, at) { continue; }
+            let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
             bounding_element_changed(arg, words, out);
             let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             out.values.insert(nikaia_std::block::Text::from(text.to_string()));
@@ -9120,6 +9471,9 @@ pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     for name in changed.lengths.iter() {
         if frame_only_grows(&changed, name) && bounding_reads_name(&walk, &facts, &length_of(name)) {
             let old = bounding_rename(walk, facts, &length_of(name));
+            let zero = walk.arena.int(0);
+            let floor = walk.arena.ge(old, zero);
+            bounding_push(&walk, facts, floor);
             grown.push_in((nikaia_std::block::Text::from(name.to_string()), old), nikaia_std::block::place::Block);
         }
     }

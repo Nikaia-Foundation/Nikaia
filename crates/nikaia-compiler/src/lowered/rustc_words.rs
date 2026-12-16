@@ -46,11 +46,11 @@ pub(crate) fn backticked_after(message: &str, word: &str) -> Option<String> {
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     let at = find_text(&c, 0, word);
     if at < 0 { return None; }
-    let open = find(&c, at + w.len() as i64, '`');
+    let open = find(&c, unsafe { nikaia_std::proven::add::<i64>(at, w.len() as i64) }, '`');
     if open < 0 { return None; }
-    let close = find(&c, open + 1, '`');
+    let close = find(&c, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, '`');
     if close < 0 { return None; }
-    Some(slice(&c, open + 1, close))
+    Some(slice(&c, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, close))
 }
 
 pub(crate) fn shared_names(message: &str) -> String {
@@ -113,7 +113,7 @@ pub(crate) fn replaced(text: &str, from: &str, to: &str) -> String {
     while next >= 0 {
         out.push_str(&slice(&c, at, next));
         out.push_str(to);
-        at = next + f.len() as i64;
+        at = unsafe { nikaia_std::proven::add::<i64>(next, f.len() as i64) };
         next = find_text(&c, at, from);
     }
     out.push_str(&slice(&c, at, c.len() as i64));
@@ -131,7 +131,7 @@ pub fn said(text: &str) -> String {
     let mut closed = last == '.' || last == '?' || last == '!' || last == ':';
     if c.len() >= 2 && last == ')' && (*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(c.len() as i64, 2)) as usize) } == '.' || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(c.len() as i64, 2)) as usize) } == '?') { closed = true; }
     let break_at = find_last(&c, '\n');
-    if break_at >= 0 && break_at + 1 < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(break_at, 1)) as usize) } == ' ' { closed = true; }
+    if break_at >= 0 && unsafe { nikaia_std::proven::add::<i64>(break_at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(break_at, 1)) as usize) } == ' ' { closed = true; }
     if !closed { out.push('.'); }
     out
 }
@@ -147,17 +147,17 @@ pub(crate) fn word_in(line: &str, column: i64, word: &str) -> (i64, i64) {
     if w.is_empty() { return (column, 1); }
     let starts_wordy = a_wordy_char(*unsafe { nikaia_std::proven::read(&w, (0) as usize) });
     let ends_wordy = a_wordy_char(*unsafe { nikaia_std::proven::read(&w, (nikaia_std::proven::sub::<i64>(w.len() as i64, 1)) as usize) });
-    let mut from = column - 1;
+    let mut from = unsafe { nikaia_std::proven::sub::<i64>(column, 1) };
     if from < 0 { from = 0; }
     if from > c.len() as i64 { from = c.len() as i64; }
     for start in [from, 0] {
         let mut at = find_text(&c, start, word);
         while at >= 0 {
-            let free_before = !starts_wordy || at == 0 || !a_wordy_char(*(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })]));
-            let after = at + w.len() as i64;
+            let free_before = !starts_wordy || at == 0 || !a_wordy_char(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) });
+            let after = unsafe { nikaia_std::proven::add::<i64>(at, w.len() as i64) };
             let free_after = !ends_wordy || after >= c.len() as i64 || !a_wordy_char(*unsafe { nikaia_std::proven::read(&c, (after) as usize) });
-            if free_before && free_after { return (at + 1, w.len() as i64); }
-            at = find_text(&c, at + w.len() as i64, word);
+            if free_before && free_after { return (unsafe { nikaia_std::proven::add::<i64>(at, 1) }, w.len() as i64); }
+            at = find_text(&c, unsafe { nikaia_std::proven::add::<i64>(at, w.len() as i64) }, word);
         }
     }
     (column, 1)

@@ -167,6 +167,9 @@ fn comptime_turn_of(value: ref Expr) -> ComptimeTurn? sync {
 					else => return null,
 				}
 			}
+			if texts.len() != 3 {
+				return null
+			}
 			ComptimeTurn {
 				on: texts[0].clone(),
 				field: texts[1].clone(),

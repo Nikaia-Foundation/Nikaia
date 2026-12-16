@@ -79,14 +79,13 @@ pub(crate) fn unviewed_type(ty: &Ty) -> Ty {
 }
 
 pub(crate) fn hands_a_run(found: &Ty, want: &Ty) -> bool {
-    let wanted = match want {
-        Ty::Named { name, args, view } => { let view = *view; !view && name == ARRAY && args.len() == 1 },
-        _ => false,
-    };
-    if !wanted { return false; }
     let item = match want {
-        Ty::Named { args, .. } => (*(&args[0])).clone(),
-        _ => Ty::Unknown,
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if view || name != ARRAY || args.len() != 1 { return false; }
+            (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()
+        },
+        _ => return false,
     };
     match found {
         Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List") && !args.is_empty() && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).fits(&item),

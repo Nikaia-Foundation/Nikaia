@@ -264,6 +264,32 @@ pub(crate) fn bm_each(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collecti
     out
 }
 
+pub(crate) fn bm_changing_params(ledgers: &[&Ledger]) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut out: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for ledger in ledgers.iter() {
+        let ledger = *ledger;
+        for (key, contract) in ledger.functions.iter() {
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut method = false;
+            let mut params: Vec<bool> = vec![];
+            for (name, _) in signature.params.iter() { if name == "self" { method = true; } else { params.push(nikaia_std::list::contains(&signature.mutable, &name)); } }
+            if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            changing_params_join(&mut out, nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), &params);
+        }
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn changing_params_join(out: &mut collections::BTreeMap<String, Vec<bool>>, name: String, params: &[bool]) {
+    let mut joined = nikaia_std::index::or(match out.get(nikaia_std::index::as_text(&name)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    for k in 0..params.len() as i64 { if ((k) as usize) < joined.len() { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&joined, (k) as usize) } || *unsafe { nikaia_std::proven::read(&params, (k) as usize) }; unsafe { nikaia_std::proven::write(&mut joined, (k) as usize, __nikaia_stored) }; } } else { joined.push(*unsafe { nikaia_std::proven::read(&params, (k) as usize) }); } }
+    out.insert(name, joined);
+}
+
 pub(crate) fn bm_changing_methods(ledgers: &[&Ledger]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in ledgers.iter() {

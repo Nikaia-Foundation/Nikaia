@@ -43,7 +43,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
                 let c = *c;
                 let k = c as i64;
                 if k >= query.clauses.len() as i64 { return None; }
-                (*(&query.clauses[nikaia_std::index::at(k)])).is_empty()
+                (*unsafe { nikaia_std::proven::read(&query.clauses, (k) as usize) }).is_empty()
             },
             SvStep::Learn(lits, _) => lits.is_empty(),
             SvStep::Farkas(lits, _, _, _) => lits.is_empty(),
@@ -55,7 +55,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
             SvStep::Extend(_, _, q) => {
                 let q = *q;
                 if (q as i64) != columns { return None; }
-                columns += 1;
+                columns = unsafe { nikaia_std::proven::add::<i64>(columns, 1) };
                 false
             },
             _ => false,
@@ -237,7 +237,7 @@ pub(crate) fn sv_trim_mark_srcs(srcs: &[SvSrc], need: &mut Vec<bool>, atom_need:
             SvSrc::Lit(l) => {
                 let a = (l / 2u32) as i64;
                 if a >= atom_need.len() as i64 { return false; }
-                { let __nikaia_stored = true; (atom_need)[nikaia_std::index::at(a)] = __nikaia_stored; }
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *atom_need, (a) as usize, __nikaia_stored) }; }
             },
             SvSrc::Fact(id) => {
                 if (id as i64) >= made { return false; }

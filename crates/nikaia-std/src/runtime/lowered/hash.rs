@@ -147,6 +147,11 @@ pub fn reads_key<K: ?Sized>() -> bool { if nikaia_std::kind::is_text::<K>() { tr
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
+pub fn insert_inlined<K>() -> bool { !reads_key::<K>() }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub fn key_words<K: ?Sized>(key: &K) -> (i64, i64, u64, u64) {
     if nikaia_std::kind::is_text::<K>() { {
         let (class, first, last) = text_words(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes());
@@ -198,7 +203,7 @@ pub(crate) fn key_of(len: i64, step: i64, plus: i64) -> Bytes {
 pub(crate) fn key_changed(len: i64, at: i64) -> Bytes {
     let mut v: Vec<u8> = vec![];
     for i in 0..len {
-        let b = u8::try_from(unsafe { nikaia_std::proven::add::<i64>(((i) as u64 % 251).cast_signed(), 1) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"));
+        let b = (unsafe { nikaia_std::proven::add::<i64>(((i) as u64 % 251).cast_signed(), 1) }) as u8;
         v.push(if i == at { b ^ 64 } else { b });
     }
     Bytes(v)
@@ -334,7 +339,7 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     let bits = (n as u64).wrapping_mul(8u64);
     for i in 0..8 { tail.push((unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); }
     let mut off: i64 = 0;
-    while off + 64 <= tail.len() as i64 {
+    while unsafe { nikaia_std::proven::add::<i64>(off, 64) } <= tail.len() as i64 {
         sha256_compress(&mut h, &tail, off, hardware);
         off = unsafe { nikaia_std::proven::add::<i64>(off, 64) };
     }

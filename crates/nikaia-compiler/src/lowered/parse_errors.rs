@@ -134,7 +134,8 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
-            let first = *(&letters[0]);
+            if letters.is_empty() { return None; }
+            let first = *unsafe { nikaia_std::proven::read(&letters, (0) as usize) };
             if is_digit(first) || first == '"' || first == '\'' { return Some(reading_at(at, &word, &format!("`let` names what it binds, but `{}` is a value.", word), "Write a name: `let x = …`, then use `x`.")); }
         }
     }
@@ -152,7 +153,8 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
-            let first = *(&letters[0]);
+            if letters.is_empty() { return None; }
+            let first = *unsafe { nikaia_std::proven::read(&letters, (0) as usize) };
             if first.is_alphabetic() || first == '_' {
                 let separated = format!("{},{}", upto(c, prev_end), slice(c, prev_end, c.len() as i64));
                 if parses_further(&separated, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &mut *stops_at) { return Some(reading_at(prev_end, "", &format!("A `,` is missing before `{}`.", word), &format!("Separate `{}` and `{}` with a comma.", prev, word))); }
@@ -263,7 +265,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl F
     let mut message = what_was_expected(error);
     if error.has_message {
         let parts = first_sentence(&error.message);
-        message = nikaia_std::block::Text::from((*(&parts[0])).to_string());
+        message = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
         if parts.len() > 1 { help = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string())); }
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];

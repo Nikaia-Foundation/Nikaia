@@ -1,0 +1,35 @@
+// A `??` on a proved index of a list of optional maps borrows the element
+// (ADR-prover-checks-v2 D4, #3879): `reports[k]` is proved by the guard above
+// it and read through `proven::read`, and the `??` opens the option with
+// `.as_ref()` as the checked read does, never moving the map out of the list.
+use std::collections
+
+pub fn taken(names: ref Vec[String], reports: ref Vec[collections::BTreeMap[String, Vec[String]]?]) -> i64 {
+	let mut total = 0
+	for name in names {
+		for k in 0..<names.len() {
+			if k >= reports.len() {
+				break
+			}
+			let report = reports[k] ?? {
+				break
+			}
+			let proved = report.get(name) ?? {
+				break
+			}
+			total += proved.len()
+		}
+	}
+	return total
+}
+
+fn main() throws {
+	let mut first: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	first.insert("a", ["x", "y"])
+	first.insert("b", ["z"])
+	let mut second: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	second.insert("a", ["w"])
+	let reports: Vec[collections::BTreeMap[String, Vec[String]]?] = [first, second, null]
+	println(taken(["a", "b", "c"], reports))
+	println(reports.len())
+}

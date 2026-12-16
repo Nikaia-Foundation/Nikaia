@@ -42,7 +42,7 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
 
 pub(crate) fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun { SvEngineRun { driven: SvDriven::Answer(LgAnswer::Unknown { why }), work, path: String::from(""), carried: vec![], stats: sv_smt_stats_none() } }
 
-pub(crate) fn sv_not(l: u32) -> u32 { if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 } }
+pub(crate) fn sv_not(l: u32) -> u32 { if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } } }
 
 pub(crate) fn sv_sorted(ls: Vec<u32>) -> Vec<u32> {
     let mut out = ls;
@@ -387,7 +387,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     let not_t = match sv_row_sum(-1, &t, 1, &sv_row_constant(1)) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let ext = match book.extend(l, d) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let split = match book.split(t, not_t) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let first = *(&split.lits[0]) / 2u32;
+    let first = *unsafe { nikaia_std::proven::read(&split.lits, (0) as usize) } / 2u32;
     let below = sv_lit(unsafe { nikaia_std::proven::add::<u32>(first, 1u32) }, false);
     let mut cases: Vec<u32> = vec![];
     let mut j: i64 = 0;

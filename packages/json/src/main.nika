@@ -54,11 +54,12 @@ impl Error for ConvertError {
     }
 }
 
-// The input's own bytes, read in place, and a byte offset into them (#2072).
-// Every byte the reader stops at is ASCII, so a cut at two such offsets is a
-// whole text.
+// The input text, held in a cursor and read in place through its bytes, and a
+// byte offset into them (#2072). Every byte the reader stops at is ASCII, so
+// a cut at two such offsets is a whole text, taken from the text itself
+// (ADR-text-positions-v3 D6, #3882).
 struct Reader {
-    bs: ref Bytes,
+    c: text::Cursor,
     pos: i64,
 }
 
@@ -69,8 +70,9 @@ fn fail(r: Reader, keep message: String) -> Error {
     let mut line = 1
     let mut column = 1
     let mut i = 0
-    while i < r.pos && i < r.bs.len() {
-        let b = r.bs[i]
+    let bs = r.c.text().bytes
+    while i < r.pos && i < bs.len() {
+        let b = bs[i]
         if b == '\n' {
             line += 1
             column = 1
@@ -89,21 +91,21 @@ fn within(keep e: Error, step: String) -> Error {
 }
 
 fn at_end(r: Reader) -> bool {
-    return r.pos >= r.bs.len()
+    return r.pos >= r.c.text().bytes.len()
 }
 
 // The byte at the position; NUL at the end (check `at_end` first where the
 // end is an error of its own).
 fn peek(r: Reader) -> u8 {
-    if r.pos < r.bs.len() {
-        return r.bs[r.pos]
+    if r.pos < r.c.text().bytes.len() {
+        return r.c.text().bytes[r.pos]
     }
     return '\u{0}'
 }
 
 fn blanks(mut r: Reader) {
-    while r.pos < r.bs.len() {
-        let c = r.bs[r.pos]
+    while r.pos < r.c.text().bytes.len() {
+        let c = r.c.text().bytes[r.pos]
         if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
             r.pos += 1
         } else {
@@ -155,8 +157,14 @@ fn hex4(mut r: Reader) -> i64 throws {
 
 // The input's text from byte `from` up to `to`, both offsets at ASCII bytes.
 fn cut(r: Reader, from: i64, to: i64) -> String {
-    // A text cut at ASCII bytes is UTF-8, so nothing is replaced.
-    return r.bs[from..<to].text_lossy()
+    // Both offsets are at ASCII bytes, so each is a position of the text: a
+    // move in bytes tests one byte, and the cut is a copy, not a second UTF-8
+    // check (ADR-text-positions-v3 D4, D8).
+    let t = r.c.text()
+    let start = t.start()
+    let a = start.forward(bytes: from) ?? return String()
+    let b = start.forward(bytes: to) ?? return String()
+    return t.between(a, b).clone()
 }
 
 // The string after its opening quote up to and including the closing one.
@@ -391,12 +399,12 @@ fn value(mut r: Reader, depth: i64) -> Value throws {
 // The value `text` holds, or the `Error` where it is not JSON. Anything but
 // blanks after the value is an error.
 pub fn parse(text: String) -> Value sync throws {
-    let mut r = Reader { bs: text.bytes, pos: 0 }
+    let mut r = Reader { c: text::Cursor(text), pos: 0 }
     let v = value(r, 0) catch {
         throw within(error, "$")
     }
     blanks(r)
-    if r.pos < r.bs.len() {
+    if r.pos < r.c.text().bytes.len() {
         throw within(fail(r, "unexpected character after the value"), "$")
     }
     return v

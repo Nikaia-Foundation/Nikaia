@@ -93,6 +93,9 @@ pub struct BoundsContext {
 	/// The `for` heads that bind several names, by the node walked, with
 	/// the positions of those bound to a whole number.
 	pub whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
+	/// The names a `match` arm binds to a whole number, by the node of the
+	/// arm's body, with their types (#3309).
+	pub whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
 	/// **The length an `Array[T, N]`'s type says**, by the node of the
 	/// array read or counted: `len()` is `N` (#711).
 	pub array_lengths: collections::BTreeMap[i64, i64],
@@ -1086,7 +1089,18 @@ fn bounding_new(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsWalk {
-	let pinned = pinned_in(body, words)
+	let mut pinned = pinned_in(body, words)
+	// **A parameter the function only borrows does not change in the body**
+	// (ADR-prover-walk-v1 D3): a lambda that hands it, or a part of it, to a
+	// call pins it no more than the body itself does, where the body never
+	// binds its name again (#3896).
+	let bound = shape_bound_counts(args, body, context.around, words)
+	for arg in args {
+		let name = words.resolve(arg.name)
+		if !arg.mutable && !arg.keep && (bound.get(name) ?? 0) <= 1 {
+			pinned.remove(name)
+		}
+	}
 	let mut shape = shape_of(args, body, pinned, context.around, words)
 	// **A `comptime` of the module, written as a number or computed by the
 	// build** (ADR-359 D7, #2161), is that number wherever the body does not
@@ -4539,6 +4553,7 @@ fn bounding_forget_length(mut walk: BoundsWalk, mut facts: BoundsFacts, name: re
 		}
 	}
 	facts.facts = kept
+	bounding_forget_literal_tests(walk, facts, name)
 	bounding_rename_axioms(walk, length, true)
 }
 
@@ -4852,6 +4867,9 @@ fn bounding_forget_element(
 /// list is only the root of the written place, every element under it.
 fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> bool {
 	let parts: Vec[ref String] = place.split("|").collect()
+	if parts.len() < 3 {
+		return true
+	}
 	let list = parts[0]
 	let at = parts[1]
 	let rest = parts[2]
@@ -4908,7 +4926,8 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 	given.insert(name.clone(), old)
 	for mut fact in facts.facts {
 		if walk.arena.mentions(fact, name) {
-			fact = walk.arena.substitute(fact, given)
+			let shifted = walk.arena.substitute(fact, given)
+			fact = bounding_sums_folded(walk, shifted)
 		}
 	}
 	// What an axiom said of the old value it says of `was#N` now
@@ -4918,6 +4937,224 @@ fn bounding_shift(mut walk: BoundsWalk, mut facts: BoundsFacts, name: ref String
 	let was = renamed.get(name) ?? return
 	let link = walk.arena.equal(was, old)
 	bounding_push(walk, facts, link)
+}
+
+/// A side of a comparison as a sum: each part that is no sum, keyed by its
+/// text, with its coefficient, and the constant; how many parts and nonzero
+/// constants the side has; whether every coefficient fits.
+struct BoundsSum {
+	keys: Vec[String],
+	parts: Vec[i64],
+	times: Vec[i64],
+	constant: i64,
+	leaves: i64,
+	fits: bool,
+}
+
+/// **A shifted fact with its sums collected** (#3768): `s = s + k` turns
+/// `s == 0` into `s - k == 0`, the next into `s - k - k == 0`, so a chain of
+/// N additions asked N questions over terms of up to N parts, each copied,
+/// made linear and written out. Each side of a comparison (under `&&`, `||`
+/// and `!` too) whose sum names a part twice or holds two constants is
+/// written again with each part once: `s - 2 * k == 0`, the same fact. A
+/// side already that small stays the node it was.
+fn bounding_sums_folded(mut walk: BoundsWalk, fact: i64) -> i64 {
+	return match walk.arena.at(fact) {
+		logic::SolverTerm::Le(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.le(x, y) }
+		},
+		logic::SolverTerm::Lt(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.lt(x, y) }
+		},
+		logic::SolverTerm::Ge(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.ge(x, y) }
+		},
+		logic::SolverTerm::Gt(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.gt(x, y) }
+		},
+		logic::SolverTerm::Eq(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.equal(x, y) }
+		},
+		logic::SolverTerm::Ne(a, b) => {
+			let (x, y) = bounding_sides_folded(walk, a, b)
+			if x == a && y == b { fact } else { walk.arena.unequal(x, y) }
+		},
+		logic::SolverTerm::Not(a) => {
+			let x = bounding_sums_folded(walk, a)
+			if x == a { fact } else { walk.arena.not(x) }
+		},
+		logic::SolverTerm::And(parts) => {
+			let (folded, changed) = bounding_parts_folded(walk, parts)
+			if changed { walk.arena.and(folded) } else { fact }
+		},
+		logic::SolverTerm::Or(parts) => {
+			let (folded, changed) = bounding_parts_folded(walk, parts)
+			if changed { walk.arena.or(folded) } else { fact }
+		},
+		else => fact,
+	}
+}
+
+fn bounding_sides_folded(mut walk: BoundsWalk, a: i64, b: i64) -> (i64, i64) {
+	let x = bounding_sum_folded(walk, a)
+	let y = bounding_sum_folded(walk, b)
+	return (x, y)
+}
+
+fn bounding_parts_folded(mut walk: BoundsWalk, parts: ref Vec[i64]) -> (Vec[i64], bool) {
+	let mut folded: Vec[i64] = []
+	let mut changed = false
+	for part in parts {
+		let x = bounding_sums_folded(walk, part)
+		if x != part {
+			changed = true
+		}
+		folded.push(x)
+	}
+	return (folded, changed)
+}
+
+/// `side` with each part of its sum once, or `side` itself where it is no
+/// smaller so or a coefficient does not fit.
+fn bounding_sum_folded(mut walk: BoundsWalk, side: i64) -> i64 {
+	let mut sum = BoundsSum { keys: [], parts: [], times: [], constant: 0, leaves: 0, fits: true }
+	bounding_sum_parts(walk, side, 1, sum)
+	let mut distinct = sum.keys.len()
+	if sum.constant != 0 {
+		distinct += 1
+	}
+	if !sum.fits || sum.leaves <= distinct {
+		return side
+	}
+	let mut built: i64? = null
+	for (at, part) in sum.parts.iter().enumerate() {
+		let c = sum.times[at]
+		if c == 0 {
+			continue
+		}
+		let size = c.checked_abs() ?? return side
+		let mut term = part
+		if size != 1 {
+			let factor = walk.arena.int(size)
+			term = walk.arena.mul(factor, part)
+		}
+		let so_far = built ?? -1
+		if built == null {
+			built = if c > 0 { term } else { walk.arena.neg(term) }
+		} else if c > 0 {
+			built = walk.arena.add(so_far, term)
+		} else {
+			built = walk.arena.sub(so_far, term)
+		}
+	}
+	let k = sum.constant
+	if k != 0 {
+		let size = k.checked_abs() ?? return side
+		let n = walk.arena.int(size)
+		let so_far = built ?? -1
+		if built == null {
+			built = walk.arena.int(k)
+		} else if k > 0 {
+			built = walk.arena.add(so_far, n)
+		} else {
+			built = walk.arena.sub(so_far, n)
+		}
+	}
+	return built ?? walk.arena.int(0)
+}
+
+/// Adds `sign` times the sum `id` to `sum`.
+fn bounding_sum_parts(walk: ref BoundsWalk, id: i64, sign: i64, mut sum: BoundsSum) {
+	if !sum.fits {
+		return
+	}
+	match walk.arena.at(id) {
+		logic::SolverTerm::Int(n) => {
+			let by = n.checked_mul(sign) ?? 0
+			let total = sum.constant.checked_add(by)
+			if n.checked_mul(sign) == null || total == null {
+				sum.fits = false
+				return
+			}
+			sum.constant = total ?? 0
+			if n != 0 {
+				sum.leaves += 1
+			}
+			return
+		},
+		logic::SolverTerm::Add(a, b) => {
+			bounding_sum_parts(walk, a, sign, sum)
+			bounding_sum_parts(walk, b, sign, sum)
+			return
+		},
+		logic::SolverTerm::Sub(a, b) => {
+			bounding_sum_parts(walk, a, sign, sum)
+			let minus = sign.checked_neg() ?? 0
+			if sign.checked_neg() == null {
+				sum.fits = false
+				return
+			}
+			bounding_sum_parts(walk, b, minus, sum)
+			return
+		},
+		logic::SolverTerm::Neg(a) => {
+			let minus = sign.checked_neg() ?? 0
+			if sign.checked_neg() == null {
+				sum.fits = false
+				return
+			}
+			bounding_sum_parts(walk, a, minus, sum)
+			return
+		},
+		logic::SolverTerm::Mul(a, b) => {
+			let mut factor: i64? = null
+			let mut rest = b
+			match walk.arena.at(a) {
+				logic::SolverTerm::Int(n) => factor = n,
+				else => {},
+			}
+			if factor == null {
+				match walk.arena.at(b) {
+					logic::SolverTerm::Int(n) => {
+						factor = n
+						rest = a
+					},
+					else => {},
+				}
+			}
+			if factor != null {
+				let times = sign.checked_mul(factor ?? 1)
+				if times == null {
+					sum.fits = false
+					return
+				}
+				bounding_sum_parts(walk, rest, times ?? 0, sum)
+				return
+			}
+		},
+		else => {},
+	}
+	let key = walk.arena.text(id)
+	sum.leaves += 1
+	for (at, known) in sum.keys.iter().enumerate() {
+		if known == key {
+			let total = sum.times[at].checked_add(sign)
+			if total == null {
+				sum.fits = false
+				return
+			}
+			sum.times[at] = total ?? 0
+			return
+		}
+	}
+	sum.keys.push(key)
+	sum.parts.push(id)
+	sum.times.push(sign)
 }
 
 /// What holds again after a loop's body or a branch changed `changed`: a
@@ -4963,6 +5200,9 @@ fn bounding_halves(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
+	if names.len() != 2 {
+		return null
+	}
 	match bounding_unwrapped(value) {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let picked = words.resolve(method)
@@ -5043,6 +5283,9 @@ fn bounding_division_halves(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
+	if names.len() != 2 || args.len() != 2 {
+		return null
+	}
 	let ty = context.std_receivers[node_key(call)] ?? ""
 	if !is_whole_number(ty) {
 		return null
@@ -5965,7 +6208,12 @@ fn bounding_derived_asked(
 	if walk.collecting {
 		return proved
 	}
-	let callee = context.around.derived.functions[name] ?? return proved
+	// A candidate of another file of the package is asked as this file's
+	// are, its answers handed back to that file (ADR-prover-found-facts-v1
+	// D11, #1402).
+	let callee = context.around.derived.functions[name]
+		?? context.around.derived.foreign[name]
+		?? return proved
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
@@ -7008,6 +7256,7 @@ fn bounding_combined(mut walk: BoundsWalk, op: ref BinaryOp, l: i64, r: i64) -> 
 		BinaryOp::Sub => return walk.arena.sub(l, r),
 		BinaryOp::Mul => return bounding_product(walk, l, r),
 		BinaryOp::Div => return bounding_quotient(walk, l, r),
+		BinaryOp::Rem => return bounding_remainder_term(walk, l, r),
 		BinaryOp::Shr => return bounding_halved(walk, l, r),
 		BinaryOp::BitXor => {
 			if (walk.arena.constant(l) ?? 0) == 1 {
@@ -7090,6 +7339,20 @@ fn bounding_quotient(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
 	let either = walk.arena.or([not_negative, negative])
 	walk.defining.insert(name, [either])
 	return q
+}
+
+/// **`l % c` for a constant `c >= 1`** (#3369): `l - c * q`, `q` the
+/// quotient `bounding_quotient` names (Part I 2.2: both truncated toward
+/// zero), so `n % 2 == 0` says `n == 2 * q` and `n` is even.
+fn bounding_remainder_term(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
+	let c = walk.arena.constant(r) ?? return null
+	if c < 1 {
+		return null
+	}
+	let q = bounding_quotient(walk, l, r) ?? return null
+	let k = walk.arena.int(c)
+	let cq = walk.arena.mul(k, q)
+	return walk.arena.sub(l, cq)
 }
 
 /// **`l >> k` for a constant `k`** (#1631): a shift right rounds down,
@@ -7478,7 +7741,110 @@ fn bounding_claim(
 	if present != null {
 		return present
 	}
+	let named = bounding_literal_test(walk, expr, facts, words, true)
+	if named != null {
+		return named
+	}
 	return bounding_comparison(walk, expr, facts, context, program, words)
+}
+
+/// **`name == "join"` as a fact of the walk** (#2946): of a path that is
+/// no whole number compared to a text literal, a number of its own,
+/// `name.is#`, equal to the literal's mark where they are equal and unequal
+/// to it where they are not, so a guard `name == "join" && args.len() != 1`
+/// read on the way out of a `return` tells the branch `if name == "join"`
+/// the length, and that branch knows `name` is no other literal either. A
+/// literal's mark is its text read as a number (`bounding_text_mark`), the
+/// same for the same text and another for any other. As a part of
+/// `name`, any change of `name` forgets it (`bounding_forget`,
+/// `bounding_forget_parts`, `bounding_forget_length` and, for a change
+/// that keeps the length, `bounding_forget_literal_tests`).
+fn bounding_literal_test(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	holds: bool,
+) -> i64? {
+	let (op, lhs, rhs) = match expr {
+		Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+		else => return null,
+	}
+	let mut equal = match op {
+		BinaryOp::Eq => true,
+		BinaryOp::Ne => false,
+		else => return null,
+	}
+	if !holds {
+		equal = !equal
+	}
+	let (named, text) = match rhs {
+		Expr::LitStr { text, .. } => (lhs, text),
+		else => match lhs {
+			Expr::LitStr { text, .. } => (rhs, text),
+			else => return null,
+		},
+	}
+	let marked = bounding_text_mark(text) ?? return null
+	let path = path_of(named, words) ?? return null
+	if facts.ints.contains(path) || walk.shape.constants.contains_key(path) {
+		return null
+	}
+	let named_as = walk.arena.var(f"{path}.is#")
+	let mark = walk.arena.int(marked)
+	if equal {
+		return walk.arena.equal(named_as, mark)
+	}
+	return walk.arena.unequal(named_as, mark)
+}
+
+/// **A text literal as a number**: each of at most 10 ASCII letters,
+/// digits or `_` a digit from 1 to 63 in base 64, so two texts have the
+/// same number only where they are the same text, below 2^60. `null` for
+/// any other literal: one with an escape can spell the same text another
+/// way, and two numbers for one text would contradict.
+fn bounding_text_mark(text: ref String) -> i64? {
+	let codes: Vec[scalar] = text.scalars.collect()
+	if codes.is_empty() || codes.len() > 10 {
+		return null
+	}
+	let mut mark = 0
+	let mut scale = 1
+	for c in codes {
+		let code = if c >= '0' && c <= '9' {
+			1 + (c as i64 - '0' as i64)
+		} else if c >= 'A' && c <= 'Z' {
+			11 + (c as i64 - 'A' as i64)
+		} else if c >= 'a' && c <= 'z' {
+			37 + (c as i64 - 'a' as i64)
+		} else if c == '_' {
+			63
+		} else {
+			return null
+		}
+		mark += code * scale
+		scale *= 64
+	}
+	return mark
+}
+
+/// Forgets the flags `bounding_literal_test` holds of `name`, which a
+/// change of its text that keeps its length moves too.
+fn bounding_forget_literal_tests(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+	let under = f"{name}.is#"
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		let mut touched = false
+		for n in walk.arena.variable_ids(fact) {
+			if walk.arena.variable_name(n).starts_with(under) {
+				touched = true
+			}
+		}
+		if !touched {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
 }
 
 /// **`x != null` as a fact of the walk** (#2833): of a nullable whole
@@ -7622,6 +7988,10 @@ fn bounding_denial(
 			let absent = bounding_nullness(walk, expr, facts, words, false)
 			if absent != null {
 				return absent
+			}
+			let unnamed = bounding_literal_test(walk, expr, facts, words, false)
+			if unnamed != null {
+				return unnamed
 			}
 			// **A denied comparison is its opposite** (#1482): `n <= 0`
 			// false states `n > 0`, which the range of `n % 3` reads, where
@@ -10192,6 +10562,30 @@ fn bounding_while(
 	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
 		turn_facts.push(fact)
 	}
+	// **A name every change of a turn moves by a multiple of `k > 1` keeps
+	// its remainder by `k`** (ADR-prover-loops-v1 D5 item 4, as D13's `%`
+	// candidates; #3369): `n - n@ == k * m` for some whole `m`, at each
+	// head and past a loop without `break`, so `i += 2` and `i += 4` from an
+	// even `i` under an even length prove `a[i + 1]`. A step that is the
+	// same on every path already says so through the turns.
+	for (name, low, high, floor) in steps {
+		if floor != null || low == high {
+			continue
+		}
+		let k = bounding_turn_multiple(body, name, words)
+		if k < 2 {
+			continue
+		}
+		let e = bounding_entry_value(walk, facts, name)
+		let now = walk.arena.var(name)
+		let moved = walk.arena.sub(now, e)
+		let m = walk.arena.var(f"#multiple{walk.entries}")
+		walk.entries += 1
+		let by = walk.arena.int(k)
+		let times = walk.arena.mul(by, m)
+		turn_facts.push(walk.arena.le(moved, times))
+		turn_facts.push(walk.arena.ge(moved, times))
+	}
 	// **A name that only takes the counter's values follows it** (ADR-prover-loops-v1
 	// D13, #3261), as one follows a `for` binding: at each head it holds
 	// its value from before the loop or one the counter had, so it lies at
@@ -10263,6 +10657,54 @@ fn bounding_while(
 			bounding_push(walk, facts, below)
 		}
 	}
+}
+
+/// **The greatest step every change of `name` in `block` is a multiple
+/// of** (#3369): the greatest common divisor of the constants its
+/// assignments add or take, at any depth of the `if`s; 1 where one is no
+/// such step, 0 where none changes it. Only for a name
+/// `bounding_turn_steps` took as a counter, which nothing else changes.
+fn bounding_turn_multiple(
+	block: ref Block,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let mut g = 0
+	for each in block.stmts {
+		match each.node {
+			Stmt::Assign { target, op, value } => {
+				let place = path_of(target, words) ?? continue
+				if place != name {
+					continue
+				}
+				let by = bounding_step_by(place, op, value, words) ?? return 1
+				g = bounding_gcd(g, by.abs())
+			},
+			Stmt::Expr(expr) => match expr {
+				Expr::If { then_branch, else_branch, .. } => {
+					g = bounding_gcd(g, bounding_turn_multiple(then_branch, name, words))
+					let other = else_branch ?? continue
+					g = bounding_gcd(g, bounding_turn_multiple(other, name, words))
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return g
+}
+
+/// The greatest common divisor of two numbers not below zero, `a` where
+/// `b` is zero.
+fn bounding_gcd(a: i64, b: i64) -> i64 {
+	let mut x = a
+	let mut y = b
+	while y != 0 {
+		let r = x % y
+		x = y
+		y = r
+	}
+	return x
 }
 
 /// The name `while x < e` compares, or nothing.
@@ -10965,7 +11407,8 @@ fn bounding_steps_push(
 ) -> bool {
 	// `xs.insert(at, v)` grows it by one as a push does (#3262).
 	let named = words.resolve(method)
-	if args.len() != (if named == "insert" { 2 } else { 1 }) {
+	let wanted = if named == "insert" { 2 } else { 1 }
+	if args.len() != wanted || args.len() < 1 {
 		return false
 	}
 	let by = match named {
@@ -11874,7 +12317,7 @@ fn bounding_let(
 		bounding_forget(walk, facts, name)
 		facts.ints.remove(name)
 	}
-	if wide_term != null {
+	if wide_term != null && names.len() == 1 {
 		let exact = wide_term ?? 0
 		let held = words.resolve(names[0])
 		if !walk.arena.mentions(exact, held) {
@@ -11884,7 +12327,7 @@ fn bounding_let(
 			bounding_push(walk, facts, fact)
 		}
 	}
-	if halves != null {
+	if halves != null && names.len() == 2 {
 		facts.ints.insert(words.resolve(names[0]).clone())
 		// The high half of a product is a number, so is a division's rest;
 		// a flag is not.
@@ -14219,18 +14662,46 @@ fn bounding_expr(
 					},
 					else => {},
 				}
+				// **A whole number the arm binds is a number of the arm**
+				// (#3309), as a `let`'s is: in its type's range, and bounded
+				// by what its guard and the tests in its body say.
+				let wholes: collections::BTreeMap[String, String] =
+					context.whole_arms.get(node_key(arm.body))?.clone() ?? collections::BTreeMap()
+				for (name, ty) in wholes {
+					inner.ints.insert(name.clone())
+					let held = Range::held_by_type(ty)
+					if held != null {
+						bounding_bounded(walk, inner, name, held ?? Range::open())
+					}
+				}
 				bounding_maybe_expr(walk, arm.guard, inner, context, program, words, ask)
+				// The arm runs only where its guard holds.
+				match arm.guard {
+					null => {},
+					guard => bounding_assume(walk, inner, guard, context, program, words),
+				}
 				// **An arm's block ends with what it changed** (#1702), as an
 				// `if`'s branch does: walked as a block of the arm, not as a
 				// block inside an expression, which forgets what it changed
 				// before the join could read it. An arm that leaves does not
-				// reach the join.
+				// reach the join, nor does one written as a bare `return`,
+				// `continue`, `break` or `throw` (#3896).
 				let mut leaves = false
 				match arm.body {
 					Expr::Block(block, _) => {
 						leaves = bounding_block(walk, block, inner, context, program, words, ask)
 					},
-					else => bounding_expr(walk, arm.body, inner, context, program, words, ask),
+					else => {
+						leaves = bounding_expr_leaves(
+							walk,
+							arm.body,
+							inner,
+							context,
+							program,
+							words,
+							ask,
+						)
+					},
 				}
 				bounding_extend(changed, bounding_changed_in_expr(arm.body, context, words))
 				if !leaves {
@@ -14582,6 +15053,19 @@ fn bounding_match_join(
 	bound: ref Vec[Vec[String]],
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	// **One arm alone reaches the join** (#3896): what it holds holds past
+	// the `match`, as an `if` whose other branch leaves keeps the facts of
+	// the branch that does not, but of the names its pattern binds, which
+	// end with the arm.
+	if ends.len() == 1 && bound.len() == 1 {
+		facts.ints = ends[0].ints.clone()
+		facts.facts = ends[0].facts.clone()
+		for name in bound[0] {
+			bounding_forget(walk, facts, name)
+			facts.ints.remove(name)
+		}
+		return
+	}
 	if (changed.values.is_empty() && changed.lengths.is_empty()) || ends.len() < 2 {
 		return
 	}
@@ -14944,8 +15428,10 @@ fn bounding_method_call(
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
 		}
 		if context.around.changing_methods.contains(method) {
-			for arg in args {
-				handed.push(path_of(arg, words) ?? continue)
+			for at in 0..<args.len() {
+				if changes_argument(context.around, method, at) {
+					handed.push(path_of(args[at], words) ?? continue)
+				}
 			}
 		}
 		let changed = rules_changed_by(frame, receiver_path, frame_handed(args, words), handed)
@@ -15013,6 +15499,7 @@ fn bounding_method_call(
 			// One that moves or overwrites its items (`sort`, `fill`) changes
 			// each element read by its index (ADR-prover-walk-v1 D5).
 			bounding_forget_element(walk, facts, f"{name}|*|", false)
+			bounding_forget_literal_tests(walk, facts, name)
 		}
 		bounding_append_room(
 			walk,
@@ -15036,9 +15523,12 @@ fn bounding_method_call(
 	// every other argument is `ref`, or a `Bytes` or a text view that no
 	// method changes (ADR-320), and keeps its length and its values.
 	if context.around.changing_methods.contains(method) {
-		for arg in args {
-			bounding_forget_aliases(walk, facts, arg, words)
-			let text = path_of(arg, words) ?? continue
+		for at in 0..<args.len() {
+			if !changes_argument(context.around, method, at) {
+				continue
+			}
+			bounding_forget_aliases(walk, facts, args[at], words)
+			let text = path_of(args[at], words) ?? continue
 			bounding_forget(walk, facts, text)
 		}
 	}
@@ -16032,7 +16522,11 @@ fn changed_by_method(
 	}
 	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if context.around.changing_methods.contains(method) {
-		for arg in args {
+		for at in 0..<args.len() {
+			if !changes_argument(context.around, method, at) {
+				continue
+			}
+			let arg = args[at]
 			bounding_element_changed(arg, words, out)
 			let text = path_of(arg, words) ?? continue
 			out.values.insert(text.clone())
@@ -16096,11 +16590,18 @@ fn bounding_by_frame(
 	// read of a fresh name for the old length, and the length after the
 	// call is at least that, so `r < old` gives `r < xs.len()` again. Where
 	// no fact reads the length there is nothing to keep, and a fresh name
-	// with `len >= old` would only weigh on every later query.
+	// with `len >= old` would only weigh on every later query. The old
+	// length is never negative, as `bounding_new_length`'s (#3796): in a
+	// loop whose head forgot `0 <= len(xs)`, `let before = xs.len()` then
+	// a call that grows `xs` kept `before == old` alone, and `before - 5`
+	// stood unproved.
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {
 		if frame_only_grows(changed, name) && bounding_reads_name(walk, facts, length_of(name)) {
 			let old = bounding_rename(walk, facts, length_of(name))
+			let zero = walk.arena.int(0)
+			let floor = walk.arena.ge(old, zero)
+			bounding_push(walk, facts, floor)
 			grown.push((name.clone(), old))
 		}
 	}

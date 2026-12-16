@@ -323,12 +323,23 @@ pub fn bounds_report_derived(derived: ref Vec[String], source: ref String) -> Ve
 	let mut out: Vec[String] = []
 	for row in derived {
 		let parts: Vec[String] = row.split("\t").collect()
-		if parts.len() != 3 {
+		if parts.len() != 3 && parts.len() != 4 {
 			continue
 		}
 		let mut lines: Vec[String] = []
 		for byte in parts[2].split(" ") {
+			if byte != "" {
 			lines.push(bounds_report_line(source, text::parse_i64(byte) ?? 0).to_string())
+		}
+		}
+		// **Calls in the package's other files** (ADR-prover-found-facts-v1 D11, #1402).
+		if parts.len() == 4 {
+			if lines.is_empty() {
+				out.push(f"{parts[0]}: {parts[1]}, proved at the calls in the package's other files")
+			} else {
+				out.push(f"{parts[0]}: {parts[1]}, proved at the calls on lines {lines.join(", ")} and in the package's other files")
+			}
+			continue
 		}
 		out.push(f"{parts[0]}: {parts[1]}, proved at the calls on lines {lines.join(", ")}")
 	}
@@ -649,7 +660,15 @@ fn bounds_report_site(
 				let proved = facts.proven_indices.contains(key)
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_index(given[0], given[1], args, body, words, source, walk.gate)
+					blocked = blocked_index(
+						given[0],
+						given[1],
+						args,
+						body,
+						words,
+						source,
+						walk.gate,
+					)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),

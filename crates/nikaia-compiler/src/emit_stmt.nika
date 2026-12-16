@@ -388,7 +388,9 @@ impl EmitState {
 		}
 
 		let pad = "    ".repeat(depth)
-		let inner_pad = "    ".repeat(depth + 1)
+		// The depth of its statements, counted once (#2946).
+		let deeper = depth + 1
+		let inner_pad = "    ".repeat(deeper)
 
 		out.push("{\n")
 		if opening != null {
@@ -437,7 +439,7 @@ impl EmitState {
 							host,
 							block.stmts[i].node,
 							block.stmts[i].span,
-							depth + 1,
+							deeper,
 							tail.at(i, last),
 							flow,
 							scope,
@@ -465,7 +467,7 @@ impl EmitState {
 								value,
 								host,
 								args[1],
-								depth + 1,
+								deeper,
 								beside,
 								scope,
 							)
@@ -477,7 +479,7 @@ impl EmitState {
 									count,
 									host,
 									args[0],
-									depth + 1,
+									deeper,
 									beside.inferred(),
 									scope,
 								)
@@ -489,7 +491,7 @@ impl EmitState {
 									count,
 									host,
 									args[0],
-									depth + 1,
+									deeper,
 									beside,
 									scope,
 								)
@@ -543,7 +545,7 @@ impl EmitState {
 				host,
 				block.stmts[i].node,
 				block.stmts[i].span,
-				depth + 1,
+				deeper,
 				here,
 				flow,
 				scope,
@@ -1419,6 +1421,9 @@ impl EmitState {
 					out.push(f" let {local} = nikaia_std::num::value({local});")
 				}
 			}
+			return
+		}
+		if names.len() == 0 {
 			return
 		}
 		let bound = emit_text(world, names[0])
@@ -2979,6 +2984,9 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// The depth of the loop's body and of what it walks, counted once
+		// (#2946).
+		let deeper = depth + 1
 		// **A loop with a `catch` handles its step in place** (ADR-loop-failure-v2
 		// D8): the parser's `each` would hand the failure out of the walk.
 		let each = handler == null && self.emit_stmt_each_walk(world, iter, at, flow)
@@ -3072,7 +3080,7 @@ impl EmitState {
 				written,
 				host,
 				block,
-				depth + 2,
+				deeper + 1,
 				flow.inside_a_loop().handling(enveloped),
 				inside,
 				EmitTail::Statement,
@@ -3173,7 +3181,7 @@ impl EmitState {
 			}
 			let stepped_bound = if pool != null { "__nikaia_line" } else { bound.clone() }
 			let pad = "    ".repeat(depth)
-			let inner = "    ".repeat(depth + 1)
+			let inner = "    ".repeat(deeper)
 			// **The steps between the stream and the loop are the loop's**
 			// (ADR-chain-loop-v2 D6, #2899): `filter`, `take`, `skip` and
 			// `step_by` are conditions and counters before the body, over
@@ -3221,14 +3229,14 @@ impl EmitState {
 						"__nikaia_item",
 						"__nikaia_view",
 						true,
-						depth + 1,
+						deeper,
 						flow,
 						scope,
 					)
 					out.push("{\n")
 					out.push(inner)
 					out.push("let mut __nikaia_sequence = ")
-					self.emit_expr(world, walk, out, host, root, depth + 1, flow, scope)
+					self.emit_expr(world, walk, out, host, root, deeper, flow, scope)
 					out.push(".in_pool(2);\n")
 					out.push(inner)
 					out.append(lets)
@@ -3240,7 +3248,7 @@ impl EmitState {
 						out,
 						host,
 						body,
-						depth + 1,
+						deeper,
 						flow.inside_a_loop(),
 						scope,
 						EmitTail::Statement,
@@ -3292,7 +3300,7 @@ impl EmitState {
 						"__nikaia_item",
 						"__nikaia_view",
 						false,
-						depth + 1,
+						deeper,
 						flow,
 						scope,
 					)
@@ -3305,7 +3313,7 @@ impl EmitState {
 						out,
 						host,
 						root,
-						depth + 1,
+						deeper,
 						flow,
 						scope,
 					)
@@ -3320,7 +3328,7 @@ impl EmitState {
 						out,
 						host,
 						body,
-						depth + 1,
+						deeper,
 						flow.inside_a_loop(),
 						scope,
 						EmitTail::Statement,
@@ -3335,7 +3343,7 @@ impl EmitState {
 			out.push("{\n")
 			out.push(inner)
 			out.push("let mut __nikaia_sequence = ")
-			self.emit_expr(world, walk, out, host, walked, depth + 1, flow, scope)
+			self.emit_expr(world, walk, out, host, walked, deeper, flow, scope)
 			// A produced sequence is walked by value (ADR-105 D2).
 			out.push(f"{opened};\n")
 			out.push(inner)
@@ -3354,7 +3362,7 @@ impl EmitState {
 					"__nikaia_text",
 					"__nikaia_view",
 					true,
-					depth + 1,
+					deeper,
 					flow,
 					scope,
 				)
@@ -3372,7 +3380,7 @@ impl EmitState {
 					out,
 					host,
 					body,
-					depth + 1,
+					deeper,
 					flow.inside_a_loop(),
 					scope,
 					EmitTail::Statement,
@@ -3392,7 +3400,7 @@ impl EmitState {
 				out,
 				host,
 				body,
-				depth + 1,
+				deeper,
 				flow.inside_a_loop(),
 				scope,
 				EmitTail::Statement,

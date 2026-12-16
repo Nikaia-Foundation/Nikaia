@@ -577,6 +577,8 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
             reads: &nikaia::assets::Reads::none(),
             // …and it is no package's own test program (ADR-403 D1).
             tested: &std::collections::BTreeSet::new(),
+            // …and its facts are worked out by the check itself.
+            package: None,
         },
         &path,
         source,

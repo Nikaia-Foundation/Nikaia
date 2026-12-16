@@ -248,7 +248,7 @@ pub(crate) fn const_field_type(declared: Option<&Vec<FieldContract>>, field: &st
 }
 
 pub(crate) fn nth_type(declared: &[Ty], at: i64) -> Option<Ty> {
-    if at < declared.len() as i64 { return Some((*(&declared[nikaia_std::index::at(at)])).clone()); }
+    if ((at) as usize) < declared.len() { return Some((*unsafe { nikaia_std::proven::read(&declared, (at) as usize) }).clone()); }
     None
 }
 

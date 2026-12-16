@@ -2273,106 +2273,61 @@ impl SvTh for SvSimplex {
 
 	/// `check(final, limit)`: whether what is asserted has rational values
 	/// (not final) or integer ones (final, branch-and-bound within
-	/// `limit.cases` splits).
+	/// `limit.cases` splits). The splits are searched on a stack of
+	/// `SvBranch` frames, not by `check` calling itself: nested once per
+	/// split, a case budget of 2^40 ran the stack out (#3894).
 	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
-		let relaxed = self.feasible(book)
-		match relaxed {
-			SvChecked::Consistent => {},
-			else => {
-				return relaxed
-			},
-		}
-		if self.gcd_test && !self.big_on {
-			let failed = self.gcd_conflict(book)
-			if failed != null {
-				self.gcd_conflicts += 1
-				return SvChecked::Conflict(failed ?? return self.overflow())
-			}
-		}
-		if !final {
-			return SvChecked::Consistent
-		}
-		let v = if self.big_on { self.big_fractional() } else { self.fractional() }
-		if v < 0 {
-			if self.big_on {
-				self.found = self.big_integer_values() ?? return self.big_unknown()
-				self.found_real = self.big_rational_values() ?? collections::BTreeMap()
-				return SvChecked::Consistent
-			}
-			self.found = self.integer_values()
-			self.found_real = self.rational_values() ?? collections::BTreeMap()
-			return SvChecked::Consistent
-		}
-		if self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
-			let b = self.fractional_basic()
-			if b >= 0 {
-				let cut = self.cut_check(b, limit, book)
-				if cut != null {
-					return cut ?? self.overflow()
+		let mut got = self.check_node(final, limit, book)
+		let mut frames: Vec[SvBranch] = []
+		while true {
+			let split = self.split_of(got)
+			if split != null {
+				// Down: a new split, its first side next.
+				frames.push(SvBranch { split: split ?? return got, side: 0, level: self.level(), refuted: [] })
+			} else {
+				// Up: the side's answer goes to the split that searched it.
+				let at = frames.len() - 1
+				if at < 0 {
+					return got
 				}
+				self.backtrack(frames[at].level)
+				let side = frames[at].split.lits[frames[at].side]
+				let mut refuted = false
+				match got {
+					SvChecked::Conflict(clause) => {
+						if clause.lits.contains(sv_sx_not(side)) {
+							frames[at].refuted.push(clause.clone())
+							refuted = true
+						}
+					},
+					else => {},
+				}
+				if !refuted {
+					// Refuted without this side, so is the split; or not
+					// refuted: either way the answer goes up as it is.
+					frames.truncate(at)
+					continue
+				}
+				if frames[at].side == 1 {
+					got = self.split_learned(frames[at], book)
+					frames.truncate(at)
+					continue
+				}
+				frames[at].side = 1
 			}
-		}
-		if self.splits >= limit.cases {
-			return SvChecked::Unknown(LgUnknown::TooManyCases)
-		}
-		self.splits += 1
-		let col = self.var_col[v]
-		let k = if self.big_on { self.big_split_point(v) ?? return self.big_unknown() } else {
-			self.split_point(v) ?? return self.overflow()
-		}
-		let le = SvRow {
-			cols: [col.checked_u32() ?? return self.overflow()],
-			ks: [1],
-			constant: k.checked_neg() ?? return self.overflow(),
-		}
-		let ge = SvRow {
-			cols: [col.checked_u32() ?? return self.overflow()],
-			ks: [-1],
-			constant: k.checked_add(1) ?? return self.overflow(),
-		}
-		let split = book.split(le, ge) ?? return self.overflow()
-		if !self.branching {
-			return SvChecked::Lemmas([split])
-		}
-		let mut refuted: Vec[SvClause] = []
-		for side in split.lits {
-			let level = self.level()
+			// The frame's side asserted on a level of its own, then checked.
+			let at = frames.len() - 1
+			let side = frames[at].split.lits[frames[at].side]
 			self.push_level()
-			let mut got = self.assert(side, book)
+			got = self.assert(side, book)
 			match got {
 				SvChecked::Consistent => {
-					got = self.check(true, limit, book)
+					got = self.check_node(true, limit, book)
 				},
 				else => {},
 			}
-			self.backtrack(level)
-			match got {
-				SvChecked::Conflict(clause) => {
-					if !clause.lits.contains(sv_sx_not(side)) {
-						// Refuted without this side: so is the branch.
-						return SvChecked::Conflict(clause)
-					}
-					refuted.push(clause)
-				},
-				else => {
-					return got
-				},
-			}
 		}
-		// Each side's clause, unit on the side's negation, then the split's
-		// clause false: learned by unit propagation through the three.
-		let mut lits: Vec[u32] = []
-		for c in refuted {
-			for l in c.lits {
-				let side = sv_sx_not(l)
-				if !split.lits.contains(side) && !lits.contains(l) {
-					lits.push(l)
-				}
-			}
-		}
-		lits.sort()
-		let id = book.learn(lits.clone(), [refuted[0].id, refuted[1].id, split.id])
-		return SvChecked::Conflict(SvClause { id: id, lits: lits })
+		return got
 	}
 
 	/// `propagate()`: each literal of the book's atoms, neither asserted nor
@@ -3087,6 +3042,109 @@ impl SvSimplex {
 	}
 }
 
+impl SvSimplex {
+	/// One node of `check`: the relaxation, the GCD test, the model where
+	/// it is integer, a cut, else the split on a fractional variable,
+	/// answered as its one lemma.
+	fn check_node(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
+		let relaxed = self.feasible(book)
+		match relaxed {
+			SvChecked::Consistent => {},
+			else => {
+				return relaxed
+			},
+		}
+		if self.gcd_test && !self.big_on {
+			let failed = self.gcd_conflict(book)
+			if failed != null {
+				self.gcd_conflicts += 1
+				return SvChecked::Conflict(failed ?? return self.overflow())
+			}
+		}
+		if !final {
+			return SvChecked::Consistent
+		}
+		let v = if self.big_on { self.big_fractional() } else { self.fractional() }
+		if v < 0 {
+			if self.big_on {
+				self.found = self.big_integer_values() ?? return self.big_unknown()
+				self.found_real = self.big_rational_values() ?? collections::BTreeMap()
+				return SvChecked::Consistent
+			}
+			self.found = self.integer_values()
+			self.found_real = self.rational_values() ?? collections::BTreeMap()
+			return SvChecked::Consistent
+		}
+		if self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
+			let b = self.fractional_basic()
+			if b >= 0 {
+				let cut = self.cut_check(b, limit, book)
+				if cut != null {
+					return cut ?? self.overflow()
+				}
+			}
+		}
+		if self.splits >= limit.cases {
+			return SvChecked::Unknown(LgUnknown::TooManyCases)
+		}
+		self.splits += 1
+		let col = self.var_col[v]
+		let k = if self.big_on { self.big_split_point(v) ?? return self.big_unknown() } else {
+			self.split_point(v) ?? return self.overflow()
+		}
+		let le = SvRow {
+			cols: [col.checked_u32() ?? return self.overflow()],
+			ks: [1],
+			constant: k.checked_neg() ?? return self.overflow(),
+		}
+		let ge = SvRow {
+			cols: [col.checked_u32() ?? return self.overflow()],
+			ks: [-1],
+			constant: k.checked_add(1) ?? return self.overflow(),
+		}
+		let split = book.split(le, ge) ?? return self.overflow()
+		return SvChecked::Lemmas([split])
+	}
+
+	/// The split `check_node` answered, where `check` searches it itself.
+	fn split_of(ref self, got: ref SvChecked) -> SvClause? {
+		if !self.branching {
+			return null
+		}
+		return match got {
+			SvChecked::Lemmas(ls) => if ls.len() == 1 { ls[0].clone() } else { null },
+			else => null,
+		}
+	}
+
+	/// The clause a split learns once both its sides are refuted, each
+	/// side's clause unit on the side's negation and the split's clause
+	/// false: learned by unit propagation through the three.
+	fn split_learned(ref self, at: ref SvBranch, mut book: SvBook) -> SvChecked {
+		let mut lits: Vec[u32] = []
+		for c in at.refuted {
+			for l in c.lits {
+				let side = sv_sx_not(l)
+				if !at.split.lits.contains(side) && !lits.contains(l) {
+					lits.push(l)
+				}
+			}
+		}
+		lits.sort()
+		let id = book.learn(lits.clone(), [at.refuted[0].id, at.refuted[1].id, at.split.id])
+		return SvChecked::Conflict(SvClause { id: id, lits: lits })
+	}
+}
+
+/// A split `check` searches: the side it is on (0 or 1), the level below
+/// that side's, and the clauses that refuted its sides so far.
+struct SvBranch {
+	split: SvClause,
+	side: i64,
+	level: i64,
+	refuted: Vec[SvClause],
+}
+
 /// What pivoting one violated row gave `feasible`.
 pub enum SvPivoted {
 	/// The row pivoted.
@@ -3585,6 +3643,32 @@ test "big_budget bounds each stage past i64, not the query" {
 		"u <= -1: consistent, returned 2",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+// #3894: `check` searches its splits on a stack of frames, not by calling
+// itself, so a case budget deep enough to nest thousands of splits keeps
+// the call stack as it is: `x = y, x + y - 2z = 1` has no integer point
+// and no bound, branching alone never ends it, and 4096 nested splits
+// end at the budget, every level given back.
+fn sv_simplex_test_branch_deep(cases: i64) -> String {
+	let atoms = [sv_simplex_test_eq([1, -1], 0), sv_simplex_test_eq([1, 1, -2], -1)]
+	let query = SvQuery { atoms: atoms, clauses: [], columns: 3, reals: [] }
+	let mut book = sv_book(query) ?? return "no value"
+	let mut limit = lg_budget()
+	limit.cases = cases
+	let mut theory = sv_simplex(["x", "y", "z"])
+	theory.gcd_test = false
+	theory.cut_kind = "none"
+	theory.push_level()
+	theory.assert(sv_lit(0, false), book)
+	theory.assert(sv_lit(1, false), book)
+	let got = theory.check(true, limit, book)
+	return f"{sv_simplex_test_said_by(got)}, {theory.splits} splits, level {theory.level()}"
+}
+
+test "4096 nested splits end at the case budget without running the stack out" {
+	let out = sv_simplex_test_branch_deep(4096)
+	assert(out == "unknown (cases), 4096 splits, level 1")
 }
 
 // #3439: past `i64` the entering variable is scored as in `i64`, the

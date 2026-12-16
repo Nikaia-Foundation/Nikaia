@@ -1314,7 +1314,12 @@ fn check_core_flow_narrow_set(
 			continue
 		}
 		let name: String = match written[i] {
-			MatchPattern::Path(one) => world.words.resolve(one[0]).clone(),
+			MatchPattern::Path(one) => {
+				if one.len() == 0 {
+					continue
+				}
+				world.words.resolve(one[0]).clone()
+			},
 			else => continue,
 		}
 		let ty: Ty = parts.get(name)?.clone() ?? continue
@@ -1821,6 +1826,22 @@ fn check_core_flow_arm[H: CheckHost](
 	state.a_struct_pattern_that_leaves_fields_out(world, arm.pattern, typed, span)
 	check_core_flow_guard_box(state, world, host, arm.pattern, arm.body, arm.guard)
 	let parts = check_core_flow_parts(state, world, arm.pattern, typed, lendable, arm.body)
+	// **A whole number the arm binds is a number of the bounds walk**
+	// (#3309), as a `let`'s is: what a guard says of it is kept.
+	let mut wholes: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, ty) in parts {
+		match ty {
+			Ty::Named { name: of, args, .. } => {
+				if args.is_empty() && is_whole_number(of) {
+					wholes.insert(name.clone(), of.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	if !wholes.is_empty() {
+		state.facts.whole_arms.insert(id_of(arm.body) as i64, wholes)
+	}
 	let a_list = check_core_flow_a_list(arm.pattern)
 	// **A list's `get` of a tuple is a view of the element below** (`Option<&T>`),
 	// and so are the arm's names for it and its parts; a map's too (#1181).

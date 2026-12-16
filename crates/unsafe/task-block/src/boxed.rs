@@ -18,7 +18,7 @@
 //! A clone is built outside: where the clone goes is not the original's
 //! site.
 
-use crate::{Place, Where, full};
+use crate::{Block, Place, Where, full};
 use allocator_api2::alloc::{Allocator, Layout};
 use std::marker::PhantomData;
 use std::ptr::NonNull;
@@ -65,11 +65,35 @@ impl<T> Boxed<T> {
         Boxed::at(value, crate::place::Turn)
     }
 
+    /// **[`Boxed::placed`] in the block at hand** (#3865): `block` is the
+    /// one [`here`](crate::here) handed, so the cut reads no thread-local.
+    #[inline]
+    #[track_caller]
+    pub fn placed_in(value: T, block: &Block) -> Boxed<T> {
+        Boxed::at_in(value, crate::place::Block, Some(block))
+    }
+
+    /// **[`Boxed::turned`] in the block at hand** (#3865), as
+    /// [`Boxed::placed_in`].
+    #[inline]
+    #[track_caller]
+    pub fn turned_in(value: T, block: &Block) -> Boxed<T> {
+        Boxed::at_in(value, crate::place::Turn, Some(block))
+    }
+
     /// A box built at `place`. Always inlined (#3560): its fast path is a
     /// bump and a store, cheaper than the call.
     #[inline(always)]
     #[track_caller]
     pub fn at(value: T, place: impl Place) -> Boxed<T> {
+        Boxed::at_in(value, place, None)
+    }
+
+    /// [`Boxed::at`] in `block` where one is at hand, else in the running
+    /// task's.
+    #[inline(always)]
+    #[track_caller]
+    fn at_in(value: T, place: impl Place, block: Option<&Block>) -> Boxed<T> {
         let layout = Layout::new::<T>();
         if layout.size() == 0 {
             // Nothing to allocate: a dangling, aligned pointer holds a
@@ -82,7 +106,11 @@ impl<T> Boxed<T> {
         // The cut without a call first (#3560): the value then lives across
         // no call, and the fast path keeps no frame. Outside, `quick` is
         // `None` while building, and the allocator serves at once.
-        if let Some(memory) = place.at().quick(layout) {
+        let quick = match block {
+            Some(block) => place.at().quick_in(block, layout),
+            None => place.at().quick(layout),
+        };
+        if let Some(memory) = quick {
             let ptr = memory.cast::<T>();
             // SAFETY: fresh memory with `T`'s layout, written once.
             unsafe { ptr.as_ptr().write(value) };

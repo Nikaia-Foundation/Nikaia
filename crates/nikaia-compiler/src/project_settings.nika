@@ -697,7 +697,7 @@ pub fn project_settings_chosen_cpu(
 		let named = levels.iter().map(fn(known) { f"`{known}`" }).collect().join(", ")
 		throw ProjectSettingsRefusal::Refused(f"`--cpu={level}` is not a CPU level of `{target_name}`. Its levels are: {named}.")
 	}
-	return if level != levels[0] { level } else { null }
+	return if levels.len() == 0 || level != levels[0] { level } else { null }
 }
 
 /// The CPU level as a dimension of the compiled `std` (ADR-002 D6): empty

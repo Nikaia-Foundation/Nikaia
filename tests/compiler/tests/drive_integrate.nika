@@ -84,10 +84,18 @@ fn main() throws {
     println("== the integrator merges it")
     let said = drive(nikaia, repo, red, ["--queue-merge-using", "echo regenerated > crates/nikaia-compiler/src/lowered/a.rs", "true", "true", "briefs/red", "bugs", "solver", "map"])
     println(named(lane, named(red, said)))
-    println(named(red, sh(red, "git log --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
+    println(named(red, sh(red, "git log --first-parent --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
     println("== merged again")
     println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", "false", "false", "true", "briefs/red", "bugs"]))))
     println("== once it is on develop")
     sh(red, "git push -q origin HEAD:develop")
     println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
+    // A batch whose generated files cannot be made again: the build fails
+    // from develop's compiler, and the lane's compiler does not build (no
+    // Cargo project here); the batch stays in HEAD, with the reset named.
+    println("== a batch that does not regenerate")
+    sh(base, f"git clone -q -b develop origin.git red2; cd red2; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2")
+    let red2 = f"{base}/red2"
+    let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
+    println(named(lane, named(red2, failed)))
 }

@@ -145,7 +145,7 @@ pub(crate) fn check_simd_method_result(on: &Ty, method: &str) -> Option<Ty> {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_literal(value: &Expr) -> i64 {
     match value {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { -1 } else if value > 64u64 { 64 } else { i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { -1 } else if value > 64u64 { 64 } else { value as i64 } },
         _ => -1,
     }
 }
@@ -318,16 +318,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_shuffle_out_of_lanes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, args: &[Expr], span: &Span) {
-        if method != "shuffle" || args.len() != 1 || check_simd_kind(on) != "Fixed" { return; }
-        let count = check_simd_count_of(on);
-        let indices = check_simd_constant_indices(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+        let two = method == "shuffle_with";
+        if method != "shuffle" && !two || check_simd_kind(on) != "Fixed" { return; }
+        let wanted: i64 = if two { 2 } else { 1 };
+        if (args.len() as i64) != wanted { return; }
+        let lanes = check_simd_count_of(on);
+        let count = if two { 2 * lanes } else { lanes };
+        let indices = check_simd_constant_indices(world, unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(wanted, 1)) as usize) });
         if indices.is_none() {
-            self.findings.push(check_refusal("NK1298", span, String::from("A shuffle's indices are written as constants."), vec![String::from("The indices of a shuffle become part of the instruction: a `pshufb` takes them as a constant table, and the checker proves each within the lanes.")], Some(String::from("Write them as `simd::Fixed::from([…])` of literals, each below the lane count."))));
+            self.findings.push(check_refusal("NK1298", span, String::from("A shuffle's indices are written as constants."), vec![String::from("The indices of a shuffle become part of the instruction: a `pshufb` takes them as a constant table, and the checker proves each within the lanes.")], Some(String::from("Write them as `simd::Fixed::from([…])` of literals, each below the lane count, or below twice it for `shuffle_with`."))));
             return;
         }
         for index in nikaia_std::index::or(indices, || vec![].into()) {
             if count > 0 && index >= count {
-                self.findings.push(check_refusal("NK1298", span, format!("The shuffle index {} is outside the {} lanes of a `{}`.", index, count, on.shown()), vec![nikaia_std::block::Text::from(format!("Each index names a lane, from 0 to {}.", unsafe { nikaia_std::proven::sub::<i64>(count, 1) }).to_string())], Some(nikaia_std::block::Text::from(format!("Write an index below {}.", count).to_string()))));
+                self.findings.push(check_refusal("NK1298", span, check_simd_shuffle_outside(two, index, count, on), vec![check_simd_shuffle_names(two, lanes)], Some(nikaia_std::block::Text::from(format!("Write an index below {}.", count).to_string()))));
                 return;
             }
         }
@@ -473,7 +477,21 @@ pub(crate) fn check_simd_least(a: Option<i64>, b: Option<i64>) -> Option<i64> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_integer_only(method: &str) -> bool { matches!(method, "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "saturating_add" | "saturating_sub" | "wrapping_sum" | "shuffle" | "dot_pairs" | "widen" | "narrow_saturating") }
+pub(crate) fn check_simd_shuffle_outside(two: bool, index: i64, count: i64, on: &Ty) -> String {
+    if two { return format!("The shuffle index {} is outside the {} lanes of two `{}`.", index, count, on.shown()); }
+    format!("The shuffle index {} is outside the {} lanes of a `{}`.", index, count, on.shown())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_shuffle_names(two: bool, lanes: i64) -> String {
+    if two { return format!("Each index names a lane of the two vectors written one after the other: 0 to {} one of `self`, {} to {} one of the other.", lanes - 1, lanes, 2 * lanes - 1); }
+    format!("Each index names a lane, from 0 to {}.", lanes - 1)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_integer_only(method: &str) -> bool { matches!(method, "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "saturating_add" | "saturating_sub" | "wrapping_sum" | "dot_pairs" | "widen" | "narrow_saturating") }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

@@ -927,13 +927,19 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             );
         }
         Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
+            nikaia::bounds::walk_afresh();
             return lower_std_bounds(
                 sysroot.clone(),
                 &args.checks,
                 [args.bounds, args.asserts, args.findings],
             );
         }
-        Command::LowerStd { sysroot } => return lower_std(sysroot.clone()),
+        Command::LowerStd { sysroot } => {
+            // **`lower-std` walks every file afresh** (ADR-prover-loops-v1
+            // D19): the books it writes are the walk's of this compiler.
+            nikaia::bounds::walk_afresh();
+            return lower_std(sysroot.clone());
+        }
         Command::Describe {
             crate_name,
             project,

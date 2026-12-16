@@ -1,0 +1,29 @@
+// ADR-views-v5 D5: a struct literal lends a text parameter moved into it only
+// while the struct stays in the function (#3930). Pushed into a `mut`
+// parameter, it leaves, and so does the text: `stored` keeps `text`.
+struct R {
+	t: String,
+	pos: i64,
+}
+
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn stored(text: String, mut all: Vec[R]) {
+	let r = R { t: text, pos: 0 }
+	all.push(r)
+}
+
+fn made(from: String) -> String {
+	let mut t = String()
+	t.push_str(from)
+	return t
+}
+
+fn main() throws {
+	let mut all: Vec[R] = []
+	stored(made("abc"), all)
+	println(all.len())
+	println(hold(made("kept")))
+}

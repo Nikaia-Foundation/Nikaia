@@ -1620,6 +1620,9 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 	let mut made: i64 = 0
 	while !chunks.is_empty() {
 		let chunk = chunks.pop() ?? break
+		if chunk.len() == 0 {
+			continue
+		}
 		let dir = own.join(f"batch-{made}")
 		made = made + 1
 		fs::create_dir(dir.join("project").join("src"), fs::Root::Anywhere; recursive: true)
@@ -2478,6 +2481,9 @@ pub fn project_tests_report_failures(failed: ref Vec[ProjectTestsFailed]) throws
 /// wrote or ended how. A child's standard error is untrusted (ADR-398): each
 /// line of its difference is escaped.
 fn project_tests_explain_settings(outcomes: ref Vec[(String, ProjectTestsOutcome)]) throws {
+	if outcomes.len() == 0 {
+		return
+	}
 	let base = outcomes[0].1
 	let named = outcomes[0].0
 	for (setting, outcome) in outcomes[1..<outcomes.len()] {

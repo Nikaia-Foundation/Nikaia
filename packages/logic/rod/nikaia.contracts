@@ -944,6 +944,13 @@ places = true
 views = ["limit: borrowed"]
 signature = "(ref mut self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
 
+[fn."logic::SvSimplex::check_node"]
+sync = "inferred"
+panics = true
+places = true
+views = ["limit: borrowed"]
+signature = "(ref mut self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
+
 [fn."logic::SvSimplex::column_var"]
 sync = "inferred"
 panics = false
@@ -1282,6 +1289,21 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> Vec[u32]"
+
+[fn."logic::SvSimplex::split_learned"]
+sync = "inferred"
+keeps = ["at"]
+panics = true
+touches = []
+views = ["at: borrowed"]
+signature = "(ref self, keep at: ref logic::SvBranch, mut book: logic::SvBook) -> logic::SvChecked"
+
+[fn."logic::SvSimplex::split_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["got: borrowed"]
+signature = "(ref self, got: ref logic::SvChecked) -> logic::SvClause?"
 
 [fn."logic::SvSimplex::split_point"]
 sync = "inferred"
@@ -2210,7 +2232,7 @@ signature = "(lin: ref logic::LgLin) -> String"
 
 [fn."logic::lg_atom_at"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[logic::LgSexp], at: i64) -> String"
@@ -2435,7 +2457,7 @@ signature = "(list: ref Vec[String], text: ref String) -> bool"
 
 [fn."logic::lg_head"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[logic::LgSexp]) -> String"
@@ -2483,14 +2505,14 @@ signature = "(rest: ref Vec[logic::LgPart], at: i64, keep part: logic::LgPart) -
 
 [fn."logic::lg_is_atom"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[logic::LgSexp], at: i64) -> bool"
 
 [fn."logic::lg_is_empty_list"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[logic::LgSexp], at: i64) -> bool"
@@ -4383,7 +4405,7 @@ signature = "(run: ref logic::SvEngineRun, work: i64) -> logic::SvEngineRun"
 
 [fn."logic::sv_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
@@ -5113,6 +5135,12 @@ panics = true
 places = true
 signature = "() -> String"
 
+[fn."logic::sv_simplex_test_branch_deep"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(cases: i64) -> String"
+
 [fn."logic::sv_simplex_test_calls"]
 sync = "inferred"
 panics = true
@@ -5568,7 +5596,7 @@ signature = "(parts: ref Vec[logic::SvPart]) -> logic::SvMult?"
 
 [fn."logic::sv_sx_not"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(l: u32) -> u32"
 
@@ -6433,6 +6461,12 @@ hashes = true
 [type."logic::SvBound"]
 pub = true
 fields = ["pub row: logic::SvRow", "pub rel: logic::SvRel"]
+compares = true
+equates = true
+hashes = true
+
+[type."logic::SvBranch"]
+fields = ["split: logic::SvClause", "side: i64", "level: i64", "refuted: Vec[logic::SvClause]"]
 compares = true
 equates = true
 hashes = true

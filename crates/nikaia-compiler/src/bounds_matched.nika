@@ -403,6 +403,51 @@ fn bm_each(
 	return out
 }
 
+/// **Which arguments each changing method takes `mut`** (#2946): of every
+/// method the ledgers describe that takes a parameter other than its
+/// receiver `mut`, by its last name as `bm_changing_methods` keys it, `true`
+/// at each position past the receiver whose parameter is `mut`. Methods of
+/// one name are joined: a position any of them takes `mut` is `true`.
+fn bm_changing_params(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for ledger in ledgers {
+		for (key, contract) in ledger.functions {
+			let signature = contract.signature ?? continue
+			let mut method = false
+			let mut params: Vec[bool] = []
+			for (name, _) in signature.params {
+				if name == "self" {
+					method = true
+				} else {
+					params.push(signature.mutable.contains(name))
+				}
+			}
+			if !method || !params.iter().any(fn(m) { m }) {
+				continue
+			}
+			changing_params_join(out, (key.rsplit("::").next() ?? "").clone(), params)
+		}
+	}
+	return out
+}
+
+/// Joins `params` into what `out` holds of `name`: `true` where either is.
+fn changing_params_join(
+	mut out: collections::BTreeMap[String, Vec[bool]],
+	name: String,
+	params: Vec[bool],
+) {
+	let mut joined = out.get(name)?.clone() ?? []
+	for k in 0..<params.len() {
+		if k < joined.len() {
+			joined[k] = joined[k] || params[k]
+		} else {
+			joined.push(params[k])
+		}
+	}
+	out.insert(name, joined)
+}
+
 /// **The methods the ledgers describe that change what they are handed**: one
 /// that takes a parameter other than its receiver `mut` (ADR-views-v5 D3), by its
 /// last name (`fs::File::read`). Every other argument a method is handed is

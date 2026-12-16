@@ -1,0 +1,44 @@
+// #3796 (ADR-prover-found-facts-v1 D16): a call that only grows a list
+// keeps what held of the list's length before it, read of a fresh name for
+// the old length, and that old length is never negative. In a loop whose
+// head forgot `0 <= xs.len()`, `let before = xs.len()` then such a call
+// kept `before == old` alone, and `before - 5` and `xs.len() - before`
+// stood unproved.
+fn once(n: i64, mut positions: Vec[i64]) {
+	if n > 3 {
+		positions.push(n)
+	}
+}
+
+fn gather(n: i64, mut positions: Vec[i64]) {
+	for k in 0..<n {
+		positions.push(k)
+	}
+}
+
+fn below(mut xs: Vec[i64], p: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<3 {
+		let before = xs.len()
+		once(p, xs)
+		sum = before - 5
+	}
+	return sum
+}
+
+fn counts(params: ref Vec[i64]) -> Vec[i64] {
+	let mut positions: Vec[i64] = []
+	let mut out: Vec[i64] = []
+	for p in params {
+		let before = positions.len()
+		gather(p, positions)
+		out.push(positions.len() - before)
+	}
+	return out
+}
+
+fn main() throws {
+	let mut xs: Vec[i64] = [1, 2]
+	let c = counts([2, 0, 1])
+	println(f"{below(xs, 4)} {c.len()}")
+}

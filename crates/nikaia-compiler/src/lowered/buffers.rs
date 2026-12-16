@@ -1560,8 +1560,8 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             open_scope(walk);
             let streamed = if bindings.len() == 1 { nikaia_std::index::or_maybe(stream_walked(iter, ask, &mut &mut *unaliased), || stream_entry_read(iter, ask, &mut &mut *unaliased, &walk)) } else { None };
             let a_stream = streamed.is_some();
-            if a_stream {
-                let binding = nikaia_std::block::Text::from(ask.names.resolve(*(&bindings[0])).to_string());
+            if a_stream && bindings.len() == 1 {
+                let binding = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
                 let mut known = false;
                 for (loop_at, _, _) in walk.stream_loops.iter() {
                     let loop_at = *loop_at;
@@ -1687,8 +1687,8 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
             if reads_a_file(value, ask, &mut *unaliased) { walk.reads.insert(at); }
             let no_callee: String = String::from("");
             let id = (at, nikaia_std::block::Text::from(no_callee.to_string()));
-            if !walk.sources.contains_key(&id) {
-                let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*(&names[0])).to_string()), ty: nikaia_std::block::Text::from(buffer.to_string()), span: span.clone() };
+            if !walk.sources.contains_key(&id) && !names.is_empty() {
+                let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), ty: nikaia_std::block::Text::from(buffer.to_string()), span: span.clone() };
                 walk.sources.insert(id, Sourced { source, path: walk.path.copy_owned() });
             }
             origins.insert((at, no_callee));

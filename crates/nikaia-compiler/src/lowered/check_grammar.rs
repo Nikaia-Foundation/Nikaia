@@ -292,7 +292,7 @@ impl CheckState {
                 out.push(CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), ty, self.next_binding));
                 let inner = grammar_ungrouped(&pat.node);
                 match inner {
-                    Pattern::Ref { args, .. } if grammar_a_span_call(world, inner, rules) => { for bound in self.bindings_of(world, &(&args[0]).node, rules) { out.push(bound); } },
+                    Pattern::Ref { args, .. } if !args.is_empty() && grammar_a_span_call(world, inner, rules) => { for bound in self.bindings_of(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules) { out.push(bound); } },
                     _ => { for bound in self.bindings_of(world, &pat.node, rules) { out.push(bound); } },
                 }
             },
@@ -440,7 +440,7 @@ pub(crate) fn grammar_wire_names(value: &BuildValue, count: i64) -> Option<Vec<O
         match item {
             BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
             BuildValue::Variant { variant, payload, .. } if variant == "Some" && payload.len() == 1 => {
-                match (&payload[0]) {
+                match unsafe { nikaia_std::proven::read(&payload, (0) as usize) } {
                     BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
                     _ => { return None; },
                 }
@@ -597,7 +597,7 @@ impl CheckState {
                     BuildValue::List(ref items) if (items.len() as i64) == keys.len() as i64 => {
                         answered = true;
                         for at in 0..keys.len() as i64 {
-                            match grammar_wire_names((&items[(at) as usize]), *(&counts[(at) as usize])) {
+                            match grammar_wire_names(unsafe { nikaia_std::proven::read(&items, (at) as usize) }, *(&counts[(at) as usize])) {
                                 None => { answered = false; },
                                 Some(names) => { out.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (at) as usize) }).to_string()), names); },
                             }

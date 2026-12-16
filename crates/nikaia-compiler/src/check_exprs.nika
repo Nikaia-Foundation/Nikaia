@@ -124,7 +124,7 @@ impl CheckState {
 		span: ref Span,
 	) -> bool sync {
 		let found = width_dependent(world, value, into)
-		if found.len() == 0 {
+		if found.len() < 2 {
 			return false
 		}
 		let what = found[0].clone()

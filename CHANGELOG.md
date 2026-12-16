@@ -8,6 +8,62 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1784] — 2026-12-16
+
+**Builders' changes (#3482, #3483, #3934, #3935, #3894, #3896)**
+- A grammar's `entry` rule whose option defaults to a struct literal or a call now publishes that default in the package's ledger, as a function does, instead of an empty `limits: Limits =`.
+- Fixed: `P(x)` on a struct, `E::B(x)` on a variant with named fields and `E::A { n }` on a positional variant are refused with NK1253 instead of failing in rustc; a catch arm `ParseError { .. }` or `ParseError =>` beside an io error takes only the grammar's error (#3483)
+- A parameter of any type (a `Vec`, a struct) moved into a struct literal that stays in the function no longer needs `keep`, and one held by a struct the function hands back is kept (ADR-views-v5 D2, D5, #3934).
+- A parameter put into a list or tuple literal that stays in the function no longer needs `keep`; one handed back, stored or handed on through the list is kept (ADR-views-v5 D2, D5, #3935).
+- Solver: branch-and-bound in the simplex no longer runs the stack out under a large case budget (it searched one nested call per split); QF_LIA measured again with no file left at unknown (overflow).
+- The prover's "fixed index into a list no fact gives a length" count goes from 106 (166 in 0.0.1766) to 0: the bounds walk no longer pins a parameter the function only borrows when a lambda hands it to a call (ADR-prover-walk-v1 D3), and past a `match` whose other arms leave (a bare `return`, `continue`, `break` or `throw` arm counts as leaving) it keeps what the one arm that falls through learned; the remaining sites in the compiler's own code got a guard on the list's length, a `first()`, a `split_once` or (one) a precondition (ADR-269 D5). Indexes proved in the toolchain rise from 4407 to 4514 of 5355; the ledgers of four packages gain the new answers.
+
+## [0.0.1783] — 2026-12-16
+
+**Builders' changes (#3478, #3480, #3882, #3930)**
+- A thrown local raises its own type: `let e = Bad { line: n }; throw e` lets the caller read `error.line`; a struct of views thrown into a typed channel owns its text
+- A task's `std` error (`io::IoError` and the like) now reaches its group's `catch` as itself instead of stopping the program with an internal error.
+- The json package cuts strings and numbers out of its input at text positions, a copy with no second UTF-8 check (json-small 552,589 -> 544,639 instructions).
+- A `String` parameter moved into a struct literal that stays in the function no longer needs `keep`: it is kept only where the struct leaves (ADR-views-v5 D5, #3930).
+
+## [0.0.1782] — 2026-12-15
+
+**n-body speed.nika takes the shuffle_with reduction back with its scratch local: 163 instructions a step at x86-64-v3, 313 on aarch64 against 324 (#3921)**
+- n-body speed.nika gets the shuffle_with reduction of #3881 back without the arm64 loss (#3921): the step's scratch is local, 163 instructions a step at x86-64-v3 (Rust #9 196.4), 313 on aarch64 against 324 before
+
+## [0.0.1781] — 2026-12-15
+
+**Check the compiler package in 253 s: seeds as a worklist, the package's facts once per pass (#3110)**
+- `nikaia check` of a large package is about 2.5 times faster: emit seeds closed as a worklist, the package's facts made once per pass (#3110)
+
+## [0.0.1780] — 2026-12-15
+
+**Builders' changes (#3887, #3888, #3840)**
+- A `pub fn` whose text parameter goes into a struct that stays in its body no longer keeps the caller's argument: a caller that reads it again lends it, as for a function that is not published.
+- A struct or enum field of type text::Cursor or text::Match (also in a list or an option) now builds: it holds a view of its text, as a ref String field does (ADR-text-positions-v3 D6).
+- Found returns cross files: what a function is found to return (ADR-prover-found-facts-v1 D4, D9, D10) now holds at a call from another file of its package; each file's walks over fields and returns run once, before any file is proved.
+
+## [0.0.1779] — 2026-12-15
+
+**Builders' changes (#3886, #3059, #3865)**
+- A `keep` parameter of type `ref Bytes` that the body stores as a view (a `ref Bytes` map key or list element) now lowers: it takes the caller's bytes as they are instead of a copy that died with the call (NK1343 "temporary value dropped while borrowed").
+- simd::Fixed gains a.shuffle_with(b, of): a vector from the lanes of two by constant indices below 2N (NK1298 from 2N on); shuffle and shuffle_with also work on f32 and f64 lanes (ADR-377 D12, D16)
+- Boxes built by recursion read the task's block once | A function that builds boxes in the task's block, and cannot pause, now reads the block once and hands it to the calls that build boxes too. Before, every box read the thread-local. binary-trees' bottom_up does 9 % less work a node (33.9 -> 30.9 instructions).
+
+## [0.0.1778] — 2026-12-15
+
+**Builders' changes (#2613, #2663, #585, #1402, #2946, #3309, #3369)**
+- CI: on a push that changes the program std, the build job builds all five std trees and saves them before the shards start; no shard compiles nikaia-std again (#2613).
+- A move of a text position, `forward` or `back` in any unit, can no longer panic by its ledger, so a task that only moves positions needs no `throws` (ADR-text-positions-v3 D5, D8)
+- Fixed: a field of a type declared in another file, read through a lent parameter, is handed back as a view (#585).
+- Fixed: NK2302 for a trait impl's result marks each parameter it names, and an impl's written `from` is held against the trait's (#585).
+- A private function now takes the bounds its callers in the package's other files prove (ADR-prover-found-facts-v1 D11); `--bounds` lists such a derived precondition as proved at the calls in the package's other files.
+- The bounds prover reads a guard comparing a name with a text literal, derives a private function's bounds from callers in other files even where files call each other (a cycle is cut where it loses fewest), and keeps what it knew of an argument a method of another file takes by reference; the chain-loop emission's arguments are proved again (#2946)
+- Bounds: a whole number a `match` arm binds is a number of the prover, so an `if` in the arm or the arm's guard proves the index it guards (#3309).
+- Bounds: `n % c` by a constant is a fact the prover reads (`assert(a.len() % 2 == 0)` makes the length even), and a `while` counter every turn moves by a multiple of k keeps its remainder by k, so `a[i + 1]` under `i += 2` and an even length is proved (#3369).
+- Faster `check --bounds` on long chains of additions to one variable: the walk collects a shifted fact's sums, and the checker and the assert prover no longer copy state that grows with each assignment (N=256: 1270 M to 529 M instructions).
+- A call that only grows a list keeps what held of the list's old length together with that length's floor of 0 (ADR-prover-found-facts-v1 D16), so `let before = xs.len()`, a growing call, then `xs.len() - before` or `before - k` is proved inside a loop too.
+
 ## [0.0.1777] — 2026-12-15
 
 **Builders' changes (#3458, #3462)**

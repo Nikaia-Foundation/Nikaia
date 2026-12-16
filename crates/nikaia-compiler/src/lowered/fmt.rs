@@ -271,7 +271,8 @@ pub(crate) fn fmt_joined(lines: &[FmtLine]) -> Vec<FmtLine> {
 pub(crate) fn fmt_joins(before: &[FmtToken], line: &[FmtToken]) -> bool {
     let last = (*(&before[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(before.len() as i64, 1) })])).clone();
     if last.kind == FmtKind::Comment || last.multi { return false; }
-    let first = (*(&line[0])).clone();
+    if line.is_empty() { return false; }
+    let first = (*unsafe { nikaia_std::proven::read(&line, (0) as usize) }).clone();
     if first.kind == FmtKind::Open && first.text == "{" {
         let opened = last.kind == FmtKind::Open && last.text == "{";
         let closed = before.len() == 1 && last.kind == FmtKind::Close;
@@ -516,7 +517,7 @@ impl FmtPrinter {
                 continue;
             }
             let mut at = indent;
-            if (&line.toks[0]).kind == FmtKind::Close { at = self.inner(); }
+            if !line.toks.is_empty() && unsafe { nikaia_std::proven::read(&line.toks, (0) as usize) }.kind == FmtKind::Close { at = self.inner(); }
             self.flush(at);
             self.emit(&line, indent);
         }
@@ -539,8 +540,9 @@ impl FmtPrinter {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn indent_of(&self, line: &FmtLine) -> i64 {
-        let first = (*(&line.toks[0])).clone();
         let inner = self.inner();
+        if line.toks.is_empty() { return inner; }
+        let first = (*unsafe { nikaia_std::proven::read(&line.toks, (0) as usize) }).clone();
         if first.kind == FmtKind::Close {
             if inner > 0 { return unsafe { nikaia_std::proven::sub::<i64>(inner, 1) }; }
             return 0;
@@ -576,7 +578,7 @@ impl FmtPrinter {
     pub(crate) fn emit(&mut self, line: &FmtLine, indent: i64) {
         let shape = fmt_shape(&line.toks);
         let base = self.inner();
-        let continues = indent > base && (&line.toks[0]).kind != FmtKind::Close;
+        let continues = indent > base && !line.toks.is_empty() && unsafe { nikaia_std::proven::read(&line.toks, (0) as usize) }.kind != FmtKind::Close;
         let mut head = false;
         for k in 0..line.toks.len() as i64 {
             let t = (*unsafe { nikaia_std::proven::read(&line.toks, (k) as usize) }).clone();

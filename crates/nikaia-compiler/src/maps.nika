@@ -594,7 +594,9 @@ impl MpBody {
 						Expr::Call { func, args, .. } => {
 							let name = mp_text(self.words, names[0])
 							let found = self.result_paths(func)
-							if found != null && !self.params.contains(name) && !self.roots.contains_key(name) {
+							if found != null
+								&& !self.params.contains(name)
+								&& !self.roots.contains_key(name) {
 								let paths = found ?? []
 								let mut held: Vec[(String, i64)] = []
 								let mut ids: Vec[i64] = []
@@ -641,9 +643,9 @@ impl MpBody {
 							if !self.params.contains(name)
 								&& !self.roots.contains_key(name)
 								&& !self.literals.contains_key(name) {
-									self.literals.insert(name, value)
-									return
-								}
+								self.literals.insert(name, value)
+								return
+							}
 						},
 						else => {},
 					}
@@ -874,12 +876,15 @@ impl MpBody {
 				let m = mp_text(self.words, method)
 				if args.is_empty() && m == "clone" {
 					self.flow_from(receiver, targets)
-				} else if self.place(receiver) == null && self.method_follows(receiver, m, args, targets) {
-					// Followed (#3781).
-				} else {
-					self.expr(e)
-					self.doubt()
-				}
+				} else if self.place(receiver) == null && self.method_follows(receiver,
+					m,
+					args,
+					targets) {
+						// Followed (#3781).
+					} else {
+						self.expr(e)
+						self.doubt()
+					}
 			},
 			Expr::StructLit { fields, .. } => {
 				for f in fields {
@@ -1013,10 +1018,13 @@ impl MpBody {
 			else => "",
 		}
 		let known = self.callees[name] ?? return null
-		let from = known.shape.start + known.shape.of_params
-		if from >= known.paths.len() {
+		let start = known.shape.start
+		let of_params = known.shape.of_params
+		let length = known.paths.len()
+		if start < 0 || of_params < 0 || start > length || of_params >= length - start {
 			return null
 		}
+		let from = start + of_params
 		let mut out: Vec[String] = []
 		for at in from..<known.paths.len() {
 			out.push(known.paths[at].clone())
@@ -1064,6 +1072,10 @@ impl MpBody {
 			return false
 		}
 		let groups = known.shape.groups.clone()
+		// A shape with fewer groups than its positions is not followed.
+		if own.len() > groups.len() {
+			return false
+		}
 		let mut links: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 		for j in 0..<own.len() {
 			let made = self.callee_adds(known, j, args)
@@ -1076,9 +1088,13 @@ impl MpBody {
 				},
 			}
 		}
-		let mut at = known.shape.start
+		let mut at = own.len()
 		for i in 0..<args.len() {
 			let n = known.counts[i]
+			if n < 0 || n > groups.len() - at {
+				self.doubt()
+				return true
+			}
 			if n == 0 {
 				self.expr(args[i])
 				continue
@@ -1111,7 +1127,12 @@ impl MpBody {
 		}
 		match into {
 			targets => {
-				let result_at = known.shape.start + known.shape.of_params
+				let of_params = known.shape.of_params
+				if of_params < 0 || of_params > groups.len() - own.len() {
+					self.doubt()
+					return true
+				}
+				let result_at = own.len() + of_params
 				if groups.len() - result_at != targets.len() {
 					self.doubt()
 					return true
@@ -1138,7 +1159,7 @@ impl MpBody {
 	/// made of. A key the callee makes of something else, or of its `self`,
 	/// is not known here.
 	fn callee_adds(ref self, known: ref MpFnMaps, at: i64, args: ref Vec[Expr]) -> MpDep {
-		if at >= known.adds.len() {
+		if at < 0 || at >= known.adds.len() {
 			return mp_unknown()
 		}
 		let names = known.adds[at] ?? return mp_unknown()
@@ -1619,6 +1640,8 @@ fn mp_lines(
 			counts.push(positions.len() - before)
 		}
 	}
+	// Where the result's positions start: after every parameter's.
+	let params_end = positions.len()
 	if ret != null {
 		let at = MpAt { owner: mp_result(), label: mp_result(), scope: "", path: "", within: -1 }
 		mp_of(g, held, structs, key, arity, unit, ret ?? return null, at, positions, 0)
@@ -1764,7 +1787,7 @@ fn mp_lines(
 		within.push(positions[at].within)
 	}
 	let mut result_groups: collections::BTreeSet[i64] = collections::BTreeSet()
-	for at in (start + of_params)..<groups.len() {
+	for at in params_end..<groups.len() {
 		result_groups.insert(groups[at])
 	}
 	let mut paths: Vec[String] = []
@@ -1774,8 +1797,17 @@ fn mp_lines(
 	let mut into_result: Vec[i64] = []
 	let mut at = start
 	for i in 0..<counts.len() {
+		let n = counts[i]
+		if n < 0 || at < 0 || at > groups.len() || n > groups.len() - at {
+			// A count past the groups: nothing tells this argument and the
+			// ones after it apart, so each joins the result.
+			for k in i..<counts.len() {
+				into_result.push(k as i64)
+			}
+			break
+		}
 		let mut joined = false
-		for j in 0..<counts[i] {
+		for j in 0..<n {
 			if result_groups.contains(groups[at + j]) {
 				joined = true
 			}
@@ -1783,7 +1815,7 @@ fn mp_lines(
 		if joined {
 			into_result.push(i as i64)
 		}
-		at += counts[i]
+		at += n
 	}
 	return MpFnMaps {
 		key: fname,

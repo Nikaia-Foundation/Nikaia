@@ -67,8 +67,8 @@ impl CheckState {
         let mut literal = false;
         if !given.is_empty() { literal = matches!(*unsafe { nikaia_std::proven::read(&given, (0) as usize) }, Expr::LitStr { .. }); }
         if viewed && !literal && !given.is_empty() { self.facts.view_patterns.insert(node_key(unsafe { nikaia_std::proven::read(&given, (0) as usize) })); }
-        if !owned || literal { return; }
-        self.facts.owned_patterns.insert(node_key((&given[0])));
+        if !owned || literal || given.is_empty() { return; }
+        self.facts.owned_patterns.insert(node_key(unsafe { nikaia_std::proven::read(&given, (0) as usize) }));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
