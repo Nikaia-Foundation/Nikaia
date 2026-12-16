@@ -3064,7 +3064,7 @@ signature = "(n: i64) -> bigint::BigInt"
 
 [fn."logic::sv_big_coef"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["x: borrowed"]
 signature = "(x: ref logic::SvBigRow, v: i64) -> bigint::BigInt"
@@ -4131,7 +4131,6 @@ signature = "(a: ref Vec[u32], b: ref Vec[u32]) -> Vec[u32]"
 
 [fn."logic::sv_lm"]
 sync = "inferred"
-mixed = ["name"]
 panics = true
 touches = []
 views = ["k: borrowed", "name: borrowed"]
@@ -4139,7 +4138,6 @@ signature = "(k: ref logic::SvRat, name: String) -> logic::SvLin?"
 
 [fn."logic::sv_lm_c"]
 sync = "inferred"
-mixed = ["name"]
 panics = true
 touches = []
 views = ["k: borrowed", "name: borrowed", "c: borrowed"]
@@ -4209,7 +4207,6 @@ signature = "(i: i64) -> i64"
 
 [fn."logic::sv_lv"]
 sync = "inferred"
-mixed = ["name"]
 panics = true
 touches = []
 views = ["name: borrowed", "a: borrowed"]

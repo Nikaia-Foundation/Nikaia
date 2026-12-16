@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1785] — 2026-12-16
+
+**Builders' changes (#3486, #3824, #3855, #3875, #3922, #3936)**
+- An `f"…"` hole or a print of a `text::Pos` is refused (NK1201) and names `p.bytes()` and `p.scalars()`; before, rustc refused the generated code (NK1343).
+- `NK1395` (warning): a call inside a `for`, `while` or `loop` body or a lambda, to a function of the package that the build may run (`sync`, touching nothing, failing with nothing), whose arguments are all build-time values (literals, `comptime` names, parts of them) and whose result crosses to run time by its type, gives the same value every time; the warning stands at the call and the help writes the item-level `comptime` binding that computes it once while the program is built (Part II 10.2). The ten sites in the compiler and `logic` now use `comptime` constants or compute the value once before the loop.
+- A boxed field of a value of its own leaves its box wherever it is handed over | `return x.f`, `T { f: x.f }`, a call that keeps `x.f` and `opt?.f` over a value of its own now take a boxed field out of its box (ADR-327 D16), as `??` did; a `let mut` view through `??` of a boxed field reads it through the box instead of opening it into a temporary.
+- none (the compiler's own code: `wait_order_bind` pushes its `name` itself instead of a copy, and the loop over a `let`'s names hands each over itself).
+- A local handed whole to a parameter in an `if` or a `match` arm that ends with `return`, and again after it, is moved at both calls; the call before the `return` lent it, the parameter became text of both kinds, and Rust refused the code with E0597 where the callee keeps it.
+- A `comptime` text computed by a call crosses to run time as a view, as a literal one does (Part II 10.2): reading it inside a loop, or keeping it in a set, no longer draws NK2105. The compiler's own `COMPTIME_BLOCK_TYPES` now lowers as a view.
+- A position taken from a cut written inline (`s.after(p).find(…)`) is now a position of that cut: used in its parent text, or one of the parent used in the cut, is NK1214 instead of cutting the wrong place; a move of one names the cut (ADR-text-positions-v3 D5).
+
 ## [0.0.1784] — 2026-12-16
 
 **Builders' changes (#3482, #3483, #3934, #3935, #3894, #3896)**

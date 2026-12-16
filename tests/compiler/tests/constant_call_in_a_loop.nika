@@ -1,0 +1,26 @@
+// **`NK1395` on a call over build-time values only, left at run time inside
+// a loop** (#3824): `parse` touches nothing and its argument is a literal or
+// a `comptime`, so the call gives the same list on every turn of the `while`
+// and every call of the lambda the walk runs; the help writes the
+// `comptime` binding that computes it once while the program is built.
+comptime LINE = "a b"
+
+fn parse(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for w in text.split(" ") {
+		out.push(w.clone())
+	}
+	return out
+}
+
+fn main() throws {
+	let mut n = 0
+	let mut i = 0
+	while i < 3 {
+		n += parse("let x = 1 ;").len()
+		i += 1
+	}
+	println(f"{n}")
+	let sizes: Vec[i64] = [1, 2].iter().map(fn(k) { k + parse(LINE).len() }).collect()
+	println(f"{sizes[0]} {sizes[1]}")
+}

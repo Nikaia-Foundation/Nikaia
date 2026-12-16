@@ -1637,6 +1637,7 @@ fn check_function_function[H: CheckHost](
 	item: ref Item,
 	at: ref Span,
 	target: String?,
+	inherent: bool,
 ) sync {
 	match item {
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, can_throw, is_sync, sync_by, is_extern, .. } => {
@@ -1658,6 +1659,7 @@ fn check_function_function[H: CheckHost](
 				is_extern,
 				at,
 				target,
+				inherent,
 			)
 		},
 		else => {},
@@ -1682,6 +1684,7 @@ fn check_function_fn[H: CheckHost](
 	is_extern: bool,
 	at: ref Span,
 	target: String?,
+	inherent: bool,
 ) sync {
 	// The same key the ledger uses, the anonymous constructor of Kap 4.2
 	// included, which a caller reaches as `Type::new`.
@@ -1732,8 +1735,19 @@ fn check_function_fn[H: CheckHost](
 	parameters.insert("Self")
 	let outer_declared = state.type_parameters.clone()
 	state.type_parameters = declared
+	// **A small copy's `self` is lowered by value** (#3939): the body reads
+	// it as an owned copy, so nothing in it is a reference to `self`.
+	let by_value = inherent
+		&& !is_extern
+		&& state.lent_by_value(world, host, receiver, target, args, ret_type)
+	if by_value {
+		state.facts.by_value_self.insert(key.clone())
+	}
+	let lent: Receiver? = if by_value { Receiver { is_ref: false, is_mut: false, is_keep: false } } else {
+		receiver?.clone()
+	}
 	let outer_borrowing = state.borrowing_self
-	state.borrowing_self = receiver?.is_ref ?? false
+	state.borrowing_self = lent?.is_ref ?? false
 	let outer_changing = state.changing_self
 	state.changing_self = (receiver?.is_mut ?? false) && !(receiver?.is_keep ?? false)
 
@@ -1741,7 +1755,7 @@ fn check_function_fn[H: CheckHost](
 		state,
 		world,
 		host,
-		receiver,
+		lent,
 		args,
 		config,
 		spread,

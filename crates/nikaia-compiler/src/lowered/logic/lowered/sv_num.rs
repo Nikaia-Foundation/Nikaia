@@ -152,7 +152,12 @@ pub(crate) fn sv_rat(n: i64, d: i64) -> Option<SvRat> {
     Some(SvRat { num, den })
 }
 
+#[allow(dead_code)]
 pub(crate) fn sv_int(n: i64) -> SvRat { SvRat { num: n, den: 1 } }
+
+pub(crate) const SV_ZERO: SvRat = SvRat { den: 1, num: 0 };
+
+pub(crate) const SV_ONE: SvRat = SvRat { den: 1, num: 1 };
 
 pub(crate) fn sv_rat_add(a: &SvRat, b: &SvRat) -> Option<SvRat> {
     if a.den == 1 && b.den == 1 { return Some(SvRat { num: match a.num.checked_add(b.num) { Some(__nikaia_value) => __nikaia_value, None => return None }, den: 1 }); }
