@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "1.1";
+pub const WALK_VERSION: &str = "1.3";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
@@ -625,6 +625,18 @@ pub(crate) fn bp_computed(program: &Program, words: &winnow_grammar::InternerCon
     out
 }
 
+pub fn bp_comptimes_read(values: &collections::BTreeMap<i64, (String, String)>) -> collections::BTreeMap<i64, (String, String)> {
+    let mut out: collections::BTreeMap<i64, (String, String)> = collections::BTreeMap::new();
+    for (at, value) in values.iter() {
+        let at = *at;
+        let written = value.1.trim();
+        let decided = value.0 == "bool" && (written == "true" || written == "false");
+        let computed = is_whole_number(&value.0) && text::parse_i64(written).is_some();
+        if decided || computed { out.insert(at, value.clone()); }
+    }
+    out
+}
+
 pub(crate) fn bp_summed(context: &mut BoundsContext, summaries: &collections::BTreeMap<String, Ensured>) {
     for (key, summed) in summaries.iter() {
         let mut joined = summed.clone();
@@ -639,3 +651,24 @@ pub(crate) fn bp_summed(context: &mut BoundsContext, summaries: &collections::BT
     }
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut values: collections::BTreeMap<i64, (String, String)> = collections::BTreeMap::new();
+    values.insert(1, (String::from("bool"), String::from("true")));
+    values.insert(2, (String::from("bool"), String::from("maybe")));
+    values.insert(3, (String::from("u32"), String::from(" 12")));
+    values.insert(4, (String::from("SvRat"), String::from("SvRat { n: 0, d: 1 }")));
+    values.insert(5, (String::from("i64"), String::from("x")));
+    let read = bp_comptimes_read(&values);
+    if !(read.len() == 2) { nikaia_std::abort::assertion_failed("assert(read.len() == 2)", None, &[("read.len()", (&&nikaia_std::abort::Operand(&(read.len() as i64))).shown()), ]) };
+    if !(read.contains_key(&1)) { nikaia_std::abort::assertion_failed("assert(read.contains_key(1))", None, &[]) };
+    if !(read.contains_key(&3)) { nikaia_std::abort::assertion_failed("assert(read.contains_key(3))", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn bounds_proven_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("bounds_proven::a_question_asks_with_the_comptime_values_the_walk_reads_not_a_struct_s", __nikaia_test_0),
+    ]
+}

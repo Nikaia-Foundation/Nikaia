@@ -968,7 +968,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match func {
+        match func {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let key = node_key(func);
@@ -1002,13 +1002,13 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_grammar<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match func {
+        match func {
             Expr::Path(segments, _) => {
                 if args.is_empty() { return Ok(false); }
                 if segments.len() == 2 && self.grammars.contains_key(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
@@ -1134,13 +1134,13 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_boxed_variant<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match func {
+        match func {
             Expr::Path(segments, _) => {
                 if segments.len() < 2 { return Ok(false); }
                 let owner = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) });
@@ -1177,7 +1177,7 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2436,7 +2436,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_list_root<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, root: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match root {
+        match root {
             Expr::Range { start, end, inclusive, .. } => {
                 let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
                 let literal_start = matches!(start, Expr::LitInt { .. });
@@ -2463,7 +2463,7 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, root, depth, flow, scope)?;
                 return Ok(false);
             },
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -3084,7 +3084,7 @@ impl EmitState {
     pub(crate) fn emit_call_scalars<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: Option<&Expr>, name: &str, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if receiver.is_none() || name != "collect" || !args.is_empty() { return Ok(false); }
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        Ok(match on {
+        match on {
             Expr::Field { base: text, .. } => {
                 let text = nikaia_std::boxed::open(text);
                 if !self.facts.text_scalars.contains(&node_key(on)) || self.facts.collected_into.contains(&node_key(on)) { return Ok(false); }
@@ -3094,7 +3094,7 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
