@@ -3179,9 +3179,12 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG};
+    pub use super::{WALK_VERSION, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bp_comptimes_read};
 }
-pub mod bounds_reasons {}
+pub mod bounds_reasons {
+    #[allow(unused_imports)]
+    pub use super::{site_holders};
+}
 pub mod bounds_report {
     #[allow(unused_imports)]
     pub use super::{BoundsReportFacts, bounds_report_checked, bounds_report_unproved, bounds_report_derived, bounds_report_trace, bounds_report_trace_rows};
@@ -4017,6 +4020,7 @@ pub mod logic {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4075,4 +4079,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "19d28348360f6d6e168cbb740ff0ddb189829f2b5e2d1bdfb2616ad945605cd2";
+pub const LOWERED_DIGEST: &str = "1559fb9f89159bc72545408c31d751bc9aa92cd05214860d2956157c24a2f6ce";

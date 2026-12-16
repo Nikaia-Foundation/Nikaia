@@ -22,7 +22,7 @@ impl CheckState {
     pub fn taken(&self, path: String, ty: Ty, seq: i64, to: &str, span: &Span) -> CheckTaken {
         let root = a_root_segment(&path);
         let binding = self.binding_id(&root);
-        CheckTaken { path, ty, from: span.start as i64, at: span.end as i64, seq, choices: self.branch.copy_owned(), until: None, to: nikaia_std::block::Text::from(to.to_string()), binding }
+        CheckTaken { path, ty, from: span.start as i64, at: span.end as i64, seq, choices: self.branch.copy_owned(), until: None, to: nikaia_std::block::Text::from(to.to_string()), binding, copy_at: -1 }
     }
     pub(crate) fn a_failing_cleanup_held(&mut self, name: &str, finding: CheckFinding, span: &Span) { self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding, open: None }); }
     pub(crate) fn a_pausing_cleanup_held(&mut self, name: &str, finding: CheckFinding, span: &Span) { self.cleanups_pending.push(CheckPendingCleanup { name: nikaia_std::block::Text::from(name.to_string()), binding: None, depth: self.scope.len() as i64, choices: self.branch.copy_owned(), loops: self.flow.loops, from: span.end as i64, leaves: vec![], finding, open: None }); }
@@ -142,7 +142,8 @@ impl CheckState {
         let mut at: String = String::from("");
         let mut element = value;
         let mut fields: String = String::from("");
-        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to");
+        let into_a_tuple = to.starts_with("put into a tuple");
+        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
@@ -172,8 +173,23 @@ impl CheckState {
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };
         let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", element_read, list, list, list, list)];
-        self.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))));
+        let refusal = check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read)));
+        if into_a_tuple && fields != "" {
+            self.flow.element_parts_in_tuples.push((node_key(value), refusal));
+            return false;
+        }
+        self.findings.push(refusal);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn element_parts_in_tuples_said(&mut self) {
+        let held = self.flow.element_parts_in_tuples.copy_owned();
+        self.flow.element_parts_in_tuples = vec![];
+        for (key, refusal) in held {
+            if self.facts.lent_reads.contains(&key) || self.facts.text_parts.contains_key(&key) || self.facts.nullable_args.contains_key(&key) { continue; }
+            self.findings.push(refusal);
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -518,7 +534,7 @@ impl CheckState {
         let node = node_key(value);
         let found = match self.flow.read_index.get(&(node, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         let read = (*(&self.reads_on_paths[nikaia_std::index::at(found)])).clone();
-        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding };
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding, copy_at: -1 };
         self.a_handle_pending(&name, node, "", false, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -528,20 +544,20 @@ impl CheckState {
         let node = node_key(value);
         let found = match self.flow.read_index.get(&(node, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         let read = (*(&self.reads_on_paths[nikaia_std::index::at(found)])).clone();
-        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding };
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding, copy_at: -1 };
         self.facts.texts_read_again.insert(node);
         self.a_handle_pending(name, node, "", false, true, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_stored_by_name(&mut self, name: &str, ty: &Ty, node: i64, whole: &Span) {
-        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name), copy_at: -1 };
         self.a_handle_pending(name, node, name, false, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_a_task_takes(&mut self, name: &str, ty: &Ty, task: i64, span: &Span) {
-        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name), copy_at: -1 };
         self.a_handle_pending(name, task, name, true, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -609,6 +625,10 @@ impl CheckState {
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
         found.reserve_in(self.handed.iter().size_hint().0, nikaia_std::block::place::Block); for taken in self.handed.iter() {
             let used = match self.first_read_after(taken) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if taken.copy_at >= 0 {
+                self.facts.held_copies.insert(taken.copy_at);
+                continue;
+            }
             let name = nikaia_std::block::Text::from(taken.path.to_string());
             let mut message: String = format!("You're using `{}`, but `{}` was {}.", used.path, name, taken.to);
             if used.path == name { message = format!("You're using `{}` again, but it was {}.", name, taken.to); }

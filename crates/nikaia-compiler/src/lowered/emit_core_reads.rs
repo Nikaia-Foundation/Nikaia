@@ -462,13 +462,13 @@ impl EmitState {
         out.push(" }");
         Ok(())
     }
-    pub(crate) fn emit_held_list(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, list: &Expr) -> bool {
+    pub(crate) fn emit_held_list(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, list: &Expr) -> bool {
         match list {
             Expr::Variable(name, _) => { let name = *name; self.emit_stmt_held_type_of(walk, function, &emit_text(world, name)).is_some() && !self.reads_through_handle(world, walk, function, list) },
             _ => false,
         }
     }
-    pub(crate) fn emit_read_star(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, base: &Expr) -> &'static str {
+    pub(crate) fn emit_read_star(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, base: &Expr) -> &'static str {
         if self.emit_held_list(world, walk, function, base) { return "&**"; }
         "*"
     }

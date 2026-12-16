@@ -1098,6 +1098,7 @@ impl CheckState {
 			until: null,
 			to: "",
 			binding: read.binding,
+			copy_at: -1,
 		}
 		self.facts.texts_read_again.insert(node)
 		self.a_handle_pending(name, node, "", false, true, taken)
