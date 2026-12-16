@@ -231,7 +231,7 @@ fn by_byte_not(class: ref AsciiClass, b: ref Vec[u8]) -> i64 sync {
 
 /// The first byte `in` says of the class: a member, or one that is not.
 fn first_byte(class: ref AsciiClass, member: bool) -> u8 sync {
-	for b in 0..255 {
+	for b in 0..<256 {
 		if class.contains(b as u8) == member {
 			return b as u8
 		}
@@ -252,7 +252,7 @@ test "the word scan agrees with the byte definition everywhere" {
 	for (name, class) in ascii_classes() {
 		let member = first_byte(class, true)
 		for offset in 0..<20 {
-			for byte in 0..255 {
+			for byte in 0..<256 {
 				let mut buf: Vec[u8] = [member; 20]
 				buf[offset] = byte as u8
 				let scanned = class.run(Bytes(buf.clone()))
@@ -267,7 +267,7 @@ test "the word scan agrees with the byte definition everywhere" {
 test "a short input is scanned by the tail and agrees" {
 	for (name, class) in ascii_classes() {
 		for len in 0..<9 {
-			for byte in 0..255 {
+			for byte in 0..<256 {
 				let buf: Vec[u8] = [byte as u8; len]
 				let scanned = class.run(Bytes(buf.clone()))
 				let defined = by_byte(class, buf)
@@ -332,7 +332,7 @@ test "the complement scan agrees with the byte definition everywhere" {
 	for (name, class) in ascii_classes() {
 		let other = first_byte(class, false)
 		for offset in 0..<20 {
-			for byte in 0..255 {
+			for byte in 0..<256 {
 				let mut buf: Vec[u8] = [other; 20]
 				buf[offset] = byte as u8
 				let scanned = class.run_not(Bytes(buf.clone()))
@@ -341,7 +341,7 @@ test "the complement scan agrees with the byte definition everywhere" {
 			}
 		}
 		for len in 0..<9 {
-			for byte in 0..255 {
+			for byte in 0..<256 {
 				let buf: Vec[u8] = [byte as u8; len]
 				let scanned = class.run_not(Bytes(buf.clone()))
 				let defined = by_byte_not(class, buf)
