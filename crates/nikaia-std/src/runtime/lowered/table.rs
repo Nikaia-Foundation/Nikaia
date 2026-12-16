@@ -234,7 +234,7 @@ impl<T> MapTable<T> {
                 for bit in group.eq(simd::splat(tag)).positions() {
                     let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
                     let bucket = self.slot(slots, index);
-                    if eq(&(*(bucket).as_ptr().add((0) as usize))) { return Some(bucket); }
+                    if { let weighed: bool = eq(&(*(bucket).as_ptr().add((0) as usize))); if !weighed { ::core::hint::cold_path(); } weighed } { return Some(bucket); }
                 }
                 if group.eq(simd::splat(255u8)).any() { return None; }
                 stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;

@@ -727,10 +727,18 @@ impl<T: Lane, const N: usize> Mask<T, N> {
     }
 
     /// The lanes that hold, rising: the set bits of `bits`, one step each,
-    /// where a walk over the lanes would test every one of them.
+    /// where a walk over the lanes would test every one of them. A mask of
+    /// at most 16 lanes walks a `u16`, as hashbrown's `BitMaskIter` does:
+    /// the map table's probe (`runtime/table.nika`'s `find`) then needs no
+    /// widening of `pmovmskb`'s bits before the first one (#3957; a `u64`
+    /// state narrowed in `next` keeps that cost and adds the clear of the
+    /// lowest bit before the key compare).
     #[inline(always)]
-    pub fn positions(self) -> impl Iterator<Item = i64> {
-        SetBits(self.bits())
+    pub fn positions(self) -> <Width<N> as Walk>::Bits
+    where
+        Width<N>: Walk,
+    {
+        <Width<N> as Walk>::walk(self.bits())
     }
 
     /// How many lanes hold.
@@ -753,8 +761,46 @@ impl<T: Lane, const N: usize> Mask<T, N> {
     }
 }
 
+/// A lane count `N` (a power of two from 2 to 64, ADR-377 D2), for
+/// choosing the word a mask's set bits are walked in.
+pub struct Width<const N: usize>;
+
+/// The walk over the set bits of a mask of `N` lanes.
+pub trait Walk {
+    type Bits: Iterator<Item = i64>;
+    fn walk(bits: u64) -> Self::Bits;
+}
+
+macro_rules! walks {
+    ($bits:ident, $word:ty: $($n:literal)*) => {$(
+        impl Walk for Width<$n> {
+            type Bits = $bits;
+            #[inline(always)]
+            fn walk(bits: u64) -> $bits {
+                $bits(bits as $word)
+            }
+        }
+    )*};
+}
+walks!(SetBits16, u16: 2 4 8 16);
+walks!(SetBits, u64: 32 64);
+
+/// The set bits of a mask of at most 16 lanes, lowest first.
+pub struct SetBits16(u16);
+
+impl Iterator for SetBits16 {
+    type Item = i64;
+
+    #[inline(always)]
+    fn next(&mut self) -> Option<i64> {
+        let lowest = std::num::NonZeroU16::new(self.0)?;
+        self.0 &= self.0 - 1;
+        Some(i64::from(lowest.trailing_zeros()))
+    }
+}
+
 /// The set bits of a mask's `bits`, lowest first.
-struct SetBits(u64);
+pub struct SetBits(u64);
 
 impl Iterator for SetBits {
     type Item = i64;

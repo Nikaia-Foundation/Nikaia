@@ -1,0 +1,59 @@
+// #3957: a mask's `positions()` walks its set bits in a `u16` at 2 to 16
+// lanes and in a `u64` at 32 and 64 (`simd.rs`'s `Walk`, one per lane count
+// ADR-377 D2 allows). Each count yields the same lanes, rising, the highest
+// lane included.
+use std::simd
+
+fn shown(bytes: ref Vec[u8], lanes: i64) -> String {
+	let mut out = f"{lanes}:"
+	if lanes == 2 {
+		let v: simd::Fixed[u8, 2] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	} else if lanes == 4 {
+		let v: simd::Fixed[u8, 4] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	} else if lanes == 8 {
+		let v: simd::Fixed[u8, 8] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	} else if lanes == 16 {
+		let v: simd::Fixed[u8, 16] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	} else if lanes == 32 {
+		let v: simd::Fixed[u8, 32] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	} else {
+		let v: simd::Fixed[u8, 64] = simd::load(bytes, 0)
+		for bit in v.eq(simd::splat(7)).positions() {
+			out = out + f" {bit}"
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let mut bytes: Vec[u8] = []
+	for i in 0..<64 {
+		let set = i == 0 || i == 1 || i == 3 || i == 7 || i == 15 || i == 31 || i == 63
+		bytes.push(if set { 7 } else { 0 })
+	}
+	for lanes in [2, 4, 8, 16, 32, 64] {
+		println(shown(bytes, lanes))
+	}
+	let four: Array[i32, 4] = [5, 7, 7, 1]
+	let wide: simd::Fixed[i32, 4] = simd::Fixed::from(four)
+	let mut out = "i32 4:"
+	for bit in wide.eq(simd::splat(7)).positions() {
+		out = out + f" {bit}"
+	}
+	println(out)
+}

@@ -302,7 +302,11 @@ impl MapTable[T] {
 				for bit in group.eq(simd::splat(tag)).positions() {
 					let index = (pos + bit) & self.mask
 					let bucket = self.slot(slots, index)
-					if eq(bucket[0]) {
+					// hashbrown's `likely(eq(..))`: with the `u16` walk of
+					// `positions`, it lowers every map workload of
+					// `benches/map` (#3957; #3920 counted it alone on the
+					// `u64` walk, where it raised brc and 1brc).
+					if @likely(eq(bucket[0])) {
 						return bucket
 					}
 				}
