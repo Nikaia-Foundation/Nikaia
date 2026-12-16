@@ -15,14 +15,20 @@ pub struct Stdout {
 impl Stdout {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn buffering(&self, mode: &Buffering) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    pub fn buffering(self, mode: &Buffering) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> { Self::buffering__lent(&self, mode) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn buffering__lent(&self, mode: &Buffering) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
         io::out_flush()?;
         io::out_set(line_mode(&mode));
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn flush(&self) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    pub fn flush(self) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> { Self::flush__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn flush__lent(&self) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
         io::out_flush()?;
         Ok(())
     }

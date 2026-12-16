@@ -15,6 +15,9 @@ impl LineBreaks {
         self.end = end;
         self.newline = newline || carried;
     }
-    pub fn began_a_line(&self, at: i64) -> bool { self.end == at && self.newline }
+    pub fn began_a_line(self, at: i64) -> bool { Self::began_a_line__lent(&self, at) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn began_a_line__lent(&self, at: i64) -> bool { self.end == at && self.newline }
 }
 

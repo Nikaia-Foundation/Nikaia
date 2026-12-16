@@ -404,6 +404,7 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A grammar `@stream` over stdin runs the grammar's bytes copy (`<Name>OverBytes`), so an engine speed-up must cover `rt/bytes.rs` too. (issue-3468)
 * A pausing task with no borrowed arguments is emitted as `nikaia_std::task::moved(...)` and polled on a pool thread, where the starter's thread-locals (the task record `CURRENT`) are not set: anything per task travels in `Polled` (`task/moved.rs`). (issue-3748)
 * A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
+* **A read-only `self` of a small copy is taken by value** (supervisor decision 2026-12-16, #3939): in a type's own `impl` (no trait), on a copy of at most 16 bytes made of numbers, `bool`, `char`, payloadless enums and such structs of the same file, `fn m(self, ..)` forwards `&self` to an `#[inline(always)] fn m__lent(&self, ..)` that holds the body, so the body is still written for a lent `self` (`*self`, the checker's `copied_views`). Not for generic, pausing or view-returning methods. `emit_function.nika`: `small_copy_receiver`, `emit_copy_layout`. (issue-3939)
 
 ### Grammar
 

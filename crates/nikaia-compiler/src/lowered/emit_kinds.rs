@@ -9,8 +9,14 @@ pub enum EmitTail {
 }
 
 impl EmitTail {
-    pub(crate) fn is_value(&self) -> bool { !matches!(self, EmitTail::Statement) }
-    pub(crate) fn at(&self, i: i64, last: i64) -> EmitTail {
+    pub(crate) fn is_value(self) -> bool { Self::is_value__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn is_value__lent(&self) -> bool { !matches!(self, EmitTail::Statement) }
+    pub(crate) fn at(self, i: i64, last: i64) -> EmitTail { Self::at__lent(&self, i, last) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn at__lent(&self, i: i64, last: i64) -> EmitTail {
         if i == last { return *self; }
         EmitTail::Statement
     }
@@ -45,7 +51,10 @@ pub enum EmitLifetimes {
 }
 
 impl EmitLifetimes {
-    pub fn reference(&self) -> String {
+    pub fn reference(self) -> String { Self::reference__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn reference__lent(&self) -> String {
         match self {
             EmitLifetimes::Named => String::from("&'a "),
             EmitLifetimes::Elided => String::from("&"),
@@ -67,7 +76,10 @@ impl EmitLifetimes {
             _ => String::from("&'a "),
         }
     }
-    pub fn params(&self) -> String {
+    pub fn params(self) -> String { Self::params__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn params__lent(&self) -> String {
         match self {
             EmitLifetimes::Named => String::from("'a"),
             EmitLifetimes::Elided => String::from("'_"),
@@ -95,7 +107,10 @@ impl EmitLifetimes {
             EmitLifetimes::Call => String::from("'call"),
         }
     }
-    pub(crate) fn over_the_input(&self) -> EmitLifetimes {
+    pub(crate) fn over_the_input(self) -> EmitLifetimes { Self::over_the_input__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn over_the_input__lent(&self) -> EmitLifetimes {
         match self {
             EmitLifetimes::Elided => EmitLifetimes::Inner,
             EmitLifetimes::Static => EmitLifetimes::StaticIn,
@@ -114,7 +129,10 @@ impl EmitLifetimes {
             _ => EmitLifetimes::Named,
         }
     }
-    pub(crate) fn of_the_input(&self) -> EmitLifetimes {
+    pub(crate) fn of_the_input(self) -> EmitLifetimes { Self::of_the_input__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn of_the_input__lent(&self) -> EmitLifetimes {
         match self {
             EmitLifetimes::Elided => EmitLifetimes::OfInputElided,
             EmitLifetimes::Static => EmitLifetimes::OfInputStatic,
