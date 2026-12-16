@@ -590,6 +590,11 @@ fn check_core_stmt_a_place(state: ref CheckState, value: ref Expr) -> bool sync 
 	return match value {
 		Expr::Field { base, .. } => check_core_stmt_a_lent_root(state, base),
 		Expr::Index { base, .. } => check_core_stmt_a_lent_root(state, base),
+		// **A `let mut` through `??` is a view of its place** (ADR-views-v5
+		// D18, #3929): `let mut code = t.code ?? return` is bound as the
+		// `&mut` of the place (`mut_view_reads`), as `let mut code = t.code`
+		// is a view of it.
+		Expr::Coalesce { .. } => state.facts.mut_view_reads.contains_key(id_of(value) as i64),
 		else => false,
 	}
 }
@@ -1138,6 +1143,16 @@ fn check_core_stmt_lent_let(
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
+	check_core_stmt_lent_names(state, world, names)
+}
+
+/// The names a `let` over a place binds, lent to this body: a part of them
+/// handed away is the place's (ADR-views-v5 D18, D19).
+fn check_core_stmt_lent_names(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+) sync {
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		let mut depth = state.scope.len() as i64 - 1
@@ -2591,6 +2606,16 @@ fn check_core_stmt_let[H: CheckHost](
 			value,
 		)) {
 			check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(bound))
+			// **Bound as the `&mut` of its place, the name is lent** (#3929):
+			// the lowering writes the `&mut` itself, so the emitter lends
+			// nothing more (`lent_lets` stays without it).
+			if names.len() == 1
+				&& shape.len() == 0
+				&& check_core_stmt_a_choice(value)
+				&& check_core_stmt_a_place(state, value)
+				&& state.takes_away(world, found) {
+				check_core_stmt_lent_names(state, world, names)
+			}
 		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) {
 			check_core_stmt_mut_view_of_an_element(
 				state,
