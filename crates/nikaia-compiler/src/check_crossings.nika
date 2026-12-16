@@ -894,6 +894,24 @@ fn check_crossings_language_impls(mut state: CheckState, world: ref CheckWorld) 
 	}
 }
 
+/// **What a generic trait's `impl`s and bounds owe it** (ADR-generic-traits-v1
+/// D4, D1: `NK1398`, `NK1164`), asked of what the state collected.
+fn check_crossings_generic_traits(mut state: CheckState, world: ref CheckWorld) sync {
+	let asking = CheckComparable {
+		beside: world.parts_beside,
+		structs: state.structs,
+		enums: state.enums,
+		payloads: state.enum_payloads,
+		parameters: state.struct_parameters,
+		own: world.own,
+		library: world.library,
+	}
+	let refused = generic_trait_refusals(asking, world)
+	for finding in refused {
+		state.findings.push(finding.clone())
+	}
+}
+
 /// Which pausing form a lambda handed to `key` is lowered to, where there is
 /// one: a step of the state the compiler writes, or the function it declares
 /// for an eager entry (ADR-233 D2).

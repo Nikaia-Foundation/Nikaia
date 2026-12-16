@@ -1588,6 +1588,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.a_pattern_of_owned_text(key, contract, args, &found, span);
     for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); }
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
+    if !world.own.trait_params.is_empty() || !world.library.trait_params.is_empty() {
+        let unmet = bindings_read_off_impls(world, key, &mut bound);
+        state.a_bound_with_other_arguments(key, &bound, &unmet, span);
+    }
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
     check_core_call_on_weighed_through(state, key, &bound);
     let substituted = substitute(&result, &bound);

@@ -80,6 +80,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_bound_with_other_arguments(&mut self, key: &str, bound: &collections::BTreeMap<String, Ty>, unmet: &[(String, String, String, String)], span: &Span) {
+        for (parameter, trait_name, wanted, given) in unmet.iter() {
+            let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let actual = held.shown();
+            self.findings.push(check_refusal("NK1164", span, format!("`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", key, trait_name, wanted, actual, trait_name, given), vec![format!("`{}` declares `[{}: {}[{}]]`, and a type implements a trait once: the `impl` of `{}` for `{}` writes `[{}]`, not `[{}]`.", key, parameter, trait_name, wanted, trait_name, actual, given, wanted)], Some(format!("Pass a type whose `impl` writes `{}[{}]`, or bound by `{}[{}]`.", trait_name, wanted, trait_name, given))));
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, how: &str, changed_at: Span) {
         self.a_change_noted(name);
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };

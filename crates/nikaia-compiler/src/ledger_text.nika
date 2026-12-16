@@ -144,12 +144,23 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 	// needs - *this name is a trait*. Its methods are the `fn` entries above.
 	for (name, _) in ledger.traits {
 		out.push_str(f"\n[trait.\"{name}\"]\n")
+		// **And a generic trait's parameters, each with its bounds, in
+		// order** (ADR-generic-traits-v1 D8): `params = ["T", "K: Ord"]`.
+		let params = ledger.trait_params[name] ?? continue
+		let written: Vec[String] = params.iter().map(fn(p) {
+			let (param, bounds) = p
+			if bounds.len() == 0 { param.clone() } else { f"{param}: {bounds.join(" + ")}" }
+		}).collect()
+		out.push_str(f"params = [{quoted_all(written)}]\n")
 	}
 	// **And each `impl`, in the ledger of the package that wrote it**
 	// (ADR-295 D13): each ledger says only what it wrote.
 	for (trait_name, types) in ledger.implementations {
 		for ty in types {
-			out.push_str(f"\n[impl.\"{trait_name} for {ty}\"]\n")
+			// A generic trait's `impl` carries its arguments as written (D8).
+			let key = f"{trait_name} for {ty}"
+			let written = ledger.impl_keys[key] ?? key
+			out.push_str(f"\n[impl.\"{written}\"]\n")
 		}
 	}
 	for (name, contract) in ledger.types {

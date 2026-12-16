@@ -364,6 +364,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     }
     state.findings.extend(passes.trait_findings());
     check_crossings_language_impls(state, world);
+    check_crossings_generic_traits(state, world);
     state.findings.extend(passes.type_findings());
     state.numbers_typed_by_their_uses();
     for (_, finding) in std::mem::take(&mut state.arm_disagreements).into_iter() { state.findings.push(finding); }

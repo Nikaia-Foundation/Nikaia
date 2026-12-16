@@ -9,6 +9,8 @@ pub fn published_entries(ledger: &Ledger, foreign: &collections::BTreeSet<String
     for (key, contract) in ledger.types.iter() { if !of_another(key, foreign) { out.types.insert(nikaia_std::block::Text::from(key.to_string()), contract.clone()); } }
     out.traits.clear();
     for (key, methods) in ledger.traits.iter() { if !of_another(key, foreign) { out.traits.insert(nikaia_std::block::Text::from(key.to_string()), methods.copy_owned()); } }
+    out.trait_params.clear();
+    for (key, params) in ledger.trait_params.iter() { if !of_another(key, foreign) { out.trait_params.insert(nikaia_std::block::Text::from(key.to_string()), params.copy_owned()); } }
     out
 }
 
@@ -141,6 +143,16 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         widen(ledger, nikaia_std::block::Text::from(trait_name.to_string()), &widened);
     }
     for (name, methods) in other.traits.iter() { ledger.traits.insert(key_under(name, &prefix, qualified), methods.copy_owned()); }
+    for (name, params) in other.trait_params.iter() {
+        let mut named: Vec<(String, Vec<String>)> = vec![];
+        named.reserve(params.iter().size_hint().0); for (param, bounds) in params.iter() {
+            let mut traits: Vec<String> = vec![];
+            for bound in bounds.iter() { if qualified && declared.contains(nikaia_std::index::as_text(&bound)) { traits.push(format!("{}::{}", prefix, bound)); } else { traits.push(nikaia_std::block::Text::from(bound.to_string())); } }
+            named.push((nikaia_std::block::Text::from(param.to_string()), traits));
+        }
+        ledger.trait_params.insert(key_under(name, &prefix, qualified), named);
+    }
+    for (key, written) in other.impl_keys.iter() { ledger.impl_keys.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(written.to_string())); }
 }
 
 pub(crate) fn widen(ledger: &mut Ledger, name: String, types: &collections::BTreeSet<String>) {

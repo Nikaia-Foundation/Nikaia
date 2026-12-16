@@ -31,6 +31,12 @@ impl CheckState {
                 _ => { },
             }
         }
+        let params = match *nikaia_std::index::get(&world.own.trait_params, bound) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.trait_params, bound) { Some(__nikaia_value) => __nikaia_value, None => return out } };
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
+            let (name, _) = param;
+            if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*(&args[nikaia_std::index::at(at)])).clone()); }
+        } } } }
         out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -243,8 +249,8 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_22169 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22169).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
+        let __keep_22475 = nikaia_std::tether::Keep::new();
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22475).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut params: Vec<Ty> = vec![];

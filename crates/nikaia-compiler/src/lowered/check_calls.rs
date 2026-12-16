@@ -41,6 +41,152 @@ pub(crate) fn argument_bindings(contract: &FnContract, found: &[Ty]) -> collecti
     bound
 }
 
+pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>) -> Vec<(String, String, String, String)> {
+    let mut unmet: Vec<(String, String, String, String)> = vec![];
+    if read_off_impls_in(world, &world.here, key, bound, &mut unmet) { return unmet; }
+    for view in world.beside.iter() { if read_off_impls_in(world, view, key, bound, &mut unmet) { return unmet; } }
+    unmet
+}
+
+pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) -> bool {
+    let wanted = type_last_segment(key);
+    let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", wanted)), || "").to_string());
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Fn { name, generics, .. } => {
+                let name = *name;
+                let own = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if owner == "" && view.text(own) == wanted {
+                    read_off_bounds(world, view, generics, bound, unmet);
+                    return true;
+                }
+            },
+            Item::Impl { target, methods, .. } => {
+                if owner == "" || view.text(target.name) != owner { continue; }
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, generics, .. } => {
+                            let name = *name;
+                            let own = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if view.text(own) == wanted {
+                                read_off_bounds(world, view, generics, bound, unmet);
+                                return true;
+                            }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
+    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for g in generics.iter() { parameters.insert(view.text(g.name)); }
+    for g in generics.iter() {
+        let held: Ty = match *nikaia_std::index::get(&bound, &(view.text(g.name))) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, t) = __nikaia_item; 
+                if n < given.len() as i64 {
+                    let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
+                    bind(&pattern, (&given[nikaia_std::index::at(n)]), bound);
+                }
+            } } } }
+        } } } }
+    }
+    for g in generics.iter() {
+        let held: Ty = match *nikaia_std::index::get(&bound, &(view.text(g.name))) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut wanted: Vec<Ty> = vec![];
+            wanted.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() {
+                let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
+                wanted.push(substitute(&pattern, &bound));
+            }
+            let wanted_text = shown_listed(&wanted);
+            let given_text = shown_listed(&given);
+            if wanted_text != given_text && !wanted_text.contains('$') && !given_text.contains('$') { unmet.push((view.text(g.name), view.text(*b), wanted_text, given_text)); }
+        } } } }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn impl_arguments(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, held: &Ty) -> Option<Vec<Ty>> {
+    let base = match held {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    let here = impl_arguments_in(&world.here, trait_name, &base, held);
+    if here.is_some() { return std::convert::identity(here); }
+    for view in world.beside.iter() {
+        let found = impl_arguments_in(view, trait_name, &base, held);
+        if found.is_some() { return std::convert::identity(found); }
+    }
+    let short = format!("{} for {}", type_last_segment(trait_name), type_last_segment(&base));
+    let written = match *nikaia_std::index::get(&world.own.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    impl_arguments_written(written, &base, held)
+}
+
+pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name: written, target, trait_args, .. } => {
+                let written = *written;
+                let named = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if trait_args.is_empty() || view.text(named) != trait_name { continue; }
+                let head = written_ty(view.words, view.aliases, target);
+                let head_base = match head {
+                    Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+                    _ => continue,
+                };
+                if head_base != base { continue; }
+                let parameters: collections::BTreeSet<String> = impl_parameters(view.words, target, &collections::BTreeSet::new()).iter().cloned().collect();
+                let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+                bind(&head.parameterise(&parameters), held, &mut slots);
+                let mut out: Vec<Ty> = vec![];
+                out.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { out.push(substitute(&written_ty(view.words, view.aliases, a).parameterise(&parameters), &slots)); }
+                return Some(out);
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+#[inline(always)]
+pub(crate) fn impl_arguments_written(written: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
+    let (trait_part, head_part) = match written.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let head = typed(head_part, &collections::BTreeSet::new());
+    let head_args = match head {
+        Ty::Named { ref args, .. } => args.copy_owned(),
+        _ => return None,
+    };
+    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for a in head_args.iter() {
+        match a {
+            Ty::Named { name, args, .. } => { if args.is_empty() && !name.contains("::") && !is_offered(name) { parameters.insert(nikaia_std::block::Text::from(name.to_string())); } },
+            _ => { },
+        }
+    }
+    let pattern = Ty::Named { name: nikaia_std::block::Text::from(base.to_string()), args: head_args, view: false };
+    let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    bind(&pattern.parameterise(&parameters), held, &mut slots);
+    let trait_ty = typed(trait_part, &collections::BTreeSet::new());
+    match trait_ty {
+        Ty::Named { ref args, .. } => Some(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { substitute(&a.parameterise(&parameters), &slots) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        _ => None,
+    }
+}
+
 pub(crate) fn walks_by_value(contract: &FnContract) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if signature.params.is_empty() { return false; }

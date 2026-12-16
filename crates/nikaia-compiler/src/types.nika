@@ -96,6 +96,7 @@ pub fn types_checked(
 		here.extend(generic_names(names, items[k].node))
 		here.extend(impl_parameters[k].clone())
 		bounds_of(names, items[k].node, traits, items[k].span, found)
+		trait_arguments_written(names, items[k].node, here, items[k].span, found)
 		item_types(names, items[k].node, here, plain, views, own, "", items[k].span, found)
 		inherent_at_home(names, items[k].node, library, declared, items[k].span, found)
 	}
@@ -295,6 +296,51 @@ fn bounds_in(
 					["A bound names a trait the caller's type has to implement, and no trait by this name is declared."],
 					f"Declare `{name}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)",
 				))
+			}
+		}
+	}
+}
+
+// **A trait's argument is a type, or a parameter declared where the trait is
+// named** (ADR-generic-traits-v1 D3): one of the function's brackets, or a
+// slot of the `impl`'s target. Any other name is `NK1135`, so `impl Store[T]
+// for T` is refused at its head. `known` holds the item's own parameters.
+fn trait_arguments_written(
+	names: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	known: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	match item {
+		Item::Fn { generics, .. } => bound_arguments_written(names, generics, known, span, out),
+		Item::Struct { generics, .. } => bound_arguments_written(names, generics, known, span, out),
+		Item::Trait { generics, .. } => bound_arguments_written(names, generics, known, span, out),
+		Item::Impl { trait_args, methods, .. } => {
+			for a in trait_args {
+				written_at(names, a, known, false, span, out)
+			}
+			for method in methods {
+				let mut here = known.clone()
+				here.extend(generic_names(names, method.node))
+				trait_arguments_written(names, method.node, here, method.span, out)
+			}
+		},
+		else => {},
+	}
+}
+
+fn bound_arguments_written(
+	names: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	known: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	for parameter in generics {
+		for written in parameter.bound_args {
+			for a in written {
+				written_at(names, a, known, false, span, out)
 			}
 		}
 	}

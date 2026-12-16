@@ -689,6 +689,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// Part I 4.7: it reads the ledger's **finished** `sync` column (ADR-080).
 	state.findings.extend(passes.trait_findings())
 	check_crossings_language_impls(state, world)
+	check_crossings_generic_traits(state, world)
 	// Part I 2.2: a written *name*, not a value's type (ADR-096).
 	state.findings.extend(passes.type_findings())
 	// **What no function body held**, typed the same way (ADR-285).

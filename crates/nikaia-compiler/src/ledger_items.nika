@@ -565,7 +565,7 @@ fn declare_items(
 					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
 					ledger.functions.insert(entry.key, entry.contract)
 				},
-				Item::Impl { trait_name, target, methods, .. } => {
+				Item::Impl { trait_name, target, methods, trait_args, .. } => {
 					// `impl Stack[T]` puts `T` in scope for every method in it,
 					// so it is a name that stands for a type there too.
 					let outer: collections::BTreeSet[String] = impl_parameters(
@@ -574,6 +574,7 @@ fn declare_items(
 						declared,
 					).iter().cloned().collect()
 					let itself = written_ty(view.words, view.aliases, target).parameterise(outer)
+					let as_written = written_ty(view.words, view.aliases, target).shown()
 					let target = view.text(target.name)
 					// ADR-295 D15: `impl Speaks for Dog` is the claim that a
 					// `Dog` may stand where a `Speaks` is asked for, and it
@@ -581,8 +582,21 @@ fn declare_items(
 					match trait_name {
 						null => {},
 						name => {
+							let trait_text = view.text(name)
+							// **A generic trait's `impl` is keyed with its
+							// arguments as written** (ADR-generic-traits-v1
+							// D8): `Store[T] for Shelf[T]`.
+							if trait_args.len() > 0 {
+								let args: Vec[String] = trait_args.iter().map(fn(a) {
+									written_ty(view.words, view.aliases, a).shown()
+								}).collect()
+								ledger.impl_keys.insert(
+									f"{trait_text} for {target}",
+									f"{trait_text}[{args.join(", ")}] for {as_written}",
+								)
+							}
 							ledger.implementations
-								.entry(view.text(name))
+								.entry(trait_text)
 								.or_default()
 								.insert(target.clone())
 						},
@@ -612,8 +626,19 @@ fn declare_items(
 				// Kap 4.7: a trait's methods are recorded under the trait's own
 				// name - `Summarize::summary` - which is what lets a bound be
 				// looked up (ADR-295 D3).
-				Item::Trait { name, methods, is_public, .. } => {
+				Item::Trait { name, methods, is_public, generics } => {
 					let own = view.text(name)
+					// **A generic trait's parameters, each with its bounds**
+					// (ADR-generic-traits-v1 D8).
+					if generics.len() > 0 {
+						let params: Vec[(String, Vec[String])] = generics.iter().map(fn(g) {
+							let bounds: Vec[String] = g.bounds.iter().map(fn(b) {
+								view.text(b)
+							}).collect()
+							(view.text(g.name), bounds)
+						}).collect()
+						ledger.trait_params.insert(own.clone(), params)
+					}
 					for method in methods {
 						let entry = declared_trait_method(
 							view.words,

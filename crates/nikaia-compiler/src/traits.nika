@@ -622,3 +622,320 @@ fn incomplete(
 		f"Add {listed} to this `impl`, or remove {pronoun} from `{trait_name}`.",
 	)
 }
+
+/// **What a generic trait's `impl`s and bounds owe it** (ADR-generic-traits-v1
+/// D4, D1, D6), asked by the checker, which knows what a type copies, hashes
+/// and orders: a type implements a trait once, whatever the arguments
+/// (`NK1398`, at the later `impl`, over the program's files and the ledgers
+/// it reads), and every argument written for a trait's parameter meets the
+/// bound that parameter carries (`NK1164`), at an `impl`'s head and at a
+/// function's bound.
+fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	let view = world.here
+	// The `impl`s of a generic trait this file wrote so far, by `Trait for
+	// Type`, as written.
+	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in view.items {
+		match item.node {
+			Item::Fn { generics, .. } => {
+				bound_arguments_met(asking, world, view, generics, item.span, refused)
+			},
+			Item::Impl { trait_name, target, trait_args, bounds, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { generics, .. } => {
+							bound_arguments_met(asking, world, view, generics, method.span, refused)
+						},
+						else => {},
+					}
+				}
+				let symbol = trait_name ?? continue
+				if trait_args.len() == 0 {
+					continue
+				}
+				let trait_text = view.text(symbol)
+				let parameters: collections::BTreeSet[String] = impl_parameters(
+					view.words,
+					target,
+					collections::BTreeSet(),
+				).iter().cloned().collect()
+				let mut args: Vec[Ty] = []
+				for a in trait_args {
+					args.push(written_ty(view.words, view.aliases, a).parameterise(parameters))
+				}
+				let written = impl_written(view, trait_text, trait_args, target)
+				let short = f"{type_last_segment(trait_text)} for {type_last_segment(view.text(target.name))}"
+				let mut first: String? = seen[short]?.clone()
+				if first == null {
+					first = first_impl_elsewhere(world, short)
+				}
+				if first != null {
+					refused.push(implemented_twice(written, first ?? "", item.span))
+				} else {
+					seen.insert(short, written.clone())
+				}
+				// What each slot of the head is declared to be (ADR-295 D20).
+				let mut slots: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				for p in parameters {
+					slots.insert(p.clone(), [])
+				}
+				for g in bounds {
+					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					slots.insert(view.text(g.name), named)
+				}
+				let target_text = written_ty(view.words, view.aliases, target).shown()
+				arguments_meet_parameters(
+					asking,
+					world,
+					trait_text,
+					args,
+					slots,
+					target_text,
+					item.span,
+					refused,
+				)
+			},
+			else => {},
+		}
+	}
+	return refused
+}
+
+// `impl Store[T] for Shelf[T]`, as written.
+fn impl_written(
+	view: ref ParsedView,
+	trait_text: ref String,
+	args: ref Vec[Type],
+	target: ref Type,
+) -> String {
+	let shown: Vec[String] = args.iter().map(fn(a) {
+		written_ty(view.words, view.aliases, a).shown()
+	}).collect()
+	return f"impl {trait_text}[{shown.join(", ")}] for {written_ty(view.words, view.aliases, target).shown()}"
+}
+
+// An `impl` of the trait for the type (`short` is `Trait for Type`, last
+// segments) written before this file, in a file of the program before it, or
+// in a ledger the program reads; as written, or null.
+fn first_impl_elsewhere(world: ref CheckWorld, short: ref String) -> String? {
+	for (at, other) in world.beside.iter().enumerate() {
+		if at == world.here_at || (world.here_at >= 0 && at > world.here_at) {
+			continue
+		}
+		for item in other.items {
+			match item.node {
+				Item::Impl { trait_name, target, trait_args, .. } => {
+					let symbol = trait_name ?? continue
+					if trait_args.len() == 0 {
+						continue
+					}
+					let trait_text = other.text(symbol)
+					let key = f"{type_last_segment(trait_text)} for {type_last_segment(other.text(target.name))}"
+					if key == short {
+						return impl_written(other, trait_text, trait_args, target)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for (key, written) in world.library.impl_keys {
+		let (trait_part, type_part) = key.split_once(" for ") ?? continue
+		if f"{type_last_segment(trait_part)} for {type_last_segment(type_part)}" == short {
+			return f"impl {written}"
+		}
+	}
+	return null
+}
+
+// **`NK1398`** (D4): the second `impl` of one trait for one type.
+fn implemented_twice(written: ref String, first: ref String, span: ref Span) -> CheckFinding {
+	return check_refusal(
+		"NK1398",
+		span,
+		f"`{written}` is a second `impl` of the trait for the type: `{first}` stands already.",
+		["A type implements a trait once, whatever the arguments, so a bound reads the arguments off the type's one `impl` (ADR-generic-traits-v1 D4)."],
+		"Keep one of the two `impl`s; for a second list of arguments, declare a second trait.",
+	)
+}
+
+// Each bound with arguments a function's brackets write: each argument meets
+// the bound the trait's parameter carries (D1).
+fn bound_arguments_met(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let mut scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+		scope.insert(view.text(g.name), named)
+		parameters.insert(view.text(g.name))
+	}
+	for g in generics {
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut args: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				args.push(written_ty(view.words, view.aliases, t).parameterise(parameters))
+			}
+			arguments_meet_parameters(
+				asking,
+				world,
+				view.text(b),
+				args,
+				scope,
+				"",
+				span,
+				refused,
+			)
+		}
+	}
+}
+
+// The bounds each parameter of the trait `trait_text` carries, in order:
+// from a file of the program, or else from a ledger.
+fn trait_parameter_bounds(
+	world: ref CheckWorld,
+	trait_text: ref String,
+) -> Vec[(String, Vec[String])] {
+	let here = trait_parameters_in(world.here, trait_text)
+	if here != null {
+		return here ?? []
+	}
+	for other in world.beside {
+		let found = trait_parameters_in(other, trait_text)
+		if found != null {
+			return found ?? []
+		}
+	}
+	let written = world.own.trait_params[trait_text]
+		?? world.library.trait_params[trait_text]
+		?? return []
+	return written.clone()
+}
+
+// The same, where one file declares the trait.
+fn trait_parameters_in(
+	view: ref ParsedView,
+	trait_text: ref String,
+) -> Vec[(String, Vec[String])]? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, generics, .. } => {
+				if view.text(name) != trait_text {
+					continue
+				}
+				let mut out: Vec[(String, Vec[String])] = []
+				for g in generics {
+					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					out.push((view.text(g.name), named))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+// `NK1164` for each argument that does not meet its parameter's bound;
+// `scope` is the type parameters standing there, with their bounds, and
+// `head` the `impl`'s target where the argument stands in one (else empty).
+fn arguments_meet_parameters(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	trait_text: ref String,
+	args: ref Vec[Ty],
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	head: ref String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let wanted = trait_parameter_bounds(world, trait_text)
+	for (n, arg) in args.iter().enumerate() {
+		if n >= wanted.len() {
+			break
+		}
+		let (parameter, bounds) = wanted[n]
+		for b in bounds {
+			if bound_met(asking, world, scope, arg, b) {
+				continue
+			}
+			let note = f"`{trait_text}` declares `[{parameter}: {b}]`, so every argument written for `{parameter}` has to be one (ADR-generic-traits-v1 D1)."
+			match arg {
+				Ty::Var { name, .. } => {
+					let mut help = f"Add the bound to the function's brackets: `[{name}: {b}]`."
+					if head != "" {
+						help = f"Bound the slot that declares `{name}` in `{head}`: `{name}: {b}`."
+					}
+					refused.push(check_refusal(
+						"NK1164",
+						span,
+						f"`{trait_text}` needs its `{parameter}` to be a `{b}`, and `{name}` isn't declared to be one.",
+						[note],
+						help,
+					))
+				},
+				else => refused.push(check_refusal(
+					"NK1164",
+					span,
+					f"`{trait_text}` needs its `{parameter}` to be a `{b}`, but `{arg.shown()}` isn't one.",
+					[note],
+					f"Write a type that is a `{b}` for `{parameter}`.",
+				)),
+			}
+		}
+	}
+}
+
+// Whether `ty` meets the bound `b`: a type parameter by what it is declared
+// to be, a type by the language (`Eq`, `Ord`, `Hash`, `Clone`) or by the
+// program's `impl`s. A trait nothing here declares fails open (Part III C.4).
+fn bound_met(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	ty: ref Ty,
+	b: ref String,
+) -> bool {
+	let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone")
+		&& !world.own.traits.contains_key(b)
+	match ty {
+		Ty::Var { name, .. } => {
+			let declared = scope[name] ?? return true
+			if declared.contains(b.clone()) {
+				return true
+			}
+			return language && b == "Eq" && (declared.contains("Ord") || declared.contains("Hash"))
+		},
+		else => {},
+	}
+	if language {
+		if b == "Eq" {
+			return asking.totally(ty)
+		}
+		if b == "Ord" {
+			return asking.orders(ty)
+		}
+		if b == "Hash" {
+			return asking.hashes(ty)
+		}
+		return asking.clones(ty, scope)
+	}
+	let base = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return true,
+	}
+	let types = world.own.implementations[b]
+		?? world.library.implementations[b]
+		?? return !world.own.traits.contains_key(b)
+	return types.contains(base) || types.contains(type_last_segment(base))
+}
