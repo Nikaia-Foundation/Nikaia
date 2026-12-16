@@ -208,8 +208,8 @@ impl CheckState {
 			|| self.opaque_handles.contains(head)
 			|| self.grammars.contains_key(head)
 			|| a_number_name(head) {
-				return
-			}
+			return
+		}
 		let prefix = f"{head}::"
 		let mut members = mem_under(world.own.functions, prefix)
 		members.extend(mem_under(world.library.functions, prefix))
@@ -442,6 +442,61 @@ impl CheckState {
 		))
 	}
 
+	/// **A pattern has the shape of what it names** (Part I 3.4, #3483): a
+	/// struct, or a variant with named fields, is matched field by field,
+	/// `P { a, .. }`, and only a positional variant by position, `E::A(x)`.
+	/// `P(x)` over a struct, std's `ParseError(e)` among them, and `E::A { n }`
+	/// over a positional variant are refused with `NK1253` (`E::A { .. }`,
+	/// which names no field, stays the bare variant); `rustc` refused
+	/// them before (NK1343). Whether it refused is handed back.
+	fn a_pattern_of_the_other_shape(
+		ref mut self,
+		world: ref CheckWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+		positional: bool,
+		span: ref Span,
+	) -> bool sync {
+		if path.len() == 0 {
+			return false
+		}
+		let mut segments: Vec[String] = []
+		for segment in path {
+			segments.push(world.words.resolve(segment).clone())
+		}
+		let key = segments.join("::")
+		if positional {
+			if self.variant_parts.contains_key(key) || self.enums.contains_key(key) {
+				return false
+			}
+			if !self.structs.contains_key(key) && !a_type_without_variants(world, key) {
+				return false
+			}
+			self.findings.push(check_refusal(
+				"NK1253",
+				span,
+				f"`{key}` names its fields, so its pattern is `{key} {{ … }}`, not `{key}(…)`.",
+				["A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4)."],
+				f"Write `{key} {{ .. }}` and name the fields you need; over `error`, `{key} => …` takes the whole error.",
+			))
+			return true
+		}
+		if !self.variant_parts.contains_key(key) || self.structs.contains_key(key) {
+			return false
+		}
+		let mut blanks: Vec[String] = []
+		while blanks.len() < (self.variant_parts[key]?.clone() ?? []).len() {
+			blanks.push("_")
+		}
+		self.findings.push(check_refusal(
+			"NK1253",
+			span,
+			f"`{key}` carries its values by position, so its pattern is `{key}(…)`, not `{key} {{ … }}`.",
+			["A variant that carries its values by position is matched by position, in order (Part I 3.4)."],
+			f"Write `{key}({blanks.join(", ")})` and bind the parts you need.",
+		))
+		return true
+	}
+
 	/// **`..` is the rest of a variant's values** (ADR-349 D1, ADR-355 D3):
 	/// alone, `E::V(..)`, all of them; beside other parts, `E::V(a, ..)`, the
 	/// ones not named. A variant without values has nothing for it to stand
@@ -463,15 +518,15 @@ impl CheckState {
 		if self.is_variant(ty, member)
 			&& !self.variant_parts.contains_key(key)
 			&& !self.structs.contains_key(key) {
-				self.findings.push(check_refusal(
-					"NK1255",
-					span,
-					f"`{key}` carries no values, so `..` in `{key}(..)` has nothing to stand for.",
-					["`..` matches the values of a variant that has some."],
-					f"Write `{key}`.".clone(),
-				))
-				return
-			}
+			self.findings.push(check_refusal(
+				"NK1255",
+				span,
+				f"`{key}` carries no values, so `..` in `{key}(..)` has nothing to stand for.",
+				["`..` matches the values of a variant that has some."],
+				f"Write `{key}`.".clone(),
+			))
+			return
+		}
 		let declared = (self.variant_parts[key]?.clone() ?? []).len()
 		let named = parts.len() - 1
 		if self.variant_parts.contains_key(key) && named > declared {
@@ -523,9 +578,18 @@ impl CheckState {
 				// (#3726: `io::IoError::NotText` drew NK1343).
 				self.a_variant_pattern_with_other_parts(world, path, 0, span)
 			},
-			MatchPattern::Named { path, .. } => self.a_path_in_a_pattern(world, path, span),
+			MatchPattern::Named { path, fields, .. } => {
+				self.a_path_in_a_pattern(world, path, span)
+				// `E::A { .. }` names no field and takes any variant `E::A`.
+				if fields.len() > 0 {
+					self.a_pattern_of_the_other_shape(world, path, false, span)
+				}
+			},
 			MatchPattern::Tuple { path, parts } => {
 				self.a_path_in_a_pattern(world, path, span)
+				if self.a_pattern_of_the_other_shape(world, path, true, span) {
+					return
+				}
 				if parts_hold_a_rest(parts) {
 					self.a_rest_pattern(world, path, parts, span)
 				} else {
@@ -549,6 +613,15 @@ impl CheckState {
 			else => {},
 		}
 	}
+}
+
+/// Whether `key` is a type another file or a library declares that has no
+/// variants, written as its ledger keys it (std's `ParseError` has no
+/// module): a struct or a type whose parts are hidden, never a positional
+/// pattern's.
+fn a_type_without_variants(world: ref CheckWorld, key: ref String) -> bool {
+	let found = world.own.types[key] ?? world.library.types[key] ?? return false
+	return found.variants.len() == 0
 }
 
 fn parts_hold_a_rest(parts: ref Vec[MatchPattern]) -> bool {

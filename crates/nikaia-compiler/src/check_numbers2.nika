@@ -355,6 +355,9 @@ impl CheckState {
 			else => return null,
 		}
 		let wanted = named_arguments_of(want)
+		if wanted.len() == 0 {
+			return null
+		}
 		let items = items_of(value)
 		let mut has_count = false
 		let mut count = 0

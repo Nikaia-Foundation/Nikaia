@@ -192,6 +192,31 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_pattern_of_the_other_shape(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], positional: bool, span: &Span) -> bool {
+        if path.is_empty() { return false; }
+        let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        segments.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for segment in path.iter() {
+            let segment = *segment;
+            segments.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+        }
+        let key = nikaia_std::block::Text::from(segments.join("::"));
+        if positional {
+            if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) || self.enums.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+            if !self.structs.contains_key(nikaia_std::index::as_text(&key)) && !a_type_without_variants(world, &key) { return false; }
+            self.findings.push(check_refusal("NK1253", span, format!("`{}` names its fields, so its pattern is `{} {{ … }}`, not `{}(…)`.", key, key, key), vec![String::from("A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4).")], Some(format!("Write `{} {{ .. }}` and name the fields you need; over `error`, `{} => …` takes the whole error.", key, key))));
+            return true;
+        }
+        if !self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) || self.structs.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+        let mut blanks: Vec<&'static str> = vec![];
+        while (blanks.len() as i64) < nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()).len() as i64 { blanks.push("_"); }
+        self.findings.push(check_refusal("NK1253", span, format!("`{}` carries its values by position, so its pattern is `{}(…)`, not `{} {{ … }}`.", key, key, key), vec![String::from("A variant that carries its values by position is matched by position, in order (Part I 3.4).")], Some(format!("Write `{}({})` and bind the parts you need.", key, nikaia_std::block::Text::from(blanks.join(", "))))));
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_rest_pattern(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], parts: &[MatchPattern], span: &Span) {
         if !self.one_rest_at_most(parts, span) || path.len() != 2 { return; }
         let ty = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
@@ -228,9 +253,13 @@ impl CheckState {
                 self.a_path_in_a_pattern(world, path, span);
                 self.a_variant_pattern_with_other_parts(world, path, 0, span);
             },
-            MatchPattern::Named { path, .. } => { self.a_path_in_a_pattern(world, path, span); },
+            MatchPattern::Named { path, fields, .. } => {
+                self.a_path_in_a_pattern(world, path, span);
+                if !fields.is_empty() { self.a_pattern_of_the_other_shape(world, path, false, span); }
+            },
             MatchPattern::Tuple { path, parts } => {
                 self.a_path_in_a_pattern(world, path, span);
+                if self.a_pattern_of_the_other_shape(world, path, true, span) { return; }
                 if parts_hold_a_rest(parts) { self.a_rest_pattern(world, path, parts, span); } else { self.a_variant_pattern_with_other_parts(world, path, parts.len() as i64, span); }
                 for part in parts.iter() { self.a_pattern_naming_a_member_a_type_does_not_have(world, part, span); }
             },
@@ -242,6 +271,11 @@ impl CheckState {
             _ => { },
         }
     }
+}
+
+pub(crate) fn a_type_without_variants(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {
+    let found = match *nikaia_std::index::get(&world.own.types, key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.types, key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    found.variants.is_empty()
 }
 
 #[inline(always)]

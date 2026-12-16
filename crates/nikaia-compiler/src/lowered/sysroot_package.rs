@@ -136,7 +136,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
                 }
                 at += 1;
             }
-            at = at.min(n - 1);
+            at = at.min(unsafe { nikaia_std::proven::sub::<i64>(n, 1) });
         } else if raw >= 0 { at = raw; } else if b == 34 {
             at += 1;
             while at < n && *(&text.as_bytes()[nikaia_std::index::at(at)]) != 34 {

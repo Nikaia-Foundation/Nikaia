@@ -344,6 +344,9 @@ fn grammar_types_bounds(
 ) {
 	let actual = grammar_types_spelled(words, given)
 	let kind = grammar_types_kind(given, work.shapes, words)
+	if work.path.len() == 0 {
+		return
+	}
 	let entry = work.path[0].clone()
 	for wanted in parameter.bounds {
 		let trait_name = f"{words.resolve(wanted)}"
@@ -598,6 +601,9 @@ fn grammar_types_choose(
 	let ty: Type = given ?? return none
 	let kind = grammar_types_kind(ty, work.shapes, words)
 	let spelled = grammar_types_spelled(words, ty)
+	if work.path.len() == 0 {
+		return none
+	}
 	let entry = work.path[0].clone()
 	let mut reached: String = ""
 	if work.path.len() > 1 {
@@ -1568,6 +1574,9 @@ fn grammar_types_put_in(
 		},
 		Expr::Path(segments, id) => {
 			let mut put = segments.clone()
+			if put.len() == 0 {
+				return
+			}
 			put[0] = to
 			expr = Expr::Path(put, id)
 		},

@@ -63,8 +63,9 @@ impl EmitState {
                                 self.emit_text_parts(world, walk, out, host, &emit_text(world, name), args)?;
                                 return Ok(());
                             }
+                            if args.is_empty() { return Ok(()); }
                             out.push("(");
-                            self.emit_pattern(world, walk, out, host, (&args[0]))?;
+                            self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) })?;
                             out.push(&format!(") @ {}", escaped_name(&emit_text(world, name))));
                         },
                         _ => { },

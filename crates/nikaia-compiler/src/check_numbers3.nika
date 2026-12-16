@@ -105,6 +105,9 @@ impl CheckState {
 		self.flow.open_wides.clear()
 		self.flow.open_numbers.clear()
 		for (head_at, members) in groups {
+			if members.len() == 0 {
+				continue
+			}
 			let mut head = members[0].1.clone()
 			for member in members {
 				if member.0 == head_at {

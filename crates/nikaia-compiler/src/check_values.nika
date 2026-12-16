@@ -147,7 +147,7 @@ impl CheckState {
 		if viewed && !literal && given.len() > 0 {
 			self.facts.view_patterns.insert(node_key(given[0]))
 		}
-		if !owned || literal {
+		if !owned || literal || given.len() == 0 {
 			return
 		}
 		self.facts.owned_patterns.insert(node_key(given[0]))

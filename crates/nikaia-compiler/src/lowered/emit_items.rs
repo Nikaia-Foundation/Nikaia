@@ -124,7 +124,7 @@ pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &coll
     let path = match match_path(pattern) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if path.len() == 1 {
         let bare = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-        if error_kind_known(declared, library, own, &bare) == 1 { return Some(bare); }
+        if error_kind_known(declared, library, own, &bare) != 0 { return Some(bare); }
         return None;
     }
     if path.len() < 2 { return None; }

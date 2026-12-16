@@ -455,8 +455,8 @@ impl EmitState {
         let joined = self.emit_joined_set(world, expr);
         if joined.is_some() { return self.named_error_of(world, &match joined { Some(__nikaia_value) => __nikaia_value, None => return false }) != 0; }
         let name = match call_callee_name(world.words, world.aliases, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let parts: Vec<&str> = name.splitn(2, "::").collect::<Vec<_>>();
-        let a_grammar = self.grammars.contains_key(nikaia_std::index::as_text(&(*(&parts[0])))); ::core::mem::drop(parts);
+        let (head, _) = nikaia_std::index::or(name.split_once("::"), || (&name, ""));
+        let a_grammar = self.grammars.contains_key(nikaia_std::index::as_text(&head));
         if a_grammar || self.a_package_grammar_entry(&name) { return false; }
         self.named_error(world, &name) != 0
     }

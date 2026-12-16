@@ -1074,6 +1074,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
     while !chunks.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let chunk = match chunks.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if chunk.is_empty() { continue; }
         let dir = nikaia_std::fs::path::join(&(own), std::path::Path::new(&(format!("batch-{}", made))));
         made = made + 1;
         fs::create_dir(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src"))), &fs::Root::Anywhere, true)?;
@@ -1102,7 +1103,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         }
         let list = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.list")));
         fs::write(&list, &fs::Root::Anywhere, nikaia_std::block::Text::from(lines.join("")), false, true).await?;
-        let main = nikaia_std::fs::path::join(&((&chunk[0]).dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.name))));
+        let main = nikaia_std::fs::path::join(&(unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.name))));
         let built = host.batched(setting, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))), &dir, &list, project_tests_build_time_limit(), &main)?;
         if built.timed_out { continue; }
         match built.binary {
@@ -1498,7 +1499,8 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
 }
 
 pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOutcome)]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    let base = &(&outcomes[0]).1;
+    if outcomes.is_empty() { return Ok(()); }
+    let base = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.1;
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;
     for (setting, outcome) in nikaia_std::index::get(&outcomes, 1..).iter() {
         if outcome == base { continue; }

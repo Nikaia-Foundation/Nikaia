@@ -972,9 +972,11 @@ pub fn foreign_own_refused(
 		}
 		if !stale {
 			stale = true
-			let which = match own.moved.len() {
-				1 => f"`{own.moved[0]}`",
-				n => f"{n} files, among them `{own.moved[0]}`",
+			let mut which = f"{own.moved.len()} files"
+			if own.moved.len() == 1 {
+				which = f"`{own.moved[0]}`"
+			} else if own.moved.len() > 1 {
+				which = f"{own.moved.len()} files, among them `{own.moved[0]}`"
 			}
 			let notes: Vec[String] = [
 				f"`contracts/crate.contracts` describes an older version of the package's Rust: {which} changed since.",

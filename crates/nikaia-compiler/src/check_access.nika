@@ -284,6 +284,9 @@ impl CheckState {
 	) sync {
 		match pattern {
 			MatchPattern::Or(alternatives) => {
+				if alternatives.len() == 0 {
+					return
+				}
 				let mut first: collections::BTreeSet[String] = collections::BTreeSet()
 				first.extend(pattern_names(world, alternatives[0]))
 				let mut at = 1

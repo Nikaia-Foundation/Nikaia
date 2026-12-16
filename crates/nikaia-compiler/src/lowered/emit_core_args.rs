@@ -2311,10 +2311,10 @@ impl EmitState {
             let turned: &'static str = if self.facts.placed_in_turn.contains(&node_key(func)) { "_turn" } else { "" };
             let made: String = match func {
                 Expr::Variable(name, _) => { let name = *name; self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(emit_text(world, name).to_string()), String::from("new")]) },
-                Expr::Path(segments, _) => {
-                    let written = emit_text(world, *(&segments[0]));
+                Expr::Path(segments, _) if segments.len() >= 2 => {
+                    let written = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                     let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
-                    let name = nikaia_std::block::Text::from(emit_text(world, *(&segments[1])).to_string());
+                    let name = nikaia_std::block::Text::from(emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string());
                     format!("{}::{}", module, self.path(world, walk.trusting, walk.unpinned, &vec![name, String::from("new")]))
                 },
                 _ => String::from(""),

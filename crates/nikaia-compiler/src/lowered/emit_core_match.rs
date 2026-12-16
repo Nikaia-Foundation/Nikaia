@@ -243,7 +243,7 @@ impl EmitState {
             MatchPattern::Literal(value) => { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; },
             MatchPattern::Path(p) => {
                 let named = emit_match_path(world, p);
-                if p.len() == 1 && error_kind(&self.declared_errors, world.library, &named) == 1 { out.push("_"); } else if p.len() == 1 {
+                if p.len() == 1 && error_kind(&self.declared_errors, world.library, &named) != 0 { out.push("_"); } else if p.len() == 1 {
                     for one in p.iter() {
                         let one = *one;
                         out.push(&self.emit_match_bound(world, one, wild, lent_key));

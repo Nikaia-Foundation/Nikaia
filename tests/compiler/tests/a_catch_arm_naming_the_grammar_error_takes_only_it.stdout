@@ -1,0 +1,7 @@
+refused: expected a digit; found unexpected token `x` at line 1, column 1
+   1 | x
+       ^
+in Top
+refused again
+other
+7

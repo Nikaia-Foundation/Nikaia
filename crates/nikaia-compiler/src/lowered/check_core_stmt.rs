@@ -1196,7 +1196,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         check_core_stmt_channel_made(state, world, names, shape, &found, value);
         return tupled;
     }
-    let name: String = format!("{}", world.words.resolve(*(&names[0])));
+    if names.is_empty() { return check_core_stmt_unit(); }
+    let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
     if name == "_" { state.a_let_that_binds_nothing(span); }
     state.nameable(&name, span, "a `let`");
     let mut bound = Ty::Unknown;
@@ -2239,7 +2240,10 @@ pub(crate) fn check_core_stmt_a_whole_list_owned(state: &CheckState, world: &Che
     };
     if over.is_a_view() || !check_core_stmt_a_list_type(over) { return None; }
     let element: Ty = match over {
-        Ty::Named { args, .. } => (*(&args[0])).clone(),
+        Ty::Named { args, .. } => {
+            if args.is_empty() { return None; }
+            (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()
+        },
         _ => return None,
     };
     let copies = match element {
@@ -2796,12 +2800,10 @@ pub(crate) fn check_core_stmt_resumes(state: &mut CheckState, world: &CheckWorld
         state.findings.push(check_refusal("NK2707", span, String::from("This `catch` can't say whether the loop goes on: some errors of the step let the sequence read on, others end it."), vec![format!("After {} the sequence reads on; after any other error of {} it has ended.", resuming, ended), String::from("A `catch` without arms would mean both, so each kind gets an arm.")], Some(format!("Write an arm for each kind: `{}(…) => …` reads on, `else => …` leaves the loop.", *unsafe { nikaia_std::proven::read(&resumes, (0) as usize) }))));
         return;
     }
-    let arms = match block.stmts.len() as i64 {
-        1 => match &(&block.stmts[0]).node {
-            Stmt::Expr(value) => match value {
-                Expr::Match { arms, .. } => arms.copy_owned(),
-                _ => return,
-            },
+    if block.stmts.len() != 1 { return; }
+    let arms = match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+        Stmt::Expr(value) => match value {
+            Expr::Match { arms, .. } => arms.copy_owned(),
             _ => return,
         },
         _ => return,
@@ -3151,8 +3153,8 @@ pub(crate) fn check_core_stmt_lambda_untyped<H: CheckHost>(state: &mut CheckStat
     let first: String = match stmt {
         Stmt::Let { value, .. } => match value {
             Expr::Closure { params, types, .. } => {
-                if check_core_stmt_types_written(params, types) { return; }
-                nikaia_std::block::Text::from(world.words.resolve(*(&params[0])).to_string())
+                if params.is_empty() || check_core_stmt_types_written(params, types) { return; }
+                nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string())
             },
             _ => return,
         },
@@ -3395,9 +3397,9 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_pos_tail(state, world, block);
     state.failing_cleanups_settled();
     if count > 0 { state.views_end(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span.end as i64); }
-    if ends_group.is_some() {
+    if ends_group.is_some() && !block.stmts.is_empty() {
         state.tasks_meet_on_nothing(world, block, nikaia_std::index::or(ends_group, || 0));
-        let own = unsafe { nikaia_std::proven::sub::<i64>(-1, (&block.stmts[0]).span.start as i64) };
+        let own = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) };
         if nikaia_std::index::or(ends_group, || 0) == own && nikaia_std::index::or(match state.flow.barrier.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

@@ -347,16 +347,16 @@ impl EmitState {
                 } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?; }
             },
             Expr::Path(segments, _) => {
-                if self.facts.reflected_names.contains(&at) {
-                    out.push(&self.type_named(world, &walk, &emit_text(world, *(&segments[0]))).quoted());
+                if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
+                    out.push(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })).quoted());
                     return Ok(());
                 }
-                if self.facts.reflected_docs.contains(&at) {
-                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *(&segments[0])))));
+                if !segments.is_empty() && self.facts.reflected_docs.contains(&at) {
+                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))));
                     return Ok(());
                 }
-                if self.facts.reflected_accesses.contains(&at) {
-                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *(&segments[0]))));
+                if !segments.is_empty() && self.facts.reflected_accesses.contains(&at) {
+                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })));
                     out.push(&format!("nikaia_std::meta::Access::{}", access));
                     return Ok(());
                 }

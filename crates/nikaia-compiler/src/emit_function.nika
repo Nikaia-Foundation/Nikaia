@@ -309,7 +309,7 @@ impl EmitState {
 			walk.async_pausing = outer_pausing
 			walk.async_pending = []
 			walk.async_handles.clear()
-			if pausing == "" && inner.buf.contains(".await") {
+			if pausing == "" && inner.buf.contains(".await") && body.stmts.len() > 0 {
 				throw EmitRefused {
 					message: "The compiler can't translate `async e` yet in a function that pauses.",
 					at: body.stmts[0].span.start,
@@ -997,6 +997,7 @@ impl EmitState {
 				if receiver != null
 					&& !several_at.is_empty()
 					&& named.contains("self")
+					&& params.len() > 0
 					&& params[0] == "&self" {
 					params[0] = "&'r self"
 				}
@@ -2222,6 +2223,9 @@ fn emit_split_lifetimes(
 		at += 1
 	}
 	for (_, params) in of_field {
+		if params.len() == 0 {
+			continue
+		}
 		let first_at = emit_split_index(sources, params[0])
 		let mut next = 1
 		while next < params.len() {
@@ -2254,6 +2258,9 @@ fn emit_split_lifetimes(
 	let mut fields: Vec[String] = []
 	for slot in slots {
 		let params = of_field.get(slot) ?? return null
+		if params.len() == 0 {
+			return null
+		}
 		let root = emit_split_root(group, emit_split_index(sources, params[0]))
 		fields.push((named.get(root) ?? return null).clone())
 	}

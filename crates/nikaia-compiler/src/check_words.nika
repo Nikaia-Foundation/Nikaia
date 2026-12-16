@@ -221,11 +221,7 @@ fn not_promised_note(callee: ref String) -> String {
 /// map or set is asked about the key and keeps nothing - a removal takes the
 /// entry along and is one too.
 fn is_a_lookup(key: ref String) -> bool {
-	let mut bare = key.clone()
-	if key.starts_with("collections::") {
-		let parts: Vec[ref String] = key.splitn(2, "::").collect()
-		bare = parts[1].clone()
-	}
+	let bare: String = (key.strip_prefix("collections::") ?? key).clone()
 	return bare == "HashMap::get"
 		|| bare == "HashMap::contains_key"
 		|| bare == "HashSet::contains"
