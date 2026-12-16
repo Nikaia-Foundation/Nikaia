@@ -996,6 +996,26 @@ impl EmitState {
                 _ => { },
             }
         }
+        if op.is_none() && !own_view {
+            match target {
+                Expr::Variable(assigned, _) => { let assigned = *assigned; match value {
+                    Expr::Variable(read, _) => {
+                        let read = *read;
+                        if self.facts.texts_read_again.contains(&node_key(value)) {
+                            let into = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, assigned)), || "".into());
+                            let from = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, read)), || "".into());
+                            if into != "" && into == from && !into.contains("Turn") {
+                                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                                out.push(".clone()");
+                                own_view = true;
+                            }
+                        }
+                    },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
         let appended = op.is_some() && self.facts.appended_texts.contains(&at);
         if appended { out.push("::core::convert::AsRef::<str>::as_ref(&"); }
         let either_back = op.is_none() && !own_view && !reputted && self.either_result(world, value);

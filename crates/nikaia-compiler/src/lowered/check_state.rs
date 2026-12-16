@@ -154,6 +154,7 @@ pub struct CheckPendingHandle {
     pub field: String,
     pub task: bool,
     pub taken: CheckTaken,
+    pub text: bool,
 }
 
 pub(crate) fn a_path_overlaps(read: &str, taken: &str) -> bool {

@@ -2071,6 +2071,39 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A held name read again after it is assigned to another of its
+		// type is duplicated** (Part I: the assigned value is its own, #3983):
+		// `before = prev` moved the handle, and the next read of `prev` found
+		// it gone. Read no more, it moves. A cursor's turn never meets this:
+		// its names are assigned in a chain, each read before (`buffers.nika`,
+		// `names_in_order`).
+		if op == null && !own_view {
+			match target {
+				Expr::Variable(assigned, _) => match value {
+					Expr::Variable(read, _) => {
+						if self.facts.texts_read_again.contains(node_key(value)) {
+							let into = self.emit_stmt_held_type_of(
+								walk,
+								scope.function,
+								emit_text(world, assigned),
+							) ?? ""
+							let from = self.emit_stmt_held_type_of(
+								walk,
+								scope.function,
+								emit_text(world, read),
+							) ?? ""
+							if into != "" && into == from && !into.contains("Turn") {
+								self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+								out.push(".clone()")
+								own_view = true
+							}
+						}
+					},
+					else => {},
+				},
+				else => {},
+			}
+		}
 		// **`text += x` appends a `str`** (#760): an owned right side is lent, a
 		// view taken as it is.
 		let appended = op != null && self.facts.appended_texts.contains(at)

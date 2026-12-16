@@ -519,23 +519,34 @@ impl CheckState {
         let found = match self.flow.read_index.get(&(node, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         let read = (*(&self.reads_on_paths[nikaia_std::index::at(found)])).clone();
         let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding };
-        self.a_handle_pending(&name, node, "", false, taken);
+        self.a_handle_pending(&name, node, "", false, false, taken);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(never)]
+    pub(crate) fn a_text_assigned_on(&mut self, value: &Expr, name: &str, whole: &Span) {
+        let node = node_key(value);
+        let found = match self.flow.read_index.get(&(node, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+        let read = (*(&self.reads_on_paths[nikaia_std::index::at(found)])).clone();
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: whole.start as i64, at: whole.end as i64, seq: read.seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: read.binding };
+        self.facts.texts_read_again.insert(node);
+        self.a_handle_pending(name, node, "", false, true, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_stored_by_name(&mut self, name: &str, ty: &Ty, node: i64, whole: &Span) {
         let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
-        self.a_handle_pending(name, node, name, false, taken);
+        self.a_handle_pending(name, node, name, false, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_a_task_takes(&mut self, name: &str, ty: &Ty, task: i64, span: &Span) {
         let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
-        self.a_handle_pending(name, task, name, true, taken);
+        self.a_handle_pending(name, task, name, true, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_handle_pending(&mut self, name: &str, node: i64, field: &str, task: bool, taken: CheckTaken) {
+    pub(crate) fn a_handle_pending(&mut self, name: &str, node: i64, field: &str, task: bool, text: bool, taken: CheckTaken) {
         if !self.task_bindings.is_empty() && !task || self.lent_here(name) { return; }
         let bound = self.frame_of(name);
         if bound < 0 { return; }
@@ -545,7 +556,7 @@ impl CheckState {
             if unsafe { nikaia_std::proven::read(&self.repeats, (at) as usize) }.frame <= bound { break; }
             if !(*unsafe { nikaia_std::proven::read(&self.repeats, (at) as usize) }).revives(name) { return; }
         }
-        self.flow.pending_handles.push(CheckPendingHandle { node, field: nikaia_std::block::Text::from(field.to_string()), task, taken });
+        self.flow.pending_handles.push(CheckPendingHandle { node, field: nikaia_std::block::Text::from(field.to_string()), task, taken, text });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -555,7 +566,7 @@ impl CheckState {
         for one in pending {
             if !one.task && self.flow.starts_async { continue; }
             if !one.task && self.read_later_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { continue; }
-            if one.task { self.facts.task_handles.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.field != "" { self.facts.stored_handle_fields.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else {
+            if one.text { self.facts.texts_read_again.remove(&one.node); } else if one.task { self.facts.task_handles.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.field != "" { self.facts.stored_handle_fields.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else {
                 self.facts.stored_handles.remove(&one.node);
                 self.facts.moved_handles.insert(one.node);
             }
