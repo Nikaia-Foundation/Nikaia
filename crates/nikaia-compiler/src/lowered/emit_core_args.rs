@@ -601,8 +601,11 @@ impl EmitState {
         if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
+            let looser = emit_arg_binds_looser_than_a_borrow(arg);
             out.push("nikaia_std::index::AsKey::as_key(&");
+            if looser { out.push("("); }
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+            if looser { out.push(")"); }
             out.push(")");
             return Ok(());
         }

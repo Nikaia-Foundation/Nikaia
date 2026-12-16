@@ -1,0 +1,9 @@
+// A number of no known type looked up by an operation, `1 + 1`, is lent
+// whole: the sum is bracketed under the `&` the lookup puts in front of it
+// (#1290), not `&1 + 1`, which rustc refuses.
+fn main() throws {
+	let numbers = [1, 2, 3]
+	println(numbers.contains(1 + 1))
+	let y = 2
+	println(numbers.contains(y + 5))
+}

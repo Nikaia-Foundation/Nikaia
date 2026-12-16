@@ -1117,9 +1117,17 @@ impl EmitState {
 		let node = node_key(arg)
 		// **A lookup's key of no known type** (0.0.235): the reference the map
 		// wants, whichever of a number or a view the key turns out to be.
+		// An operation is bracketed under the `&` (#1290): `contains(1 + 1)`.
 		if i == 0 && self.facts.lookup_keys.contains(node) {
+			let looser = emit_arg_binds_looser_than_a_borrow(arg)
 			out.push("nikaia_std::index::AsKey::as_key(&")
+			if looser {
+				out.push("(")
+			}
 			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
+			if looser {
+				out.push(")")
+			}
 			out.push(")")
 			return
 		}
