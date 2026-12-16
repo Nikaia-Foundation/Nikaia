@@ -194,6 +194,11 @@ pub mod text {
     mod lowered {
         #[allow(unused_imports)]
         use super::*;
+        // The block-placed `String` a lowered program's header brings in
+        // (#3568): `escape_control` answers the text a program's `String`
+        // is, as `bigint`'s `to_text` does.
+        #[allow(unused_imports)]
+        use crate::block::names::String;
         include!("text.rs");
     }
     pub use lowered::*;

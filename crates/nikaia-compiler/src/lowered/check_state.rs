@@ -286,9 +286,29 @@ pub(crate) fn a_jump_leaves(block: &Block, loops: i64) -> bool {
                 }
             },
             Stmt::While { body, .. } => { if a_jump_leaves(body, loops + 1) { return true; } },
-            _ => { for inner in blocks_of_stmt(&stmt.node) { if a_jump_leaves(inner, loops) { return true; } } },
+            _ => {
+                if loops == 0 && a_break_stands_in(&stmt.node) { return true; }
+                for inner in blocks_of_stmt(&stmt.node) { if a_jump_leaves(inner, loops) { return true; } }
+            },
         }
     }
+    false
+}
+
+pub(crate) fn a_break_stands_in(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Let { value, .. } => a_break_in_expr(value),
+        Stmt::Expr(value) => a_break_in_expr(value),
+        Stmt::Assign { target, value, .. } => a_break_in_expr(target) || a_break_in_expr(value),
+        Stmt::Return(value) => if value.is_some() { a_break_in_expr(match value { Some(__nikaia_value) => __nikaia_value, None => return false }) } else { false },
+        _ => false,
+    }
+}
+
+pub(crate) fn a_break_in_expr(expr: &Expr) -> bool {
+    let found = matches!(expr, Expr::Break(_));
+    if found { return true; }
+    for child in child_exprs_of(expr) { if a_break_in_expr(child) { return true; } }
     false
 }
 

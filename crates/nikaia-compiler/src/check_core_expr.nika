@@ -496,6 +496,13 @@ fn check_core_value_of[H: CheckHost](
 			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
 			}
+			// **A lent tuple read** (#3978), or an arm's binding out of a
+			// `get` (#3979), for a last value that hands it back.
+			let lent_value = check_core_a_lent_tuple(state, world, world.words.resolve(name), read)
+				|| check_core_a_got_value(state, world, expr, read)
+			if lent_value {
+				state.flow.lent_value_reads.insert(node_key(expr), read.clone())
+			}
 			let bound_id = state.binding_view(world.words.resolve(name))?.id
 			if bound_id != null && state.flow.made_elements.contains(bound_id ?? return read) {
 				state.flow.made_element_reads.insert(node_key(expr))

@@ -140,6 +140,27 @@ pub fn counted_pattern(pat: Spanned<Pattern>, low: Expr, comma: bool, high: Opti
     Spanned { node: Pattern::Counted { pat: nikaia_std::block::Boxed::new(pat), low, high, comma }, span, doc: None, attributes: vec![] }
 }
 
+pub fn delimited_pattern(open: String, inner: Spanned<Pattern>, close: String, label: Option<winnow_grammar::Symbol>, span: Span) -> Spanned<Pattern> {
+    let mut parts: Vec<Spanned<Pattern>> = vec![tree_build_pattern(Pattern::Literal(open), span)];
+    let at = inner.span;
+    let several = matches!(inner.node, Pattern::Seq(_) | Pattern::Choice(_));
+    match label {
+        Some(name) => {
+            let pat = if several { tree_build_pattern(Pattern::Group(nikaia_std::block::Boxed::new(inner)), at) } else { inner };
+            parts.push(tree_build_pattern(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(pat) }, at));
+        },
+        None => { match inner.node {
+            Pattern::Seq(items) => { for item in items.into_iter() { parts.push(item); } },
+            Pattern::Choice(_) => { parts.push(tree_build_pattern(Pattern::Group(nikaia_std::block::Boxed::new(inner)), at)); },
+            _ => { parts.push(inner); },
+        }; },
+    }
+    parts.push(tree_build_pattern(Pattern::Literal(close), span));
+    tree_build_pattern(Pattern::Group(nikaia_std::block::Boxed::new(tree_build_pattern(Pattern::Seq(parts), span))), span)
+}
+
+pub(crate) fn tree_build_pattern(node: Pattern, span: Span) -> Spanned<Pattern> { Spanned { node, span, doc: None, attributes: vec![] } }
+
 pub(crate) fn tree_build_written_count(e: &Expr) -> Option<u32> {
     match e {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if !negative && value <= 4294967295u64 { Some(value as u32) } else { None } },

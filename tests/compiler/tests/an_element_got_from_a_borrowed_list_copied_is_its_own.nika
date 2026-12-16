@@ -1,0 +1,48 @@
+// What an arm over a borrowed list's `get` hands back when it is no view
+// of the element (#3979): a copy written with `.clone()`, an element that
+// copies, at a `return` and as the last value, a field read out of it.
+struct P {
+	name: String,
+	n: i64,
+}
+
+fn cloned(pairs: ref Vec[P]) -> P? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e.clone(),
+	}
+}
+
+fn numbers(xs: ref Vec[i64]) -> i64? sync {
+	match xs.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn last_number(xs: ref Vec[i64]) -> i64? sync {
+	match xs.get(0) {
+		null => null,
+		e => e,
+	}
+}
+
+fn named(pairs: ref Vec[P]) -> String? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e.name.clone(),
+	}
+}
+
+fn counted(pairs: ref Vec[P]) -> i64 sync {
+	match pairs.get(0) {
+		null => 0,
+		e => e.n,
+	}
+}
+
+fn main() throws {
+	let pairs: Vec[P] = [P { name: "a", n: 1 }]
+	let xs: Vec[i64] = [4]
+	println(f"{cloned(pairs)?.n ?? 0} {numbers(xs) ?? 0} {last_number(xs) ?? 0} {named(pairs) ?? ""} {counted(pairs)}")
+}

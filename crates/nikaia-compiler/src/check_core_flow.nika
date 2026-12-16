@@ -1845,8 +1845,11 @@ fn check_core_flow_arm[H: CheckHost](
 	let a_list = check_core_flow_a_list(arm.pattern)
 	// **A list's `get` of a tuple is a view of the element below** (`Option<&T>`),
 	// and so are the arm's names for it and its parts; a map's too (#1181).
-	let listed = state.flow.lent_list_reads.contains(id_of(value) as i64)
-		|| (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed))
+	// **Unless the `get` copies a tuple of copies out** (#3982): the arm
+	// binds the value, as over a number's read.
+	let listed = (state.flow.lent_list_reads.contains(id_of(value) as i64)
+		|| (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed)))
+		&& !state.facts.copied_walks.contains(id_of(value) as i64)
 	// **A name a `get` handed back past a jump is the `&T` below** (D30,
 	// #2844): its arms bind by reference too, so a part that copies is
 	// copied out as through a lent parameter.

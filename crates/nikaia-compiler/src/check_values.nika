@@ -49,6 +49,20 @@ impl CheckState {
 		return copies_plainly(ty)
 			|| a_ledger_copies(ty, [world.library])
 			|| self.a_dependency_copy(world, ty)
+			|| self.a_tuple_of_copies(world, ty)
+	}
+
+	/// **A tuple of copies is a copy** (ADR-294 D9.1, #3982): each part a
+	/// number, a `bool`, a `char` or another type that copies, none a view
+	/// (a tuple of views is said so as the view it is). Read out of a list's
+	/// `get`, it is copied out of the `&T` below as a number is.
+	fn a_tuple_of_copies(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		return match ty {
+			Ty::Tuple(parts) => parts.len() > 0
+				&& !holds_a_view(ty)
+				&& parts.iter().all fn(part) { self.copied(world, part) },
+			else => false,
+		}
 	}
 
 	/// **A type of another package that copies**: its ledger records the

@@ -547,6 +547,11 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// The reads of a name that is a tuple lent to this body (#3978) or an
+	/// arm's binding out of a `get` (#3979), by their nodes, with their
+	/// types, found while its scope stands: a function's last value that
+	/// comes to one is refused as a `return` of it is.
+	pub lent_value_reads: collections::BTreeMap[i64, Ty],
 	/// The bindings a `let` without a type bound to a lambda no use typed
 	/// yet, by their ids (#2682): code, though their type is not known.
 	pub untyped_lambdas: collections::BTreeSet[i64],
@@ -845,6 +850,7 @@ impl CheckFlow {
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),
 			open_calls: collections::BTreeMap(),
 			unknown_bound: collections::BTreeSet(),

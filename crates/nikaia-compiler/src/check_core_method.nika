@@ -1390,8 +1390,10 @@ fn check_core_method_called[H: CheckHost](
 				// **So is a word by its kind** (ADR-279 D8, #1460): an enum
 				// whose variants hold nothing and a type the ledger says
 				// copies (`Symbol`) are copied at a read, as a number is.
+				// **So is a tuple of copies** (ADR-294 D9.1, #3982).
 				if a_copy_by_value(inner)
 					|| state.a_word_by_its_kind(world, inner)
+					|| state.a_tuple_of_copies(world, inner)
 					|| check_core_method_views_of_text(on) {
 						let added = state.facts.copied_walks.insert(id_of(expr) as i64)
 					} else if check_core_method_a_tuple(inner) {

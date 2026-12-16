@@ -410,7 +410,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let kept_now = match moved { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_cleanup_that_moved(world, key, &name, kept_now.1, &kept_now.2, &want, given_here, span);
         }
-        let mut lent = if own { lends_in_own(contract, at + offset, &vec![world.library]) } else { lends_in(contract, at + offset, &vec![world.library]) };
+        let contract_lends = if own { lends_in_own(contract, at + offset, &vec![world.library]) } else { lends_in(contract, at + offset, &vec![world.library]) };
+        let mut lent = contract_lends;
         lent = lent || at == 0 && is_a_lookup(key) || check_arguments_a_print(key);
         let text_method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("str::"), || "").to_string());
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
@@ -482,7 +483,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if at < given.len() as i64 && (lent || want.is_a_view()) && !check_arguments_nullable(&want) && state.lent_arms_view_and_new(world, (&given[nikaia_std::index::at(at)])) { continue; }
         let string = Ty::Named { name: String::from("String"), args: vec![], view: false };
-        if !kept && !check_arguments_wrote_ref(given_here) && found_here == text_view && want == string && own {
+        if !kept && !check_arguments_wrote_ref(given_here) && found_here == text_view && want == string && (own || contract_lends) {
             if given_here.is_some() {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if state.an_either_name(world, value) { state.facts.lent_args.insert(id_of(value) as i64); }
