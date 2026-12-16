@@ -1,4 +1,4 @@
-// Known defect: A loop that adds each turn's growth of a list to a counter finds no invariant (#3909)
+// A counter that adds a list's growth on one side of an `if` stays at most the length (#3909)
 fn gather(n: i64, mut positions: Vec[i64]) {
 	for k in 0..<n {
 		positions.push(k)

@@ -1,5 +1,0 @@
-bounds in tests/a_counter_of_a_lists_growth_on_one_branch_stays_below_the_length.nika: 0 indexes, 0 proved; 4 operations, 4 proved
-    16  positions.len() - before              proved
-    18  of_params + positions.len() - before  proved
-    18  of_params + positions.len()           proved
-    21  start + of_params                     proved
