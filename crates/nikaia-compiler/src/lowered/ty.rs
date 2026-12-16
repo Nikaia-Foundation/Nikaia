@@ -435,10 +435,10 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
     }
 }
 
-pub(crate) fn article_of(written: &str) -> &'static str {
+pub(crate) fn article_of(written: &str) -> String {
     let first = nikaia_std::index::or(written.chars().next(), || 'x'.into());
-    if first == 'A' || first == 'E' || first == 'I' || first == 'O' || first == 'U' || first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u' { return "an"; }
-    "a"
+    if first == 'A' || first == 'E' || first == 'I' || first == 'O' || first == 'U' || first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u' { return String::from("an"); }
+    String::from("a")
 }
 
 pub(crate) fn parts_said_as_views(ty: &Ty, parts: &str) -> String {

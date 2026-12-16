@@ -1310,6 +1310,12 @@ fn check_core_returns[H: CheckHost](
 		))
 		return
 	}
+	if !lending && !refused && value != null {
+		let given = value ?? return
+		if check_core_a_lent_tuple_handed_back(state, world, given, found, expected, span) {
+			return
+		}
+	}
 	let mut read_off_a_loan = false
 	if lending {
 		found = view_of_type(found)
@@ -1388,6 +1394,58 @@ fn check_core_returns[H: CheckHost](
 			f"You're returning `{was}`, but the function is declared to return `{wanted}`."
 		},
 	)
+}
+
+/// **A lent tuple handed back whole is a view of it** (ADR-views-v5 D1,
+/// #3566): a `for` over a borrowed list, an arm over its `get` or its
+/// element, a `let` over a place bind the tuple through the reference, as
+/// they bind a struct, and a tuple has no view type to say so (as
+/// `a_lent_tuple_kept` reads it). So the `NK1104` a struct's view draws is
+/// said here, in its words.
+fn check_core_a_lent_tuple_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	expected: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	let name = match given {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return false,
+	}
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	let a_tuple = match held {
+		Ty::Tuple(parts) => parts.len() > 0,
+		else => false,
+	}
+	// A tuple whose parts are views already is said so by `expect_type`.
+	if !a_tuple
+		|| expected.is_a_view()
+		|| holds_a_view(found)
+		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name))
+		|| !state.does_not_copy(world, held) {
+			return false
+		}
+	let shown = found.shown()
+	let wanted = expected.shown()
+	let mut said: String = f"`{wanted}`"
+	let mut help: String = f"Make it {article_of(wanted)} `{wanted}`."
+	if shown == wanted {
+		said = f"{article_of(wanted)} `{wanted}` of its own"
+		help = "Write `.clone()` to turn this view into a value of its own."
+	}
+	state.findings.push(check_refusal(
+		"NK1104",
+		check_span_at(world, given, span),
+		f"You're returning a view of {article_of(shown)} `{shown}`, but the function is declared to return {said}.",
+		[],
+		help,
+	))
+	return true
 }
 
 /// Whether an operand is a number literal, negated.
