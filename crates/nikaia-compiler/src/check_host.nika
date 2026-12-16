@@ -907,8 +907,7 @@ impl CheckState {
 			if self.findings.iter().any(fn(f) {
 				f.code == "NK1343"
 					&& f.span.start == place.start
-					&& f.notes.len() > 0
-					&& f.notes[0] == message
+					&& (f.notes.first() ?? "") == message
 			}) {
 				return
 			}

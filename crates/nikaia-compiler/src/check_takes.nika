@@ -1540,7 +1540,9 @@ impl CheckState {
 		}
 		let mut said: Vec[CheckFinding] = []
 		for report in reports {
-			said.push(self.a_part_is_missing(outs, ways, report))
+			if report.parts.len() > 0 {
+				said.push(self.a_part_is_missing(outs, ways, report))
+			}
 		}
 		for one in said {
 			self.findings.push(one.clone())
@@ -1554,6 +1556,7 @@ impl CheckState {
 		ways: ref Vec[CheckWayOut],
 		report: ref CheckMissing,
 	) -> CheckFinding {
+		assert(report.parts.len() > 0)
 		let out = outs[report.parts[0]].clone()
 		let taken = self.handed[out.handed].clone()
 		let subject = out.subject.clone()

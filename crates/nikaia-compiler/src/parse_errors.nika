@@ -342,6 +342,9 @@ fn a_better_reading(
 		let word = found_word.clone()
 		if word.len() > 0 {
 			let letters: Vec[scalar] = word.scalars.collect()
+			if letters.len() == 0 {
+				return null
+			}
 			let first = letters[0]
 			if is_digit(first) || first == '"' || first == '\'' {
 				return reading_at(
@@ -382,6 +385,9 @@ fn a_better_reading(
 		let word = found_word.clone()
 		if word.len() > 0 {
 			let letters: Vec[scalar] = word.scalars.collect()
+			if letters.len() == 0 {
+				return null
+			}
 			let first = letters[0]
 			if first.is_alphabetic() || first == '_' {
 				let separated = f"{upto(c, prev_end)},{slice(c, prev_end, c.len())}"

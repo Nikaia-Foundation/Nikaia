@@ -2811,7 +2811,7 @@ fn an_array_of_any_length(ty: ref Ty) -> bool {
 
 fn array_fits(given: ref Array[Ty], expected: ref Ty) -> bool {
 	return match expected {
-		Ty::Named { args, .. } => given[0].fits(ref args[0]),
+		Ty::Named { args, .. } if args.len() > 0 => given[0].fits(ref args[0]),
 		else => false,
 	}
 }

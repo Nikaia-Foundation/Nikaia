@@ -730,12 +730,13 @@ impl CheckState {
             }
         }
         let mut said: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        said.reserve_in(reports.iter().size_hint().0, nikaia_std::block::place::Block); for report in reports.iter() { said.push_in(self.a_part_is_missing(&outs, &ways, report), nikaia_std::block::place::Block); }
+        for report in reports.iter() { if !report.parts.is_empty() { said.push_in(self.a_part_is_missing(&outs, &ways, report), nikaia_std::block::place::Block); } }
         for one in said.iter() { self.findings.push(one.clone()); }
     }
     #[inline(always)]
     pub(crate) fn a_part_is_missing(&self, outs: &[CheckPartOut], ways: &[CheckWayOut], report: &CheckMissing) -> CheckFinding {
-        let out = (*(&outs[nikaia_std::index::at(*(&report.parts[0]))])).clone();
+        ();
+        let out = (*(&outs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&report.parts, (0) as usize) })])).clone();
         let taken = (*(&self.handed[nikaia_std::index::at(out.handed)])).clone();
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

@@ -3991,7 +3991,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 				if map != null {
 					let found = map?.clone() ?? continue
 					local = plain_local(element_kinds(found, at == 0, ask, walk))
-					if at == 0 && plain_string(ask.names, found.ty.generics[0]) {
+					if at == 0
+						&& found.ty.generics.len() > 0
+						&& plain_string(ask.names, found.ty.generics[0]) {
 						local.from = seen(found.owner, [0], walk)
 					}
 				}
@@ -5565,7 +5567,7 @@ fn element_struct(list: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 	let ty = through_ref(found.ty)
 	// **The value behind a raw pointer** (ADR-pointers-v1 D14): `p[i]` of a
 	// `raw::PointerMut[P]` is a `P`, its fields `P`'s positions.
-	if a_raw_pointer(ask.names, ty) {
+	if a_raw_pointer(ask.names, ty) && ty.generics.len() > 0 {
 		return plain_type_name(ty.generics[0], ask)
 	}
 	if !a_container(ask.names, ty) {
@@ -6437,6 +6439,9 @@ fn late_bind(name: String, mut late: TierLate) {
 /// hands back no part of it.
 fn late_hands_back_an_element(signature: ref Signature) -> bool {
 	let result = signature.result ?? return false
+	if signature.params.len() == 0 {
+		return false
+	}
 	let mut held: Vec[String] = []
 	match signature.params[0].1 {
 		Ty::Named { args, .. } => {

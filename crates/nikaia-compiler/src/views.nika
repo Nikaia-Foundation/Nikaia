@@ -1154,11 +1154,11 @@ fn walk_block(
 				// (#585): its fields are no store where the name is read only
 				// through them; where those reads go is asked on their own.
 				let handed = local_vec_handed_back(asked, block, i, tail, names, value)
-				if handed == 0 {
+				if handed == 0 && names.len() > 0 {
 					let kept = asked.names.resolve(names[0]).clone()
 					here.locals.insert(kept.clone())
 					here.carriers.insert(kept)
-				} else if handed > 0 && here.ours_listed != null {
+				} else if handed > 0 && here.ours_listed != null && names.len() > 0 {
 					let back = asked.names.resolve(names[0]).clone()
 					here.backs.insert(back.clone())
 					here.carriers.insert(back)

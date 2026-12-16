@@ -1423,6 +1423,9 @@ impl EmitState {
 			}
 			return
 		}
+		if names.len() == 0 {
+			return
+		}
 		let bound = emit_text(world, names[0])
 		let count = self.count_at(
 			host.crossings_are_possible(),

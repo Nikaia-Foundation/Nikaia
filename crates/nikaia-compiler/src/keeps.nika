@@ -1988,7 +1988,7 @@ fn takes_its_receiver(contract: ref FnContract) -> bool {
 // `takes_its_receiver` without the one that only changes it in place.
 fn takes_its_receiver_whole(contract: ref FnContract) -> bool {
 	let signature = contract.signature ?? return true
-	if !signature.takes_a_receiver() {
+	if !signature.takes_a_receiver() || signature.params.len() == 0 {
 		return true
 	}
 	let subject = signature.params[0].1

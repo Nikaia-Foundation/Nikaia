@@ -633,12 +633,12 @@ pub(crate) fn walk_block(unit: &Unit, asked: &Asked<'_, '_, '_>, block: &Block, 
                     }
                 }
                 let handed = local_vec_handed_back(asked, block, i, tail, names, value);
-                if handed == 0 {
-                    let kept = nikaia_std::block::Text::from(asked.names.resolve(*(&names[0])).to_string());
+                if handed == 0 && !names.is_empty() {
+                    let kept = nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                     here.locals.insert(nikaia_std::block::Text::from(kept.to_string()));
                     here.carriers.insert(kept);
-                } else if handed > 0 && here.ours_listed.is_some() {
-                    let back = nikaia_std::block::Text::from(asked.names.resolve(*(&names[0])).to_string());
+                } else if handed > 0 && here.ours_listed.is_some() && !names.is_empty() {
+                    let back = nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                     here.backs.insert(nikaia_std::block::Text::from(back.to_string()));
                     here.carriers.insert(back);
                 }

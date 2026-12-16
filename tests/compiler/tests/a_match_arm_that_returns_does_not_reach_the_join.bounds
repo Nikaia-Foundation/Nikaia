@@ -1,0 +1,3 @@
+bounds in tests/a_match_arm_that_returns_does_not_reach_the_join.nika: 2 indexes, 2 proved; 0 operations, 0 proved
+    19  args[0]  proved
+    33  args[1]  proved

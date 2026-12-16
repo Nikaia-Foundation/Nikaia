@@ -669,7 +669,7 @@ impl FbWalk {
                 let name = ix.text(method);
                 if name == "entry" {
                     let map = match self.type_of(ix, receiver, env) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if map.is_map() { return Some((*(&map.args[1])).clone()); }
+                    if map.is_map() && map.args.len() == 2 { return Some((*unsafe { nikaia_std::proven::read(&map.args, (1) as usize) }).clone()); }
                     return None;
                 }
                 if name == "and_modify" || name == "or_insert" || name == "or_insert_with" || name == "or_default" { return self.entry_value(ix, receiver, env); }
@@ -1060,9 +1060,9 @@ impl FbMerge {
     }
     pub(crate) fn modified<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, call: &Expr, map: &FbTy, value: &str) -> bool {
         match call {
-            Expr::MethodCall { args, .. } => {
-                match (&args[0]) {
-                    Expr::Closure { params, body, .. } => return self.merged(host, ix, &ix.text(*(&params[0])), body, map, value),
+            Expr::MethodCall { args, .. } if !args.is_empty() => {
+                match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                    Expr::Closure { params, body, .. } if !params.is_empty() => return self.merged(host, ix, &ix.text(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }), body, map, value),
                     _ => return false,
                 }
             },
@@ -1079,7 +1079,8 @@ impl FbMerge {
                         if args.len() != 1 { return false; }
                         let handed = fb_unref(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                         if !fb_named(ix.words, receiver, into) || !fb_named(ix.words, handed, value) { return false; }
-                        let inner = (*(&map.args[1])).clone();
+                        if map.args.len() < 2 { return false; }
+                        let inner = (*unsafe { nikaia_std::proven::read(&map.args, (1) as usize) }).clone();
                         let callees = ix.methods_of(Some(&inner), &ix.text(method));
                         if callees.len() != 1 { return false; }
                         self.function(host, ix, *unsafe { nikaia_std::proven::read(&callees, (0) as usize) });

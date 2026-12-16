@@ -891,10 +891,8 @@ impl CheckState {
 			Expr::Call { args, .. } => args,
 			else => return false,
 		}
-		if args.len() == 0 {
-			return false
-		}
-		let calls = self.flow.open_calls[id_of(args[0]) as i64] ?? return false
+		let first = args.first() ?? return false
+		let calls = self.flow.open_calls[id_of(first) as i64] ?? return false
 		return calls.iter().all(fn(at) {
 			self.number_shaped(world, args[at])
 				|| self.a_member_of_an_open_argument(world, args[at])

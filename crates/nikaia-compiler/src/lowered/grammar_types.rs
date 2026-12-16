@@ -210,7 +210,8 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
 pub(crate) fn grammar_types_bounds(parameter: &GenericParam, given: &Type, words: &winnow_grammar::InternerContext, work: &mut GrammarTypesWork) {
     let actual = grammar_types_spelled(words, given);
     let kind = grammar_types_kind(given, &work.shapes, words);
-    let entry = nikaia_std::block::Text::from((*(&work.path[0])).to_string());
+    if work.path.is_empty() { return; }
+    let entry = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&work.path, (0) as usize) }).to_string());
     for wanted in parameter.bounds.iter() {
         let wanted = *wanted;
         let trait_name = format!("{}", words.resolve(wanted));
@@ -342,7 +343,8 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
     let ty: Type = match given { Some(__nikaia_value) => __nikaia_value, None => return none };
     let kind = grammar_types_kind(&ty, &work.shapes, words);
     let spelled = grammar_types_spelled(words, &ty);
-    let entry = nikaia_std::block::Text::from((*(&work.path[0])).to_string());
+    if work.path.is_empty() { return none; }
+    let entry = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&work.path, (0) as usize) }).to_string());
     let mut reached: String = String::from("");
     if work.path.len() > 1 { reached = format!(", reached by `{}`", nikaia_std::block::Text::from(work.path.join("` then `"))); }
     for arm in arms.iter() {
@@ -883,7 +885,8 @@ pub(crate) fn grammar_types_put_in(expr: &mut Expr, words: &winnow_grammar::Inte
         Expr::Path(segments, id) => {
             let id = *id;
             let mut put = segments.copy_owned();
-            { let __nikaia_stored = to; (put)[0usize] = __nikaia_stored; }
+            if put.is_empty() { return; }
+            { let __nikaia_stored = to; unsafe { nikaia_std::proven::write(&mut put, (0) as usize, __nikaia_stored) }; }
             *expr = Expr::Path(put, id);
         },
         _ => { },
