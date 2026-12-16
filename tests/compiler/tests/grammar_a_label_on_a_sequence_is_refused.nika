@@ -1,0 +1,14 @@
+// **A label on a group of a sequence has no single value to bind** (Part II
+// 10.8, NK1397, #3966): `( p q )` yields as `p q`, each of its bindings, so
+// the checker refuses the label and names the labels inside, which the action
+// reads; before, the label reached the generated Rust unbound (NK1343).
+grammar G {
+	rule WS = " "* -> { }
+	entry rule e -> String = x:( "[" s:text(raw_ident) "]" ) eof -> { s.clone() + x }
+	entry rule f -> String = y:( "[" raw_ident "]" ) eof -> { y }
+}
+
+fn main() throws {
+	println(G::e("[ab]") catch { "fail" })
+	println(G::f("[ab]") catch { "fail" })
+}

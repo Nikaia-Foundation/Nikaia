@@ -1,0 +1,17 @@
+// **A label on a group that yields one value binds it** (Part II 10.8,
+// #3966): a choice, a group of one element, and `x:[ p ]`, whose bracket
+// yields as `p`, stay allowed beside NK1397's refusal of a sequence.
+grammar G {
+	rule WS = " "* -> { }
+	entry rule choice -> String = x:( "a" | "b" ) eof -> { x }
+	entry rule one -> String = x:( raw_ident ) eof -> { x }
+	entry rule bracket -> String = x:[ raw_ident ] eof -> { x }
+	entry rule inside -> String = ( "[" s:raw_ident "]" ) eof -> { s }
+}
+
+fn main() throws {
+	println(G::choice("b") catch { "fail" })
+	println(G::one("ab") catch { "fail" })
+	println(G::bracket("[cd]") catch { "fail" })
+	println(G::inside("[ef]") catch { "fail" })
+}

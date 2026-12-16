@@ -112,6 +112,32 @@ pub(crate) fn grammar_ungrouped(pattern: &Pattern) -> &Pattern {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn grammar_a_sequence(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_a_sequence(&inner.node) },
+        Pattern::Seq(parts) => parts.len() > 1,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_labels_inside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>, out: &mut Vec<String>) {
+    match pattern {
+        Pattern::Bind { name, pat } => {
+            let pat = nikaia_std::boxed::open(pat); let name = *name;
+            out.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+            grammar_labels_inside(world, &pat.node, rules, out);
+        },
+        Pattern::Seq(parts) => { for part in parts.iter() { grammar_labels_inside(world, &part.node, rules, out); } },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_labels_inside(world, &inner.node, rules, out); },
+        Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern, rules) => { for arg in args.iter() { grammar_labels_inside(world, &arg.node, rules, out); } },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn grammar_built_ins() -> Vec<String> { vec![String::from("until"), String::from("text"), String::from("bytes"), String::from("span"), String::from("here"), String::from("count"), String::from("same_line"), String::from("dec"), String::from("intern"), String::from("ident"), String::from("raw_ident"), String::from("string"), String::from("char"), String::from("any"), String::from("digit"), String::from("alpha1"), String::from("hex_digit"), String::from("multispace0"), String::from("multispace1"), String::from("line_ending"), String::from("empty"), String::from("eof"), String::from("frame_end"), String::from("fail"), String::from("refuse"), String::from("members"), String::from("recover"), String::from("list"), String::from("fold"), String::from("par_fold"), String::from("not"), String::from("peek"), String::from("paren"), String::from("byte"), String::from("WS"), String::from("i32"), String::from("i64"), String::from("u8"), String::from("u32"), String::from("u64"), String::from("f32"), String::from("f64")] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -630,9 +656,16 @@ impl CheckState {
                     Pattern::Ref { args, .. } if grammar_a_text_call(world, &pat.node, rules) => { for arg in args.iter() { out = self.grammar_values(world, host, gram, arg, rules, out); } },
                     _ => { self.grammar_values(world, host, gram, pat, rules, scope.copy_owned()); },
                 }
+                let label = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                if grammar_a_sequence(&pat.node) {
+                    let mut inside: Vec<String> = vec![];
+                    grammar_labels_inside(world, &pat.node, rules, &mut inside);
+                    let help = if !inside.is_empty() { format!("Remove the label `{}:` and read the labels inside in the action: `{}`.", label, nikaia_std::block::Text::from(inside.join("`, `"))) } else { format!("Label the part the action reads inside the group, or write `{}:text(…)` for the text the sequence covered.", label) };
+                    self.findings.push(check_refusal("NK1397", &pattern.span, format!("The label `{}` stands on a sequence, which yields no single value to bind.", label), vec![String::from("A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8).")], Some(help)));
+                }
                 let ty = self.pattern_type(world, &pat.node, rules);
                 self.next_binding = self.next_binding + 1;
-                out.push(CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), ty, self.next_binding));
+                out.push(CheckLocal::free(label, ty, self.next_binding));
                 return out;
             },
             Pattern::Choice(parts) => {
