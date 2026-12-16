@@ -1249,6 +1249,12 @@ fn check_core_returns[H: CheckHost](
 	if value != null {
 		let given = value ?? return
 		found = check_core_expr(state, world, host, given, span)
+		// **A boxed field of a value of its own, handed back, leaves its
+		// box** (ADR-327 D16, #3855), as `??` takes it; a view lent back
+		// reads it through the box.
+		if !lending {
+			check_core_ops_a_boxed_move(state, world, given, found)
+		}
 		// **An element of a list this body made is lent** into a result the
 		// text pass made a view (#1368): its read is known once checked.
 		if !lending

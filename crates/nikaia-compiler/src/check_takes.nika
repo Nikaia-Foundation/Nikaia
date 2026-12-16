@@ -2665,6 +2665,24 @@ impl CheckState {
 		return false
 	}
 
+	// `NK1395`, said once per site (#3824).
+	fn a_constant_call_left_at_run_time(
+		ref mut self,
+		at: Span,
+		message: String,
+		notes: Vec[String],
+		help: String,
+	) sync {
+		for said in self.findings {
+			if said.code == "NK1395" && said.span.start == at.start {
+				return
+			}
+		}
+		let mut warned = check_refusal("NK1395", at, message, notes, help)
+		warned.severity = CheckSeverity::Warning
+		self.findings.push(warned)
+	}
+
 	// `NK1394`, said once per site (#3823).
 	fn a_copy_whole_of_a_made_value(
 		ref mut self,

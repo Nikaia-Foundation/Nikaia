@@ -15,10 +15,7 @@ pub enum Position {
 impl Position {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn escapable(self) -> bool { Self::escapable__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn escapable__lent(&self) -> bool { matches!(self, Position::Text | Position::QuotedAttribute) }
+    pub fn escapable(self) -> bool { matches!(self, Position::Text | Position::QuotedAttribute) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn why(&self) -> &'static str {

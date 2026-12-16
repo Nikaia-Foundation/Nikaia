@@ -19,10 +19,7 @@ impl ReentrancyCheck {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn is_on(self) -> bool { Self::is_on__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn is_on__lent(&self) -> bool { matches!(self, ReentrancyCheck::Yes) }
+    pub fn is_on(self) -> bool { matches!(self, ReentrancyCheck::Yes) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,10 +40,7 @@ impl TaskView {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn is_on(self) -> bool { Self::is_on__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn is_on__lent(&self) -> bool { matches!(self, TaskView::Yes) }
+    pub fn is_on(self) -> bool { matches!(self, TaskView::Yes) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

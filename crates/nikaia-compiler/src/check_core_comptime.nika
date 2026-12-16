@@ -94,9 +94,14 @@ fn check_core_comptime_declared_below(
 }
 
 /// **The type a `comptime` arrives as** (Part II 10.2, #1087): a `String?`
-/// as a `ref String?`, every other type as itself.
+/// as a `ref String?`, a `String` however computed as a view of the
+/// program's text (#3922: a call's owned `String` was handed over at each
+/// read), every other type as itself.
 fn check_core_comptime_arrives(want: ref Ty) -> Ty {
 	return match want {
+		Ty::Named { name, args, view } if name == "String"
+			&& args.len() == 0
+			&& !view => Ty::Named { name: "String", args: [], view: true },
 		Ty::Nullable(inner) => match inner {
 			Ty::Named { name, args, view } if name == "String"
 				&& args.len() == 0

@@ -414,6 +414,10 @@ fn check_core_stmt_mut_view(
 						let found = state.binding(root) ?? return
 						if found.without_mut == null {
 							state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+							// **A mutable view of a boxed field is one through its
+							// box** (ADR-246 D2, #3855): the field stays in place,
+							// so `??` does not take it out (ADR-327 D16).
+							state.facts.boxed_moves.remove(id_of(read) as i64)
 						} else {
 							state.a_changed_binding_says_mut(
 								root,
@@ -2422,7 +2426,7 @@ fn check_core_stmt_let[H: CheckHost](
 			let text: CheckPosText = held ?? return check_core_stmt_unit()
 			// **While it is used, its text stays as it was** (ADR-text-positions-v3
 			// D9, #2523): a view of the text for `NK2305`.
-			if !text.chosen && !text.cursor {
+			if !text.chosen && !text.cursor && !text.inline {
 				state.facts.pos_views.insert(
 					span.start as i64,
 					[(world.words.resolve(names[0]).clone(), text.text.clone())],

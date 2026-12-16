@@ -66,12 +66,14 @@ pub enum FactPausing {
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
 /// `cursor` where `text` names a `text::Cursor` and the position is one of
-/// the text it holds (D6), `c.at()`.
+/// the text it holds (D6), `c.at()`. `inline` where `text` is a cut written
+/// inline, `t.after(p)`, which no name holds: another text than `t` (#3936).
 pub struct CheckPosText {
 	pub key: String,
 	pub text: Expr,
 	pub chosen: bool,
 	pub cursor: bool,
+	pub inline: bool,
 }
 
 /// One `assert` (ADR-269 D2): what its failure says, which only the compiler
@@ -1106,8 +1108,9 @@ pub struct CheckFacts {
 	pub lookup_keys: collections::BTreeSet[i64],
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub boxed_reads: collections::BTreeSet[i64],
-	/// **The boxed field reads `??` takes out of their box** (ADR-327 D16,
-	/// #2406), off a value of its own: `nikaia_std::boxed::open(x.f)`.
+	/// **The boxed field reads taken out of their box** (ADR-327 D16,
+	/// #2406, #3855), off a value of its own, by `??` or handed over:
+	/// `nikaia_std::boxed::open(x.f)`.
 	pub boxed_moves: collections::BTreeSet[i64],
 	/// **Each box site of a recursive type, with its place and the reason**
 	/// (ADR-327 D16, #2406), by the site's key (`check_core_place_boxes`),
@@ -1228,6 +1231,10 @@ pub struct CheckFacts {
 	/// The declared types whose `Hash` is derived from their fields (ADR-010 D11).
 	pub hashes: collections::BTreeSet[String],
 	pub copies: collections::BTreeSet[String],
+	/// **The methods whose read-only `self` is lowered by value** (#3939), by
+	/// their ledger key: a copy of at most 16 bytes, which Rust hands over in
+	/// registers, so the body reads its fields without a load through `&self`.
+	pub by_value_self: collections::BTreeSet[String],
 	/// The declared types that do not copy, so derive no `Clone` (#2238).
 	pub uncloned: collections::BTreeSet[String],
 	pub viewed_numbers: collections::BTreeSet[(i64, String)],
@@ -1859,6 +1866,7 @@ impl CheckFacts {
 			cut_writes: collections::BTreeMap(),
 			hashes: collections::BTreeSet(),
 			copies: collections::BTreeSet(),
+			by_value_self: collections::BTreeSet(),
 			uncloned: collections::BTreeSet(),
 			viewed_numbers: collections::BTreeSet(),
 			array_literals: collections::BTreeSet(),

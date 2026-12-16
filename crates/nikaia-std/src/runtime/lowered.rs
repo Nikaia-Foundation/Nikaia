@@ -159,6 +159,28 @@ mod fixed_lowered {
 pub use fixed_lowered::*;
 
 #[allow(unsafe_code)]
+mod grammar_ascii_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/grammar_ascii.rs");
+}
+#[allow(unused_imports)]
+pub use grammar_ascii_lowered::*;
+
+#[allow(unsafe_code)]
+mod grammar_span_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/grammar_span.rs");
+}
+#[allow(unused_imports)]
+pub use grammar_span_lowered::*;
+
+#[allow(unsafe_code)]
 mod hash_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -366,6 +388,14 @@ pub mod fixed {
     #[allow(unused_imports)]
     pub use super::{fnv, displace};
 }
+pub mod grammar_ascii {
+    #[allow(unused_imports)]
+    pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
+}
+pub mod grammar_span {
+    #[allow(unused_imports)]
+    pub use super::{line_column, span_text, span_line_columns, span_caret, caret};
+}
 pub mod http1 {
     #[allow(unused_imports)]
     pub use super::{Field, Line, Written, Header, Read, Http1, read_head, written};
@@ -428,6 +458,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(byte_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(grammar_ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(grammar_span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -474,4 +506,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8f3f4f0a8a170e6d1ce8e01c5212182da876355cc23d66b759fa693f2e0ba73d";
+pub const LOWERED_DIGEST: &str = "a915f0445c13ed0c0cbf42c1f5998ced47539285736d30b3c6bdbc633e8880c8";

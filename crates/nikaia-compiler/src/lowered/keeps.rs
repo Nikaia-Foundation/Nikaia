@@ -1466,7 +1466,7 @@ pub struct KeepsImplRow<'a> {
     pub first: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeepsIndexes<'a, 'a1> {
     pub own: &'a MethodIndex,
     pub library: &'a1 MethodIndex,

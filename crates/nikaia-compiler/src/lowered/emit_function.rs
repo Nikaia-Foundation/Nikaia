@@ -318,7 +318,8 @@ impl EmitState {
                 if receiver.is_some() {
                     let is_ref = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false);
                     let is_mut = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
-                    if is_ref && is_mut { params.push(String::from("&mut self")); } else if is_ref { params.push(String::from("&self")); } else { params.push(String::from("self")); }
+                    let by_value = !has_declared_by && self.facts.by_value_self.contains(nikaia_std::index::as_text(&key));
+                    if is_ref && is_mut { params.push(String::from("&mut self")); } else if is_ref && !by_value { params.push(String::from("&self")); } else { params.push(String::from("self")); }
                 }
                 let kept = self.kept_lifetimes(&key, &lifetimes);
                 let has_kept = kept.is_some();
