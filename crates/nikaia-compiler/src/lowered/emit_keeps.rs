@@ -378,7 +378,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_held_arms_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, value: &Expr, parts: &collections::BTreeSet<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match value {
+        match value {
             Expr::If { then_branch, else_branch, .. } => {
                 let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 let first = match ending_of(then_branch) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
@@ -396,7 +396,7 @@ impl EmitState {
                 self.emit_expr(world, walk, &mut written, host, value, depth, flow, scope)?;
                 return Ok(!written.buf.starts_with("Some("));
             },
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

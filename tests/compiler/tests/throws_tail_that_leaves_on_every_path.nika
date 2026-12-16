@@ -1,0 +1,72 @@
+// A `throws` function's tail that leaves on every path is not wrapped in
+// `Ok(..)` (#3498): rustc warned *unreachable call* about a `match` whose arms
+// all `return`, and about a block that does. A `??` whose fallback leaves
+// still comes to a value, so a `throws` function ending in one still ends
+// in its `Ok(())`, and a tail `if`, whose branches' `return`s are its
+// value, keeps its `Ok(..)`.
+
+fn named(x: i64?) -> String throws {
+	match x {
+		null => {
+			println("none")
+			return String()
+		},
+		c => return f"{c}",
+	}
+}
+
+fn bare(x: i64?) -> String throws {
+	match x {
+		null => return "none",
+		c => return f"{c}",
+	}
+}
+
+fn blocked(x: i64) -> i64 throws {
+	{
+		return x + 1
+	}
+}
+
+fn chosen(x: i64?) -> String throws {
+	if x == null {
+		return "absent"
+	} else {
+		return "present"
+	}
+}
+
+fn some_arms(x: i64?) -> i64 throws {
+	match x {
+		null => return 0,
+		c => c,
+	}
+}
+
+fn positive(c: i64) -> i64? {
+	if c > 0 {
+		return c
+	}
+	return null
+}
+
+fn fallback(x: i64?) throws {
+	match x {
+		null => return,
+		c => positive(c) ?? return,
+	}
+}
+
+fn main() throws {
+	println(named(1))
+	println(bare(2))
+	println(bare(null))
+	println(blocked(3))
+	println(chosen(null))
+	println(chosen(7))
+	println(some_arms(5))
+	println(some_arms(null))
+	fallback(6)
+	fallback(-1)
+	println("done")
+}

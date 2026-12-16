@@ -1298,7 +1298,7 @@ impl EmitState {
     pub(crate) fn emit_stmt_assign_slot<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, target: &Expr, op: Option<&BinaryOp>, value: &Expr, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
         let given = match op { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        Ok(match target {
+        match target {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.copied_slots.contains(&at) || !self.proven_indices.contains(&node_key(base)) || self.map_key(index, true).is_some() { return Ok(false); }
@@ -1338,7 +1338,7 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

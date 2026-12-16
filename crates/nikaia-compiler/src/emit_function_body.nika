@@ -88,6 +88,20 @@ fn emit_is_a_throw(stmt: ref Stmt) -> bool {
 	}
 }
 
+/// Whether the statement is an expression that leaves on every path
+/// (`never_a_value`): a `match` whose arms all `return`, say (#3498). Not an
+/// `if`: a tail `if` hands the tail on to its branches, whose `return`s are
+/// then written as bare values inside the `Ok(..)`.
+fn emit_never_a_value_statement(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Expr(expr) => match expr {
+			Expr::If { .. } => false,
+			else => never_a_value(expr),
+		},
+		else => false,
+	}
+}
+
 fn emit_is_a_return_tail(tail: EmitTail) -> bool {
 	return match tail {
 		EmitTail::Return => true,
@@ -295,9 +309,12 @@ impl EmitState {
 			// no `break` leaves: its `loop` is `!` and leaves by `return` only.
 			// Nor a call that never comes back (ADR-never-v1 D4): its
 			// `.absurd()` is `!`, and rustc calls an `Ok(..)` around it
-			// unreachable.
+			// unreachable. Nor a `match` or a block that leaves on every path
+			// (#3498): it is `!` too, and its arms write their own
+			// `return Ok(..)`.
 			let wrap = emit_is_a_return_tail(here)
 				&& !emit_is_a_throw(stmt.node)
+				&& !emit_never_a_value_statement(stmt.node)
 				&& !emit_is_a_forever_loop(world, stmt.node)
 				&& !emit_a_never_statement(self.facts, stmt.node)
 			// **A tail that enters a grammar binds its value first** (ADR-185
