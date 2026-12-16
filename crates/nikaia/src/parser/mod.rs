@@ -2696,6 +2696,23 @@ grammar! {
                     Span::from(_span),
                 )
             }
+          // **A built-in takes no type arguments** (Part II 10.8, #3967):
+          // after `raw_ident`, `eof`, … a `[` begins a bracket element, so
+          // `raw_ident [ raw_ident ]` is two elements. `dec[T](p)` is the one
+          // built-in with a type argument, read above.
+          | name:G_PLAIN_BUILTIN values:called -> {
+                let (args, config) = values;
+                Spanned::new(
+                    Pattern::Call { name, generics: Vec::new(), args, config },
+                    Span::from(_span),
+                )
+            }
+          | name:G_PLAIN_BUILTIN -> {
+                Spanned::new(
+                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new() },
+                    Span::from(_span),
+                )
+            }
           | name:NAME generics:generic_type_args? values:called -> {
                 let (args, config) = values;
                 Spanned::new(
@@ -2711,6 +2728,18 @@ grammar! {
             }
 
         rule G_BUILTIN -> Symbol = peek(G_BUILTIN_WORD) n:NAME -> { n }
+
+        // The built-ins of Part II 10.8 that take no patterns as arguments and
+        // no type arguments (`check_grammar.nika`'s `grammar_built_ins`, less
+        // `G_BUILTIN_WORD`, `members`, `fold` and `par_fold`).
+        rule G_PLAIN_BUILTIN -> Symbol = peek(G_PLAIN_BUILTIN_WORD) n:NAME -> { n }
+
+        rule G_PLAIN_BUILTIN_WORD =
+            ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any"
+             | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1"
+             | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS"
+             | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident)
+            -> { () }
 
         rule G_BUILTIN_WORD =
             ("until" | "text" | "bytes" | "peek" | "not" | "list" | "dec" | "span"
