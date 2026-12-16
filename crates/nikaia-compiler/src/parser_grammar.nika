@@ -470,17 +470,31 @@ grammar ParserGrammar {
 
 	// Kap 4.7: `[T: Summarize]`, and `[T: A + B]` for several (ADR-295 D7).
 	rule generic_param -> GenericParam = name:NAME bounds:generic_bound? -> {
-		GenericParam { name: name, bounds: bounds ?? [] }
+		let mut names: Vec[winnow_grammar::Symbol] = []
+		let mut args: Vec[Vec[Type]] = []
+		for (bound, of) in bounds ?? [] {
+			names.push(bound)
+			args.push(of)
+		}
+		GenericParam { name: name, bounds: names, bound_args: args }
 	}
 
 	// A bound takes a path, as every position that names a type does
-	// (ADR-295 D10).
-	rule generic_bound -> Vec[winnow_grammar::Symbol] = ":" head:type_name tail:generic_bound_tail
-		* -> {
+	// (ADR-295 D10), and its trait may take arguments, `[S: Store[String]]`
+	// (ADR-generic-traits-v1 D2).
+	rule generic_bound -> Vec[(winnow_grammar::Symbol, Vec[Type])] = ":" head:generic_bound_one
+		tail:generic_bound_tail* -> {
 			pg_cons(head, tail)
 		}
 
-	rule generic_bound_tail -> winnow_grammar::Symbol = "+" n:type_name -> { n }
+	rule generic_bound_one -> (winnow_grammar::Symbol, Vec[Type]) = n:type_name
+		args:generic_type_args? -> {
+			(n, args ?? [])
+		}
+
+	rule generic_bound_tail -> (winnow_grammar::Symbol, Vec[Type]) = "+" b:generic_bound_one -> {
+		b
+	}
 
 	// A type: a name with its arguments, `ref` and `?` (Part II 10.6,
 	// ADR-184 D1); an integer where a type argument stands (ADR-152 D1),

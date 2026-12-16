@@ -1735,6 +1735,22 @@ fn check_function_fn[H: CheckHost](
 	parameters.insert("Self")
 	let outer_declared = state.type_parameters.clone()
 	state.type_parameters = declared
+	// **A bound's arguments replace its trait's parameters** in what a call
+	// through it takes and hands back (ADR-generic-traits-v1 D7).
+	let outer_bound_arguments = state.bound_arguments.clone()
+	for g in generics {
+		let parameter = world.words.resolve(g.name).clone()
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut written: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				written.push(host.type_of(t))
+			}
+			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+	}
 	// **A small copy's `self` is lowered by value** (#3939): the body reads
 	// it as an owned copy, so nothing in it is a reference to `self`.
 	let by_value = inherent
@@ -1976,6 +1992,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.pos_result = outer_pos_result
 	state.flow.pos_result_tail = outer_pos_tail
 	state.type_parameters = outer_declared
+	state.bound_arguments = outer_bound_arguments
 	state.borrowing_self = outer_borrowing
 	state.changing_self = outer_changing
 	// ADR-pointers-v1 D8: a body that reads or writes through a pointer it

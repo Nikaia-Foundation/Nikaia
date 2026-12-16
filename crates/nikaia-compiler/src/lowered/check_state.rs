@@ -442,6 +442,7 @@ pub struct CheckState {
     pub std_modules: collections::BTreeSet<String>,
     pub expected: Option<Ty>,
     pub type_parameters: collections::BTreeMap<String, Vec<String>>,
+    pub bound_arguments: collections::BTreeMap<String, Vec<Ty>>,
     pub struct_parameters: collections::BTreeMap<String, Vec<String>>,
     pub borrowing_self: bool,
     pub changing_self: bool,

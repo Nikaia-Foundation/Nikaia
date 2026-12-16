@@ -703,15 +703,27 @@ grammar! {
 
         rule generic_param -> GenericParam =
             name:NAME bounds:generic_bound?
-            -> { GenericParam { name, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+            -> {
+                let mut names: Vec<winnow_grammar::Symbol> = vec![];
+                let mut args: Vec<Vec<Type>> = vec![];
+                for (bound, of) in nikaia_std::index::or(bounds, || vec![].into()) {
+                    names.push(bound);
+                    args.push(of);
+                }
+                GenericParam { name, bounds: names, bound_args: args }
+            }
 
-        rule generic_bound -> Vec<winnow_grammar::Symbol> =
-            ":" head:type_name tail:generic_bound_tail*
+        rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =
+            ":" head:generic_bound_one tail:generic_bound_tail*
             -> { pg_cons(head, tail) }
 
-        rule generic_bound_tail -> winnow_grammar::Symbol =
-            "+" n:type_name
-            -> { n }
+        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<Type>) =
+            n:type_name args:generic_type_args?
+            -> { (n, nikaia_std::index::or(args, || vec![].into())) }
+
+        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<Type>) =
+            "+" b:generic_bound_one
+            -> { b }
 
         rule type_ref -> Type # "type" =
             view:amp? name:type_name generics:generic_type_args? nullable:question?
@@ -1525,15 +1537,27 @@ grammar! {
 
         rule generic_param -> GenericParam =
             name:NAME bounds:generic_bound?
-            -> { GenericParam { name, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+            -> {
+                let mut names: Vec<winnow_grammar::Symbol> = vec![];
+                let mut args: Vec<Vec<Type>> = vec![];
+                for (bound, of) in nikaia_std::index::or(bounds, || vec![].into()) {
+                    names.push(bound);
+                    args.push(of);
+                }
+                GenericParam { name, bounds: names, bound_args: args }
+            }
 
-        rule generic_bound -> Vec<winnow_grammar::Symbol> =
-            ":" head:type_name tail:generic_bound_tail*
+        rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =
+            ":" head:generic_bound_one tail:generic_bound_tail*
             -> { pg_cons(head, tail) }
 
-        rule generic_bound_tail -> winnow_grammar::Symbol =
-            "+" n:type_name
-            -> { n }
+        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<Type>) =
+            n:type_name args:generic_type_args?
+            -> { (n, nikaia_std::index::or(args, || vec![].into())) }
+
+        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<Type>) =
+            "+" b:generic_bound_one
+            -> { b }
 
         rule type_ref -> Type # "type" =
             view:amp? name:type_name generics:generic_type_args? nullable:question?

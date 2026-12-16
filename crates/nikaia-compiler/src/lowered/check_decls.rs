@@ -14,6 +14,27 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn bound_replacements(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str) -> collections::BTreeMap<String, Ty> {
+        let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+        let args = match *nikaia_std::index::get(&self.bound_arguments, &(format!("{} {}", parameter, bound))) { Some(__nikaia_value) => __nikaia_value, None => return out };
+        for item in world.here.items.iter() {
+            match &item.node {
+                Item::Trait { name, generics, .. } => {
+                    let name = *name;
+                    if world.here.text(name) != bound { continue; }
+                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, g) = __nikaia_item; 
+                        if at < args.len() as i64 { out.insert(world.here.text(g.name), (*(&args[nikaia_std::index::at(at)])).clone()); }
+                    } } } }
+                    return out;
+                },
+                _ => { },
+            }
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn nothing_says_what_a_parameter_can_do(&mut self, parameter: &str, kind: &str, name: &str, span: &Span) {
         if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return; }
         self.findings.push(check_refusal("NK1126", span, format!("`{}` can be any type the caller picks, so you can't use a {} `{}` on it.", parameter, kind, name), vec![String::from("A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.")], Some(check_decls_bound_help(parameter, kind, name))));
@@ -222,8 +243,8 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_21121 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_21121).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
+        let __keep_22169 = nikaia_std::tether::Keep::new();
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22169).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut params: Vec<Ty> = vec![];

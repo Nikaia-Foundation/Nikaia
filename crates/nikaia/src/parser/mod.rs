@@ -1250,11 +1250,14 @@ grammar! {
             KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
-                let (trait_name, (target, bounds)) = match rest {
-                    Some(t) => (Some(first.0.name), t),
-                    None => (None, first),
+                // **The trait's arguments are the first type's**
+                // ([ADR-generic-traits-v1](../../../../docs/specification/adr/adr-generic-traits-v1.md)
+                // D2): `impl Store[T] for Shelf[T]` names `Store` with `[T]`.
+                let (trait_name, trait_args, (target, bounds)) = match rest {
+                    Some(t) => (Some(first.0.name), first.0.generics, t),
+                    None => (None, Vec::new(), first),
                 };
-                Item::Impl { trait_name, target, methods, words, bounds }
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args }
             }
 
         rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }
@@ -1269,9 +1272,9 @@ grammar! {
             name:type_name [ head:impl_slot tail:impl_slot_tail* ] not("?") -> {
                 let mut generics = Vec::new();
                 let mut bounds = Vec::new();
-                for (ty, bound) in std::iter::once(head).chain(tail) {
+                for (ty, (bound, bound_args)) in std::iter::once(head).chain(tail) {
                     if !bound.is_empty() {
-                        bounds.push(GenericParam { name: ty.name, bounds: bound });
+                        bounds.push(GenericParam { name: ty.name, bounds: bound, bound_args });
                     }
                     generics.push(ty);
                 }
@@ -1292,10 +1295,10 @@ grammar! {
             }
           | t:type_ref -> { (t, Vec::new()) }
 
-        rule impl_slot -> (Type, Vec<Symbol>) =
+        rule impl_slot -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) =
             t:type_ref bound:generic_bound? -> { (t, bound.unwrap_or_default()) }
 
-        rule impl_slot_tail -> (Type, Vec<Symbol>) = "," s:impl_slot -> { s }
+        rule impl_slot_tail -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) = "," s:impl_slot -> { s }
 
         // **What a sequence is as a whole**, after the type of an `impl`
         // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)
@@ -1330,9 +1333,13 @@ grammar! {
             vis:kw_pub?
             KW_TRAIT
             name:NAME
+            generics:generic_list?
             "{" methods:trait_method* "}"
             -> {
-                Item::Trait { name, methods, is_public: vis.is_some() }
+                // `trait Store[T]` (ADR-generic-traits-v1 D1): its parameters
+                // read as a function's, bounds included.
+                let generics = generics.unwrap_or_default();
+                Item::Trait { name, methods, is_public: vis.is_some(), generics }
             }
 
         // A trait's methods are entries too — `Summarize::summary` is how a
@@ -1961,7 +1968,10 @@ grammar! {
         // ([ADR-295](../../../../docs/specification/adr/adr-295.md) D7).
         rule generic_param -> GenericParam =
             name:NAME bounds:generic_bound?
-            -> { GenericParam { name, bounds: bounds.unwrap_or_default() } }
+            -> {
+                let (bounds, bound_args) = bounds.unwrap_or_default();
+                GenericParam { name, bounds, bound_args }
+            }
 
         // **A bound takes a path, as every other position that names a type
         // does** ([ADR-295](../../../../docs/specification/adr/adr-295.md) D10):
@@ -1970,14 +1980,25 @@ grammar! {
         // own sentence — *the grammar's rule for a type name is the rule for a
         // bound's trait name* — so the whole path is interned as one name,
         // exactly as `impl http::Handler for Fixed` already had it.
-        rule generic_bound -> Vec<Symbol> =
-            ":" head:type_name tail:generic_bound_tail* -> {
-                let mut bounds = vec![head];
-                bounds.extend(tail);
-                bounds
+        //
+        // **A bound's trait may take arguments** (ADR-generic-traits-v1 D2,
+        // D3): `[S: Store[String]]`, `[M: Map[K, V], K, V]`. They are kept
+        // beside the names, one list per bound, empty where it has none.
+        rule generic_bound -> (Vec<Symbol>, Vec<Vec<Type>>) =
+            ":" head:generic_bound_one tail:generic_bound_tail* -> {
+                let mut bounds = vec![head.0];
+                let mut args = vec![head.1];
+                for (name, of) in tail {
+                    bounds.push(name);
+                    args.push(of);
+                }
+                (bounds, args)
             }
 
-        rule generic_bound_tail -> Symbol = "+" n:type_name -> { n }
+        rule generic_bound_one -> (Symbol, Vec<Type>) =
+            n:type_name args:generic_type_args? -> { (n, args.unwrap_or_default()) }
+
+        rule generic_bound_tail -> (Symbol, Vec<Type>) = "+" b:generic_bound_one -> { b }
 
         // **`&[u8]` and `&mut [u8]`, what the C boundary lends**
         // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5): a run of

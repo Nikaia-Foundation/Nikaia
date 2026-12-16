@@ -1060,6 +1060,17 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     parameters.insert(String::from("Self"));
     let outer_declared = state.type_parameters.copy_owned();
     state.type_parameters = declared;
+    let outer_bound_arguments = state.bound_arguments.copy_owned();
+    for g in generics.iter() {
+        let parameter = nikaia_std::block::Text::from(world.words.resolve(g.name).to_string());
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let mut written: Vec<Ty> = vec![];
+            written.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { written.push(host.type_of(t)); }
+            state.bound_arguments.insert(format!("{} {}", parameter, world.words.resolve(*b)), written);
+        } } } }
+    }
     let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
     if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
     let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false }) } else {
@@ -1230,6 +1241,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.pos_result = outer_pos_result;
     state.flow.pos_result_tail = outer_pos_tail;
     state.type_parameters = outer_declared;
+    state.bound_arguments = outer_bound_arguments;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;
     if check_function_unchecked_pointer(&state, world.words, body) {
