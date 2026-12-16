@@ -136,20 +136,282 @@ static LEDGER_PROOFS: std::sync::Mutex<Option<HashMap<usize, Kept>>> = std::sync
 /// A kept proof: the question it answered ([`question_of`]) and its answer.
 type Kept = (Vec<u64>, Proven);
 
-/// [`proven`] through loops, with the answer kept for the unit's lowering.
+/// [`proven`] through loops, with the answer kept for the unit's lowering;
+/// a walk the user cache kept for the same question, where it may be read
+/// ([`walk_kept`]). `book_written`: whether this build writes the package's
+/// `nikaia.proofs` after.
 pub fn proven_for_lowering(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    book_written: bool,
 ) -> Proven {
-    let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
-    let question = question_of(parsed, beside, facts, ledgers);
+    // The key and the question read the facts and the ledgers alike: one
+    // pass for both (#3942).
+    let asked = asked_of(facts, ledgers);
+    let key = walk_key_asked(parsed, &asked);
+    let out = match key.as_deref().and_then(|key| walk_kept(key, book_written)) {
+        Some(kept) => kept,
+        None => {
+            let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
+            if let Some(key) = key.as_deref() {
+                let text = walk_text(&out, &crate::proofs::recorded());
+                crate::sysroot::kept_put(&walks_root(), key, &text);
+            }
+            out
+        }
+    };
+    let question = question_asked(parsed, beside, &asked);
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
     }
     out
+}
+
+/// **Whether this run walks every file afresh** (ADR-prover-loops-v1 D19):
+/// `lower-std` does ([`walk_afresh`]), as does a `--locked` or
+/// `--search-unproved` build, a run
+/// where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or that counts
+/// the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they still keep
+/// what they walk.
+static AFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Every file of this run walked afresh, none taken from the user cache.
+pub fn walk_afresh() {
+    AFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a kept walk may be taken.
+fn walks_read() -> bool {
+    !AFRESH.load(std::sync::atomic::Ordering::Relaxed)
+        && !crate::proofs::locked()
+        && !crate::proofs::searching_unproved()
+        && std::env::var_os("CI").is_none()
+        && [
+            "NIKAIA_FRESH_WALKS",
+            "NIKAIA_WORK_LOG",
+            "NIKAIA_PROVER_COUNTS",
+        ]
+        .iter()
+        .all(|name| std::env::var_os(name).is_none())
+}
+
+/// Where the user cache keeps the walks.
+fn walks_root() -> std::path::PathBuf {
+    orchestrator::cache::Layout::user_cache_dir().join("walks")
+}
+
+/// **The key a file's walk is kept under** (ADR-prover-loops-v1 D19): the
+/// walk's version `x`, the file proved now, every file of its package with
+/// its text, whether a book is open, and what the walk reads of the
+/// checker's facts and of the contracts, each hashed twice. Not the compiler: a compiler of the same
+/// `x` walks the same. `None` where the package's files are not named here
+/// ([`crate::proofs::with_units`]).
+fn walk_key(
+    parsed: &Parsed,
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) -> Option<String> {
+    walk_key_asked(parsed, &asked_of(facts, ledgers))
+}
+
+/// [`walk_key`] of what the walk reads, worked out ([`asked_of`]).
+fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
+    use std::fmt::Write as _;
+    let units = crate::proofs::units_here();
+    let here = crate::proofs::file_here();
+    if units.is_empty() || here.is_empty() {
+        return None;
+    }
+    let version = nikaia_compiler::bounds_proven::WALK_VERSION;
+    let major = version.split('.').next().unwrap_or(version);
+    // With no book open every question is searched, and the walk can
+    // prove more than one that reads a book.
+    let mut text = format!(
+        "walk {major}\n{here}\n{} {} {}\n",
+        parsed.program.items.len(),
+        parsed.program.set_aside.len(),
+        crate::proofs::book_open()
+    );
+    for (path, source) in &units {
+        let _ = writeln!(
+            text,
+            "{} {}",
+            path.display(),
+            nikaia_std::hash::sha256_hex(source.as_bytes())
+        );
+    }
+    for [_, one, two] in std::iter::once(&asked.read).chain(&asked.ledgers) {
+        let _ = writeln!(text, "{one} {two}");
+    }
+    // What the package's other files handed it (#1402, #3840).
+    let _ = writeln!(text, "{:?}", across_of(parsed));
+    Some(nikaia_std::hash::sha256_hex(text.as_bytes()).to_text())
+}
+
+/// **The walk the user cache kept under `key`** ([`kept_text`]).
+fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
+    walk_of_text(&kept_text(key, book_written)?)
+}
+
+/// **What the user cache kept under `key`**, before its line `recorded`,
+/// where this run may take a kept walk ([`walks_read`]). Where the build
+/// writes the book after (`book_written`), only if the book still holds
+/// every answer the walk asked and none of the questions it left open
+/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931): those it asked
+/// are then marked asked, so the book written is the same. Else the walk is
+/// taken as kept: its answers were checked when it was walked, and the walk
+/// is trusted by its version (D19), whatever the book holds now; `nikaia
+/// test` walks with the test functions' checker facts, so it asks what the
+/// build's book lacks.
+fn kept_text(key: &str, book_written: bool) -> Option<String> {
+    if !walks_read() {
+        return None;
+    }
+    let text = crate::sysroot::kept_get(&walks_root(), key)?;
+    let (facts, recorded) = text.split_once("\nrecorded\n")?;
+    (crate::proofs::keep_recorded(recorded) || !book_written).then(|| format!("{facts}\n"))
+}
+
+/// A word of a kept walk: `\`, a space and a line break escaped.
+fn walk_word(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            ' ' => out.push_str("\\s"),
+            '\n' => out.push_str("\\n"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// A word [`walk_word`] wrote, read back.
+fn walk_unword(word: &str) -> String {
+    let mut out = String::new();
+    let mut chars = word.chars();
+    while let Some(c) = chars.next() {
+        match (c, c == '\\') {
+            (_, true) => match chars.next() {
+                Some('s') => out.push(' '),
+                Some('n') => out.push('\n'),
+                Some(other) => out.push(other),
+                None => {}
+            },
+            (c, false) => out.push(c),
+        }
+    }
+    out
+}
+
+/// **A walk as the user cache keeps it**: a line per fact, the questions
+/// it asked of the book (`proofs::recorded`) after the line `recorded`.
+fn walk_text(proven: &Proven, recorded: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::from("walk 2\n");
+    let sets = [
+        ("i", &proven.indices),
+        ("a", &proven.arithmetic),
+        ("n", &proven.nonnegative),
+        ("g", &proven.negations),
+        ("c", &proven.conversions),
+        ("o", &proven.appends_open),
+    ];
+    for (tag, set) in sets {
+        let mut sorted: Vec<&i64> = set.iter().collect();
+        sorted.sort();
+        let _ = write!(out, "{tag}");
+        for at in sorted {
+            let _ = write!(out, " {at}");
+        }
+        out.push('\n');
+    }
+    let mut bodies: Vec<_> = proven.nonnegative_locals.iter().collect();
+    bodies.sort_by_key(|(key, _)| **key);
+    for ((start, end, count), names) in bodies {
+        let mut names: Vec<&String> = names.iter().collect();
+        names.sort();
+        let _ = write!(out, "l {start} {end} {count}");
+        for name in names {
+            let _ = write!(out, " {}", walk_word(name));
+        }
+        out.push('\n');
+    }
+    for (at, key) in &proven.calls {
+        let _ = writeln!(out, "k {at} {}", walk_word(key));
+    }
+    for derived in &proven.derived {
+        let _ = writeln!(out, "d {}", walk_word(derived));
+    }
+    for (function, gate) in &proven.gates {
+        let _ = writeln!(out, "f {} {}", walk_word(function), walk_word(gate));
+    }
+    for (callee, proved) in &proven.across {
+        let _ = write!(out, "x {}", walk_word(callee));
+        for each in proved {
+            let _ = write!(out, " {}", walk_word(each));
+        }
+        out.push('\n');
+    }
+    out.push_str("recorded\n");
+    out.push_str(recorded);
+    out
+}
+
+/// A walk [`walk_text`] wrote, before its line `recorded`; `None` where the
+/// text is not one.
+fn walk_of_text(facts: &str) -> Option<Proven> {
+    let mut lines = facts.lines();
+    if lines.next()? != "walk 2" {
+        return None;
+    }
+    let mut out = Proven::default();
+    for line in lines {
+        let mut words = line.split(' ');
+        let tag = words.next()?;
+        let set = match tag {
+            "i" => Some(&mut out.indices),
+            "a" => Some(&mut out.arithmetic),
+            "n" => Some(&mut out.nonnegative),
+            "g" => Some(&mut out.negations),
+            "c" => Some(&mut out.conversions),
+            "o" => Some(&mut out.appends_open),
+            _ => None,
+        };
+        if let Some(set) = set {
+            for word in words {
+                set.insert(word.parse().ok()?);
+            }
+            continue;
+        }
+        match tag {
+            "l" => {
+                let start = words.next()?.parse().ok()?;
+                let end = words.next()?.parse().ok()?;
+                let count = words.next()?.parse().ok()?;
+                out.nonnegative_locals
+                    .insert((start, end, count), words.map(walk_unword).collect());
+            }
+            "k" => {
+                let at = words.next()?.parse().ok()?;
+                out.calls.insert(at, walk_unword(words.next()?));
+            }
+            "d" => out.derived.push(walk_unword(words.next()?)),
+            "f" => {
+                let function = walk_unword(words.next()?);
+                out.gates.insert(function, walk_unword(words.next()?));
+            }
+            "x" => {
+                let callee = walk_unword(words.next()?);
+                out.across.insert(callee, words.map(walk_unword).collect());
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// [`proven`] through loops, or the ledger's answer to the same question.
@@ -262,7 +524,39 @@ pub use nikaia_compiler::bounds_proven::BoundsFound as Found;
 /// D4, #3840), with the questions kept in its book: worked out for every
 /// file of a package before any is proved, so each file's proof takes the
 /// other files' found returns and its own (`Across`).
+///
+/// Kept in the user cache as a file's walk is ([`proven_for_lowering`],
+/// ADR-prover-loops-v1 D19), under the same key marked `found`.
 pub fn found(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    book_written: bool,
+) -> Found {
+    use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
+    let key = walk_key(parsed, facts, ledgers).map(|key| format!("found-{key}"));
+    if let Some(kept) = key
+        .as_deref()
+        .and_then(|key| kept_text(key, book_written))
+        .and_then(|text| bounds_found_of_text(&text))
+    {
+        return kept;
+    }
+    let out = found_walked(parsed, beside, facts, ledgers);
+    if let Some(key) = key.as_deref() {
+        let text = format!(
+            "{}recorded\n{}",
+            bounds_found_text(&out),
+            crate::proofs::recorded()
+        );
+        crate::sysroot::kept_put(&walks_root(), key, &text);
+    }
+    out
+}
+
+/// [`found`]'s walks.
+fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
@@ -358,6 +652,11 @@ fn question_of(
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Vec<u64> {
+    question_asked(parsed, beside, &asked_of(facts, ledgers))
+}
+
+/// [`question_of`] of what the walk reads, worked out ([`asked_of`]).
+fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked) -> Vec<u64> {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
@@ -373,7 +672,52 @@ fn question_of(
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
-    let mut read = Digest(std::hash::DefaultHasher::new());
+    std::iter::once(files.0.finish())
+        .chain(
+            std::iter::once(&asked.read)
+                .chain(&asked.ledgers)
+                .map(|[plain, ..]| *plain),
+        )
+        .collect()
+}
+
+/// **What a walk reads of the checker's facts and of each ledger**, each
+/// hashed once plain, for [`question_of`], and twice salted, for
+/// [`walk_key`] (ADR-prover-loops-v1 D19); one pass for the three
+/// (#3942).
+struct Asked {
+    read: [u64; 3],
+    ledgers: Vec<[u64; 3]>,
+}
+
+/// [`Asked`] of `facts` and `ledgers`.
+fn asked_of(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledger]) -> Asked {
+    Asked {
+        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        ledgers: ledgers.iter().map(|ledger| ledger_hashes(ledger)).collect(),
+    }
+}
+
+/// What `write` writes, hashed plain and twice salted: the salts follow the
+/// text, each into a copy of the hasher that read it once.
+fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
+    use std::hash::Hasher as _;
+    let mut out = Digest(std::hash::DefaultHasher::new());
+    write(&mut out);
+    let salted = |salt: &[u8]| {
+        let mut copy = out.0.clone();
+        copy.write(salt);
+        copy.finish()
+    };
+    [out.0.finish(), salted(b"one"), salted(b"two")]
+}
+
+/// What [`question_of`] reads of the checker's facts, written to `out`.
+fn write_read(
+    out: &mut impl std::fmt::Write,
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) {
     // **A `String` receiver asks as a `str` one where every ledger reads the
     // two alike** (#3114): the ledger's check types a `String` parameter
     // before `keeps` is inferred, a view there and owned in the lowering's.
@@ -393,7 +737,7 @@ fn question_of(
         })
         .collect();
     let _ = write!(
-        read,
+        out,
         "{:?}",
         (
             (
@@ -423,10 +767,6 @@ fn question_of(
             ),
         )
     );
-    [files.0.finish(), read.0.finish()]
-        .into_iter()
-        .chain(ledgers.iter().map(|ledger| ledger_digest(ledger)))
-        .collect()
 }
 
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
@@ -446,33 +786,32 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
     agree && !before.iter().any(|ledger| bm_names_text(ledger))
 }
 
-/// What [`question_of`] reads of one ledger; `std`'s, the same in every
-/// question, worked out once.
-fn ledger_digest(ledger: &crate::contracts::Ledger) -> u64 {
-    static STD: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    let digest = || {
-        use std::fmt::Write as _;
-        use std::hash::Hasher as _;
-        let mut out = Digest(std::hash::DefaultHasher::new());
-        for (key, c) in &ledger.functions {
-            let _ = write!(
-                out,
-                "{key:?}{:?}",
-                (
-                    &c.signature,
-                    &c.ensures,
-                    &c.ensures_each,
-                    &c.requires,
-                    &c.from
-                )
-            );
-        }
-        out.0.finish()
+/// What [`question_of`] and [`walk_key`] read of one ledger
+/// ([`hashed_thrice`]); `std`'s, the same in every question, worked out once.
+fn ledger_hashes(ledger: &crate::contracts::Ledger) -> [u64; 3] {
+    static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
+    let hashes = || {
+        hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            for (key, c) in &ledger.functions {
+                let _ = write!(
+                    out,
+                    "{key:?}{:?}",
+                    (
+                        &c.signature,
+                        &c.ensures,
+                        &c.ensures_each,
+                        &c.requires,
+                        &c.from
+                    )
+                );
+            }
+        })
     };
     if std::ptr::eq(ledger, crate::contracts::std_ledger()) {
-        *STD.get_or_init(digest)
+        *STD.get_or_init(hashes)
     } else {
-        digest()
+        hashes()
     }
 }
 

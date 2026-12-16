@@ -448,6 +448,50 @@ only where it conflicts, which needs a record of every fact a walk read; a
 check at the test's call, which can refuse a correct test or hide a defect in
 the library (decision paper `docs/decision-3756-tests-and-proofs.md`).
 
+### D19 — A file's walk is kept across compilers of the same walk version `x`; `y` only proves more.
+
+(Owner, 2026-12-15. It changes when a file is walked, never what a program
+means.) The first `nikaia test` after a new compiler walked every file again,
+since the build cache is keyed by the compiler: 186 s in `packages/logic`, 34
+of 35 stack samples in the walk, though the package's `nikaia.proofs` answered
+every question. The checker checks each answer's certificate, but not that the
+walk asked the right question, so a walk is trusted by its version instead.
+
+The walk has a version `x.y` (`bounds_proven.nika`, `WALK_VERSION`):
+
+* `x` is raised by a change after which a walk kept from before may hold what
+  is not so: a soundness fix, a fact that means something else, a walk that
+  proves less. Every kept walk is then walked again.
+* `y` is raised by a change that only proves more. A walk kept from before
+  still holds; walking again is optional and finds more.
+
+A change to the walk's files (`bounds_*`, `prove*`, `prover_*`, `fold_bound`,
+`emit_locals`, `bounds.rs`) raises one of them: `scripts/pre-push.nika` is red
+(`walk-version`) where such a file is staged and `WALK_VERSION` is not. In
+doubt, `x`.
+
+What a file's walk found (`bounds::Proven`), and what its walks over fields
+and returns found before any file of the package is proved (`bounds::found`,
+#3840), are kept in the user cache (`walks/`) under a key of `x`, the
+package's sources, the file, whether a book is open (with none, every
+question is searched and a walk can prove more), the checker's facts and the
+contracts the walk reads, and what the package's other files handed it; not
+the compiler. With each is what it asked of `nikaia.proofs`
+(`proofs::recorded`). A build that writes the book takes it only where the
+book still holds every answer and none of the questions it left open
+(`proofs::keep_recorded`, as `lower-std`'s cache, #2931), so the book it
+writes is the same; a run that writes no book takes it as kept, its answers
+checked when it was walked (`nikaia test` walks with the test functions'
+checker facts and asks what the build's book lacks). Else the file is walked. A walk is always written; it is read except in `lower-std`,
+with `--locked` or `--search-unproved`, where `CI` or `NIKAIA_FRESH_WALKS` is
+set, and where the walks are counted (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`):
+those walk afresh, so a raised `y` reaches the committed books and CI.
+Criterion: `nikaia test --filter` in `packages/logic` after a compiler build
+that leaves `x` takes the kept walks, the frontend in seconds, not minutes.
+Rejected: keeping a walk for any compiler, which keeps a fact a soundness fix
+withdrew; keying it by the walk's source files, which a comment or a rename
+changes as often as a fix.
+
 ## 5. Reasons
 
 * **The compiler sees the loop; the author should not have to restate it.**
