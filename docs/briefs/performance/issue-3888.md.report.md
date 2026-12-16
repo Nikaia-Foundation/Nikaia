@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/declared.nika crates/nikaia-compiler/src/emit_core_types.nika crates/nikaia-compiler/src/emit_function.nika crates/nikaia-compiler/src/emit_tables.nika crates/nikaia-compiler/src/views.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/declared.rs crates/nikaia-compiler/src/lowered/emit_core_types.rs crates/nikaia-compiler/src/lowered/emit_function.rs crates/nikaia-compiler/src/lowered/emit_tables.rs crates/nikaia-compiler/src/lowered/views.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/known/a_struct_field_of_a_text_cursor_or_match_names_its_lifetime.nika tests/compiler/tests/known/a_struct_field_of_a_text_cursor_or_match_names_its_lifetime.stdout tests/compiler/tests/a_struct_field_of_a_text_cursor_or_match_names_its_lifetime.nika tests/compiler/tests/a_struct_field_of_a_text_cursor_or_match_names_its_lifetime.stdout tests/compiler/tests/an_enum_or_list_field_of_text_matches_names_its_lifetime.nika tests/compiler/tests/an_enum_or_list_field_of_text_matches_names_its_lifetime.stdout
+Commit: a struct or enum field of text::Cursor or text::Match names its lifetime (ADR-text-positions-v3 D2, D6)
+Body: holds_std_view (views.nika) counts std's text::Match and text::Cursor, alone or inside a Vec, an option or another type's generics, as a view, wherever struct and enum fields are judged: borrowing_types/a_shape (views.nika), emit_tables_any_holds and emit_tables_view_slots (emit_tables.nika), declared_enum and tethered_fields (declared.nika). emit_core_types writes the lifetime on the type itself (text::Cursor<'a>) under EmitLifetimes::Named, the mode struct fields are written in; a program type of the same name is left alone. Before this, the issue's probe drew NK1343 'missing lifetime specifier' (lowered struct R<'a> { c: text::Cursor, .. }; a lone text::Match field had no <'a> at all), and now it prints bc, abcd. The known-defect test, committed first as its own commit, failed on HEAD's binary; nikaia test --known moved it into tests/. A second test covers an enum case, Vec[text::Match], text::Match? and a nested struct, all NK1343 on HEAD's binary.
+Fixes: #3888
+Tests: lower-std with HEAD's binary, build, lower-std with the new binary, fixpoint build and lower-std (no further change); nikaia test --known (moved 1); --both-settings --filter: _names_its_lifetime 2/2, match 92/92, cursor 6/6, text_ 283/283, grammar_here 2/2, view 395/395; cargo clippy -p nikaia-compiler --all-targets -D warnings clean; pre-push green, expectations 892
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: A struct or enum field of type text::Cursor or text::Match (also in a list or an option) now builds: it holds a view of its text, as a ref String field does (ADR-text-positions-v3 D6).
+Issue: wrong I7: the [type."text::Cursor"] contract has no view mark, but nothing reads one; the cause is that the struct-lifetime sets (views.nika borrowing_types, emit_tables.nika emit_tables_borrowing_structs_beside, declared.nika tethered_fields) and emit_core_types' spelling count only ref types and the program's own view-holding types, and text::Match fields failed the same way
+Friction: target/fast/nikaia predated HEAD, and its nikaia fmt reflowed whole compiler files that HEAD's fmt also leaves unformatted (emit_core_types.nika diffs at line 275 under HEAD's own fmt), so I put the files back and wrote my lines by hand
+Disk freed: none (target/nikaia-project-tests 1.6G, / 29G free, no new cache entry over 100 MB)
+Reviewed: c280f1c2297fc1b34f9c1a9c07eb4a10454f7d257a5060cc523b23c7915efd8e
+Pushed: local db5cc6cf9a4d2a7e79a22a500d93bccc1b8dbb1d
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
