@@ -1,0 +1,73 @@
+// #3920: `@likely`, `@unlikely` and `@cold` say which way the code usually
+// goes and change nothing a program means (ADR-370 D3): each line prints what
+// it prints without them.
+@cold
+fn bad_row(line: i64) -> i64 {
+	return -line
+}
+
+@cold
+@inline(never)
+fn rare(n: i64) -> i64 {
+	return n * 100
+}
+
+// A `null` test under a weight still narrows: the weight changes no proof.
+fn inc(x: i64?) -> i64 {
+	if @likely(x != null) {
+		return x + 1
+	}
+	return 0
+}
+
+struct Counter {
+	n: i64,
+}
+
+impl Counter {
+	@cold
+	fn reset(ref mut self) {
+		self.n = 0
+	}
+}
+
+fn main() throws {
+	let mut total = 0
+	for i in 0..<10 {
+		if @likely(i % 5 != 0) {
+			total += i
+		} else {
+			total += bad_row(i)
+		}
+	}
+	println(f"if: {total}")
+	let mut n = 0
+	while @unlikely(n < 3) {
+		n += 1
+	}
+	println(f"while: {n}")
+	let mut both = 0
+	for i in 0..<10 {
+		if @likely(i > 2) && @unlikely(i % 3 == 0) || @unlikely(i == 0) {
+			both += 1
+		}
+	}
+	println(f"and/or: {both}")
+	let mut guarded: Vec[String] = []
+	for i in 0..<4 {
+		let said = match i {
+			k if @unlikely(k == 3) => "three",
+			k if @likely(k < 2) => "small",
+			else => "two",
+		}
+		guarded.push(said)
+	}
+	let joined = guarded.join(",")
+	println(f"guard: {joined}")
+	let flag = @likely(total > 0)
+	println(f"value: {flag} {!@unlikely(false)} {rare(2)}")
+	let mut c = Counter { n: 5 }
+	c.reset()
+	println(f"cold method: {c.n}")
+	println(f"narrowed: {inc(4)} {inc(null)}")
+}

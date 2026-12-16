@@ -1960,6 +1960,12 @@ impl EmitState {
 					world.words,
 					written.attributes,
 				)
+				// **`@cold`** (ADR-370 D3): rarely called, so a branch to a
+				// call of it is the unlikely one.
+				if check_attributes_cold_written(world.words, written.attributes) {
+					out.push("#[cold]\n")
+					out.push(pad)
+				}
 				let mut hint: String? = written_hint?.clone()
 				if hint == null && self.fold_callees.contains(own_name) {
 					hint = "#[inline(always)]"

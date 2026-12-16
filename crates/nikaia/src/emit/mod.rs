@@ -565,6 +565,7 @@ pub fn needs_of(parsed: &Parsed) -> Needs {
         aliases: &parsed.aliases,
         items: &parsed.program.items,
         library: std_ledger(),
+        weights: &parsed.weights,
     })
 }
 
@@ -653,7 +654,7 @@ struct Emitter<'p> {
     /// An error raised by Rust code under a crossing (`host.rs`).
     failed: std::cell::RefCell<Option<anyhow::Error>>,
     /// What the emitter looks at and does not own.
-    world: EmitWorld<'p, 'p, 'p, 'p>,
+    world: EmitWorld<'p, 'p, 'p, 'p, 'p>,
     /// **Which `pub` items hold map positions** (ADR-010 D9): read from every
     /// file of the build, so a program knows the hidden parameters of the
     /// library types it names.
@@ -828,6 +829,7 @@ impl<'p> Emitter<'p> {
                 aliases: &parsed.aliases,
                 items: &parsed.program.items,
                 library,
+                weights: &parsed.weights,
             },
             seeds: seeds_of,
             nonnegative_bodies,

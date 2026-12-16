@@ -6,6 +6,7 @@ pub struct NodeNumbersItems {
     pub items: Vec<Spanned<Item>>,
     pub spans: Vec<Option<Span>>,
     pub next: u32,
+    pub weights: Vec<(i64, bool)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,22 +28,24 @@ pub(crate) struct NodeNumbersState {
     pub(crate) spans: Vec<Option<Span>>,
     pub(crate) again: bool,
     pub(crate) pairs: Vec<(u32, u32)>,
+    pub(crate) weight_words: Vec<winnow_grammar::Symbol>,
+    pub(crate) weights: Vec<(i64, bool)>,
 }
 
-pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![] };
+pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>) -> NodeNumbersItems {
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![] };
     let numbered = numbers_items(items, &mut st);
-    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next }
+    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![] };
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![] };
+    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -312,7 +315,7 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
             return Stmt::For { bindings, shape, mutable, mut_names, iter: iter2, body: body2, handler: handler2, caught, armed };
         },
         Stmt::While { cond, body } => {
-            let cond2 = numbers_expr(cond, st);
+            let cond2 = numbers_condition(cond, st);
             let body2 = numbers_block(body, st);
             return Stmt::While { cond: cond2, body: body2 };
         },
@@ -321,6 +324,50 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
         Stmt::Emit(value) => { return Stmt::Emit(numbers_expr(value, st)); },
         other => { return other; },
     }
+}
+
+pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
+    match expr {
+        Expr::Call { func, args, config, id } => {
+            let func = nikaia_std::boxed::open(func);
+            let weight = numbers_weight(&st, &func, &args, &config);
+            if weight < 0 { return numbers_expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }, st); }
+            let mut taken = args;
+            let inner = numbers_condition(taken.remove(0), st);
+            st.weights.push((node_key(&inner), weight == 1));
+            return inner;
+        },
+        Expr::Binary { op, lhs, rhs, span, grouped, id } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let logical = matches!(op, BinaryOp::And | BinaryOp::Or);
+            if !logical { return numbers_expr(Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped, id }, st); }
+            let id2 = numbers_id(id, st);
+            let lhs2 = numbers_condition(lhs, st);
+            let rhs2 = numbers_condition(rhs, st);
+            return Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs2), rhs: nikaia_std::block::Boxed::new(rhs2), span, grouped, id: id2 };
+        },
+        Expr::Unary { op, expr: inner, id } => {
+            let inner = nikaia_std::boxed::open(inner);
+            let not = matches!(op, UnaryOp::Not);
+            if !not { return numbers_expr(Expr::Unary { op, expr: nikaia_std::block::Boxed::new(inner), id }, st); }
+            let id2 = numbers_id(id, st);
+            return Expr::Unary { op, expr: nikaia_std::block::Boxed::new(numbers_condition(inner, st)), id: id2 };
+        },
+        other => return numbers_expr(other, st),
+    }
+}
+
+pub(crate) fn numbers_weight(st: &NodeNumbersState, func: &Expr, args: &[Expr], config: &[ConfigArg]) -> i64 {
+    if st.weight_words.len() != 2 || args.len() != 1 || !config.is_empty() { return -1; }
+    match func {
+        Expr::Variable(word, _) => { let word = *word; if word == *unsafe { nikaia_std::proven::read(&st.weight_words, (0) as usize) } { 1 } else if word == *unsafe { nikaia_std::proven::read(&st.weight_words, (1) as usize) } { 0 } else { -1 } },
+        _ => -1,
+    }
+}
+
+pub(crate) fn numbers_maybe_condition(expr: Option<Expr>, st: &mut NodeNumbersState) -> Option<Expr> {
+    if expr.is_none() { return None; }
+    Some(numbers_condition(nikaia_std::index::or(expr, || Expr::LitNull(node_id::NodeId::numbered(0u32))), st))
 }
 
 pub(crate) fn numbers_exprs(exprs: Vec<Expr>, st: &mut NodeNumbersState) -> Vec<Expr> {
@@ -382,7 +429,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let mut arms2: Vec<MatchArm> = vec![];
             for arm in arms.into_iter() {
                 let pattern = numbers_match_pattern(arm.pattern, st);
-                let guard = numbers_maybe_expr(arm.guard, st);
+                let guard = numbers_maybe_condition(arm.guard, st);
                 let body = numbers_expr(arm.body, st);
                 arms2.push(MatchArm { pattern, guard, body });
             }
@@ -456,7 +503,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         Expr::If { cond, then_branch, else_branch, id } => {
             let cond = nikaia_std::boxed::open(cond);
             let id2 = numbers_id(id, st);
-            let cond2 = numbers_expr(cond, st);
+            let cond2 = numbers_condition(cond, st);
             let then2 = numbers_block(then_branch, st);
             let else2 = numbers_maybe_block(else_branch, st);
             return Expr::If { cond: nikaia_std::block::Boxed::new(cond2), then_branch: then2, else_branch: else2, id: id2 };

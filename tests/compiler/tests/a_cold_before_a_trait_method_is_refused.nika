@@ -1,0 +1,22 @@
+// #3920: `@cold` before a trait's method, which has no body, is refused as
+// `@inline` is there (ADR-370 D3): `NK1235`. Twice before one function is
+// `NK1236`, and with an argument `NK1235`.
+trait Shape {
+	@cold
+	fn area(self) -> i64
+}
+
+@cold
+@cold
+fn twice() -> i64 {
+	return 1
+}
+
+@cold(always)
+fn worded() -> i64 {
+	return 2
+}
+
+fn main() throws {
+	println(twice() + worded())
+}

@@ -96,6 +96,7 @@ Some names need no `use`. They are these, and there are no others:
 * the doors over several locks: **`access_all`** and **`update_all`**
   (Part II, 12.3);
 * the shared types: **`Shared`**, **`SharedMut`** and **`Locked`** (6.2);
+* the branch weights **`@likely`** and **`@unlikely`** (5.6);
 * the numeric conversions 2.2 already offers.
 
 Nothing in the prelude does I/O but printing, and nothing in it pauses. The
@@ -2785,6 +2786,25 @@ unlikely one. `@likely(c)` and `@unlikely(c)` are `bool` expressions whose
 value is `c`'s and which say that `c` is usually `true` (`false`); they count
 where they are a condition. None of them changes what a program means. Where the
 compiler knows a weight itself - a `throw`'s path - it adds it; a written one wins.
+
+```nika
+@cold
+fn bad_row(line: i64) -> i64 {
+    return -line
+}
+
+fn checked(rows: Vec[i64]) -> i64 {
+    let mut total = 0
+    for row in rows {
+        if @unlikely(row < 0) {
+            total += bad_row(row)
+        } else {
+            total += row
+        }
+    }
+    return total
+}
+```
 
 ## Chapter 6: Memory and Ownership
 

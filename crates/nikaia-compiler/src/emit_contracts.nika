@@ -368,6 +368,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		aliases: units[0].aliases,
 		items: items,
 		library: library,
+		weights: units[0].weights,
 	}
 	state.here_functions = state.emit_here_functions(world)
 	let mut sums = state.error_sums(world)
