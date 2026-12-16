@@ -252,7 +252,9 @@ impl MapTable[T] {
 			while true {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				let bit = group.ge(simd::splat(0x80)).first()
-				if bit != null {
+				// hashbrown's weight; of its seven in the probe the only one
+				// that lowers every count (#3920, `benches/map/README.md`).
+				if @likely(bit != null) {
 					let index = (pos + (bit ?? 0)) & self.mask
 					return self.fixed(control, index)
 				}

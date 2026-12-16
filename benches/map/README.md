@@ -962,3 +962,40 @@ of "A branch weight" (#3912) would move, and no value the compare holds
 across the probe loop is left to take out: what is left is how LLVM
 allocates the registers of the whole row loop, the program's text walk
 included.
+
+## The table's branch weights (2026-12-16, on 9dfdf2bd2, #3920)
+
+`@likely` and `@unlikely` (ADR-370 D3) written in `table.nika` at each site
+where hashbrown's probe writes `likely` or `unlikely`, each weight alone
+lowered and counted with `measure.nika` (Nikaia table column; the hashbrown
+column as in the first row):
+
+| Workload | hashbrown | none | all seven | A | C | F | G | A + F |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,363,782 | 143,791,167 | 153,500,995 | 143,800,413 | 147,201,154 | 143,491,522 | 154,259,397 | 143,500,768 |
+| `std_map.nika` churn | 16,178,109 | 15,858,212 | 16,531,603 | 15,728,155 | 15,811,540 | 15,811,514 | 16,668,538 | 15,681,457 |
+| `std_map.nika` brc | 294,800,276 | 298,973,948 | 299,409,737 | 301,841,823 | 301,465,716 | 298,935,318 | 299,074,002 | 301,803,193 |
+| `examples/1brc.nika` | 149,484,620 | 153,672,239 | 158,860,576 | 154,950,999 | 156,341,385 | 153,668,020 | 153,783,638 | 154,943,116 |
+| `benches/brc/naive.nika` | 370,131,240 | 377,184,432 | 370,406,902 | 368,972,596 | 379,213,372 | 377,184,022 | 375,934,128 | 368,972,186 |
+| game k-nucleotide | 391,103,900 | 381,531,677 | 399,057,283 | 381,556,786 | 398,491,811 | 381,249,176 | 399,523,914 | 381,272,000 |
+| game binary-trees 16 | 804,542,886 | 804,542,829 | 804,542,829 | 804,542,829 | 804,542,829 | 804,542,829 | 804,542,829 | 804,542,829 |
+
+The sites: **A** `find`'s key compare `@likely(eq(bucket[0]))`; **B** the
+same in `find_or_insert`; **C** `find`'s empty test `@likely(group...any())`;
+**D** `find_or_insert`'s `@likely(insert < 0)`; **E** its empty test after
+`insert >= 0 &&`; **F** `insert_index`'s `@likely(bit != null)`; **G**
+`fixed`'s `@unlikely(ctrl[index] < 0x80)`. B, D and E alone count the
+column *none* within 5 instructions in every workload but 1brc, which
+moves by up to 15,000 (1brc's table side varies that much from run to run,
+its hashbrown column by up to 50,000), so they are left out of the table
+above.
+
+**The table keeps F alone**: it lowers knuc (-300 k), churn (-47 k), brc
+(-39 k) and k-nucleotide (-282 k), and leaves naive, 1brc and binary-trees
+where they were. C and G raise nearly every workload (rustc moves the
+rare side out of line and the loop's registers with it), as does all seven
+together. A, hashbrown's `likely(eq)` of #3912, turns naive's
+`jne; jmp` into the fall-through and brings it under hashbrown
+(368,972,596 against 370,131,240, -8.2 M on the table without it), but
+raises `std_map.nika` brc by 2.87 M and 1brc by 1.28 M; it lowers the
+seven's sum by 4.1 M, not each count, so it is not kept.
