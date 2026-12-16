@@ -1,0 +1,97 @@
+// A `let mut` over a field that is no copy, in a place the function may
+// change, is a view of the field (ADR-views-v5 D18, Part I 6.5, #3956), as
+// one of a struct of the program is (#3952): a `Vec`, a map, a set, a
+// `String`, an enum of the program and a `T?`. A change through the name
+// reaches the place; a read of the place after it drew NK2105.
+use std::collections
+
+enum Kind { A, B(String) }
+struct Type { pub name: String }
+struct Bag {
+	pub items: Vec[i64],
+	pub counts: collections::HashMap[String, i64],
+	pub seen: collections::HashSet[i64],
+	pub text: String,
+	pub kind: Kind,
+	pub result: Type?,
+}
+struct Outer { pub bag: Bag }
+
+fn made() -> Bag {
+	return Bag {
+		items: [1],
+		counts: collections::HashMap(),
+		seen: collections::HashSet(),
+		text: "ab",
+		kind: Kind::B("q"),
+		result: null,
+	}
+}
+
+// The issue's probe.
+fn a_list() -> i64 {
+	let mut t = made()
+	let mut xs = t.items
+	xs.push(4)
+	return t.items.len() as i64
+}
+
+fn a_map_and_a_set() -> i64 {
+	let mut t = made()
+	let mut counts = t.counts
+	counts.insert("a", 1)
+	counts.insert("b", 2)
+	let mut seen = t.seen
+	seen.insert(7)
+	return t.counts.len() as i64 * 10 + t.seen.len() as i64
+}
+
+fn a_text() -> String {
+	let mut t = made()
+	let mut text = t.text
+	text.push_str("cd")
+	return t.text
+}
+
+// Assigned whole through the view.
+fn assigned_whole() -> String {
+	let mut t = made()
+	let mut xs = t.items
+	xs = [7, 8, 9]
+	let mut kind = t.kind
+	kind = Kind::A
+	let mut result = t.result
+	result = Type { name: "r" }
+	let word = match t.kind {
+		Kind::A => "a",
+		Kind::B(s) => s,
+	}
+	return f"{t.items.len()} {word} {t.result?.name ?? "none"}"
+}
+
+// Read through the name.
+fn through_the_name() -> i64 {
+	let mut t = made()
+	let mut xs = t.items
+	xs.push(4)
+	return xs.len() as i64
+}
+
+// A field two steps down of a `mut` parameter, in a loop.
+fn grow(mut o: Outer, n: i64) {
+	for i in 0..<n {
+		let mut xs = o.bag.items
+		xs.push(i)
+	}
+}
+
+fn main() throws {
+	println(f"{a_list()}")
+	println(f"{a_map_and_a_set()}")
+	println(a_text())
+	println(assigned_whole())
+	println(f"{through_the_name()}")
+	let mut o = Outer { bag: made() }
+	grow(o, 3)
+	println(f"{o.bag.items.len()}")
+}

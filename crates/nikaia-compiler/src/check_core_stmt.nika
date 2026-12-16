@@ -530,10 +530,12 @@ fn check_core_stmt_mut_view_of_an_element(
 	}
 }
 
-/// **`let mut c = t.code` over a struct of the program in a `mut` place is a
-/// view of the field** (ADR-views-v5 D18, Part I 6.5, #3952), as one of a
-/// struct of numbers is: a change through `c` reaches `t.code`. A name the
-/// body keeps takes the field instead (D23), as before.
+/// **`let mut c = t.code` over a field that is no copy, in a `mut` place, is
+/// a view of the field** (ADR-views-v5 D18, Part I 6.5, #3952), as one of a
+/// struct of numbers is: a change through `c` reaches `t.code`. So for a
+/// struct of the program (#3952) and a held value of any other named type
+/// that is taken away, or a `T?` of one (#3956); a tuple keeps the move. A
+/// name the body keeps takes the field instead (D23), as before.
 fn check_core_stmt_a_mut_view_of_a_struct_field(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -542,7 +544,11 @@ fn check_core_stmt_a_mut_view_of_a_struct_field(
 	value: ref Expr,
 	found: ref Ty,
 ) -> bool sync {
-	if names.len() != 1 || shape.len() != 0 || !check_core_stmt_a_lent_struct(state, found) {
+	if names.len() != 1 || shape.len() != 0 {
+		return false
+	}
+	if !check_core_stmt_a_lent_struct(state, found)
+		&& !check_core_stmt_a_viewed_held_value(state, world, found) {
 		return false
 	}
 	match value {
@@ -556,6 +562,20 @@ fn check_core_stmt_a_mut_view_of_a_struct_field(
 	let root = a_root_segment(path)
 	let local = state.binding(root) ?? return false
 	return local.without_mut == null
+}
+
+/// A held value of a named type that is taken away: a `Vec`, a map, a set,
+/// a `String`, an enum of the program (#3956), or a `T?` of one.
+fn check_core_stmt_a_viewed_held_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Named { view, .. } => !view && state.takes_away(world, ty),
+		Ty::Nullable(inner) => check_core_stmt_a_viewed_held_value(state, world, inner),
+		else => false,
+	}
 }
 
 /// A name or a field, the values a `let` may see through.
@@ -2651,7 +2671,7 @@ fn check_core_stmt_let[H: CheckHost](
 				&& state.takes_away(world, found) {
 				check_core_stmt_lent_names(state, world, names)
 			}
-		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) {
+		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) || viewed_struct_field {
 			check_core_stmt_mut_view_of_an_element(
 				state,
 				world,
