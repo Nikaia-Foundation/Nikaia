@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1784] — 2026-12-16
+
+**Builders' changes (#3482, #3483, #3934, #3935, #3894, #3896)**
+- A grammar's `entry` rule whose option defaults to a struct literal or a call now publishes that default in the package's ledger, as a function does, instead of an empty `limits: Limits =`.
+- Fixed: `P(x)` on a struct, `E::B(x)` on a variant with named fields and `E::A { n }` on a positional variant are refused with NK1253 instead of failing in rustc; a catch arm `ParseError { .. }` or `ParseError =>` beside an io error takes only the grammar's error (#3483)
+- A parameter of any type (a `Vec`, a struct) moved into a struct literal that stays in the function no longer needs `keep`, and one held by a struct the function hands back is kept (ADR-views-v5 D2, D5, #3934).
+- A parameter put into a list or tuple literal that stays in the function no longer needs `keep`; one handed back, stored or handed on through the list is kept (ADR-views-v5 D2, D5, #3935).
+- Solver: branch-and-bound in the simplex no longer runs the stack out under a large case budget (it searched one nested call per split); QF_LIA measured again with no file left at unknown (overflow).
+- The prover's "fixed index into a list no fact gives a length" count goes from 106 (166 in 0.0.1766) to 0: the bounds walk no longer pins a parameter the function only borrows when a lambda hands it to a call (ADR-prover-walk-v1 D3), and past a `match` whose other arms leave (a bare `return`, `continue`, `break` or `throw` arm counts as leaving) it keeps what the one arm that falls through learned; the remaining sites in the compiler's own code got a guard on the list's length, a `first()`, a `split_once` or (one) a precondition (ADR-269 D5). Indexes proved in the toolchain rise from 4407 to 4514 of 5355; the ledgers of four packages gain the new answers.
+
 ## [0.0.1783] — 2026-12-16
 
 **Builders' changes (#3478, #3480, #3882, #3930)**
