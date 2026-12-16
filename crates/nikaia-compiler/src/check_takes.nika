@@ -557,7 +557,8 @@ impl CheckState {
 		for written in self.written_at {
 			if a_path_revives(written.0, taken.path)
 				&& written.1 >= taken.from
-				&& written.1 <= used {
+				&& written.1 <= used
+				&& !self.given_on_another_path(written.0, written.1, taken) {
 					return null
 				}
 		}
@@ -1075,7 +1076,32 @@ impl CheckState {
 			binding: read.binding,
 			copy_at: -1,
 		}
-		self.a_handle_pending(name, node, "", false, taken)
+		self.a_handle_pending(name, node, "", false, false, taken)
+	}
+
+	/// **A text name assigned whole to another name** (Part I: the
+	/// assigned value is its own, #3983): `before = prev`, decided as a
+	/// handle handed on is. Counted as read again until the end of the
+	/// body shows nothing reads it (`handles_read_again`).
+	@inline(never)
+	fn a_text_assigned_on(ref mut self, value: ref Expr, name: ref String, whole: ref Span) sync {
+		let node = node_key(value)
+		let found = self.flow.read_index.get((node, whole.start as i64)) ?? return
+		let read = self.reads_on_paths[found].clone()
+		let taken = CheckTaken {
+			path: name.clone(),
+			ty: Ty::Unknown,
+			from: whole.start as i64,
+			at: whole.end as i64,
+			seq: read.seq,
+			choices: self.branch.clone(),
+			until: null,
+			to: "",
+			binding: read.binding,
+			copy_at: -1,
+		}
+		self.facts.texts_read_again.insert(node)
+		self.a_handle_pending(name, node, "", false, true, taken)
 	}
 
 	/// `P { a }` over a handle, which no read stands for: the struct literal
@@ -1099,7 +1125,7 @@ impl CheckState {
 			binding: self.binding_id(name),
 			copy_at: -1,
 		}
-		self.a_handle_pending(name, node, name, false, taken)
+		self.a_handle_pending(name, node, name, false, false, taken)
 	}
 
 	/// A handle a task's lambda `task` takes: moved into the task where
@@ -1124,7 +1150,7 @@ impl CheckState {
 			binding: self.binding_id(name),
 			copy_at: -1,
 		}
-		self.a_handle_pending(name, task, name, true, taken)
+		self.a_handle_pending(name, task, name, true, false, taken)
 	}
 
 	// Duplicated at once (nothing recorded) where the name is not this body's
@@ -1136,6 +1162,7 @@ impl CheckState {
 		node: i64,
 		field: ref String,
 		task: bool,
+		text: bool,
 		taken: CheckTaken,
 	) sync {
 		if (self.task_bindings.len() > 0 && !task) || self.lent_here(name) {
@@ -1160,6 +1187,7 @@ impl CheckState {
 			field: field.clone(),
 			task: task,
 			taken: taken,
+			text: text,
 		})
 	}
 
@@ -1175,7 +1203,9 @@ impl CheckState {
 				|| self.first_read_after(one.taken) != null {
 					continue
 				}
-			if one.task {
+			if one.text {
+				self.facts.texts_read_again.remove(one.node)
+			} else if one.task {
 				self.facts.task_handles.remove((one.node, one.field.clone()))
 			} else if one.field != "" {
 				self.facts.stored_handle_fields.remove((one.node, one.field.clone()))
@@ -1197,6 +1227,19 @@ impl CheckState {
 				&& read.at < taken.at {
 					return true
 				}
+		}
+		return false
+	}
+
+	/// **An assignment in another arm of a choice than the taking** (#3985):
+	/// `else { n = null }` beside `then { keep(n ?? d) }` gives `n` a value
+	/// only on the path that did not take it, so after the choice it is
+	/// still taken on the other.
+	fn given_on_another_path(ref self, path: ref String, at: i64, taken: ref CheckTaken) -> bool sync {
+		for give in self.gives {
+			if give.at == at && give.path == path {
+				return choices_apart(give.choices, taken.choices)
+			}
 		}
 		return false
 	}
@@ -1287,6 +1330,7 @@ impl CheckState {
 			))
 		}
 		self.handed = []
+		self.gives = []
 		for one in found {
 			self.findings.push(one.clone())
 		}
@@ -1482,7 +1526,8 @@ impl CheckState {
 		let gives = self.gives.clone()
 		let ways = self.ways_out.clone()
 		self.parts_out = []
-		self.gives = []
+		// `gives` stays for `data_handed_over_is_used_again`, which clears it
+		// (#3985).
 		self.ways_out = []
 		// One report per place the parts are missing at, naming all of them.
 		let mut reports: Vec[CheckMissing] = []

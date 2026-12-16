@@ -451,7 +451,7 @@ impl EmitState {
             self.emit_core_index_read_in(world, walk, out, host, base, index, deref, depth, flow, scope)?;
             return Ok(());
         }
-        if deref { out.push("*"); }
+        if deref { out.push(self.emit_read_star(world, &walk, &scope.function, base)); }
         let name = format!("__nikaia_at_{}", walk.held.len() as i64);
         out.push(&format!("{{ let {} = ", name));
         self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
@@ -461,6 +461,16 @@ impl EmitState {
         walk.held.remove(&key);
         out.push(" }");
         Ok(())
+    }
+    pub(crate) fn emit_held_list(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, list: &Expr) -> bool {
+        match list {
+            Expr::Variable(name, _) => { let name = *name; self.emit_stmt_held_type_of(walk, function, &emit_text(world, name)).is_some() && !self.reads_through_handle(world, walk, function, list) },
+            _ => false,
+        }
+    }
+    pub(crate) fn emit_read_star(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, base: &Expr) -> &'static str {
+        if self.emit_held_list(world, walk, function, base) { return "&**"; }
+        "*"
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -477,7 +487,7 @@ impl EmitState {
         }
         let slicing = self.slices(index);
         let shares = deref && !slicing && self.facts.kept_fn_reads.contains(&node_key(base));
-        if deref && !slicing && !shares { out.push("*"); }
+        if deref && !slicing && !shares { out.push(self.emit_read_star(world, &walk, &scope.function, base)); }
         let nested = self.emit_read_nested(world, &walk, &scope.function, base);
         if !slicing && self.proven_indices.contains(&node_key(base)) && self.map_key(index, false).is_none() {
             out.open_unsafe();

@@ -314,6 +314,9 @@ pub struct CheckPendingHandle {
 	pub task: bool,
 	/// The handover, as a taking, for `first_read_after`.
 	pub taken: CheckTaken,
+	/// A text name assigned to another (`texts_read_again`, #3983), not a
+	/// handle.
+	pub text: bool,
 }
 
 /// Whether reading `read` touches what taking `taken` took: the same path, a

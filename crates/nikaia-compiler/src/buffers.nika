@@ -305,6 +305,11 @@ struct BufferWalk {
 	sources: collections::BTreeMap[(i64, String), Sourced],
 	escapes: Vec[((i64, String), Escape)],
 	sheds: collections::BTreeMap[String, Vec[Vec[(i64, bool)]]],
+	/// **The locals handed whole to a `mut` parameter** (ADR-tether-v1 D12,
+	/// supervisor decision on #3990): the callee may push text of its own
+	/// that no handle keeps, so such a list stays a list of its views and is
+	/// held by no keep of one per buffer.
+	lent_mut: collections::BTreeSet[String],
 	puts_into: collections::BTreeMap[(i64, String), PutsAt],
 	struct_puts: collections::BTreeMap[String, String],
 	/// The keepers a view field of an element is written into (#2905), with
@@ -2144,6 +2149,7 @@ fn walked_body(
 		sources: collections::BTreeMap(),
 		escapes: [],
 		sheds: collections::BTreeMap(),
+		lent_mut: collections::BTreeSet(),
 		puts_into: collections::BTreeMap(),
 		struct_puts: collections::BTreeMap(),
 		field_widths: collections::BTreeMap(),
@@ -4865,7 +4871,13 @@ fn method_origins(
 		out.insert(id)
 		return out
 	}
-	let keeping = keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
+	// **A method called on a value of `std`'s is `std`'s** (#3988):
+	// `text.split(" ").next()` is `Seq::next`, whatever `next` this package
+	// declares, so the package's methods by that name say nothing of it.
+	let on_std = buffers_on_std(receiver, ask)
+	let keeping = if on_std { null } else {
+		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
+	}
 	if keeping != null {
 		add_all(call_source(keeping ?? "", walk), out)
 	}
@@ -4875,7 +4887,7 @@ fn method_origins(
 	// and a number it answers kept nothing of `length` alive.
 	if hands_back_its_own(method)
 		|| (method == "clone" && clones_text(receiver, ask, walk))
-		|| (keeping == null && owned_by_every_method(ask.own, ask.own_methods, method)) {
+		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
 			for arg in args {
 				origins_of(arg, ask, holes_of, unaliased, walk)
 			}
@@ -5014,6 +5026,19 @@ fn sources_of_a_method(contract: ref FnContract, mut into: collections::BTreeSet
 
 /// Whether every method of `ledger` named `method` hands back a result that
 /// holds no view - and there is one.
+/// Whether a receiver is a call of a method of `std` this package does not
+/// declare, whose result is of one type of `std`'s (`std_method_result_type`).
+fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
+	let called = match receiver {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method).clone(),
+		else => return false,
+	}
+	if method_keys(ask.own_methods, called).len() > 0 {
+		return false
+	}
+	return std_method_result_type(ask.library, ask.library_methods, called) != null
+}
+
 fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: ref String) -> bool {
 	let mut any = false
 	for key in method_keys(methods, method) {
@@ -5045,6 +5070,7 @@ fn call_origins(
 ) -> collections::BTreeSet[(i64, String)] {
 	let callee = written_callee(ask.names, func, unaliased)
 	let named = callee?.clone() ?? ""
+	note_lent_mut(named, args, ask, walk)
 	let variant = callee != null && a_variant(named, ask)
 	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	let mut by_args: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
@@ -5098,6 +5124,33 @@ fn call_origins(
 	}
 	add_all(by_args, out)
 	return out
+}
+
+// **A local handed whole to a `mut` parameter** (#3990) is noted: the
+// keep plan holds no such list one handle per buffer.
+fn note_lent_mut(
+	named: ref String,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return
+	let signature = contract.signature ?? return
+	if signature.mutable.is_empty() {
+		return
+	}
+	let mut position = 0
+	for (name, _) in signature.params {
+		if signature.mutable.contains(name) && position < args.len() {
+			match args[position] {
+				Expr::Variable(local, _) => {
+					walk.lent_mut.insert(ask.names.resolve(local).clone())
+				}
+				else => {}
+			}
+		}
+		position += 1
+	}
 }
 
 // Whether a call goes to code a local holds (`long: fn(ref String) -> String?`)
@@ -5806,7 +5859,7 @@ fn decide_source(
 	// frame's, as where no keeper sheds (QA of #2858).
 	let mut shedding: Vec[String] = []
 	for keeper in outer {
-		if sheds_across(keeper, path, walk) {
+		if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(keeper) {
 			shedding.push(keeper.clone())
 		}
 	}
