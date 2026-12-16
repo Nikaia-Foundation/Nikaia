@@ -147,7 +147,10 @@ pub fn proven_for_lowering(
     ledgers: &[&crate::contracts::Ledger],
     book_written: bool,
 ) -> Proven {
-    let key = walk_key(parsed, facts, ledgers);
+    // The key and the question read the facts and the ledgers alike: one
+    // pass for both (#3942).
+    let asked = asked_of(facts, ledgers);
+    let key = walk_key_asked(parsed, &asked);
     let out = match key.as_deref().and_then(|key| walk_kept(key, book_written)) {
         Some(kept) => kept,
         None => {
@@ -159,7 +162,7 @@ pub fn proven_for_lowering(
             out
         }
     };
-    let question = question_of(parsed, beside, facts, ledgers);
+    let question = question_asked(parsed, beside, &asked);
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -211,8 +214,12 @@ fn walk_key(
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Option<String> {
+    walk_key_asked(parsed, &asked_of(facts, ledgers))
+}
+
+/// [`walk_key`] of what the walk reads, worked out ([`asked_of`]).
+fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     use std::fmt::Write as _;
-    use std::hash::Hasher as _;
     let units = crate::proofs::units_here();
     let here = crate::proofs::file_here();
     if units.is_empty() || here.is_empty() {
@@ -236,14 +243,7 @@ fn walk_key(
             nikaia_std::hash::sha256_hex(source.as_bytes())
         );
     }
-    for salt in ["read", "again"] {
-        let mut read = Digest(std::hash::DefaultHasher::new());
-        let _ = write!(read, "{salt}");
-        write_read(&mut read, facts, ledgers);
-        let _ = writeln!(text, "{}", read.0.finish());
-    }
-    for ledger in ledgers {
-        let (one, two) = ledger_digests(ledger);
+    for [_, one, two] in std::iter::once(&asked.read).chain(&asked.ledgers) {
         let _ = writeln!(text, "{one} {two}");
     }
     // What the package's other files handed it (#1402, #3840).
@@ -652,6 +652,11 @@ fn question_of(
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Vec<u64> {
+    question_asked(parsed, beside, &asked_of(facts, ledgers))
+}
+
+/// [`question_of`] of what the walk reads, worked out ([`asked_of`]).
+fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked) -> Vec<u64> {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
@@ -667,12 +672,44 @@ fn question_of(
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
-    let mut read = Digest(std::hash::DefaultHasher::new());
-    write_read(&mut read, facts, ledgers);
-    [files.0.finish(), read.0.finish()]
-        .into_iter()
-        .chain(ledgers.iter().map(|ledger| ledger_digest(ledger)))
+    std::iter::once(files.0.finish())
+        .chain(
+            std::iter::once(&asked.read)
+                .chain(&asked.ledgers)
+                .map(|[plain, ..]| *plain),
+        )
         .collect()
+}
+
+/// **What a walk reads of the checker's facts and of each ledger**, each
+/// hashed once plain, for [`question_of`], and twice salted, for
+/// [`walk_key`] (ADR-prover-loops-v1 D19); one pass for the three
+/// (#3942).
+struct Asked {
+    read: [u64; 3],
+    ledgers: Vec<[u64; 3]>,
+}
+
+/// [`Asked`] of `facts` and `ledgers`.
+fn asked_of(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledger]) -> Asked {
+    Asked {
+        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        ledgers: ledgers.iter().map(|ledger| ledger_hashes(ledger)).collect(),
+    }
+}
+
+/// What `write` writes, hashed plain and twice salted: the salts follow the
+/// text, each into a copy of the hasher that read it once.
+fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
+    use std::hash::Hasher as _;
+    let mut out = Digest(std::hash::DefaultHasher::new());
+    write(&mut out);
+    let salted = |salt: &[u8]| {
+        let mut copy = out.0.clone();
+        copy.write(salt);
+        copy.finish()
+    };
+    [out.0.finish(), salted(b"one"), salted(b"two")]
 }
 
 /// What [`question_of`] reads of the checker's facts, written to `out`.
@@ -749,65 +786,32 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
     agree && !before.iter().any(|ledger| bm_names_text(ledger))
 }
 
-/// What [`question_of`] reads of one ledger; `std`'s, the same in every
-/// question, worked out once.
-fn ledger_digest(ledger: &crate::contracts::Ledger) -> u64 {
-    static STD: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    let digest = || {
-        use std::fmt::Write as _;
-        use std::hash::Hasher as _;
-        let mut out = Digest(std::hash::DefaultHasher::new());
-        for (key, c) in &ledger.functions {
-            let _ = write!(
-                out,
-                "{key:?}{:?}",
-                (
-                    &c.signature,
-                    &c.ensures,
-                    &c.ensures_each,
-                    &c.requires,
-                    &c.from
-                )
-            );
-        }
-        out.0.finish()
+/// What [`question_of`] and [`walk_key`] read of one ledger
+/// ([`hashed_thrice`]); `std`'s, the same in every question, worked out once.
+fn ledger_hashes(ledger: &crate::contracts::Ledger) -> [u64; 3] {
+    static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
+    let hashes = || {
+        hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            for (key, c) in &ledger.functions {
+                let _ = write!(
+                    out,
+                    "{key:?}{:?}",
+                    (
+                        &c.signature,
+                        &c.ensures,
+                        &c.ensures_each,
+                        &c.requires,
+                        &c.from
+                    )
+                );
+            }
+        })
     };
     if std::ptr::eq(ledger, crate::contracts::std_ledger()) {
-        *STD.get_or_init(digest)
+        *STD.get_or_init(hashes)
     } else {
-        digest()
-    }
-}
-
-/// What [`walk_key`] reads of one ledger, hashed twice; `std`'s worked out
-/// once.
-fn ledger_digests(ledger: &crate::contracts::Ledger) -> (u64, u64) {
-    static STD: std::sync::OnceLock<(u64, u64)> = std::sync::OnceLock::new();
-    let digest = |salt: &str| {
-        use std::fmt::Write as _;
-        use std::hash::Hasher as _;
-        let mut out = Digest(std::hash::DefaultHasher::new());
-        let _ = write!(out, "{salt}");
-        for (key, c) in &ledger.functions {
-            let _ = write!(
-                out,
-                "{key:?}{:?}",
-                (
-                    &c.signature,
-                    &c.ensures,
-                    &c.ensures_each,
-                    &c.requires,
-                    &c.from
-                )
-            );
-        }
-        out.0.finish()
-    };
-    let both = || (digest("one"), digest("two"));
-    if std::ptr::eq(ledger, crate::contracts::std_ledger()) {
-        *STD.get_or_init(both)
-    } else {
-        both()
+        hashes()
     }
 }
 
