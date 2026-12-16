@@ -690,7 +690,8 @@ impl CheckState {
 			return true
 		}
 		return match value {
-			Expr::Variable(name, _) => self.a_text_bytes_name(world.words.resolve(name)),
+			Expr::Variable(name, _) => self.flow.text_bytes_reads.contains(node_key(value))
+				|| self.a_text_bytes_name(world.words.resolve(name)),
 			else => false,
 		}
 	}

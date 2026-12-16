@@ -403,7 +403,7 @@ impl CheckState {
     pub(crate) fn a_text_bytes_view(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         if self.facts.text_bytes.contains(&node_key(value)) { return true; }
         match value {
-            Expr::Variable(name, _) => { let name = *name; self.a_text_bytes_name(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.flow.text_bytes_reads.contains(&node_key(value)) || self.a_text_bytes_name(world.words.resolve(name)) },
             _ => false,
         }
     }
