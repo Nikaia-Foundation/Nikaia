@@ -859,6 +859,10 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
     let thrown = check_core_expr(state, world, host, inner, span);
     state.a_thrown_value_that_is_not_an_error(inner, &thrown, span);
     state.a_thrown_type_with_no_error(world, &thrown, span);
+    match thrown {
+        Ty::Named { ref name, ref args, view } => { if args.is_empty() && !view && !state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { state.facts.thrown_types.insert(id_of(inner) as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        _ => { },
+    }
     let mut stops_at_the_lambda = false;
     if state.handed_over.is_some() {
         let held = match match state.handed_over.as_ref() {

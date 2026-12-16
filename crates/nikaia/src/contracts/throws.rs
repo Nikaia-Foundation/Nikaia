@@ -58,6 +58,8 @@ pub fn infer(
     for (at, parsed) in units.iter().copied().enumerate() {
         let own: &Ledger = ledger;
         let facts = super::panics::task_facts(checked.get(at).map(|c| &c.facts));
+        let empty = BTreeMap::new();
+        let thrown = checked.get(at).map_or(&empty, |c| &c.facts.thrown_types);
         nika::unit_throws(
             &parsed.program,
             &parsed.interner,
@@ -66,7 +68,7 @@ pub fn infer(
                 // **A task's crash, where the task can panic** (ADR-async-v7
                 // D35): the walk is `tools/panics.nika`'s.
                 Expr::Async(task, _, _, _, _) => crashed(parsed, task, &facts, own, library),
-                _ => contribution(parsed, expr, own, library, &fatal),
+                _ => contribution(parsed, expr, own, library, &fatal, thrown),
             },
             own,
             library,
@@ -127,6 +129,7 @@ fn contribution(
     own: &Ledger,
     library: &Ledger,
     fatal: &BTreeSet<String>,
+    thrown: &BTreeMap<i64, String>,
 ) -> nikaia_compiler::throws::Contribution {
     let mut given = Vec::new();
     let reach = reached(parsed, expr, own, library);
@@ -138,7 +141,10 @@ fn contribution(
     let result = callee
         .and_then(|contract| contract.signature.as_ref())
         .and_then(|signature| signature.result.as_ref())
-        .map(|ty| ty.text());
+        .map(|ty| ty.text())
+        // **A value no call made raises the type the checker gave it**
+        // (Part I 7.1, #3478): `throw e` after `let e = Bad { .. }`.
+        .or_else(|| thrown.get(&(crate::ast::id_of(expr) as i64)).cloned());
     let (call, errors) = match reach {
         Some(Reached::Own(name)) => (Some(name), Vec::new()),
         Some(Reached::Library { key, .. }) => (
