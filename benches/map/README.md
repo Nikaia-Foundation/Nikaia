@@ -1101,3 +1101,71 @@ fall 2.8 M and 1.4 M, so the three text-key workloads stand 1.0 M (naive),
 hashbrown: k-nucleotide by 8.5 M (1.3 M under), knuc by 1.7 M (4.2 M
 under), churn by 0.09 M. #3915's A, C and P16 were not applied: C alone
 raised k-nucleotide 17 M and knuc 3.4 M (#3920).
+
+## The key compare likely and a `u16` walk: six of seven under hashbrown (2026-12-16, on c618081b2, #3957)
+
+#3915's A (`@likely` on the key compare), C (`@likely` on the empty test)
+and P16 (the matches walked in a `u16`, `NonZeroU16::trailing_zeros`, as
+hashbrown's `BitMaskIter`) counted on #3949's tree (std's line search, the
+slot pointer), each in a copy of the table side's `std` built and counted
+as `measure.nika` does, the outputs the same byte for byte. P16 is `find`'s
+walk alone; *all eq* walks `find_or_insert`'s matches so too; G and H walk
+every mask of at most 16 lanes in a `u16` taken from a `u64` state (G) or a
+`u16` field of a struct generic over the lane count (H); K walks every mask
+in a plain `u16` struct (as built, for 16 lanes and fewer):
+
+| Table side | knuc | churn | brc | 1brc | naive | k-nucleotide |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| hashbrown | 149,363,886 | 16,175,960 | 294,800,380 | 149,545,837 | 313,069,885 | 389,697,799 |
+| as on #3949 | 145,189,544 | 15,895,855 | 297,528,077 | 153,723,105 | 314,075,383 | 388,312,606 |
+| A | 145,203,417 | 15,770,447 | 300,813,648 | 152,852,224 | 313,088,439 | 388,337,767 |
+| C | 148,604,154 | 15,853,837 | 301,421,949 | 154,532,288 | 313,269,023 | 405,272,780 |
+| P16 | 145,199,706 | 15,765,719 | 299,759,876 | 151,755,673 | 312,168,061 | 388,347,852 |
+| A + C | 147,198,691 | 15,765,643 | 295,683,114 | 151,523,432 | 313,211,254 | 397,087,643 |
+| C + P16 | 146,904,826 | 15,723,757 | 299,644,120 | 152,607,744 | 311,445,432 | 396,815,356 |
+| A + C + P16 | 145,499,317 | 15,635,629 | 295,206,773 | 150,438,046 | 312,134,054 | 388,630,208 |
+| A + C + P16, all eq | 145,499,383 | 15,635,662 | 295,206,819 | 150,444,454 | 312,134,200 | 388,630,228 |
+| **A + P16** | 143,504,089 | 15,640,367 | 294,393,327 | 151,905,121 | 311,928,284 | 379,880,324 |
+| A + G | 151,463,701 | 16,238,645 | 302,802,782 | 155,278,646 | 315,323,272 | 406,194,481 |
+| A + H | 151,463,701 | 16,238,645 | 302,802,782 | 155,286,034 | 315,323,267 | 406,194,481 |
+| A + K | 144,356,046 | | | 151,921,065 | | |
+
+**A + P16 lowers every workload** against #3949's tree and brings brc under
+hashbrown; A + C + P16 brings 1brc 1.5 M lower but leaves brc 0.41 M over
+and costs k-nucleotide 8.8 M. G and H keep the clear of the lowest bit
+before the key compare (`lea; and; mov`, `simd.rs`'s `next`, 3
+instructions a compared key: 5.1 M of the 7.1 M knuc's `main` counts
+over P16) and raise every workload; a `u16` struct (K) does
+not, and walking the table's `lt` masks (`reserve_rehash`) in it costs knuc
+0.85 M against P16. Applied (`simd.rs`'s `positions` picks `SetBits16` or
+`SetBits` by `Width<N>: Walk`, `table.nika`'s `find` writes
+`@likely(eq(bucket[0]))`), with `measure.nika`:
+
+| Workload | hashbrown | Nikaia table | |
+| :--- | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,363,888 | 144,351,395 | -3.3 % |
+| `std_map.nika` churn | 16,175,963 | 15,648,426 | -3.2 % |
+| `std_map.nika` brc | 294,800,380 | 294,433,218 | -0.1 % |
+| `examples/1brc.nika` | 149,495,086 | 151,948,333 | +1.6 % |
+| `benches/brc/naive.nika` | 313,069,885 | 311,928,286 | -0.4 % |
+| game k-nucleotide | 389,697,799 | 380,746,600 | -2.3 % |
+| game binary-trees 16 | 804,545,381 | 804,545,329 | 0.0 % |
+
+**1brc's 2.4 M** (A + P16, `debug = "line-tables-only"`, callgrind
+`--dump-instr=yes`, per instruction; 151,929,427 against 149,524,880): the
+row loop (`winnow_grammar::rt::accepted`, everything inlined) 2.01 M, the
+vacant insert out of line (`map.rs` `vacant_insert_out`, which hashbrown's
+side inlines) 0.29 M, `merge` 0.14 M. In the row loop, by how often an
+instruction runs: 6 more a row at the line search's head (`[rsp+0x118]`
+copied to `[rsp+0x38]`, the rest's length stored to `[rsp+0x10]` and
+loaded back twice, `mov rcx,rsi`: core `slice/mod.rs:3054`, winnow
+`find.rs:92`, where hashbrown's loop keeps the length in `rbp`), the rest's
+pointer stored across the probe (`mov [rsp+0x38],r15`, `hash.rs:61`) and
+loaded in the fold's `max` (`bench.rs:120`, 0.96 M), against 3 fewer a row
+at the end of the row (hashbrown's `[rsp+0x18]`→`[rsp+0x20]`,
+`[rsp+0x118]`→`[rsp+0x50]`) and one fewer a key class's dispatch. The probe
+holds the same values on both sides (`end`, `mask`, the tag vector, the
+query's words); the difference is where LLVM keeps the row loop's text
+cursor, not an instruction the table's source writes. With A + C + P16
+the row loop is 0.49 M over (one spill of `r15` a probed group,
+`[rsp+0x40]`, and its reload in the fold), and 1brc 0.93 M.
