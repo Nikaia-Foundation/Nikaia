@@ -310,6 +310,48 @@ pub fn counted_pattern(
 	}
 }
 
+/// **`[ p ]` and `paren( p )`: the input's delimiter around `p`** (Part II
+/// 10.8, #3854), read as the group `( "[" p "]" )` would be: the labels
+/// inside `p` are the action's, as a sequence's are, and a label on the
+/// whole, `x:[ p ]`, binds what `p` yields (`"[" x:( p ) "]"`). A choice
+/// inside keeps a group of its own, so `[ a | b ]` is not `"[" a | b "]"`.
+pub fn delimited_pattern(
+	open: String,
+	inner: Spanned[Pattern],
+	close: String,
+	label: winnow_grammar::Symbol?,
+	span: Span,
+) -> Spanned[Pattern] {
+	let mut parts: Vec[Spanned[Pattern]] = [tree_build_pattern(Pattern::Literal(open), span)]
+	let at = inner.span
+	let several = match inner.node {
+		Pattern::Seq(_) => true,
+		Pattern::Choice(_) => true,
+		else => false,
+	}
+	match label {
+		name => {
+			let pat = if several { tree_build_pattern(Pattern::Group(inner), at) } else { inner }
+			parts.push(tree_build_pattern(Pattern::Bind { name: name, pat: pat }, at))
+		},
+		null => match inner.node {
+			Pattern::Seq(items) => {
+				for item in items.drain() {
+					parts.push(item)
+				}
+			},
+			Pattern::Choice(_) => parts.push(tree_build_pattern(Pattern::Group(inner), at)),
+			else => parts.push(inner),
+		},
+	}
+	parts.push(tree_build_pattern(Pattern::Literal(close), span))
+	return tree_build_pattern(Pattern::Group(tree_build_pattern(Pattern::Seq(parts), span)), span)
+}
+
+fn tree_build_pattern(node: Pattern, span: Span) -> Spanned[Pattern] {
+	return Spanned { node: node, span: span, doc: null, attributes: [] }
+}
+
 // An integer written out that a `Repeat` can hold.
 fn tree_build_written_count(e: ref Expr) -> u32? {
 	return match e {

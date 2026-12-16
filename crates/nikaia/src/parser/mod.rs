@@ -14,8 +14,8 @@ pub use nikaia_compiler::parse_errors::RESERVED_WORDS;
 /// What the grammar's actions build the tree with - the postfix steps and the folds of
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_compiler::tree_build::{
-    Postfix, bracket_arguments, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped,
-    guarded, lambda, marked_names, params_of, split_mut, unpacked,
+    Postfix, bracket_arguments, counted_pattern, delimited_pattern, flat_shape, fold_binary,
+    fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut, unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -2562,7 +2562,13 @@ grammar! {
         rule g_cut -> Spanned<Pattern> @= "=>" -> { Spanned::new(Pattern::Cut, Span::from(_span)) }
 
         rule g_bind -> Spanned<Pattern> @=
-            name:NAME ":" p:g_postfix -> {
+            // **`x:[ p ]` binds what `p` yields** (Part II 10.8, #3854); a
+            // repeat or a bound after it makes it an element of a list, as below.
+            name:NAME ":" d:g_delimited not(g_repeat) not("{") -> {
+                let (open, p, close) = d;
+                delimited_pattern(open, p, close, Some(name), Span::from(_span))
+            }
+          | name:NAME ":" p:g_postfix -> {
                 Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, Span::from(_span))
             }
 
@@ -2600,8 +2606,19 @@ grammar! {
           | g:g_guard -> { g }
           | s:STRING -> { Spanned::new(Pattern::Literal(s), Span::from(_span)) }
           | g:g_group -> { g }
+          | d:g_delimited -> {
+                let (open, p, close) = d;
+                delimited_pattern(open, p, close, None, Span::from(_span))
+            }
           | m:g_members -> { m }
           | r:g_ref -> { r }
+
+        // **`[ p ]`, `paren( p )`: the delimiter around `p` in the input**
+        // (Part II 10.8, #3854); `tree_build`'s `delimited_pattern` reads it
+        // as the group `( "[" p "]" )`, so the labels inside are the action's.
+        rule g_delimited -> (String, Spanned<Pattern>, String) =
+            "[" p:g_choice "]" -> { ("[".to_text(), p, "]".to_text()) }
+          | "paren" not(ident) "(" p:g_choice ")" -> { ("(".to_text(), p, ")".to_text()) }
 
         // **`members[S](key, value, sep; null: N, unknown: U)`**
         // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)

@@ -1,0 +1,24 @@
+// **`[ p ]` is the input's bracket around `p`** (Part II 10.8, #3854): it
+// matches `[`, `p`, `]`, the labels inside `p` are the action's, a label on
+// the whole binds what `p` yields, and a choice inside stays inside it.
+grammar Brackets {
+	rule WS = " "* -> { }
+	entry rule one -> String = [ s:text(raw_ident) ] eof -> { s.clone() }
+	entry rule pair -> String = [ a:raw_ident "," b:raw_ident ] eof -> { f"{a}+{b}" }
+	entry rule whole -> String = x:[ raw_ident ] eof -> { x }
+	entry rule either -> String = s:text([ "a" | "b" ]) eof -> { s.clone() }
+	entry rule many -> i64 = n:count([ raw_ident ]) eof -> { n }
+	entry rule tight -> String = s:Tight eof -> { s }
+	rule Tight -> String = [ s:text(alpha1) ] -> { s.clone() }
+}
+
+fn main() throws {
+	println(Brackets::one("[ab]") catch { "refused" })
+	println(Brackets::pair("[ x , y ]") catch { "refused" })
+	println(Brackets::whole("[cd]") catch { "refused" })
+	println(Brackets::either("[b]") catch { "refused" })
+	println(Brackets::either("[c]") catch { "refused" })
+	println(Brackets::many("[a] [b][c]") catch { -1 })
+	println(Brackets::tight("[ef]") catch { "refused" })
+	println(Brackets::tight("[ ef]") catch { "refused" })
+}
