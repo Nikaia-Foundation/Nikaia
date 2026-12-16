@@ -41,12 +41,14 @@ pub(crate) fn argument_bindings(contract: &FnContract, found: &[Ty]) -> collecti
     bound
 }
 
-pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>) {
-    if read_off_impls_in(world, &world.here, key, bound) { return; }
-    for view in world.beside.iter() { if read_off_impls_in(world, view, key, bound) { return; } }
+pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>) -> Vec<(String, String, String, String)> {
+    let mut unmet: Vec<(String, String, String, String)> = vec![];
+    if read_off_impls_in(world, &world.here, key, bound, &mut unmet) { return unmet; }
+    for view in world.beside.iter() { if read_off_impls_in(world, view, key, bound, &mut unmet) { return unmet; } }
+    unmet
 }
 
-pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>) -> bool {
+pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) -> bool {
     let wanted = type_last_segment(key);
     let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", wanted)), || "").to_string());
     for item in view.items.iter() {
@@ -55,7 +57,7 @@ pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
                 let name = *name;
                 let own = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if owner == "" && view.text(own) == wanted {
-                    read_off_bounds(world, view, generics, bound);
+                    read_off_bounds(world, view, generics, bound, unmet);
                     return true;
                 }
             },
@@ -67,7 +69,7 @@ pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
                             let name = *name;
                             let own = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if view.text(own) == wanted {
-                                read_off_bounds(world, view, generics, bound);
+                                read_off_bounds(world, view, generics, bound, unmet);
                                 return true;
                             }
                         },
@@ -81,7 +83,7 @@ pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>) {
+pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for g in generics.iter() { parameters.insert(view.text(g.name)); }
     for g in generics.iter() {
@@ -97,6 +99,22 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
                     bind(&pattern, (&given[nikaia_std::index::at(n)]), bound);
                 }
             } } } }
+        } } } }
+    }
+    for g in generics.iter() {
+        let held: Ty = match *nikaia_std::index::get(&bound, &(view.text(g.name))) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut wanted: Vec<Ty> = vec![];
+            wanted.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() {
+                let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
+                wanted.push(substitute(&pattern, &bound));
+            }
+            let wanted_text = shown_listed(&wanted);
+            let given_text = shown_listed(&given);
+            if wanted_text != given_text && !wanted_text.contains('$') && !given_text.contains('$') { unmet.push((view.text(g.name), view.text(*b), wanted_text, given_text)); }
         } } } }
     }
 }

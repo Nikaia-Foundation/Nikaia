@@ -478,6 +478,14 @@ pub(crate) fn check_crossings_language_impls(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_crossings_generic_traits(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    let asking = CheckComparable { beside: &world.parts_beside, structs: &state.structs, enums: &state.enums, payloads: &state.enum_payloads, parameters: &state.struct_parameters, own: world.own, library: world.library };
+    let refused = generic_trait_refusals(&asking, world);
+    for finding in refused.iter() { state.findings.push(finding.clone()); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_entry(state: &CheckState, key: &str, chained: bool) -> Option<FactPausing> {
     if key == "Seq::map" {
         if chained { return Some(FactPausing::Method(String::from("then"))); }

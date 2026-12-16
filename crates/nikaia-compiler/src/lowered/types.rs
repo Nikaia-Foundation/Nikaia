@@ -22,6 +22,7 @@ pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         here.extend(generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node));
         here.extend((*(&impl_parameters[(k) as usize])).iter().cloned());
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
+        trait_arguments_written(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, views, own, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
     }
@@ -95,7 +96,6 @@ pub(crate) fn library_module(key: &str, known: &mut collections::BTreeSet<String
     if !module.is_empty() { known.insert(format!("{}::", module)); }
 }
 
-#[inline(always)]
 pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
@@ -125,6 +125,25 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
         }
     }
 }
+
+pub(crate) fn trait_arguments_written(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    match item {
+        Item::Fn { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Struct { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Trait { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Impl { trait_args, methods, .. } => {
+            for a in trait_args.iter() { written_at(names, a, known, false, span, out); }
+            for method in methods.iter() {
+                let mut here = known.copy_owned();
+                here.extend(generic_names(names, &method.node));
+                trait_arguments_written(names, &method.node, &here, &method.span, out);
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn bound_arguments_written(names: &winnow_grammar::InternerContext, generics: &[GenericParam], known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) { for parameter in generics.iter() { for written in parameter.bound_args.iter() { for a in written.iter() { written_at(names, a, known, false, span, out); } } } }
 
 pub(crate) fn declared_once_in(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], out: &mut Vec<Finding>) {
     let mut seen: collections::BTreeMap<String, &'static str> = collections::BTreeMap::new();

@@ -72,19 +72,25 @@ fn argument_bindings(
 /// whose parameter is still unbound, or a type with no such `impl`, binds
 /// nothing. The callee's bounds are read where it is declared, in this file
 /// or another of the program's.
+///
+/// **What it hands back is each bound the `impl` does not meet** (D6): a
+/// bound whose arguments, once bound, differ from what the type's one `impl`
+/// writes, as (parameter, trait, the bound's arguments, the `impl`'s).
 fn bindings_read_off_impls(
 	world: ref CheckWorld,
 	key: ref String,
 	mut bound: collections::BTreeMap[String, Ty],
-) {
-	if read_off_impls_in(world, world.here, key, bound) {
-		return
+) -> Vec[(String, String, String, String)] {
+	let mut unmet: Vec[(String, String, String, String)] = []
+	if read_off_impls_in(world, world.here, key, bound, unmet) {
+		return unmet
 	}
 	for view in world.beside {
-		if read_off_impls_in(world, view, key, bound) {
-			return
+		if read_off_impls_in(world, view, key, bound, unmet) {
+			return unmet
 		}
 	}
+	return unmet
 }
 
 // Whether `view` declares the callee `key` (`size`, or `Shelf::size` for a
@@ -94,6 +100,7 @@ fn read_off_impls_in(
 	view: ref ParsedView,
 	key: ref String,
 	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
 ) -> bool {
 	let wanted = type_last_segment(key)
 	let owner: String = (key.strip_suffix(f"::{wanted}") ?? "").clone()
@@ -102,7 +109,7 @@ fn read_off_impls_in(
 			Item::Fn { name, generics, .. } => {
 				let own = name ?? continue
 				if owner == "" && view.text(own) == wanted {
-					read_off_bounds(world, view, generics, bound)
+					read_off_bounds(world, view, generics, bound, unmet)
 					return true
 				}
 			},
@@ -115,7 +122,7 @@ fn read_off_impls_in(
 						Item::Fn { name, generics, .. } => {
 							let own = name ?? continue
 							if view.text(own) == wanted {
-								read_off_bounds(world, view, generics, bound)
+								read_off_bounds(world, view, generics, bound, unmet)
 								return true
 							}
 						},
@@ -132,11 +139,14 @@ fn read_off_impls_in(
 // Each bound with arguments, in bracket order: the `impl` of its trait for
 // the type its parameter is bound to gives the trait's arguments, which bind
 // the bound's own (a parameter the arguments bound keeps what they said).
+// Then each bound whose arguments, bound, are not the `impl`'s goes to
+// `unmet` (D6); one still naming an unbound parameter says nothing.
 fn read_off_bounds(
 	world: ref CheckWorld,
 	view: ref ParsedView,
 	generics: ref Vec[GenericParam],
 	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
 ) {
 	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
 	for g in generics {
@@ -154,6 +164,27 @@ fn read_off_bounds(
 					let pattern = written_ty(view.words, view.aliases, t).parameterise(parameters)
 					bind(pattern, given[n], bound)
 				}
+			}
+		}
+	}
+	for g in generics {
+		let held: Ty = (bound[view.text(g.name)] ?? continue).clone()
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let given = impl_arguments(world, view.text(b), held) ?? continue
+			let mut wanted: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				let pattern = written_ty(view.words, view.aliases, t).parameterise(parameters)
+				wanted.push(substitute(pattern, bound))
+			}
+			let wanted_text = shown_listed(wanted)
+			let given_text = shown_listed(given)
+			if wanted_text != given_text
+				&& !wanted_text.contains("$")
+				&& !given_text.contains("$") {
+				unmet.push((view.text(g.name), view.text(b), wanted_text, given_text))
 			}
 		}
 	}

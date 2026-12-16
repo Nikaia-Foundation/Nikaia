@@ -1145,9 +1145,10 @@ fn check_core_call_described[H: CheckHost](
 	// (D16). A parameter named only in a bound's arguments is then read off
 	// the bound's `impl` (ADR-generic-traits-v1 D5).
 	let mut bound = argument_bindings(contract, found)
-	bindings_read_off_impls(world, key, bound)
+	let unmet = bindings_read_off_impls(world, key, bound)
 	check_crossings_a_call_that_hands_its_number_back(state, world, contract, bound, args)
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
+	state.a_bound_with_other_arguments(key, bound, unmet, span)
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
 	let typed: Ty = constructed ?? substitute(result, bound)
