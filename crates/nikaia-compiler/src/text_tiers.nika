@@ -4530,7 +4530,7 @@ fn kind_text_arms_lent(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 		let read: (String, Vec[String])? = check_reflect_arm(ask.names, arm.pattern)
 		let (case, names) = read ?? return false
 		for tail in tails {
-			if tier_a_jump(tail) || a_null(tail) || a_literal_text(tail) {
+			if tier_a_jump(tail) || a_never_call(tail, ask, walk) || a_null(tail) || a_literal_text(tail) {
 				continue
 			}
 			if case != "Text" || names.len() != 0 || !a_lent_parameter_of(tail, kind, ask, walk) {
@@ -4540,6 +4540,31 @@ fn kind_text_arms_lent(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 		}
 	}
 	return lent
+}
+
+/// **Whether a value never gives one** (Part I 7.1, #3987): a `throw`, a
+/// call of `panic` or of a function declared to return `never`, the
+/// program's own or one of `std`'s. Such an arm hands nothing back, as a
+/// jump does.
+fn a_never_call(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let func = match value {
+		Expr::Throw(_, _) => return true,
+		Expr::Call { func, .. } => func,
+		else => return false,
+	}
+	let callee = tier_callee(func, ask) ?? return false
+	if walk.declared.fns.contains_key(callee) {
+		let function = walk.declared.fns[callee] ?? return false
+		let result = function.result ?? return false
+		return ask.names.resolve(result.name) == "never" && !result.is_nullable && result.generics.len() == 0
+	}
+	if callee == "panic" {
+		return true
+	}
+	let contract = ask.library.functions[callee] ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return result.is_never()
 }
 
 /// Whether a value is a parameter written `ref` of the type parameter `of`.

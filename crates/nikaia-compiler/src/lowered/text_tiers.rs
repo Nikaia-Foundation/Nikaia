@@ -2764,12 +2764,31 @@ pub(crate) fn kind_text_arms_lent(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_
         let (case, names) = match read { Some(__nikaia_value) => __nikaia_value, None => return false };
         for tail in tails.iter() {
             let tail = *tail;
-            if tier_a_jump(tail) || a_null(tail) || a_literal_text(tail) { continue; }
+            if tier_a_jump(tail) || a_never_call(tail, ask, walk) || a_null(tail) || a_literal_text(tail) { continue; }
             if case != "Text" || !names.is_empty() || !a_lent_parameter_of(tail, &kind, ask, walk) { return false; }
             lent = true;
         }
     }
     lent
+}
+
+pub(crate) fn a_never_call(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
+    let func = match value {
+        Expr::Throw(_, _) => return true,
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return false,
+    };
+    let callee = match tier_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if walk.declared.fns.contains_key(nikaia_std::index::as_text(&callee)) {
+        let function = match *nikaia_std::index::get(&walk.declared.fns, &callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return ask.names.resolve(result.name) == "never" && !result.is_nullable && result.generics.is_empty();
+    }
+    if callee == "panic" { return true; }
+    let contract = match *nikaia_std::index::get(&ask.library.functions, &callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    result.is_never()
 }
 
 pub(crate) fn a_lent_parameter_of(value: &Expr, of: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
