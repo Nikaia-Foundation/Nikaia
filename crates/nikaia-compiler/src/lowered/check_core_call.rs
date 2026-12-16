@@ -639,7 +639,8 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.flow.call_written = String::from("");
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
-    let bound = argument_bindings(contract, found);
+    let mut bound = argument_bindings(contract, found);
+    bindings_read_off_impls(world, key, &mut bound);
     check_crossings_a_call_that_hands_its_number_back(state, world, contract, &bound, args);
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
