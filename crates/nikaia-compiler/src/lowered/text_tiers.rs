@@ -2130,7 +2130,7 @@ pub(crate) fn source_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, 
         Expr::Variable(_, _) => place_of(value, ask, walk),
         Expr::Field { .. } => place_of(value, ask, walk),
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); called_result(func, ask, &walk) },
-        Expr::MethodCall { method, .. } => { let method = *method; method_result(ask.names.resolve(method), &walk) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; method_result(receiver, ask.names.resolve(method), ask, walk) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
         Expr::TryCatch { expr: guarded, handler, .. } => {
@@ -2161,13 +2161,36 @@ pub(crate) fn called_result(func: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
     Some(Declaring { owner: TextOwner::Returned(nikaia_std::block::Text::from(callee.to_string())), ty: result.clone() })
 }
 
-pub(crate) fn method_result(method: &str, walk: &TierWalk) -> Option<Declaring> {
-    let keys = match *nikaia_std::index::get(&walk.declared.methods, method) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn method_result(receiver: &Expr, method: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    let keys = program_method_keys(receiver, method, ask, walk);
     if keys.len() != 1 { return None; }
     let key = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (0) as usize) }).to_string());
     let function = match *nikaia_std::index::get(&walk.declared.fns, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(Declaring { owner: TextOwner::Returned(nikaia_std::block::Text::from(key.to_string())), ty: result.clone() })
+}
+
+pub(crate) fn program_method_keys(receiver: &Expr, method: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Vec<String> {
+    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.declared.methods, method) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    if keys.is_empty() { return keys; }
+    let of = nikaia_std::index::or_maybe(tier_struct_of(receiver, ask, walk), || std_result_type(receiver, ask, &walk)); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    if of.is_some() {
+        let own = format!("{}::{}", nikaia_std::index::or(of.as_deref(), || ""), method);
+        if nikaia_std::list::contains(&keys, &own) { keys = vec![own]; } else if std_declares(method, Option::as_deref(&of), ask) { keys = vec![]; }
+    }
+    keys
+}
+
+pub(crate) fn std_result_type(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<String> {
+    let called = match receiver {
+        Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::block::Text::from(ask.names.resolve(method).to_string()) },
+        _ => return None,
+    };
+    if walk.declared.methods.contains_key(nikaia_std::index::as_text(&called)) { return None; }
+    std_method_result_type(ask.library, ask.methods, &called)
 }
 
 pub(crate) fn tier_callee(func: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> { written_callee(ask.names, func, &mut |name| { unaliased_in(ask.aliases, name) }) }
@@ -3049,16 +3072,7 @@ pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let name = ask.names.resolve(method);
-            let of = tier_struct_of(receiver, ask, walk);
-            let mut keys: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.declared.methods, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || vec![].into());
-            if of.is_some() {
-                let own = format!("{}::{}", nikaia_std::index::or(of.as_deref(), || ""), name);
-                if nikaia_std::list::contains(&keys, &own) { keys = vec![own]; } else if std_declares(name, Option::as_deref(&of), ask) { keys = vec![]; }
-            }
+            let keys = program_method_keys(receiver, ask.names.resolve(method), ask, walk);
             for key in keys.iter() { call_ties(key, args, ask, walk, &mut out); }
         },
         _ => { },
@@ -5533,14 +5547,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     }
     elements_by_name(receiver, args, ask, walk);
     let of = tier_struct_of(receiver, ask, walk);
-    let mut keys: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.declared.methods, method) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into());
-    if of.is_some() {
-        let own = format!("{}::{}", nikaia_std::index::or(of.as_deref(), || ""), method);
-        if nikaia_std::list::contains(&keys, &own) { keys = vec![own]; } else if std_declares(method, Option::as_deref(&of), ask) { keys = vec![]; }
-    }
+    let keys = program_method_keys(receiver, method, ask, walk);
     if !keys.is_empty() {
         for key in keys.iter() { flow_args(key, args, &given, ask, walk); }
         let mut out = no_kinds();
@@ -5699,7 +5706,6 @@ pub(crate) fn read_off_a_call(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_
     }
 }
 
-#[inline(always)]
 pub(crate) fn std_declares(method: &str, of: Option<&str>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let receiver = match of { Some(__nikaia_value) => __nikaia_value, None => return false };
     let own = format!("{}::{}", last_segment(receiver), method);

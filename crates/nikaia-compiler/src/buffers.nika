@@ -4865,7 +4865,13 @@ fn method_origins(
 		out.insert(id)
 		return out
 	}
-	let keeping = keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
+	// **A method called on a value of `std`'s is `std`'s** (#3988):
+	// `text.split(" ").next()` is `Seq::next`, whatever `next` this package
+	// declares, so the package's methods by that name say nothing of it.
+	let on_std = buffers_on_std(receiver, ask)
+	let keeping = if on_std { null } else {
+		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
+	}
 	if keeping != null {
 		add_all(call_source(keeping ?? "", walk), out)
 	}
@@ -4875,7 +4881,7 @@ fn method_origins(
 	// and a number it answers kept nothing of `length` alive.
 	if hands_back_its_own(method)
 		|| (method == "clone" && clones_text(receiver, ask, walk))
-		|| (keeping == null && owned_by_every_method(ask.own, ask.own_methods, method)) {
+		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
 			for arg in args {
 				origins_of(arg, ask, holes_of, unaliased, walk)
 			}
@@ -5014,6 +5020,19 @@ fn sources_of_a_method(contract: ref FnContract, mut into: collections::BTreeSet
 
 /// Whether every method of `ledger` named `method` hands back a result that
 /// holds no view - and there is one.
+/// Whether a receiver is a call of a method of `std` this package does not
+/// declare, whose result is of one type of `std`'s (`std_method_result_type`).
+fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
+	let called = match receiver {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method).clone(),
+		else => return false,
+	}
+	if method_keys(ask.own_methods, called).len() > 0 {
+		return false
+	}
+	return std_method_result_type(ask.library, ask.library_methods, called) != null
+}
+
 fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: ref String) -> bool {
 	let mut any = false
 	for key in method_keys(methods, method) {

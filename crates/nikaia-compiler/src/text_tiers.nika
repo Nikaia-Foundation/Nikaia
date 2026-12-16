@@ -3564,7 +3564,12 @@ fn source_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 		Expr::Variable(_, _) => place_of(value, ask, walk),
 		Expr::Field { .. } => place_of(value, ask, walk),
 		Expr::Call { func, .. } => called_result(func, ask, walk),
-		Expr::MethodCall { method, .. } => method_result(ask.names.resolve(method), walk),
+		Expr::MethodCall { receiver, method, .. } => method_result(
+			receiver,
+			ask.names.resolve(method),
+			ask,
+			walk,
+		),
 		Expr::Try(inner, _) => source_of(inner, ask, walk),
 		Expr::Async(inner, _, _, _, _) => source_of(inner, ask, walk),
 		// **A `catch` whose handler never gives a value** hands on the
@@ -3603,8 +3608,13 @@ fn called_result(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> Declar
 	return Declaring { owner: TextOwner::Returned(callee.clone()), ty: result.clone() }
 }
 
-fn method_result(method: ref String, walk: ref TierWalk) -> Declaring? {
-	let keys = walk.declared.methods[method] ?? return null
+fn method_result(
+	receiver: ref Expr,
+	method: ref String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Declaring? {
+	let keys = program_method_keys(receiver, method, ask, walk)
 	if keys.len() != 1 {
 		return null
 	}
@@ -3612,6 +3622,48 @@ fn method_result(method: ref String, walk: ref TierWalk) -> Declaring? {
 	let function = walk.declared.fns[key] ?? return null
 	let result = function.result ?? return null
 	return Declaring { owner: TextOwner::Returned(key.clone()), ty: result.clone() }
+}
+
+/// **The program's methods a call of `method` on this receiver may be**
+/// (#663, #3988): on a receiver whose type is known, that type's alone, and
+/// none where the type is `std`'s and `std` declares the method there
+/// (`text.split(" ").next()` is `Seq::next`, whatever `next` the program
+/// declares); on one whose type is not known, every method of the program
+/// by that name.
+fn program_method_keys(
+	receiver: ref Expr,
+	method: ref String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Vec[String] {
+	let mut keys: Vec[String] = walk.declared.methods[method]?.clone() ?? []
+	if keys.len() == 0 {
+		return keys
+	}
+	let of = tier_struct_of(receiver, ask, walk) ?? std_result_type(receiver, ask, walk)
+	if of != null {
+		let own = f"{of ?? ""}::{method}"
+		if keys.contains(own) {
+			keys = [own]
+		} else if std_declares(method, of, ask) {
+			keys = []
+		}
+	}
+	return keys
+}
+
+/// **The `std` type a receiver that is a call of a `std` method has**
+/// (#3988), where the program declares no method of that name
+/// (`std_method_result_type`).
+fn std_result_type(receiver: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> String? {
+	let called = match receiver {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method).clone(),
+		else => return null,
+	}
+	if walk.declared.methods.contains_key(called) {
+		return null
+	}
+	return std_method_result_type(ask.library, ask.methods, called)
 }
 
 fn tier_callee(func: ref Expr, ask: ref TierAsk) -> String? {
@@ -4935,17 +4987,7 @@ fn ties_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Vec[TextTie
 		// does** (#702): the method is the receiver type's where that is
 		// known, as `method_kinds` resolves it.
 		Expr::MethodCall { receiver, method, args, .. } => {
-			let name = ask.names.resolve(method)
-			let of = tier_struct_of(receiver, ask, walk)
-			let mut keys: Vec[String] = walk.declared.methods[name]?.clone() ?? []
-			if of != null {
-				let own = f"{of ?? ""}::{name}"
-				if keys.contains(own) {
-					keys = [own]
-				} else if std_declares(name, of, ask) {
-					keys = []
-				}
-			}
+			let keys = program_method_keys(receiver, ask.names.resolve(method), ask, walk)
 			for key in keys {
 				call_ties(key, args, ask, walk, out)
 			}
@@ -8884,15 +8926,7 @@ fn method_kinds(
 	// (#663): `self.head.path()` answers with `Head::path` alone, not with
 	// every `path` the program declares, and on a type of `std` it is `std`'s.
 	let of = tier_struct_of(receiver, ask, walk)
-	let mut keys: Vec[String] = walk.declared.methods[method]?.clone() ?? []
-	if of != null {
-		let own = f"{of ?? ""}::{method}"
-		if keys.contains(own) {
-			keys = [own]
-		} else if std_declares(method, of, ask) {
-			keys = []
-		}
-	}
+	let keys = program_method_keys(receiver, method, ask, walk)
 	if keys.len() > 0 {
 		for key in keys {
 			flow_args(key, args, given, ask, walk)

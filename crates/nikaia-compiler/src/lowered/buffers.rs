@@ -2912,9 +2912,10 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         out.insert(id);
         return out;
     }
-    let keeping = keeping_method_key(ask.own, ask.own_methods, (walk.target).as_deref(), on_self, &method);
+    let on_std = buffers_on_std(receiver, ask);
+    let keeping = if on_std { None } else { keeping_method_key(ask.own, ask.own_methods, (walk.target).as_deref(), on_self, &method) };
     if keeping.is_some() { add_all(&call_source(nikaia_std::index::or(keeping.as_deref(), || ""), walk), &mut out); }
-    if hands_back_its_own(&method) || method == "clone" && clones_text(receiver, ask, &walk) || keeping.is_none() && owned_by_every_method(ask.own, ask.own_methods, &method) {
+    if hands_back_its_own(&method) || method == "clone" && clones_text(receiver, ask, &walk) || keeping.is_none() && !on_std && owned_by_every_method(ask.own, ask.own_methods, &method) {
         for arg in args.iter() { origins_of(arg, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
         origins_of(receiver, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         return out;
@@ -2999,6 +3000,15 @@ pub(crate) fn sources_of_a_method(contract: &FnContract, into: &mut collections:
         if !found { return false; }
     }
     true
+}
+
+pub(crate) fn buffers_on_std(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let called = match receiver {
+        Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::block::Text::from(ask.names.resolve(method).to_string()) },
+        _ => return false,
+    };
+    if !method_keys(ask.own_methods, &called).is_empty() { return false; }
+    std_method_result_type(ask.library, ask.library_methods, &called).is_some()
 }
 
 pub(crate) fn owned_by_every_method(ledger: &Ledger, methods: &MethodIndex, method: &str) -> bool {
