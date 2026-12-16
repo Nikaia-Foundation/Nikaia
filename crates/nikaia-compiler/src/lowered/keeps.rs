@@ -17,6 +17,7 @@ pub struct KeepsBody<'a, 'a1> {
     pub code_lends: collections::BTreeMap<String, Vec<bool>>,
     pub bounds: collections::BTreeMap<String, Vec<String>>,
     pub written_keeps: collections::BTreeSet<String>,
+    pub literals_lend: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -562,12 +563,12 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
                 if field.value.is_none() {
                     let named = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
                     keep_viewed_name(&named, walk);
-                    let lent_here = viewing && keeps_lendable(&named, context);
+                    let lent_here = viewing && keeps_lendable(&named, context) || keeps_held_by_a_literal(&named, context);
                     if context.parameters.contains(nikaia_std::index::as_text(&named)) && !keeps_a_lent_text(&named, context) && !lent_here { walk.uses.kept.insert(named); }
                 } else {
                     let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let lent = parameter_named(value, interner, context);
-                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
+                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(nikaia_std::index::or(lent.as_deref(), || ""), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
                     if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); }
                     keep_lambda(Option::as_ref(&field.value), interner, &mut *holes_of, context, walk);
                 }
@@ -1092,7 +1093,11 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
                     Some(value) => keeps_bytes_of_text(of, at, value, interner, context, own, walk),
                     None => false,
                 };
-                if !bytes && !keeps_a_view_field(of, at, own) { continue; }
+                let held = match &field.value {
+                    Some(value) => keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(value, interner, context), || "".into()), context),
+                    None => keeps_held_by_a_literal(at, context),
+                };
+                if !bytes && !held && !keeps_a_view_field(of, at, own) { continue; }
                 let mut root = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
                 if field.value.is_some() {
                     let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1104,6 +1109,12 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
         _ => { },
     }
     found
+}
+
+pub(crate) fn keeps_held_by_a_literal(name: &str, context: &KeepsBody<'_, '_>) -> bool {
+    if !context.literals_lend || name == "self" || name == "" { return false; }
+    if !context.parameters.contains(nikaia_std::index::as_text(&name)) || context.lent.contains(nikaia_std::index::as_text(&name)) || context.options.contains(nikaia_std::index::as_text(&name)) { return false; }
+    (match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false }) == "String"
 }
 
 pub(crate) fn keeps_place_root(expr: &Expr, interner: &winnow_grammar::InternerContext) -> Option<String> {
@@ -2088,7 +2099,14 @@ pub(crate) fn copied_keepers(keepers: &[KeepsKeeper]) -> Vec<KeepsKeeper> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<KeepsFound> {
+pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<KeepsFound> { keeps_uses_walked(view, item, target, ledger, library, &indexes, resolved, &mut *holes_of, false) }
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keeps_uses_lending(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<KeepsFound> { keeps_uses_walked(view, item, target, ledger, library, &indexes, resolved, &mut *holes_of, true) }
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, literals_lend: bool) -> Option<KeepsFound> {
     match item {
         Item::Fn { name, generics, receiver, args, config, body, ret_type, .. } => {
             let name = *name;
@@ -2187,7 +2205,7 @@ pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item:
                 for at in 0..a.ty.generics.len() as i64 { each.push((&a.ty.generics[nikaia_std::index::at(at)]).is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
-            let mut context = KeepsBody { parameters: parameters.copy_owned(), lent, fields, returns_a_view, hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(|a| { view.text(a.name) }).collect() };
+            let mut context = KeepsBody { parameters: parameters.copy_owned(), lent, fields, returns_a_view, hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(|a| { view.text(a.name) }).collect(), literals_lend };
             let uses = uses_in(body, view.words, &mut *holes_of, &context, ledger, library);
             #[allow(unused_mut)] let mut counted: Vec<String> = vec![];
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match plain_bytes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { uses.kept.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {

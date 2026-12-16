@@ -2299,11 +2299,11 @@ impl EmitState {
 				out.push("return Err(nikaia_std::error::raise(")
 			}
 		// **A struct of views raised into the box owns its text** (#3731):
-		// the box outlives the frame its views point into.
+		// the box outlives the frame its views point into. So does one raised
+		// into a typed channel (#3478): its text may sit in a keep of this
+		// frame, and the owned struct fits the channel's lifetime whatever it is.
 		let thrown_name = self.emit_core_thrown_struct(world, host, inner)
-		let owned = scope.channel == "std::boxed::Box<dyn std::error::Error>"
-			&& !self.is_std
-			&& self.borrowing.contains(thrown_name)
+		let owned = !self.is_std && self.borrowing.contains(thrown_name)
 		if owned {
 			out.push("(")
 		}

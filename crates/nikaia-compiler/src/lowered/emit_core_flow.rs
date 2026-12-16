@@ -1127,7 +1127,7 @@ impl EmitState {
         }
         if self.named_error(world, &scope.function) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
         let thrown_name = self.emit_core_thrown_struct(world, host, inner);
-        let owned = scope.channel == "std::boxed::Box<dyn std::error::Error>" && !self.is_std && self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
+        let owned = !self.is_std && self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
         if owned { out.push("("); }
         self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
         if owned { out.push(").__owned()"); }

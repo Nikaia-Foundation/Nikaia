@@ -144,6 +144,10 @@ pub struct CheckFacts {
 	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
 	pub with_types: collections::BTreeMap[i64, String],
+	/// **The type each `throw` raises**, by the thrown expression's node (Part
+	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
+	/// the error sets read where the expression names no type itself.
+	pub thrown_types: collections::BTreeMap[i64, String],
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
@@ -1508,6 +1512,7 @@ impl CheckFacts {
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
+			thrown_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),

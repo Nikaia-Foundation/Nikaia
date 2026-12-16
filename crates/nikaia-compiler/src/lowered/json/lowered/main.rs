@@ -50,9 +50,9 @@ impl std::fmt::Display for ConvertError {
 }
 impl std::error::Error for ConvertError {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct Reader<'a> {
-    pub(crate) bs: &'a [u8],
+    pub(crate) c: text::Cursor<'a>,
     pub(crate) pos: i64,
 }
 
@@ -60,8 +60,9 @@ pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {
     let mut line: i64 = 1;
     let mut column: i64 = 1;
     let mut i: i64 = 0;
-    while i < r.pos && ((i) as usize) < r.bs.len() {
-        let b = *unsafe { nikaia_std::proven::read(&r.bs, (i) as usize) };
+    let bs = r.c.text().as_bytes();
+    while i < r.pos && ((i) as usize) < bs.len() {
+        let b = *unsafe { nikaia_std::proven::read(&bs, (i) as usize) };
         if b == b'\x0a' {
             line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
             column = 1;
@@ -73,16 +74,16 @@ pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {
 
 pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message, line: e.line, column: e.column, path: format!("{}{}", step, e.path) } }
 
-pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.bs.len() as i64 }
+pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.c.text().as_bytes().len() as i64 }
 
 pub(crate) fn peek(r: &Reader<'_>) -> u8 {
-    if r.pos < r.bs.len() as i64 { return *(&r.bs[nikaia_std::index::at(r.pos)]); }
+    if r.pos < r.c.text().as_bytes().len() as i64 { return *(&r.c.text().as_bytes()[nikaia_std::index::at(r.pos)]); }
     b'\x00'
 }
 
 pub(crate) fn blanks(r: &mut Reader<'_>) {
-    while r.pos < r.bs.len() as i64 {
-        let c = *(&r.bs[nikaia_std::index::at(r.pos)]);
+    while r.pos < r.c.text().as_bytes().len() as i64 {
+        let c = *(&r.c.text().as_bytes()[nikaia_std::index::at(r.pos)]);
         if c == b' ' || c == b'\x0a' || c == b'\x09' || c == b'\x0d' { r.pos = unsafe { nikaia_std::proven::add::<i64>(r.pos, 1) }; } else { return; }
     }
 }
@@ -117,7 +118,13 @@ pub(crate) fn hex4(r: &mut Reader<'_>) -> Result<i64, nikaia_std::error::Thrown<
     Ok(n)
 }
 
-pub(crate) fn cut(r: &Reader<'_>, from: i64, to: i64) -> String { nikaia_std::index::get(&r.bs, nikaia_std::index::at(from..to)).text_lossy() }
+pub(crate) fn cut(r: &Reader<'_>, from: i64, to: i64) -> String {
+    let t = r.c.text();
+    let start = t.start();
+    let a = match nikaia_std::text::forward_bytes(&t, start, from) { Some(__nikaia_value) => __nikaia_value, None => return String::new() };
+    let b = match nikaia_std::text::forward_bytes(&t, start, to) { Some(__nikaia_value) => __nikaia_value, None => return String::new() };
+    nikaia_std::block::Text::from({ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(a, b); unsafe { nikaia_std::proven::text_cut(&t, __nikaia_start, __nikaia_end) } }.to_string())
+}
 
 #[inline(always)]
 pub(crate) fn string(r: &mut Reader<'_>) -> Result<String, nikaia_std::error::Thrown<Error>> {
@@ -294,7 +301,7 @@ pub(crate) fn value(r: &mut Reader<'_>, depth: i64) -> Result<Value, nikaia_std:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn parse(text: &str) -> Result<Value, nikaia_std::error::Thrown<Error>> {
-    let mut r = Reader { bs: &text.as_bytes(), pos: 0 };
+    let mut r = Reader { c: text::Cursor(text), pos: 0 };
     let v = match value(&mut r, 0) {
         Ok(value) => value,
         Err(error) => {
@@ -303,7 +310,7 @@ pub fn parse(text: &str) -> Result<Value, nikaia_std::error::Thrown<Error>> {
         },
     };
     blanks(&mut r);
-    if r.pos < r.bs.len() as i64 { return Err(nikaia_std::error::throwing(within(fail(&r, String::from("unexpected character after the value")), "$"), &"parse")); }
+    if r.pos < r.c.text().as_bytes().len() as i64 { return Err(nikaia_std::error::throwing(within(fail(&r, String::from("unexpected character after the value")), "$"), &"parse")); }
     Ok(v)
 }
 
