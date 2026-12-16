@@ -640,6 +640,10 @@ fn check_gives_back_tail(
 			}
 			false
 		},
+		// **A `??` hands its sides on** (#3569): `return line ?? ""` gives
+		// `line` back by value, whether or not it can be `null`.
+		Expr::Coalesce { value, fallback, .. } => check_gives_back_tail(value, name, words)
+			|| check_gives_back_tail(fallback, name, words),
 		else => check_gives_back_is_name(expr, name, words),
 	}
 }
