@@ -27,6 +27,23 @@ const SOURCE: &str = "fn half(n: i64) -> i64 {\n\
      \x20   println(f\"{half(4)} {total(xs)}\")\n\
      }\n";
 
+/// A probe with no loop, for the tests that take an entry out of the file
+/// and need it asked again. A loop's invariant guesses (ADR-prover-loops-v1
+/// D5, asked for a `for` too since #3909) write the proved answers of a
+/// guess the walk rejects; with one of them gone, the walk with the book
+/// alone rejects the same guess one question earlier, keeps the same path
+/// and is adopted by its trace, so that entry is not asked again (ADR-270
+/// D19 as amended on 2026-11-30). Here every question is a check the build
+/// asks again when its entry is missing.
+const NO_GUESS: &str = "fn half(n: i64) -> i64 {\n\
+     \x20   assert(n >= 0)\n\
+     \x20   return n / 2\n\
+     }\n\
+     \n\
+     fn main() throws {\n\
+     \x20   println(f\"{half(4)}\")\n\
+     }\n";
+
 #[test]
 fn a_build_records_the_provers_answers_and_a_second_one_keeps_them() {
     let dir = common::scratch_dir("proofs-file");
@@ -104,7 +121,7 @@ fn locked_fails_on_a_file_that_does_not_answer_the_questions() {
         "[package]\nname = \"pl\"\nversion = \"0.1.0\"\n",
     )
     .expect("a manifest");
-    std::fs::write(dir.join("src/main.nika"), SOURCE).expect("a source");
+    std::fs::write(dir.join("src/main.nika"), NO_GUESS).expect("a source");
     let build = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_nikaia"))
             .current_dir(&dir)
@@ -249,7 +266,7 @@ fn an_edited_proof_file_is_a_new_build() {
         "[package]\nname = \"pk\"\nversion = \"0.1.0\"\n",
     )
     .expect("a manifest");
-    std::fs::write(dir.join("src/main.nika"), SOURCE).expect("a source");
+    std::fs::write(dir.join("src/main.nika"), NO_GUESS).expect("a source");
     let build = || {
         let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
             .current_dir(&dir)

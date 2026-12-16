@@ -43,16 +43,16 @@ nikaia kernels benches/solver-kernels.nika
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 49682514142 2 660d6cae0886917e {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 29304968366
+row check.drive compile 49682514142 2 539a110e65183b2c {nikaia} check --bounds scripts/drive.nika
+count perf-aarch64 check.drive 31736665167
 row check.gate compile 1361648687 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
-count perf-aarch64 check.gate 878423148
+count perf-aarch64 check.gate 914926043
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
 row check.chain compile 1082438762 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
-count perf-aarch64 check.chain 508458007
+count perf-aarch64 check.chain 416458833
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 #

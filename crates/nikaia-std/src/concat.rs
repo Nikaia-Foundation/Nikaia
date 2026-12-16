@@ -166,15 +166,46 @@ macro_rules! text_plus {
 }
 
 text_plus! {
-    &str, crate::block::Text;
     &str, &crate::block::Text;
     &crate::block::Text, &str;
-    &crate::block::Text, crate::block::Text;
     &crate::block::Text, &crate::block::Text;
-    &crate::block::Text, String;
-    &String, crate::block::Text;
     &String, &crate::block::Text;
     &crate::block::Text, &String;
+}
+
+/// **A borrowed left side keeps an owned right side's buffer**, as
+/// `&str + String` does: the left's bytes go in front with `insert_str`, a
+/// copy where a new buffer would cost an allocation and a copy. Since
+/// `text::escape_control` answers a block's text (#3568), the right side a
+/// program joins to a literal is this one more often than Rust's `String`.
+macro_rules! text_plus_into_right {
+    ($($left:ty;)+) => {$(
+        impl Plus<crate::block::Text> for $left {
+            type Out = crate::block::Text;
+            #[inline]
+            fn plus(self, mut rhs: crate::block::Text) -> crate::block::Text {
+                let left: &str = &self;
+                rhs.insert_str(0, left);
+                rhs
+            }
+        }
+    )+};
+}
+
+text_plus_into_right! {
+    &str;
+    &crate::block::Text;
+    &String;
+}
+
+/// Rust's `String` on the right is taken over as the block's text it hands
+/// its memory to, and keeps its buffer as above.
+impl Plus<String> for &crate::block::Text {
+    type Out = crate::block::Text;
+    #[inline]
+    fn plus(self, rhs: String) -> crate::block::Text {
+        self.plus(crate::block::Text::from(rhs))
+    }
 }
 
 /// **Rust's `String` beside a block's text** (#490): what the language below

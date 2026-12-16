@@ -1,0 +1,2 @@
+error[NK1300]: `assert(self.width < 1024)` is not proved: nothing before it shows it.
+--> src/lib.nika:21:3
