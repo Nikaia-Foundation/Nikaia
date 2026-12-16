@@ -41,6 +41,7 @@ pub struct TrMethods {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrDeclared {
     pub fields: collections::BTreeSet<String>,
+    pub read: collections::BTreeSet<String>,
     pub rules: Vec<String>,
     pub open: bool,
 }
@@ -487,6 +488,36 @@ pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&
     }
 }
 
+pub(crate) fn tr_fields_read(words: &winnow_grammar::InternerContext, ruled: &TrRuled) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for rule in ruled.rules.iter() { tr_names_into(words, &rule.claim, &ruled.fields, &mut out); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn tr_names_read(words: &winnow_grammar::InternerContext, rules: &[Spanned<Expr>], fields: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for rule in rules.iter() { tr_names_into(words, &rule.node, fields, &mut out); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn tr_names_into(words: &winnow_grammar::InternerContext, claim: &Expr, fields: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {
+    let mut parts: Vec<&Expr> = vec![];
+    tr_in_expr_into(claim, false, &mut parts);
+    for part in parts.iter() {
+        let part = *part;
+        match part {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let text = words.resolve(name);
+                if fields.contains(nikaia_std::index::as_text(&text)) { out.insert(nikaia_std::block::Text::from(text.to_string())); }
+            },
+            _ => { },
+        }
+    }
+}
+
 pub(crate) fn tr_reader(name: &str) -> bool { matches!(name, "len" | "is_empty" | "get" | "contains" | "contains_key" | "iter" | "clone" | "first" | "last" | "keys" | "values" | "text") }
 
 pub(crate) fn tr_mark(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, field: winnow_grammar::Symbol, changed: &mut collections::BTreeSet<String>) {
@@ -763,7 +794,8 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
                     tr_rule_reads(words, &rule.node, &all, &mut read, &mut full);
                 }
                 let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match full.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { measured.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, rules: written, open });
+                let named = tr_names_read(words, rules, &all); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, read: named, rules: written, open });
             },
             _ => { },
         }
@@ -793,7 +825,7 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
     tr_sized_rewrite(words, &mut *intern, &mut *renew, spans, &sized, items);
     let ruled = &found.ruled;
     if ruled.is_empty() { return None; }
-    let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(|pair| { (nikaia_std::block::Text::from(pair.0.to_string()), pair.1.fields.copy_owned()) }).collect();
+    let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(|pair| { (nikaia_std::block::Text::from(pair.0.to_string()), tr_fields_read(words, pair.1)) }).collect();
     let mut changed = tr_changed_outside(words, &fields, &items);
     changed.extend(tr_fails_changed(words, ruled, &items));
     let own = tr_methods_of(words, &items);

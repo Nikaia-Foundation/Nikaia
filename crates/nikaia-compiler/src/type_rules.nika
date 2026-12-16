@@ -82,6 +82,9 @@ pub struct TrMethods {
 /// A struct of a file that states rules, as another file reads it.
 pub struct TrDeclared {
 	pub fields: collections::BTreeSet[String],
+	/// The fields its rules read (`tr_fields_read`): only a change to one of
+	/// these in another file takes the rule out of the facts at an entry.
+	pub read: collections::BTreeSet[String],
 	/// Each rule as written, `assert(...)`, to be read again in the file that
 	/// builds a literal of the type.
 	pub rules: Vec[String],
@@ -764,6 +767,58 @@ fn tr_in_expr_into(expr: ref Expr, targets: bool, mut out: Vec[ref Expr]) {
 
 // --- Which types a file changes outside their methods ----------------------
 
+/// **The fields a type's rules read**, by name: every field a claim names,
+/// wherever in it. Only a change to one of these can break a rule, so only
+/// these mark the type as changed outside its methods (`tr_changed_outside`):
+/// `std`'s `MapTable` keeps its rule over `mask` and `items` where another
+/// file of its package hands some value's `end` to a call.
+fn tr_fields_read(
+	words: ref winnow_grammar::InternerContext,
+	ruled: ref TrRuled,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in ruled.rules {
+		tr_names_into(words, rule.claim, ruled.fields, out)
+	}
+	return out
+}
+
+/// The same for the rules as written, `assert(...)`, as `TrDeclared` keeps
+/// them for another file.
+fn tr_names_read(
+	words: ref winnow_grammar::InternerContext,
+	rules: ref Vec[Spanned[Expr]],
+	fields: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in rules {
+		tr_names_into(words, rule.node, fields, out)
+	}
+	return out
+}
+
+/// Each of `fields` that `claim` names, anywhere in it, into `out`.
+fn tr_names_into(
+	words: ref winnow_grammar::InternerContext,
+	claim: ref Expr,
+	fields: ref collections::BTreeSet[String],
+	mut out: collections::BTreeSet[String],
+) {
+	let mut parts: Vec[ref Expr] = []
+	tr_in_expr_into(claim, false, parts)
+	for part in parts {
+		match part {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if fields.contains(text) {
+					out.insert(text.clone())
+				}
+			},
+			else => {},
+		}
+	}
+}
+
 /// The methods that only read the field they are called on: a call of one
 /// on a field from outside the type's methods leaves its rule as it was.
 fn tr_reader(name: ref String) -> bool {
@@ -856,9 +911,11 @@ fn tr_mark_place(
 /// methods**, where a rule is not checked after the change: a field of
 /// one written, set by a `with`, handed to a call or called a method on that
 /// may change it, anywhere but through `self` in the type's methods. Read
-/// by the field's name, whatever its owner, so a type it names is left out
-/// even where the change is another type's: the rule is then not a fact at
-/// an entry (D3), and what is lost is a proof, never a check.
+/// by the field's name, whatever its owner, so a type whose rule reads a
+/// field of that name (`ruled`, `tr_fields_read`) is left out even where the
+/// change is another type's: the rule is then not a fact at an entry (D3),
+/// and what is lost is a proof, never a check. A field no rule reads is no
+/// reason: changing it cannot break the rule.
 pub fn tr_changed_outside(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -1196,9 +1253,10 @@ pub fn tr_declared_rules(
 				// handed to a `mut` parameter, are checked there (#2816).
 				let open = read.iter().any(fn(field) { handed.contains(field) })
 					|| full.iter().any(fn(field) { measured.contains(field) })
+				let named = tr_names_read(words, rules, all)
 				out.insert(
 					words.resolve(name).clone(),
-					TrDeclared { fields: all, rules: written, open: open },
+					TrDeclared { fields: all, read: named, rules: written, open: open },
 				)
 			},
 			else => {},
@@ -1265,7 +1323,7 @@ pub fn tr_expand(
 	let fields: collections::BTreeMap[String, collections::BTreeSet[String]] = ruled
 		.iter()
 		.map(fn(pair) {
-			(pair.0.clone(), pair.1.fields.clone())
+			(pair.0.clone(), tr_fields_read(words, pair.1))
 		}).collect()
 	let mut changed = tr_changed_outside(words, fields, items)
 	changed.extend(tr_fails_changed(words, ruled, items))

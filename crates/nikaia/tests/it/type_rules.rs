@@ -193,12 +193,13 @@ fn the_rule_proves_an_index() {
 }
 
 /// D3 holds only where every change is checked: a `with` that sets a field
-/// of the type outside its methods leaves the index checked.
+/// the rule reads outside the type's methods leaves the index checked (a
+/// field no rule reads, `used`, would not: ADR-369 D3).
 #[test]
 fn a_with_leaves_the_rule_no_fact() {
     let source = RING.replace("WIDEN", "2").replace(
         "    r.bump(5)\n",
-        "    r.bump(5)\n    let s = r with { used: 7 }\n    print(f\"{s.used}\")\n",
+        "    r.bump(5)\n    let s = r with { slots: [0] }\n    print(f\"{s.used}\")\n",
     );
     let rust = lowered(&source);
     assert!(!body(&rust, "at").contains("proven::read"), "{rust}");
