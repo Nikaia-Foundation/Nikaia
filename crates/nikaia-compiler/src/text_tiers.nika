@@ -10812,6 +10812,29 @@ fn tier_keeping(flows: ref Flows) -> collections::BTreeSet[String] {
 			}
 		}
 	}
+	// **Not one whose text goes into a container lent whole** (`lent_whole`,
+	// ADR-views-v5 D5, #3944): `let l = [text]` handed to a `ref Vec[String]`
+	// holds text of its own below, so a view handed in there cannot go in;
+	// the caller hands its own text (a copy where it reads it again).
+	let mut owning: collections::BTreeSet[String] = collections::BTreeSet()
+	for (from, to) in flows.param_into {
+		if flows.unlinked.contains(to) {
+			owning.insert(from.clone())
+		}
+	}
+	growing = true
+	while growing {
+		growing = false
+		for (from, to) in flows.param_into {
+			if owning.contains(to) && !owning.contains(from) {
+				owning.insert(from.clone())
+				growing = true
+			}
+		}
+	}
+	for word in owning {
+		out.remove(word)
+	}
 	return out
 }
 
