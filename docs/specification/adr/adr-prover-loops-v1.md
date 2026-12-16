@@ -440,6 +440,16 @@ nodes have the same ids and their bodies stand at the same places. Each
 own lines prove (a list's `len()` is not negative, an index its own loop
 bounds); it changes no rule and derives no precondition, and the test
 function the lowering makes of it keeps exactly those facts.
+
+`nikaia test` proves a package's files the same way (2026-12-16): the test
+build parses each file with tests again for them and keeps the parse with its
+`test` blocks beside it (`modules::Unit.proved`); the ledger checks the files
+with the tests as functions, and the walks prove the kept parses and hand the
+proof to them (`panics::infer`, `walked_as`). The test build's walks are then
+the build's, and its questions the ones `nikaia.proofs` answers: walked with
+the tests as functions, `sv_simplex.nika` searched every question of its walk
+over its returns a second time, and a cold `nikaia test` in `packages/logic`
+took 185 s rather than 85 s.
 Criterion: no second walk of a file with tests in the callgrind of `nikaia
 lower-std` on `packages/logic`, and the lowered library proves at least what
 D17 proved, but for the facts a test breaks.
