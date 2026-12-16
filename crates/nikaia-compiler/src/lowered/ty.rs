@@ -1174,6 +1174,7 @@ pub struct FnContract {
     pub by_value: Vec<String>,
     pub keeps: Vec<String>,
     pub copies_whole: Vec<String>,
+    pub held_whole: Vec<String>,
     pub at_once: Vec<String>,
     pub par_iter: Vec<String>,
     pub os_text: Vec<String>,
@@ -1203,7 +1204,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

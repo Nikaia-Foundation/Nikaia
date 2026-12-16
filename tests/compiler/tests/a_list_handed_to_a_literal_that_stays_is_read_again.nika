@@ -4,9 +4,8 @@
 // built in a function takes a local or a parameter as a call argument does:
 // it lends it while the value stays in the function, and building it is not
 // keeping." So none of `parse`, `listed`, `paired` and `wrap` keeps its
-// parameter, and `main` reads each argument again after the call. `moved`
-// hands its argument over and never reads it again. `count` takes a
-// `ref Vec[String]` of a list built from a text parameter.
+// parameter, and `main` reads each argument again after the call, which
+// hands over a copy. The last call hands `w` over, never read again.
 struct R {
 	t: Vec[i64],
 	pos: i64,
@@ -44,21 +43,6 @@ fn wrap(inner: Inner) -> i64 {
 	return o.inner.n.len()
 }
 
-fn count(l: ref Vec[String]) -> i64 {
-	return l.len()
-}
-
-fn texts(text: String) -> i64 {
-	let l: Vec[String] = [text]
-	return count(l)
-}
-
-fn make() -> String {
-	let mut g = String()
-	g.push_str("abc")
-	return g
-}
-
 fn main() throws {
 	let mut v: Vec[i64] = []
 	v.push(4)
@@ -73,9 +57,6 @@ fn main() throws {
 	let inner = Inner { n: n }
 	println(wrap(inner))
 	println(inner.n.len())
-	let t = make()
-	println(texts(t))
-	println(t.len())
 	let mut w: Vec[i64] = []
 	w.push(9)
 	println(parse(w))

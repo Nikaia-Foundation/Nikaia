@@ -763,6 +763,11 @@ pub struct CheckFacts {
 	/// **A `cloned()` over elements already owned below**, by the call
 	/// (ADR-collections-v4 D11): nothing else holds them, so the lowering writes nothing.
 	pub owned_clones: collections::BTreeSet[i64],
+	/// **An argument handed over a copy** (ADR-views-v5 D5, #3940), by the
+	/// argument's node: the callee keeps the parameter only in a value it
+	/// builds that stays (`held_whole`), and the caller reads the name
+	/// again, so the lowering writes `.clone()` and the caller keeps its own.
+	pub held_copies: collections::BTreeSet[i64],
 	/// **An `or_default()` whose value is a struct of defaults**, by the call:
 	/// the struct's name (ADR-collections-v4 D10). The language below has no `Default`
 	/// for it, so the lowering writes `or_insert_with` and the literal.
@@ -1696,6 +1701,7 @@ impl CheckFacts {
 			kept_stream_steps: collections::BTreeSet(),
 			kept_paused_steps: collections::BTreeSet(),
 			owned_clones: collections::BTreeSet(),
+			held_copies: collections::BTreeSet(),
 			defaulted_entries: collections::BTreeMap(),
 			filter_patterns: collections::BTreeSet(),
 			copied_item_params: collections::BTreeSet(),

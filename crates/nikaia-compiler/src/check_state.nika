@@ -176,6 +176,9 @@ pub struct CheckTaken {
 	/// Which binding of the path's first name was taken: a read of another
 	/// binding of the same name is not a read of it.
 	pub binding: i64?,
+	/// **The argument handed over a copy where it is read again**, by its
+	/// node (`held_whole`, ADR-views-v5 D5, #3940); `-1` for any other.
+	pub copy_at: i64,
 }
 
 /// **One read**: of what, in which statement, on which path, in which order.
