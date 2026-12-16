@@ -378,9 +378,9 @@ fn loop_record_of(
 				Expr::If { cond, then_branch, else_branch, .. } => {
 					let only_break = then_branch.stmts.len() == 1
 						&& match then_branch.stmts[0].node {
-							Stmt::Break => true,
-							else => false,
-						}
+						Stmt::Break => true,
+						else => false,
+					}
 					if else_branch == null && only_break {
 						let at_head = LoopPath {
 							constraints: [],
@@ -477,8 +477,8 @@ fn loop_record_of(
 					unsteady.insert(name.clone())
 					if loop_steps_by_a_pick(arena, name, value)
 						|| loop_steps_to_a_made_up(arena, value, end.path.constraints) {
-							ranged.insert(name.clone())
-						}
+						ranged.insert(name.clone())
+					}
 				} else {
 					let mut seen = steps.remove(name) ?? []
 					seen.push(delta ?? 0)
@@ -543,8 +543,8 @@ fn loop_record_of(
 			for n in read {
 				if !state.contains(n)
 					&& (end.path.values.contains_key(n) || end.path.unread.contains(n)) {
-						local = true
-					}
+					local = true
+				}
 			}
 		}
 		if !local {
@@ -753,15 +753,15 @@ fn loop_value(
 		Expr::LitBool(b, _) => arena.int(if b { 1 } else { 0 }),
 		Expr::MethodCall { receiver, method, args, .. } if args.len() == 1
 			&& (words.resolve(method) == "min" || words.resolve(method) == "max") => {
-				let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
-				let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
-				let picked = words.resolve(method)
-				let result = arena.var(f"{picked}~{arena.nodes.len()}")
-				for fact in min_max_facts(arena, picked, result, a, b) {
-					path.constraints.push(fact)
-				}
-				result
-			},
+			let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
+			let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
+			let picked = words.resolve(method)
+			let result = arena.var(f"{picked}~{arena.nodes.len()}")
+			for fact in min_max_facts(arena, picked, result, a, b) {
+				path.constraints.push(fact)
+			}
+			result
+		},
 		else => {
 			// **A mask or a shift inside it is a name of its own** (#3105),
 			// fresh on the path, with what `mask_facts` or `shift_facts` says
@@ -1105,19 +1105,19 @@ fn loop_block(
 					if term == null
 						&& names.len() == 1
 						&& loop_whole_let(ty, value, inferred, words) {
-							// A whole number nothing here reads is a name of
-							// its own, fresh on each path, so what tests it
-							// constrains it (`let d: i64 = ds[k]`, then
-							// `return 0 if d > 15`).
-							let n = words.resolve(names[0]).clone()
-							let fresh = arena.var(f"{n}~{arena.nodes.len()}")
-							// An unsigned one is not negative, by its type.
-							if loop_unsigned_let(ty, value, inferred, words) {
-								let zero = arena.int(0)
-								p.constraints.push(arena.ge(fresh, zero))
-							}
-							term = fresh
+						// A whole number nothing here reads is a name of
+						// its own, fresh on each path, so what tests it
+						// constrains it (`let d: i64 = ds[k]`, then
+						// `return 0 if d > 15`).
+						let n = words.resolve(names[0]).clone()
+						let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+						// An unsigned one is not negative, by its type.
+						if loop_unsigned_let(ty, value, inferred, words) {
+							let zero = arena.int(0)
+							p.constraints.push(arena.ge(fresh, zero))
 						}
+						term = fresh
+					}
 					if term != null && names.len() == 1 {
 						let n = words.resolve(names[0]).clone()
 						p.unread.remove(n)
@@ -2036,7 +2036,269 @@ fn loop_candidates(
 	found.extend(loop_octagons(arena, record))
 	found.extend(loop_alike(arena, record))
 	found.extend(loop_flagged(arena, record))
+	found.extend(loop_phases(arena, record))
 	found.extend(loop_unrolled(arena, record, steady, proved, asked))
+	return found
+}
+
+/// The origin of a guess [`loop_phases`] made (D7).
+fn loop_phases_origin() -> String sync {
+	return "phases"
+}
+
+/// The most thresholds a counter's phases are split at (spike).
+fn loop_phases_most() -> i64 sync {
+	return 4
+}
+
+/// `d * e`, with `0` and `1` folded.
+fn loop_phase_scaled(mut arena: logic::TermArena, d: i64, e: i64) -> i64 sync {
+	if d == 0 {
+		return arena.int(0)
+	}
+	if d == 1 {
+		return e
+	}
+	let factor = arena.int(d)
+	return arena.mul(factor, e)
+}
+
+/// **Phases** (spike after CLOVER, arXiv 2611.07882): a counter `c` every
+/// path of a turn raises by one, and branches that compare it with
+/// thresholds `t_1 < ... < t_m` that read no state name, split the loop
+/// into phases `[t_q, t_q+1)`. Where every path a phase can take moves a
+/// name `y` by one constant `d_q`, `y` is its start plus the steps of the
+/// phases passed: one disjunct per phase the loop entered in (`e`) and
+/// phase it stands in (`p`), each guarded by where `c@` and `c` lie. The
+/// guess is checked as any (D4).
+fn loop_phases(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
+	let mut found: Vec[(i64, String)] = []
+	if record.turns.len() < 2 {
+		return found
+	}
+	let start = record.start
+	let state = record.problem.state.clone()
+	// Each path's atoms, once.
+	let mut atoms_of: Vec[Vec[i64]] = []
+	for turn in record.turns {
+		let mut atoms: Vec[i64] = []
+		for constraint in turn.constraints {
+			loop_atoms(arena, constraint, false, atoms)
+		}
+		atoms_of.push(atoms)
+	}
+	for counter in state {
+		// Every path raises the counter by exactly one.
+		let mut counts = true
+		for turn in record.turns {
+			let value = turn.values[counter] ?? -1
+			if value < 0 || (loop_exact_step(arena, counter, value) ?? 0) != 1 {
+				counts = false
+			}
+		}
+		if !counts {
+			continue
+		}
+		// Each path's bounds on the counter, as (threshold key, lower).
+		let mut keys: Vec[String] = []
+		let mut terms: Vec[i64] = []
+		let mut bounds_of: Vec[Vec[(String, bool)]] = []
+		for atoms in atoms_of {
+			let mut bounds: Vec[(String, bool)] = []
+			for atom in atoms {
+				let bound = loop_offset_bound(arena, atom, counter, state) ?? continue
+				let op = bound.op
+				let mut t = bound.value
+				let mut lower = false
+				if op == "<" {
+					lower = false
+				} else if op == "<=" {
+					t = loop_reach(arena, t, 1)
+				} else if op == ">=" {
+					lower = true
+				} else {
+					t = loop_reach(arena, t, 1)
+					lower = true
+				}
+				let key = arena.text(t)
+				if !keys.contains(key) {
+					keys.push(key.clone())
+					terms.push(t)
+				}
+				bounds.push((key, lower))
+			}
+			bounds_of.push(bounds)
+		}
+		if keys.is_empty() || keys.len() > loop_phases_most() {
+			continue
+		}
+		// The thresholds in order: constants by value, or a single one.
+		let mut order: Vec[i64] = []
+		if keys.len() == 1 {
+			order.push(0)
+		} else {
+			let mut values: Vec[i64] = []
+			let mut all = true
+			for t in terms {
+				let v = arena.constant(t)
+				if v == null {
+					all = false
+				}
+				values.push(v ?? 0)
+			}
+			if !all {
+				continue
+			}
+			for i in 0..<values.len() {
+				let mut at = order.len()
+				for j in 0..<order.len() {
+					if values[i] < values[order[j]] && at == order.len() {
+						at = j
+					}
+				}
+				order.insert(at, i)
+			}
+		}
+		let m = order.len()
+		// rank[k]: the place (1..=m) of threshold k in the order.
+		let mut rank: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for place in 0..<m {
+			rank.insert(keys[order[place]].clone(), place + 1)
+		}
+		let mut cut: Vec[i64] = []
+		for place in 0..<m {
+			cut.push(terms[order[place]])
+		}
+		// Which paths a phase q (0..=m) can take.
+		let mut takes: Vec[Vec[i64]] = []
+		for q in 0..(m) {
+			let mut these: Vec[i64] = []
+			for i in 0..<bounds_of.len() {
+				let mut holds = true
+				for (key, lower) in bounds_of[i] {
+					let j = rank[key] ?? 0
+					if lower && j > q {
+						holds = false
+					}
+					if !lower && j < q + 1 {
+						holds = false
+					}
+				}
+				if holds {
+					these.push(i)
+				}
+			}
+			takes.push(these)
+		}
+		let c_here = arena.var(counter)
+		let c_before = arena.var(loop_before_name(counter, start))
+		let known = loop_known_value(arena, record.problem.fixed, loop_before_name(counter, start))
+		for y in state {
+			if y == counter {
+				continue
+			}
+			// Each phase's step for `y`, or null where it takes no path.
+			let mut step: Vec[i64?] = []
+			let mut ok = true
+			for q in 0..(m) {
+				let mut d: i64? = null
+				for i in takes[q] {
+					let value = record.turns[i].values[y] ?? -1
+					if value < 0 {
+						ok = false
+						break
+					}
+					let k = loop_exact_step(arena, y, value) ?? -9223372036854775807
+					if k == -9223372036854775807 {
+						ok = false
+						break
+					}
+					if d != null && (d ?? 0) != k {
+						ok = false
+						break
+					}
+					d = k
+				}
+				step.push(d)
+			}
+			if !ok {
+				continue
+			}
+			// Nothing to gain where every phase moves `y` alike.
+			let mut differ = false
+			for q in 0..(m) {
+				let a = step[q]
+				let b = step[0]
+				if a != null && b != null && (a ?? 0) != (b ?? 0) {
+					differ = true
+				}
+			}
+			if !differ {
+				continue
+			}
+			let y_here = arena.var(y)
+			let y_before = arena.var(loop_before_name(y, start))
+			let mut disjuncts: Vec[i64] = []
+			// The loop that never turned.
+			let still = arena.and([arena.equal(c_here, c_before), arena.equal(y_here, y_before)])
+			disjuncts.push(still)
+			for e in 0..(m) {
+				// Where a known start rules the entry phase out.
+				let kv = known ?? 0
+				if known != null {
+					let mut inside = true
+					if e >= 1 {
+						let lo = arena.constant(cut[e - 1])
+						if lo != null && kv < (lo ?? 0) {
+							inside = false
+						}
+					}
+					if e < m {
+						let hi = arena.constant(cut[e])
+						if hi != null && kv >= (hi ?? 0) {
+							inside = false
+						}
+					}
+					if !inside {
+						continue
+					}
+				}
+				let mut entry: Vec[i64] = []
+				if e >= 1 {
+					entry.push(arena.ge(c_before, cut[e - 1]))
+				}
+				if e < m {
+					entry.push(arena.lt(c_before, cut[e]))
+				}
+				// `y` at the start of phase p, entered in e.
+				let mut sum = y_before
+				let mut from = c_before
+				for p in e..(m) {
+					let d = step[p] ?? break
+					let mut guard = entry.clone()
+					if p > e {
+						guard.push(arena.ge(c_here, cut[p - 1]))
+					} else {
+						guard.push(arena.ge(c_here, c_before))
+					}
+					if p < m {
+						guard.push(arena.le(c_here, cut[p]))
+					}
+					let moved = loop_phase_scaled(arena, d, arena.sub(c_here, from))
+					guard.push(arena.equal(y_here, arena.add(sum, moved)))
+					disjuncts.push(arena.and(guard))
+					if p < m {
+						let passed = loop_phase_scaled(arena, d, arena.sub(cut[p], from))
+						sum = arena.add(sum, passed)
+						from = cut[p]
+					}
+				}
+			}
+			if disjuncts.len() >= 2 {
+				found.push((arena.or(disjuncts), loop_phases_origin()))
+			}
+		}
+	}
 	return found
 }
 
