@@ -363,6 +363,12 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
     let words = world.here.words;
     let mut leaving: Vec<&Expr> = vec![];
     check_function_leaving_in(body, &mut leaving);
+    if !body.stmts.is_empty() {
+        match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
+            Stmt::Expr(value) => { leaving.push(value); },
+            _ => { },
+        }
+    }
     for each in visited_in_block(body) {
         match each {
             Expr::Return(value, _) => {

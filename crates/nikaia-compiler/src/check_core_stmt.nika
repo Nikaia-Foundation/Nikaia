@@ -760,6 +760,34 @@ fn check_core_stmt_a_part_of_an_unchanged_let(
 	}
 }
 
+/// A field path whose root is a `let mut` the function owns (#3958): no
+/// parameter, no view of a place, no `for` binding.
+fn check_core_stmt_a_part_of_an_owned_let_mut(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => match base {
+			Expr::Variable(symbol, _) => check_core_stmt_an_owned_let_mut(
+				state,
+				f"{world.words.resolve(symbol)}",
+			),
+			else => check_core_stmt_a_part_of_an_owned_let_mut(state, world, base),
+		},
+		else => false,
+	}
+}
+
+/// A name bound by a `let mut` that owns its value.
+fn check_core_stmt_an_owned_let_mut(state: ref CheckState, name: ref String) -> bool sync {
+	if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(name) {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	return local.written_mut && local.without_mut == null && !local.changing && local.view_of == ""
+}
+
 /// A name bound by a `let` or a `for` without `mut`, owning its value.
 fn check_core_stmt_an_unchanged_owned_let(state: ref CheckState, name: ref String) -> bool sync {
 	if state.lent_here(name) || state.got_past_a_jump.contains(name) {
@@ -1929,8 +1957,15 @@ fn check_core_stmt_let[H: CheckHost](
 				// takes the part** (#1142): no change could reach the place through
 				// it, so it is no view (ADR-views-v5 D5), and it moves, as a part of an
 				// owned parameter does (#665).
+				// **Kept, a `let mut` over a part of a `let mut` the function owns
+				// takes the part** (ADR-views-v5 D23, #3958): returned or put away,
+				// the name holds what it holds, as one over a plain `let` does.
 				let owned_root = check_core_stmt_a_part_of_an_owned_parameter(state, world, value)
 					|| (mutable && check_core_stmt_a_part_of_an_unchanged_let(state, world, value))
+					|| (mutable
+							&& names.len() == 1
+							&& state.flow.kept_names.contains(world.words.resolve(names[0]))
+							&& check_core_stmt_a_part_of_an_owned_let_mut(state, world, value))
 				moved_out = a_name_or_a_field(value) && owned_root && state.findings.len() == before
 				handing_refused = state.findings.len() > before
 				check_core_places_give_handle(state, world, value, found, span)
@@ -2676,7 +2711,9 @@ fn check_core_stmt_let[H: CheckHost](
 				state,
 				world,
 				value,
-				state.a_package_copy(world, bound) || viewed_struct_field,
+				state.a_package_copy(world, bound)
+					&& !state.flow.kept_names.contains(world.words.resolve(names[0]))
+					|| viewed_struct_field,
 				span,
 			)
 		}

@@ -603,11 +603,12 @@ fn check_function_shrunk_leaves(
 	}
 }
 
-/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned,
-/// stored into a place that is not a local, or put into a container
-/// (`push`, `insert`, ...). Syntactic, because it is asked at the `let`,
-/// before the uses have been walked: a `let` over a part of a `mut` place
-/// that binds such a name takes the part, one that binds another views it.
+/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
+/// (by `return` or as the body's last value, #3958), stored into a place
+/// that is not a local, or put into a container (`push`, `insert`, ...).
+/// Syntactic, because it is asked at the `let`, before the uses have been
+/// walked: a `let` over a part of a `mut` place that binds such a name takes
+/// the part, one that binds another views it.
 fn check_function_kept_names(
 	world: ref CheckWorld,
 	body: ref Block,
@@ -615,6 +616,13 @@ fn check_function_kept_names(
 	let words = world.here.words
 	let mut leaving: Vec[ref Expr] = []
 	check_function_leaving_in(body, leaving)
+	// The body's last value is returned too (#3958).
+	if body.stmts.len() > 0 {
+		match body.stmts[body.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push(value),
+			else => {},
+		}
+	}
 	for each in visited_in_block(body) {
 		match each {
 			Expr::Return(value, _) => {
@@ -1743,7 +1751,9 @@ fn check_function_fn[H: CheckHost](
 	if by_value {
 		state.facts.by_value_self.insert(key.clone())
 	}
-	let lent: Receiver? = if by_value { Receiver { is_ref: false, is_mut: false, is_keep: false } } else {
+	let lent: Receiver? = if by_value {
+		Receiver { is_ref: false, is_mut: false, is_keep: false }
+	} else {
 		receiver?.clone()
 	}
 	let outer_borrowing = state.borrowing_self
