@@ -1,0 +1,20 @@
+Gate: red short-checks
+running 5 tests
+program "a_cycle_of_files_is_cut_where_it_loses_fewest_bounds" (tests/a_cycle_of_files_is_cut_where_it_loses_fewest_bounds.nika) ... ok
+program "a_guard_comparing_a_name_with_text_bounds_its_branch" (tests/a_guard_comparing_a_name_with_text_bounds_its_branch.nika) ... ok
+program "a_list_element_past_a_block_that_jumps_is_read_as_a_view" (tests/a_list_element_past_a_block_that_jumps_is_read_as_a_view.nika) ... ok
+program "a_method_of_another_file_changes_only_what_it_takes_mut" (tests/a_method_of_another_file_changes_only_what_it_takes_mut.nika) ... FAILED
+program "a_private_function_takes_the_bounds_its_callers_in_another_file_prove" (tests/a_private_function_takes_the_bounds_its_callers_in_another_file_prove.nika) ... ok
+
+failures:
+
+--- program "a_method_of_another_file_changes_only_what_it_takes_mut" (tests/a_method_of_another_file_changes_only_what_it_takes_mut.nika)
+standard output (- expected, + printed):
+  --- src/main.nika
+  --- src/user.nika
++ 7  args[1]  proved
+- 7  args[1]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+  15  args[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+  --- src/w.nika
+
+test result: FAILED. 4 passed; 1 failed
