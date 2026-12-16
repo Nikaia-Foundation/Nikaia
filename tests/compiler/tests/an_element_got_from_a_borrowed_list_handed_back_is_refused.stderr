@@ -1,0 +1,29 @@
+error[NK1104]: You're returning a view of a `P`, but the function is declared to return `P?`.
+   --> tests/an_element_got_from_a_borrowed_list_handed_back_is_refused.nika:16:15
+    |
+ 16 | 		e => return e,
+    |               ^
+    |
+    = help: Make it a `P?`.
+error[NK1104]: You're returning a view of a `P`, but the function is declared to return `P?`.
+   --> tests/an_element_got_from_a_borrowed_list_handed_back_is_refused.nika:23:8
+    |
+ 23 | 		e => e,
+    |        ^
+    |
+    = help: Make it a `P?`.
+error[NK1104]: You're returning a view of a `Vec[i64]`, but the function is declared to return `Vec[i64]?`.
+   --> tests/an_element_got_from_a_borrowed_list_handed_back_is_refused.nika:30:15
+    |
+ 30 | 		e => return e,
+    |               ^
+    |
+    = help: Make it a `Vec[i64]?`.
+error[NK1104]: You're returning a view of a `P`, but the function is declared to return `P?`.
+   --> tests/an_element_got_from_a_borrowed_list_handed_back_is_refused.nika:37:15
+    |
+ 37 | 		e => return e,
+    |               ^
+    |
+    = help: Make it a `P?`.
+4 type errors

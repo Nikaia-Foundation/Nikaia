@@ -340,7 +340,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
             if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
-            if check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) { state.flow.lent_tuple_reads.insert(node_key(expr), read.clone()); }
+            let lent_value = check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) || check_core_a_got_value(&state, world, expr, &read);
+            if lent_value { state.flow.lent_value_reads.insert(node_key(expr), read.clone()); }
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
             read

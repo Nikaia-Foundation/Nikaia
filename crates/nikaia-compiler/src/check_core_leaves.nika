@@ -1414,7 +1414,9 @@ fn check_core_a_lent_tuple_handed_back(
 		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
 		else => return false,
 	}
-	if expected.is_a_view() || !check_core_a_lent_tuple(state, world, name, found) {
+	let lent = check_core_a_lent_tuple(state, world, name, found)
+		|| check_core_a_got_value(state, world, given, found)
+	if expected.is_a_view() || !lent {
 		return false
 	}
 	check_core_a_lent_value_handed_back(state, world, given, found, expected, span)
@@ -1447,6 +1449,29 @@ fn check_core_a_lent_tuple(
 	return state.does_not_copy(world, held)
 }
 
+/// **Whether a name is an arm's binding out of a `std` `get`** (#1562,
+/// #3979): `Some(e)` over the `Option<&T>` binds the `&T`, though its type
+/// here is the `T`, so handed back whole it is a view of the element, as
+/// the arm over `slots[0]` binds it. A value that copies is copied out.
+fn check_core_a_got_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+) -> bool sync {
+	if state.narrowing.got_refs.is_empty()
+		|| found.is_a_view()
+		|| holds_a_view(found)
+		|| !state.a_lent_arm_part(world, given) {
+			return false
+		}
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	return state.does_not_copy(world, held)
+}
+
 /// Whether a type is a tuple of some parts.
 fn check_core_a_tuple_type(ty: ref Ty) -> bool {
 	return match ty {
@@ -1455,22 +1480,23 @@ fn check_core_a_tuple_type(ty: ref Ty) -> bool {
 	}
 }
 
-/// **A function's last value that is a lent tuple read** (#3978), as a
+/// **A function's last value that is a lent tuple read** (#3978), or an
+/// arm's binding out of a `get` (#3979), as a
 /// `return` of it is (`check_core_a_lent_tuple_handed_back`): each value
 /// the last value can come to is asked, through the arms of a `match` or
 /// an `if`, by the reads found while their scopes stood.
-fn check_core_a_lent_tuple_last(
+fn check_core_a_lent_value_last(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	expected: ref Ty,
 	span: ref Span,
 ) -> bool sync {
-	if expected.is_a_view() || state.flow.lent_tuple_reads.is_empty() {
+	if expected.is_a_view() || state.flow.lent_value_reads.is_empty() {
 		return false
 	}
 	for leaf in state.value_leaves(world, value) {
-		let read = state.flow.lent_tuple_reads.get(node_key(check_peeled(leaf))) ?? continue
+		let read = state.flow.lent_value_reads.get(node_key(check_peeled(leaf))) ?? continue
 		let found = read.clone()
 		check_core_a_lent_value_handed_back(state, world, leaf, found, expected, span)
 		return true

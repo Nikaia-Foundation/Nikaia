@@ -796,7 +796,8 @@ pub(crate) fn check_core_a_lent_tuple_handed_back(state: &mut CheckState, world:
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
         _ => return false,
     };
-    if expected.is_a_view() || !check_core_a_lent_tuple(&state, world, &name, found) { return false; }
+    let lent = check_core_a_lent_tuple(&state, world, &name, found) || check_core_a_got_value(&state, world, given, found);
+    if expected.is_a_view() || !lent { return false; }
     check_core_a_lent_value_handed_back(state, world, given, found, expected, span);
     true
 }
@@ -816,6 +817,17 @@ pub(crate) fn check_core_a_lent_tuple(state: &CheckState, world: &CheckWorld<'_,
     state.does_not_copy(world, &held)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_got_value(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty) -> bool {
+    if state.narrowing.got_refs.is_empty() || found.is_a_view() || holds_a_view(found) || !state.a_lent_arm_part(world, given) { return false; }
+    let held: Ty = match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => found.clone(),
+    };
+    state.does_not_copy(world, &held)
+}
+
 pub(crate) fn check_core_a_tuple_type(ty: &Ty) -> bool {
     match ty {
         Ty::Tuple(parts) => !parts.is_empty(),
@@ -825,10 +837,10 @@ pub(crate) fn check_core_a_tuple_type(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_lent_tuple_last(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, expected: &Ty, span: &Span) -> bool {
-    if expected.is_a_view() || state.flow.lent_tuple_reads.is_empty() { return false; }
+pub(crate) fn check_core_a_lent_value_last(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, expected: &Ty, span: &Span) -> bool {
+    if expected.is_a_view() || state.flow.lent_value_reads.is_empty() { return false; }
     for leaf in state.value_leaves(world, value) {
-        let read = match state.flow.lent_tuple_reads.get(&node_key(check_peeled(leaf))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let read = match state.flow.lent_value_reads.get(&node_key(check_peeled(leaf))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let found = read.clone();
         check_core_a_lent_value_handed_back(state, world, leaf, &found, expected, span);
         return true;
