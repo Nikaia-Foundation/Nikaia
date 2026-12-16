@@ -86,6 +86,11 @@ pub fn set_locked(locked: bool) {
     LOCKED.store(locked, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the books opened after this are `--locked` builds'.
+pub fn locked() -> bool {
+    LOCKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// **Whether this build is `--search-unproved`** (D19 as amended on
 /// 2026-11-30): a value the command line hands through to every book
 /// [`Book::read`] opens (ADR-platform-layer-v1).
@@ -94,6 +99,11 @@ static SEARCH_UNPROVED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// Open the books after this as `--search-unproved` builds' or not.
 pub fn set_search_unproved(on: bool) {
     SEARCH_UNPROVED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the books opened after this are `--search-unproved` builds'.
+pub fn searching_unproved() -> bool {
+    SEARCH_UNPROVED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Where a searched question was asked (D22): the file, the line and the
@@ -115,6 +125,11 @@ pub fn with_units<R>(units: Vec<(PathBuf, String)>, run: impl FnOnce() -> R) -> 
     let out = run();
     UNITS.with(|held| held.replace(outer));
     out
+}
+
+/// The files [`with_units`] names, in order, with their texts.
+pub fn units_here() -> Vec<(PathBuf, String)> {
+    UNITS.with(|held| held.borrow().clone())
 }
 
 /// `run` in the file [`with_units`] names at place `at`, or as it is where
