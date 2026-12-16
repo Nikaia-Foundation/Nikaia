@@ -1009,7 +1009,7 @@ impl EmitState {
 				return
 			}
 		if deref {
-			out.push("*")
+			out.push(self.emit_read_star(world, walk, scope.function, base))
 		}
 		let name = f"__nikaia_at_{walk.held.len()}"
 		out.push(f"{{ let {name} = ")
@@ -1019,6 +1019,40 @@ impl EmitState {
 		self.emit_core_index_read_in(world, walk, out, host, base, index, false, depth, flow, scope)
 		walk.held.remove(key)
 		out.push(" }")
+	}
+
+	/// **A name whose list holds its views of text** (ADR-tether-v1 D12,
+	/// #2908): each entry is a `Held` below, as `emit_stmt_held_type_of`
+	/// says; a list of structs of views, read through its handles
+	/// (`reads_through_handle`, D17), is not one.
+	fn emit_held_list(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		list: ref Expr,
+	) -> bool {
+		return match list {
+			Expr::Variable(name, _) => self.emit_stmt_held_type_of(walk, function, emit_text(world, name)) != null
+				&& !self.reads_through_handle(world, walk, function, list),
+			else => false,
+		}
+	}
+
+	/// What a read of an element starts with: `*` for the element, and for
+	/// one of a list that holds its views `&**`, the view its `Held` holds
+	/// (#2908), as the element of a list of views is.
+	fn emit_read_star(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		base: ref Expr,
+	) -> String {
+		if self.emit_held_list(world, walk, function, base) {
+			return "&**"
+		}
+		return "*"
 	}
 
 	fn emit_core_index_read_in[H: EmitHost](
@@ -1066,7 +1100,7 @@ impl EmitState {
 		// both share the one closure.
 		let shares = deref && !slicing && self.facts.kept_fn_reads.contains(node_key(base))
 		if deref && !slicing && !shares {
-			out.push("*")
+			out.push(self.emit_read_star(world, walk, scope.function, base))
 		}
 		let nested = self.emit_read_nested(world, walk, scope.function, base)
 		// **An index proved inside is read without its check** (ADR-prover-checks-v2 D4): the

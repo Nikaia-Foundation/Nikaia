@@ -1875,7 +1875,14 @@ impl EmitState {
 			return
 		}
 		if arity < 0 {
+			let lent_here = out.buf.ends_with("&")
 			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
+			// **A list that holds its views, lent where a list of views is
+			// read** (ADR-tether-v1 D12, #2908): a list of the views its
+			// `Held`s hold, made for the call.
+			if lent_here && self.emit_held_list(world, walk, scope.function, arg) {
+				out.push(".iter().map(|h| &**h).collect::<Vec<&str>>()")
+			}
 			return
 		}
 		// **A function that never pauses, run where a pause may happen** (#516):

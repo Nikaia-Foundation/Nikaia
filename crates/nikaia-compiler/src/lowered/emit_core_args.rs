@@ -939,7 +939,9 @@ impl EmitState {
             return Ok(());
         }
         if arity < 0 {
+            let lent_here = out.buf.ends_with('&');
             self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
+            if lent_here && self.emit_held_list(world, &walk, &scope.function, arg) { out.push(".iter().map(|h| &**h).collect::<Vec<&str>>()"); }
             return Ok(());
         }
         let mut names: Vec<String> = vec![];
