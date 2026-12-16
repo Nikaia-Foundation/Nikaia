@@ -642,8 +642,17 @@ pub(crate) fn check_core_call_on_failing_fn(ty: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_over_a_stream(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    match receiver {
+        Expr::MethodCall { receiver: below, .. } => { let below = nikaia_std::boxed::open(below); check_core_call_on_over_a_stream(world, below) },
+        _ => check_core_a_stream_call(world, receiver),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[Expr], through: &[i64], seen: &CheckGuarded, key: &str, on: &Ty, node: i64, lazy: bool) -> bool {
+pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[Expr], through: &[i64], seen: &CheckGuarded, key: &str, on: &Ty, node: i64, lazy: bool, over_a_stream: bool) -> bool {
     let mut failed = false;
     for at in through.iter() {
         let at = *at;
@@ -656,7 +665,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
         thrown.reserve(seen.thrown.iter().size_hint().0); for error in seen.thrown.iter() { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
         if seen.unanswered || thrown.is_empty() { thrown = vec![String::from("?")]; }
         let below = sequence_failures(on); #[allow(unused_mut, clippy::redundant_locals)] let mut thrown = thrown;
-        if shape_failing_items(on) && !below.is_empty() {
+        if (shape_failing_items(on) || over_a_stream && shape_pauses(on)) && !below.is_empty() {
             if nikaia_std::list::contains(&below, &"?") || nikaia_std::list::contains(&thrown, &"?") { thrown = vec![String::from("?")]; } else {
                 let mut joined: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for error in below.iter() { joined.insert(nikaia_std::block::Text::from(error.to_string())); }
@@ -1423,7 +1432,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
         state.flow.caught = outer_caught;
         state.flow.guarded = outer_guarded;
-        failed_through = check_core_call_on_failed_through(state, args, &through, &seen, key, on, node, hands_back_a_sequence || race_first_ok_end);
+        failed_through = check_core_call_on_failed_through(state, args, &through, &seen, key, on, node, hands_back_a_sequence || race_first_ok_end, check_core_call_on_over_a_stream(world, receiver));
     }
     if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { check_core_call_code_args(state, world, (callee).as_ref(), key, args, span); } else { check_core_call_std_code_args(state, world, (callee).as_ref(), key, args, parallel, span); }
     if parallel && (entry == "map" || entry == "filter" || entry == "for_each") && args.len() == 1 { check_walks_a_lambda_against_itself(state, world, on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
