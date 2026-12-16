@@ -341,7 +341,7 @@ pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[
         let path = match features_reader_path(&item.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         offered.push(format!("{}::{}", package, path));
         let book = nikaia_std::index::or(path.split("::").next(), || "");
-        if !offered.contains(&format!("{}::{}", package, book)) { offered.push(format!("{}::{}", package, book)); }
+        if !nikaia_std::list::contains(&offered, &format!("{}::{}", package, book)) { offered.push(format!("{}::{}", package, book)); }
     }
     roots.reserve(feature.entries.iter().size_hint().0); for entry in feature.entries.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();

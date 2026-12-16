@@ -417,6 +417,8 @@ pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &Ch
             Expr::Coalesce { .. } => check_core_method_text_items(on),
             Expr::If { .. } => check_core_method_text_items(on),
             Expr::Match { .. } => check_core_method_text_items(on),
+            Expr::LitInterpolated { .. } => check_core_method_text_items(on),
+            Expr::Binary { .. } => check_core_method_text_items(on),
             _ => false,
         };
         if text { state.facts.text_in_lists.insert(id_of(receiver) as i64); }
