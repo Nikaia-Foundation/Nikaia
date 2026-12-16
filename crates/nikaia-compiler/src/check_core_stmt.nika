@@ -2596,9 +2596,11 @@ fn check_core_stmt_let[H: CheckHost](
 	if of_a_map && ty == null {
 		match bound {
 			Ty::Nullable(inner) => {
+				// A list's `get` copies one out by itself (`copied_walks`, #3982).
 				if check_core_stmt_a_tuple(inner)
 					&& !state.takes_away(world, inner)
-					&& state.flow.map_read_sites.contains(id_of(value) as i64) {
+					&& state.flow.map_read_sites.contains(id_of(value) as i64)
+					&& !state.facts.copied_walks.contains(id_of(value) as i64) {
 					let added = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			},
