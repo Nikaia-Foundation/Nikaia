@@ -93,6 +93,22 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_walked_failure(&mut self, over: &Ty) {
+        if self.flow.swallowed.is_some() || self.current.is_none() { return; }
+        let fails: Vec<String> = match over {
+            Ty::Seq { fails, .. } => fails.copy_owned(),
+            _ => return,
+        };
+        let current: String = nikaia_std::index::or(match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let mut calls: CheckMethodCalls = nikaia_std::index::or(self.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+        for error in fails.iter() { if error != "?" { calls.joined.insert(nikaia_std::block::Text::from(error.to_string())); } }
+        self.methods.insert(current, calls);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn pausing_step(&mut self, over: &Ty, span: &Span) {
         let pauses = match over {
             Ty::Seq { pauses, .. } => { let pauses = *pauses; pauses },
@@ -143,6 +159,7 @@ impl CheckState {
             Ty::Seq { fails, .. } => { if fails.len() == 1 { self.facts.single_step_errors.insert(span.start as i64, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&fails, (0) as usize) }).to_string())); } },
             _ => { },
         }
+        if !handled { self.a_walked_failure(over); }
         if self.flow.throwing || handled { return; }
         self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }

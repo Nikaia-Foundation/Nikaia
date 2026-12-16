@@ -2288,6 +2288,7 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	if seq_throws && walks && !hands_back_a_sequence {
 		state.a_walk_of_a_failing_sequence(world, method, span)
+		state.a_walked_failure(on)
 	}
 	let written: String = f"{world.words.resolve(method)}"
 	if !sync_close {

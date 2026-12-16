@@ -1289,7 +1289,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         Ty::Seq { fails, .. } => !fails.is_empty(),
         _ => false,
     };
-    if seq_throws && walks && !hands_back_a_sequence { state.a_walk_of_a_failing_sequence(world, method, span); }
+    if seq_throws && walks && !hands_back_a_sequence {
+        state.a_walk_of_a_failing_sequence(world, method, span);
+        state.a_walked_failure(on);
+    }
     let written: String = format!("{}", world.words.resolve(method));
     if !sync_close { state.a_pausing_method_in_a_sync_body(key, contract, span); }
     let own = state.inside_a_door;
