@@ -33,7 +33,10 @@ pub fn written_ty(
 	}
 	// **`never`, what a function that never comes back hands back**
 	// (ADR-never-v1 D1): the type a jump has (Part I 7.1).
-	if names.resolve(ty.name) == "never" && !ty.is_tuple && ty.code == null && ty.generics.len() == 0 {
+	if names.resolve(ty.name) == "never"
+		&& !ty.is_tuple
+		&& ty.code == null
+		&& ty.generics.len() == 0 {
 		if ty.is_nullable {
 			return Ty::Nullable(Ty::Never)
 		}
@@ -233,8 +236,8 @@ fn code_lends_at(names: ref winnow_grammar::InternerContext, ty: ref Type, at: i
 		|| part.is_tuple
 		|| part.is_slice
 		|| part.code != null {
-			return false
-		}
+		return false
+	}
 	let name = names.resolve(part.name)
 	return !part.generics.is_empty()
 		|| !(a_number_name(name) || name == "int" || name == "bool" || name == "char" || name == "scalar")
@@ -370,7 +373,29 @@ fn declared_function(
 		let subject = receiver ?? return null
 		let owner = target?.clone() ?? "Self"
 		let self_name: String = "self"
-		params.push((self_name, Ty::Named { name: owner, args: [], view: subject.is_ref }))
+		// **A generic type's receiver carries its arguments** (#3993): in
+		// `impl Store[T] for Shelf[T]` it is `Shelf[$T]`, as `std.contracts`
+		// writes `self: ref Vec[T]`, so a caller in another package binds `T`
+		// from the receiver it calls on.
+		let mut subject_ty = Ty::Named { name: owner, args: [], view: subject.is_ref }
+		match itself {
+			null => {},
+			written => {
+				match written {
+					Ty::Named { name, args, .. } => {
+						if args.len() > 0 {
+							subject_ty = Ty::Named {
+								name: name.clone(),
+								args: args.clone(),
+								view: subject.is_ref,
+							}
+						}
+					},
+					else => {},
+				}
+			},
+		}
+		params.push((self_name, subject_ty))
 		// **The declaration and not the body** (ADR-views-v5 D3): `&mut self` is
 		// the claim.
 		mutates = subject.is_mut && subject.is_ref
