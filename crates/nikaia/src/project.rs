@@ -3509,6 +3509,13 @@ thread_local! {
     static PROOFS_WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// **Whether the member lowered now has its `nikaia.proofs` written after**
+/// (or checked, under `--locked`): a walk the user cache kept is then taken
+/// only where the book holds every answer it asked (ADR-prover-loops-v1 D19).
+pub fn proofs_written() -> bool {
+    PROOFS_WRITTEN.with(|written| written.get())
+}
+
 impl Project {
     /// Find the project governing `start` and read its manifest.
     ///

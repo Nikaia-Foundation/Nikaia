@@ -311,7 +311,9 @@ fn count(
 	} else {
 		f"{parts[0]} {wrap} {parts[1]}"
 	}
-	let r = sh(f"cd {repo} && {run} > {out}.stdout 2> {out}.log")
+	// Every walk afresh (ADR-prover-loops-v1 D19): a walk the user cache
+	// kept from an earlier run is not counted.
+	let r = sh(f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {run} > {out}.stdout 2> {out}.log")
 	if r.code != 0 {
 		let tail = sh(f"tail -20 {out}.log").stdout
 		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
