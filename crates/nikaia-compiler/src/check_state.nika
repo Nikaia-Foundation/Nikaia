@@ -312,7 +312,8 @@ pub struct CheckPendingHandle {
 	/// The handover, as a taking, for `first_read_after`.
 	pub taken: CheckTaken,
 	/// A text name assigned to another (`texts_read_again`, #3983), not a
-	/// handle.
+	/// handle; with `task`, an owned text a lazy step's lambda takes
+	/// (`step_text_clones`, #3999).
 	pub text: bool,
 }
 

@@ -1121,6 +1121,24 @@ impl CheckState {
 		self.a_handle_pending(name, task, name, true, false, taken)
 	}
 
+	/// **An owned text a lambda a lazy step keeps takes** (#3999): moved
+	/// into the lambda `lambda` where nothing reads it after the step's call
+	/// `span`; the reads inside the lambda are its own.
+	fn a_text_a_step_takes(ref mut self, name: ref String, lambda: i64, span: ref Span) sync {
+		let taken = CheckTaken {
+			path: name.clone(),
+			ty: Ty::Unknown,
+			from: span.end as i64,
+			at: span.end as i64,
+			seq: -1,
+			choices: self.branch.clone(),
+			until: null,
+			to: "",
+			binding: self.binding_id(name),
+		}
+		self.a_handle_pending(name, lambda, name, true, true, taken)
+	}
+
 	// Duplicated at once (nothing recorded) where the name is not this body's
 	// own, is lent to it, or a loop or a lambda around its binding hands it
 	// on again; else decided at the end of the body.
@@ -1171,7 +1189,9 @@ impl CheckState {
 				|| self.first_read_after(one.taken) != null {
 					continue
 				}
-			if one.text {
+			if one.text && one.task {
+				self.facts.step_text_clones.remove((one.node, one.field.clone()))
+			} else if one.text {
 				self.facts.texts_read_again.remove(one.node)
 			} else if one.task {
 				self.facts.task_handles.remove((one.node, one.field.clone()))

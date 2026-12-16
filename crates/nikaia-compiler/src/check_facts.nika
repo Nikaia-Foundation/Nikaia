@@ -779,6 +779,10 @@ pub struct CheckFacts {
 	/// lambda (#2933): the step may outlive the names, so the lowering
 	/// writes a `move` closure, each one read a copy and none changed.
 	pub moving_lambdas: collections::BTreeSet[i64],
+	/// **An owned text such a lambda reads and something reads after the
+	/// step**, by the lambda and the name (#3999): the lowering clones it
+	/// into the closure; at its last read it moves in.
+	pub step_text_clones: collections::BTreeSet[(i64, String)],
 	/// **A lambda's parameter handed a view of an open number's item**, by
 	/// the lambda and the parameter's place (#1748): the parameter is the
 	/// number, so the lowering takes it out with the pattern `&a`.
@@ -1716,6 +1720,7 @@ impl CheckFacts {
 			defaulted_entries: collections::BTreeMap(),
 			filter_patterns: collections::BTreeSet(),
 			moving_lambdas: collections::BTreeSet(),
+			step_text_clones: collections::BTreeSet(),
 			copied_item_params: collections::BTreeSet(),
 			copied_mut_item_params: collections::BTreeSet(),
 			copied_entry_lambdas: collections::BTreeSet(),

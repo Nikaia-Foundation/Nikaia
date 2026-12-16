@@ -206,6 +206,12 @@ impl EmitState {
             return Ok(());
         }
         let pauses = self.facts.pausing_lambdas.contains_key(&node_key(node)) || self.facts.run_lambdas.contains(&node_key(node));
+        let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for each in self.facts.step_text_clones.iter() { if each.0 == node_key(node) { cloned.push_in(emit_local_name(&self.facts.comptime_names, &each.1), nikaia_std::block::place::Block); } }
+        if !cloned.is_empty() {
+            out.push("{ ");
+            for name in cloned.iter() { out.push(&format!("let {} = {}.clone(); ", name, name)); }
+        }
         if pauses { out.push("async "); }
         let blocked = !pauses && self.facts.blocked_lambdas.contains(&node_key(node));
         if blocked { out.push("nikaia_std::par::in_block("); }
@@ -274,11 +280,13 @@ impl EmitState {
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
             out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
             if blocked { out.push(")"); }
+            if !cloned.is_empty() { out.push(" }"); }
             return Ok(());
         }
         self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &return_tail)?;
         if blocked { out.push(")"); }
         if copied && pauses { out.push(&format!(".await; *__nikaia_slot = {}; }}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!(")(); *__nikaia_slot = {}; }}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
+        if !cloned.is_empty() { out.push(" }"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

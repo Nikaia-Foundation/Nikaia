@@ -861,11 +861,27 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             _ => { },
         }
     }
+    if !check_core_method_a_lazy_step(&name) {
+        match on {
+            Ty::Seq { .. } => { state.a_chain_ended_in_place(receiver); },
+            _ => { },
+        }
+    }
     if check_core_method_a_lazy_step(&name) && args.len() == 1 {
         match on {
             Ty::Seq { .. } => {
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-                    Expr::Closure { params, body, .. } => { if state.a_lambda_reads_only_copies(world, params, body) { state.facts.moving_lambdas.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } },
+                    Expr::Closure { params, body, .. } => {
+                        let moved = state.a_lambda_a_step_moves(world, params, body);
+                        if moved.is_some() {
+                            let lambda = id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64;
+                            state.facts.moving_lambdas.insert(lambda);
+                            for text in nikaia_std::index::or(moved, || vec![].into()) {
+                                state.facts.step_text_clones.insert((lambda, nikaia_std::block::Text::from(text.to_string())));
+                                state.a_text_a_step_takes(&text, lambda, span);
+                            }
+                        }
+                    },
                     _ => { },
                 }
             },

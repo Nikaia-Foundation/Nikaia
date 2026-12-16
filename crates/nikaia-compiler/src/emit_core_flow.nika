@@ -354,6 +354,21 @@ impl EmitState {
 		// (#1046): the same `async` closure the lambda written into the call is.
 		let pauses = self.facts.pausing_lambdas.contains_key(node_key(node))
 			|| self.facts.run_lambdas.contains(node_key(node))
+		// **An owned text a lazy step's lambda reads and something reads
+		// after the step is cloned into it** (#3999): a block around the
+		// closure, so the name outside keeps its own.
+		let mut cloned: Vec[String] = []
+		for each in self.facts.step_text_clones {
+			if each.0 == node_key(node) {
+				cloned.push(emit_local_name(self.facts.comptime_names, each.1))
+			}
+		}
+		if cloned.len() > 0 {
+			out.push("{ ")
+			for name in cloned {
+				out.push(f"let {name} = {name}.clone(); ")
+			}
+		}
 		if pauses {
 			out.push("async ")
 		}
@@ -364,8 +379,8 @@ impl EmitState {
 		if blocked {
 			out.push("nikaia_std::par::in_block(")
 		}
-		// **A lambda a lazy step keeps takes the copies it reads** (#2933):
-		// the step may outlive them.
+		// **A lambda a lazy step keeps takes the copies and texts it reads**
+		// (#2933, #3999): the step may outlive them.
 		if self.facts.moving_lambdas.contains(node_key(node)) {
 			out.push("move ")
 		}
@@ -493,6 +508,9 @@ impl EmitState {
 			if blocked {
 				out.push(")")
 			}
+			if cloned.len() > 0 {
+				out.push(" }")
+			}
 			return
 		}
 		self.emit_core_block(world, walk, out, host, body, depth, inside, inside_scope, return_tail)
@@ -503,6 +521,9 @@ impl EmitState {
 			out.push(f".await; *__nikaia_slot = {names[0]}; }}")
 		} else if copied {
 			out.push(f")(); *__nikaia_slot = {names[0]}; }}")
+		}
+		if cloned.len() > 0 {
+			out.push(" }")
 		}
 	}
 
