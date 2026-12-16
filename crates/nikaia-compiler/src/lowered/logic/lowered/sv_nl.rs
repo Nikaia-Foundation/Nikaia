@@ -295,7 +295,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let mut changed = nl.lemmas.copy_owned();
     for i in 0..changed.len() as i64 {
         let s = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.schema.to_string());
-        if s == "point" || s == "tangent" || s == "pow2-point" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).a = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.a, &sv_int(1)) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else if s == "divpoint" || s == "division" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).b = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.b, &sv_int(1)) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else { continue; }
+        if s == "point" || s == "tangent" || s == "pow2-point" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).a = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.a, &SV_ONE) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else if s == "divpoint" || s == "division" { (*unsafe { nikaia_std::proven::slot(&mut changed, (i) as usize) }).b = match sv_rat_add(&unsafe { nikaia_std::proven::read(&changed, (i) as usize) }.b, &SV_ONE) { Some(__nikaia_value) => __nikaia_value, None => return out }; } else { continue; }
         let verdict = match sv_lemma_check(&arena, &script.assertions, goal, &reals, &defs, &changed, &steps) {
             None => "refused (not an instance)",
             Some(ref v) => if v.ok { "accepted" } else { "refused" },

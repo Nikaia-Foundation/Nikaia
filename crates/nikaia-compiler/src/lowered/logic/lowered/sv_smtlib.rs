@@ -715,7 +715,7 @@ impl SvSmtReader {
                         acc = sv_lin_var(&self.nl_term(String::from("/"), x, y, String::from(""), true));
                         continue;
                     }
-                    let inverse = match sv_rat_div(&sv_int(1), &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
+                    let inverse = match sv_rat_div(&SV_ONE, &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                     acc = match sv_lin_scale(&acc, &inverse) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                 }
                 return SvGot::Val(SvVal::Lin(acc));

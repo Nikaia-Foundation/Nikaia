@@ -1,0 +1,32 @@
+// **A struct whose parts are shared views is a copy** (ADR-294 D9.1, #3938):
+// a view is lent again, never handed over, so a `ref Array[T]` part and a
+// struct of such copy as a number does: `a` stays usable after `let b = a`
+// and after a call takes it. (A `ref mut` part is only written at the C
+// boundary, NK1158, and is no copy; text is a value, not a view part.)
+struct Ranges {
+	all: ref Array[(u8, u8)],
+}
+
+struct Class {
+	ranges: Ranges,
+	tag: u8,
+}
+
+comptime DIGITS: Ranges = Ranges { all: [(48, 57)] }
+
+fn width(r: Ranges) -> i64 sync {
+	return r.all.len()
+}
+
+fn named(c: Class) -> i64 sync {
+	return c.tag as i64 + width(c.ranges)
+}
+
+fn main() throws {
+	let a = DIGITS
+	let b = a
+	println(f"{width(a)} {width(b)} {a.all.len()}")
+	let c = Class { ranges: a, tag: 5 }
+	let d = c
+	println(f"{named(c)} {named(d)} {c.tag}")
+}

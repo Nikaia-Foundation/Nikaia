@@ -1,0 +1,11 @@
+4 3 2 4 4 2/2
+7 6 2
+fn sum(self)
+fn swapped(self)
+fn both(self)
+fn shown(&self)
+fn grow(&mut self)
+fn value(self)
+fn all(&self)
+fn size(&self)
+fn total(&self)

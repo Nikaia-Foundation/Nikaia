@@ -657,8 +657,8 @@ impl EmitState {
 		}
 		// **A boxed field is read through its box** (ADR-246 D2):
 		// `(*base.field)` is a place that behaves as the unboxed field would.
-		// **A boxed field of a value of its own taken by `??` leaves its
-		// box** (ADR-327 D16, #2406): `nikaia_std::boxed::open(read.code)`,
+		// **A boxed field of a value of its own taken by `??`, or handed
+		// over, leaves its box** (ADR-327 D16, #2406, #3855): `nikaia_std::boxed::open(read.code)`,
 		// since the box is not `Box`, out of which `*` moves.
 		let moved = self.facts.boxed_moves.contains(node_key(node))
 		let boxed = self.facts.boxed_reads.contains(node_key(node))
@@ -774,7 +774,13 @@ impl EmitState {
 		// **A boxed field is reached through its box** (ADR-246 D2).
 		let mut place = f"__nikaia_it.{field}"
 		if self.facts.boxed_reads.contains(node_key(node)) {
-			place = f"(*__nikaia_it.{field})"
+			// **Taken by value out of a receiver of its own, it leaves its
+			// box** (ADR-327 D16, #3855), as `??` takes it.
+			if !copies && !viewed && !emit_place_already_lent(world, base) {
+				place = f"nikaia_std::boxed::open(__nikaia_it.{field})"
+			} else {
+				place = f"(*__nikaia_it.{field})"
+			}
 		}
 		// **And how the member is taken out of that view** (ADR-278 D19): a
 		// view of `String` is `&str` and a view of anything else is `&T`.
