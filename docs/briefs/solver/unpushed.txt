@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/solver/issue-3768-retry.md
+/home/user/Nikaia/docs/briefs/solver/issue-3262-retry.md
