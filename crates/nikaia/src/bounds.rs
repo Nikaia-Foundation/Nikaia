@@ -722,6 +722,7 @@ fn write_read(
     // two alike** (#3114): the ledger's check types a `String` parameter
     // before `keeps` is inferred, a view there and owned in the lowering's.
     let alike = text_twins_alike(ledgers);
+    let comptimes = nikaia_compiler::bounds_proven::bp_comptimes_read(&facts.comptime_values);
     let receivers: Vec<(&i64, &str)> = facts
         .std_receivers
         .iter()
@@ -758,7 +759,7 @@ fn write_read(
                 &facts.whole_parts,
                 &facts.whole_arms,
                 &facts.array_lengths,
-                &facts.comptime_values,
+                &comptimes,
                 &facts.list_indices,
                 &facts.text_bytes,
                 &facts.text_scalars,

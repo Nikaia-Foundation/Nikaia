@@ -1396,6 +1396,13 @@ fn number_cell(text: String) -> String {
 	return f"<td class=\"num\">{text}</td>"
 }
 
+// The cells the tables write for what is missing, built once (NK1395).
+comptime NONE_NUMBER_CELL: String = number_cell("none")
+comptime NOT_BUILT_CELL: String = number_cell("does not build")
+comptime DASH_CELL: String = number_cell("–")
+comptime NONE_WORD_CELL: String = word_cell("none")
+comptime NO_WORD_CELL: String = word_cell("no")
+
 // A Nikaia program's `n` over the Rust program's `d`, its cell marked; none
 // where either is missing.
 fn marked_cell(n: i64, d: i64) -> String {
@@ -1933,11 +1940,11 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			}
 		}
 		let shown = match off {
-			null => number_cell("none"),
+			null => NONE_NUMBER_CELL,
 			c => marked_cell(c.instructions, best),
 		}
 		out.push_str(
-			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{word_cell("no")}{count_cells(off)}{shown}</tr>\n",
+			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{NO_WORD_CELL}{count_cells(off)}{shown}</tr>\n",
 		)
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
@@ -2058,7 +2065,7 @@ fn brc_table(rows: Vec[Row], newest: String, html: bool) -> String {
 		if p.x86_64 {
 			line.push_str(brc_level_cells(rows, newest, program, "16"))
 		} else {
-			line.push_str(f"{number_cell("does not build")}{number_cell("–")}")
+			line.push_str(f"{NOT_BUILT_CELL}{DASH_CELL}")
 		}
 		line.push_str(brc_level_cells(rows, newest, program, "16-v3"))
 		line.push_str(brc_tokens_cell(rows, newest, program, p.at_most))
@@ -2109,7 +2116,7 @@ fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String
 		if theirs > 0 {
 			cells.push_str(brc_program_cell(brc_program(theirs_name)))
 		} else {
-			cells.push_str(word_cell("none"))
+			cells.push_str(NONE_WORD_CELL)
 		}
 		cells.push_str(number_cell(per_row(ours, 1)))
 		cells.push_str(number_cell(if theirs > 0 { per_row(theirs, 1) } else { "–" }))
@@ -2117,11 +2124,11 @@ fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String
 		if beside {
 			let n = count_of(rows, newest, "brc", case, "human-lehuyduc")
 			if !cpp.x86_64 && level_of("brc", case) == "x86-64" {
-				cells.push_str(number_cell("does not build"))
+				cells.push_str(NOT_BUILT_CELL)
 			} else if n > 0 {
 				cells.push_str(number_cell(per_row(n, 1)))
 			} else {
-				cells.push_str(number_cell("–"))
+				cells.push_str(DASH_CELL)
 			}
 		}
 		body.push_str(f"<tr>{cells}</tr>\n")

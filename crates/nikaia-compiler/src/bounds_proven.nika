@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "1.1"
+pub comptime WALK_VERSION: ref String = "1.2"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -1233,6 +1233,27 @@ fn bp_computed(
 	return out
 }
 
+/// **What the walk reads of the build's `comptime` values**: those
+/// [`bp_decided`] takes (a `bool` written `true` or `false`) and those
+/// [`bp_computed`] takes (a whole number an `i64` holds), so a question
+/// asks with these alone. The ledger's check computes no `comptime`
+/// (ADR-321 D1) and the lowering's does; a value the walk never reads, such
+/// as a struct, is no reason to walk the unit again.
+pub fn bp_comptimes_read(
+	values: ref collections::BTreeMap[i64, (String, String)],
+) -> collections::BTreeMap[i64, (String, String)] {
+	let mut out: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
+	for (at, value) in values {
+		let written = value.1.trim()
+		let decided = value.0 == "bool" && (written == "true" || written == "false")
+		let computed = is_whole_number(value.0) && text::parse_i64(written) != null
+		if decided || computed {
+			out.insert(at, value.clone())
+		}
+	}
+	return out
+}
+
 /// **The result summaries, added to what the callees ensure** (ADR-359
 /// D14, #1904): each a callee's conditions, beside what its ledger entry
 /// says where both have it.
@@ -1252,4 +1273,17 @@ fn bp_summed(mut context: BoundsContext, summaries: ref collections::BTreeMap[St
 		}
 		context.ensured.insert(key.clone(), joined)
 	}
+}
+
+test "a question asks with the comptime values the walk reads, not a struct's" {
+	let mut values: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
+	values.insert(1, ("bool", "true"))
+	values.insert(2, ("bool", "maybe"))
+	values.insert(3, ("u32", " 12"))
+	values.insert(4, ("SvRat", "SvRat { n: 0, d: 1 }"))
+	values.insert(5, ("i64", "x"))
+	let read = bp_comptimes_read(values)
+	assert(read.len() == 2)
+	assert(read.contains_key(1))
+	assert(read.contains_key(3))
 }
