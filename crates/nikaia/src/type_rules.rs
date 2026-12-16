@@ -72,7 +72,8 @@ fn renew(e: &Expr) -> Expr {
 /// that builds it; a method of the type that changes `self` in another file,
 /// and a field of it written, set by a `with` or handed on there, each as
 /// `tr_changed_outside` reads them, take the type's rule out of the facts at
-/// every entry of the package.
+/// every entry of the package; a field of that name counts only where the
+/// type's rules read it (`TrDeclared::read`).
 ///
 /// **Another package cannot break it unchecked** (#714): a consumer holds a
 /// write to a `pub` field, a literal and a `with` copy of the type to the
@@ -117,7 +118,7 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
         let interner = file.interner.clone();
         let fields: BTreeMap<String, BTreeSet<String>> = foreign
             .iter()
-            .map(|(name, d)| (name.clone(), d.fields.clone()))
+            .map(|(name, d)| (name.clone(), d.read.clone()))
             .collect();
         let ruled: BTreeMap<String, Ruled> = foreign
             .iter()

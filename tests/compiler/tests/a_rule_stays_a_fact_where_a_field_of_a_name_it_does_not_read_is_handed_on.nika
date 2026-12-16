@@ -1,0 +1,29 @@
+// ADR-369 D3: a type's rule is a fact at its methods' entries even where the
+// file hands a field of the same name as one of the type's to a call, when
+// no rule of the type reads a field of that name. `Table`'s rule reads
+// `mask` only; `after` hands a found match's `end` to a method, and `Table`
+// has an `end` too, which may change outside its methods without breaking
+// the rule, so `Table::bucket`'s claim is proved from the rule (std's
+// `MapTable` beside `text_lines`'s `rest.after(m.end)`).
+pub struct Table {
+	end: i64,
+	mask: i64,
+	assert(mask >= 0 && mask < 1024; message: "the mask is below the table's size"),
+}
+
+impl Table {
+	pub fn bucket(ref self, h: i64) -> i64 sync {
+		assert(self.mask < 1024)
+		return h & self.mask
+	}
+}
+
+fn after(text: String) -> String {
+	let m = text.find('|') ?? return text
+	return text.after(m.end)
+}
+
+fn main() throws {
+	let table = Table { end: 0, mask: 7 }
+	println(f"{table.bucket(13)} {after("ab|cd")}")
+}
