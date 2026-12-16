@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "2.1"
+pub comptime WALK_VERSION: ref String = "2.2"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -794,6 +794,85 @@ fn bp_context(
 	return context
 }
 
+/// **Every name a body can read a held rule through** (#2777): each
+/// variable, field, method and function its expressions name, and those of
+/// the bodies of the functions and methods of those names, transitively. A
+/// rule whose first name (`BoundsRule.a`: the field it bounds, or the method
+/// of a `result` rule) is none of them gives a walk of the body no term to
+/// read it at, so the body's walk with it proves what its walk without it
+/// did.
+fn bp_names_reached(
+	program: ref Program,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	bp_names_of(body, words, names)
+	let mut walked: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut grew = true
+	while grew {
+		grew = false
+		for item in program.items {
+			match item.node {
+				Item::Fn { name, body: inner, .. } => {
+					let named = name ?? continue
+					let at = item.span.start as i64
+					if !walked.contains(at) && names.contains(words.resolve(named)) {
+						walked.insert(at)
+						bp_names_of(inner, words, names)
+						grew = true
+					}
+				},
+				Item::Impl { methods, .. } => {
+					for method in methods {
+						match method.node {
+							Item::Fn { name, body: inner, .. } => {
+								let named = name ?? continue
+								let at = method.span.start as i64
+								if !walked.contains(at) && names.contains(words.resolve(named)) {
+									walked.insert(at)
+									bp_names_of(inner, words, names)
+									grew = true
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return names
+}
+
+/// The names `body`'s expressions name, into `names`.
+fn bp_names_of(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut names: collections::BTreeSet[String],
+) {
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Variable(name, _) => {
+				names.insert(words.resolve(name).clone())
+			},
+			Expr::Field { name, .. } => {
+				names.insert(words.resolve(name).clone())
+			},
+			Expr::MethodCall { method, .. } => {
+				names.insert(words.resolve(method).clone())
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					names.insert(words.resolve(field.name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+}
+
 /// **The bodies walked again with the rules found last** (#2777): a body
 /// walked before a method of a type it holds got its derived precondition
 /// (ADR-prover-found-facts-v1 D11, callers before callees) started from
@@ -802,9 +881,11 @@ fn bp_context(
 /// every element of `heap` a position of `place`). Each derived
 /// precondition added drops the held sets whose settle read it (#3326),
 /// so what `context.around.held` holds now was found as with all of them:
-/// a body that used fewer rules of a type is walked again, as is one whose
-/// type's rules it does not hold (that walk finds them, for the bodies
-/// after). So is each body at a place in `grown`, whose derived
+/// a body that used fewer rules of a type is walked again where one of
+/// those it did not use names a field or method the body reaches
+/// (`bp_names_reached`; elsewhere the walk would read none of them), as is
+/// one whose type's rules it does not hold (that walk finds them, for the
+/// bodies after). So is each body at a place in `grown`, whose derived
 /// precondition grew in the round before (#3454). Bodies go callers first
 /// (`order`); each walk's answers at its calls are added to the earlier
 /// ones (`derived_renote`). What either walk proves is proved:
@@ -826,6 +907,9 @@ fn bp_rules_again(
 ) {
 	for k in order {
 		let mut again = grown.contains(k)
+		// The rules held now that the body's walk did not use: walked
+		// again only where one of them can be read (`bp_names_reached`).
+		let mut added: Vec[String] = []
 		let started = used.get(k)?.clone() ?? collections::BTreeMap()
 		for (of, keys) in started {
 			let held = context.around.held.get(of) ?? {
@@ -834,9 +918,16 @@ fn bp_rules_again(
 			}
 			for rule in held {
 				if !keys.contains(rules_key(rule)) {
-					again = true
+					added.push(rule.a.clone())
 				}
 			}
+		}
+		if !again && !added.is_empty() {
+			let reached = match bodies[k].node {
+				Item::Fn { body, .. } => bp_names_reached(program, body, words),
+				else => collections::BTreeSet(),
+			}
+			again = added.iter().any(fn(a) { reached.contains(a) })
 		}
 		if !again {
 			continue
