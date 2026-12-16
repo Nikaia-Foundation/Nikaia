@@ -77,7 +77,7 @@ pub fn tr_a_rule(words: &winnow_grammar::InternerContext, rule: &Expr, span: Spa
                 if words.resolve(option.name) != "message" { return None; }
                 message = Some(option.value.clone());
             }
-            return Some(TrRule { claim: (*(&args[0])).clone(), message, span });
+            return Some(TrRule { claim: (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), message, span });
         },
         _ => return None,
     }

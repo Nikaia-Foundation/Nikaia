@@ -346,6 +346,9 @@ fn fmt_joins(before: ref Vec[FmtToken], line: ref Vec[FmtToken]) -> bool sync {
 	if last.kind == FmtKind::Comment || last.multi {
 		return false
 	}
+	if line.len() == 0 {
+		return false
+	}
 	let first = line[0].clone()
 	if first.kind == FmtKind::Open && first.text == "{" {
 		// A head ends before its body's `{`: after a `{` or a lone `}`, the
@@ -667,7 +670,7 @@ impl FmtPrinter {
 				continue
 			}
 			let mut at = indent
-			if line.toks[0].kind == FmtKind::Close {
+			if line.toks.len() > 0 && line.toks[0].kind == FmtKind::Close {
 				at = self.inner()
 			}
 			self.flush(at)
@@ -692,8 +695,11 @@ impl FmtPrinter {
 	}
 
 	fn indent_of(ref self, line: ref FmtLine) -> i64 sync {
-		let first = line.toks[0].clone()
 		let inner = self.inner()
+		if line.toks.len() == 0 {
+			return inner
+		}
+		let first = line.toks[0].clone()
 		if first.kind == FmtKind::Close {
 			if inner > 0 {
 				return inner - 1
@@ -748,7 +754,7 @@ impl FmtPrinter {
 	fn emit(ref mut self, line: ref FmtLine, indent: i64) sync {
 		let shape = fmt_shape(line.toks)
 		let base = self.inner()
-		let continues = indent > base && line.toks[0].kind != FmtKind::Close
+		let continues = indent > base && line.toks.len() > 0 && line.toks[0].kind != FmtKind::Close
 		let mut head = false
 		for k in 0..<line.toks.len() {
 			let t = line.toks[k].clone()

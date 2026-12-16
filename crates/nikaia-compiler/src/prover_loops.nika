@@ -1118,7 +1118,7 @@ fn loop_block(
 							}
 							term = fresh
 						}
-					if term != null {
+					if term != null && names.len() == 1 {
 						let n = words.resolve(names[0]).clone()
 						p.unread.remove(n)
 						p.values.insert(n, term ?? 0)
@@ -1797,7 +1797,7 @@ fn loop_expr_stmt(
 			return true
 		},
 		Expr::Call { func, args, .. } => {
-			if prover_an_assert_call(func, args, span, claims) {
+			if prover_an_assert_call(func, args, span, claims) && args.len() == 1 {
 				// Past an `assert` its claim holds: proved, or checked
 				// where it is reached.
 				let mut p = path.clone()

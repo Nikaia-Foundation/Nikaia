@@ -551,8 +551,8 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                         }
                         term = Some(fresh);
                     }
-                    if term.is_some() {
-                        let n = nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string());
+                    if term.is_some() && names.len() == 1 {
+                        let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                         p.unread.remove(nikaia_std::index::as_text(&n));
                         p.values.insert(n, nikaia_std::index::or(term, || 0));
                     }
@@ -852,9 +852,9 @@ pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &S
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            if prover_an_assert_call(func, args, &span, claims) {
+            if prover_an_assert_call(func, args, &span, claims) && args.len() == 1 {
                 let mut p = path.clone();
-                let c = loop_read(arena, (&args[0]), &p, ints, &mut &mut *pinned, words, true);
+                let c = loop_read(arena, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &p, ints, &mut &mut *pinned, words, true);
                 if c.is_some() {
                     p.constraints.push(nikaia_std::index::or(c, || 0));
                     p.asserted.push(nikaia_std::index::or(c, || 0));

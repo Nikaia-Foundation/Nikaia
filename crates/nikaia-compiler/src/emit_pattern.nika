@@ -109,6 +109,9 @@ impl EmitState {
 								)
 								return
 							}
+							if args.len() == 0 {
+								return
+							}
 							out.push("(")
 							self.emit_pattern(world, walk, out, host, args[0])
 							out.push(f") @ {escaped_name(emit_text(world, name))}")

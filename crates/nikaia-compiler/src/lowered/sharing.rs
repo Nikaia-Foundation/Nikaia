@@ -578,8 +578,8 @@ impl Slots {
             let mut owner = before_last(key, "::");
             let mut named = nikaia_std::block::Text::from(key.to_string());
             if key.starts_with(AsRef::<str>::as_ref(&field_prefix)) {
-                let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
-                named = nikaia_std::block::Text::from((*(&parts[1])).to_string());
+                let (_, after) = nikaia_std::index::or(key.split_once("::"), || (key, key));
+                named = nikaia_std::block::Text::from(after.to_string());
                 owner = before_last(&named, ".");
             }
             if !self.declared_here.contains(nikaia_std::index::as_text(&owner)) { foreign.push_in((nikaia_std::block::Text::from(key.to_string()), named), nikaia_std::block::place::Block); }
