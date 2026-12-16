@@ -1,0 +1,10 @@
+error[NK2302]: `stored` keeps `text`, but `text` is not marked `keep`.
+   --> tests/a_struct_literal_that_leaves_keeps_its_text.nika:15:2
+    |
+ 15 | 	all.push(r)
+    |  ^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep text` in the signature of `stored`.
+1 view kept past the call that was given it

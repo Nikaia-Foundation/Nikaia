@@ -218,11 +218,8 @@ equates = true
 hashes = true
 
 [type."Reader"]
-fields = ["bs: ref Bytes", "pos: i64"]
-compares = true
-equates = true
-hashes = true
-tethered = ["bs"]
+fields = ["c: text::Cursor", "pos: i64"]
+tethered = ["c"]
 
 [type."Value"]
 pub = true
