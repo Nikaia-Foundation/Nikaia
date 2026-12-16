@@ -1,0 +1,40 @@
+// A catch arm naming a grammar's `ParseError` takes only that error (#3483).
+//
+// std's `ParseError` is keyed with no module, and the lowering took a bare
+// name only for an error the program declares: `ParseError { .. }` was
+// copied into the `io::IoError`'s half of the set (NK1343 `mismatched
+// types`), and `ParseError =>` bound the other error too: `f("io")` takes `else`.
+use std::fs
+
+grammar G {
+	entry rule Top -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn f(s: String) -> i64 throws {
+	if s == "io" {
+		let text = fs::read_to_string("no such file", fs::Root::Anywhere)
+		println(text)
+	}
+	let n = G::Top(s)
+	println(f"{n}")
+	return n
+}
+
+fn main() throws {
+	f("x") catch {
+		ParseError { .. } => println(f"refused: {error}"),
+		else => println("other"),
+	}
+	f("y") catch {
+		ParseError => println("refused again"),
+		else => println("other"),
+	}
+	f("io") catch {
+		ParseError => println("not reached"),
+		else => println("other"),
+	}
+	f("7") catch {
+		ParseError { .. } => println("not reached"),
+		else => println("other"),
+	}
+}
