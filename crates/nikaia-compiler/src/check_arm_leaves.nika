@@ -169,6 +169,11 @@ impl CheckState {
 				continue
 			}
 			let ty = self.arm_type_of(leaf) ?? return false
+			// **An arm that is a view already goes in as it is** (#3580):
+			// `b` of `b: ref Bytes` beside `s.bytes` and `null`.
+			if ty.is_a_view() {
+				continue
+			}
 			if check_core_stmt_element_view(self, world, leaf, ty, want) != 1 {
 				return false
 			}
@@ -323,13 +328,15 @@ impl CheckState {
 			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
 				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
 				|| made {
-					lent.push(node_key(leaf))
-				} else if arm_leaves_a_text_literal(leaf) {
-					// **A literal is a view of static text** (ADR-text-representation-v2 D13, #740).
-					literals.push(node_key(check_peeled(leaf)))
-				} else if !views_into_text(ty, text) {
-					others_view = false
-				}
+				lent.push(node_key(leaf))
+			} else if arm_leaves_a_text_literal(leaf) {
+				// **A literal is a view of static text** (ADR-text-representation-v2 D13, #740).
+				literals.push(node_key(check_peeled(leaf)))
+			} else if !views_into_text(ty, text) && !(view && ty.is_a_view()) {
+				// **An arm that is a view already** is one in a view
+				// (#3580): `b` of `b: ref Bytes` beside `s.bytes`.
+				others_view = false
+			}
 		}
 		if lent.len() == 0 || (!either && !others_view) {
 			return false
@@ -642,8 +649,8 @@ impl CheckState {
 		self.a_narrowed_read_given_up(value)
 		if self.an_element_taken_out(world, value, ty, to, span)
 			|| self.an_element_given_away(world, value, ty, to, span) {
-				return
-			}
+			return
+		}
 		// **A boxed field of a value of its own, handed over, leaves its box**
 		// (ADR-327 D16, #3855): by `return`, into a literal or to whatever
 		// keeps it, as `??` takes it.
@@ -838,16 +845,16 @@ impl CheckState {
 		if found.is_a_view()
 			|| self.a_lent_let(world, index)
 			|| self.facts.bytes_cuts.contains(node_key(index)) {
-				return true
-			}
+			return true
+		}
 		// **One `get` handed back past a jump is a reference** (D30), as a
 		// lookup's key is: `let k = xs.last() ?? continue` keys `m[k]` as it
 		// is, where a `&` would be `&&String`.
 		if moves(found)
 			&& !a_ledger_copies(unviewed_type(found), [world.library])
 			&& check_reads_got_past_a_jump(self, world, index) {
-				return true
-			}
+			return true
+		}
 		match index {
 			Expr::LitStr { .. } => return true,
 			Expr::Variable(name, _) => {
@@ -977,22 +984,22 @@ impl CheckState {
 			let seen = check_arm_leaves_a_text_view(part)
 			if views_into_text(seen, wanted[k])
 				|| self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
-					self.findings.push(check_refusal(
-						"NK1102",
-						span,
-						spoken_in(
-							f"`{key}` expects `{name}` to be `{want.text()}` here, but you're passing `{found.text()}`.",
-							want,
-							found,
-						),
-						[
-							f"Part {k} is a view: it points into a `{wanted[k].shown()}` that something else owns.",
-							f"`{key}` keeps its `{name}` after the call returns, so its tuple needs a `{wanted[k].shown()}` of its own.",
-						],
-						"Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own.",
-					))
-					return true
-				}
+				self.findings.push(check_refusal(
+					"NK1102",
+					span,
+					spoken_in(
+						f"`{key}` expects `{name}` to be `{want.text()}` here, but you're passing `{found.text()}`.",
+						want,
+						found,
+					),
+					[
+						f"Part {k} is a view: it points into a `{wanted[k].shown()}` that something else owns.",
+						f"`{key}` keeps its `{name}` after the call returns, so its tuple needs a `{wanted[k].shown()}` of its own.",
+					],
+					"Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own.",
+				))
+				return true
+			}
 		}
 		return false
 	}
@@ -1028,28 +1035,28 @@ impl CheckState {
 		}
 		if parts.len() != wanted.len()
 			|| !(self.lent_here(bound) || self.a_tuple_a_walk_lends(bound)) {
-				return false
-			}
+			return false
+		}
 		for (k, part) in parts.iter().enumerate() {
 			let seen = part.as_a_view()
 			if views_into_text(seen, wanted[k])
 				|| self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
-					self.findings.push(check_refusal(
-						"NK1102",
-						span,
-						spoken_in(
-							f"`{key}` expects `{name}` to be `{want.text()}` here, but `{bound}` is a view of one.",
-							want,
-							null,
-						),
-						[
-							f"This is a view: it points into a `{want.shown()}` that something else owns, and part {k} does not copy.",
-							f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own.",
-						],
-						"Write `.clone()` to copy it here.",
-					))
-					return true
-				}
+				self.findings.push(check_refusal(
+					"NK1102",
+					span,
+					spoken_in(
+						f"`{key}` expects `{name}` to be `{want.text()}` here, but `{bound}` is a view of one.",
+						want,
+						null,
+					),
+					[
+						f"This is a view: it points into a `{want.shown()}` that something else owns, and part {k} does not copy.",
+						f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own.",
+					],
+					"Write `.clone()` to copy it here.",
+				))
+				return true
+			}
 		}
 		return false
 	}
@@ -1109,8 +1116,8 @@ impl CheckState {
 				&& kept
 				&& i < given.len()
 				&& self.a_lent_tuple_kept(world, key, name, given[i], found_here, want, span) {
-					continue
-				}
+				continue
+			}
 			if generic
 				&& kept
 				&& i < given.len()
@@ -1176,10 +1183,10 @@ fn check_arm_leaves_a_text_view(ty: ref Ty) -> Ty sync {
 		Ty::Named { name, args, view } => if view
 			&& args.len() == 0
 			&& type_last_segment(name) == "String" {
-				Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
-			} else {
-				ty.clone()
-			},
+			Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		} else {
+			ty.clone()
+		},
 		else => ty.clone(),
 	}
 }
@@ -1317,9 +1324,9 @@ impl CheckState {
 				let tail = arm.tail ?? continue
 				if self.flow.lent_tail_leaves.contains(node_key(tail))
 					|| self.a_place_of_a_lent_parameter(world, tail) {
-						self.facts.lent_reads.insert(node_key(tail))
-						a_view = true
-					}
+					self.facts.lent_reads.insert(node_key(tail))
+					a_view = true
+				}
 			}
 		}
 		for asked in arms {
@@ -1348,6 +1355,21 @@ impl CheckState {
 					else => want.clone(),
 				}
 			}
+			// **An arm lent into a result that is a view is that view**
+			// (ADR-views-v5 D5, ADR-320 D11, #3580): `s.bytes` beside a lent
+			// `b` under `ref Bytes?`, lent by `lent_arms_handed_back` or
+			// `lend_choice_beside_null`, is asked as `return s.bytes` alone is.
+			let a_view_wanted = match want {
+				Ty::Nullable(held) => held.is_a_view(),
+				else => want.is_a_view(),
+			}
+			if what == "returns"
+				&& a_view_wanted
+				&& !ty.is_a_view()
+				&& (self.flow.lent_tail_leaves.contains(node_key(arm))
+						|| self.facts.lent_reads.contains(node_key(arm))) {
+							ty = a_view_of_type(ty) ?? ty
+						}
 			let here = check_span_at(world, arm, span)
 			// A name of one (`let n = 12`) is #554's refusal.
 			if ty.is_open() {
