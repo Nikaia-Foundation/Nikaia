@@ -72,11 +72,12 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);
-    let narrowed: Option<Ty> = state.kind_narrowed(&flat);
+    let mut narrowed: Option<Ty> = state.kind_narrowed(&flat);
     if narrowed.is_some() {
         state.a_value_takes_the_arms_type(&flat);
         state.kind_test_narrows(&flat, expr);
-    }
+        state.a_kind_read(&flat, expr);
+    } else { narrowed = state.a_kind_read_again(&flat, expr); }
     let ty = nikaia_std::index::or(narrowed, || flat.into());
     if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
         state.flow.map_read_sites.insert(id_of(expr) as i64);
@@ -343,6 +344,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let lent_value = check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) || check_core_a_got_value(&state, world, expr, &read);
             if lent_value { state.flow.lent_value_reads.insert(node_key(expr), read.clone()); }
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
+            if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.text_bytes_reads.insert(node_key(expr)); }
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
             read
         },

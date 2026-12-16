@@ -112,6 +112,11 @@ pub struct CheckNarrowing {
 	/// walked** (ADR-type-kinds-v1 D11): `K` → `Text`. The values narrowed
 	/// there are recorded for the emitter, which hands them over by kind.
 	pub tests: collections::BTreeMap[String, String],
+	/// **The type each read of a matched type took in its arm**, by the
+	/// read's id and with the type parameter it was (ADR-type-kinds-v1 D10,
+	/// #3581): a value walked again outside its arm, as a `return`'s choice
+	/// is for what its arms hand back, is read so again.
+	pub kind_reads: collections::BTreeMap[i64, (String, Ty)],
 }
 
 impl CheckNarrowing {
@@ -135,6 +140,7 @@ impl CheckNarrowing {
 			in_place_arms: [],
 			kinds: collections::BTreeMap(),
 			tests: collections::BTreeMap(),
+			kind_reads: collections::BTreeMap(),
 		}
 	}
 }

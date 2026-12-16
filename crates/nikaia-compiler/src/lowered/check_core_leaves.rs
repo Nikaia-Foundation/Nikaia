@@ -764,7 +764,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     }
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !lending && !expected.is_a_view() { state.a_text_bytes_kept(world, given); }
+        if !lending && !expected.is_a_view() { for leaf in state.value_leaves(world, given) { state.a_text_bytes_kept(world, leaf); } }
         let want: Option<Ty> = Some(expected.clone());
         state.constant_fits(world, given, (want).as_ref(), span);
         check_core_stmt_an_empty_element_typed(state, world, given, &expected);

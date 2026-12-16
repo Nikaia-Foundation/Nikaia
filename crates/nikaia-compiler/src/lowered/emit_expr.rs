@@ -87,9 +87,12 @@ impl EmitState {
                 None => None,
             }, || "".into());
             let (open, close) = emit_kind_narrowed(&read);
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
+            out.push(&before);
             out.push(&open);
             self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?;
             out.push(&close);
+            out.push(&after);
             return Ok(());
         }
         if self.facts.lent_arm_leaves.contains_key(&at) {

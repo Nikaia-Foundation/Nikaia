@@ -3619,6 +3619,17 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.narrowed_reads_given_back(value)
 			}
 		}
+		// **A text name assigned whole to another is followed to its last
+		// read** (#3983): the lowering duplicates a handle on its text where
+		// it is read again.
+		if check_core_stmt_a_name(target) && is_text_type(into.unseen()) {
+			match value {
+				Expr::Variable(read, _) => {
+					state.a_text_assigned_on(value, world.words.resolve(read), span)
+				},
+				else => {},
+			}
+		}
 	}
 	// **A write to shared mutable state goes through a door** (ADR-281).
 	let written = check_walked_written(value, world.words)

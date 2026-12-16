@@ -2453,7 +2453,7 @@ pub(crate) fn rsrc_described_params(asked: &Asked<'_, '_, '_>, ty: Option<&Type>
     if own.is_some() {
         let contract = match own { Some(__nikaia_value) => __nikaia_value, None => return out };
         let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return out };
-        out.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { out.push((nikaia_std::block::Text::from(param.to_string()), contract.stores.contains(&format!("self:{}", param)))); }
+        out.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { out.push((nikaia_std::block::Text::from(param.to_string()), nikaia_std::list::contains(&contract.stores, &format!("self:{}", param)))); }
         return out;
     }
     let contract = match match *nikaia_std::index::get(&asked.library.functions, &(format!("{}::{}", subject, name))) {

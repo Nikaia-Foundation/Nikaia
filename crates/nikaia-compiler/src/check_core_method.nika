@@ -665,6 +665,10 @@ fn check_core_method_text_searched(
 				Expr::Coalesce { .. } => check_core_method_text_items(on),
 				Expr::If { .. } => check_core_method_text_items(on),
 				Expr::Match { .. } => check_core_method_text_items(on),
+				// Text made in the call, `f"{x}"` or `x + "s"`, is asked as
+				// text where the list holds text, as a local of it is (#2896).
+				Expr::LitInterpolated { .. } => check_core_method_text_items(on),
+				Expr::Binary { .. } => check_core_method_text_items(on),
 				else => false,
 			}
 			if text {

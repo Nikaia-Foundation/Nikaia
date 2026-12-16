@@ -543,6 +543,10 @@ pub struct CheckFlow {
 	/// The reads of such an element, `xs[0]` or `e`, by their nodes, found
 	/// while the scope stands: a function's last value is asked after it.
 	pub made_element_reads: collections::BTreeSet[i64],
+	/// **Every read of a name bound to a text's own bytes**, by the read
+	/// (#3984): a leaf handed back after its arm block closed is settled by
+	/// the binding it read, not by its name where the `return` stands.
+	pub text_bytes_reads: collections::BTreeSet[i64],
 	/// The reads of a name bound lent (an arm's binding of a part of a
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
@@ -849,6 +853,7 @@ impl CheckFlow {
 			made_elements: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
+			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),

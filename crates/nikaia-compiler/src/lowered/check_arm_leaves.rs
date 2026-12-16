@@ -115,6 +115,7 @@ impl CheckState {
                 continue;
             }
             let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if ty.is_a_view() { continue; }
             if check_core_stmt_element_view(self, world, leaf, &ty, want) != 1 { return false; }
             lent.push(node_key(leaf));
         }
@@ -195,7 +196,7 @@ impl CheckState {
             if ends_in_null(check_peeled(leaf)) { continue; }
             let ty = nikaia_std::index::or(self.arm_type_of(leaf), || Ty::Unknown);
             let made = view && ty == text && self.flow.made_element_reads.contains(&node_key(check_peeled(leaf)));
-            if (ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) { others_view = false; }
+            if (ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) && !(view && ty.is_a_view()) { others_view = false; }
         }
         if lent.is_empty() || !either && !others_view { return false; }
         if !either {
@@ -402,7 +403,7 @@ impl CheckState {
     pub(crate) fn a_text_bytes_view(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         if self.facts.text_bytes.contains(&node_key(value)) { return true; }
         match value {
-            Expr::Variable(name, _) => { let name = *name; self.a_text_bytes_name(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.flow.text_bytes_reads.contains(&node_key(value)) || self.a_text_bytes_name(world.words.resolve(name)) },
             _ => false,
         }
     }
@@ -729,6 +730,11 @@ impl CheckState {
                     _ => want.clone(),
                 };
             }
+            let a_view_wanted = match want {
+                Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
+                _ => want.is_a_view(),
+            };
+            if what == "returns" && a_view_wanted && !ty.is_a_view() && (self.flow.lent_tail_leaves.contains(&node_key(arm)) || self.facts.lent_reads.contains(&node_key(arm))) { ty = nikaia_std::index::or(a_view_of_type(&ty), || ty.into()); }
             let here = check_span_at(world, arm, span);
             if ty.is_open() {
                 let pushed = self.findings.len() as i64;

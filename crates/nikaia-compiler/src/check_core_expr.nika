@@ -123,10 +123,13 @@ fn check_core_expr[H: CheckHost](
 	let flat = check_core_expr_flat_get(state, world, expr, opened)
 	// **In an arm of a `match` on a kind, a value of the matched type has the
 	// arm's type** (ADR-type-kinds-v1 D10).
-	let narrowed: Ty? = state.kind_narrowed(flat)
+	let mut narrowed: Ty? = state.kind_narrowed(flat)
 	if narrowed != null {
 		state.a_value_takes_the_arms_type(flat)
 		state.kind_test_narrows(flat, expr)
+		state.a_kind_read(flat, expr)
+	} else {
+		narrowed = state.a_kind_read_again(flat, expr)
 	}
 	let ty = narrowed ?? flat
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
@@ -504,6 +507,11 @@ fn check_core_value_of[H: CheckHost](
 				state.flow.lent_value_reads.insert(node_key(expr), read.clone())
 			}
 			let bound_id = state.binding_view(world.words.resolve(name))?.id
+			// **A read of a text's bytes bound by a `let`** (ADR-320 D11,
+			// #3984), kept by the read for a leaf asked after its block.
+			if bound_id != null && state.text_bytes_lets.contains(bound_id ?? return read) {
+				state.flow.text_bytes_reads.insert(node_key(expr))
+			}
 			if bound_id != null && state.flow.made_elements.contains(bound_id ?? return read) {
 				state.flow.made_element_reads.insert(node_key(expr))
 			}
