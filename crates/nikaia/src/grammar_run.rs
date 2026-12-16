@@ -306,12 +306,7 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
         ask.rule,
     )
     // **Every refusal the driver throws is a `Wall`**, handed back as it was.
-    .map_err(|thrown| match nikaia_std::error::holds::<Wall>(&*thrown) {
-        true => nikaia_std::error::opened::<Wall>(thrown),
-        false => Wall::DidNotBuild {
-            detail: thrown.to_text(),
-        },
-    })
+    .map_err(|thrown| thrown.split().0)
 }
 
 /// The files a grammar run's driver lowers: the grammar's own without its

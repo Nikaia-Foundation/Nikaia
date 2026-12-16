@@ -1254,16 +1254,35 @@ type Crosser = fn(
 /// each before its first statement ([`Cross`]).
 static CROSSING: std::sync::Mutex<Vec<Crosser>> = std::sync::Mutex::new(Vec::new());
 
+/// **`std`'s own error types a program throws**, which cross threads as
+/// themselves as the program's own do (ADR-346 D5, #3480): `main` registers
+/// only the types the program declares, and a `catch` after a group whose
+/// task threw an `io::IoError` asks the box for one.
+const STD_CROSSING: [Crosser; 5] = [
+    crosser::<crate::io::IoError>,
+    crosser::<crate::grammar::ParseError>,
+    crosser::<crate::regex::Error>,
+    crosser::<crate::lock::Overtaken>,
+    crosser::<crate::cleanup::Failure>,
+];
+
+/// The [`Crosser`] of `T`: the box as itself when it holds a `T`.
+fn crosser<T: std::error::Error + Send + 'static>(
+    error: Box<dyn std::error::Error>,
+) -> Result<Box<dyn std::error::Error + Send>, Box<dyn std::error::Error>> {
+    match error.downcast::<T>() {
+        Ok(found) => Ok(found),
+        Err(other) => Err(other),
+    }
+}
+
 /// **Register one of the program's error types** so that a task on the pool
 /// hands it to its joiner as itself (ADR-346 D5).
 pub fn crossing<T: std::error::Error + Send + 'static>() {
     CROSSING
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(|error| match error.downcast::<T>() {
-            Ok(found) => Ok(found),
-            Err(other) => Err(other),
-        });
+        .push(crosser::<T>);
 }
 
 /// **The emitter's way to [`crossing`]** for a type whose `Send` it cannot
@@ -1309,7 +1328,7 @@ pub(crate) fn crossed(
     };
     let crossers = CROSSING.lock().unwrap_or_else(|e| e.into_inner()).clone();
     loop {
-        for crosser in &crossers {
+        for crosser in STD_CROSSING.iter().chain(&crossers) {
             match crosser(error) {
                 Ok(found) => return Some(found),
                 Err(back) => error = back,
