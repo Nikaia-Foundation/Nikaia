@@ -1014,7 +1014,193 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
     found.extend(loop_octagons(arena, record));
     found.extend(loop_alike(arena, record));
     found.extend(loop_flagged(arena, record));
+    found.extend(loop_phases(arena, record));
     found.extend(loop_unrolled(arena, record, &steady, &mut *proved, asked));
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_phases_origin() -> String { String::from("phases") }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_phases_most() -> i64 { 4 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_phase_scaled(arena: &mut logic::TermArena, d: i64, e: i64) -> i64 {
+    if d == 0 { return arena.int(0); }
+    if d == 1 { return e; }
+    let factor = arena.int(d);
+    arena.mul(factor, e)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_phases(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
+    if record.turns.len() < 2 { return found; }
+    let start = record.start;
+    let state = record.problem.state.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut atoms_of: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    atoms_of.reserve_in(record.turns.iter().size_hint().0, nikaia_std::block::place::Block); for turn in record.turns.iter() {
+        let mut atoms: Vec<i64> = vec![];
+        for constraint in turn.constraints.iter() {
+            let constraint = *constraint;
+            loop_atoms(arena, constraint, false, &mut atoms);
+        }
+        atoms_of.push_in(atoms, nikaia_std::block::place::Block);
+    }
+    for counter in state.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut counts = true;
+        for turn in record.turns.iter() {
+            let value = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, counter), || -1);
+            if value < 0 || nikaia_std::index::or(loop_exact_step(&arena, counter, value), || 0) != 1 { counts = false; }
+        }
+        if !counts { continue; }
+        #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut terms: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut bounds_of: Vec<Vec<(String, bool)>> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+        bounds_of.reserve_in(atoms_of.iter().size_hint().0, nikaia_std::block::place::Block); for atoms in atoms_of.iter() {
+            let mut bounds: Vec<(String, bool)> = vec![];
+            bounds.reserve(atoms.iter().size_hint().0); for atom in atoms.iter() {
+                let atom = *atom;
+                let bound = match loop_offset_bound(arena, atom, counter, &state) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let op = &bound.op;
+                let mut t = bound.value;
+                let mut lower = false;
+                if op == "<" { lower = false; } else if op == "<=" { t = loop_reach(arena, t, 1); } else if op == ">=" { lower = true; } else {
+                    t = loop_reach(arena, t, 1);
+                    lower = true;
+                }
+                let key = arena.text(t);
+                if !nikaia_std::list::contains(&keys, &key) {
+                    keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block);
+                    terms.push_in(t, nikaia_std::block::place::Block);
+                }
+                bounds.push((key, lower));
+            }
+            bounds_of.push_in(bounds, nikaia_std::block::place::Block);
+        }
+        if keys.is_empty() || (keys.len() as i64) > loop_phases_most() { continue; }
+        let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        if keys.len() == 1 { order.push_in(0, nikaia_std::block::place::Turn); } else {
+            let mut values: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            let mut all = true;
+            values.reserve_in(terms.iter().size_hint().0, nikaia_std::block::place::Block); for t in terms.iter() {
+                let t = *t;
+                let v = arena.constant(t);
+                if v.is_none() { all = false; }
+                values.push_in(nikaia_std::index::or(v, || 0), nikaia_std::block::place::Block);
+            }
+            if !all { continue; }
+            for i in 0..values.len() as i64 {
+                let mut at = order.len() as i64;
+                for j in 0..order.len() as i64 { if *unsafe { nikaia_std::proven::read(&values, (i) as usize) } < *(&values[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (j) as usize) })]) && at == order.len() as i64 { at = j; } }
+                order.insert_in(nikaia_std::count::of(at), i, nikaia_std::block::place::Block);
+            }
+        }
+        let m = order.len() as i64;
+        let mut rank: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+        for place in 0..m { rank.insert(nikaia_std::block::Text::from((*(&keys[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (place) as usize) })])).to_string()), unsafe { nikaia_std::proven::add::<i64>(place, 1) }); }
+        let mut cut: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for place in 0..m { cut.push_in(*(&terms[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (place) as usize) })]), nikaia_std::block::place::Block); }
+        let mut takes: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for q in 0..=m {
+            let mut these: Vec<i64> = vec![];
+            for i in 0..bounds_of.len() as i64 {
+                let mut holds = true;
+                for (key, lower) in (*unsafe { nikaia_std::proven::read(&bounds_of, (i) as usize) }).iter() {
+                    let lower = *lower;
+                    let j = nikaia_std::index::or(*nikaia_std::index::get(&rank, key), || 0);
+                    if lower && j > q { holds = false; }
+                    if !lower && j < unsafe { nikaia_std::proven::add::<i64>(q, 1) } { holds = false; }
+                }
+                if holds { these.push(i); }
+            }
+            takes.push_in(these, nikaia_std::block::place::Block);
+        }
+        let c_here = arena.var(counter);
+        let c_before = arena.var(&loop_before_name(counter, start));
+        let known = loop_known_value(&arena, &record.problem.fixed, &loop_before_name(counter, start));
+        for y in state.iter() {
+            if y == counter { continue; }
+            let mut step: Vec<Option<i64>> = vec![];
+            let mut ok = true;
+            for q in 0..=m {
+                let mut d: Option<i64> = None;
+                for i in (*unsafe { nikaia_std::proven::read(&takes, (q) as usize) }).iter() {
+                    let i = *i;
+                    let value = nikaia_std::index::or(*nikaia_std::index::get(&(&record.turns[nikaia_std::index::at(i)]).values, y), || -1);
+                    if value < 0 {
+                        ok = false;
+                        break;
+                    }
+                    let k = nikaia_std::index::or(loop_exact_step(&arena, y, value), || -9223372036854775807i64);
+                    if k == -9223372036854775807i64 {
+                        ok = false;
+                        break;
+                    }
+                    if d.is_some() && nikaia_std::index::or(d, || 0) != k {
+                        ok = false;
+                        break;
+                    }
+                    d = Some(k);
+                }
+                step.push(d);
+            }
+            if !ok { continue; }
+            let mut differ = false;
+            for q in 0..=m {
+                let a = *unsafe { nikaia_std::proven::read(&step, (q) as usize) };
+                let b = *unsafe { nikaia_std::proven::read(&step, (0) as usize) };
+                if a.is_some() && b.is_some() && nikaia_std::index::or(a, || 0) != nikaia_std::index::or(b, || 0) { differ = true; }
+            }
+            if !differ { continue; }
+            let y_here = arena.var(y);
+            let y_before = arena.var(&loop_before_name(y, start));
+            let mut disjuncts: Vec<i64> = vec![];
+            let still = ({ let __nikaia_arg0 = vec![arena.equal(c_here, c_before), arena.equal(y_here, y_before)]; arena.and(__nikaia_arg0) });
+            disjuncts.push(still);
+            for e in 0..=m {
+                let kv = nikaia_std::index::or(known, || 0);
+                if known.is_some() {
+                    let mut inside = true;
+                    if e >= 1 {
+                        let lo = arena.constant(*unsafe { nikaia_std::proven::read(&cut, (nikaia_std::proven::sub::<i64>(e, 1)) as usize) });
+                        if lo.is_some() && kv < nikaia_std::index::or(lo, || 0) { inside = false; }
+                    }
+                    if e < m {
+                        let hi = arena.constant(*unsafe { nikaia_std::proven::read(&cut, (e) as usize) });
+                        if hi.is_some() && kv >= nikaia_std::index::or(hi, || 0) { inside = false; }
+                    }
+                    if !inside { continue; }
+                }
+                let mut entry: Vec<i64> = vec![];
+                if e >= 1 { entry.push(arena.ge(c_before, *unsafe { nikaia_std::proven::read(&cut, (nikaia_std::proven::sub::<i64>(e, 1)) as usize) })); }
+                if e < m { entry.push(arena.lt(c_before, *unsafe { nikaia_std::proven::read(&cut, (e) as usize) })); }
+                let mut sum = y_before;
+                let mut from = c_before;
+                for p in e..=m {
+                    let d = match *unsafe { nikaia_std::proven::read(&step, (p) as usize) } { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => break };
+                    let mut guard = entry.copy_owned();
+                    if p > e { guard.push(arena.ge(c_here, *unsafe { nikaia_std::proven::read(&cut, (nikaia_std::proven::sub::<i64>(p, 1)) as usize) })); } else { guard.push(arena.ge(c_here, c_before)); }
+                    if p < m { guard.push(arena.le(c_here, *unsafe { nikaia_std::proven::read(&cut, (p) as usize) })); }
+                    let moved = ({ let __nikaia_arg2 = arena.sub(c_here, from); loop_phase_scaled(arena, d, __nikaia_arg2) });
+                    guard.push(({ let __nikaia_arg1 = arena.add(sum, moved); arena.equal(y_here, __nikaia_arg1) }));
+                    disjuncts.push(arena.and(guard));
+                    if p < m {
+                        let passed = ({ let __nikaia_arg2 = arena.sub(*unsafe { nikaia_std::proven::read(&cut, (p) as usize) }, from); loop_phase_scaled(arena, d, __nikaia_arg2) });
+                        sum = arena.add(sum, passed);
+                        from = *unsafe { nikaia_std::proven::read(&cut, (p) as usize) };
+                    }
+                }
+            }
+            if disjuncts.len() >= 2 { found.push((arena.or(disjuncts), loop_phases_origin())); }
+        }
+    }
     found
 }
 
@@ -1462,7 +1648,6 @@ pub(crate) fn loop_bound_of(arena: &logic::TermArena, c: i64, name: &str, state:
     Some(LoopBound { op: nikaia_std::block::Text::from(flipped.to_string()), value: other })
 }
 
-#[inline(always)]
 pub(crate) fn loop_offset_bound(arena: &mut logic::TermArena, c: i64, name: &str, state: &[String]) -> Option<LoopBound> {
     let plain = loop_bound_of(&arena, c, name, state);
     if plain.is_some() { return std::convert::identity(plain); }
