@@ -5723,10 +5723,33 @@ impl EmitState {
 			else => {},
 		}
 		let method_callee: String? = self.facts.method_callees[on_node]?.clone()
+		// **A walk of a stream kept in a name keeps its candidate as one
+		// counted line** (ADR-stream-buffers-v1 D2, #3998): its lines are
+		// views of a pool the plan sized, and `min`, `max` and `find` hold
+		// the one they keep with a count on its buffer.
+		let held = if stepped || !failing {
+			null
+		} else {
+			self.kept_walk_plan(walk, scope.function, on_node)
+		}
 		// The lambda is handed its item after the item, so `rustc` knows its
 		// type before it reads the lambda's body.
 		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
+		let mut held_pool = 2
+		let mut held_counting: String = ""
+		match held {
+			null => {},
+			found => {
+				held_pool = found.0
+				held_counting = found.1.clone()
+			},
+		}
 		self.emit_expr(world, walk, out, host, on, depth, flow, scope)
+		if held_counting == "Plain" {
+			out.push(f".in_pool_plain({held_pool})")
+		} else if held_counting != "" {
+			out.push(f".in_pool({held_pool})")
+		}
 		out.push("; ")
 		let mut result = ""
 		if name == "count" {
@@ -5785,7 +5808,21 @@ impl EmitState {
 		} else {
 			result = "true"
 		}
-		if self.facts.lent_walks.contains(on_node) && !stepped {
+		if held_counting != "" {
+			self.emit_held_walk(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				method_callee,
+				args,
+				held_counting,
+				depth,
+				flow,
+				scope,
+			)
+		} else if self.facts.lent_walks.contains(on_node) && !stepped {
 			self.emit_lent_walk(
 				world,
 				walk,
@@ -5941,6 +5978,63 @@ impl EmitState {
 			}
 			out.push(f" {{ return Ok({if name == "any" { "true" } else { "false" }}); }} ")
 		}
+	}
+
+	/// **The turn of a kept walk that keeps one line of a stream**
+	/// (ADR-stream-buffers-v1 D2, #3998): each line a view of the pool for
+	/// the turn, as in a `for` over the stream, and the candidate of `min`,
+	/// `max` or `find` that view held with a count on its buffer (`Held`),
+	/// as a loop's `prev` is: plain in `main`'s own thread, else atomic.
+	fn emit_held_walk[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		name: ref String,
+		method_callee: ref String?,
+		args: ref Vec[Expr],
+		counting: ref String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let handle = if counting == "Plain" { "std::rc::Rc" } else { "std::sync::Arc" }
+		let held = f"Some({{ use nikaia_std::tether::Hold as _; __nikaia_view.hold([{handle}::clone(__nikaia_keep)]) }})"
+		out.push("while let Some(__nikaia_line) = __nikaia_sequence.next_line().await { let (__nikaia_view, __nikaia_keep, _) = match __nikaia_line { Ok(__nikaia_line) => __nikaia_line.parts(), Err(__nikaia_error) => return Err(__nikaia_error) }; ")
+		if name == "max" || name == "min" {
+			// The last of the greatest, the first of the least (#2895).
+			let keeps = if name == "max" { ">=" } else { "<" }
+			out.push(f"if __nikaia_found.as_deref().is_none_or(|__nikaia_best: &str| __nikaia_view {keeps} __nikaia_best) {{ __nikaia_found = {held}; }} ")
+			return
+		}
+		if args.len() != 1 {
+			throw emit_arity_refused(name, args.len(), flow)
+		}
+		out.push("if (")
+		emit_chain_typed(walk, args[0], "filter")
+		self.emit_core_argument(
+			world,
+			walk,
+			out,
+			host,
+			name,
+			method_callee,
+			args[0],
+			0,
+			[],
+			"new",
+			[],
+			[],
+			depth,
+			flow,
+			scope,
+		)
+		out.push(")(&__nikaia_view)")
+		if emit_call_pausing_entry(self.facts, args).0 != 0 {
+			out.push(".await")
+		}
+		out.push(f" {{ __nikaia_found = {held}; break; }} ")
 	}
 
 	/// The turn of a kept walk whose items are handed out owned, each a

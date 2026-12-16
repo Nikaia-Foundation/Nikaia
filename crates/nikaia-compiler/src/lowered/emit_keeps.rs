@@ -97,7 +97,14 @@ impl EmitState {
             if nikaia_std::list::contains(&stream.counted, &name) { return true; }
             for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return true; } }
         }
+        for (_, kept) in plan.kept_walks.iter() { if nikaia_std::list::contains(&kept.counted, &name) { return true; } }
         false
+    }
+    pub(crate) fn kept_walk_plan(&self, walk: &EmitWalk, function: &str, node: i64) -> Option<(i64, String)> {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let kept = match plan.kept_walks.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some((kept.pool, nikaia_std::block::Text::from(kept.counting.to_string())))
     }
     pub(crate) fn reads_into_spare(&self, walk: &EmitWalk, function: &str, at: i64) -> bool {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -124,6 +131,7 @@ impl EmitState {
             if nikaia_std::list::contains(&stream.counted, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); }
             for channel in stream.channels.iter() { if nikaia_std::list::contains(&channel.kept, &name) { return nikaia_std::block::Text::from(stream.counting.to_string()); } }
         }
+        for (_, kept) in plan.kept_walks.iter() { if nikaia_std::list::contains(&kept.counted, &name) { return nikaia_std::block::Text::from(kept.counting.to_string()); } }
         String::from("")
     }
     pub(crate) fn received_held_type(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, value: &Expr) -> Option<String> {

@@ -631,6 +631,28 @@ impl EmitState {
             out.push(") }");
             return Ok(());
         }
+        let walked = match value {
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.kept_walk_plan(&walk, &scope.function, node_key(receiver)).is_some() },
+            _ => false,
+        };
+        if walked {
+            out.push("match ");
+            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            if emit_flow_a_lit_str(fallback) {
+                out.push(" { Some(__nikaia_value) => __nikaia_value, None => nikaia_std::tether::Held::literal(");
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(") }");
+            } else if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) {
+                out.push(" { Some(__nikaia_value) => __nikaia_value, None => ");
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(" }");
+            } else {
+                out.push(" { Some(__nikaia_value) => String::from(&*__nikaia_value), None => String::from(");
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(") }");
+            }
+            return Ok(());
+        }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
         let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback);
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {

@@ -1,0 +1,15 @@
+// `find`, `max` and `min` on a walk of `io::lines()` kept in a name keep
+// their candidate as one counted line (ADR-stream-buffers-v1 D2's second
+// row, #3998): a view of the stream's pool held across turns, as a loop's
+// `prev` is, and handed back as a `String?`. What `find` leaves unread is
+// the next walk's.
+use std::io
+
+fn main() throws {
+    let e = io::lines()
+    println(f"{e.find(fn(l) { l.starts_with("c") }) ?? "none"}")
+    let d = io::lines()
+    println(f"{d.max() ?? "none"}")
+    let g = io::lines()
+    println(g.min() ?? "nothing left")
+}

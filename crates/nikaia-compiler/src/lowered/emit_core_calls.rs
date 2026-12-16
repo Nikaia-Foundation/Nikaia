@@ -2622,8 +2622,19 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
+        let held = if stepped || !failing { None } else { self.kept_walk_plan(&walk, &scope.function, on_node) };
         out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ");
+        let mut held_pool: i64 = 2;
+        let mut held_counting: String = String::from("");
+        match held {
+            None => { },
+            Some(ref found) => {
+                held_pool = found.0;
+                held_counting = nikaia_std::block::Text::from(found.1.to_string());
+            },
+        }
         self.emit_expr(world, walk, out, host, on, depth, flow, scope)?;
+        if held_counting == "Plain" { out.push(&format!(".in_pool_plain({})", held_pool)); } else if held_counting != "" { out.push(&format!(".in_pool({})", held_pool)); }
         out.push("; ");
         let mut result = "";
         if name == "count" {
@@ -2646,7 +2657,7 @@ impl EmitState {
             out.push("let mut __nikaia_found = None; ");
             result = "__nikaia_found";
         } else { result = "true"; }
-        if self.facts.lent_walks.contains(&on_node) && !stepped { self.emit_lent_walk(world, walk, out, host, name, (method_callee).as_deref(), args, depth, flow, scope)?; } else { self.emit_owned_walk(world, walk, out, host, name, (method_callee).as_deref(), args, failing, depth, flow, scope)?; }
+        if held_counting != "" { self.emit_held_walk(world, walk, out, host, name, (method_callee).as_deref(), args, &held_counting, depth, flow, scope)?; } else if self.facts.lent_walks.contains(&on_node) && !stepped { self.emit_lent_walk(world, walk, out, host, name, (method_callee).as_deref(), args, depth, flow, scope)?; } else { self.emit_owned_walk(world, walk, out, host, name, (method_callee).as_deref(), args, failing, depth, flow, scope)?; }
         if !failing {
             out.push(&format!("}} Ok::<_, ::core::convert::Infallible>({}) }})", result));
             out.push(&emit_async_pause(&walk));
@@ -2693,6 +2704,27 @@ impl EmitState {
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(&format!(" {{ return Ok({}); }} ", if name == "any" { "true" } else { "false" }));
         }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_held_walk<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, method_callee: Option<&str>, args: &[Expr], counting: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let handle = if counting == "Plain" { "std::rc::Rc" } else { "std::sync::Arc" };
+        let held = format!("Some({{ use nikaia_std::tether::Hold as _; __nikaia_view.hold([{}::clone(__nikaia_keep)]) }})", handle);
+        out.push("while let Some(__nikaia_line) = __nikaia_sequence.next_line().await { let (__nikaia_view, __nikaia_keep, _) = match __nikaia_line { Ok(__nikaia_line) => __nikaia_line.parts(), Err(__nikaia_error) => return Err(__nikaia_error) }; ");
+        if name == "max" || name == "min" {
+            let keeps = if name == "max" { ">=" } else { "<" };
+            out.push(&format!("if __nikaia_found.as_deref().is_none_or(|__nikaia_best: &str| __nikaia_view {} __nikaia_best) {{ __nikaia_found = {}; }} ", keeps, held));
+            return Ok(());
+        }
+        if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_held_walk")); }
+        out.push("if (");
+        emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "filter");
+        self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+        out.push(")(&__nikaia_view)");
+        if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
+        out.push(&format!(" {{ __nikaia_found = {}; break; }} ", held));
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -3672,8 +3704,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple270173| {
-        let (i, word) = __nikaia_tuple270173;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple272964| {
+        let (i, word) = __nikaia_tuple272964;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
