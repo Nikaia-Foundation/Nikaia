@@ -1,5 +1,7 @@
 // A task takes the settings: no frame outlives it, so the keep travels with the
 // value (ADR-tether-v1 D3, D11). Moved from `tether_keep::task` (#2849).
+// The keep is handed to `load` bare, `&*__keep_task`, and the run's error
+// output is empty (#2861).
 use std::fs
 
 struct Setting {

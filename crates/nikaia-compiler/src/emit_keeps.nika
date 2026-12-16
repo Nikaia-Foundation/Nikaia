@@ -19,7 +19,11 @@ fn emit_keep_numbered(at: i64, lent: bool) -> String {
 	return f"__keep_{at}"
 }
 
-/// How a keep is named in the Rust, owned or lent.
+/// How a keep is named in the Rust, owned or lent. The task's keep lent
+/// stands as an argument (`load(name, &root, &*__keep_task)`) or inside
+/// brackets its caller writes (`(&*__keep_task).put(`), so it has none of
+/// its own, which rustc would call unneeded (#2861); owned, a method
+/// follows it, which the brackets keep off the `&*`.
 fn emit_keep_expr(keep: ref KeepAt, lent: bool) -> String {
 	match keep {
 		KeepAt::Param => return "__keep",
@@ -31,7 +35,12 @@ fn emit_keep_expr(keep: ref KeepAt, lent: bool) -> String {
 		},
 		KeepAt::Local(at) => return emit_keep_numbered(at, lent),
 		KeepAt::Element(at) => return emit_keep_numbered(at, lent),
-		KeepAt::Task => return "(&*__keep_task)",
+		KeepAt::Task => {
+			if lent {
+				return "&*__keep_task"
+			}
+			return "(&*__keep_task)"
+		},
 	}
 }
 

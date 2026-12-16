@@ -15,7 +15,10 @@ pub(crate) fn emit_keep_expr(keep: &KeepAt, lent: bool) -> String {
         },
         KeepAt::Local(at) => { let at = *at; return emit_keep_numbered(at, lent) },
         KeepAt::Element(at) => { let at = *at; return emit_keep_numbered(at, lent) },
-        KeepAt::Task => return String::from("(&*__keep_task)"),
+        KeepAt::Task => {
+            if lent { return String::from("&*__keep_task"); }
+            return String::from("(&*__keep_task)");
+        },
     }
 }
 
