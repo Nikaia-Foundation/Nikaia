@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "2.2"
+pub comptime WALK_VERSION: ref String = "2.3"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -107,6 +107,7 @@ pub fn bounds_proven(
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	file: ref String,
+	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -114,6 +115,60 @@ pub fn bounds_proven(
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 	folded: fn() -> collections::BTreeSet[i64] sync,
 ) -> BoundsAllProven {
+	// **A trial where a type has no rules in the book** (ADR-369 D4 as
+	// amended on 2026-12-16): a search from every candidate asks what a
+	// search from the rules it keeps never asks again, so it is taken back
+	// and the walk is done once more from those rules, which then asks what
+	// every build after it asks.
+	let trial = keep("", 0, [], BP_RULES_MARK)
+	let mut run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, trace, rules_asked, file, seeds, read, ask, ask_in, keep, counted, folded)
+	if trial && run.unseeded {
+		keep("", 0, [], BP_RULES_BACK)
+		let more = bp_seeds_with(seeds, run.seen)
+		run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, trace, rules_asked, file, more, read, ask, ask_in, keep, counted, folded)
+	}
+	if !run.seen.is_empty() {
+		keep("", 0, run.seen, BP_RULES_KEEP)
+	}
+	bp_work_log(file, run.work)
+	return run.out
+}
+
+/// One walk of [`bounds_proven`]: what it proved, the rules each type's
+/// searches kept (`rules_seen_parts`), whether one searched from every
+/// candidate, and its work.
+struct BpProvenRun {
+	out: BoundsAllProven,
+	seen: Vec[String],
+	unseeded: bool,
+	work: BpWork,
+}
+
+/// [`bounds_proven`]'s walk, once.
+fn bp_proven_run(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	handed: bool,
+	found: ref BoundsFound,
+	returned: ref collections::BTreeMap[String, BoundsReturns],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	through_loops: bool,
+	trace: ref Vec[i64],
+	rules_asked: bool,
+	file: ref String,
+	seeds: ref collections::BTreeMap[String, String],
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
+	folded: fn() -> collections::BTreeSet[i64] sync,
+) -> BpProvenRun {
 	let mut out = BoundsAllProven {
 		indices: collections::BTreeSet(),
 		arithmetic: collections::BTreeSet(),
@@ -145,6 +200,7 @@ pub fn bounds_proven(
 	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
 	// kept in the book as a body's walk is; handed where the package's
 	// files were walked so first (#3840).
+	context.around.rule_seeds = seeds.clone()
 	if handed {
 		context.around.field_bounds = found.field_bounds.clone()
 		context.around.returning = found.returning.clone()
@@ -152,6 +208,7 @@ pub fn bounds_proven(
 	} else {
 		bp_pre_walks(context, program, words, ask_in, keep)
 	}
+	context.around.rule_phase = "proven"
 	bp_returned(context, returned)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
@@ -322,8 +379,13 @@ pub fn bounds_proven(
 	// from what each binding matched.
 	// What a grammar binding matched changes every walk: each finds the
 	// rules that hold itself.
+	let seen = rules_seen_parts(context)
+	let unseeded = context.around.rule_unseeded
 	rules_held_clear(context)
 	context.around.checked.clear()
+	// A grammar's walks search from every candidate: what they keep is not
+	// in the book.
+	context.around.rule_phase = "grammar"
 	for item in program.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -368,8 +430,7 @@ pub fn bounds_proven(
 	for at in folded() {
 		out.arithmetic.insert(at)
 	}
-	bp_work_log(file, work)
-	return out
+	return BpProvenRun { out: out, seen: seen, unseeded: unseeded, work: work }
 }
 
 /// **What a file's walks over fields and returns found**
@@ -668,6 +729,7 @@ pub fn bounds_found(
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
+	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
@@ -687,13 +749,53 @@ pub fn bounds_found(
 		lines,
 		read,
 	)
+	context.around.rule_seeds = seeds.clone()
+	// A trial where a type has no rules in the book, as `bounds_proven`'s.
+	let trial = keep("", 0, [], BP_RULES_MARK)
+	let held = context.clone()
 	bp_pre_walks(context, program, words, ask_in, keep)
+	let mut seen = rules_seen_parts(context)
+	if trial && context.around.rule_unseeded {
+		keep("", 0, [], BP_RULES_BACK)
+		context = held
+		context.around.rule_seeds = bp_seeds_with(seeds, seen)
+		bp_pre_walks(context, program, words, ask_in, keep)
+		seen = rules_seen_parts(context)
+	}
+	if !seen.is_empty() {
+		keep("", 0, seen, BP_RULES_KEEP)
+	}
 	return BoundsFound {
 		field_bounds: context.around.field_bounds.clone(),
 		returning: context.around.returning.clone(),
 		returns: context.returns.clone(),
 	}
 }
+
+/// **The rules the book holds, and what a trial's searches kept beside
+/// them** (ADR-369 D4 as amended on 2026-12-16): `seen` as
+/// `rules_seen_parts` writes it, by place and rules in pairs.
+fn bp_seeds_with(
+	seeds: ref collections::BTreeMap[String, String],
+	seen: ref Vec[String],
+) -> collections::BTreeMap[String, String] {
+	let mut out = seeds.clone()
+	let mut k = 0
+	while k + 1 < seen.len() {
+		if !out.contains_key(seen[k]) {
+			out.insert(seen[k].clone(), seen[k + 1].clone())
+		}
+		k += 2
+	}
+	return out
+}
+
+/// `keep`'s `how` that writes the rules each type's searches kept
+/// (ADR-369 D4 as amended on 2026-12-16), that marks what the book has
+/// marked before a trial, and that takes the trial back to it.
+comptime BP_RULES_KEEP: i64 = 9
+comptime BP_RULES_MARK: i64 = 10
+comptime BP_RULES_BACK: i64 = 11
 
 /// **What the other files' functions return, beside the file's own**
 /// (ADR-prover-found-facts-v1 D4, #3840): a call is resolved by its name,

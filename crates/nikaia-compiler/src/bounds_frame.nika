@@ -67,6 +67,10 @@ fn bounds_around(
 		field_writers: collections::BTreeSet(),
 		field_bounds: collections::BTreeMap(),
 		returning: collections::BTreeSet(),
+		rule_seeds: collections::BTreeMap(),
+		rule_phase: "found",
+		rule_seen: collections::BTreeMap(),
+		rule_unseeded: false,
 	}
 	for item in program.items {
 		match item.node {

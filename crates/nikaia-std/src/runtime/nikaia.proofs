@@ -144,7 +144,6 @@ trace +]7=ef:c4X2g9MTK$e0LC4(^X7=2jWp=UwJ~7KAA
 -?[z6j}+qK*^#Qw9::?opnPaUs)T2~8Zvk63p+J# refuted d1,0,0,-1
 -@uPOCsfCA~9xl9mO$nx.Z[qejO@`]qPdEmIKLq? proved R(h2,h4,h5,c2:1:0:1,c3:1:1:1)
 -A*`IX_!DQE}cIqdQdl[fh76]uK}UJ_Er14j#e0+ refuted d0,1,0,0,-1
--Bfn-vp6N(9mOX$7b!/@9o853n]Rnku#@jcMgU-o proved R(h15)
 -FFGc@RLMykq)!qV!QUf2NY5/}sl%6oO6w!4(9Sc proved R(h1,h15,c1:1:0:1)
 -G$)(yDfW^Z1JRTbG:WO`$#9#YG-oM.P^1}}Q@Z= proved R(h0,h4,h8,c1:1:2:1,c0:1:3:1)
 -MzYm~~VejISDVlZHmn4[w-k^50zIF^Ms{dZ#mS` proved R(h1,h12,c0:1:1:1)
@@ -1191,7 +1190,6 @@ XG_N~hKEV[UB~V}q9#KtIp:wY0N?Q:`})Bo^c-6S refuted b2.3
 XH(tDwD{$GE.{}`ME5Iq]*g)aS.HANuI^2+*k%18 proved R(h1,h24,h76,c1:1:0:1,c3:1:2:1)
 XI-V8[=N:~.jpNEgirfFbkdx:msT00+!z3oKfY2a refuted b6.93
 XMK]dqS}YN^GqHN7@/OwR]2aBk.h6PPIEIp~dEY/ proved S4[R(h4,h43,c1:1:0:1)|R(h21,h49,h45,c1:1:2:1,c0:1:3:1)]
-XP0dAtX?_5u$u8*07sh(/(BNsznzg*5ry6qQ/rn] proved R(h1,h4,c1:1:0:1)
 trace XSG=*E`Psw}8Zg((r^0r}UkOEI}#_=qlu9CYsRaJ
 XU[J5vM`o/=CVJ-(5gyF}F?`dz#pr4Q[U?G9!s9l proved R(h0,h4,h8,c1:1:2:1,c0:1:3:1)
 XV@NN?DJlC-Ap?{XeAX^=y)oXekW}e5CP*ROopk$ refuted nquot#3=0,quot#8=0,v0=-1,v1=-1,v2=0
@@ -1310,7 +1308,6 @@ trace ]cx-:6$9r:dRFIcqEn?3+Pq{Gs93oVeZTdOtC=Q%
 ]hd~fEX!r%7q9{B_Q8SYVH[j.5Ln4ZdPL_6Ym[sD proved R(h0,h11,c0:1:1:1)
 ]mUkcB6P^Q=_ZR/p4VF0JUe!0XiN^rv!J+$MqtHU proved R(h0,h44,c1:1:0:1)
 ^/So(ioZ{}eWH!*a=@z2n[AMtP_WTwZ=upRe7dPI refuted b9.200
-^9im*hHKhUjl4kk06v=A22R{!S5B`8bgQ(YA*w2$ proved R(h4,h8,c1:1:0:1)
 ^LlxX}k=%2E%6d2M}Q+H2R7ECQfAp2A9DxOfrmER proved S1[R(h3,h24,t1,c2:1:0:1)|R(h0,h10,h25,t2,c0:1:3:1,c1:1:4:1)]
 ^S~*KG@(2WQp3Y.MoKc3elTJY1mTRyn8SCW?8uRA proved S8[R(h4,h56,c1:1:0:1)|R(h30,h62,h58,c2:1:0:1,c3:1:1:1)]
 ^WUsf`{k-AK1iOQ{wDO-`8{gND#{jY+MH]J@}vJ5 proved R(h4,h6,c0:1:1:1)
@@ -1953,7 +1950,6 @@ xUgaD-o@%PluJd`iu}1=xJ%*{YNf}5m=cgLvBznC proved R(h0,h43,c1:1:0:1)
 xZ/7@R5:4K9Ucc?]ecU%@):k9?eYNGEJ!+kt]8eD proved R(h5,h8,c1:1:0:1)
 x_{Vjf?!zVJ[?Do)Z^4I@D#:(c-Q8#45Vh@pX{?{ proved R(h1,h15,c1:1:0:1)
 xe*lFMjWABZ?MeGD_P@eU%bRUx5k%4]/xfehKGBm proved R(h1,h2,c0:1:1:1)
-xgB6XBvo_D!j`^MEq#k.Wzmay+f.CsjQJTg5}Z2? proved R(h2,h5,h8,h10,h14,h15,c1:1:5:1,c3:1:6:1,c7:1:2:1,c8:1:4:1,c9:1:0:1)
 xi+?$.UPUk{7%/T]#f(nSoEks=lt]1`X_uBQSuCD proved R(h0,h26,c0:1:1:1)
 xpqg6=2b[sS8HJ[.lnr~py{85`aT4Kt)FmVJTBxp proved R(h25,h52,h65,c1:1:2:1,c0:1:3:1)
 xt-5*P94_$qcaKZpjwot4H=WoO?UIGU3kvmaHCc$ proved R(h1,h7,c0:1:1:1)

@@ -303,6 +303,12 @@ pub fn record_invariants(used: &BTreeMap<i64, String>) {
     THREAD.with(|t| answers::proofs_record_at(&mut t.borrow_mut(), used, ""));
 }
 
+/// The rules the book holds of the file's types (`proofs_rules_here`,
+/// ADR-369 D4 as amended on 2026-12-16).
+pub fn rules_here() -> BTreeMap<String, String> {
+    THREAD.with(|t| answers::proofs_rules_here(&t.borrow()))
+}
+
 /// A bounds walk's question (`proofs_ask_walk`, D19 as amended on #2977).
 pub fn ask_walk(arena: &TermArena, facts: &[i64], goal: i64, how: i64) -> Asked {
     THREAD.with(|t| {

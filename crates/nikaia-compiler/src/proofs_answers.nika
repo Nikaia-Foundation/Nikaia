@@ -215,6 +215,19 @@ pub struct ProofsThread {
 	/// that key, not normalised again. At most `PROOFS_UNRECORDED` are
 	/// held; past that it starts over.
 	pub unrecorded: collections::BTreeMap[String, String],
+	/// **What the book had marked when a walk's trial run started**
+	/// (ADR-369 D4 as amended on 2026-12-16): the run is taken back to it.
+	pub marked: ProofsMark?,
+}
+
+/// **What a build's book has marked so far**: the keys asked, the
+/// invariants used, the traces matched or written and what was searched.
+pub struct ProofsMark {
+	pub asked: collections::BTreeSet[String],
+	pub used: collections::BTreeSet[String],
+	pub traced: collections::BTreeSet[String],
+	pub searched: i64,
+	pub searched_at: collections::BTreeSet[(String?, i64?, String?)],
 }
 
 /// A question's normal form and its key ([`proofs_key`]).
@@ -236,6 +249,7 @@ pub fn proofs_thread() -> ProofsThread {
 		missing: 0,
 		normals: collections::BTreeMap(),
 		unrecorded: collections::BTreeMap(),
+		marked: null,
 	}
 }
 
@@ -463,7 +477,10 @@ pub fn proofs_ask_walk(
 /// a walk's trace ([`proofs_trace_start`]), 6 says whether the walk that
 /// keeps `texts` is adopted by it ([`proofs_trace_adopted`]) and 7 writes
 /// the trace of the walk that keeps `texts` ([`proofs_trace_write`]); 8
-/// says whether no walk can be adopted ([`proofs_nothing_held`]).
+/// says whether no walk can be adopted ([`proofs_nothing_held`]); 9 keeps
+/// the rules each type's searches kept ([`proofs_record_rules`]); 10 marks
+/// what the book holds marked ([`proofs_mark`]) and 11 takes a trial run
+/// back to it ([`proofs_back_to_mark`]).
 pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> bool {
 	if how == 5 {
 		proofs_trace_start(t)
@@ -478,6 +495,17 @@ pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> b
 	}
 	if how == 8 {
 		return proofs_nothing_held(t)
+	}
+	if how == 9 {
+		proofs_record_rules(t, texts)
+		return true
+	}
+	if how == 10 {
+		return proofs_mark(t)
+	}
+	if how == 11 {
+		proofs_back_to_mark(t)
+		return true
 	}
 	return proofs_keep_written(t, texts)
 }
@@ -1283,6 +1311,78 @@ pub fn proofs_record_at(
 	}
 }
 
+/// **The rules the book holds of the file's types** (ADR-369 D4 as amended
+/// on 2026-12-16), by the place after the file's (`Type/rules/WALK/DIGEST`):
+/// the rules that held, joined by `;`, `-` for none. Nothing under
+/// `--search-unproved`, which searches every candidate, and nothing outside
+/// a build.
+pub fn proofs_rules_here(t: ref ProofsThread) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let path = t.at.file ?? return out
+	let book = t.book ?? return out
+	if book.search_unproved {
+		return out
+	}
+	let file = f"{proofs_file_of(book, path)}:"
+	for (place, parts) in book.invariants.iter() {
+		let rest = place.strip_prefix(file) ?? continue
+		if rest.contains("/rules/") {
+			out.insert(rest.clone(), parts.clone())
+		}
+	}
+	return out
+}
+
+/// **Keep the rules each type's searches kept** (ADR-369 D4 as amended on
+/// 2026-12-16): `texts` holds each place after the file's and its rules,
+/// in pairs, as [`proofs_rules_here`] reads them.
+fn proofs_record_rules(mut t: ProofsThread, texts: ref Vec[String]) {
+	let path = t.at.file?.clone() ?? return
+	let mut book = t.book ?? return
+	let root = book.root?.clone()
+	if root != null && !path.starts_with(root) {
+		return
+	}
+	let file = proofs_file_of(book, path)
+	let mut k = 0
+	while k + 1 < texts.len() {
+		let place = f"{file}:{texts[k]}"
+		book.invariants.insert(place.clone(), texts[k + 1].clone())
+		book.used.insert(place)
+		k += 2
+	}
+}
+
+/// **A walk's trial run starts** (ADR-369 D4 as amended on 2026-12-16):
+/// what the book has marked now, for [`proofs_back_to_mark`]. False where
+/// no book is open: nothing is kept, and a trial is not needed.
+fn proofs_mark(mut t: ProofsThread) -> bool {
+	let book = t.book ?? return false
+	t.marked = ProofsMark {
+		asked: book.asked.clone(),
+		used: book.used.clone(),
+		traced: book.traced.clone(),
+		searched: book.searched,
+		searched_at: book.searched_at.clone(),
+	}
+	return true
+}
+
+/// **A walk's trial run, taken back** (ADR-369 D4 as amended on
+/// 2026-12-16): the book marks what it marked when the run started, so
+/// that only the run after it says what the build asks. The entries the
+/// trial searched stay, as an entry nothing asked does, unwritten.
+fn proofs_back_to_mark(mut t: ProofsThread) {
+	let marked = t.marked?.clone() ?? return
+	t.marked = null
+	let mut book = t.book ?? return
+	book.asked = marked.asked
+	book.used = marked.used
+	book.traced = marked.traced
+	book.searched = marked.searched
+	book.searched_at = marked.searched_at
+}
+
 /// What the open book has been asked so far.
 pub fn proofs_asked_so_far(t: ref ProofsThread) -> ProofsSoFar {
 	let book = t.book
@@ -1418,7 +1518,10 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 /// **A worker's book cut to what it found beyond `from`**, the book it was
 /// copied from (#2931): the entries and invariants `from` holds are the
 /// copy's, and [`proofs_book_merge`] adds none of them, so a part kept until
-/// every item is done holds only what is new, not a whole copy each.
+/// every item is done holds only what is new, not a whole copy each. An
+/// invariant the worker wrote anew at a place `from` holds is new (the rules
+/// a type's searches kept, ADR-369 D4 as amended on 2026-12-16), and replaces
+/// the one read.
 pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
@@ -1429,7 +1532,8 @@ pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
 	part.entries = entries
 	let mut invariants: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for (place, parts) in part.invariants.iter() {
-		if !from.invariants.contains_key(place) {
+		let held = from.invariants.get(place)
+		if held == null || (held ?? "") != parts {
 			invariants.insert(place.clone(), parts.clone())
 		}
 	}
@@ -1455,9 +1559,7 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 		into.searched_at.insert(place.clone())
 	}
 	for (place, parts) in part.invariants.iter() {
-		if !into.invariants.contains_key(place) {
-			into.invariants.insert(place.clone(), parts.clone())
-		}
+		into.invariants.insert(place.clone(), parts.clone())
 	}
 	for place in part.used.iter() {
 		into.used.insert(place.clone())

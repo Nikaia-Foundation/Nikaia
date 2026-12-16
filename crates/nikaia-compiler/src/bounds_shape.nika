@@ -130,6 +130,20 @@ pub struct Around {
 	/// (ADR-prover-found-facts-v1 D5, `bounds_returns`): a `let` bound to a call of one is a
 	/// root, whose first values are what the callee is found to return.
 	pub returning: collections::BTreeSet[String],
+	/// **The rules each type's search kept last time, from the book**
+	/// (ADR-369 D7): by [`rules_seed_place`], the rules that held, by
+	/// `rules_key`, joined by `;` (`-` for none). A type's search starts
+	/// from these alone where its candidates are the same; empty under
+	/// `--search-unproved`.
+	pub rule_seeds: collections::BTreeMap[String, String],
+	/// Which walk finds the rules, `found` or `proven`: each keeps its own.
+	pub rule_phase: String,
+	/// **The rules each type's searches of this walk kept**, by
+	/// [`rules_seed_place`], for the book.
+	pub rule_seen: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// Whether a type's search started from every candidate, the book
+	/// holding no rules of it: the walk is then a trial (`bounds_proven`).
+	pub rule_unseeded: bool,
 }
 
 enum Look {

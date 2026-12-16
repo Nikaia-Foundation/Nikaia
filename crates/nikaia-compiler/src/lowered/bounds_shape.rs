@@ -43,6 +43,10 @@ pub struct Around {
     pub field_writers: collections::BTreeSet<i64>,
     pub field_bounds: collections::BTreeMap<String, Range>,
     pub returning: collections::BTreeSet<String>,
+    pub rule_seeds: collections::BTreeMap<String, String>,
+    pub rule_phase: String,
+    pub rule_seen: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub rule_unseeded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

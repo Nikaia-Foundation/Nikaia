@@ -35,6 +35,7 @@
 // proof is asked.
 
 use std::collections
+use std::hash
 use std::text
 use logic
 
@@ -2499,8 +2500,9 @@ fn rules_settle(
 	}
 	let mut held: Vec[BoundsRule] = []
 	// **Where `--bounds-trace` asks about a line of this body** (#3491),
-	// the rules are found again, not taken from those kept, so that the
-	// walks that lose one write where (`rules_lost`).
+	// the rules are found again from every candidate, not taken from those
+	// kept or from the book, so that the walks that lose one write where
+	// (`rules_lost`).
 	let tracing = rules_traced_body(walk, body)
 	for of in owners {
 		let given = context.around.held.get(of)
@@ -2510,7 +2512,7 @@ fn rules_settle(
 		}
 		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut lost: Vec[(BoundsRule, String)] = []
-		let holding = rules_holding(of, context, program, words, ask, checked, read, lost)
+		let holding = rules_holding(of, context, program, words, ask, checked, read, lost, !tracing)
 		walk.rule_lost.extend(lost)
 		found.insert(of.clone(), holding.clone())
 		reads.insert(of.clone(), read)
@@ -2612,7 +2614,9 @@ fn rules_roots(
 /// is walked with every candidate left given at its start; a candidate one
 /// of them does not keep is dropped, and the rest are checked again. What a
 /// walk failed is read from `context.around.checked` or `checked` where the
-/// same walk ran before, and kept in `checked` where not (#2396).
+/// same walk ran before, and kept in `checked` where not (#2396). Where
+/// `seeded`, the search starts from the rules the book kept of the type
+/// (ADR-369 D4 as amended on 2026-12-16).
 fn rules_holding(
 	owner: ref String,
 	context: ref BoundsContext,
@@ -2622,9 +2626,10 @@ fn rules_holding(
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeSet[i64],
 	mut lost: Vec[(BoundsRule, String)],
+	seeded: bool,
 ) -> Vec[BoundsRule] {
 	let mut why = rules_why_none()
-	let held = rules_holding_why(owner, context, program, words, ask, checked, why)
+	let held = rules_holding_why(owner, context, program, words, ask, checked, why, seeded)
 	for at in why.reads {
 		reads.insert(at)
 	}
@@ -2885,12 +2890,29 @@ fn rules_holding_why(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut why: RulesWhy,
+	seeded: bool,
 ) -> Vec[BoundsRule] {
 	let mut held: Vec[BoundsRule] = []
 	// Each rule held by its place among all candidates, for `checked`'s key.
 	let mut ids: Vec[i64] = []
+	// **Where the book holds what this walk's search kept last time, for
+	// the same candidates** (ADR-369 D4 as amended on 2026-12-16), it starts
+	// from that alone: what held of every candidate holds of these, so the
+	// walk finds what it found and asks what it asked. `--asserts` searches
+	// from every candidate.
+	let seed = if seeded {
+		context.around.rule_seeds.get(rules_seed_place(owner, context, context.around.rule_phase))
+	} else {
+		null
+	}
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	if seed != null {
+		for key in (seed ?? "").split(";") {
+			kept.insert(key.clone())
+		}
+	}
 	for (k, rule) in context.around.rules.iter().enumerate() {
-		if rule.owner == owner {
+		if rule.owner == owner && (seed == null || kept.contains(rules_key(rule))) {
 			held.push(rule.clone())
 			ids.push(k)
 		}
@@ -3054,7 +3076,7 @@ pub fn rules_report(
 	for owner in owners {
 		let mut checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
 		let mut why = rules_why_none()
-		let held = rules_holding_why(owner, context, program, words, ask, checked, why)
+		let held = rules_holding_why(owner, context, program, words, ask, checked, why, false)
 		let kept = if why.bodies.is_empty() { "no body writes its fields" } else {
 			f"every body that may write its fields keeps it: {why.bodies.join(", ")}"
 		}
@@ -3245,6 +3267,17 @@ fn rules_held_keep(
 	reads: ref collections::BTreeMap[String, collections::BTreeSet[i64]],
 ) {
 	for (of, holding) in held {
+		// What the book keeps for the next search of the type (ADR-369 D4
+		// as amended on 2026-12-16): every set this walk found of it.
+		let place = rules_seed_place(of, context, context.around.rule_phase)
+		if !context.around.rule_seeds.contains_key(place) {
+			context.around.rule_unseeded = true
+		}
+		let mut seen = context.around.rule_seen.get(place)?.clone() ?? collections::BTreeSet()
+		for rule in holding {
+			seen.insert(rules_key(rule))
+		}
+		context.around.rule_seen.insert(place, seen)
 		context.around.held.insert(of.clone(), holding.clone())
 		match reads.get(of) {
 			read => {
@@ -3255,6 +3288,41 @@ fn rules_held_keep(
 			},
 		}
 	}
+}
+
+/// **Where the book keeps the rules a search of `owner` kept** (ADR-369 D4
+/// as amended on 2026-12-16): the type, the walk that searched (`phase`)
+/// and the digest of the type's candidates, so that a type whose
+/// candidates changed is searched from all of them.
+fn rules_seed_place(owner: ref String, context: ref BoundsContext, phase: ref String) -> String {
+	let mut text = ""
+	for rule in context.around.rules {
+		if rule.owner == owner {
+			text.push_str(rules_key(rule))
+			text.push_str("\n")
+		}
+	}
+	let digest = hash::sha256_base85n(text.bytes().collect())
+	return f"{owner}/rules/{phase}/{digest}"
+}
+
+/// **What the book keeps of the rules this walk's searches kept**, as
+/// [`Around`]'s `rule_seeds` reads them: by place, the rules joined by `;`,
+/// `-` for none.
+pub fn rules_seen_parts(context: ref BoundsContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for (place, keys) in context.around.rule_seen {
+		let mut parts = ""
+		for key in keys {
+			if !parts.is_empty() {
+				parts.push_str(";")
+			}
+			parts.push_str(key)
+		}
+		out.push(place.clone())
+		out.push(if parts.is_empty() { "-" } else { parts })
+	}
+	return out
 }
 
 /// **No rules kept**: each type's are found again by the next body.

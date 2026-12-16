@@ -575,6 +575,7 @@ fn found_walked(
         &across.taken,
         facts,
         ledgers,
+        &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
@@ -894,6 +895,7 @@ pub fn proven_asked(
         trace,
         rules,
         &crate::proofs::file_here(),
+        &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |arena, known, goal| {
             crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
