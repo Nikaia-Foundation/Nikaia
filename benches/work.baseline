@@ -58,7 +58,7 @@ file packages/logic/src/sv_pre.nika 568 3150 sv_pre 282
 file packages/logic/src/sv_proof.nika 472 1824 SvAssumes.assumed 92
 file packages/logic/src/sv_rod_line.nika 146 2 sv_new_line 20
 file packages/logic/src/sv_row.nika 256 2168 sv_row_of 20
-file packages/logic/src/sv_sat.nika 3040 10864 SvSat.propagate 230
+file packages/logic/src/sv_sat.nika 2112 8042 SvSat.propagate 230
 file packages/logic/src/sv_simplex.nika 5750 36266 SvSimplex.big_enter 996
 file packages/logic/src/sv_smt.nika 1080 8282 sv_smt_congruence 193
 file packages/logic/src/sv_smtlib.nika 1612 1092 SvSmtReader.operation 258

@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "2.1";
+pub const WALK_VERSION: &str = "2.2";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
@@ -343,21 +343,93 @@ pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerCont
     context
 }
 
+pub(crate) fn bp_names_reached(program: &Program, body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    bp_names_of(body, words, &mut names);
+    let mut walked: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for item in program.items.iter() {
+            match &item.node {
+                Item::Fn { name, body: inner, .. } => {
+                    let name = *name;
+                    let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let at = item.span.start as i64;
+                    if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(named)))) {
+                        walked.insert(at);
+                        bp_names_of(inner, words, &mut names);
+                        grew = true;
+                    }
+                },
+                Item::Impl { methods, .. } => {
+                    for method in methods.iter() {
+                        match &method.node {
+                            Item::Fn { name, body: inner, .. } => {
+                                let name = *name;
+                                let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                let at = method.span.start as i64;
+                                if !walked.contains(&at) && names.contains(nikaia_std::index::as_text(&(words.resolve(named)))) {
+                                    walked.insert(at);
+                                    bp_names_of(inner, words, &mut names);
+                                    grew = true;
+                                }
+                            },
+                            _ => { },
+                        }
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    names
+}
+
+pub(crate) fn bp_names_of(body: &Block, words: &winnow_grammar::InternerContext, names: &mut collections::BTreeSet<String>) {
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            },
+            Expr::Field { name, .. } => {
+                let name = *name;
+                names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            },
+            Expr::MethodCall { method, .. } => {
+                let method = *method;
+                names.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { names.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); } },
+            _ => { },
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, bodies: &[&Spanned<Item>], owners: &[String], order: &[i64], grown: &collections::BTreeSet<i64>, used: &mut collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>>, work: &mut BpWork, out: &mut BoundsAllProven, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl FnMut(&Block, &[winnow_grammar::Symbol])) {
     for k in order.iter() {
-        let k = *k;
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let k = *k;
         let mut again = grown.contains(&k);
+        #[allow(unused_mut)] let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let started = nikaia_std::index::or(match used.get(&k) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || collections::BTreeMap::new().into());
+        }, || collections::BTreeMap::new().into()); #[allow(unused_mut, clippy::redundant_locals)] let mut added = added;
         for (of, keys) in started.iter() {
             let held = match context.around.held.get(nikaia_std::index::as_text(&of)) { Some(__nikaia_value) => __nikaia_value, None => {
                 again = true;
                 break;
             } };
-            for rule in held.iter() { if !keys.contains(nikaia_std::index::as_text(&(rules_key(rule)))) { again = true; } }
+            for rule in held.iter() { if !keys.contains(nikaia_std::index::as_text(&(rules_key(rule)))) { added.push_in(nikaia_std::block::Text::from(rule.a.to_string()), nikaia_std::block::place::Block); } }
+        }
+        if !again && !added.is_empty() {
+            let reached = match &(&bodies[nikaia_std::index::at(k)]).node {
+                Item::Fn { body, .. } => bp_names_reached(program, body, words),
+                _ => collections::BTreeSet::new(),
+            };
+            again = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match added.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { reached.contains(nikaia_std::index::as_text(&a)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         }
         if !again { continue; }
         let item = *(&bodies[nikaia_std::index::at(k)]);
