@@ -4396,7 +4396,8 @@ impl EmitState {
 	/// `step_by` counters (`take` ending the loop before the next line is
 	/// read), `count`, `join`, `fold` and `collect` an accumulator, `any`,
 	/// `all` and `nth` an early end, and a pausing lambda an `.await` in the
-	/// body. A failed line goes on through `filter` and `map` and is counted
+	/// body; `sum`, `max` and `min` an accumulator too, `find` an early end
+	/// (#2895). A failed line goes on through `filter` and `map` and is counted
 	/// by `take`, `skip` and `step_by`, as a failed step of the general walk
 	/// is (ADR-234 D1); the consumer ends at it. `true` where it is written.
 	fn emit_stream_chain[H: EmitHost](
@@ -4413,17 +4414,37 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
-		if flow.in_lambda
-			|| walk.hoisted_args != null
-			|| !["count", "collect", "join", "fold", "any", "all", "nth"].contains(name) {
-				return false
-			}
+		let walks = [
+			"count",
+			"collect",
+			"join",
+			"fold",
+			"any",
+			"all",
+			"nth",
+			"sum",
+			"find",
+			"max",
+			"min",
+		]
+		if flow.in_lambda || walk.hoisted_args != null || !walks.contains(name) {
+			return false
+		}
 		// **Each walk's arguments, as the checker settled them** (#2946):
-		// `fold` takes two, `count` and `collect` none, the others one.
+		// `fold` takes two, `count`, `collect`, `sum`, `max` and `min`
+		// none, the others one.
+		let bare = ["count", "collect", "sum", "max", "min"].contains(name)
 		if name == "fold" && args.len() != 2
-			|| name != "count" && name != "collect" && name != "fold" && args.len() != 1 {
+			|| bare && args.len() != 0
+			|| !bare && name != "fold" && args.len() != 1 {
 				return false
 			}
+		// **A `sum` adds up the number the checker settled** (#1007); one
+		// of no number is the general walk's.
+		let summed = self.facts.summed[on_node] ?? ""
+		if name == "sum" && summed == "" {
+			return false
+		}
 		let on = receiver ?? return false
 		// **A `collect` into what a declaration names** builds that, which
 		// the general walk does.
@@ -4439,10 +4460,11 @@ impl EmitState {
 		)
 		// **A chain whose step pauses over a plain sequence is the same
 		// loop** (ADR-233 D1, #2927): the sequence's cursor in place of the
-		// pool's, its items never failed, and the walks a pausing sequence
-		// has (`count`, `collect`, `join`, `nth`).
+		// pool's, its items never failed, and every walk of the loop over
+		// lines (#2895), each lambda handed its item through
+		// `__nikaia_apply`, as the steps' are.
 		let mut plain = false
-		if found == null && ["count", "collect", "join", "nth"].contains(name) {
+		if found == null {
 			steps = []
 			found = emit_chain_over_plain(
 				world,
@@ -4529,6 +4551,12 @@ impl EmitState {
 			out.push(".in_pool(2); ")
 		}
 		out.append(lets)
+		if plain && steps.len() == 0 {
+			out.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+		}
+		if plain && name == "fold" {
+			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
+		}
 		let method_callee: String? = self.facts.method_callees[on_node]?.clone()
 		let taken = if plain {
 			"match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }"
@@ -4588,6 +4616,12 @@ impl EmitState {
 			result = "false"
 		} else if name == "all" {
 			result = "true"
+		} else if name == "sum" {
+			out.push(f"let mut __nikaia_sum: {summed} = Default::default(); ")
+			result = "__nikaia_sum"
+		} else if name == "find" || name == "max" || name == "min" {
+			out.push("let mut __nikaia_found = None; ")
+			result = "__nikaia_found"
 		} else {
 			out.push("let __nikaia_at: i64 = ")
 			self.emit_core_argument(
@@ -4636,7 +4670,8 @@ impl EmitState {
 				out.push("{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_view); } ")
 			}
 		} else if name == "fold" {
-			out.push(f"let __nikaia_view = {taken}; __nikaia_acc = (")
+			out.push(f"let __nikaia_view = {taken}; __nikaia_acc = ")
+			out.push(if plain { "__nikaia_apply2(__nikaia_acc, __nikaia_view, " } else { "(" })
 			emit_chain_typed(walk, args[1], if line { "fold" } else { "" })
 			self.emit_core_argument(
 				world,
@@ -4655,18 +4690,17 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			out.push(")(__nikaia_acc, __nikaia_view)")
+			out.push(if plain { ")" } else { ")(__nikaia_acc, __nikaia_view)" })
 			if emit_call_pausing_entry(self.facts, args).0 != 0 {
 				out.push(".await")
 			}
 			out.push("; ")
 		} else if name == "any" || name == "all" {
 			out.push(f"let __nikaia_view = {taken}; if ")
-			if name == "any" {
-				out.push("(")
-			} else {
-				out.push("!(")
+			if name == "all" {
+				out.push("!")
 			}
+			out.push(if plain { "__nikaia_apply(__nikaia_view, " } else { "(" })
 			emit_chain_typed(walk, args[0], if line { "line" } else { "" })
 			self.emit_core_argument(
 				world,
@@ -4685,11 +4719,48 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			out.push(")(__nikaia_view)")
+			out.push(if plain { ")" } else { ")(__nikaia_view)" })
 			if emit_call_pausing_entry(self.facts, args).0 != 0 {
 				out.push(".await")
 			}
-			out.push(f" {{ return Ok({if name == "any" { "true" } else { "false" }}); }} ")
+			let ended = if name == "any" { "true" } else { "false" }
+			out.push(if plain { f" {{ return {ended}; }} " } else { f" {{ return Ok({ended}); }} " })
+		} else if name == "sum" {
+			out.push(f"__nikaia_sum += {taken}; ")
+		} else if name == "find" {
+			// **A `find` hands its lambda a view of the item** (#2895), as
+			// a `filter` does, and keeps the first it takes.
+			out.push(f"let __nikaia_view = {taken}; if ")
+			out.push(if plain { "__nikaia_apply(&__nikaia_view, " } else { "(" })
+			emit_chain_typed(walk, args[0], if line { "filter" } else { "" })
+			self.emit_core_argument(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				method_callee,
+				args[0],
+				0,
+				[],
+				"new",
+				[],
+				[],
+				depth,
+				flow,
+				scope,
+			)
+			out.push(if plain { ")" } else { ")(&__nikaia_view)" })
+			if emit_call_pausing_entry(self.facts, args).0 != 0 {
+				out.push(".await")
+			}
+			out.push(f" {{ __nikaia_found = Some({copied}); break; }} ")
+		} else if name == "max" || name == "min" {
+			// **A `max` keeps the last of the greatest, a `min` the first
+			// of the least** (#2895), as the general walk's do; a line is
+			// copied out of the pool before it is kept.
+			let keeps = if name == "max" { ">=" } else { "<" }
+			out.push(f"let __nikaia_view = {taken}; let __nikaia_view = {copied}; if __nikaia_found.as_ref().is_none_or(|__nikaia_best| __nikaia_view {keeps} *__nikaia_best) {{ __nikaia_found = Some(__nikaia_view); }} ")
 		} else {
 			out.push(f"let __nikaia_view = {taken}; if __nikaia_seen == __nikaia_at {{ __nikaia_found = Some({copied}); break; }} __nikaia_seen += 1; ")
 		}
@@ -5575,7 +5646,8 @@ impl EmitState {
 
 	/// **A walk of a sequence that can fail, kept as a value, is a loop the
 	/// compiler writes** (ADR-chain-loop-v2 D6, D7): `count`, `join`,
-	/// `fold`, `any` and `all` over a name, a field or a step the loop of
+	/// `fold`, `any`, `all`, `sum`, `find`, `max` and `min` (#2895) over a
+	/// name, a field or a step the loop of
 	/// `emit_stream_chain` does not see (a chain's state, the stream's own
 	/// call kept in a name) pull its items one by one, owned, or lent where
 	/// the chain lends its lines (#2899), and the first failure ends the
@@ -5594,18 +5666,29 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
-		if !["count", "join", "fold", "any", "all"].contains(name)
+		if !["count", "join", "fold", "any", "all", "sum", "find", "max", "min"].contains(name)
 			|| !self.method_pauses(on_node)
 			|| !self.method_can_fail(on_node) {
 				return false
 			}
 		// **Each walk's arguments, as the checker settled them** (#2946):
-		// `fold` an initial value and a lambda, `join` a separator, `any`
-		// and `all` a lambda.
+		// `fold` an initial value and a lambda, `join` a separator, `any`,
+		// `all` and `find` a lambda, `sum`, `max` and `min` none.
 		if name == "fold" && args.len() != 2
-			|| (name == "join" || name == "any" || name == "all") && args.len() != 1 {
+			|| (name == "join" || name == "any" || name == "all" || name == "find") && args.len() != 1
+			|| (name == "sum" || name == "max" || name == "min") && args.len() != 0 {
 				return false
 			}
+		// A `sum` of no number the checker settled is the general walk's.
+		let summed = self.facts.summed[on_node] ?? ""
+		if name == "sum" && summed == "" {
+			return false
+		}
+		// A line a lending walk keeps is a view the checker typed as one,
+		// which the turn after it ends: not written here.
+		if (name == "find" || name == "max" || name == "min") && self.facts.lent_walks.contains(on_node) {
+			return false
+		}
 		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
 		if !callee.starts_with("Seq::") {
 			return false
@@ -5688,6 +5771,12 @@ impl EmitState {
 			result = "__nikaia_acc"
 		} else if name == "any" {
 			result = "false"
+		} else if name == "sum" {
+			out.push(f"let mut __nikaia_sum: {summed} = Default::default(); ")
+			result = "__nikaia_sum"
+		} else if name == "find" || name == "max" || name == "min" {
+			out.push("let mut __nikaia_found = None; ")
+			result = "__nikaia_found"
 		} else {
 			result = "true"
 		}
@@ -5779,6 +5868,36 @@ impl EmitState {
 				out.push(".await")
 			}
 			out.push("; ")
+		} else if name == "max" || name == "min" {
+			// **A line kept is copied out of the pool** (#2895): the last
+			// of the greatest, the first of the least.
+			let keeps = if name == "max" { ">=" } else { "<" }
+			out.push(f"let __nikaia_view = nikaia_std::block::Text::from(__nikaia_view); if __nikaia_found.as_ref().is_none_or(|__nikaia_best| __nikaia_view {keeps} *__nikaia_best) {{ __nikaia_found = Some(__nikaia_view); }} ")
+		} else if name == "find" {
+			out.push("if (")
+			emit_chain_typed(walk, args[0], "filter")
+			self.emit_core_argument(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				method_callee,
+				args[0],
+				0,
+				[],
+				"new",
+				[],
+				[],
+				depth,
+				flow,
+				scope,
+			)
+			out.push(")(&__nikaia_view)")
+			if emit_call_pausing_entry(self.facts, args).0 != 0 {
+				out.push(".await")
+			}
+			out.push(" { __nikaia_found = Some(nikaia_std::block::Text::from(__nikaia_view)); break; } ")
 		} else {
 			if args.len() != 1 {
 				throw emit_arity_refused(name, args.len(), flow)
@@ -5858,6 +5977,36 @@ impl EmitState {
 				out.push(".await")
 			}
 			out.push("; ")
+		} else if name == "sum" {
+			out.push("__nikaia_sum += __nikaia_item; ")
+		} else if name == "max" || name == "min" {
+			// The last of the greatest, the first of the least (#2895).
+			let keeps = if name == "max" { ">=" } else { "<" }
+			out.push(f"if __nikaia_found.as_ref().is_none_or(|__nikaia_best| __nikaia_item {keeps} *__nikaia_best) {{ __nikaia_found = Some(__nikaia_item); }} ")
+		} else if name == "find" {
+			out.push("if __nikaia_apply(&__nikaia_item, ")
+			self.emit_core_argument(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				method_callee,
+				args[0],
+				0,
+				[],
+				"new",
+				[],
+				[],
+				depth,
+				flow,
+				scope,
+			)
+			out.push(")")
+			if emit_call_pausing_entry(self.facts, args).0 != 0 {
+				out.push(".await")
+			}
+			out.push(" { __nikaia_found = Some(__nikaia_item); break; } ")
 		} else {
 			if args.len() != 1 {
 				throw emit_arity_refused(name, args.len(), flow)
