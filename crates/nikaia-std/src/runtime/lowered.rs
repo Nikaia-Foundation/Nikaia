@@ -324,6 +324,17 @@ mod text_float_lowered {
 pub use text_float_lowered::*;
 
 #[allow(unsafe_code)]
+mod text_lines_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/text_lines.rs");
+}
+#[allow(unused_imports)]
+pub use text_lines_lowered::*;
+
+#[allow(unsafe_code)]
 mod text_normal_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -437,6 +448,10 @@ pub mod text_float {
     #[allow(unused_imports)]
     pub use super::{writes_float};
 }
+pub mod text_lines {
+    #[allow(unused_imports)]
+    pub use super::{TextLines, text_lines};
+}
 pub mod text_normal {
     #[allow(unused_imports)]
     pub use super::{Form};
@@ -466,6 +481,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(run_config_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(task_view_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(text_float_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(text_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -506,4 +522,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4e2608425fd1a63d324ec57cd84f0b5986375037fcb11a56c0bc870d038444c4";
+pub const LOWERED_DIGEST: &str = "683c299d8350b41b3c4b622fafad956a239abcb958145325d28a87ef1e262e5d";
