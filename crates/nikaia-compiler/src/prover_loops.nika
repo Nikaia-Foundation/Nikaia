@@ -321,6 +321,48 @@ fn loop_record_range(
 	)
 }
 
+/// **A `for` as a `while` whose test the problem
+/// does not read** (ADR-prover-loops-v1 D13, #3909): its turns are what the
+/// caller counts; its bindings are no name of `ints`, so what reads them is
+/// made up on the path. The way out says nothing, as with a test the
+/// problem cannot read (#2817).
+fn loop_record_walked(
+	mut arena: logic::TermArena,
+	start: i64,
+	state: ref Vec[String],
+	facts: ref Vec[i64],
+	ints: ref collections::BTreeSet[String],
+	pinned: fn(ref String) -> i64? sync,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	throwing: fn(ref Expr) -> bool sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	gone: fn(ref Expr) -> bool sync,
+	appended: fn(ref Expr) -> i64? sync,
+) -> LoopRecord? {
+	return loop_record_of(
+		arena,
+		start,
+		state,
+		facts,
+		ints,
+		pinned,
+		null,
+		null,
+		"",
+		-1,
+		body,
+		words,
+		claims,
+		throwing,
+		holes_of,
+		gone,
+		appended,
+		fn(at) { loop_untyped(at) },
+	)
+}
+
 /// The loop problem of a `while` (`counter` empty) or of a `for` over a
 /// range: `condition` the term that keeps it turning, if the prover reads it.
 fn loop_record_of(

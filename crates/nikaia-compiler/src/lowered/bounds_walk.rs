@@ -1480,13 +1480,13 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut taken, (best) as usize, __nikaia_stored) }; }
         if best < held { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         for j in *unsafe { nikaia_std::proven::read(&starts, (best) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(best, 1)) as usize) } {
-            let v = *(&names[nikaia_std::index::at(j)]);
+            let v = *unsafe { nikaia_std::proven::read(&names, (j) as usize) };
             if *(&reached[nikaia_std::index::at(v)]) { continue; }
             { let __nikaia_stored = true; (reached)[nikaia_std::index::at(v)] = __nikaia_stored; }
             let through = *unsafe { nikaia_std::proven::read(&near, (best) as usize) } + (*(&readers[nikaia_std::index::at(v)])).len() as i64;
             for k in (*(&readers[nikaia_std::index::at(v)])).iter() {
                 let k = *k;
-                if *(&taken[nikaia_std::index::at(k)]) { continue; }
+                if *unsafe { nikaia_std::proven::read(&taken, (k) as usize) } { continue; }
                 let step = if k < held && (*unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::mul::<i64>(2, k)) as usize) } == v || *unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, k), 1)) as usize) } == v) { *unsafe { nikaia_std::proven::read(&near, (best) as usize) } } else { through };
                 if *unsafe { nikaia_std::proven::read(&near, (k) as usize) } < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
                     { let __nikaia_stored = step; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
@@ -5889,17 +5889,28 @@ pub(crate) struct BoundsProposals {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_loop_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, start: i64, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
     match stmt {
-        Stmt::While { cond, body } => bounding_while_proposals(walk, start, cond, body, entry, changed, context, words, &mut *ask),
+        Stmt::While { cond, body } => bounding_while_proposals(walk, start, cond, None, body, entry, changed, context, words, &mut *ask),
+        Stmt::For { bindings, iter, body, handler, .. } => { if handler.is_some() { BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] } } else { bounding_while_proposals(walk, start, iter, Some(bindings), body, entry, changed, context, words, &mut *ask) } },
         _ => BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] },
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_while_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, start: i64, cond: &Expr, body: &Block, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
+pub(crate) fn bounding_while_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, start: i64, cond: &Expr, bindings: Option<&Vec<winnow_grammar::Symbol>>, body: &Block, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
     #[allow(unused_mut)] let mut out = BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] };
     #[allow(unused_mut)] let mut state: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-    let mut ints = entry.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
-    for name in changed.values.iter() { if entry.ints.contains(nikaia_std::index::as_text(&name)) && !walk.pinned.contains(nikaia_std::index::as_text(&(path_root(name)))) { state.push(nikaia_std::block::Text::from(name.to_string())); } }
+    let mut ints = entry.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
+    let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
+    let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
+    for b in nikaia_std::index::or(bindings, || &[][..]) {
+        let name = nikaia_std::block::Text::from(words.resolve(*b).to_string());
+        if entry.ints.contains(nikaia_std::index::as_text(&name)) || constants.contains_key(nikaia_std::index::as_text(&name)) { return out; }
+        bound.insert(name);
+    }
+    for name in changed.values.iter() {
+        if bound.contains(nikaia_std::index::as_text(&(path_root(name)))) { continue; }
+        if entry.ints.contains(nikaia_std::index::as_text(&name)) && !walk.pinned.contains(nikaia_std::index::as_text(&(path_root(name)))) { state.push(nikaia_std::block::Text::from(name.to_string())); }
+    }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     for fact in entry.facts.iter() {
         let fact = *fact;
@@ -5915,15 +5926,16 @@ pub(crate) fn bounding_while_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut 
     }
     for list in changed.lengths.iter() {
         let length = length_of(list);
-        if !list.contains('.') && !list.contains('#') && !list.contains('[') && !list.contains('(') && !entry.ints.contains(nikaia_std::index::as_text(&list)) && !walk.pinned.contains(nikaia_std::index::as_text(&list)) && !nikaia_std::list::contains(&state, &length) && prover_length_follows(&length, cond, body, &none, words) {
+        if !list.contains('.') && !list.contains('#') && !list.contains('[') && !list.contains('(') && !entry.ints.contains(nikaia_std::index::as_text(&list)) && !walk.pinned.contains(nikaia_std::index::as_text(&list)) && !bound.contains(nikaia_std::index::as_text(&list)) && !nikaia_std::list::contains(&state, &length) && prover_length_follows(&length, cond, body, &none, words) {
             state.push(nikaia_std::block::Text::from(length.to_string()));
             ints.insert(length);
         }
     }
     if state.is_empty() { return out; }
-    let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     let claims: collections::BTreeSet<(i64, i64)> = collections::BTreeSet::new();
-    let record = match loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }, &mut |e| { context.array_lengths.get(&node_key(e)).copied() }) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let mut record: Option<LoopRecord> = None;
+    if bindings.is_none() { record = loop_record(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, cond, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }, &mut |e| { context.array_lengths.get(&node_key(e)).copied() }); } else { record = loop_record_walked(&mut walk.arena, start, &state, &entry.facts, &ints, &mut |name| { (*nikaia_std::index::get(&constants, name)).copied() }, body, words, &claims, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, &mut |e| { bounding_no_throw(e) }, &mut |e| { context.array_lengths.get(&node_key(e)).copied() }); }
+    let record = match record { Some(__nikaia_value) => __nikaia_value, None => return out };
     for name in state.iter() {
         let here = walk.arena.var(name);
         let before = walk.arena.var(&loop_before_name(name, start));

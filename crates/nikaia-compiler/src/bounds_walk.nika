@@ -10176,6 +10176,7 @@ fn bounding_loop_proposals(
 			walk,
 			start,
 			cond,
+			null,
 			body,
 			entry,
 			changed,
@@ -10183,6 +10184,27 @@ fn bounding_loop_proposals(
 			words,
 			ask,
 		),
+		// **A `for` is asked as a `while` whose test the problem does not
+		// read** (ADR-prover-loops-v1 D5, D13, #3909): the walk counts its
+		// turns, the prover proposes what relates the names it changes.
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			if handler != null {
+				BoundsProposals { ghosts: [], fixed: [], candidates: [] }
+			} else {
+				bounding_while_proposals(
+					walk,
+					start,
+					iter,
+					bindings,
+					body,
+					entry,
+					changed,
+					context,
+					words,
+					ask,
+				)
+			}
+		},
 		else => BoundsProposals { ghosts: [], fixed: [], candidates: [] },
 	}
 }
@@ -10192,10 +10214,15 @@ fn bounding_loop_proposals(
 /// candidates (`loop_candidates`). Only proposals: the walk checks each where
 /// the loop is reached and for one turn before it uses it (D4), so a way out
 /// the problem does not see costs a candidate, never a wrong proof.
+///
+/// **Of `for bindings in cond { body }` where `bindings` is given** (#3909):
+/// no test of a turn and no counter, the bindings no name the problem
+/// reads; a loop whose bindings hide a name it changes proposes nothing.
 fn bounding_while_proposals(
 	mut walk: BoundsWalk,
 	start: i64,
 	cond: ref Expr,
+	bindings: ref Vec[winnow_grammar::Symbol]?,
 	body: ref Block,
 	entry: ref BoundsFacts,
 	changed: ref BoundsChanged,
@@ -10206,7 +10233,21 @@ fn bounding_while_proposals(
 	let mut out = BoundsProposals { ghosts: [], fixed: [], candidates: [] }
 	let mut state: Vec[String] = []
 	let mut ints = entry.ints.clone()
+	let constants = walk.shape.constants.clone()
+	// A binding that hides a whole number or a constant would be read as
+	// it: no proposal then.
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	for b in bindings ?? [] {
+		let name = words.resolve(b).clone()
+		if entry.ints.contains(name) || constants.contains_key(name) {
+			return out
+		}
+		bound.insert(name)
+	}
 	for name in changed.values {
+		if bound.contains(path_root(name)) {
+			continue
+		}
 		if entry.ints.contains(name) && !walk.pinned.contains(path_root(name)) {
 			state.push(name.clone())
 		}
@@ -10254,6 +10295,7 @@ fn bounding_while_proposals(
 			&& !list.contains("(")
 			&& !entry.ints.contains(list)
 			&& !walk.pinned.contains(list)
+			&& !bound.contains(list)
 			&& !state.contains(length)
 			&& prover_length_follows(length, cond, body, none, words) {
 				state.push(length.clone())
@@ -10263,25 +10305,43 @@ fn bounding_while_proposals(
 	if state.is_empty() {
 		return out
 	}
-	let constants = walk.shape.constants.clone()
 	let claims: collections::BTreeSet[(i64, i64)] = collections::BTreeSet()
-	let record = loop_record(
-		walk.arena,
-		start,
-		state,
-		entry.facts,
-		ints,
-		fn(name) { constants[name] },
-		cond,
-		body,
-		words,
-		claims,
-		fn(e) { bounding_no_throw(e) },
-		fn(e) { bounding_no_holes(e) },
-		fn(e) { bounding_no_throw(e) },
-		fn(e) { context.array_lengths.get(node_key(e)) },
-	)
-		?? return out
+	let mut record: LoopRecord? = null
+	if bindings == null {
+		record = loop_record(
+			walk.arena,
+			start,
+			state,
+			entry.facts,
+			ints,
+			fn(name) { constants[name] },
+			cond,
+			body,
+			words,
+			claims,
+			fn(e) { bounding_no_throw(e) },
+			fn(e) { bounding_no_holes(e) },
+			fn(e) { bounding_no_throw(e) },
+			fn(e) { context.array_lengths.get(node_key(e)) },
+		)
+	} else {
+		record = loop_record_walked(
+			walk.arena,
+			start,
+			state,
+			entry.facts,
+			ints,
+			fn(name) { constants[name] },
+			body,
+			words,
+			claims,
+			fn(e) { bounding_no_throw(e) },
+			fn(e) { bounding_no_holes(e) },
+			fn(e) { bounding_no_throw(e) },
+			fn(e) { context.array_lengths.get(node_key(e)) },
+		)
+	}
+	let record = record ?? return out
 	for name in state {
 		let here = walk.arena.var(name)
 		let before = walk.arena.var(loop_before_name(name, start))

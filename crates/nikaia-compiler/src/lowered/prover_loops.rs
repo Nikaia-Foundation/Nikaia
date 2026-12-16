@@ -88,6 +88,9 @@ pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state:
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn loop_record_walked(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, gone: &mut impl FnMut(&Expr) -> bool, appended: &mut impl FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_of(arena, start, state, facts, ints, &mut *pinned, None, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, condition: Option<i64>, way_out: Option<i64>, counter: &str, low: i64, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, gone: &mut impl FnMut(&Expr) -> bool, appended: &mut impl FnMut(&Expr) -> Option<i64>, typed: &mut impl FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
     let mut state = outer.copy_owned();
     if counter != "" { state.push(nikaia_std::block::Text::from(counter.to_string())); }
