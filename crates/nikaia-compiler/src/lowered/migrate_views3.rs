@@ -722,7 +722,10 @@ pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 let parameter = view.text(arg.name);
                 if parameter == "" || parameter == "_" || arg.keep || arg.mutable || !arg.attributes.is_empty() { continue; }
                 if !arg.ty.is_view && keeps_a_copy_type(&written_ty(view.words, view.aliases, &arg.ty), &copies) { continue; }
-                if nikaia_std::list::contains(&contract.keeps, &parameter) { out.push(arg.span.start as i64); }
+                if nikaia_std::list::contains(&contract.keeps, &parameter) && keep_marks_body_keeps(view, item, (match target {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of) { out.push(arg.span.start as i64); }
             }
         },
         _ => { },

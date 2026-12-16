@@ -1,0 +1,28 @@
+// A `throw` of a local raises the type the local holds (Part I 7.1, #3478):
+// the caller's `catch` reads its fields, as for `throw Bad { .. }` in place.
+struct Bad {
+	line: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn fail(n: i64) -> i64 throws {
+	let e = Bad { line: n }
+	throw e
+}
+
+fn typed(n: i64) -> i64 throws {
+	let e: Bad = Bad { line: n }
+	throw e
+}
+
+fn main() throws {
+	let got = fail(-3) catch { error.line }
+	println(got)
+	let typed_got = typed(7) catch { error.line }
+	println(typed_got)
+}

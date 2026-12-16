@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1783] — 2026-12-16
+
+**Builders' changes (#3478, #3480, #3882, #3930)**
+- A thrown local raises its own type: `let e = Bad { line: n }; throw e` lets the caller read `error.line`; a struct of views thrown into a typed channel owns its text
+- A task's `std` error (`io::IoError` and the like) now reaches its group's `catch` as itself instead of stopping the program with an internal error.
+- The json package cuts strings and numbers out of its input at text positions, a copy with no second UTF-8 check (json-small 552,589 -> 544,639 instructions).
+- A `String` parameter moved into a struct literal that stays in the function no longer needs `keep`: it is kept only where the struct leaves (ADR-views-v5 D5, #3930).
+
 ## [0.0.1782] — 2026-12-15
 
 **n-body speed.nika takes the shuffle_with reduction back with its scratch local: 163 instructions a step at x86-64-v3, 313 on aarch64 against 324 (#3921)**
