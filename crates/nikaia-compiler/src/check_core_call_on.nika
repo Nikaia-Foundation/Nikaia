@@ -2494,7 +2494,10 @@ fn check_core_call_on_described[H: CheckHost](
 	// **And an append into room the list has is a candidate for a proof**
 	// (ADR-prover-checks-v2 D13, #3124), as a written-out list is: the
 	// count the walk asks about is the array's `N`, from its type.
-	if key == "Vec::extend" && found.len() == 1 && check_core_call_on_plain_array_of(on, found[0]) {
+	if key == "Vec::extend"
+		&& found.len() == 1
+		&& args.len() == 1
+		&& check_core_call_on_plain_array_of(on, found[0]) {
 		state.facts.slice_extends.insert(id_of(args[0]) as i64)
 		check_core_places_array_length(state, id_of(args[0]) as i64, found[0])
 		state.facts.list_indices.insert(id_of(receiver) as i64)

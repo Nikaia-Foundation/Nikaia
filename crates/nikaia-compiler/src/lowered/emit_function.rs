@@ -151,7 +151,7 @@ impl EmitState {
             walk.async_pausing = outer_pausing;
             walk.async_pending = vec![];
             walk.async_handles.clear();
-            if pausing == "" && inner.buf.contains(".await") { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses."), at: Some(i64::from((&body.stmts[0]).span.start)) }, &"emit_function_grouped")); }
+            if pausing == "" && inner.buf.contains(".await") && !body.stmts.is_empty() { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet in a function that pauses."), at: Some(i64::from(unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start)) }, &"emit_function_grouped")); }
             let name = emit_async_group_name(group);
             let grouped = group_throws && self.emit_async_tasks_channel(&group_channel) == group_channel;
             let raised = group_throws && !grouped;
@@ -477,7 +477,7 @@ impl EmitState {
                     }
                     if (found.len() as i64) == wanted.len() as i64 { several_at = found; }
                 }
-                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && *(&params[0]) == "&self" { { let __nikaia_stored = String::from("&'r self"); (params)[0usize] = __nikaia_stored; } }
+                if receiver.is_some() && !several_at.is_empty() && nikaia_std::list::contains(&named, &"self") && !params.is_empty() && *unsafe { nikaia_std::proven::read(&params, (0) as usize) } == "&self" { { let __nikaia_stored = String::from("&'r self"); unsafe { nikaia_std::proven::write(&mut params, (0) as usize, __nikaia_stored) }; } }
                 let mut source_option: Option<i64> = None;
                 if has_borrows && plain_signature && named.len() == 1 && source_at.is_none() { for k in 0..config.len() as i64 { if source_option.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&config, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } && (self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&config, (k) as usize) }.ty) || self.emit_fn_lent_option(&key, k)) { source_option = Some(k); } } }
                 let mut source_nested = false;
@@ -1028,7 +1028,8 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for (_, params) in of_field.iter() {
-        let first_at = emit_split_index(sources, (&params[0]));
+        if params.is_empty() { continue; }
+        let first_at = emit_split_index(sources, unsafe { nikaia_std::proven::read(&params, (0) as usize) });
         let mut next: i64 = 1;
         while ((next) as usize) < params.len() {
             let first = emit_split_root(&group, first_at);
@@ -1054,7 +1055,8 @@ pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, 
     let mut fields: Vec<String> = vec![];
     fields.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
         let params = match of_field.get(nikaia_std::index::as_text(&slot)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let root = emit_split_root(&group, emit_split_index(sources, (&params[0])));
+        if params.is_empty() { return None; }
+        let root = emit_split_root(&group, emit_split_index(sources, unsafe { nikaia_std::proven::read(&params, (0) as usize) }));
         fields.push(nikaia_std::block::Text::from(match named.get(&root) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()));
     }
     Some(EmitSplit { own, fields })

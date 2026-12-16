@@ -931,8 +931,8 @@ impl Slots {
 			let mut owner = before_last(key, "::")
 			let mut named = key.clone()
 			if key.starts_with(ref field_prefix) {
-				let parts: Vec[ref String] = key.splitn(2, "::").collect()
-				named = parts[1].clone()
+				let (_, after) = key.split_once("::") ?? (key, key)
+				named = after.clone()
 				owner = before_last(named, ".")
 			}
 			if !self.declared_here.contains(owner) {

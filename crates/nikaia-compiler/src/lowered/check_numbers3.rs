@@ -78,7 +78,8 @@ impl CheckState {
         self.flow.open_numbers.clear();
         for (head_at, members) in groups.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let head_at = *head_at;
-            let mut head = (&members[0]).1.clone();
+            if members.is_empty() { continue; }
+            let mut head = unsafe { nikaia_std::proven::read(&members, (0) as usize) }.1.clone();
             for member in members.iter() { if member.0 == head_at { head = member.1.clone(); } }
             let mut beside: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut indexed = false;

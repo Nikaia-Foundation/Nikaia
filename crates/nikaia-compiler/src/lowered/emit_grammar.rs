@@ -980,7 +980,8 @@ impl EmitState {
             inner.is_nullable = false;
             return Ok(format!("{}.map(|x| -> {} {{ {} }})", value, host.ty_named(walk, &inner)?, self.member_into(world, walk, host, &inner, "x", from_either)?));
         }
-        let item = (&ty.generics[0]);
+        if ty.generics.is_empty() { return Ok(format!("::nikaia_std::grammar::IntoMember::into_member({})", value)); }
+        let item = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
         Ok(format!("{}.into_iter().map(|x| -> {} {{ {} }}).collect::<{}>()", value, host.ty_named(walk, item)?, self.member_into(world, walk, host, item, "x", from_either)?, host.ty_named(walk, ty)?))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

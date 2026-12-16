@@ -944,6 +944,13 @@ places = true
 views = ["limit: borrowed"]
 signature = "(ref mut self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
 
+[fn."logic::SvSimplex::check_node"]
+sync = "inferred"
+panics = true
+places = true
+views = ["limit: borrowed"]
+signature = "(ref mut self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
+
 [fn."logic::SvSimplex::column_var"]
 sync = "inferred"
 panics = false
@@ -1282,6 +1289,21 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> Vec[u32]"
+
+[fn."logic::SvSimplex::split_learned"]
+sync = "inferred"
+keeps = ["at"]
+panics = true
+touches = []
+views = ["at: borrowed"]
+signature = "(ref self, keep at: ref logic::SvBranch, mut book: logic::SvBook) -> logic::SvChecked"
+
+[fn."logic::SvSimplex::split_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["got: borrowed"]
+signature = "(ref self, got: ref logic::SvChecked) -> logic::SvClause?"
 
 [fn."logic::SvSimplex::split_point"]
 sync = "inferred"
@@ -5113,6 +5135,12 @@ panics = true
 places = true
 signature = "() -> String"
 
+[fn."logic::sv_simplex_test_branch_deep"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(cases: i64) -> String"
+
 [fn."logic::sv_simplex_test_calls"]
 sync = "inferred"
 panics = true
@@ -6433,6 +6461,12 @@ hashes = true
 [type."logic::SvBound"]
 pub = true
 fields = ["pub row: logic::SvRow", "pub rel: logic::SvRel"]
+compares = true
+equates = true
+hashes = true
+
+[type."logic::SvBranch"]
+fields = ["split: logic::SvClause", "side: i64", "level: i64", "refuted: Vec[logic::SvClause]"]
 compares = true
 equates = true
 hashes = true

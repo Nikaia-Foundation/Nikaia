@@ -697,6 +697,7 @@ fn declare_items(
 				},
 				// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6).
 				Item::Grammar(def) => {
+					grammar_computed_defaults(defaults, u, i, view, def)
 					for entry in declared_grammar(view.words, view.aliases, def) {
 						entries.push(entry.key.clone())
 						ledger.functions.insert(entry.key, entry.contract)
@@ -773,6 +774,37 @@ fn computed_defaults(
 			option: view.text(config[at].name),
 			field: false,
 		})
+	}
+}
+
+/// The options of each `entry` rule of `definition` whose default is an
+/// expression to evaluate, as a function's are (ADR-grammar-syntax-v1 D12,
+/// ADR-318 D1, #3482): `method` is the rule's place in the grammar.
+fn grammar_computed_defaults(
+	mut into: Vec[ComputedAt],
+	unit: i64,
+	item: i64,
+	view: ref ParsedView,
+	definition: ref GrammarDef,
+) {
+	let owner = view.text(definition.name)
+	for (r, rule) in definition.rules.iter().enumerate() {
+		if !rule.is_entry {
+			continue
+		}
+		for (at, option) in rule.config.iter().enumerate() {
+			if !a_literal(option.default) {
+				into.push(ComputedAt {
+					key: f"{owner}::{view.text(rule.name)}",
+					at: at,
+					unit: unit,
+					item: item,
+					method: r,
+					option: view.text(option.name),
+					field: false,
+				})
+			}
+		}
 	}
 }
 
@@ -1330,6 +1362,17 @@ fn ledger_computed_default[H: LedgerInferHost](
 			Item::Impl { methods, .. } => {
 				let method = methods.get(m) ?? return null
 				ledger_option_default(view, computed, method.node, host)
+			},
+			// An `entry` rule's option, by the rule's place (#3482).
+			Item::Grammar(def) => {
+				let option = (def.rules.get(m) ?? return null).config.get(computed.at)
+					?? return null
+				host.computed_literal(
+					computed.unit,
+					computed.option,
+					option.default,
+					written_ty(view.words, view.aliases, option.ty),
+				)
 			},
 			else => null,
 		},

@@ -848,8 +848,8 @@ pub(crate) fn takes_its_receiver(contract: &FnContract) -> bool { contract.mutat
 
 pub(crate) fn takes_its_receiver_whole(contract: &FnContract) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if !signature.takes_a_receiver() { return true; }
-    let subject = &(&signature.params[0]).1;
+    if !signature.takes_a_receiver() || signature.params.is_empty() { return true; }
+    let subject = &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1;
     if subject.is_a_view() { return false; }
     match subject {
         Ty::Named { .. } => moves(subject),

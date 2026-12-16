@@ -1089,7 +1089,18 @@ fn bounding_new(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsWalk {
-	let pinned = pinned_in(body, words)
+	let mut pinned = pinned_in(body, words)
+	// **A parameter the function only borrows does not change in the body**
+	// (ADR-prover-walk-v1 D3): a lambda that hands it, or a part of it, to a
+	// call pins it no more than the body itself does, where the body never
+	// binds its name again (#3896).
+	let bound = shape_bound_counts(args, body, context.around, words)
+	for arg in args {
+		let name = words.resolve(arg.name)
+		if !arg.mutable && !arg.keep && (bound.get(name) ?? 0) <= 1 {
+			pinned.remove(name)
+		}
+	}
 	let mut shape = shape_of(args, body, pinned, context.around, words)
 	// **A `comptime` of the module, written as a number or computed by the
 	// build** (ADR-359 D7, #2161), is that number wherever the body does not
@@ -4856,6 +4867,9 @@ fn bounding_forget_element(
 /// list is only the root of the written place, every element under it.
 fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> bool {
 	let parts: Vec[ref String] = place.split("|").collect()
+	if parts.len() < 3 {
+		return true
+	}
 	let list = parts[0]
 	let at = parts[1]
 	let rest = parts[2]
@@ -5186,6 +5200,9 @@ fn bounding_halves(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
+	if names.len() != 2 {
+		return null
+	}
 	match bounding_unwrapped(value) {
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let picked = words.resolve(method)
@@ -5266,6 +5283,9 @@ fn bounding_division_halves(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
+	if names.len() != 2 || args.len() != 2 {
+		return null
+	}
 	let ty = context.std_receivers[node_key(call)] ?? ""
 	if !is_whole_number(ty) {
 		return null
@@ -11387,7 +11407,8 @@ fn bounding_steps_push(
 ) -> bool {
 	// `xs.insert(at, v)` grows it by one as a push does (#3262).
 	let named = words.resolve(method)
-	if args.len() != (if named == "insert" { 2 } else { 1 }) {
+	let wanted = if named == "insert" { 2 } else { 1 }
+	if args.len() != wanted || args.len() < 1 {
 		return false
 	}
 	let by = match named {
@@ -12296,7 +12317,7 @@ fn bounding_let(
 		bounding_forget(walk, facts, name)
 		facts.ints.remove(name)
 	}
-	if wide_term != null {
+	if wide_term != null && names.len() == 1 {
 		let exact = wide_term ?? 0
 		let held = words.resolve(names[0])
 		if !walk.arena.mentions(exact, held) {
@@ -12306,7 +12327,7 @@ fn bounding_let(
 			bounding_push(walk, facts, fact)
 		}
 	}
-	if halves != null {
+	if halves != null && names.len() == 2 {
 		facts.ints.insert(words.resolve(names[0]).clone())
 		// The high half of a product is a number, so is a division's rest;
 		// a flag is not.
@@ -14663,13 +14684,24 @@ fn bounding_expr(
 				// `if`'s branch does: walked as a block of the arm, not as a
 				// block inside an expression, which forgets what it changed
 				// before the join could read it. An arm that leaves does not
-				// reach the join.
+				// reach the join, nor does one written as a bare `return`,
+				// `continue`, `break` or `throw` (#3896).
 				let mut leaves = false
 				match arm.body {
 					Expr::Block(block, _) => {
 						leaves = bounding_block(walk, block, inner, context, program, words, ask)
 					},
-					else => bounding_expr(walk, arm.body, inner, context, program, words, ask),
+					else => {
+						leaves = bounding_expr_leaves(
+							walk,
+							arm.body,
+							inner,
+							context,
+							program,
+							words,
+							ask,
+						)
+					},
 				}
 				bounding_extend(changed, bounding_changed_in_expr(arm.body, context, words))
 				if !leaves {
@@ -15021,6 +15053,19 @@ fn bounding_match_join(
 	bound: ref Vec[Vec[String]],
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	// **One arm alone reaches the join** (#3896): what it holds holds past
+	// the `match`, as an `if` whose other branch leaves keeps the facts of
+	// the branch that does not, but of the names its pattern binds, which
+	// end with the arm.
+	if ends.len() == 1 && bound.len() == 1 {
+		facts.ints = ends[0].ints.clone()
+		facts.facts = ends[0].facts.clone()
+		for name in bound[0] {
+			bounding_forget(walk, facts, name)
+			facts.ints.remove(name)
+		}
+		return
+	}
 	if (changed.values.is_empty() && changed.lengths.is_empty()) || ends.len() < 2 {
 		return
 	}

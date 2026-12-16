@@ -85,7 +85,8 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
                     _ => { return None; },
                 }
             } } } }
-            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*(&texts[0])).to_string()), field: nikaia_std::block::Text::from((*(&texts[1])).to_string()), local: nikaia_std::block::Text::from((*(&texts[2])).to_string()), value: (*unsafe { nikaia_std::proven::read(&args, (3) as usize) }).clone() })
+            if texts.len() != 3 { return None; }
+            Some(ComptimeTurn { on: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&texts, (0) as usize) }).to_string()), field: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&texts, (1) as usize) }).to_string()), local: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&texts, (2) as usize) }).to_string()), value: (*unsafe { nikaia_std::proven::read(&args, (3) as usize) }).clone() })
         },
         _ => None,
     }

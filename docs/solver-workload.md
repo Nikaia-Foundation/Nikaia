@@ -566,6 +566,7 @@ unsolved files, each a timeout):
 | QF_LRA uart | 2 | 1 (14.2 s) | 0 | 1 (11.0 s) | 1 (13.7 s) | level | 1 timeout nobody solves |
 | **QF_LIA** | 578 | 524 | 38 | 569 (0.4 s) | 545 (1.4 s) | behind | 12 timeouts, 4 unknown |
 | **QF_LRA** | 519 | 512 (0.2 s) | 6 | 513 (0.2 s) | 513 (0.2 s) | behind | 1 timeout |
+| **QF_LIA**, 2026-12-15 (0.0.1778, ours only) | 578 | 553 (1.1 s) | 0 | | | | 23 timeouts, 2 unreadable |
 
 Of the 54 QF_LIA files ours does not solve, 38 leave `i64`; of the 7 QF_LRA
 files, 6. The c_inference row of ours was measured again on 2026-11-20 at
@@ -608,6 +609,27 @@ rings_preprocessed, both tta_startup and one uart file; no family lost a
 file. The overflow rows are the files that leave `i64`: counted, not hidden,
 and not a defect. Every timeout ours has where another solver answers is an
 issue of its own (the solver lane).
+
+**QF_LIA again, 2026-12-15** (0.0.1778, develop at e3c82e2d2 plus #3894's
+"the simplex searches its branch-and-bound splits on a stack of frames",
+`compare --timeout 10 --files target/smtlib/qflia`, ours only, no z3 or
+cvc5 on this machine): 553 of 578 solved, no wrong answer, **no file
+`unknown (overflow)`** (38 on 2026-11-20; the BigInt resume of #2707,
+#2749, #3437 and #2307 carries them since), 23 timeouts and 2 nec-smt
+files unreadable. Per family: SMPT 365 (6 timeouts), c_inference 30 (1),
+cut_lemmas 0 (1), nec-smt 1 (2 unreadable), rings_preprocessed 2, seeds
+149 (15 timeouts: sat-unbd-sage 1, 8, 10, 11, 12, 14, 16, 19, 20, 22 and
+five unsat-cut_lemma files), tightrhombus 1, the others as before. Each
+exit answering `LgUnknown::Overflow` traced (a tagged copy of
+`packages/logic` on the 25 unsolved files): none ends a file; the only one
+reached is `conflict`'s `i64` lemma (`sv_sx_lemma`) in cut_lemma_03_012
+and sat-unbd-sage14, resumed in BigInt. The same run on develop alone
+solved the same 553, but the rod died of a stack overflow on eight
+sat-unbd-sage files at compare's case budget (the simplex's
+branch-and-bound nested a call per split), which `compare` scored
+`unknown`; they now search to the limit. `run --summary --timeout 10`
+(the build-time case budget) checked every answer it gave: 192
+certificates, 325 models, no wrong answer.
 
 **Memory.** The median peak is ours 18 MiB, z3 34 MiB, cvc5 18 MiB (QF_LIA),
 ours 16, z3 31, cvc5 16 MiB (QF_LRA); the runner itself already holds 15 MiB,

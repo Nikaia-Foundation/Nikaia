@@ -4982,6 +4982,9 @@ impl EmitState {
 		} else if name == "join" {
 			out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } ")
 		} else {
+			if args.len() != 1 {
+				throw emit_arity_refused(name, args.len(), flow)
+			}
 			out.push(if name == "any" { "if __nikaia_apply(__nikaia_item, " } else {
 				"if !__nikaia_apply(__nikaia_item, "
 			})
@@ -5727,6 +5730,9 @@ impl EmitState {
 			}
 			out.push("; ")
 		} else {
+			if args.len() != 1 {
+				throw emit_arity_refused(name, args.len(), flow)
+			}
 			out.push(if name == "any" { "if (" } else { "if !(" })
 			emit_chain_typed(walk, args[0], "line")
 			self.emit_core_argument(
@@ -5803,6 +5809,9 @@ impl EmitState {
 			}
 			out.push("; ")
 		} else {
+			if args.len() != 1 {
+				throw emit_arity_refused(name, args.len(), flow)
+			}
 			out.push(if name == "any" { "if __nikaia_apply(__nikaia_item, " } else {
 				"if !__nikaia_apply(__nikaia_item, "
 			})
@@ -6663,6 +6672,9 @@ impl EmitState {
 						lets.push(f"if __nikaia_count_{k} == 0 {{ nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); }} let mut __nikaia_left_{k}: usize = 0; ")
 						body.push(f"if __nikaia_left_{k} > 0 {{ __nikaia_left_{k} -= 1; continue; }} __nikaia_left_{k} = __nikaia_count_{k} - 1; ")
 					} else if named == "filter" || named == "then_filter" {
+						if args.len() != 1 {
+							throw emit_arity_refused(named, args.len(), flow)
+						}
 						body.push(f"if let Ok({view}) = &{item} {{ if !")
 						body.push(if applied { f"__nikaia_apply({view}, " } else { "(" })
 						emit_chain_typed(walk, args[0], if still { "filter" } else { "" })

@@ -713,7 +713,8 @@ impl EmitState {
             }
             return Ok(());
         }
-        let bound = emit_text(world, *(&names[0]));
+        if names.is_empty() { return Ok(()); }
+        let bound = emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
         let count = self.count_at(host.crossings_are_possible(), &scope.function, &bound, walk.instance);
         let inner = EmitScope { bound: nikaia_std::block::Text::from(bound.to_string()), ..scope.clone() };
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);

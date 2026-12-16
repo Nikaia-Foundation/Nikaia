@@ -944,6 +944,13 @@ places = true
 views = ["limit: borrowed"]
 signature = "(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
 
+[fn."SvSimplex::check_node"]
+sync = "inferred"
+panics = true
+places = true
+views = ["limit: borrowed"]
+signature = "(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
+
 [fn."SvSimplex::column_var"]
 sync = "inferred"
 panics = false
@@ -1282,6 +1289,21 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> Vec[u32]"
+
+[fn."SvSimplex::split_learned"]
+sync = "inferred"
+keeps = ["at"]
+panics = true
+touches = []
+views = ["at: borrowed"]
+signature = "(ref self, keep at: ref SvBranch, mut book: SvBook) -> SvChecked"
+
+[fn."SvSimplex::split_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["got: borrowed"]
+signature = "(ref self, got: ref SvChecked) -> SvClause?"
 
 [fn."SvSimplex::split_point"]
 sync = "inferred"
@@ -5113,6 +5135,12 @@ panics = true
 places = true
 signature = "() -> String"
 
+[fn."sv_simplex_test_branch_deep"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(cases: i64) -> String"
+
 [fn."sv_simplex_test_calls"]
 sync = "inferred"
 panics = true
@@ -6395,6 +6423,12 @@ hashes = true
 [type."SvBound"]
 pub = true
 fields = ["pub row: SvRow", "pub rel: SvRel"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvBranch"]
+fields = ["split: SvClause", "side: i64", "level: i64", "refuted: Vec[SvClause]"]
 compares = true
 equates = true
 hashes = true

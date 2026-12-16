@@ -988,7 +988,10 @@ pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &Chec
     let held: Ty = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return };
     let item: Ty = unviewed_type(&element_walked(&held, 1));
     let receiver_item: Ty = match on {
-        Ty::Named { args, .. } => (*(&args[0])).clone(),
+        Ty::Named { args, .. } => {
+            if args.is_empty() { return; }
+            (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()
+        },
         _ => return,
     };
     let owned = match receiver_item {

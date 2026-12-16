@@ -1983,6 +1983,9 @@ impl EmitState {
 			inner.is_nullable = false
 			return f"{value}.map(|x| -> {host.ty_named(walk, inner)} {{ {self.member_into(world, walk, host, inner, "x", from_either)} }})"
 		}
+		if ty.generics.len() == 0 {
+			return f"::nikaia_std::grammar::IntoMember::into_member({value})"
+		}
 		let item = ty.generics[0]
 		return f"{value}.into_iter().map(|x| -> {host.ty_named(walk, item)} {{ {self.member_into(world, walk, host, item, "x", from_either)} }}).collect::<{host.ty_named(walk, ty)}>()"
 	}

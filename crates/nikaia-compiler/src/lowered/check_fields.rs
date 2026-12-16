@@ -358,8 +358,8 @@ pub(crate) fn check_fields_map_first_written(state: &mut CheckState, world: &Che
                     let index_key = index_key_type(&state, world, index);
                     check_core_call_on_map_written(state, world, &base_name, index, &index_key, false, value, found, false, span);
                     let now = check_fields_map_parts(&nikaia_std::index::or(state.lookup(&base_name), || Ty::Unknown));
-                    if (*(&before[0])).is_unknown() && !(*(&now[0])).is_unknown() { state.a_map_key(world, (&now[0]), &index_key, index, true, span); }
-                    if (*(&before[1])).is_unknown() && !(*(&now[1])).is_unknown() { state.text_literal(world, (&now[1]), value, true); }
+                    if (*unsafe { nikaia_std::proven::read(&before, (0) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (0) as usize) }).is_unknown() { state.a_map_key(world, unsafe { nikaia_std::proven::read(&now, (0) as usize) }, &index_key, index, true, span); }
+                    if (*unsafe { nikaia_std::proven::read(&before, (1) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (1) as usize) }).is_unknown() { state.text_literal(world, unsafe { nikaia_std::proven::read(&now, (1) as usize) }, value, true); }
                 },
                 _ => { },
             }
@@ -372,9 +372,10 @@ pub(crate) fn check_fields_map_first_written(state: &mut CheckState, world: &Che
 // this was written - see `contracts::sync`.
 pub(crate) fn check_fields_map_parts(ty: &Ty) -> Vec<Ty> {
     match ty {
-        Ty::Named { args, .. } => if args.len() == 2 { args.copy_owned() } else { vec![Ty::Unknown, Ty::Unknown] },
-        _ => vec![Ty::Unknown, Ty::Unknown],
+        Ty::Named { args, .. } => { if args.len() == 2 { return vec![(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).clone()]; } },
+        _ => { },
     }
+    vec![Ty::Unknown, Ty::Unknown]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

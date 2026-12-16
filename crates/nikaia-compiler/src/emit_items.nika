@@ -225,6 +225,11 @@ fn library_error_path(name: ref String, is_std: bool) -> String {
 ///
 /// **A dependency's error is a member too** (#2775): `lib::Fault { .. }` over
 /// a box takes the `lib::Fault`s, and is not written into every member's arm.
+///
+/// **So is a library error keyed with no module**, which a program writes
+/// bare: a grammar's `ParseError` (#3483). Taken as the catch-all, its arm
+/// was copied into the `io::IoError`'s half, where `ParseError { .. }` is
+/// no pattern and `ParseError =>` binds the other error too.
 fn member_of(
 	words: ref winnow_grammar::InternerContext,
 	declared: ref collections::BTreeSet[String],
@@ -235,7 +240,7 @@ fn member_of(
 	let path = match_path(pattern) ?? return null
 	if path.len() == 1 {
 		let bare = words.resolve(path[0]).clone()
-		if error_kind_known(declared, library, own, bare) == 1 {
+		if error_kind_known(declared, library, own, bare) != 0 {
 			return bare
 		}
 		return null

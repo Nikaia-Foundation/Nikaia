@@ -1,0 +1,39 @@
+/// A lambda that hands a parameter the function only borrows, or an element
+/// of it, to a call does not pin it (ADR-prover-walk-v1 D3, #3896): the value
+/// is lent for the whole call and does not change while it is lent, so the
+/// guard on its length still proves `args[0]`. A parameter taken `mut` is
+/// pinned as before.
+pub struct Item {
+	n: i64,
+}
+
+fn size(item: ref Item) -> i64 sync {
+	return item.n
+}
+
+pub fn first_over(args: ref Vec[Item], calls: ref Vec[i64]) -> bool sync {
+	if args.len() == 0 {
+		return false
+	}
+	let k = size(args[0])
+	return calls.iter().all(fn(at) { at >= 0 && at < args.len() && size(args[at]) > k })
+}
+
+fn grow(mut items: Vec[Item]) sync {
+	items.push(Item { n: 0 })
+}
+
+pub fn first_of_changed(mut args: Vec[Item], calls: ref Vec[i64]) -> i64 sync {
+	if args.len() == 0 {
+		return 0
+	}
+	let k = size(args[0])
+	calls.iter().for_each(fn(_at) { grow(args) })
+	return k
+}
+
+fn main() throws {
+	let mut args: Vec[Item] = [Item { n: 1 }, Item { n: 3 }]
+	println(first_over(args, [1]))
+	println(first_of_changed(args, [0]))
+}

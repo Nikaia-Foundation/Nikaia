@@ -163,7 +163,9 @@ impl CheckState {
 				return false
 			}
 			let signature = contract.signature ?? return false
-			if !signature.takes_a_receiver() || !signature.params[0].1.is_a_view() {
+			if !signature.takes_a_receiver()
+				|| signature.params.len() == 0
+				|| !signature.params[0].1.is_a_view() {
 				return false
 			}
 		}

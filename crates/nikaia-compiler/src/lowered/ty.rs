@@ -1464,7 +1464,7 @@ pub(crate) fn an_array_of_any_length(ty: &Ty) -> bool {
 
 pub(crate) fn array_fits(given: &[Ty], expected: &Ty) -> bool {
     match expected {
-        Ty::Named { args, .. } => (*unsafe { nikaia_std::proven::read(&given, (0) as usize) }).fits((&args[0])),
+        Ty::Named { args, .. } if !args.is_empty() => (*unsafe { nikaia_std::proven::read(&given, (0) as usize) }).fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
         _ => false,
     }
 }
