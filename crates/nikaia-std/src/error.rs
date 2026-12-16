@@ -312,7 +312,9 @@ impl Raised {
         for later in self.tail.secondary() {
             let long = match later.downcast_ref::<Raised>() {
                 Some(raised) => raised.long(false, escape),
-                None if escape => crate::text::escape_control(&String::from(later.full())),
+                None if escape => crate::text::escape_control(&String::from(later.full()))
+                    .as_str()
+                    .to_owned(),
                 None => String::from(later.full()),
             };
             out.push_str(&indented(&long));
@@ -347,7 +349,9 @@ impl fmt::Debug for Raised {
 /// text came from; the lines around it are the runtime's own.
 fn shown(text: &dyn fmt::Display, escape: bool) -> String {
     match escape {
-        true => crate::text::escape_control(&text.to_string()),
+        true => crate::text::escape_control(&text.to_string())
+            .as_str()
+            .to_owned(),
         false => text.to_string(),
     }
 }
@@ -779,7 +783,9 @@ impl<E, W: fmt::Display> LaterNot for Later<'_, E, W> {
 fn written_of(later: &Box<dyn Error>) -> Written {
     let long = |escape: bool| match later.downcast_ref::<Raised>() {
         Some(raised) => raised.long(false, escape),
-        None if escape => crate::text::escape_control(&String::from(later.full())),
+        None if escape => crate::text::escape_control(&String::from(later.full()))
+            .as_str()
+            .to_owned(),
         None => String::from(later.full()),
     };
     Written {
