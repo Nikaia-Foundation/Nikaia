@@ -1202,7 +1202,10 @@ fn fields_item(
 			let had_items = scan.items.clone()
 			for arg in args {
 				scan.calls.remove(words.resolve(arg.name))
-				if arg.ty.generics.is_empty() {
+				// A parameter written `G[K]` is a `G`, whose fields are no
+				// other type's (#3488, as `rules_typed`, #3684): `mut s:
+				// SvSmt[T]` writing `s.head` keeps `SvSat`'s `head`.
+				if !arg.ty.is_tuple {
 					scan.typed.insert(
 						words.resolve(arg.name).clone(),
 						rules_last_name(words.resolve(arg.ty.name)),

@@ -649,7 +649,7 @@ pub(crate) fn fields_item(item: &Spanned<Item>, words: &winnow_grammar::Interner
             let had_items = scan.items.copy_owned();
             for arg in args.iter() {
                 scan.calls.remove(nikaia_std::index::as_text(&(words.resolve(arg.name))));
-                if arg.ty.generics.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), rules_last_name(words.resolve(arg.ty.name))); } else { scan.typed.remove(nikaia_std::index::as_text(&(words.resolve(arg.name)))); }
+                if !arg.ty.is_tuple { scan.typed.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), rules_last_name(words.resolve(arg.ty.name))); } else { scan.typed.remove(nikaia_std::index::as_text(&(words.resolve(arg.name)))); }
                 let inner = fields_item_type(&arg.ty, words);
                 if inner.is_empty() { scan.items.remove(nikaia_std::index::as_text(&(words.resolve(arg.name)))); } else { scan.items.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), inner); }
             }

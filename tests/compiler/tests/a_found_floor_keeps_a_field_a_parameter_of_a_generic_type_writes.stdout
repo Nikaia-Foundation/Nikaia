@@ -1,0 +1,3 @@
+18  self.trail[self.head]  proved
+rules: Sat: floor head , Sat: cap head trail
+read self.trail[…]: proved
