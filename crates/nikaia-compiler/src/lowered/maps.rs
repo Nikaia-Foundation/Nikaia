@@ -1107,7 +1107,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         let at = MpAt { owner: nikaia_std::block::Text::from(p.name.to_string()), label: nikaia_std::block::Text::from(p.name.to_string()), scope: String::from(""), path: String::from(""), within: -1 };
         mp_of(&mut g, held, structs, &mut *key, &mut *arity, unit, &p.ty, &at, &mut positions, 0);
         if p.name == mp_self() { start = unsafe { nikaia_std::proven::sub::<i64>(positions.len() as i64, before) }; } else {
-            of_params = of_params + positions.len() as i64 - before;
+            of_params = unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(of_params, positions.len() as i64), before) };
             counts.push(unsafe { nikaia_std::proven::sub::<i64>(positions.len() as i64, before) });
         }
     }
