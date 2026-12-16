@@ -869,7 +869,7 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     #[allow(unused_mut)] let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
     let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
     let mut named = false;
-    for line in recorded.lines() {
+    for line in nikaia_std::text::text_lines(&recorded) {
         if AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("r 2")) {
             named = true;
             continue;
@@ -1033,7 +1033,7 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
 }
 
 pub(crate) fn proofs_long_lost(text: &str, long: &collections::BTreeMap<String, String>) -> bool {
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         let key = match line.strip_suffix(" proved @") { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !long.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or((hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into())))) { return true; }
     }

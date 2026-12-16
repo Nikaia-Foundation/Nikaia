@@ -11,7 +11,7 @@ pub struct PbLine {
 pub(crate) fn pb_read(text: &str, long: &mut impl FnMut(&str) -> Option<String>) -> Vec<PbLine> {
     let mut out: Vec<PbLine> = vec![];
     let mut first = true;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         if first {
             if AsRef::<str>::as_ref(&(line)) != AsRef::<str>::as_ref(&(PB_FORMAT)) { return out; }
             first = false;

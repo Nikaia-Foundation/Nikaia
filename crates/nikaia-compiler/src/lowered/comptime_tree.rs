@@ -1201,7 +1201,7 @@ pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn comptime_build_said(detail: &str) -> String {
-    let lines: Vec<String> = detail.trim().lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let lines: Vec<String> = nikaia_std::text::text_lines(&detail.trim()).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.is_empty() { return nikaia_std::block::Text::from(COMPTIME_NOT_LOWERED.to_string()); }
     let mut said = format!("{}. The build said:", COMPTIME_NOT_LOWERED); #[allow(clippy::redundant_locals)] let lines = lines;
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(COMPTIME_SAID_LINES); for __nikaia_item in __nikaia_cursor {
@@ -1220,7 +1220,7 @@ pub(crate) const COMPTIME_SAID_LINES: i64 = 12;
 pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> Option<(String, i64)> {
     let mut said: String = String::from("");
     let mut line: i64 = -1;
-    for one in detail.lines() {
+    for one in nikaia_std::text::text_lines(&detail) {
         if said == "" {
             if one.starts_with("error") {
                 let colon = match nikaia_std::text::find_first(&one, &": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1248,7 +1248,7 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
     let mut best: i64 = -1;
     let mut at: i64 = -1;
     let mut in_unit: i64 = -1;
-    for row in { let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(table.start, shut.start); unsafe { nikaia_std::proven::text_cut(&program, __nikaia_start, __nikaia_end) } }.lines() {
+    for row in nikaia_std::text::text_lines(&{ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(table.start, shut.start); unsafe { nikaia_std::proven::text_cut(&program, __nikaia_start, __nikaia_end) } }) {
         let open = match nikaia_std::text::find_first(&row, &"(") { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = { let __nikaia_at = (open.end).byte(); unsafe { nikaia_std::proven::text_from(&row, __nikaia_at) } }.split(", ").collect::<Vec<_>>();
         if fields.len() < 3 { continue; }

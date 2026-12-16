@@ -70,7 +70,7 @@ pub(crate) fn host_known(local: &CheckLocal) -> Option<BuildValue> {
 }
 
 pub(crate) fn host_stopped_line(said: &str) -> String {
-    for line in said.lines() { if line.contains("the program stopped") { return nikaia_std::block::Text::from(line.to_string()); } }
+    for line in nikaia_std::text::text_lines(&said) { if line.contains("the program stopped") { return nikaia_std::block::Text::from(line.to_string()); } }
     nikaia_std::block::Text::from(said.to_string())
 }
 
@@ -524,7 +524,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_build_time_run_that_stopped<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bound: &str, said: &str, here: i64, span: &Span) {
-        for line in said.lines() {
+        for line in nikaia_std::text::text_lines(&said) {
             if line.starts_with("nikaia-build-time: ") {
                 let over = nikaia_std::index::or(line.strip_prefix("nikaia-build-time: "), || "");
                 let value_fn = host.value_fn();

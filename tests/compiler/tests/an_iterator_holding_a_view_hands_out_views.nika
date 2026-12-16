@@ -1,0 +1,39 @@
+// A type with `impl Iterator` that holds a view hands out views of what it
+// views (#3949): its Rust `Iterator::Item` is written over the impl's
+// lifetime, as `next`'s result is, where it was written `&str` with none and
+// rustc refused it.
+
+struct Words {
+	rest: String,
+}
+
+impl Iterator for Words {
+	fn next(mut self) -> String? {
+		let rest = self.rest
+		if rest.is_empty() {
+			return null
+		}
+		match rest.find(' ') {
+			null => {
+				self.rest = ""
+				return rest
+			},
+			m => {
+				self.rest = rest.after(m.end)
+				return rest.before(m.start)
+			},
+		}
+	}
+}
+
+fn words(text: String) -> Words {
+	return Words { rest: text }
+}
+
+fn main() throws {
+	let text = "one two three"
+	for word in words(text) {
+		println(f"[{word}]")
+	}
+	println(f"{words(text).count()}")
+}

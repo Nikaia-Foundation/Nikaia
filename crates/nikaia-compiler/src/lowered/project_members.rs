@@ -151,7 +151,7 @@ pub(crate) async fn project_members_used(dir: &std::path::Path) -> collections::
             Ok(value) => value,
             Err(_error) => { continue; },
         };
-        for line in text.lines() {
+        for line in nikaia_std::text::text_lines(&text) {
             let rest = match line.strip_prefix("use ") { Some(__nikaia_value) => __nikaia_value, None => continue };
             let word: String = rest.trim_start().chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
             out.insert(word);
@@ -361,7 +361,7 @@ pub(crate) async fn project_members_fetched_of<H: ProjectMembersHost>(manifest: 
     match env::var(&project_members_fetched_variable()) {
         None => { },
         Some(ref handed) => {
-            for line in handed.lines() {
+            for line in nikaia_std::text::text_lines(&handed) {
                 let parts: Vec<&str> = line.splitn(2, '=').collect::<Vec<_>>();
                 if parts.len() == 2 { out.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()), cargo_json_path(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string()))); }
             }
@@ -599,7 +599,7 @@ pub(crate) fn project_members_entry_line(text: &str, function: &str) -> i64 {
     let quoted = format!("[fn.\"{}\"]", function);
     let bare = format!("[fn.{}]", function);
     let mut at: i64 = 0;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         at += 1;
         let trimmed = line.trim();
         if trimmed == quoted || trimmed == bare { return at; }

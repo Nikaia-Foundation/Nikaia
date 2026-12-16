@@ -646,7 +646,7 @@ pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
         let fm = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-fm");
         let both = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new");
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: simplex {}; fm {}; both {}\n", name, simplex, fm, both)));
-        for line in sv_line_stats(source, "new", true).lines() { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
+        for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
     }
     out
 }

@@ -206,6 +206,9 @@ pub mod text {
     /// One match of a search, a view of the searched text (ADR-text-positions-v3, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
+    /// **`t.lines()`, std's own line search** (#3949), written in
+    /// `runtime/text_lines.nika`.
+    pub use crate::runtime::{TextLines, text_lines};
 }
 
 /// **`std::meta`, what a program may keep of reflection at run time**

@@ -96,7 +96,7 @@ pub fn config_read(text: &str) -> ConfigRead {
     let listed = nikaia_std::block::Text::from(keys.join(", "));
     let mut config = config_default();
     let mut number: i64 = 0;
-    for whole in text.lines() {
+    for whole in nikaia_std::text::text_lines(&text) {
         number += 1;
         let (before, _) = nikaia_std::index::or(whole.split_once('#'), || (whole, ""));
         let line = before.trim();

@@ -231,7 +231,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     for at in 0..names.len() as i64 {
         let name = __keep_frame.put(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
         let mut body: String = String::from("");
-        let all: Vec<String> = (*(&lowered[(at) as usize])).lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+        let all: Vec<String> = nikaia_std::text::text_lines((&lowered[(at) as usize])).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
         let mut i: i64 = 0;
         while ((i) as usize) < all.len() {
             if *unsafe { nikaia_std::proven::read(&all, (i) as usize) } == "#[allow(unused_imports)]" && ((unsafe { nikaia_std::proven::add::<i64>(i, 1) }) as usize) < all.len() && (*unsafe { nikaia_std::proven::read(&all, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }).starts_with("use nikaia_std::") {

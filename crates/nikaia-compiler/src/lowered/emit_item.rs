@@ -458,7 +458,10 @@ impl EmitState {
                         if can_throw && named == "next" { throws_ = true; }
                         match ret_type {
                             None => { },
-                            Some(written) => { if named == "next" { item = self.emit_item_ty(world, walk, host, &Type { is_nullable: false, ..written.clone() }, &EmitLifetimes::Elided); } },
+                            Some(written) => { if named == "next" {
+                                let over = if borrows { EmitLifetimes::Named } else { EmitLifetimes::Elided };
+                                item = self.emit_item_ty(world, walk, host, &Type { is_nullable: false, ..written.clone() }, &over);
+                            } },
                         }
                     },
                     _ => { },

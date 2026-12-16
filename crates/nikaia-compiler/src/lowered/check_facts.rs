@@ -715,7 +715,7 @@ pub(crate) fn check_claim_rule(written: &str) -> Option<String> {
 
 pub(crate) fn check_claim_point(source: &str, start: i64, line: i64, rule: &str, before_call: bool) -> &'static str {
     if before_call { return "before a call that may fail out of a method that changes it"; }
-    let text = nikaia_std::block::Text::from(nikaia_std::index::or(source.lines().nth(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })), || "").to_string());
+    let text = nikaia_std::block::Text::from(nikaia_std::index::or(nikaia_std::text::text_lines(&source).nth(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })), || "").to_string());
     let lead = text.trim_start();
     if start < source.as_bytes().len() as i64 && *(&source.as_bytes()[nikaia_std::index::at(start)]) == b'}' { return "where a method that changes it ends"; }
     let named = nikaia_std::index::or(rule.strip_prefix("the rule of `"), || "");
