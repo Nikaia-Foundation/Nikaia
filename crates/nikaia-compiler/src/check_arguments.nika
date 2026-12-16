@@ -926,12 +926,15 @@ fn check_arguments[H: CheckHost](
 		// `ref` the source wrote**, which is `NK1137`'s below. **So for a
 		// library function whose contract lends it** (ADR-views-v5 D2,
 		// #3973): `text::escape_control`'s `s: borrowed` is lowered `&str`.
+		// **Not a described crate's** (ADR-text-representation-v2 D27): its
+		// `String` is text the crate may keep, whatever its `keeps` says, so
+		// a view crossing there is `NK1102`.
 		let string = Ty::Named { name: "String", args: [], view: false }
 		if !kept
 			&& !check_arguments_wrote_ref(given_here)
 			&& found_here == text_view
 			&& want == string
-			&& (own || contract_lends) {
+			&& (own || (contract_lends && !contract.described)) {
 				// **Unless it is a name holding `EitherText`** (ADR-text-representation-v2 D14,
 				// #1310): that is lent, `&x`, as text of its own is.
 				if given_here != null {
