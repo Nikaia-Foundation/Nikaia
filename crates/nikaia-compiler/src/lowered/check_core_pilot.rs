@@ -974,6 +974,26 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_kind_read(&mut self, ty: &Ty, expr: &Expr) {
+        let narrowed: Ty = match self.kind_narrowed(ty) { Some(__nikaia_value) => __nikaia_value, None => return };
+        match ty {
+            Ty::Named { name, .. } => { self.narrowing.kind_reads.insert(id_of(expr) as i64, (nikaia_std::block::Text::from(name.to_string()), narrowed)); },
+            _ => { },
+        }
+    }
+    pub(crate) fn a_kind_read_again(&self, ty: &Ty, expr: &Expr) -> Option<Ty> {
+        if self.narrowing.kind_reads.is_empty() { return None; }
+        let (parameter, narrowed) = match self.narrowing.kind_reads.get(&(id_of(expr) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        match ty {
+            Ty::Named { name, args, .. } => {
+                if !args.is_empty() || AsRef::<str>::as_ref(&(name)) != AsRef::<str>::as_ref(&(parameter)) { return None; }
+                Some(narrowed.clone())
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn kind_test_narrows(&mut self, ty: &Ty, expr: &Expr) {
         match ty {
             Ty::Named { name, .. } => {

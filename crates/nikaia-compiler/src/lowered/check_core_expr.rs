@@ -72,11 +72,12 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);
-    let narrowed: Option<Ty> = state.kind_narrowed(&flat);
+    let mut narrowed: Option<Ty> = state.kind_narrowed(&flat);
     if narrowed.is_some() {
         state.a_value_takes_the_arms_type(&flat);
         state.kind_test_narrows(&flat, expr);
-    }
+        state.a_kind_read(&flat, expr);
+    } else { narrowed = state.a_kind_read_again(&flat, expr); }
     let ty = nikaia_std::index::or(narrowed, || flat.into());
     if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
         state.flow.map_read_sites.insert(id_of(expr) as i64);

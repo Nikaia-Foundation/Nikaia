@@ -123,10 +123,13 @@ fn check_core_expr[H: CheckHost](
 	let flat = check_core_expr_flat_get(state, world, expr, opened)
 	// **In an arm of a `match` on a kind, a value of the matched type has the
 	// arm's type** (ADR-type-kinds-v1 D10).
-	let narrowed: Ty? = state.kind_narrowed(flat)
+	let mut narrowed: Ty? = state.kind_narrowed(flat)
 	if narrowed != null {
 		state.a_value_takes_the_arms_type(flat)
 		state.kind_test_narrows(flat, expr)
+		state.a_kind_read(flat, expr)
+	} else {
+		narrowed = state.a_kind_read_again(flat, expr)
 	}
 	let ty = narrowed ?? flat
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {

@@ -1572,6 +1572,37 @@ impl CheckState {
 		}
 	}
 
+	/// **A read of a matched type in an arm, with the arm's type**
+	/// (ADR-type-kinds-v1 D10, #3581): kept for a walk of it again.
+	fn a_kind_read(mut self, ty: ref Ty, expr: ref Expr) sync {
+		let narrowed: Ty = self.kind_narrowed(ty) ?? return
+		match ty {
+			Ty::Named { name, .. } => {
+				self.narrowing.kind_reads.insert(id_of(expr) as i64, (name.clone(), narrowed))
+			},
+			else => {},
+		}
+	}
+
+	/// **A read of a matched type walked again outside its arm** has the
+	/// arm's type still (ADR-type-kinds-v1 D10, #3581): a `return`'s choice
+	/// is walked leaf by leaf for what it hands back, where no arm is.
+	fn a_kind_read_again(ref self, ty: ref Ty, expr: ref Expr) -> Ty? {
+		if self.narrowing.kind_reads.len() == 0 {
+			return null
+		}
+		let (parameter, narrowed) = self.narrowing.kind_reads.get(id_of(expr) as i64) ?? return null
+		return match ty {
+			Ty::Named { name, args, .. } => {
+				if args.len() != 0 || name != parameter {
+					return null
+				}
+				narrowed.clone()
+			},
+			else => null,
+		}
+	}
+
 	/// **A value of a kind test's arm read with the arm's type**
 	/// (ADR-type-kinds-v1 D11): the emitter hands it over through `std`'s
 	/// primitive for the kind the arm names.
