@@ -45,6 +45,9 @@ pub struct EmitWorld {
 	pub items: ref Vec[Spanned[Item]],
 	/// `std`'s contracts, as `std` ships them.
 	pub library: ref Ledger,
+	/// **The conditions a weight stood around**, by their nodes, `true` for
+	/// `@likely` (ADR-370 D3).
+	pub weights: ref collections::BTreeMap[i64, bool],
 }
 
 /// What is worked out before the first line is written.
@@ -400,6 +403,9 @@ pub struct EmitWalk {
 	/// A map made here is made with the hasher its place holds, not a fixed
 	/// one: it stands at a hidden type parameter (ADR-010 D9).
 	pub unpinned: bool,
+	/// The node of the weighed condition being written inside its weight
+	/// (ADR-370 D3), `-1` outside one.
+	pub weighing: i64,
 	/// **The names the function being written hands back** (#3750), where
 	/// its positions are parameters.
 	pub returned_names: collections::BTreeSet[String],
@@ -667,6 +673,7 @@ impl EmitWalk {
 			hull_count: null,
 			trusting: false,
 			unpinned: false,
+			weighing: -1,
 			returned_names: collections::BTreeSet(),
 			open_fills: collections::BTreeSet(),
 			pinned_values: collections::BTreeSet(),

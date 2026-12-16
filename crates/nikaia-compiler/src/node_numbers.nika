@@ -14,8 +14,18 @@
 // rule put on the id is the entry `id - first` of the list the pass returns,
 // `null` where no rule gave one. The tree goes in and comes out by value
 // (ADR-views-v5 D33).
+//
+// **A condition's weight comes off the tree here** (ADR-370 D3, #3920):
+// `@likely(c)` and `@unlikely(c)`, which the grammar reads as a call of the
+// word, `@` and all, stand in a condition as `c` itself, and the weight is
+// kept beside the tree by `c`'s number. So every pass after this one sees the
+// condition it would see without the weight (a `null` test still narrows, a
+// bound still proves), and only the emitter, which reads the table, writes
+// it. Elsewhere (`let f = @likely(c)`) the call stays, typed and written as
+// `std` describes it.
 
 use std::node_id
+use std::winnow_grammar
 
 /// A file's items, numbered: the tree, the span of each number less `first`,
 /// and the next free number.
@@ -23,6 +33,8 @@ pub struct NodeNumbersItems {
 	pub items: Vec[Spanned[Item]],
 	pub spans: Vec[Span?],
 	pub next: u32,
+	/// Each weighed condition's number, `true` for `@likely`.
+	pub weights: Vec[(i64, bool)],
 }
 
 /// One expression, numbered - a hole of a template, a type's rule read
@@ -47,18 +59,46 @@ struct NodeNumbersState {
 	spans: Vec[Span?],
 	again: bool,
 	pairs: Vec[(u32, u32)],
+	/// `@likely` and `@unlikely` as the file interned them, or none.
+	weight_words: Vec[winnow_grammar::Symbol],
+	weights: Vec[(i64, bool)],
 }
 
 /// Numbers a parsed file's items from `first`.
-pub fn node_numbers_items(items: Vec[Spanned[Item]], first: u32) -> NodeNumbersItems {
-	let mut st = NodeNumbersState { next: first, spans: [], again: false, pairs: [] }
+/// `weight_words` are `@likely` and `@unlikely` as the file's interner has
+/// them: the conditions they weigh come off the tree.
+pub fn node_numbers_items(
+	items: Vec[Spanned[Item]],
+	first: u32,
+	weight_words: Vec[winnow_grammar::Symbol],
+) -> NodeNumbersItems {
+	let mut st = NodeNumbersState {
+		next: first,
+		spans: [],
+		again: false,
+		pairs: [],
+		weight_words: weight_words,
+		weights: [],
+	}
 	let numbered = numbers_items(items, st)
-	return NodeNumbersItems { items: numbered, spans: st.spans, next: st.next }
+	return NodeNumbersItems {
+		items: numbered,
+		spans: st.spans,
+		next: st.next,
+		weights: st.weights,
+	}
 }
 
 /// Numbers one parsed expression from `first`.
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-	let mut st = NodeNumbersState { next: first, spans: [], again: false, pairs: [] }
+	let mut st = NodeNumbersState {
+		next: first,
+		spans: [],
+		again: false,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
@@ -70,7 +110,14 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 /// node gets a fresh id; `pairs` holds each with the one it replaced, whose
 /// span the caller gives it.
 pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
-	let mut st = NodeNumbersState { next: 0, spans: [], again: true, pairs: [] }
+	let mut st = NodeNumbersState {
+		next: 0,
+		spans: [],
+		again: true,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -536,7 +583,7 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 			}
 		},
 		Stmt::While { cond, body } => {
-			let cond2 = numbers_expr(cond, st)
+			let cond2 = numbers_condition(cond, st)
 			let body2 = numbers_block(body, st)
 			return Stmt::While { cond: cond2, body: body2 }
 		},
@@ -557,6 +604,88 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 			return other
 		},
 	}
+}
+
+/// **A condition, its weights taken off** (ADR-370 D3): an `if`'s, a
+/// `while`'s, a guard's, and an operand of `&&`, `||` or `!` there, where the
+/// weighed `c` is a `bool` because the condition is.
+fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	match expr {
+		Expr::Call { func, args, config, id } => {
+			let weight = numbers_weight(st, func, args, config)
+			if weight < 0 {
+				return numbers_expr(
+					Expr::Call { func: func, args: args, config: config, id: id },
+					st,
+				)
+			}
+			let mut taken = args
+			let inner = numbers_condition(taken.remove(0), st)
+			st.weights.push((node_key(inner), weight == 1))
+			return inner
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, id } => {
+			let logical = match op {
+				BinaryOp::And => true,
+				BinaryOp::Or => true,
+				else => false,
+			}
+			if !logical {
+				return numbers_expr(
+					Expr::Binary { op: op, lhs: lhs, rhs: rhs, span: span, grouped: grouped, id: id },
+					st,
+				)
+			}
+			let id2 = numbers_id(id, st)
+			let lhs2 = numbers_condition(lhs, st)
+			let rhs2 = numbers_condition(rhs, st)
+			return Expr::Binary {
+				op: op,
+				lhs: lhs2,
+				rhs: rhs2,
+				span: span,
+				grouped: grouped,
+				id: id2,
+			}
+		},
+		Expr::Unary { op, expr: inner, id } => {
+			let not = match op {
+				UnaryOp::Not => true,
+				else => false,
+			}
+			if !not {
+				return numbers_expr(Expr::Unary { op: op, expr: inner, id: id }, st)
+			}
+			let id2 = numbers_id(id, st)
+			return Expr::Unary { op: op, expr: numbers_condition(inner, st), id: id2 }
+		},
+		other => return numbers_expr(other, st),
+	}
+}
+
+/// `1` for `@likely(c)`, `0` for `@unlikely(c)`, `-1` for any other call.
+fn numbers_weight(
+	st: ref NodeNumbersState,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+) -> i64 {
+	if st.weight_words.len() != 2 || args.len() != 1 || config.len() != 0 {
+		return -1
+	}
+	return match func {
+		Expr::Variable(word, _) => if word == st.weight_words[0] {
+			1
+		} else if word == st.weight_words[1] { 0 } else { -1 },
+		else => -1,
+	}
+}
+
+fn numbers_maybe_condition(expr: Expr?, mut st: NodeNumbersState) -> Expr? {
+	if expr == null {
+		return null
+	}
+	return numbers_condition(expr ?? Expr::LitNull(node_id::NodeId::numbered(0)), st)
 }
 
 fn numbers_exprs(exprs: Vec[Expr], mut st: NodeNumbersState) -> Vec[Expr] {
@@ -646,7 +775,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let mut arms2: Vec[MatchArm] = []
 			for arm in arms.drain() {
 				let pattern = numbers_match_pattern(arm.pattern, st)
-				let guard = numbers_maybe_expr(arm.guard, st)
+				let guard = numbers_maybe_condition(arm.guard, st)
 				let body = numbers_expr(arm.body, st)
 				arms2.push(MatchArm { pattern: pattern, guard: guard, body: body })
 			}
@@ -737,7 +866,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		},
 		Expr::If { cond, then_branch, else_branch, id } => {
 			let id2 = numbers_id(id, st)
-			let cond2 = numbers_expr(cond, st)
+			let cond2 = numbers_condition(cond, st)
 			let then2 = numbers_block(then_branch, st)
 			let else2 = numbers_maybe_block(else_branch, st)
 			return Expr::If { cond: cond2, then_branch: then2, else_branch: else2, id: id2 }

@@ -15,7 +15,7 @@ pub enum CheckWall {
 pub(crate) fn report_indented(text: &str) -> String {
     let mut out: String = String::from("");
     let mut first = true;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         if !first { out.push_str("\n"); }
         first = false;
         out.push_str("    ");

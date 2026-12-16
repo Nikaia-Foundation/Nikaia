@@ -883,13 +883,21 @@ impl EmitState {
 						}
 						match ret_type {
 							null => {},
+							// **A type that holds a view hands out views of
+							// what it views** (#3949): the item is written over
+							// the impl's `'a`, as `next`'s result is.
 							written => if named == "next" {
+								let over = if borrows {
+									EmitLifetimes::Named
+								} else {
+									EmitLifetimes::Elided
+								}
 								item = self.emit_item_ty(
 									world,
 									walk,
 									host,
 									written.clone() with { is_nullable: false },
-									EmitLifetimes::Elided,
+									over,
 								)
 							},
 						}

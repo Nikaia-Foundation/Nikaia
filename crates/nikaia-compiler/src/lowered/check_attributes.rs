@@ -11,6 +11,8 @@ pub(crate) fn check_attributes_mark_name() -> String { String::from("meta::Attri
 
 pub(crate) fn check_attributes_inline_name() -> &'static str { "inline" }
 
+pub(crate) fn check_attributes_cold_name() -> &'static str { "cold" }
+
 pub(crate) fn check_attributes_text_name() -> &'static str { "text" }
 
 pub fn check_attributes_twin_name() -> String { String::from("twin_of") }
@@ -45,7 +47,7 @@ pub(crate) fn check_attributes_same_word(left: &str, right: &str) -> bool {
     a == b
 }
 
-pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> String {
+pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> String {
     match arg {
         Expr::Variable(word, _) => { let word = *word; return unit.text(word) },
         Expr::Path(segments, _) => {
@@ -57,7 +59,7 @@ pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> String {
+pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> String {
     let read = check_attributes_mark_of(unit, mark);
     let mut places: String = String::from("");
     for place in read.places.iter() {
@@ -96,7 +98,7 @@ pub(crate) fn check_attributes_mark_read(text: &str) -> CheckAttributesMark {
 }
 
 #[inline(always)]
-pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> CheckAttributesMark {
+pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> CheckAttributesMark {
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     let known = check_attributes_places();
     for arg in mark.args.iter() {
@@ -117,7 +119,7 @@ pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
+pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
     let mark_name = check_attributes_mark_name();
     for item in unit.items.iter() {
         match &item.node {
@@ -224,6 +226,7 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
     let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut inlines: i64 = 0;
     let mut texts: i64 = 0;
+    let mut colds: i64 = 0;
     let inline_name = check_attributes_inline_name();
     let mark_name = check_attributes_mark_name();
     let trait_fn = check_attributes_trait_fn();
@@ -233,6 +236,11 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         if name == inline_name {
             inlines = unsafe { nikaia_std::proven::add::<i64>(inlines, 1) };
             check_attributes_the_inline(state, world, attribute, place, inlines);
+            continue;
+        }
+        if name == check_attributes_cold_name() {
+            colds = unsafe { nikaia_std::proven::add::<i64>(colds, 1) };
+            check_attributes_the_cold(state, attribute, place, colds);
             continue;
         }
         if written == check_attributes_text_name() {
@@ -358,6 +366,34 @@ pub(crate) fn check_attributes_the_text(state: &mut CheckState, attribute: &Attr
         return;
     }
     if !attribute.args.is_empty() || !attribute.config.is_empty() { state.findings.push(check_refusal("NK1235", &attribute.span, String::from("`@text` takes no arguments."), vec![String::from("It says only that the grammar's format is text throughout (ADR-grammar-input-v1 D14).")], Some(String::from("Write `@text` alone.")))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_attributes_the_cold(state: &mut CheckState, attribute: &Attribute, place: &str, count: i64) {
+    if place != "fn" {
+        let mut message: String = format!("`@cold` stands before a function or a method, and this is a `{}`.", place);
+        let mut note: String = String::from("It says that the function is rarely called, so a branch that leads to a call of it is laid out as the unlikely one (ADR-370 D3).");
+        let mut help: String = String::from("Move it before a `fn`, or remove it.");
+        if place == check_attributes_trait_fn() {
+            message = String::from("`@cold` stands before a function with a body, and a trait's method declares none.");
+            note = String::from("What is laid out as cold is a body: the one each `impl` writes.");
+            help = String::from("Write `@cold` before the method in the `impl`.");
+        }
+        if place == "" { message = String::from("`@cold` stands before a function or a method, and this is neither."); }
+        state.findings.push(check_refusal("NK1235", &attribute.span, message, vec![note], Some(help)));
+        return;
+    }
+    if count == 2 {
+        state.findings.push(check_refusal("NK1236", &attribute.span, String::from("`@cold` stands twice before one function."), vec![String::from("Once says it: the function is rarely called (ADR-370 D3).")], Some(String::from("Remove the second `@cold`."))));
+        return;
+    }
+    if !attribute.args.is_empty() || !attribute.config.is_empty() { state.findings.push(check_refusal("NK1235", &attribute.span, String::from("`@cold` takes no arguments."), vec![String::from("It says only that the function is rarely called (ADR-370 D3).")], Some(String::from("Write `@cold` alone.")))); }
+}
+
+pub(crate) fn check_attributes_cold_written(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
+    for attribute in attributes.iter() { if words.resolve(attribute.name) == check_attributes_cold_name() { return attribute.args.is_empty() && attribute.config.is_empty(); } }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

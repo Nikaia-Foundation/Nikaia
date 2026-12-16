@@ -556,7 +556,7 @@ pub(crate) async fn project_drive_fresh(record: &std::path::Path, handed: &str, 
         Ok(value) => value,
         Err(_error) => { return None; },
     };
-    let lines: Vec<String> = held.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let lines: Vec<String> = nikaia_std::text::text_lines(&held).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.len() < 2 || *unsafe { nikaia_std::proven::read(&lines, (0) as usize) } != key { return None; }
     let named: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (1) as usize) }).to_string()));
     let binary = match project_drive_rooted(&named, roots) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -599,7 +599,7 @@ pub(crate) async fn project_drive_record(record: &std::path::Path, handed: &str,
         Ok(value) => value,
         Err(_error) => { return; },
     };
-    let first = match depends.lines().next() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let first = match nikaia_std::text::text_lines(&depends).next() { Some(__nikaia_value) => __nikaia_value, None => return };
     let listed = nikaia_std::block::Text::from(match first.strip_prefix(&*format!("{}:", named)) { Some(__nikaia_value) => __nikaia_value, None => return }.replace("\\ ", "\u{1f}"));
     let mut text = format!("{}\n{}\n", key, named);
     let within = format!("{}/", nikaia_std::fs::path::display(&(generated)));
@@ -1251,7 +1251,7 @@ pub(crate) fn project_drive_features_refused<H: ProjectDriveHost>(host: &H, refu
 pub(crate) fn project_drive_rust_manifest(generated: &str, crate_name: &str, members: &[ProjectMembersMember]) -> String {
     let mut out = String::from("# Written by `nikaia build` (`artifact = \"rust-library\"`, ADR-393 D1) from\n# `nikaia.toml`. Do not edit: every build rewrites it.\n");
     let mut section: String = String::from("");
-    for line in generated.lines() {
+    for line in nikaia_std::text::text_lines(&generated) {
         if line.starts_with('#') { continue; }
         if line.starts_with('[') {
             section = nikaia_std::block::Text::from(line.trim().to_string());
@@ -1275,7 +1275,7 @@ pub(crate) fn project_drive_rust_manifest(generated: &str, crate_name: &str, mem
     format!("{}\n[workspace]\n", out)
 }
 
-pub fn project_drive_backend_said(messages: &str) -> bool { messages.lines().any(|line| { line.contains("\"compiler-message\"") }) }
+pub fn project_drive_backend_said(messages: &str) -> bool { nikaia_std::text::text_lines(&messages).any(|line| { line.contains("\"compiler-message\"") }) }
 
 pub trait ProjectDriveKeptHost {
     fn user_cache_dir(&self) -> fs::Path;
@@ -1604,7 +1604,7 @@ pub(crate) async fn project_drive_rustc_toolchain(rustc: &str) -> Option<String>
 }
 
 pub(crate) fn project_drive_rustc_host(toolchain: &str) -> Option<String> {
-    for line in toolchain.lines() {
+    for line in nikaia_std::text::text_lines(&toolchain) {
         match line.strip_prefix("host: ") {
             None => { },
             Some(triple) => { return Some(nikaia_std::block::Text::from(triple.trim().to_string())); },
@@ -1683,7 +1683,7 @@ pub(crate) async fn project_drive_rustc_reused<H: ProjectDriveWrapperHost>(host:
         Ok(value) => value,
         Err(_error) => { return false; },
     };
-    for line in inputs.lines() {
+    for line in nikaia_std::text::text_lines(&inputs) {
         let parts: Vec<String> = line.splitn(3, "\t").map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
         if parts.len() != 3 { return false; }
         if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "file" {
@@ -1764,7 +1764,7 @@ pub(crate) fn project_drive_rustc_below<'r>(path: &'r str, within: &'r str) -> O
 
 pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDriveRustcStore) -> Option<String> {
     let mut text: String = String::from("");
-    let first = match depends.lines().next() { Some(__nikaia_value) => __nikaia_value, None => return Some(String::from("")) };
+    let first = match nikaia_std::text::text_lines(&depends).next() { Some(__nikaia_value) => __nikaia_value, None => return Some(String::from("")) };
     let (_, listed) = match first.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => return Some(String::from("")) };
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
@@ -1777,7 +1777,7 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
         };
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("file\t{}\t{}\n", hash::sha256_hex(&bytes.iter().copied().collect::<Vec<_>>()), nikaia_std::fs::path::display(&(path)))); };
     }
-    for line in depends.lines() {
+    for line in nikaia_std::text::text_lines(&depends) {
         let named = match line.strip_prefix("# env-dep:") { Some(__nikaia_value) => __nikaia_value, None => continue };
         match named.split_once('=') {
             None => { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("env\t{}\t\u{0}\n", named)); }; },

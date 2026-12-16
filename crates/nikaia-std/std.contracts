@@ -613,6 +613,24 @@ sync = true
 touches = []
 signature = "(cond: bool; message: ref String = \"\")"
 
+# `@likely(c)` and `@unlikely(c)`: `c`, said to be usually `true` (`false`)
+# (ADR-370 D3, Part I 5.6). The parser reads each as a call of this name, `@`
+# and all, which no program can declare; the emitter writes the weight, and
+# the value is `c`'s.
+[fn."@likely"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(c: bool) -> bool"
+
+[fn."@unlikely"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(c: bool) -> bool"
+
 # Write text to standard output, with no line break after it.
 [fn."print"]
 pub = true

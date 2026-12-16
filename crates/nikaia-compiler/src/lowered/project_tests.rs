@@ -230,7 +230,7 @@ pub async fn output_tests(root: &std::path::Path) -> Result<Vec<OutputTest>, nik
         let listed = project_tests_optional(std::path::Path::new(&(format!("{}.args", name))), &at).await?;
         if listed.is_some() {
             let bytes = nikaia_std::index::or(listed, || Bytes(vec![]).into());
-            args = bytes.text()?.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+            args = nikaia_std::text::text_lines(&bytes.text()?).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
         }
         let stderr = project_tests_optional(std::path::Path::new(&(format!("{}.stderr", name))), &at).await?;
         let stops = project_tests_optional(std::path::Path::new(&(format!("{}.stops", name))), &at).await?;
@@ -376,7 +376,7 @@ pub(crate) fn project_tests_bounds_report(printed: &str, written: &str) -> Bytes
     let head = format!("bounds in {}: ", written);
     let mut report: String = String::from("");
     let mut inside = false;
-    for line in printed.lines() {
+    for line in nikaia_std::text::text_lines(&printed) {
         if inside {
             if !line.starts_with(' ') { break; }
             report.push_str(line);
@@ -400,7 +400,7 @@ pub(crate) fn project_tests_asserts_report(printed: &str, written: &str) -> Byte
     let head = format!("asserts in {}: ", written);
     let mut report: String = String::from("");
     let mut inside = false;
-    for line in printed.lines() {
+    for line in nikaia_std::text::text_lines(&printed) {
         if inside && !line.starts_with(' ') { break; }
         if inside || line.starts_with(&*head) {
             inside = true;
@@ -413,10 +413,10 @@ pub(crate) fn project_tests_asserts_report(printed: &str, written: &str) -> Byte
 
 pub(crate) fn project_tests_sharing_report(printed: &str, written: &str) -> Bytes {
     let head = format!("--- {}", written);
-    let units = printed.lines().any(|line| { line.starts_with("--- ") });
+    let units = nikaia_std::text::text_lines(&printed).any(|line| { line.starts_with("--- ") });
     let mut report: String = String::from("");
     let mut inside = !units;
-    for line in printed.lines() {
+    for line in nikaia_std::text::text_lines(&printed) {
         if line.starts_with("--- ") {
             inside = AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&(head));
             continue;
@@ -547,7 +547,7 @@ pub(crate) fn project_tests_program_endings() -> Vec<&'static str> { vec![".nika
 #[inline(always)]
 pub(crate) fn project_tests_named_issues(text: &str) -> Vec<i64> {
     let mut found: Vec<i64> = vec![];
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         if !line.trim().starts_with("//") { break; }
         for piece in line.split('#').skip(1) {
             let digits: String = piece.chars().take_while(|&c| { c.is_ascii_digit() }).collect();
@@ -601,7 +601,7 @@ pub(crate) fn project_tests_known_reason(program: &ProgramTest, outcomes: &[(Str
         let mut coded: Option<String> = None;
         let mut plain: Option<String> = None;
         let mut rustc: Option<String> = None;
-        for line in outcome.stderr.lines() {
+        for line in nikaia_std::text::text_lines(&outcome.stderr) {
             if coded.is_none() && line.starts_with("error[") { coded = Some(nikaia_std::block::Text::from(line.to_string())); } else if plain.is_none() && line.starts_with("error") { plain = Some(nikaia_std::block::Text::from(line.to_string())); }
             let said = line.trim();
             if rustc.is_none() && said.starts_with("= note: Rustc output: ") { rustc = Some(nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("= note: Rustc output: "), || "").to_string())); }
@@ -619,7 +619,7 @@ pub(crate) fn project_tests_known_reason(program: &ProgramTest, outcomes: &[(Str
     }
     let wanted_end = program.stops.is_none();
     if wanted_end && !outcome.ended_well {
-        let first = nikaia_std::index::or(outcome.stderr.lines().next(), || "");
+        let first = nikaia_std::index::or(nikaia_std::text::text_lines(&outcome.stderr).next(), || "");
         return format!("did not end successfully: {}", first);
     }
     match &program.stdout {
@@ -637,8 +637,8 @@ pub(crate) fn project_tests_known_reason(program: &ProgramTest, outcomes: &[(Str
 }
 
 pub(crate) fn project_tests_first_difference(want: &str, got: &str) -> String {
-    let wanted: Vec<String> = want.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
-    let found: Vec<String> = got.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let wanted: Vec<String> = nikaia_std::text::text_lines(&want).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let found: Vec<String> = nikaia_std::text::text_lines(&got).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     let mut at: i64 = 0;
     while ((at) as usize) < wanted.len() && ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&wanted, (at) as usize) } == *unsafe { nikaia_std::proven::read(&found, (at) as usize) } { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     let expected = match ((at) as usize) < wanted.len() {
@@ -869,7 +869,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
     let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();
     #[allow(unused_mut)] let mut streams: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut headers = 0;
-    for line in listed.lines() {
+    for line in nikaia_std::text::text_lines(&listed) {
         if line.starts_with("--- ") {
             headers += 1;
             if headers == 2 { break; }
@@ -1014,7 +1014,7 @@ pub fn project_tests_places(cache: &std::path::Path, root: &std::path::Path) -> 
 pub(crate) async fn project_tests_times_read(file: &std::path::Path) -> collections::BTreeMap<String, i64> {
     let mut times: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let bytes = nikaia_std::index::or(project_tests_written(file).await, || Bytes(vec![]).into());
-    for line in bytes.text_lossy().lines() {
+    for line in nikaia_std::text::text_lines(&bytes.text_lossy()) {
         match line.split_once("\t") {
             None => { },
             Some((name, ms)) => { match text::parse_i64(ms.trim()) {
@@ -1142,7 +1142,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                     Err(_error) => { String::from("") },
                 };
                 let warned = project_batch_cited(&said, &ranges, "program_test");
-                for name in included.lines() {
+                for name in nikaia_std::text::text_lines(&included) {
                     if nikaia_std::list::contains(&warned, &name) { continue; }
                     let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), std::path::Path::new(&(name)))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
                     found.insert(nikaia_std::block::Text::from(name.to_string()), ProjectTestsBatched { binary: nikaia_std::fs::path::clone(&(binary)), entry });
@@ -1491,7 +1491,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
                 },
                 Some(output) => { project_tests_explain_output(output, outcome)?; },
             }
-            for line in outcome.stderr.lines() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), true, true)?; }
+            for line in nikaia_std::text::text_lines(&outcome.stderr) { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), true, true)?; }
         }
         if !agree { project_tests_explain_settings(&one.outcomes)?; }
     }
@@ -1519,7 +1519,7 @@ pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOu
         }
         if outcome.stderr != base.stderr {
             nikaia_std::io::println(format_args!("standard error:"))?;
-            for line in differing_lines(&base.stderr, &outcome.stderr).lines() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), false, true)?; }
+            for line in nikaia_std::text::text_lines(&differing_lines(&base.stderr, &outcome.stderr)) { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(text::escape_control(&nikaia_std::block::Text::from(line.to_string()))))), false, true)?; }
         }
         for (want, got) in base.files.iter().zip(outcome.files.iter()) {
             if want.1 != got.1 {

@@ -279,7 +279,7 @@ pub(crate) async fn comptime_bundle_run_fingerprint<H: ComptimeBundleHost>(host:
             Ok(value) => value,
             Err(_error) => { String::from("") },
         };
-        for line in manifest.lines() {
+        for line in nikaia_std::text::text_lines(&manifest) {
             match comptime_bundle_path_dependency(line) {
                 None => { },
                 Some(named) => { crates.push_in(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(named))), nikaia_std::block::place::Block); },
@@ -325,7 +325,7 @@ pub(crate) fn comptime_bundle_path_dependency(line: &str) -> Option<&str> {
 }
 
 pub(crate) fn comptime_bundle_tree_of(text: &str) -> Option<fs::Path> {
-    let dylib: fs::Path = std::path::PathBuf::from(match text.lines().nth(1) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    let dylib: fs::Path = std::path::PathBuf::from(match nikaia_std::text::text_lines(&text).nth(1) { Some(__nikaia_value) => __nikaia_value, None => return None });
     match (match (match nikaia_std::fs::path::parent(&(dylib)).as_ref() {
         Some(__nikaia_it) => nikaia_std::fs::path::parent(&(__nikaia_it)),
         None => None,
@@ -339,7 +339,7 @@ pub(crate) fn comptime_bundle_tree_of(text: &str) -> Option<fs::Path> {
 }
 
 pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Option<ComptimeBundle> {
-    let lines: Vec<&str> = text.lines().collect::<Vec<_>>();
+    let lines: Vec<&str> = nikaia_std::text::text_lines(&text).collect::<Vec<_>>();
     if lines.len() < 3 || *unsafe { nikaia_std::proven::read(&lines, (0) as usize) } != fingerprint { return None; }
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
@@ -404,7 +404,7 @@ pub(crate) async fn comptime_bundle_pin_of(manifest: &str, named: &str, dir: &st
             Ok(value) => value,
             Err(_error) => { String::from("") },
         };
-        if text.lines().any(|line| { line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]" }) { return comptime_bundle_declared(&text, "[workspace.dependencies]", named); }
+        if nikaia_std::text::text_lines(&text).any(|line| { line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]" }) { return comptime_bundle_declared(&text, "[workspace.dependencies]", named); }
         above = nikaia_std::fs::path::parent(&(at));
     }
     None
@@ -413,7 +413,7 @@ pub(crate) async fn comptime_bundle_pin_of(manifest: &str, named: &str, dir: &st
 #[inline(always)]
 pub(crate) fn comptime_bundle_declared(manifest: &str, table: &str, named: &str) -> Option<String> {
     let mut inside = false;
-    for line in manifest.lines() {
+    for line in nikaia_std::text::text_lines(&manifest) {
         let text = line.trim();
         if text.starts_with('[') {
             inside = text == table;

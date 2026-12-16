@@ -843,6 +843,8 @@ impl CheckState {
 			|| name == "asset"
 			|| name == "assert"
 			|| name == "assume"
+			|| name == "@likely"
+			|| name == "@unlikely"
 			|| imports_a_package(view, name)
 		if declared {
 			return

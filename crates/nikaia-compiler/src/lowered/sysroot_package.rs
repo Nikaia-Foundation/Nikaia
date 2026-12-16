@@ -189,7 +189,7 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     None
 }
 
-pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> String {
+pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> String {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(unit.items.iter().size_hint().0, nikaia_std::block::place::Block); for item in unit.items.iter() {
         let name: String = match &item.node {
@@ -221,7 +221,7 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
     }
 }
 
-pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
+pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
     let __keep_frame = nikaia_std::tether::Keep::new();
     #[allow(unused_mut)] let mut imports: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
@@ -231,7 +231,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     for at in 0..names.len() as i64 {
         let name = __keep_frame.put(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
         let mut body: String = String::from("");
-        let all: Vec<String> = (*(&lowered[(at) as usize])).lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+        let all: Vec<String> = nikaia_std::text::text_lines((&lowered[(at) as usize])).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
         let mut i: i64 = 0;
         while ((i) as usize) < all.len() {
             if *unsafe { nikaia_std::proven::read(&all, (i) as usize) } == "#[allow(unused_imports)]" && ((unsafe { nikaia_std::proven::add::<i64>(i, 1) }) as usize) < all.len() && (*unsafe { nikaia_std::proven::read(&all, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }).starts_with("use nikaia_std::") {

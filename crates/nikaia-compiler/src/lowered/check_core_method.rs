@@ -608,7 +608,9 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "String" || name == "str"),
         _ => false,
     };
-    if text && (name == "find" || name == "rfind" || name == "replacen" || name == "split_at") { state.facts.text_finds.insert(id_of(receiver) as i64); }
+    let lines = name == "lines" && args.is_empty();
+    let search = name == "find" || name == "rfind" || name == "replacen" || name == "split_at";
+    if text && (search || lines) { state.facts.text_finds.insert(id_of(receiver) as i64); }
     let replacing = name == "replace" || name == "replacen";
     if text && replacing {
         state.facts.text_replaces.insert(id_of(receiver) as i64);

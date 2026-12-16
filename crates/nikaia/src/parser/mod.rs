@@ -411,6 +411,10 @@ pub struct Parsed {
     /// A node the compiler built has none; who reports on it falls back to
     /// the enclosing statement's span.
     pub expr_spans: std::collections::BTreeMap<u32, ast::Span>,
+    /// **The conditions a weight stood around**, by their nodes, `true` for
+    /// `@likely` ([ADR-370](../../../docs/specification/adr/adr-370.md) D3,
+    /// `node_numbers.nika`): only the emitter writes them.
+    pub weights: std::collections::BTreeMap<i64, bool>,
     /// **Every comment of the file, in order**, by the bytes it stands on
     /// from its `//` or `/*` to its last character
     /// ([ADR-337](../../../docs/specification/adr/adr-337.md) D2): beside the
@@ -574,6 +578,7 @@ impl Parsed {
             bounds_beside: Default::default(),
             next_id: std::sync::Mutex::new(*self.next_id.lock().expect("a hole parse panicked")),
             expr_spans: self.expr_spans.clone(),
+            weights: self.weights.clone(),
             comments: self.comments.clone(),
             dumped_source: None,
         }
@@ -892,7 +897,14 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     // ADR-383 D2: the numbering pass, right after the grammar and before
     // the first rewrite; the spans the rules put on the ids move into the
     // table, by number (D4).
-    let numbered = nikaia_compiler::node_numbers::node_numbers_items(program.items, 0);
+    // ADR-370 D3: the weights of conditions come off the tree there.
+    let weight_words = vec![
+        interner.intern_string("@likely"),
+        interner.intern_string("@unlikely"),
+    ];
+    let numbered =
+        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+    let weights = numbered.weights.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
@@ -930,6 +942,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         bounds_beside: Default::default(),
         next_id: std::sync::Mutex::new(after_ids),
         expr_spans,
+        weights,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
     };
@@ -3915,6 +3928,30 @@ grammar! {
           // its own is the statement it always was and `NK1133` still answers
           // about what follows it (D3).
           | j:jump_expr -> { j }
+          | w:weight_expr -> { w }
+
+        // **`@likely(c)` and `@unlikely(c)`** ([ADR-370](../../../../docs/specification/adr/adr-370.md)
+        // D3, Part I 5.6): a `bool` whose value is `c`'s, read as a call of
+        // the name the word is, `@` and all, which no program can declare:
+        // every pass after the parser sees an ordinary call of a function
+        // `std` describes, and only the emitter writes the weight.
+        rule weight_expr -> Expr =
+            "@likely" "(" e:expr ")" -> {
+                Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@likely"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }
+            }
+          | "@unlikely" "(" e:expr ")" -> {
+                Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@unlikely"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }
+            }
 
         rule jump_expr -> Expr =
             KW_THROW e:expr -> { Expr::Throw(nikaia_std::block::Boxed::new(e), NodeId::parsed()) }
@@ -4207,6 +4244,7 @@ grammar! {
           // error has: `if { }` answered *"expected one of `!`, `-`, `dsl`,
           // `false`, `true`, identifier"*, leading with the rarest of the six.
           | d:dsl_from_expr -> { d }
+          | w:weight_expr -> { w }
           // **The way out, named** (D4; ADR-301 D4): a `match` in a
           // condition or a guard is one of the brace-led forms a head leaves
           // out, and the parentheses are what takes it.

@@ -215,7 +215,7 @@ pub fn bounds_found_of_text(text: &str) -> Option<BoundsFound> {
     let mut r = bf_returns_empty();
     let mut open = false;
     let mut first = true;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         if first {
             if AsRef::<str>::as_ref(&(line)) != AsRef::<str>::as_ref(&("found 1")) { return None; }
             first = false;

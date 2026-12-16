@@ -1,0 +1,15 @@
+3: [a] [b] [c]
+2: [a] [b]
+1: [last line]
+0: 
+1: []
+2: [] []
+3: [x] [] [y]
+1: [a<CR>b<CR>]
+1: []
+for: [one]
+for: [two]
+for: []
+for: [three<CR>]
+rev: 4 three<CR> one
+skip: 3 two
