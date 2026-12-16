@@ -363,7 +363,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn emit_core_set_pattern_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, set: &[i64], wild: bool, lent_key: i64, collect: bool, before: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<Option<i64>, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match pattern {
+        match pattern {
             MatchPattern::Tuple { path, parts } => {
                 out.push(&emit_match_path(world, path));
                 out.push("(");
@@ -425,7 +425,7 @@ impl EmitState {
                 return Ok(Some(n));
             },
             _ => return Ok(None),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

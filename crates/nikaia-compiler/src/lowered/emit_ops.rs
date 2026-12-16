@@ -94,7 +94,7 @@ pub(crate) fn never_a_value(expr: &Expr) -> bool {
         Expr::If { then_branch, else_branch, .. } => if else_branch.is_none() { false } else { block_never_a_value(then_branch) && block_never_a_value(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false }) },
         Expr::Block(block, _) => block_never_a_value(block),
         Expr::AsyncGroup(block, _, _, _, _) => block_never_a_value(block),
-        _ => jumps_at_the_end(expr),
+        _ => jumps(expr),
     }
 }
 

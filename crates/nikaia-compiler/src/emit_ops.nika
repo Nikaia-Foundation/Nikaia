@@ -135,7 +135,10 @@ fn never_a_value(expr: ref Expr) -> bool {
 		},
 		Expr::Block(block, _) => block_never_a_value(block),
 		Expr::AsyncGroup(block, _, _, _, _) => block_never_a_value(block),
-		else => jumps_at_the_end(expr),
+		// **A `??` comes to a value** when its left side has one (#3498): its
+		// fallback leaving does not make the whole leave, as
+		// `jumps_at_the_end` would say.
+		else => jumps(expr),
 	}
 }
 
