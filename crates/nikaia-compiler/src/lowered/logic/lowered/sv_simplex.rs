@@ -289,7 +289,7 @@ pub(crate) fn sv_big_find(x: &SvBigRow, v: i64) -> i64 {
 pub(crate) fn sv_big_coef(x: &SvBigRow, v: i64) -> bigint::BigInt {
     let at = sv_big_find(x, v);
     if at < 0 { return sv_big(0); }
-    (*(&x.ks[nikaia_std::index::at(at)])).clone()
+    (*unsafe { nikaia_std::proven::read(&x.ks, (at) as usize) }).clone()
 }
 
 #[inline(always)]
@@ -321,13 +321,13 @@ pub(crate) fn sv_big_combine(x: &SvBigRow, mx: &bigint::BigInt, y: &SvBigRow, my
         let mut col: i64 = 0;
         if take_x {
             col = *unsafe { nikaia_std::proven::read(&x.cols, (i) as usize) };
-            k = (*(&x.ks[(i) as usize])).mul(mx);
+            k = (*unsafe { nikaia_std::proven::read(&x.ks, (i) as usize) }).mul(mx);
             work += dx * sv_big_digits(unsafe { nikaia_std::proven::read(&x.ks, (i) as usize) });
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         if take_y {
             col = *(&y.cols[(j) as usize]);
-            k = k.add_own(&(*(&y.ks[(j) as usize])).mul(my));
+            k = k.add_own(&(*unsafe { nikaia_std::proven::read(&y.ks, (j) as usize) }).mul(my));
             work += dy * sv_big_digits(unsafe { nikaia_std::proven::read(&y.ks, (j) as usize) });
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }

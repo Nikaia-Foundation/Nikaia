@@ -492,6 +492,22 @@ fn rules_candidates(
 			else => {},
 		}
 	}
+	// **A literal in a `test` block of the file** (ADR-prover-loops-v1 D18,
+	// #3262): built as the literals above, but by what it gives each field
+	// alone, a list given by a name too, since no walk asks a test's
+	// literal (`rules_literal_holds`); `bounds_tests_changed` leaves it out.
+	for item in program.items {
+		match item.node {
+			Item::Test { body, .. } => rules_test_built(body, every_field, defaults, built, words),
+			else => {},
+		}
+	}
+	for item in program.set_aside {
+		match item.node {
+			Item::Test { body, .. } => rules_test_built(body, every_field, defaults, built, words),
+			else => {},
+		}
+	}
 	let mut out: Vec[BoundsRule] = []
 	for (owner, fields) in lists {
 		if dropped.contains(f"{owner}.") {
@@ -768,6 +784,33 @@ fn rules_candidates(
 		}
 	}
 	return (out, unread)
+}
+
+/// **What each literal of a `test` block builds** (ADR-prover-loops-v1
+/// D18, #3262): into `built`, as `rules_literal` reads any literal, each
+/// field by the value it is given, not asked by a name.
+fn rules_test_built(
+	body: ref Block,
+	lists: ref collections::BTreeMap[String, Vec[String]],
+	defaults: ref collections::BTreeMap[String, String],
+	mut built: collections::BTreeMap[String, Vec[String]],
+	words: ref winnow_grammar::InternerContext,
+) {
+	for e in visited_in_block(body) {
+		match e {
+			Expr::StructLit { name, fields, .. } => rules_literal(
+				rules_last_name(words.resolve(name)),
+				fields,
+				lists,
+				defaults,
+				built,
+				false,
+				false,
+				words,
+			),
+			else => {},
+		}
+	}
 }
 
 fn rules_has(
