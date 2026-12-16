@@ -142,7 +142,8 @@ impl CheckState {
         let mut at: String = String::from("");
         let mut element = value;
         let mut fields: String = String::from("");
-        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to");
+        let into_a_tuple = to.starts_with("put into a tuple");
+        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
@@ -172,8 +173,23 @@ impl CheckState {
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };
         let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", element_read, list, list, list, list)];
-        self.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))));
+        let refusal = check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read)));
+        if into_a_tuple && fields != "" {
+            self.flow.element_parts_in_tuples.push((node_key(value), refusal));
+            return false;
+        }
+        self.findings.push(refusal);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn element_parts_in_tuples_said(&mut self) {
+        let held = self.flow.element_parts_in_tuples.copy_owned();
+        self.flow.element_parts_in_tuples = vec![];
+        for (key, refusal) in held {
+            if self.facts.lent_reads.contains(&key) || self.facts.text_parts.contains_key(&key) || self.facts.nullable_args.contains_key(&key) { continue; }
+            self.findings.push(refusal);
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
