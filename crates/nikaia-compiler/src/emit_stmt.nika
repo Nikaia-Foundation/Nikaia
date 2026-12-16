@@ -398,6 +398,9 @@ impl EmitState {
 			out.push(opening ?? "")
 			out.push("\n")
 		}
+		// **Chains over a stream pushed into one list** (ADR-chain-loop-v2
+		// D7, #2932): the enum of their states is an item of the block.
+		self.emit_stream_pushed(world, walk, out, block, inner_pad)
 		let last = block.stmts.len() - 1
 		let keeps = walk.async_keeps
 		let rests = walk.async_rests.len()

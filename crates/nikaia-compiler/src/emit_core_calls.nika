@@ -803,12 +803,50 @@ fn emit_list_loop_head(stride: bool) -> (String, String, String) {
 	return ("", "for __nikaia_item in __nikaia_cursor ", "")
 }
 
+/// **The values pushed into the list `name`** (#2932), in `stmt` and the
+/// blocks it holds, onto `chains`.
+fn emit_stream_pushes_into(
+	world: ref EmitWorld,
+	stmt: ref Stmt,
+	name: ref String,
+	mut chains: Vec[Expr],
+) {
+	for expr in check_visit_stmt(stmt) {
+		match expr {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if args.len() == 1 && emit_text(world, method) == "push" {
+					match receiver {
+						Expr::Variable(named, _) => {
+							if emit_text(world, named) == name {
+								chains.push(args[0].clone())
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in inner.stmts {
+			emit_stream_pushes_into(world, each.node, name, chains)
+		}
+	}
+}
+
 /// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
 /// #2899, #2927): one variant per chain, and the enum's own `next`, which
 /// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
 /// turn where every state lends. Each state answers the two traits declared
 /// here, in the block of the enum, which no other code sees.
 fn emit_stream_enum(count: i64) -> String {
+	return emit_stream_enum_named(count, "__NikaiaOneOf", true)
+}
+
+/// **The enum of a block's list of pushed chains** (#2932): `emit_stream_enum`
+/// called `name`, with the two traits where `traits` (the block's first).
+fn emit_stream_enum_named(count: i64, name: ref String, traits: bool) -> String {
 	let mut params: Vec[String] = []
 	let mut variants: Vec[String] = []
 	let mut nexts: Vec[String] = []
@@ -826,9 +864,11 @@ fn emit_stream_enum(count: i64) -> String {
 		lent.push(f"Self::V{at}(s) => s.__nikaia_lend().await")
 	}
 	let named = params.join(", ")
-	let traits = "trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+	let declared = if traits {
+		"trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+	} else { "" }
 	let consumers = emit_stream_consumers("T0::Item", "T0::Error")
-	return f"{traits}enum __NikaiaOneOf<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> __NikaiaOneOf<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> __NikaiaOneOf<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> {name}<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> {name}<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
 }
 
 /// **A kept chain's own consumers** (ADR-chain-loop-v2 D7, #2927): `collect`,
@@ -5984,6 +6024,7 @@ impl EmitState {
 				steps,
 				false,
 				-1,
+				"__NikaiaOneOf",
 				over,
 				depth,
 				flow,
@@ -5993,6 +6034,7 @@ impl EmitState {
 		}
 		let root = found ?? return false
 		let variant = walk.stream_variants.remove(node_key(on)) ?? -1
+		let one_of = walk.stream_enums.remove(node_key(on)) ?? "__NikaiaOneOf"
 		self.emit_stream_state(
 			world,
 			walk,
@@ -6002,6 +6044,7 @@ impl EmitState {
 			steps,
 			false,
 			variant,
+			one_of,
 			0,
 			depth,
 			flow,
@@ -6083,6 +6126,20 @@ impl EmitState {
 		mut out: EmitOut,
 		values: ref Vec[Expr],
 	) -> bool {
+		return self.emit_stream_variants_named(world, walk, out, values, "__NikaiaOneOf", true)
+	}
+
+	/// `emit_stream_variants` into the enum `one_of`, which declares the
+	/// two traits where `traits` (#2932).
+	fn emit_stream_variants_named(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		values: ref Vec[Expr],
+		one_of: ref String,
+		traits: bool,
+	) -> bool {
 		if values.len() < 2 {
 			return false
 		}
@@ -6107,8 +6164,80 @@ impl EmitState {
 			walk.stream_variants.insert(receiver, at)
 			at += 1
 		}
-		out.push(f"{{ {emit_stream_enum(values.len())}")
+		out.push(f"{{ {emit_stream_enum_named(values.len(), one_of, traits)}")
 		return true
+	}
+
+	/// **Chains over a stream pushed into one list are an enum of their
+	/// states too** (ADR-chain-loop-v2 D7, #2932): where a list a `let` of
+	/// `block` binds is handed two chains or more, from its literal and from
+	/// every `push` into it below, each a chain over a stream, each is told
+	/// its variant and the enum's declaration is written into `out`, an item
+	/// of the block, which every push in it sees; a second such list of the
+	/// block has an enum of another name, beside the first's traits.
+	fn emit_stream_pushed(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		block: ref Block,
+		pad: ref String,
+	) {
+		let mut lists = 0
+		let mut at = 0
+		for each in block.stmts {
+			at += 1
+			match each.node {
+				Stmt::Let { names, value, .. } => {
+					if names.len() != 1 {
+						continue
+					}
+					let mut chains: Vec[Expr] = []
+					match value {
+						Expr::ListLit { items, .. } => chains.extend(items.clone()),
+						else => continue,
+					}
+					let written = chains.len()
+					let name = emit_text(world, names[0])
+					for later in at..<block.stmts.len() {
+						emit_stream_pushes_into(world, block.stmts[later].node, name, chains)
+					}
+					if chains.len() == written {
+						continue
+					}
+					// A block written again (a rendering thrown away) tells
+					// them again.
+					for chain in chains {
+						match chain {
+							Expr::MethodCall { receiver, .. } => {
+								walk.stream_variants.remove(node_key(receiver))
+								walk.stream_enums.remove(node_key(receiver))
+							},
+							else => {},
+						}
+					}
+					let one_of = if lists == 0 { "__NikaiaOneOf" } else { f"__NikaiaOneOf{lists}" }
+					let mut out_of_list = EmitOut::empty()
+					if self.emit_stream_variants_named(world, walk, out_of_list, chains, one_of, lists == 0) {
+						for chain in chains {
+							match chain {
+								Expr::MethodCall { receiver, .. } => {
+									walk.stream_enums.insert(node_key(receiver), one_of.clone())
+								},
+								else => {},
+							}
+						}
+						// The enum's declaration without the `{ ` of a block
+						// `emit_stream_variants` opens for a literal.
+						out.push(pad)
+						out.push(out_of_list.buf.strip_prefix("{ ") ?? "")
+						out.push("\n")
+						lists += 1
+					}
+				},
+				else => {},
+			}
+		}
 	}
 
 	/// The steps of a chain over a stream ending in `name` over `on`, into
@@ -6193,6 +6322,7 @@ impl EmitState {
 			first,
 			true,
 			-1,
+			"__NikaiaOneOf",
 			0,
 			depth,
 			flow,
@@ -6208,6 +6338,7 @@ impl EmitState {
 			second,
 			true,
 			-1,
+			"__NikaiaOneOf",
 			0,
 			depth,
 			flow,
@@ -6264,6 +6395,7 @@ impl EmitState {
 		steps: ref Vec[(Expr, String, Vec[Expr])],
 		joined: bool,
 		variant: i64,
+		one_of: ref String,
 		over: i64,
 		depth: i64,
 		flow: EmitFlow,
@@ -6573,7 +6705,7 @@ impl EmitState {
 		}
 		out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
 		if variant >= 0 {
-			out.push(f"__NikaiaOneOf::V{variant}(")
+			out.push(f"{one_of}::V{variant}(")
 		}
 		out.push("__nikaia_chain(")
 		if over == 1 {

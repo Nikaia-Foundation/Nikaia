@@ -259,6 +259,9 @@ impl EmitState {
 		for line in first {
 			out.push(f"{inner_pad}{line}\n")
 		}
+		// **Chains over a stream pushed into one list** (ADR-chain-loop-v2
+		// D7, #2932), as in any block.
+		self.emit_stream_pushed(world, walk, out, body, inner_pad)
 		let last = if count == 0 { 0 } else { count - 1 }
 		let keeps = walk.async_keeps
 		let rests = walk.async_rests.len()
