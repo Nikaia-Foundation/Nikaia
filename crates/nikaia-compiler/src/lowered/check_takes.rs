@@ -239,7 +239,7 @@ impl CheckState {
         }
         if best < 0 { return None; }
         let used = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.at;
-        for written in self.written_at.iter() { if a_path_revives(&written.0, &taken.path) && written.1 >= taken.from && written.1 <= used { return None; } }
+        for written in self.written_at.iter() { if a_path_revives(&written.0, &taken.path) && written.1 >= taken.from && written.1 <= used && !self.given_on_another_path(&written.0, written.1, taken) { return None; } }
         Some(CheckUse { at: used, path: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.path.to_string()) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -582,6 +582,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
+    pub(crate) fn given_on_another_path(&self, path: &str, at: i64, taken: &CheckTaken) -> bool {
+        for give in self.gives.iter() { if give.at == at && give.path == path { return choices_apart(&give.choices, &taken.choices); } }
+        false
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn assigned_read(&self, taken: &CheckTaken) -> i64 {
         let mut first: i64 = -1;
         for written in self.written_at.iter() { if written.1 == taken.from && a_path_overlaps(&written.0, &taken.path) { for read in self.reads_on_paths.iter() { if read.binding == taken.binding && read.at == taken.from && read.path == written.0 && (first < 0 || read.seq < first) { first = read.seq; } } } }
@@ -614,6 +621,7 @@ impl CheckState {
             found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty)))), nikaia_std::block::place::Block);
         }
         self.handed = vec![];
+        self.gives = vec![];
         for one in found.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -695,7 +703,6 @@ impl CheckState {
         let gives = self.gives.copy_owned();
         let ways = self.ways_out.copy_owned();
         self.parts_out = vec![];
-        self.gives = vec![];
         self.ways_out = vec![];
         let mut reports: Vec<CheckMissing> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for index in 0..outs.len() as i64 {

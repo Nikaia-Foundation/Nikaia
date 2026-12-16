@@ -529,7 +529,8 @@ impl CheckState {
 		for written in self.written_at {
 			if a_path_revives(written.0, taken.path)
 				&& written.1 >= taken.from
-				&& written.1 <= used {
+				&& written.1 <= used
+				&& !self.given_on_another_path(written.0, written.1, taken) {
 					return null
 				}
 		}
@@ -1198,6 +1199,19 @@ impl CheckState {
 		return false
 	}
 
+	/// **An assignment in another arm of a choice than the taking** (#3985):
+	/// `else { n = null }` beside `then { keep(n ?? d) }` gives `n` a value
+	/// only on the path that did not take it, so after the choice it is
+	/// still taken on the other.
+	fn given_on_another_path(ref self, path: ref String, at: i64, taken: ref CheckTaken) -> bool sync {
+		for give in self.gives {
+			if give.at == at && give.path == path {
+				return choices_apart(give.choices, taken.choices)
+			}
+		}
+		return false
+	}
+
 	/// The `seq` of the read an assignment at `taken`'s statement makes of the
 	/// place it writes, the first read of it there; `-1` where none writes it.
 	fn assigned_read(ref self, taken: ref CheckTaken) -> i64 sync {
@@ -1276,6 +1290,7 @@ impl CheckState {
 			))
 		}
 		self.handed = []
+		self.gives = []
 		for one in found {
 			self.findings.push(one.clone())
 		}
@@ -1471,7 +1486,8 @@ impl CheckState {
 		let gives = self.gives.clone()
 		let ways = self.ways_out.clone()
 		self.parts_out = []
-		self.gives = []
+		// `gives` stays for `data_handed_over_is_used_again`, which clears it
+		// (#3985).
 		self.ways_out = []
 		// One report per place the parts are missing at, naming all of them.
 		let mut reports: Vec[CheckMissing] = []
