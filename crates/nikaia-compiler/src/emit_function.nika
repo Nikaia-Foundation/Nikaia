@@ -637,9 +637,13 @@ impl EmitState {
 				if receiver != null {
 					let is_ref = receiver?.is_ref ?? false
 					let is_mut = receiver?.is_mut ?? false
+					// **A small copy's read-only `self` by value** (#3939):
+					// the checker chose it (`by_value_self`); a trait's
+					// method answers the trait's `&self`.
+					let by_value = !has_declared_by && self.facts.by_value_self.contains(key)
 					if is_ref && is_mut {
 						params.push("&mut self")
-					} else if is_ref {
+					} else if is_ref && !by_value {
 						params.push("&self")
 					} else {
 						params.push("self")

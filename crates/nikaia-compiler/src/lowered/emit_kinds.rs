@@ -9,9 +9,9 @@ pub enum EmitTail {
 }
 
 impl EmitTail {
-    pub(crate) fn is_value(&self) -> bool { !matches!(self, EmitTail::Statement) }
-    pub(crate) fn at(&self, i: i64, last: i64) -> EmitTail {
-        if i == last { return *self; }
+    pub(crate) fn is_value(self) -> bool { !matches!(self, EmitTail::Statement) }
+    pub(crate) fn at(self, i: i64, last: i64) -> EmitTail {
+        if i == last { return self; }
         EmitTail::Statement
     }
 }
@@ -95,7 +95,7 @@ impl EmitLifetimes {
             EmitLifetimes::Call => String::from("'call"),
         }
     }
-    pub(crate) fn over_the_input(&self) -> EmitLifetimes {
+    pub(crate) fn over_the_input(self) -> EmitLifetimes {
         match self {
             EmitLifetimes::Elided => EmitLifetimes::Inner,
             EmitLifetimes::Static => EmitLifetimes::StaticIn,
@@ -114,7 +114,7 @@ impl EmitLifetimes {
             _ => EmitLifetimes::Named,
         }
     }
-    pub(crate) fn of_the_input(&self) -> EmitLifetimes {
+    pub(crate) fn of_the_input(self) -> EmitLifetimes {
         match self {
             EmitLifetimes::Elided => EmitLifetimes::OfInputElided,
             EmitLifetimes::Static => EmitLifetimes::OfInputStatic,

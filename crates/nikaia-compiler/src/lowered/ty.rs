@@ -59,7 +59,7 @@ pub struct Shape {
 
 impl Shape {
     pub fn none() -> Shape { Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } }
-    pub fn meets(&self, wanted: &Shape) -> bool { self.missing(wanted).is_empty() }
+    pub fn meets(self, wanted: &Shape) -> bool { self.missing(wanted).is_empty() }
     pub fn missing(&self, wanted: &Shape) -> Vec<String> {
         let mut words: Vec<String> = vec![];
         if wanted.ends && !self.ends { words.push(nikaia_std::block::Text::from(ENDS.to_string())); }
@@ -797,8 +797,8 @@ pub enum Provenance {
 }
 
 impl Provenance {
-    pub fn join(&self, other: &Provenance) -> Provenance {
-        if *self == Provenance::Untrusted || *other == Provenance::Untrusted { return Provenance::Untrusted; }
+    pub fn join(self, other: &Provenance) -> Provenance {
+        if self == Provenance::Untrusted || *other == Provenance::Untrusted { return Provenance::Untrusted; }
         Provenance::Trusted
     }
     pub fn as_str(&self) -> String {
@@ -831,10 +831,10 @@ pub enum Lock {
 }
 
 impl Lock {
-    pub fn holds(&self) -> bool { *self == Lock::Holds }
-    pub fn or(&self, other: &Lock) -> Lock {
-        if *self == Lock::Holds || *other == Lock::Holds { return Lock::Holds; }
-        if *self == Lock::Undecided || *other == Lock::Undecided { return Lock::Undecided; }
+    pub fn holds(self) -> bool { self == Lock::Holds }
+    pub fn or(self, other: &Lock) -> Lock {
+        if self == Lock::Holds || *other == Lock::Holds { return Lock::Holds; }
+        if self == Lock::Undecided || *other == Lock::Undecided { return Lock::Undecided; }
         Lock::No
     }
 }
@@ -847,10 +847,10 @@ pub enum Panics {
 }
 
 impl Panics {
-    pub fn never(&self) -> bool { *self == Panics::No }
-    pub fn or(&self, other: &Panics) -> Panics {
-        if *self == Panics::Yes || *other == Panics::Yes { return Panics::Yes; }
-        if *self == Panics::Unknown || *other == Panics::Unknown { return Panics::Unknown; }
+    pub fn never(self) -> bool { self == Panics::No }
+    pub fn or(self, other: &Panics) -> Panics {
+        if self == Panics::Yes || *other == Panics::Yes { return Panics::Yes; }
+        if self == Panics::Unknown || *other == Panics::Unknown { return Panics::Unknown; }
         Panics::No
     }
 }
@@ -863,8 +863,8 @@ pub enum Crosses {
 }
 
 impl Crosses {
-    pub fn may(&self) -> bool { *self == Crosses::May }
-    pub(crate) fn may_not(&self) -> bool { *self == Crosses::MayNot }
+    pub fn may(self) -> bool { self == Crosses::May }
+    pub(crate) fn may_not(self) -> bool { self == Crosses::MayNot }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -875,7 +875,7 @@ pub enum Threads {
 }
 
 impl Threads {
-    pub fn may(&self) -> bool { *self == Threads::May }
+    pub fn may(self) -> bool { self == Threads::May }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -924,8 +924,8 @@ impl State {
         if word == "tethered" { return Some(State::Tethered); }
         None
     }
-    pub fn or(&self, other: &State) -> State {
-        if *self == State::Tethered || *other == State::Tethered { return State::Tethered; }
+    pub fn or(self, other: &State) -> State {
+        if self == State::Tethered || *other == State::Tethered { return State::Tethered; }
         State::Borrowed
     }
 }
@@ -948,12 +948,12 @@ pub enum Count {
 }
 
 impl Count {
-    pub fn join(&self, other: &Count) -> Count {
-        if *self == Count::Atomic || *other == Count::Atomic { return Count::Atomic; }
-        if *self == Count::Word || *other == Count::Word { return Count::Word; }
+    pub fn join(self, other: &Count) -> Count {
+        if self == Count::Atomic || *other == Count::Atomic { return Count::Atomic; }
+        if self == Count::Word || *other == Count::Word { return Count::Word; }
         Count::Plain
     }
-    pub fn rank(&self) -> i64 {
+    pub fn rank(self) -> i64 {
         match self {
             Count::Plain => 0,
             Count::Word => 1,

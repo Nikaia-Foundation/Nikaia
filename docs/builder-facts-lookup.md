@@ -829,6 +829,15 @@ Paths: `host.rs`, `host trait`, `lowered/`, `crates/nikaia/src/`
   D2), `ref T` is `&T`, `String?` is `Option<String>`. Most Rust errors after a
   move are `&` against owned. Check that `Display` equals `Ty::text()` before
   replacing `{ty}`.
+* **A read-only `self` of a small copy is Rust's by-value `self`** (#3939,
+  supervisor decision 2026-12-16): in the type's own `impl` (no trait's, no
+  `impl[T]`), where the type copies and takes at most 16 bytes (two machine
+  words, which rustc hands over in registers; `copy_layout` in
+  `check_copies.nika`, laid out as `#[repr(C)]`, so never under Rust's size),
+  the result copies or is none, and no `mut` parameter is `from self`. The
+  checker decides it (`lent_by_value`), reads `self` as an owned copy in the
+  body and records the key in `facts.by_value_self`; `emit_function` writes
+  `self`. Every other read-only `self` stays `&self`; the ledger still lends it.
 * A host method that `throws` lowers to `Result<T, Box<dyn std::error::Error>>`;
   keep an `anyhow` refusal in a `RefCell` of the host to hand it back. A
   body-less trait method's text parameter is written `ref String`. Host state

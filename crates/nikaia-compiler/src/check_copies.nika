@@ -200,3 +200,144 @@ impl CheckState {
 		self.facts.copies = own
 	}
 }
+
+/// The bytes a number, `bool` or `char` takes, which is its alignment too;
+/// 0 for any other name.
+fn copies_scalar_bytes(name: ref String) -> i64 sync {
+	return match name {
+		"u8" | "i8" | "bool" => 1,
+		"u16" | "i16" => 2,
+		"i32" | "u32" | "f32" | "char" | "scalar" => 4,
+		"i64" | "u64" | "f64" | "usize" | "isize" => 8,
+		else => 0,
+	}
+}
+
+/// `at` rounded up to a multiple of `align`.
+fn copies_aligned(at: i64, align: i64) -> i64 sync {
+	return (at + align - 1) / align * align
+}
+
+impl CheckState {
+	/// **Whether a method's read-only `self` is lowered by value** (#3939;
+	/// supervisor decision, 2026-12-16). A copy's receiver means the same by
+	/// value as by reference; Rust hands a value of at most two machine words
+	/// over in registers, where `&self` makes the body load each field. So a
+	/// method of the type's own `impl` takes `self` by value when the type
+	/// copies and takes at most 16 bytes. Not where the result could view it:
+	/// only a result that copies, or none, and no `mut` parameter `from self`.
+	fn lent_by_value[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		receiver: ref Receiver?,
+		target: ref String?,
+		args: ref Vec[FnArg],
+		ret_type: ref Type?,
+	) -> bool sync {
+		let given = receiver ?? return false
+		if !given.is_ref || given.is_mut || given.is_keep {
+			return false
+		}
+		let owner = target ?? return false
+		if !self.copies_in_the_package.contains(owner) || !self.subject_arguments.is_empty() {
+			return false
+		}
+		for arg in args {
+			let source = arg.from_param ?? continue
+			if world.words.resolve(source) == "self" {
+				return false
+			}
+		}
+		match ret_type {
+			written => {
+				if !a_copied_part(host.type_of(written), self.copies_in_the_package) {
+					return false
+				}
+			},
+			null => {},
+		}
+		let named = Ty::Named { name: owner.clone(), args: [], view: false }
+		let layout = self.copy_layout(named, 0) ?? return false
+		return layout.0 <= 16
+	}
+
+	/// **The bytes a copy takes and its alignment, at most** (#3939): its
+	/// parts laid out in the order written, as `#[repr(C)]` does, which is
+	/// never less than Rust's own order. `null` where a part is not known:
+	/// an enum with a payload, a type `std` declares, a view.
+	fn copy_layout(ref self, ty: ref Ty, depth: i64) -> (i64, i64)? sync {
+		if depth > 8 {
+			return null
+		}
+		match ty {
+			Ty::Named { name, args, view } => {
+				if view {
+					return null
+				}
+				if name == "Array" {
+					if args.len() != 2 {
+						return null
+					}
+					let count: i64 = match args[1] {
+						Ty::Count(n) => n,
+						else => -1,
+					}
+					if count < 0 {
+						return null
+					}
+					let item = self.copy_layout(args[0], depth + 1) ?? return null
+					return (item.0 * count, item.1)
+				}
+				if !args.is_empty() {
+					return null
+				}
+				let scalar = copies_scalar_bytes(name)
+				if scalar > 0 {
+					return (scalar, scalar)
+				}
+				if !self.copies_in_the_package.contains(name) {
+					return null
+				}
+				// A plain enum: one byte, C's `int` where it is `extern`.
+				if self.enum_payloads.contains_key(name) {
+					let payloads = self.enum_payloads.get(name) ?? return null
+					if payloads.is_empty() {
+						return (4, 4)
+					}
+					return null
+				}
+				let fields = self.structs.get(name) ?? return null
+				let mut parts: Vec[Ty] = []
+				for field in fields {
+					parts.push(field.ty.clone())
+				}
+				return self.copy_layout_of_parts(parts, depth)
+			},
+			Ty::Tuple(parts) => {
+				return self.copy_layout_of_parts(parts, depth)
+			},
+			Ty::Nullable(inner) => {
+				// The tag takes at most one more alignment.
+				let held = self.copy_layout(inner, depth + 1) ?? return null
+				return (held.0 + held.1, held.1)
+			},
+			else => {},
+		}
+		return null
+	}
+
+	/// [`copy_layout`] of a struct or a tuple made of `parts`.
+	fn copy_layout_of_parts(ref self, parts: ref Vec[Ty], depth: i64) -> (i64, i64)? sync {
+		let mut at: i64 = 0
+		let mut align: i64 = 1
+		for part in parts {
+			let laid = self.copy_layout(part, depth + 1) ?? return null
+			at = copies_aligned(at, laid.1) + laid.0
+			if laid.1 > align {
+				align = laid.1
+			}
+		}
+		return (copies_aligned(at, align), align)
+	}
+}
