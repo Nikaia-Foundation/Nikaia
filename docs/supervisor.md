@@ -404,9 +404,10 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
 * **Fresh container.** There is no binary: the first command is `cargo build
   --profile fast -p nikaia` with `run_in_background` (about 3 minutes),
   started while the supervisor writes briefs; `cycle.nika` cannot run before.
-* **The focus rotation** (owner, 2026-11-01). The main session starts
-  `nikaia run scripts/drive.nika -- --focus` with `run_in_background`
-  (`--max N`, `--dry-run` as below). It takes the areas of
+* **The focus rotation** (owner, 2026-11-01). The main session runs
+  `nikaia run scripts/drive.nika -- --watch docs/briefs --focus` with
+  `run_in_background` (`--max N`, `--dry-run` as below; *Starting the
+  driver, detached*). It takes the areas of
   `docs/briefs/focus.txt` (selfhosting, bugs) in turn, up to
   `block` builder briefs each, a bug brief with a `Blocks:` line first; at
   each block's end the suite, a line in `docs/briefs/focus-log.md` (briefs,
@@ -427,12 +428,12 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   into `DIR/review.txt`, where the supervisor finds the partials to write
   follow-ups for. `Result: blocked`, `Pushed: rejected/none`, a red gate, a
   `Needs:` or an `Owner:` that asks for something still stop.
-  The focus driver always runs (owner, 2026-11-01): when it ends, on
-  `--max N agent runs reached` or a block's end, the main session starts it
-  again at once; it stops only for an escalation that needs the supervisor or
-  the owner, and starts again once that is handled. A watcher in the
-  background wakes the main session when the driver ends or writes a
-  `WAKE` line, and the session restarts a driver it finds stopped.
+  The focus driver always runs (owner, 2026-11-01): a `STOP` (`--max N
+  agent runs reached`, the time limit) the watch answers itself by starting
+  it again; it stops only for an escalation that needs the supervisor or the
+  owner, and the session runs `--watch` again once that is handled. The
+  watch wakes the main session when the driver writes a `WAKE` line or is
+  gone.
 * **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821;
   stdout quiet, #3069). The driver prints every `ESCALATE`, `STOP` and
   `PUSHED` line a second time as one self-contained line `WAKE <KIND>
@@ -476,10 +477,47 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `--max` reached, a push rejected whose merge of `origin/develop` conflicted
   (a conflict only in the generated `lowered/*.rs` the driver resolves itself
   by re-lowering, #1430), a suite still red after two QA rounds.
-* **Starting the driver, detached** (as the CI lane runs it, 2026-11-21). A
-  driver under `run_in_background` ends with the session's turn and cannot be
-  stopped (`kill` is denied), so it is started on its own, its output
-  appended to a log in the scratchpad:
+* **Starting the driver, detached** (owner, 2026-12-16, #3965; before, two
+  commands copied from here, 2026-11-21). A driver under `run_in_background`
+  ends with the session's turn and cannot be stopped (`kill` is denied), so
+  the driver starts itself detached and watches itself. The session runs one
+  command, always the same, as a Bash `run_in_background` task:
+
+      cd /home/user/Nikaia && nikaia run scripts/drive.nika -- --watch docs/briefs/LANE
+
+  (`--watch docs/briefs --focus` for the focus rotation, the run's other
+  flags after it; build `target/fast/nikaia` first in a fresh container).
+  When no driver of the lane runs (`DIR/driver.pid` names the session of the
+  last one; a session with no live process counts as none), it starts one in
+  its own session (`setsid`, standard input `/dev/null`,
+  `NIKAIA_DRIVE_TASK_MIN` and `NIKAIA_DRIVE_LIMIT_MIN` 1440, so the 2 h of a
+  background task end nothing, `NIKAIA_DRIVE_DETACHED=1`, standard output and
+  error appended to `DIR/driver.out`, then `DRIVER EXIT <code>`), fetches a
+  shallow clone whole first (`git fetch --unshallow`: on a shallow clone the
+  driver's ancestry checks fail for a commit that is on `develop`), and logs
+  `STARTED <pid>` in `DIR/drive.log`; a second `--watch` beside it starts
+  none and watches the same driver. Then it reads what is appended to
+  `DIR/driver.out` and ends, exit 0, with one line: the first `WAKE ` line
+  (but `WAKE PUSHED`), `DRIVER EXIT <code>`, a panic, a dry run's `DRY-RUN`;
+  `DRIVER GONE` with the last 20 lines of `DIR/drive.log`; or `WATCH AGAIN`
+  after 1 h 58 min, under the 2 h such a task lives. What needs no one it
+  handles itself, each restart a `WATCH` line in `DIR/drive.log`: a `WAKE
+  STOP` (time limit, `--max` reached) starts the driver again, and so does a
+  driver gone without a line (a restart of the container, a kill; checked
+  once a minute), which resumes from `drive-backup/<lane>` as before. A
+  second one gone within 10 minutes, or a `STOP` within 10 minutes of the
+  start, ends the watch instead, so a crash loop reaches the session.
+
+  Its end wakes the session: it does what the line asks (the table above;
+  `DRIVER GONE` as the row of a task ended without a `WAKE` line) and runs
+  `--watch` again; on `WATCH AGAIN` it only runs `--watch` again, which is
+  not reported to the owner (owner, 2026-11-21: noise). A driver run any
+  other way that does not lead its own process session prints once `drive:
+  attached to the caller and ends with it; start it with --watch DIR` and
+  goes on.
+
+  For a driver older than this change, the fallback start, its output in a
+  log in the scratchpad that a watcher of the same lines reads:
 
       cd /home/user/Nikaia \
         && { [ "$(git rev-parse --is-shallow-repository)" = false ] || git fetch -q --unshallow origin; } \
@@ -489,35 +527,6 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
           setsid nohup sh -c \
           'nikaia run scripts/drive.nika -- docs/briefs/LANE; echo "DRIVER EXIT $?"' \
           >> SCRATCHPAD/drive-LANE.log 2>&1 < /dev/null & disown
-
-  A fresh container's clone is shallow: there the driver's ancestry checks
-  fail (`ESCALATE drive: ci/LANE holds <sha>, which is not in HEAD's
-  history`) for a commit that is on `develop`, hence the  Then a watcher (owner, 2026-12-06: no heartbeat) runs as a Bash
-  `run_in_background` task with a timeout of 7140000 ms (1 h 59 min, under
-  the 2 h such a task lives). It reads only what is appended to that log
-  (it holds only the driver's standard output: the lines that need action,
-  #3069; the rest is in `docs/briefs/LANE/drive.log`), ends on the first
-  `^WAKE `, `DRIVER EXIT` or `panic` line, and once a minute checks with
-  `ps -ef | grep "drive.nika -- docs/briefs/LANE"` that the driver still
-  runs (`DRIVER GONE` when not):
-
-      L=SCRATCHPAD/drive-LANE.log; s=$(stat -c%s $L); while true; do
-        m=$(tail -c +$((s+1)) $L | grep -m1 -E '^(WAKE |DRIVER EXIT)|panic')
-        [ -n "$m" ] && { echo "$m"; exit 0; }
-        ps -ef | grep -v grep | grep -q "drive.nika -- docs/briefs/LANE" \
-          || { echo "DRIVER GONE"; exit 0; }
-        sleep 60; done
-
-  Its end wakes the session: on a line, the session does what the line
-  asks; on `DRIVER GONE` it reads the last 20 lines of
-  `docs/briefs/LANE/drive.log` and starts the driver again; on the timeout
-  it only starts the watcher again. Every end is followed by a new watcher.
-  The driver's two limits are raised past the 2 h of a `run_in_background`
-  task; a detached driver is not ended then, and it stops only for what
-  needs the supervisor. `DRIVER EXIT 4` is the time limit: start it again.
-  A watcher started again after its timeout is not reported to the owner
-  (owner, 2026-11-21: noise); only what the driver's lines ask for is.
-nes ask for is.
 * **Act only on that final line.** `cycle.nika -- DIR --done N` clears an
   OWNER line; after the owner's answer, start `drive.nika` again. A `RESTART
   drive: ...` line needs nothing: the driver runs the changed script again by

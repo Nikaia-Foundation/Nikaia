@@ -6,7 +6,11 @@
 //     nikaia run scripts/drive.nika -- --queue-merge DIR LANE...
 //     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
+//     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
 //
+// `--watch DIR` (#3965; owner, 2026-12-16) is what a session runs in the
+// background: it starts DIR's driver detached when none runs and watches it,
+// ending with the one line that asks for the session (drive_watch).
 // `--focus` (owner, 2026-11-01) rotates through the areas of
 // docs/briefs/focus.txt (`block N`, `area NAME DIR [ISSUE]` lines, ISSUE the
 // lane's issue, `current NAME COUNT`): up to `block` builder briefs of the
@@ -382,7 +386,7 @@ fn drive_log_path() -> String throws {
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
 	if args.len() < 2 { return "" }
-	let flags = ["--dry-run", "--ignore-ci-red", "--focus", "--no-bump", "--integrate", "--max", "--lines"]
+	let flags = ["--dry-run", "--ignore-ci-red", "--focus", "--no-bump", "--integrate", "--max", "--lines", "--watch"]
 	let mut known = false
 	for f in flags { if args[1] == f { known = true } }
 	if args[1].starts_with("--") && !known { return "" }
@@ -7403,6 +7407,229 @@ fn drive_focus(exe: String, dry: bool, max: i64, ignore_red: bool, lines_file: S
 	}
 }
 
+// `--watch DIR` (#3965; owner, 2026-12-16): the one command a session runs in
+// the background for a lane. Its files, in DIR: driver.pid (the session id of
+// the detached driver, the pid of the `sh` that runs it), driver.out (its
+// standard output and error, appended), driver.lock (held while a watch
+// starts one). The driver of DIR runs while a process of that session lives.
+fn drive_watch_alive(dir: String) -> String throws {
+	let pid = drive_read(f"{dir}/driver.pid").trim().clone()
+	if pid == "" || !process::is_operand(pid) { return "" }
+	// A process of the session that is not a zombie (a parent gone without
+	// reaping it leaves one, which `kill -0` takes for alive).
+	let states = process::run("ps", ["-o", "stat=", "-s", pid.clone()]).stdout
+	for s in states.split("\n") {
+		let st = s.trim()
+		if st != "" && !st.starts_with("Z") { return pid }
+	}
+	return ""
+}
+
+// Why the driver of DIR, whose pid file names a process that is gone, is
+// started again: after a restart of the container (the machine's uptime is
+// shorter than the pid file's age) or after its end.
+fn drive_watch_why(dir: String) -> String throws {
+	let file = f"{dir}/driver.pid"
+	if !fs::exists(file, drive_here()) { return "" }
+	let old = drive_read(file).trim().clone()
+	let stamp = text::parse_i64(process::run("stat", ["-c", "%Y", file]).stdout.trim()) ?? 0
+	let age = drive_now() - stamp
+	let up_text = process::run("cat", ["/proc/uptime"]).stdout.trim().split(".").collect()[0].clone()
+	let up = text::parse_i64(up_text) ?? 0
+	if up > 0 && up < age { return f"the driver {old} ended with the container (uptime {up} s, its pid file {age} s old)" }
+	return f"the driver {old} has ended"
+}
+
+// The number of whole lines of DIR/driver.out (the last one ends with a
+// newline once it is whole).
+fn drive_watch_count(dir: String) -> i64 throws {
+	return drive_read(f"{dir}/driver.out").split("\n").collect().len() - 1
+}
+
+// Starts the driver of DIR detached (#3965): its own session (`setsid`),
+// standard input /dev/null, standard output and error appended to
+// DIR/driver.out, the time limits raised past the 2 h of a background task
+// (NIKAIA_DRIVE_TASK_MIN and NIKAIA_DRIVE_LIMIT_MIN 1440),
+// NIKAIA_DRIVE_DETACHED=1, the compiler's directory first on PATH, ARGS
+// its arguments; `DRIVER EXIT <code>` appended when it ends. A shallow clone
+// is fetched whole first (a driver's ancestry checks fail on it). Logs
+// `STARTED <pid>` and writes DIR/driver.pid; the pid.
+fn drive_watch_start(dir: String, exe: String, args: Vec[String], why: String) -> String throws {
+	if process::run("git", ["rev-parse", "--is-shallow-repository"]).stdout.trim() == "true" {
+		drive_log("WATCH the clone is shallow: git fetch --unshallow origin")
+		let fetched = process::run("git", ["fetch", "-q", "--unshallow", "origin"])
+		if !fetched.ok { drive_log(f"WATCH git fetch --unshallow failed: {fetched.stderr.trim()}") }
+	}
+	let mut quoted: Vec[String] = []
+	for a in args { quoted.push(f"'{drive_restart_arg(a.clone())}'") }
+	let line = f"'{exe}' run scripts/drive.nika -- {quoted.join(" ")}; echo \"DRIVER EXIT $?\""
+	let out = drive_abs(dir.clone()) + "/driver.out"
+	let bin = drive_abs(drive_parent(exe))
+	let path = env::var("PATH") ?? ""
+	let started = process::run(
+		"sh",
+		["-c", "setsid sh -c \"$1\" < /dev/null >> \"$2\" 2>&1 & echo $!", "sh", line, out]; env: [
+			("NIKAIA_DRIVE_DETACHED", "1"),
+			("NIKAIA_DRIVE_TASK_MIN", "1440"),
+			("NIKAIA_DRIVE_LIMIT_MIN", "1440"),
+			("PATH", f"{bin}:{path}"),
+		],
+	)
+	let pid = started.stdout.trim().clone()
+	if !started.ok || pid == "" {
+		drive_log(f"WATCH the driver did not start: {started.stderr.trim()}")
+		return ""
+	}
+	fs::write(f"{dir}/driver.pid", drive_here(), pid + "\n")
+	if why != "" { drive_log(f"WATCH {why}: started again") }
+	drive_log(f"STARTED {pid}")
+	return pid
+}
+
+// The driver of DIR, started (drive_watch_start) when none runs; one watch
+// at a time decides (DIR/driver.lock, taken over after 30 s from a watch that
+// died holding it). Its pid, "" when it could not be started.
+fn drive_watch_take(dir: String, exe: String, args: Vec[String]) -> String throws {
+	let lock = f"{dir}/driver.lock"
+	let mut tries: i64 = 0
+	while !process::run("mkdir", [lock.clone()]).ok {
+		tries += 1
+		if tries > 30 {
+			process::run("rm", ["-rf", lock.clone()])
+		} else {
+			process::run("sleep", ["1"])
+		}
+	}
+	let mut pid = drive_watch_alive(dir)
+	if pid == "" {
+		pid = drive_watch_start(dir, exe, args, drive_watch_why(dir))
+	} else {
+		drive_log(f"WATCH the driver {pid} runs: watched")
+	}
+	process::run("rmdir", [lock])
+	return pid
+}
+
+// Whether a line of driver.out ends a watch: a WAKE line (but WAKE PUSHED,
+// which asks nothing), the wrapper's `DRIVER EXIT`, a panic (`thread '...'
+// panicked at`), a dry run's `DRY-RUN` line. Each is matched at the line's
+// start: the compiler's warnings on the script, which go there too, quote its
+// source lines, and those hold these words.
+fn drive_watch_ends(line: String) -> bool {
+	if line.starts_with("WAKE PUSHED") { return false }
+	if line.starts_with("thread '") && line.contains(" panicked") { return true }
+	return line.starts_with("WAKE ") || line.starts_with("DRIVER EXIT") || line.starts_with("DRY-RUN ")
+}
+
+// Ends the watch with LINE on standard output, exit 0.
+fn drive_watch_end(line: String) throws {
+	println(line)
+	process::exit(0)
+}
+
+// `--watch DIR [--focus] [FLAGS]` (#3965): starts DIR's driver detached when
+// none runs (drive_watch_take), then reads what is appended to DIR/driver.out
+// from its own start and ends, exit 0, with one line: the first that ends a
+// watch (drive_watch_ends), `DRIVER GONE` and the last 20 lines of
+// DIR/drive.log when the driver's session ended without one, or `WATCH
+// AGAIN` after 1 h 58 min (NIKAIA_DRIVE_WATCH_SECONDS, and the minute between
+// two checks NIKAIA_DRIVE_WATCH_CHECK, for tests), under the
+// 2 h a background task lives. Every end is answered by `--watch DIR` again.
+// It handles itself, and watches on, what needs no one: a `WAKE STOP` (the
+// driver started again once it has ended) and a driver gone without a line
+// (a restart of the container, a kill), unless one went within the last 10
+// minutes, or the STOP came within 10 minutes of the start: a crash loop
+// reaches the session. Each restart is a line in
+// DIR/drive.log. The file is read every 5 s, the process checked once a minute.
+fn drive_watch(dir: String, args: Vec[String]) throws {
+	let exe = drive_exe()
+	if exe == "" {
+		println("BUILD cargo build --profile fast -p nikaia")
+		process::exit(1)
+	}
+	let limit = text::parse_i64(env::var("NIKAIA_DRIVE_WATCH_SECONDS") ?? "") ?? 7080
+	let every = text::parse_i64(env::var("NIKAIA_DRIVE_WATCH_CHECK") ?? "") ?? 60
+	let poll = if every < 5 { "1" } else { "5" }
+	let began = drive_now()
+	let mut seen = drive_watch_count(dir)
+	let mut pid = drive_watch_take(dir, exe, args.clone())
+	if pid == "" { drive_watch_end("DRIVER GONE: it did not start\n" + drive_tail(drive_read(f"{dir}/drive.log"), 20)) }
+	let mut checked = drive_now()
+	let mut started = drive_now()
+	let mut gone_at: i64 = 0
+	while true {
+		let mut scan = drive_watch_scan(dir, seen)
+		seen = text::parse_i64(scan[0]) ?? seen
+		if scan[1] == "" && drive_now() - checked >= every {
+			checked = drive_now()
+			if drive_watch_alive(dir) == "" {
+				// It may have written its last line just before it ended.
+				scan = drive_watch_scan(dir, seen)
+				seen = text::parse_i64(scan[0]) ?? seen
+				if scan[1] == "" {
+					let now = drive_now()
+					if gone_at > 0 && now - gone_at < 600 {
+						drive_log(f"WATCH the driver {pid} is gone again within 10 minutes: the watch ends")
+						drive_watch_end("DRIVER GONE\n" + drive_tail(drive_read(f"{dir}/drive.log"), 20))
+					}
+					gone_at = now
+					pid = drive_watch_take(dir, exe, args.clone())
+					if pid == "" { drive_watch_end("DRIVER GONE: it did not start again\n" + drive_tail(drive_read(f"{dir}/drive.log"), 20)) }
+					checked = drive_now()
+					started = checked
+				}
+			}
+		}
+		if scan[1] != "" {
+			// A STOP within 10 minutes of the last start is no time limit: it
+			// reaches the session, as a crash loop does.
+			if !scan[1].starts_with("WAKE STOP ") || drive_now() - started < 600 { drive_watch_end(scan[1].clone()) }
+			// The driver ends after its STOP line: waited for (two minutes at
+			// most), its `DRIVER EXIT` skipped, then started again.
+			let mut waited = 0
+			while drive_watch_alive(dir) != "" && waited < 120 {
+				process::run("sleep", ["1"])
+				waited += 1
+			}
+			seen = drive_watch_count(dir)
+			drive_log(f"WATCH the driver {pid} stopped (WAKE STOP): started again")
+			pid = drive_watch_take(dir, exe, args.clone())
+			if pid == "" { drive_watch_end("DRIVER GONE: it did not start again\n" + drive_tail(drive_read(f"{dir}/drive.log"), 20)) }
+			checked = drive_now()
+			started = checked
+		}
+		if drive_now() - began >= limit { drive_watch_end("WATCH AGAIN") }
+		process::run("sleep", [poll.clone()])
+	}
+}
+
+// The whole lines of DIR/driver.out past the first SEEN: their count with
+// the SEEN, and the first that ends a watch (drive_watch_ends), "" when none.
+fn drive_watch_scan(dir: String, seen: i64) -> Vec[String] throws {
+	let lines: Vec[String] = drive_read(f"{dir}/driver.out").split("\n").collect()
+	let whole = lines.len() - 1
+	let mut k: i64 = 0
+	for l in lines {
+		k += 1
+		if k > whole { break }
+		let line = l.trim()
+		if k > seen && drive_watch_ends(line) { return [f"{k}", line.clone()] }
+	}
+	return [f"{whole}", ""]
+}
+
+// A driver that runs attached to its caller (#3965): not started by `--watch`
+// (NIKAIA_DRIVE_DETACHED) and not leading its own process session ends with
+// the background task that runs it, so it says so once on standard output
+// and goes on. A dry run and a run a RESTART started (NIKAIA_DRIVE_STARTED)
+// say nothing. The session id is read through `ps`, std having none.
+fn drive_attached_note(dry: bool) throws {
+	if dry || (env::var("NIKAIA_DRIVE_DETACHED") ?? "") != "" || (env::var("NIKAIA_DRIVE_STARTED") ?? "") != "" { return }
+	let sid = process::run("ps", ["-o", "sid=", "-p", drive_pid()]).stdout.trim().clone()
+	if sid == "" || sid == drive_pid() { return }
+	println("drive: attached to the caller and ends with it; start it with --watch DIR")
+}
+
 fn main() throws {
 	let mut lane_dir: String = ""
 	let mut max: i64 = 8
@@ -7411,6 +7638,7 @@ fn main() throws {
 	let mut ignore_red = false
 	let mut lines_file: String = ""
 	let mut focus = false
+	let mut watch = false
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
 	let mut i = 1
@@ -7421,6 +7649,8 @@ fn main() throws {
 			ignore_red = true
 		} else if args[i] == "--focus" {
 			focus = true
+		} else if args[i] == "--watch" {
+			watch = true
 		} else if args[i] == "--no-bump" {
 			no_bump = true
 		} else if args[i] == "--integrate" {
@@ -7436,6 +7666,21 @@ fn main() throws {
 			lane_dir = args[i].clone()
 		}
 		i += 1
+	}
+	// `--watch DIR [--focus] [FLAGS]` (#3965): DIR's driver started detached
+	// with the other arguments, and watched (drive_watch).
+	if watch {
+		let lane = if lane_dir == "" && focus { "docs/briefs" } else { lane_dir.clone() }
+		if lane == "" || !path::is_below(lane) || !process::is_operand(lane) || lane.contains("'") {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		let mut passed: Vec[String] = []
+		for k in 1..<args.len() {
+			if args[k] != "--watch" { passed.push(args[k].clone()) }
+		}
+		drive_watch(lane, passed)
+		return
 	}
 	if args.len() >= 3 && args[1] == "--focus-next" {
 		let text = drive_read(args[2])
@@ -7860,6 +8105,7 @@ fn main() throws {
 	if focus {
 		// Only a real run silences the hook, not a dry run or a helper.
 		if !dry { drive_silence_stop_hook() }
+		drive_attached_note(dry)
 		let exe = drive_exe()
 		if exe == "" {
 			println("BUILD cargo build --profile fast -p nikaia")
@@ -7986,6 +8232,7 @@ fn main() throws {
 		process::exit(2)
 	}
 	if !dry { drive_silence_stop_hook() }
+	drive_attached_note(dry)
 	let exe = drive_exe()
 	if exe == "" {
 		println("BUILD cargo build --profile fast -p nikaia")
