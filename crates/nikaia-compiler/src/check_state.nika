@@ -1244,6 +1244,13 @@ pub struct CheckState {
 	pub stored_frames: Vec[CheckStoredCode],
 	/// Where the walk of the body stands (`check_flow.nika`).
 	pub flow: CheckFlow,
+	/// **What this file's functions keep, by the words written and as
+	/// inferred** (`written_keeps_of`, `kept_params_of`, #3769): worked out
+	/// once for the file where the first `for` over text asks, not again for
+	/// each loop; `keeps_made` says whether they are.
+	pub keeps_written: collections::BTreeMap[String, Vec[String]],
+	pub params_kept: collections::BTreeMap[String, Vec[i64]],
+	pub keeps_made: bool,
 	/// What a test proves not `null` (ADR-382, `check_narrow.nika`).
 	pub narrowing: CheckNarrowing,
 	/// The type each arm of a choice came to, by the arm's value (#596).

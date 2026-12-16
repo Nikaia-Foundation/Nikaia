@@ -58,11 +58,16 @@ pub fn prover_arg_may_change(params: &collections::BTreeMap<String, Vec<bool>>, 
 }
 
 pub(crate) fn free_function(program: &Program, words: &winnow_grammar::InternerContext, wanted: &str) -> Option<FreeFunction> {
+    let symbol = words.intern_string(wanted);
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
                 let can_throw = *can_throw; let name = *name;
-                if receiver.is_none() && named_as((name).as_ref(), words, wanted) {
+                let same = match name {
+                    Some(written) => written == symbol,
+                    None => false,
+                };
+                if receiver.is_none() && same {
                     #[allow(unused_mut)] let mut params: Vec<String> = vec![];
                     let mut texts: Vec<bool> = vec![];
                     for arg in args.iter() {

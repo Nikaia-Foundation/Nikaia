@@ -118,10 +118,17 @@ fn free_function(
 	words: ref winnow_grammar::InternerContext,
 	wanted: ref String,
 ) -> FreeFunction? {
+	// The name compared as its symbol (one table lookup, not one for each
+	// item).
+	let symbol = words.intern_string(wanted)
 	for item in program.items {
 		match item.node {
 			Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
-				if receiver == null && named_as(name, words, wanted) {
+				let same = match name {
+					written => written == symbol,
+					null => false,
+				}
+				if receiver == null && same {
 					let mut params: Vec[String] = []
 					let mut texts: Vec[bool] = []
 					for arg in args {

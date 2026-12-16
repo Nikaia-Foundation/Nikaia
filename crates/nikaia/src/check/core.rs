@@ -57,6 +57,9 @@ impl DerefMut for Baton {
 pub(super) fn hollow() -> Box<CheckState> {
     Box::new(CheckState {
         flow: CheckFlow::start(false, false),
+        keeps_written: BTreeMap::new(),
+        params_kept: BTreeMap::new(),
+        keeps_made: false,
         narrowing: CheckNarrowing::nothing(),
         arm_types: BTreeMap::new(),
         got_past_a_jump: BTreeSet::new(),

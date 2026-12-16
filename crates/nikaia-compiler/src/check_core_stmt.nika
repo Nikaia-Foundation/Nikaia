@@ -4623,6 +4623,11 @@ fn check_core_stmt_for[H: CheckHost](
 	let mut later: CheckLastWalk? = null
 	let mut takes = false
 	if whole != null {
+		if !state.keeps_made && check_core_stmt_text_elements(over) {
+			state.keeps_written = written_keeps_of(world.words, world.here.items)
+			state.params_kept = kept_params_of(world.words, world.here.items)
+			state.keeps_made = true
+		}
 		match state.flow.last_walks.get(span.start as i64) {
 			null => {},
 			last => if last.read {
@@ -4631,12 +4636,10 @@ fn check_core_stmt_for[H: CheckHost](
 				// **Over text, the tier pass decided it first** (#3769): it
 				// typed what the body builds from an element by the same
 				// words, `a_taking_text_walk`.
-				let keeps = written_keeps_of(world.words, world.here.items)
-				let kept = kept_params_of(world.words, world.here.items)
 				takes = a_taking_text_walk(
 					world.words,
-					keeps,
-					kept,
+					state.keeps_written,
+					state.params_kept,
 					state.current ?? "",
 					whole ?? "",
 					bindings,
