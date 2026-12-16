@@ -1,0 +1,22 @@
+// A line kept across turns of a loop over a stream in a `String?` is an
+// option of the counted line (ADR-stream-buffers-v1 D2's second row, #3998):
+// `null` before the first turn, read with `!= null` and `??` after the loop.
+use std::io
+
+fn main() throws {
+    let mut prev: String? = null
+    let mut seen: String? = null
+    for l in io::lines() {
+        if l == "z" {
+            seen = l
+        }
+        prev = l
+    }
+    if prev != null {
+        println("some")
+    }
+    println(prev ?? "none")
+    println(seen ?? "nothing seen")
+    let fallback = "fallback"
+    println(seen ?? fallback)
+}

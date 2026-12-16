@@ -1488,15 +1488,31 @@ impl EmitState {
 		// **A name a loop over a stream counts holds each line with a handle
 		// on its buffer** (ADR-stream-buffers-v1 D2, D3): `Held`, whatever
 		// its first value; a literal takes no keep (ADR-tether-v1 D15).
+		// **One declared `String?` is an `Option` of the held line** (#3998):
+		// `null` is `None`, a literal `Some` of it, and a value of its own
+		// is held inside its option (`Hold` for `Option`).
 		let streamed = names.len() == 1
 			&& ty != null
 			&& self.stream_counted(walk, scope.function, bound)
 		if streamed {
-			annotation = f": {self.stream_held_type(walk, scope.function, bound)}"
+			let optional = match ty {
+				null => false,
+				written => written.is_nullable,
+			}
+			let held = self.stream_held_type(walk, scope.function, bound)
+			annotation = if optional { f": Option<{held}>" } else { f": {held}" }
 			let local = self.emit_stmt_local(bound)
 			match value {
 				Expr::LitStr { text, .. } => {
-					out.push(f"let {mut_word}{local}{annotation} = nikaia_std::tether::Held::literal(\"{text}\");")
+					if optional {
+						out.push(f"let {mut_word}{local}{annotation} = Some(nikaia_std::tether::Held::literal(\"{text}\"));")
+					} else {
+						out.push(f"let {mut_word}{local}{annotation} = nikaia_std::tether::Held::literal(\"{text}\");")
+					}
+					return
+				},
+				Expr::LitNull(_) => {
+					out.push(f"let {mut_word}{local}{annotation} = None;")
 					return
 				},
 				else => {},

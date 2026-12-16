@@ -587,6 +587,12 @@ impl EmitState {
             _ => false,
         }
     }
+    pub(crate) fn emit_flow_an_optional_held(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, value: &Expr) -> bool {
+        match value {
+            Expr::Variable(name, _) => { let name = *name; self.stream_counted(walk, &scope.function, &emit_text(world, name)) },
+            _ => false,
+        }
+    }
     pub(crate) fn emit_flow_opened(&self, node: &Expr) -> String {
         let found = match self.facts.lent_coalesces.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         nikaia_std::block::Text::from(found.to_string())
@@ -597,6 +603,32 @@ impl EmitState {
     pub(crate) fn emit_core_coalesce<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, value: &Expr, fallback: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if self.facts.plain_reaches.contains(&node_key(node)) {
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            return Ok(());
+        }
+        if self.emit_flow_an_optional_held(world, &walk, scope, value) {
+            let viewed = match fallback {
+                Expr::Variable(_, _) => true,
+                Expr::Field { .. } => true,
+                _ => emit_flow_a_lit_str(fallback) || jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback),
+            };
+            if viewed {
+                out.push("match ");
+                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                out.push(".as_deref() { Some(__nikaia_value) => __nikaia_value, None => ");
+                let named = matches!(fallback, Expr::Variable(_, _) | Expr::Field { .. });
+                if !named { self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?; } else {
+                    out.push("std::convert::AsRef::<str>::as_ref(&");
+                    self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                    out.push(")");
+                }
+                out.push(" }");
+                return Ok(());
+            }
+            out.push("match ");
+            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            out.push(".as_deref() { Some(__nikaia_value) => String::from(__nikaia_value), None => String::from(");
+            self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+            out.push(") }");
             return Ok(());
         }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
