@@ -1,4 +1,5 @@
-// Known defect: A kept lazy step whose lambda reads a local does not compile when the step outlives the local (#2933)
+// A chain over `io::lines()` kept in a list takes a copy of the number its
+// lambda reads (#2933), so it outlives the `let` of `n`.
 use std::io
 fn main() throws {
 	let mut ss = []

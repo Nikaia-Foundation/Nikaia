@@ -57,14 +57,14 @@ pub fn sysroot_tool_modules(root: &std::path::Path) -> Result<Vec<fs::Path>, nik
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_nika_in(src: &std::path::Path) -> Result<Vec<fs::Path>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    let mut names: Vec<String> = fs::read_dir(src, &fs::Root::Anywhere)?.iter().filter(|&name| {
+    let mut names: Vec<String> = fs::read_dir(src, &fs::Root::Anywhere)?.iter().filter(move |&name| {
         nikaia_std::index::or(match nikaia_std::fs::path::extension(&(name)).as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == SYSROOT_NIKA
     }).map(|name| { nikaia_std::fs::path::text_of(&(name)) }).collect::<Vec<_>>();
     names.sort();
-    Ok(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(src), std::path::Path::new(&(name))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
+    Ok(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::fs::path::join(&(src), std::path::Path::new(&(name))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -382,7 +382,7 @@ pub async fn sysroot_proofs_drift(book: &ProofsBook, dir: &std::path::Path) -> V
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_stale(dir: &std::path::Path, kept: &[String]) -> Vec<String> {
-    let mut stale: Vec<String> = sysroot_generated(dir).iter().filter(|&name| { !nikaia_std::list::contains(&kept, &name) }).map(|name| { nikaia_std::block::Text::from(name.to_string()) }).collect::<Vec<_>>();
+    let mut stale: Vec<String> = sysroot_generated(dir).iter().filter(move |&name| { !nikaia_std::list::contains(&kept, &name) }).map(|name| { nikaia_std::block::Text::from(name.to_string()) }).collect::<Vec<_>>();
     stale.sort();
     stale
 }
@@ -417,7 +417,7 @@ pub(crate) fn sysroot_generated(dir: &std::path::Path) -> Vec<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &""; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |file| { format!("{}{}\n{}", SYSROOT_PACKED, file.0, file.1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
+pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &""; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |file| { format!("{}{}\n{}", SYSROOT_PACKED, file.0, file.1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

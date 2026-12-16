@@ -364,6 +364,11 @@ impl EmitState {
 		if blocked {
 			out.push("nikaia_std::par::in_block(")
 		}
+		// **A lambda a lazy step keeps takes the copies it reads** (#2933):
+		// the step may outlive them.
+		if self.facts.moving_lambdas.contains(node_key(node)) {
+			out.push("move ")
+		}
 		// **`filter` is handed a reference to its item** (ADR-231 D2): where the
 		// item copies, the pattern takes it out.
 		let pattern = self.facts.filter_patterns.contains(node_key(node))

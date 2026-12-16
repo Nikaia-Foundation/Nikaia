@@ -900,7 +900,7 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
 }
 
 pub fn comptime_declared_of(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<ComptimeDeclared> {
-    items.iter().filter_map(|item| {
+    items.iter().filter_map(move |item| {
         match &item.node {
             Item::Comptime { name, ty, value, .. } => { let name = *name; Some(ComptimeDeclared { name: nikaia_std::block::Text::from(words.resolve(name).to_string()), ty: match ty {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -960,7 +960,7 @@ pub(crate) fn comptime_key_of(words: &winnow_grammar::InternerContext, expr: &Ex
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
             Expr::Path(path, _) => {
-                let segments: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let segments: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 Some(nikaia_std::block::Text::from(segments.join("::")))
             },
             _ => None,
@@ -1168,7 +1168,7 @@ pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &co
 }
 
 pub fn comptime_by_package<H: ComptimeLowerHost>(host: &H) -> collections::BTreeMap<String, Ledger> {
-    let names: collections::BTreeSet<String> = (nikaia_std::range::span(0, host.unit_count())).filter_map(|u| { host.package_of(u) }).collect();
+    let names: collections::BTreeSet<String> = (nikaia_std::range::span(0, host.unit_count())).filter_map(move |u| { host.package_of(u) }).collect();
     let mut out: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for name in names.iter() {
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
@@ -1427,7 +1427,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         None => { },
         Some((callee, because)) => { return CheckComputed::Forbidden { callee, because }; },
     }
-    let pieces: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let pieces: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = comptime_reach_kept(&pieces);
     for at in 0..units.len() as i64 { host.keep_items(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }, (&kept[nikaia_std::index::at(at)])); }
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });

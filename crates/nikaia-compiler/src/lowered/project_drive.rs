@@ -253,7 +253,7 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
     let order = project_members_dependencies_first(&members);
     let tests_a_package = project_drive_tests_a_package(&members);
     let empty: &'static str = "";
-    #[allow(unused_mut)] let mut rust: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |m| { nikaia_std::block::Text::from(empty.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    #[allow(unused_mut)] let mut rust: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |m| { nikaia_std::block::Text::from(empty.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut header: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
     let mut python: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
     let mut node: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut rust = rust;
@@ -778,7 +778,7 @@ pub(crate) fn project_drive_child_dirs(dir: &std::path::Path) -> Vec<fs::Path> {
         Ok(value) => value,
         Err(_error) => { return vec![]; },
     };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(dir), name) }); if !__nikaia_apply(&__nikaia_item, |path| { project_drive_is_dir(&path) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::fs::path::join(&(dir), name) }); if !__nikaia_apply(&__nikaia_item, |path| { project_drive_is_dir(&path) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -861,6 +861,17 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             _ => { },
         }
     }
+    if check_core_method_a_lazy_step(&name) && args.len() == 1 {
+        match on {
+            Ty::Seq { .. } => {
+                match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                    Expr::Closure { params, body, .. } => { if state.a_lambda_reads_only_copies(world, params, body) { state.facts.moving_lambdas.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } },
+                    _ => { },
+                }
+            },
+            _ => { },
+        }
+    }
     if name == "retain" && args.len() == 1 {
         match on {
             Ty::Named { name: ref list, args: ref items, .. } => {
@@ -1009,6 +1020,8 @@ pub(crate) fn check_core_method_float_list(ty: &Ty) -> bool {
         _ => false,
     }
 }
+
+pub(crate) fn check_core_method_a_lazy_step(name: &str) -> bool { name == "filter" || name == "map" || name == "take_while" || name == "skip_while" || name == "filter_map" || name == "flat_map" || name == "inspect" }
 
 pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" || name == "find" || name == "take_while" || name == "skip_while" || name == "map" || name == "any" || name == "all" || name == "for_each" || name == "filter_map" || name == "flat_map" || name == "position" || name == "inspect" || name == "max_by_key" || name == "min_by_key" }
 

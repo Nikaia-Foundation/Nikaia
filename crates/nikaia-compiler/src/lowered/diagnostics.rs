@@ -127,5 +127,5 @@ pub(crate) fn diagnostics_line_starts(source: &str) -> Vec<i64> {
     starts
 }
 
-pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s <= at }) as i64; } __nikaia_count } } }) - 1 }
+pub(crate) fn diagnostics_line_of(starts: &[i64], at: i64) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&s| { s <= at }) as i64; } __nikaia_count } } }) - 1 }
 

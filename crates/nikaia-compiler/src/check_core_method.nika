@@ -1451,6 +1451,24 @@ fn check_core_method_called[H: CheckHost](
 			else => {},
 		}
 	}
+	// **A lambda a lazy step keeps takes the copies it reads** (#2933): the
+	// step is a value that may outlive the names around it, `ss.push(xs.iter()
+	// .filter(fn(x) { x >= i }))` in a loop over `i`.
+	if check_core_method_a_lazy_step(name) && args.len() == 1 {
+		match on {
+			Ty::Seq { .. } => {
+				match args[0] {
+					Expr::Closure { params, body, .. } => {
+						if state.a_lambda_reads_only_copies(world, params, body) {
+							state.facts.moving_lambdas.insert(id_of(args[0]) as i64)
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
 	// **And so is `retain`'s**, on the list itself: an element that copies is
 	// taken out by the pattern.
 	if name == "retain" && args.len() == 1 {
@@ -1698,6 +1716,18 @@ fn check_core_method_float_list(ty: ref Ty) -> bool {
 		Ty::Named { args, .. } => args.len() == 1 && a_float_type(args[0]),
 		else => false,
 	}
+}
+
+/// A step of a sequence that keeps its lambda and runs it later, item by
+/// item (Part II, `Seq`): the step is a value until something ends it.
+fn check_core_method_a_lazy_step(name: ref String) -> bool {
+	return name == "filter"
+		|| name == "map"
+		|| name == "take_while"
+		|| name == "skip_while"
+		|| name == "filter_map"
+		|| name == "flat_map"
+		|| name == "inspect"
 }
 
 /// A walk's method whose lambda is handed one item, and nothing beside it.

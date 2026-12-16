@@ -116,11 +116,11 @@ pub(crate) fn ascii_classes() -> Vec<(&'static str, AsciiClass<'static>)> { vec!
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn by_byte(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().copied().take_while(|&c| { class.contains(c) }).count() as i64 }
+pub(crate) fn by_byte(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().copied().take_while(move |&c| { class.contains(c) }).count() as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn by_byte_not(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().copied().take_while(|&c| { !class.contains(c) }).count() as i64 }
+pub(crate) fn by_byte_not(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().copied().take_while(move |&c| { !class.contains(c) }).count() as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

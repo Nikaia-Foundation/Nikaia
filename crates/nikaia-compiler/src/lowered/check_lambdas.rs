@@ -122,6 +122,19 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_lambda_reads_only_copies(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> bool {
+        let own = lambda_own(world, params);
+        let mut reads = false;
+        for name in lambda_names(world, body) {
+            if own.contains(nikaia_std::index::as_text(&name)) { continue; }
+            let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if local.written_mut || !copies_plainly(&local.ty) { return false; }
+            reads = true;
+        }
+        reads
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_kept_lambda_takes_these(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, pauses: bool, who: &str, span: &Span) {
         match value {
             Expr::Closure { params, body, .. } => { self.takes_of_a_lambda(world, value, params, body, pauses, who, span); },
