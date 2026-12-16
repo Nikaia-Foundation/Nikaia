@@ -1,0 +1,6 @@
+/home/user/Nikaia/docs/briefs/generics/issue-3960.md 19187715 143 18911704 206392 69341
+/home/user/Nikaia/docs/briefs/generics/qa/qa-task.md 422420 12 379068 40502 2826
+/home/user/Nikaia/docs/briefs/generics/issue-3961.md 147442 4 107805 37956 1673
+/home/user/Nikaia/docs/briefs/generics/issue-3963.md 182668 6 156986 24218 1454
+/home/user/Nikaia/docs/briefs/generics/issue-3961.md 1026973 9 1013203 8627 5125
+/home/user/Nikaia/docs/briefs/generics/issue-3963.md 716037 6 704853 5929 5243
