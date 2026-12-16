@@ -65,12 +65,12 @@ pub struct KeepsBody {
 	/// over one at its last use takes the elements, so an element kept keeps
 	/// the parameter.
 	pub written_keeps: collections::BTreeSet[String],
-	/// **A struct literal lends the text parameters moved into it** while
-	/// it stays in the function (ADR-views-v5 D5, #3930): the walk the
+	/// **A struct literal lends the parameters moved into it** while it
+	/// stays in the function (ADR-views-v5 D5, #3930, #3934): the walk the
 	/// `keep` marks are judged by (`keeps_uses_lending`) carries such a
 	/// parameter along the struct, as a view field's (#1225), and keeps it
 	/// only where the struct leaves. The ledger's walk keeps it at the
-	/// literal: there the column also says the Rust takes the `String` whole.
+	/// literal: there the column also says the Rust takes the value whole.
 	pub literals_lend: bool,
 }
 
@@ -100,6 +100,11 @@ struct KeepsWalk {
 	/// **The text parameter a local holds the bytes of** (#3831): `let bs =
 	/// t.bytes` makes `L { bs: bs }` the literal `L { bs: t.bytes }` is.
 	bytes_of: collections::BTreeMap[String, String],
+	/// **The parameters a local holds whole in a literal's fields**
+	/// (`keeps_held_of`, `literals_lend` only, #3934): `let r = R { t: v }`
+	/// lends `v` while `r` stays, and keeps it where `r` is handed back
+	/// (ADR-views-v5 D2: "a struct or collection handed back").
+	held: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -122,6 +127,7 @@ pub fn uses_in(
 		last_walks: check_last_walks(interner, body),
 		literals: collections::BTreeMap(),
 		bytes_of: collections::BTreeMap(),
+		held: collections::BTreeMap(),
 	}
 	keeps_block(body, interner, holes_of, context, own, library, walk)
 	// **The value a body ends in leaves the call**, as a `return` does.
@@ -224,6 +230,7 @@ fn keeps_statement(
 				}
 			}
 			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
+			let held = keeps_held_of(value, interner, context, own, walk)
 			let bytes_of = if mutable || names.len() != 1 {
 				null
 			} else {
@@ -232,6 +239,10 @@ fn keeps_statement(
 			for bound in names {
 				walk.literals.remove(interner.resolve(bound))
 				walk.bytes_of.remove(interner.resolve(bound))
+				walk.held.remove(interner.resolve(bound))
+				if held.len() > 0 {
+					walk.held.insert(interner.resolve(bound).clone(), held.clone())
+				}
 				match bytes_of {
 					text => walk.bytes_of.insert(interner.resolve(bound).clone(), text.clone()),
 					null => {},
@@ -588,7 +599,78 @@ fn hand_over(
 	mut walk: KeepsWalk,
 ) {
 	walk.uses.kept.extend(reached_of(expr, interner, context, own, library, walk, true))
+	walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, walk))
 	keep_lambda(expr, interner, holes_of, context, walk)
+}
+
+// **The parameters a value holds whole in a struct literal's fields**
+// (`literals_lend`, #3934): a field that is not a view field takes the value
+// itself, so a struct handed back keeps it (ADR-views-v5 D2), where a view
+// field's parameter is the result's source (D8). Through a name a `let`
+// bound to one, and each way out of an `if`, a `match` or a block.
+fn keeps_held_of(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	walk: ref KeepsWalk,
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	if !context.literals_lend {
+		return found
+	}
+	match expr {
+		Expr::StructLit { name, fields, .. } => {
+			let of = interner.resolve(name)
+			for field in fields {
+				let at = interner.resolve(field.name)
+				if keeps_a_view_field(of, at, own) {
+					continue
+				}
+				let held = match field.value {
+					value => parameter_named(value, interner, context) ?? "",
+					null => at.clone(),
+				}
+				if keeps_held_by_a_literal(held, context) {
+					found.insert(held)
+				}
+			}
+		}
+		Expr::Variable(ident, _) => {
+			let held = walk.held[interner.resolve(ident)] ?? return found
+			found.extend(held.clone())
+		}
+		Expr::If { then_branch, else_branch, .. } => {
+			held_by_last(then_branch, interner, context, own, walk, found)
+			let otherwise = else_branch ?? return found
+			held_by_last(otherwise, interner, context, own, walk, found)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				found.extend(keeps_held_of(arm.body, interner, context, own, walk))
+			}
+		}
+		Expr::Block(block, _) => held_by_last(block, interner, context, own, walk, found),
+		else => {},
+	}
+	return found
+}
+
+fn held_by_last(
+	block: ref Block,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	walk: ref KeepsWalk,
+	mut found: collections::BTreeSet[String],
+) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(value) => found.extend(keeps_held_of(value, interner, context, own, walk)),
+		else => {},
+	}
 }
 
 // The parameters a lambda that leaves the call names are kept (#1034).
@@ -2438,13 +2520,14 @@ fn keeps_lent_into_views(
 	return found
 }
 
-// **A text parameter a struct literal lends where the `keep` marks are
-// judged** (`literals_lend`, ADR-views-v5 D5, #3930): one the caller hands
-// over, `String` by value and not an option, moved whole into a field. The
+// **A parameter a struct literal lends where the `keep` marks are judged**
+// (`literals_lend`, ADR-views-v5 D5, #3930, #3934): one the caller hands
+// over, by value and not an option, of a type written as a plain name (a
+// `String`, a `Vec[T]`, a struct), moved whole into a field. For text the
 // tiers lend the position where a caller reads its argument again, and the
 // field is then a view field (#1225); where every caller moves it, the
 // position stays owned, and building the struct is no more keeping than in
-// the other case.
+// the other case, whatever the field's type.
 fn keeps_held_by_a_literal(name: ref String, context: ref KeepsBody) -> bool {
 	if !context.literals_lend || name == "self" || name == "" {
 		return false
@@ -2454,7 +2537,7 @@ fn keeps_held_by_a_literal(name: ref String, context: ref KeepsBody) -> bool {
 		|| context.options.contains(name) {
 		return false
 	}
-	return (context.types[name] ?? return false) == "String"
+	return context.types.contains_key(name)
 }
 
 // The variable a place starts from: `config` of `config.part`, `xs` of
@@ -4259,9 +4342,9 @@ fn keeps_uses_of(
 	)
 }
 
-/// `keeps_uses_of` as the `keep` marks are judged (`literals_lend`): a text
+/// `keeps_uses_of` as the `keep` marks are judged (`literals_lend`): a
 /// parameter moved into a struct literal is kept only where the struct
-/// leaves (ADR-views-v5 D5, #3930).
+/// leaves (ADR-views-v5 D5, #3930, #3934).
 fn keeps_uses_lending(
 	view: ref ParsedView,
 	item: ref Item,

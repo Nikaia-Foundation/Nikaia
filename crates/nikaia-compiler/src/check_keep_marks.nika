@@ -427,9 +427,9 @@ fn keep_marks_of_body(
 				let a_copy = !arg.ty.is_view
 					&& !arg.mutable
 					&& keeps_a_copy_type(written_ty(view.words, view.aliases, arg.ty), copies)
-				// **A struct literal that stays in the function keeps no text
-				// parameter moved into it** (ADR-views-v5 D5, #3930): the
-				// ledger's column keeps it, since the Rust takes the `String`
+				// **A struct literal that stays in the function keeps no
+				// parameter moved into it** (ADR-views-v5 D5, #3930, #3934):
+				// the ledger's column keeps it, since the Rust takes the value
 				// whole where every caller hands it over, but the mark asks
 				// whether the body keeps it past the call, which the walk
 				// that lends literals answers.
@@ -578,7 +578,7 @@ fn keep_marks_keeping_statement(
 }
 
 /// **Whether the whole body keeps `parameter` past the call**, a struct
-/// literal that stays in it lending the text moved into it (#3930).
+/// literal that stays in it lending what is moved into it (#3930, #3934).
 fn keep_marks_body_keeps(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
@@ -638,7 +638,7 @@ fn keep_marks_body_keeps_from(
 /// Whether the body cut to `stmts` keeps `parameter` on its own evidence:
 /// what it keeps itself, and what it hands to a callee that keeps it.
 /// Walked as the marks are judged (`keeps_uses_lending`): a struct literal
-/// keeps the text moved into it only where it leaves (ADR-views-v5 D5).
+/// keeps what is moved into it only where it leaves (ADR-views-v5 D5).
 fn keep_marks_prefix_keeps(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
