@@ -631,7 +631,7 @@ impl EmitState {
             lend = false;
         }
         let change = self.facts.mut_args.contains(&node) || changing_code == 1 || changing_code == 2 || changing_code == 3 || changing_code == 5;
-        let duplicate = shares_a_handle || hands_on_kept || self.facts.stored_handles.contains(&node);
+        let duplicate = shares_a_handle || hands_on_kept || self.facts.stored_handles.contains(&node) || self.facts.held_copies.contains(&node);
         let future = emit_arg_is_closure(arg) && self.facts.future_lambdas.contains(&node) && !self.facts.kept_lambdas.contains_key(&node);
         let mut pointer: i64 = 0;
         if self.foreign_params.contains_key(nikaia_std::index::as_text(&callee)) {

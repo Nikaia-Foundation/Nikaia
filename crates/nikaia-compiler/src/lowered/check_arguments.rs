@@ -426,7 +426,9 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*(&state.flow.call_expected[nikaia_std::index::at(at)])).is_a_view() && unviewed_type((&state.flow.call_expected[nikaia_std::index::at(at)])) == found_here;
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let before = state.handed.len() as i64;
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
+            if own && nikaia_std::list::contains(&contract.held_whole, &name) { check_arguments_held_copy(state, value, before); }
         }
         if kept && !want.is_a_view() && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -716,5 +718,18 @@ pub(crate) fn check_arguments_declared_option(contract: &FnContract, name: &str)
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     for option in signature.config.iter() { if option.name == name { return Some(option.ty.clone()); } }
     None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_held_copy(state: &mut CheckState, value: &Expr, before: i64) {
+    let node = match value {
+        Expr::Variable(_, _) => id_of(value) as i64,
+        _ => return,
+    };
+    let last = unsafe { nikaia_std::proven::sub::<i64>(state.handed.len() as i64, 1) };
+    if last < before { return; }
+    if (&state.handed[nikaia_std::index::at(last)]).path.contains('.') { return; }
+    (*unsafe { nikaia_std::proven::slot(&mut state.handed, (last) as usize) }).copy_at = node;
 }
 

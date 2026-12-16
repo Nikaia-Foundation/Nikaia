@@ -1190,7 +1190,12 @@ impl EmitState {
 			|| changing_code == 3
 			|| changing_code == 5
 		// A handle put into a variant (`stored_handles`, #1212) likewise.
-		let duplicate = shares_a_handle || hands_on_kept || self.facts.stored_handles.contains(node)
+		// **And an argument the callee only holds in a value that stays,
+		// read again after the call** (`held_copies`, ADR-views-v5 D5, #3940).
+		let duplicate = shares_a_handle
+			|| hands_on_kept
+			|| self.facts.stored_handles.contains(node)
+			|| self.facts.held_copies.contains(node)
 		// **A lambda handed to a parameter whose type may pause** (ADR-277 D11).
 		let future = emit_arg_is_closure(arg)
 			&& self.facts.future_lambdas.contains(node)

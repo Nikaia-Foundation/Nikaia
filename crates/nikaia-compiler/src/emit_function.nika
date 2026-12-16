@@ -417,6 +417,26 @@ impl EmitState {
 		return lends_option(c, signature.config[at])
 	}
 
+	/// **A read-only receiver of a small copy is taken by value** (#3939,
+	/// supervisor decision 2026-12-16): by value and by reference mean the
+	/// same for a copy, and a type of at most two words is passed in
+	/// registers, where `&self` would load each field from memory. Only in
+	/// the type's own `impl`: a trait's methods (and the bridges that reach
+	/// the type's own, `eq`, `hash`, `next`) answer a declaration that says
+	/// `&self`.
+	fn small_copy_receiver(
+		ref self,
+		world: ref EmitWorld,
+		target: ref String,
+		for_a_trait: bool,
+	) -> bool {
+		if for_a_trait || !self.facts.copies.contains(target) {
+			return false
+		}
+		let layout = emit_copy_layout_named(world, target, 0) ?? return false
+		return layout.0 <= 16
+	}
+
 	fn emit_fn_keeps_bytes(ref self, key: ref String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		return keeps_its_bytes(c, at)
@@ -2029,7 +2049,57 @@ impl EmitState {
 					&& emitted == escaped_name(own_name)
 					&& self.here_functions.contains(own_name)
 				let outer_here = walk.here_block
-				if here_twin {
+				// **A read-only receiver of a small copy is taken by value**
+				// (#3939): the method by its name takes `self`, as Rust passes
+				// a copy of two words in registers, and hands `&self` to its
+				// twin, which holds the body (written for a lent `self`) and is
+				// inlined into it. Only where the twin's result cannot point
+				// into the `self` it lends.
+				let returns_a_view = match ret_type {
+					null => false,
+					ty => self.carries_a_view(world, ty),
+				}
+				let lent_twin = !here_twin
+					&& receiver != null
+					&& (receiver?.is_ref ?? false)
+					&& !(receiver?.is_mut ?? false)
+					&& depth == 1
+					&& walk.specialising == null
+					&& !walk.instance
+					&& pausing == ""
+					&& declared.is_empty()
+					&& !ret.contains("&")
+					&& !ret.contains("'")
+					&& params.len() > 0
+					&& params[0] == "&self"
+					&& !returns_a_view
+					&& self.small_copy_receiver(world, target, has_declared_by || is_bridged)
+				if lent_twin {
+					let mut taken = params.clone()
+					taken[0] = "self"
+					let mut forwarded: Vec[String] = ["&self"]
+					for each in params[1..] {
+						let named = (each.split(": ").next() ?? "").clone()
+						if named.starts_with("mut ") {
+							forwarded.push((named.strip_prefix("mut ") ?? "").clone())
+						} else {
+							forwarded.push(named)
+						}
+					}
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, taken, ret))
+					out.push(
+						f"{{ Self::{emitted}__lent({forwarded.join(", ")}) }}\n{pad}#[inline(always)]\n{pad}#[allow(non_snake_case)]\n{pad}",
+					)
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__lent",
+						declared,
+						params,
+						ret,
+					))
+					walk.here_block = false
+				} else if here_twin {
 					let mut forwarded: Vec[String] = []
 					for each in params {
 						forwarded.push((each.split(": ").next() ?? "").clone())
@@ -2459,6 +2529,72 @@ fn emit_holds_own_text(
 		}
 	}
 	return false
+}
+
+/// **The size and alignment a type of this file takes in Rust, where the
+/// emitter can tell** (#3939): a number, `bool`, `char`, a payloadless enum
+/// (counted as a whole word, never less than it takes) or a struct without
+/// generics made of these. `null` for anything else, a view or a `T?` among
+/// them, which keeps the caller on the safe side.
+fn emit_copy_layout(world: ref EmitWorld, ty: ref Type, depth: i64) -> (i64, i64)? {
+	if depth > 4
+		|| !ty.generics.is_empty()
+		|| ty.is_view
+		|| ty.is_tuple
+		|| ty.is_nullable
+		|| ty.code != null
+		|| ty.count != null
+		|| ty.is_mut
+		|| ty.is_slice {
+		return null
+	}
+	let name = world.words.resolve(ty.name)
+	match name {
+		"i8" | "u8" | "bool" => return (1, 1),
+		"i16" | "u16" => return (2, 2),
+		"i32" | "u32" | "f32" | "char" | "scalar" => return (4, 4),
+		"i64" | "u64" | "f64" | "isize" | "usize" => return (8, 8),
+		else => {},
+	}
+	return emit_copy_layout_named(world, name, depth)
+}
+
+/// The same for the struct or enum of this file named `name`.
+fn emit_copy_layout_named(world: ref EmitWorld, name: ref String, depth: i64) -> (i64, i64)? {
+	for item in world.items {
+		match item.node {
+			Item::Struct { name: declared, generics, fields, .. } => {
+				if world.words.resolve(declared) == name {
+					if !generics.is_empty() {
+						return null
+					}
+					let mut size = 0
+					let mut align = 1
+					for field in fields {
+						let part = emit_copy_layout(world, field.ty, depth + 1) ?? return null
+						size += part.0
+						if part.1 > align {
+							align = part.1
+						}
+					}
+					return ((size + align - 1) / align * align, align)
+				}
+			},
+			Item::Enum { name: declared, variants, .. } => {
+				if world.words.resolve(declared) == name {
+					for variant in variants {
+						match variant.fields {
+							VariantFields::Unit => {},
+							else => return null,
+						}
+					}
+					return (8, 8)
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// The type of the struct of this file named `target`, without generics;

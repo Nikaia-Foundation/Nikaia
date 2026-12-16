@@ -767,6 +767,7 @@ fn check_arguments[H: CheckHost](
 			&& !state.foreign_names.contains(written)
 			&& given_here != null {
 				let value = given_here ?? continue
+				let before = state.handed.len()
 				state.hands_over(
 					world,
 					value,
@@ -774,6 +775,12 @@ fn check_arguments[H: CheckHost](
 					f"passed to `{written}`, which keeps it",
 					span,
 				)
+				// **Only a value the callee builds that stays holds it**
+				// (`held_whole`, ADR-views-v5 D5, #3940): a name read again
+				// after the call is handed a copy, not refused.
+				if own && contract.held_whole.contains(name) {
+					check_arguments_held_copy(state, value, before)
+				}
 			}
 		// **A tuple lent here, handed to a parameter that keeps it** (#2754).
 		if kept && !want.is_a_view() && given_here != null {
@@ -1340,4 +1347,24 @@ fn check_arguments_declared_option(contract: ref FnContract, name: ref String) -
 		}
 	}
 	return null
+}
+
+/// **The name a callee only holds in a value that stays is copied where
+/// it is read again** (`held_whole`, ADR-views-v5 D5, #3940): the taking
+/// `hands_over` just recorded of a plain name carries the argument's node,
+/// and `data_handed_over_is_used_again` copies it there instead of
+/// refusing the read.
+fn check_arguments_held_copy(mut state: CheckState, value: ref Expr, before: i64) sync {
+	let node = match value {
+		Expr::Variable(_, _) => id_of(value) as i64,
+		else => return,
+	}
+	let last = state.handed.len() as i64 - 1
+	if last < before {
+		return
+	}
+	if state.handed[last].path.contains(".") {
+		return
+	}
+	state.handed[last].copy_at = node
 }

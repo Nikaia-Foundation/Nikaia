@@ -6715,6 +6715,19 @@ pub(crate) fn tier_keeping(flows: &Flows) -> collections::BTreeSet<String> {
             }
         }
     }
+    let mut owning: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (from, to) in flows.param_into.iter() { if flows.unlinked.contains(nikaia_std::index::as_text(&to)) { owning.insert(nikaia_std::block::Text::from(from.to_string())); } }
+    growing = true;
+    while growing {
+        growing = false;
+        for (from, to) in flows.param_into.iter() {
+            if owning.contains(nikaia_std::index::as_text(&to)) && !owning.contains(nikaia_std::index::as_text(&from)) {
+                owning.insert(nikaia_std::block::Text::from(from.to_string()));
+                growing = true;
+            }
+        }
+    }
+    for word in owning.iter() { out.remove(nikaia_std::index::as_text(&word)); }
     out
 }
 

@@ -75,6 +75,7 @@ pub struct CheckTaken {
     pub until: Option<i64>,
     pub to: String,
     pub binding: Option<i64>,
+    pub copy_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

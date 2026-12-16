@@ -3,7 +3,7 @@
 fn sum(self)
 fn swapped(self)
 fn both(self)
-fn shown(&self)
+fn shown(self)
 fn grow(&mut self)
 fn value(self)
 fn all(&self)
