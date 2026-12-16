@@ -1414,22 +1414,80 @@ fn check_core_a_lent_tuple_handed_back(
 		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
 		else => return false,
 	}
+	if expected.is_a_view() || !check_core_a_lent_tuple(state, world, name, found) {
+		return false
+	}
+	check_core_a_lent_value_handed_back(state, world, given, found, expected, span)
+	return true
+}
+
+/// **Whether a name is a tuple lent to this body** (#3566, #3978): bound
+/// through the reference, by a `let` over a place, an arm or a walk, of a
+/// tuple (or an option of one) that does not copy and holds no view part.
+/// A tuple whose parts are views already is said so by `expect_type`.
+fn check_core_a_lent_tuple(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	found: ref Ty,
+) -> bool sync {
+	let a_tuple = match found {
+		Ty::Nullable(inner) => check_core_a_tuple_type(inner),
+		else => check_core_a_tuple_type(found),
+	}
+	if !a_tuple
+		|| holds_a_view(found)
+		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) {
+			return false
+		}
 	let held: Ty = match found {
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),
 	}
-	let a_tuple = match held {
+	return state.does_not_copy(world, held)
+}
+
+/// Whether a type is a tuple of some parts.
+fn check_core_a_tuple_type(ty: ref Ty) -> bool {
+	return match ty {
 		Ty::Tuple(parts) => parts.len() > 0,
 		else => false,
 	}
-	// A tuple whose parts are views already is said so by `expect_type`.
-	if !a_tuple
-		|| expected.is_a_view()
-		|| holds_a_view(found)
-		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name))
-		|| !state.does_not_copy(world, held) {
-			return false
-		}
+}
+
+/// **A function's last value that is a lent tuple read** (#3978), as a
+/// `return` of it is (`check_core_a_lent_tuple_handed_back`): each value
+/// the last value can come to is asked, through the arms of a `match` or
+/// an `if`, by the reads found while their scopes stood.
+fn check_core_a_lent_tuple_last(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	expected: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	if expected.is_a_view() || state.flow.lent_tuple_reads.is_empty() {
+		return false
+	}
+	for leaf in state.value_leaves(world, value) {
+		let read = state.flow.lent_tuple_reads.get(node_key(check_peeled(leaf))) ?? continue
+		let found = read.clone()
+		check_core_a_lent_value_handed_back(state, world, leaf, found, expected, span)
+		return true
+	}
+	return false
+}
+
+/// The `NK1104` of a lent value handed back whole, in the words of a
+/// struct's view.
+fn check_core_a_lent_value_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	expected: ref Ty,
+	span: ref Span,
+) sync {
 	let shown = found.shown()
 	let wanted = expected.shown()
 	let mut said: String = f"`{wanted}`"
@@ -1445,7 +1503,6 @@ fn check_core_a_lent_tuple_handed_back(
 		[],
 		help,
 	))
-	return true
 }
 
 /// Whether an operand is a number literal, negated.

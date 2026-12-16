@@ -796,15 +796,49 @@ pub(crate) fn check_core_a_lent_tuple_handed_back(state: &mut CheckState, world:
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
         _ => return false,
     };
+    if expected.is_a_view() || !check_core_a_lent_tuple(&state, world, &name, found) { return false; }
+    check_core_a_lent_value_handed_back(state, world, given, found, expected, span);
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_lent_tuple(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty) -> bool {
+    let a_tuple = match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_a_tuple_type(inner) },
+        _ => check_core_a_tuple_type(found),
+    };
+    if !a_tuple || holds_a_view(found) || !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) { return false; }
     let held: Ty = match found {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
         _ => found.clone(),
     };
-    let a_tuple = match held {
-        Ty::Tuple(ref parts) => !parts.is_empty(),
+    state.does_not_copy(world, &held)
+}
+
+pub(crate) fn check_core_a_tuple_type(ty: &Ty) -> bool {
+    match ty {
+        Ty::Tuple(parts) => !parts.is_empty(),
         _ => false,
-    };
-    if !a_tuple || expected.is_a_view() || holds_a_view(found) || !(state.lent_here(&name) || state.a_tuple_a_walk_lends(&name)) || !state.does_not_copy(world, &held) { return false; }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_lent_tuple_last(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, expected: &Ty, span: &Span) -> bool {
+    if expected.is_a_view() || state.flow.lent_tuple_reads.is_empty() { return false; }
+    for leaf in state.value_leaves(world, value) {
+        let read = match state.flow.lent_tuple_reads.get(&node_key(check_peeled(leaf))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = read.clone();
+        check_core_a_lent_value_handed_back(state, world, leaf, &found, expected, span);
+        return true;
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_lent_value_handed_back(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, expected: &Ty, span: &Span) {
     let shown = found.shown();
     let wanted = expected.shown();
     let mut said: String = format!("`{}`", wanted);
@@ -814,7 +848,6 @@ pub(crate) fn check_core_a_lent_tuple_handed_back(state: &mut CheckState, world:
         help = String::from("Write `.clone()` to turn this view into a value of its own.");
     }
     state.findings.push(check_refusal("NK1104", &check_span_at(world, given, span), format!("You're returning a view of {} `{}`, but the function is declared to return {}.", article_of(&shown), shown, said), vec![], Some(help)));
-    true
 }
 
 pub(crate) fn check_core_a_number_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }

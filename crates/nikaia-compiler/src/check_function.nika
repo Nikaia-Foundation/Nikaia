@@ -1477,6 +1477,13 @@ fn check_function_tail_checks[H: CheckHost](
 			) {
 				return
 			}
+			// **A lent tuple as the last value** is `NK1104`, as at a
+			// `return` (ADR-views-v5 D1, #3978).
+			if !lending
+				&& !tail_view
+				&& check_core_a_lent_tuple_last(state, world, value, expected, span) {
+					return
+				}
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {
