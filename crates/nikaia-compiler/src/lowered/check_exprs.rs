@@ -183,6 +183,18 @@ impl CheckState {
                     }
                     return;
                 }
+                if name == "text::Pos" {
+                    let mut message = nikaia_std::block::Text::from("You can't put a `text::Pos` in an `f\"…\"` hole.");
+                    let mut note = format!("A hole is written as its value's text, and a position has none of its own: it is read as a number in a unit it names (ADR-text-positions-v3 D11). `{}` is `text::Pos`.", written);
+                    let mut out = format!("Write the number in the unit you mean: `{{{}.bytes()}}` or `{{{}.scalars()}}`.", shown, shown);
+                    if printed {
+                        message = String::from("You can't print a `text::Pos`.");
+                        note = format!("A print call writes its value's text, and a position has none of its own: it is read as a number in a unit it names (ADR-text-positions-v3 D11). `{}` is `text::Pos`.", written);
+                        out = format!("Print the number in the unit you mean: `{}.bytes()` or `{}.scalars()`.", shown, shown);
+                    }
+                    self.findings.push(check_refusal("NK1201", span, message, vec![note], Some(out)));
+                    return;
+                }
                 let mut package_type: Option<TypeContract> = None;
                 if name.contains("::") { package_type = check_exprs_package_type(world, &self.std_in_scope, name); }
                 let from_a_package = package_type.is_some();
