@@ -1,0 +1,9 @@
+1. **Most cost:** almost nothing. I read the brief, saw from the issue's own driver comments that it waits for #3912, and the prompt's state list shows #3912 open. So I wrote the blocked report without building anything.
+2. **Looked up:** nothing. I also skipped `docs/issues.md`, which was a mistake. In my report I labelled the missing dependency `broke I6` without checking what I6 says. From the builder rules I6 seems to be about decision issues ("no decision yet"), so that label is probably wrong and the supervisor should check it before filing.
+3. **Checks run:** none, and none were wasted. I ran no probe, build or test. I did not run `git log --grep='Fixes #3912'`, because the prompt already said #3912 was open.
+4. **Change that would save the most:** the driver should not queue an issue whose own comments say it "waits for #N" while #N is open. Its own comments show it noticed this twice on 2026-12-15, yet it still queued the brief. The owner's later comment (the map lane drives #3915) may have reset the label to `ready` without closing #3912. If an issue's dependency is still open, the driver should leave it out of the queue.
+5. **What the issue lacked:**
+   - `rules-gap`: the dependency on #3912 appears only in the driver's comments, not in the body. The body should say `Needs #3912` and what #3912 provides. Its *To build* step 1 measures against a state that #3912 may change.
+   - `knowledge: Core | A dependency named only in a driver comment ("waits for #N") counts like one in the body; check the prompt's state list for it before reading anything.`
+6. Fact: Core | When the owner moves an issue to another lane and it gets requeued, it can still wait for an open issue named in an earlier driver comment, so read every comment for "waits for #N" before planning.
+7. Fact: none (I measured nothing and opened no file under `benches/map` or `runtime/table.nika`).
