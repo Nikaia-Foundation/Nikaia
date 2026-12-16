@@ -572,6 +572,13 @@ impl EmitState {
             None => None,
         }.copied()
     }
+    pub(crate) fn emit_stmt_held_type_of(&self, walk: &EmitWalk, function: &str, name: &str) -> Option<String> {
+        if self.stream_counted(walk, function, name) { return Some(self.stream_held_type(walk, function, name)); }
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for (place, _) in plan.holds.iter() { if place.1 == name { return Some(self.held_type(walk)); } }
+        None
+    }
     pub(crate) fn emit_stmt_held_keeps(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -965,6 +972,47 @@ impl EmitState {
                         _ => { },
                     }
                 },
+                _ => { },
+            }
+        }
+        if op.is_none() && !own_view {
+            match target {
+                Expr::Variable(assigned, _) => { let assigned = *assigned; match value {
+                    Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; match receiver {
+                        Expr::Variable(read, _) => {
+                            let read = *read;
+                            let into = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, assigned)), || "".into());
+                            let from = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, read)), || "".into());
+                            if args.is_empty() && emit_text(world, method) == "into_either" && into != "" && into == from {
+                                self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
+                                if !into.contains("Turn") { out.push(".clone()"); }
+                                own_view = true;
+                            }
+                        },
+                        _ => { },
+                    }; },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
+        if op.is_none() && !own_view {
+            match target {
+                Expr::Variable(assigned, _) => { let assigned = *assigned; match value {
+                    Expr::Variable(read, _) => {
+                        let read = *read;
+                        if self.facts.texts_read_again.contains(&node_key(value)) {
+                            let into = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, assigned)), || "".into());
+                            let from = nikaia_std::index::or(self.emit_stmt_held_type_of(&walk, &scope.function, &emit_text(world, read)), || "".into());
+                            if into != "" && into == from && !into.contains("Turn") {
+                                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                                out.push(".clone()");
+                                own_view = true;
+                            }
+                        }
+                    },
+                    _ => { },
+                }; },
                 _ => { },
             }
         }
@@ -1651,7 +1699,7 @@ impl EmitState {
             return Ok(());
         }
         if !viewed && !self.facts.fallible_loops.contains(&at) && !self.facts.timed_loops.contains(&at) && !self.facts.lent_stream_loops.contains(&at) {
-            let copied = self.emit_stmt_loop_copies(world, bindings, key);
+            let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
             if self.emit_list_for(world, walk, out, host, iter, &bound, allowed, &copied, body, depth, flow, scope)? { return Ok(()); }
         }
         let lent_walk = is_a_place(iter) && !viewed && !self.facts.owned_loops.contains(&at) && !self.facts.timed_loops.contains(&at);
@@ -1691,7 +1739,7 @@ impl EmitState {
         let mut unwrap: Option<String> = None;
         let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
         if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
-        let copied = format!("{}{}", dereffed, self.emit_stmt_loop_copies(world, bindings, key));
+        let copied = format!("{}{}", dereffed, self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key));
         let mut opening: Option<String> = None;
         if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
         let mut inside = scope.clone();
@@ -1761,7 +1809,7 @@ impl EmitState {
         inner.push(&format!("let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {}> = (|| {{ ", scope.channel));
         inner.push(&format!("{}for {} in ::std::iter::once({}).chain(::std::iter::from_fn(|| {{ __nikaia_went_on = true; ::std::option::Option::None }})) ", allowed, bound, one));
         let inside = EmitFlow { returns_out: true, ..flow.inside_a_loop() };
-        let copied = self.emit_stmt_loop_copies(world, bindings, key);
+        let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
         let opening: Option<String> = if copied == "" { None } else { Some(copied) };
         self.emit_stmt_block_opening_with(world, walk, &mut inner, host, body, depth, inside, scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)))?;
         if inner.buf.contains(".await") { return Ok(false); }
@@ -1777,7 +1825,7 @@ impl EmitState {
         out.push(&format!("; match __nikaia_each {{ ::std::option::Option::Some(Ok(::std::option::Option::Some(__nikaia_value))) => return {}, ::std::option::Option::Some(Err(__nikaia_error)) => return Err(__nikaia_error), _ => {{}} }} }}", handed));
         Ok(true)
     }
-    pub(crate) fn emit_stmt_loop_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], key: i64) -> String {
+    pub(crate) fn emit_stmt_loop_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, iter: &Expr, bindings: &[winnow_grammar::Symbol], key: i64) -> String {
         let mut copied: String = String::from("");
         for one in bindings.iter() {
             let one = *one;
@@ -1786,11 +1834,15 @@ impl EmitState {
                 copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name));
             }
         }
+        let held = match iter {
+            Expr::Variable(list, _) => { let list = *list; self.emit_stmt_held_type_of(walk, function, &emit_text(world, list)).is_some() },
+            _ => false,
+        };
         for one in bindings.iter() {
             let one = *one;
             if self.facts.copied_view_bindings.contains(&(key, emit_text(world, one))) {
                 let name = self.emit_stmt_local(&emit_text(world, one));
-                copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name));
+                if held { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {}: &str = {};", name, name)); } else { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name)); }
             }
         }
         copied

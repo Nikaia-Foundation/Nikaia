@@ -112,6 +112,24 @@ pub fn takes_a_keep(contract: &FnContract) -> bool {
     false
 }
 
+pub(crate) fn std_method_result_type(library: &Ledger, methods: &MethodIndex, method: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    for key in method_keys(methods, method) {
+        let contract = match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !signature.takes_a_receiver() { continue; }
+        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let name = match result {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            Ty::Seq { .. } => String::from("Seq"),
+            _ => return None,
+        };
+        if found.is_some() && *found.as_ref().unwrap() != name { return None; }
+        found = Some(name);
+    }
+    found
+}
+
 pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target: Option<&str>, on_self: bool, method: &str) -> Option<String> {
     if on_self && target.is_some() {
         let owner = nikaia_std::index::or(target, || "");

@@ -199,6 +199,9 @@ enum Section {
 	/// its name, so a key inside one is a mistake and says so rather than
 	/// being filed under the table before it.
 	Nothing,
+	/// `[trait."X"]`, whose one key is a generic trait's `params`
+	/// (ADR-generic-traits-v1 D8).
+	Trait,
 }
 
 /// **A ledger read back from its text**: the file's shape by `lines`, and
@@ -252,9 +255,16 @@ pub fn read(written: ref String) -> Ledger throws {
 						ledger.traits.insert(current.clone(), collections::BTreeSet())
 					}
 					traits.push(current.clone())
-					section = Section::Nothing
+					section = Section::Trait
 				} else {
-					answers.push(implemented(current, n))
+					let (trait_name, answering) = implemented(current, n)
+					// **A generic trait's `impl` is keyed with its arguments**
+					// (ADR-generic-traits-v1 D8): `Store[T] for Shelf[T]` is
+					// `Shelf` answering for `Store`, the key kept as written.
+					if current.contains("[") {
+						ledger.impl_keys.insert(f"{trait_name} for {answering}", current.clone())
+					}
+					answers.push((trait_name, answering))
 					section = Section::Nothing
 				}
 			}
@@ -283,6 +293,8 @@ pub fn read(written: ref String) -> Ledger throws {
 					function_key(function, current, key, value, n)
 				} else if section == Section::Kind {
 					type_key(a_type, key, value, n)
+				} else if section == Section::Trait && key == "params" {
+					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
 				} else {
 					throw Refused::Because(f"line {n}: a `trait` or an `impl` table has no keys, and this has `{key}`")
 				}
@@ -385,7 +397,34 @@ fn implemented(name: ref String, n: i64) -> (String, String) throws {
 	if at < 0 {
 		throw Refused::Because(f"line {n}: an `impl` entry is `A for T`: {name}")
 	}
-	return (trimmed(slice(c, 0, at)), trimmed(slice(c, at + 5, c.len())))
+	return (
+		without_arguments(trimmed(slice(c, 0, at))),
+		without_arguments(trimmed(slice(c, at + 5, c.len()))),
+	)
+}
+
+// `Store` of `Store[T]`: a name with its arguments left out.
+fn without_arguments(written: String) -> String {
+	let (name, _) = written.split_once("[") ?? return written
+	return name.clone()
+}
+
+// `params = ["T", "K: Ord + Hash"]`: each parameter of a generic trait with
+// its bounds, in order (ADR-generic-traits-v1 D8).
+fn trait_params_of(value: ref String, n: i64) -> Vec[(String, Vec[String])] throws {
+	let mut out: Vec[(String, Vec[String])] = []
+	for one in entries(value, n) {
+		let (name, bounds) = one.split_once(":") ?? (one, "")
+		let mut named: Vec[String] = []
+		for bound in bounds.split("+") {
+			let word = bound.trim()
+			if word.len() > 0 {
+				named.push(word.clone())
+			}
+		}
+		out.push((name.trim().clone(), named))
+	}
+	return out
 }
 
 // One key of a `[fn."…"]` table.

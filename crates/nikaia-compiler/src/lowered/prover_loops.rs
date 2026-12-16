@@ -540,7 +540,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     for name in names.iter() {
                         let name = *name;
                         let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                        if nikaia_std::list::contains(&state, &n) || state.contains(&format!("{}.len()", n)) { return None; }
+                        if nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &format!("{}.len()", n)) { return None; }
                         p.values.remove(nikaia_std::index::as_text(&n));
                         p.unread.insert(nikaia_std::block::Text::from(n.to_string()));
                     }
@@ -644,7 +644,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     for b in bindings.iter() {
         let b = *b;
         let n = words.resolve(b);
-        if path.values.contains_key(nikaia_std::index::as_text(&n)) || nikaia_std::list::contains(&state, &n) || state.contains(&format!("{}.len()", n)) { return false; }
+        if path.values.contains_key(nikaia_std::index::as_text(&n)) || nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &format!("{}.len()", n)) { return false; }
     }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
     if walk {

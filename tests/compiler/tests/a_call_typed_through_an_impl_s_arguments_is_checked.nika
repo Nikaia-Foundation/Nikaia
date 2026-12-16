@@ -1,0 +1,49 @@
+// Generic traits, step 4 (ADR-generic-traits-v1 D5; #3963): a call whose
+// type parameter is read off the `impl` is typed, so a `let` that declares
+// another type is NK1103: `size(s)` is an `i64`, and `first(s)` the `String`
+// that `impl Store[T] for Shelf[T]` gives `T` for a `Shelf[String]`; the
+// package's `impl Store[T] for StoreShelf[T]`, read from its ledger, makes
+// `none_of(p)` a `Vec[String]`.
+use compiler_tests
+
+trait Store[T] {
+	fn count(self) -> i64 sync
+	fn first(self) -> T sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Store[T] for Shelf[T: Clone] {
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+
+	fn first(self) -> T sync {
+		return self.items[0].clone()
+	}
+}
+
+fn size[S: Store[T], T](s: S) -> i64 {
+	return s.count()
+}
+
+fn first[S: Store[T], T](s: S) -> T {
+	return s.first()
+}
+
+fn none_of[S: compiler_tests::Store[T], T: Clone](s: S) -> Vec[T] {
+	let out: Vec[T] = []
+	return out
+}
+
+fn main() throws {
+	let mut s: Shelf[String] = Shelf { items: [] }
+	s.items.push("x")
+	let wrong: String = size(s)
+	let other: i64 = first(s)
+	let p = compiler_tests::empty_store_shelf()
+	let listed: Vec[i64] = none_of(p)
+	println(f"{wrong} {other} {listed.len()}")
+}

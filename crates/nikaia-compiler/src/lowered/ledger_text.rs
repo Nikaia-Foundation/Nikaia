@@ -84,8 +84,22 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[fn.\"{}\"]\n", name)); };
         out.push_str(&function_text(name, contract));
     }
-    for (name, _) in ledger.traits.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[trait.\"{}\"]\n", name)); }; }
-    for (trait_name, types) in ledger.implementations.iter() { for ty in types.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[impl.\"{} for {}\"]\n", trait_name, ty)); }; } }
+    for (name, _) in ledger.traits.iter() {
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[trait.\"{}\"]\n", name)); };
+        let params = match *nikaia_std::index::get(&ledger.trait_params, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
+            let (param, bounds) = p;
+            if bounds.is_empty() { nikaia_std::block::Text::from(param.to_string()) } else { format!("{}: {}", param, nikaia_std::block::Text::from(bounds.join(" + "))) }
+        }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&written))); };
+    }
+    for (trait_name, types) in ledger.implementations.iter() {
+        for ty in types.iter() {
+            let key = format!("{} for {}", trait_name, ty);
+            let written = nikaia_std::index::or(*nikaia_std::index::get(&ledger.impl_keys, &key), || &key);
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[impl.\"{}\"]\n", written)); };
+        }
+    }
     for (name, contract) in ledger.types.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[type.\"{}\"]\n", name)); };
         out.push_str(&type_text(contract));

@@ -3564,7 +3564,12 @@ fn source_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 		Expr::Variable(_, _) => place_of(value, ask, walk),
 		Expr::Field { .. } => place_of(value, ask, walk),
 		Expr::Call { func, .. } => called_result(func, ask, walk),
-		Expr::MethodCall { method, .. } => method_result(ask.names.resolve(method), walk),
+		Expr::MethodCall { receiver, method, .. } => method_result(
+			receiver,
+			ask.names.resolve(method),
+			ask,
+			walk,
+		),
 		Expr::Try(inner, _) => source_of(inner, ask, walk),
 		Expr::Async(inner, _, _, _, _) => source_of(inner, ask, walk),
 		// **A `catch` whose handler never gives a value** hands on the
@@ -3603,8 +3608,13 @@ fn called_result(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> Declar
 	return Declaring { owner: TextOwner::Returned(callee.clone()), ty: result.clone() }
 }
 
-fn method_result(method: ref String, walk: ref TierWalk) -> Declaring? {
-	let keys = walk.declared.methods[method] ?? return null
+fn method_result(
+	receiver: ref Expr,
+	method: ref String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Declaring? {
+	let keys = program_method_keys(receiver, method, ask, walk)
 	if keys.len() != 1 {
 		return null
 	}
@@ -3612,6 +3622,48 @@ fn method_result(method: ref String, walk: ref TierWalk) -> Declaring? {
 	let function = walk.declared.fns[key] ?? return null
 	let result = function.result ?? return null
 	return Declaring { owner: TextOwner::Returned(key.clone()), ty: result.clone() }
+}
+
+/// **The program's methods a call of `method` on this receiver may be**
+/// (#663, #3988): on a receiver whose type is known, that type's alone, and
+/// none where the type is `std`'s and `std` declares the method there
+/// (`text.split(" ").next()` is `Seq::next`, whatever `next` the program
+/// declares); on one whose type is not known, every method of the program
+/// by that name.
+fn program_method_keys(
+	receiver: ref Expr,
+	method: ref String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Vec[String] {
+	let mut keys: Vec[String] = walk.declared.methods[method]?.clone() ?? []
+	if keys.len() == 0 {
+		return keys
+	}
+	let of = tier_struct_of(receiver, ask, walk) ?? std_result_type(receiver, ask, walk)
+	if of != null {
+		let own = f"{of ?? ""}::{method}"
+		if keys.contains(own) {
+			keys = [own]
+		} else if std_declares(method, of, ask) {
+			keys = []
+		}
+	}
+	return keys
+}
+
+/// **The `std` type a receiver that is a call of a `std` method has**
+/// (#3988), where the program declares no method of that name
+/// (`std_method_result_type`).
+fn std_result_type(receiver: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> String? {
+	let called = match receiver {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method).clone(),
+		else => return null,
+	}
+	if walk.declared.methods.contains_key(called) {
+		return null
+	}
+	return std_method_result_type(ask.library, ask.methods, called)
 }
 
 fn tier_callee(func: ref Expr, ask: ref TierAsk) -> String? {
@@ -3972,8 +4024,12 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.inner = walked_list(iter, ask, walk)
 					// A line of a stream is kept by its buffer's count, not
 					// copied as a temporary's view is (D10).
+					// **An element that is a struct of the program holds no
+					// text of the list's** (ADR-tether-v1 D2, D23, #2860):
+					// its fields are their positions, a view field views
+					// what the struct's text is kept by, as `xs[0].f` does.
 					local.unkept = !streamed
-						&& ((only_own_text(kinds) && !rooted_in_a_parameter(
+						&& ((only_own_text(kinds) && walked == null && !rooted_in_a_parameter(
 							iter,
 							ask,
 							walk,
@@ -4442,6 +4498,16 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 	// is handed back (ADR-text-representation-v2 D2, D12, #663): `return self.path` from a
 	// `ref self` method points into `self`, as `-> ref String` would.
 	let mut handed = handed_kinds(value, kinds, ask, walk)
+	// **A `Text` arm of a `match` on a type parameter's kind handing back a
+	// `ref` parameter of that type** is a view of it (ADR-type-kinds-v1 D10,
+	// ADR-text-representation-v2 D2, #3986), as `key` of `key: ref String`
+	// is: the result points into the parameter.
+	if plain_string(ask.names, result)
+		&& !result.is_view
+		&& !function.of_a_trait
+		&& kind_text_arms_lent(value, ask, walk) {
+			handed = view_kinds()
+		}
 	// **A call through a function value written `from`** hands back what
 	// the argument its `from` names is (ADR-views-v5 D14, #1254): static text
 	// given there comes back static, as `return s` hands it back.
@@ -4487,6 +4553,93 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 		ask,
 		walk,
 	)
+}
+
+/// **A `match` on a type parameter's kind whose `Text` arms hand back a
+/// `ref` parameter of that type, and whose other arms hand back `null`, a
+/// literal or nothing** (ADR-type-kinds-v1 D10, #3986): the narrowed read is
+/// a view of the parameter. False where any arm is something else.
+fn kind_text_arms_lent(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let (subject, arms) = match value {
+		Expr::Match { value: subject, arms, .. } => (subject, arms),
+		else => return false,
+	}
+	let kind = match subject {
+		Expr::Path(segments, _) => {
+			if segments.len() != 2 || ask.names.resolve(segments[1]) != "kind" {
+				return false
+			}
+			ask.names.resolve(segments[0]).clone()
+		},
+		else => return false,
+	}
+	let mut lent = false
+	for arm in arms {
+		if tier_a_jump(arm.body) {
+			continue
+		}
+		let mut tails: Vec[ref Expr] = []
+		match arm.body {
+			Expr::Block(block, _) => tails.extend(block_tail(block)),
+			body => tails.push(body),
+		}
+		let read: (String, Vec[String])? = check_reflect_arm(ask.names, arm.pattern)
+		let (case, names) = read ?? return false
+		for tail in tails {
+			if tier_a_jump(tail) || a_never_call(tail, ask, walk) || a_null(tail) || a_literal_text(tail) {
+				continue
+			}
+			if case != "Text" || names.len() != 0 || !a_lent_parameter_of(tail, kind, ask, walk) {
+				return false
+			}
+			lent = true
+		}
+	}
+	return lent
+}
+
+/// **Whether a value never gives one** (Part I 7.1, #3987): a `throw`, a
+/// call of `panic` or of a function declared to return `never`, the
+/// program's own or one of `std`'s. Such an arm hands nothing back, as a
+/// jump does.
+fn a_never_call(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let func = match value {
+		Expr::Throw(_, _) => return true,
+		Expr::Call { func, .. } => func,
+		else => return false,
+	}
+	let callee = tier_callee(func, ask) ?? return false
+	if walk.declared.fns.contains_key(callee) {
+		let function = walk.declared.fns[callee] ?? return false
+		let result = function.result ?? return false
+		return ask.names.resolve(result.name) == "never" && !result.is_nullable && result.generics.len() == 0
+	}
+	if callee == "panic" {
+		return true
+	}
+	let contract = ask.library.functions[callee] ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return result.is_never()
+}
+
+/// Whether a value is a parameter written `ref` of the type parameter `of`.
+fn a_lent_parameter_of(value: ref Expr, of: ref String, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+	let name = match value {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return false,
+	}
+	let local = tier_local(name, walk) ?? return false
+	let declared = local.declared ?? return false
+	let a_parameter = match declared.owner {
+		TextOwner::Param(_, _) => true,
+		else => false,
+	}
+	return a_parameter
+		&& declared.ty.is_view
+		&& !declared.ty.is_nullable
+		&& declared.ty.generics.len() == 0
+		&& ask.names.resolve(declared.ty.name) == of
 }
 
 /// **The arms of a tail choice, an arm that hands its binding on being the
@@ -4834,17 +4987,7 @@ fn ties_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Vec[TextTie
 		// does** (#702): the method is the receiver type's where that is
 		// known, as `method_kinds` resolves it.
 		Expr::MethodCall { receiver, method, args, .. } => {
-			let name = ask.names.resolve(method)
-			let of = tier_struct_of(receiver, ask, walk)
-			let mut keys: Vec[String] = walk.declared.methods[name]?.clone() ?? []
-			if of != null {
-				let own = f"{of ?? ""}::{name}"
-				if keys.contains(own) {
-					keys = [own]
-				} else if std_declares(name, of, ask) {
-					keys = []
-				}
-			}
+			let keys = program_method_keys(receiver, ask.names.resolve(method), ask, walk)
 			for key in keys {
 				call_ties(key, args, ask, walk, out)
 			}
@@ -8783,15 +8926,7 @@ fn method_kinds(
 	// (#663): `self.head.path()` answers with `Head::path` alone, not with
 	// every `path` the program declares, and on a type of `std` it is `std`'s.
 	let of = tier_struct_of(receiver, ask, walk)
-	let mut keys: Vec[String] = walk.declared.methods[method]?.clone() ?? []
-	if of != null {
-		let own = f"{of ?? ""}::{method}"
-		if keys.contains(own) {
-			keys = [own]
-		} else if std_declares(method, of, ask) {
-			keys = []
-		}
-	}
+	let keys = program_method_keys(receiver, method, ask, walk)
 	if keys.len() > 0 {
 		for key in keys {
 			flow_args(key, args, given, ask, walk)

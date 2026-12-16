@@ -1209,10 +1209,12 @@ pub struct Ledger {
     pub code_throws: collections::BTreeMap<String, Vec<String>>,
     pub traits: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub implementations: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub trait_params: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
+    pub impl_keys: collections::BTreeMap<String, String>,
 }
 
 impl Ledger {
-    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new() } }
+    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

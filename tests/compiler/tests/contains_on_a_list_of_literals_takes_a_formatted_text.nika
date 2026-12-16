@@ -1,0 +1,14 @@
+// `contains` on a list of text compares the elements as text whatever text
+// the argument is: made in the call by `f"…"` or `+`, as a local of it is
+// (#2896). The list of literals holds `&str`, the list of locals `String`.
+fn main() throws {
+	let x = "b"
+	println(["a", "b"].contains(f"{x}"))
+	println(["a", "b"].contains(f"{x}x"))
+	let names = ["a", "b"]
+	println(names.contains(x + ""))
+	println(names.contains(x + "x"))
+	let owned: Vec[String] = [x.clone(), "c"]
+	println(owned.contains(f"{x}"))
+	println(owned.contains("c" + ""))
+}

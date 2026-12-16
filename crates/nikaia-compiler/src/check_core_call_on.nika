@@ -2819,6 +2819,12 @@ fn check_core_call_on_described[H: CheckHost](
 		bound.entry(name).or_insert(ty)
 	}
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
+	// **A bound with arguments is met by an `impl` with the same ones**
+	// (ADR-generic-traits-v1 D6), asked only where a generic trait stands.
+	if world.own.trait_params.len() > 0 || world.library.trait_params.len() > 0 {
+		let unmet = bindings_read_off_impls(world, key, bound)
+		state.a_bound_with_other_arguments(key, bound, unmet, span)
+	}
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
 	let substituted = substitute(result, bound)

@@ -2057,6 +2057,15 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
             check_core_places_give_handle(state, world, value, &found, span);
             if check_core_stmt_owns_whole(&into) { state.narrowed_reads_given_back(value); }
         }
+        if check_core_stmt_a_name(target) && is_text_type(&into.unseen()) {
+            match value {
+                Expr::Variable(read, _) => {
+                    let read = *read;
+                    state.a_text_assigned_on(value, world.words.resolve(read), span);
+                },
+                _ => { },
+            }
+        }
     }
     let written = check_walked_written(value, world.words);
     state.a_write_that_skips_the_door(world, target, &into, &written, span);

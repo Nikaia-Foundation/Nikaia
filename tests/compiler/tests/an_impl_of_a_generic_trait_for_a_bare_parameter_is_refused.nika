@@ -1,0 +1,23 @@
+// Generic traits, step 3 (ADR-generic-traits-v1 D3; #3962): an argument of a
+// generic trait is a type, or a parameter declared where the trait is named,
+// in the function's brackets or a slot of the `impl`'s target. `impl
+// Store[T] for T` declares no `T`, and `Store[Q]` in a bound names nothing:
+// both are `NK1135` where the trait is named.
+
+trait Store[T] {
+	fn count(self) -> i64 sync
+}
+
+impl Store[T] for T {
+	fn count(self) -> i64 sync {
+		return 0
+	}
+}
+
+fn size[S: Store[Q]](s: S) -> i64 {
+	return s.count()
+}
+
+fn main() throws {
+	println("never built")
+}

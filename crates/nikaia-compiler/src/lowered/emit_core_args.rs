@@ -601,8 +601,11 @@ impl EmitState {
         if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
+            let looser = emit_arg_binds_looser_than_a_borrow(arg);
             out.push("nikaia_std::index::AsKey::as_key(&");
+            if looser { out.push("("); }
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+            if looser { out.push(")"); }
             out.push(")");
             return Ok(());
         }
@@ -939,7 +942,9 @@ impl EmitState {
             return Ok(());
         }
         if arity < 0 {
+            let lent_here = out.buf.ends_with('&');
             self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
+            if lent_here && self.emit_held_list(world, &walk, &scope.function, arg) { out.push(".iter().map(|h| &**h).collect::<Vec<&str>>()"); }
             return Ok(());
         }
         let mut names: Vec<String> = vec![];

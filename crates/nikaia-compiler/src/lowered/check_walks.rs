@@ -763,7 +763,7 @@ pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '
         if !row.status.starts_with("allowed") { continue; }
         let mut key = nikaia_std::block::Text::from(row.kind.to_string());
         if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
-        if !world.races.contains(&format!("{}:warn", key)) { continue; }
+        if !nikaia_std::list::contains(&world.races, &format!("{}:warn", key)) { continue; }
         let mut what = format!("`{}`", row.resource);
         if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = format!("the file `{}`", row.resource); }
         let message = format!("These two tasks meet on {}, and the order between them isn't fixed.", what);

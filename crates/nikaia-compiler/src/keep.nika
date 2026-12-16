@@ -224,6 +224,35 @@ pub fn takes_a_keep(contract: ref FnContract) -> bool {
 	return false
 }
 
+/// **The `std` type a call of a `std` method hands back** (#3988), where
+/// every entry of `std` by that name that takes a receiver hands back one
+/// named type: `text.split(" ")` is a `Seq`. A result of a type parameter
+/// (`list.first()`) may be of the program's own type, so it answers nothing,
+/// as a name `std` does not declare does. One answer for the text tiers and
+/// the buffers' plan, so a program's method of the same name (a `next` of
+/// its own) is not taken for `std`'s on its value.
+fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method: ref String) -> String? {
+	let mut found: String? = null
+	for key in method_keys(methods, method) {
+		let contract = library.functions[key] ?? continue
+		let signature = contract.signature ?? return null
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		let result = signature.result ?? return null
+		let name = match result {
+			Ty::Named { name, .. } => name.clone(),
+			Ty::Seq { .. } => "Seq",
+			else => return null,
+		}
+		if found != null && found != name {
+			return null
+		}
+		found = name
+	}
+	return found
+}
+
 /// The ledger key of a method that takes a keep: `self.load(…)` inside its
 /// `impl`, or a name only one keeping function in the ledger has. One answer
 /// for the plan and for the emitter, so the call and its keep cannot part.

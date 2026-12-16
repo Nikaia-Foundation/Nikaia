@@ -1,0 +1,25 @@
+// A field of a narrowed value read in a kind arm whose value is handed back owned (#3581)
+
+fn tb[K](key: ref K) -> Bytes? sync {
+	return match K::kind {
+		Text => key.bytes,
+		else => null,
+	}
+}
+
+fn all_bytes[K](key: ref K) -> Bytes sync {
+	return match K::kind {
+		Text => key.bytes,
+		else => Bytes([]),
+	}
+}
+
+fn picked(key: String, c: bool) -> Bytes? sync {
+	return if c { key.bytes } else { null }
+}
+
+fn main() throws {
+	println(f"{tb("abc")?.len() ?? -1} {tb(1)?.len() ?? -1}")
+	println(f"{all_bytes("abcd").len()} {all_bytes(1).len()}")
+	println(f"{picked("ab", true)?.len() ?? -1} {picked("ab", false)?.len() ?? -1}")
+}

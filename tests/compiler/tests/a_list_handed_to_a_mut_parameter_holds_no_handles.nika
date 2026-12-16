@@ -1,0 +1,28 @@
+// A list that drops entries across the loop that reads its views, handed to
+// a `mut` parameter: the keep plan holds no such list one handle per buffer
+// (ADR-tether-v1 D12, #3990), so the callee's `Vec[String]` takes it as it
+// is, and what the callee pushes or pops is seen by the caller.
+fn drop_one(mut xs: Vec[String]) {
+	xs.pop()
+}
+
+fn add_own(mut xs: Vec[String]) {
+	xs.push("own")
+}
+
+fn main() throws {
+	let mut recent: Vec[String] = []
+	for i in 0..<3 {
+		let text = f"a{i} b{i}"
+		for w in text.split(" ") {
+			recent.push(w)
+		}
+		while recent.len() > 2 {
+			recent.remove(0)
+		}
+	}
+	drop_one(recent)
+	println(recent.len())
+	add_own(recent)
+	println(recent.join(" "))
+}

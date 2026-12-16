@@ -1,4 +1,6 @@
-// Known defect: A field of a `for` element over a list of views, handed back as `-> String`, is refused NK1104 (#2860)
+// A field of a `for` element over a list of structs of views, handed back as
+// `-> String`, is a view of what the struct's text is kept by, as an index
+// read of it is (ADR-views-v5 D5, ADR-tether-v1 D2, #2860)
 use std::fs
 
 struct Setting { key: String, value: String }

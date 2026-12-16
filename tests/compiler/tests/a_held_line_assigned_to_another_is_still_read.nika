@@ -1,0 +1,14 @@
+// An owned line and line views share a held name, read again after it is assigned (#3499)
+use std::io
+
+fn main() throws {
+	let first = io::read_line() ?? ""
+	let mut before: String = ""
+	let mut prev: String = first
+	for line in io::lines() {
+		before = prev
+		println(f"{before}/{prev}")
+		prev = line
+	}
+	println(f"{before} {prev}")
+}

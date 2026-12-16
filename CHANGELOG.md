@@ -8,6 +8,33 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1788] — 2026-12-16
+
+**Builders' changes (#2761, #2857, #2860, #2861, #2863, #2875, #2896, #2908, #2922, #3499, #3579, #3580, #3581, #3960, #3961, #3963, #3983, #3984, #3985, #3986, #3987, #3988, #3989, #3990)**
+- Generic traits, step 1 (ADR-generic-traits-v1): `trait Store[T]`, `impl Store[T] for Shelf[T]` and bounds with arguments, `[S: Store[String]]`, `[S: Store[T], T]`, parse, check and run; a call through such a bound takes and hands back the trait's types with its parameters replaced by the bound's arguments, and it lowers to Rust's generic traits.
+- A call that names a type no argument says, `count[i64, String](v)`, lends its arguments as the plain call does instead of reaching rustc with them by value.
+- An owned line and a line of `io::lines()` held by the same `String` name, assigned to another such name, compile: the held value is taken as it is (cloned where its handle counts) instead of a borrow of its text (was NK1343)
+- A `match` or `if` handed back as a view whose arms are a text's own bytes `s.bytes` and a lent `Bytes` (with or without a `null` arm) is accepted and hands back either as the view, as `return s.bytes` alone is (was NK1104)
+- A line of `io::lines()` held by a `String` name, assigned to another such name and read again afterwards, compiles: the handle on its text is duplicated, and moved at its last read (was NK1343)
+- A field of a value narrowed by a `match` on its kind (`Text => key.bytes`) is read with the arm's type when the arm is handed back as an owned result, and a text's bytes an arm of a returned choice hands back are copied into a `Bytes` of their own (were NK1126 and NK1343)
+- A kind arm handed back where the result is an option (`Bytes => key, else => null` into `ref Bytes?`) is wrapped in `Some` (was NK1343)
+- Text bytes bound by a `let` in an arm block and handed back owned (`if c { let b = key.bytes; b } else { null }` into `Bytes?`) are copied into a `Bytes` of their own (was NK1343)
+- A name handed over in one arm of an `if` or `match` whose other arm assigns it is refused with NK2105 when it is read after the choice (was NK1343 in rustc); an assignment revives it only on the path that took it
+- A `match K::kind` arm handing back a `ref K` parameter as text (`Text => key`) makes a `String` or `String?` result a view of the parameter, as `key` of `key: ref String` does (was NK1104, and `-> ref String?` drew NK1261)
+- A `match K::kind` arm handing back a `ref K` parameter as text beside an arm that never gives a value (`panic(...)`, a call of a function returning `never` such as `process::exit`, a `throw`) makes a `String` result a view of the parameter, as beside a jump (was NK1104)
+- A `for` over a list of views that drops entries (held, ADR-tether-v1 D12) binds each entry as text viewed through its `Held`, so the walk compiles (was a rustc error "cannot move out of `*w`", NK1343)
+- A field of a `for` element over a list of structs that view a buffer, handed back as `-> String`, is a view the caller's keep holds, as an index read of the list is (was NK1104); `tether_keep::chain` runs as a `.nika` test without `ref`
+- Generic traits, step 2 (ADR-generic-traits-v1 D8): a package's generic trait and its `impl` cross into another package. The ledger writes a trait's `params = ["T: Clone"]` and keys the `impl` with its arguments, `[impl."Store[T] for StoreShelf[T]"]`, and a bound `[S: lib::Store[String]]` in a consumer calls through it with the trait's parameters replaced by the bound's arguments.
+- A method of the program named like a `std` method (`next`) is no longer taken for `std`'s on a value a `std` method hands back: `text.split(" ").next()` pushed onto a list that drops entries keeps its text held (was a rustc error "`text` does not live long enough", NK1343, or a false NK1102)
+- A list that holds its views, or one element of it, handed to a function that views it compiles: the list is handed over as the views its entries hold, an element as its view, also where it is bound by a `let`, pushed or compared (was a rustc error, NK1343)
+- A list that holds its views across a loop that drops entries, handed to a `mut` parameter, compiles: the keep plan no longer holds such a list one handle per buffer, so the callee takes it as the list of views it is (was a rustc error, NK1343)
+- A sequence (`Seq` or `Par`) handed to a function of the program's own through a type parameter, bare or inside a generic struct, is refused by the checker with NK1102 (ADR-105 D4), where rustc refused the output (was NK1343)
+- Generic traits, step 4 (ADR-generic-traits-v1 D5): a type parameter named only in a bound's arguments is read off the one `impl` of the trait for the type the call passes, so `size(shelf)` for `fn size[S: Store[T], T](s: S)` needs no brackets and a result of type `T` is typed (`String` for a `Shelf[String]` under `impl Store[T] for Shelf[T]`), for an `impl` in the program or in a package.
+- Generic traits, step 3 (ADR-generic-traits-v1 D1, D3, D4, D6): a trait argument naming no type (`impl Store[T] for T`, `[S: Store[Q]]`) is NK1135; a second `impl` of one trait for one type is NK1398, naming the first; a call whose type's `impl` writes other arguments than the bound, and an argument that does not meet its trait parameter's bound (`trait Store[T: Clone]` with `impl Store[T] for Shelf[T]`), are NK1164 instead of an error from rustc
+- A task's keep handed to a call is written bare, `&*__keep_task`, without the brackets rustc called unneeded
+- A list of numbers looked up by an operation, `numbers.contains(1 + 1)`, builds: the sum is bracketed under the borrow
+- `contains` on a list of text takes text made in the call, `f"{x}"` or `x + "s"`, and compares it as text, as it does a local
+
 ## [0.0.1787] — 2026-12-16
 
 **Builders' changes (#3262, #3768, #3839, #3909, #3910, #3920, #3940, #3944, #3949)**

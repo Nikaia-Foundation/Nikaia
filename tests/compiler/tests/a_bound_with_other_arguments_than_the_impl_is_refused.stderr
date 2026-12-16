@@ -1,0 +1,25 @@
+error[NK1164]: `Kept` needs its `T` to be a `Clone`, and `T` isn't declared to be one.
+   --> tests/a_bound_with_other_arguments_than_the_impl_is_refused.nika:41:1
+    |
+ 41 | impl Kept[T] for Shelf[T] {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Kept` declares `[T: Clone]`, so every argument written for `T` has to be one (ADR-generic-traits-v1 D1).
+    = help: Bound the slot that declares `T` in `Shelf[T]`: `T: Clone`.
+error[NK1164]: `Indexed` needs its `K` to be a `Hash`, but `Reading` isn't one.
+   --> tests/a_bound_with_other_arguments_than_the_impl_is_refused.nika:65:1
+    |
+ 65 | fn measured[S: Indexed[Reading]](s: S) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Indexed` declares `[K: Hash]`, so every argument written for `K` has to be one (ADR-generic-traits-v1 D1).
+    = help: Write a type that is a `Hash` for `K`.
+error[NK1164]: `fill` needs a `Store[String]` here, but `Tally` is a `Store[i64]`.
+   --> tests/a_bound_with_other_arguments_than_the_impl_is_refused.nika:71:2
+    |
+ 71 | 	fill(t)
+    |  ^^^^^^^
+    |
+    = note: `fill` declares `[S: Store[String]]`, and a type implements a trait once: the `impl` of `Store` for `Tally` writes `[i64]`, not `[String]`.
+    = help: Pass a type whose `impl` writes `Store[String]`, or bound by `Store[i64]`.
+3 type errors

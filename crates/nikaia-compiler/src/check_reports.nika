@@ -124,6 +124,32 @@ impl CheckState {
 		}
 	}
 
+	/// **`NK1164`: a bound with other arguments than the type's `impl`**
+	/// (ADR-generic-traits-v1 D6, D4): `[S: Store[String]]` is met only by an
+	/// `impl Store[String]` for the type passed, and a type implements a trait
+	/// once, so the `impl` it has decides. `unmet` is what
+	/// `bindings_read_off_impls` found: (parameter, trait, the bound's
+	/// arguments, the `impl`'s).
+	fn a_bound_with_other_arguments(
+		ref mut self,
+		key: ref String,
+		bound: ref collections::BTreeMap[String, Ty],
+		unmet: ref Vec[(String, String, String, String)],
+		span: ref Span,
+	) sync {
+		for (parameter, trait_name, wanted, given) in unmet {
+			let held = bound.get(parameter) ?? continue
+			let actual = held.shown()
+			self.findings.push(check_refusal(
+				"NK1164",
+				span,
+				f"`{key}` needs a `{trait_name}[{wanted}]` here, but `{actual}` is a `{trait_name}[{given}]`.",
+				[f"`{key}` declares `[{parameter}: {trait_name}[{wanted}]]`, and a type implements a trait once: the `impl` of `{trait_name}` for `{actual}` writes `[{given}]`, not `[{wanted}]`."],
+				f"Pass a type whose `impl` writes `{trait_name}[{wanted}]`, or bound by `{trait_name}[{given}]`.",
+			))
+		}
+	}
+
 	/// **A change to a binding that was not declared `mut`** (ADR-views-v5 D3;
 	/// `NK1138` for a parameter, `NK1139` for a `let`). Said once per binding:
 	/// a body that changes one usually does so several times. Only where the

@@ -334,6 +334,11 @@ pub struct CheckFacts {
 	pub stored_handles: collections::BTreeSet[i64],
 	/// `P { a }` over such a name, by the struct literal and the field.
 	pub stored_handle_fields: collections::BTreeSet[(i64, String)],
+	/// **A text name assigned whole to another and read again afterwards**
+	/// (Part I: the assigned value is its own, #3983): `before = prev`, by
+	/// the read's id. Where both names hold their text with a handle the
+	/// lowering duplicates it; at the last read it moves.
+	pub texts_read_again: collections::BTreeSet[i64],
 	/// **A handle handed on at its last use is moved, not duplicated**
 	/// (ADR-312 D2, #1502): a call's argument naming one that nothing reads
 	/// afterwards, by the argument's id. Taken out of `stored_handles`,
@@ -1587,6 +1592,7 @@ impl CheckFacts {
 			kept_fn_fields: collections::BTreeSet(),
 			stored_handles: collections::BTreeSet(),
 			stored_handle_fields: collections::BTreeSet(),
+			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
