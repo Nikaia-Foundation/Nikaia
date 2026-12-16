@@ -2405,8 +2405,6 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) const SV_SIMPLEX_TEST_U_LE: u32 = 12;
-
 pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
     let p: i64 = 1073741824;
     let atoms = vec![sv_simplex_test_le(&vec![-1], 1), sv_simplex_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 0, 1], 0), sv_simplex_test_le(&vec![0, 0, 0, 0, -1, -1], 2), sv_simplex_test_le(&vec![0, 0, 0, 0, 1], -1)];
@@ -2415,6 +2413,7 @@ pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
     let limit = lg_budget();
     #[allow(unused_mut)] let mut theory = sv_simplex(vec![String::from("x"), String::from("y"), String::from("z"), String::from("w"), String::from("u"), String::from("v")]);
     theory.big_budget = budget;
+    let u_le = sv_lit(6u32, false);
     let mut out = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut theory = theory;
     let mut stage = 1;
     while stage <= 2 {
@@ -2428,7 +2427,7 @@ pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("stage {}: {}, work {}, resumed {}\n", stage, sv_simplex_test_said_by(&got), theory.big_work, theory.resumed)));
         theory.backtrack(0);
         theory.push_level();
-        theory.assert(SV_SIMPLEX_TEST_U_LE, &mut book);
+        theory.assert(u_le, &mut book);
         let back = theory.check(true, &limit, &mut book);
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("u <= -1: {}, returned {}\n", sv_simplex_test_said_by(&back), theory.returned)));
         theory.backtrack(0);
