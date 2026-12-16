@@ -2399,7 +2399,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                         None => None,
                     };
                     local.inner = walked_list(iter, ask, walk);
-                    local.unkept = !streamed && (only_own_text(&kinds) && !rooted_in_a_parameter(iter, ask, walk) || views_a_temporary(iter, ask, walk));
+                    local.unkept = !streamed && (only_own_text(&kinds) && walked.is_none() && !rooted_in_a_parameter(iter, ask, walk) || views_a_temporary(iter, ask, walk));
                     local.walked = !takes && a_walked_place(iter) && (walk.local_walks || rooted_in_a_parameter(iter, ask, walk));
                     local.lent_walk = if takes { None } else { lent_walked_list(iter, ask, walk) };
                     local.walked_list = list_of_elements(iter, ask, walk);

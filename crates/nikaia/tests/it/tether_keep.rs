@@ -11,25 +11,18 @@
 //! `a_map_of_views_that_drops_entries_in_a_loop_holds_each_view`,
 //! `a_loader_with_nothing_written_above_it_needs_no_word`,
 //! `one_line_of_a_mapped_file_handed_back_keeps_the_mapping`, and those of the
-//! container that drops entries. Here is only what their lowering writes, and
-//! `chain`, which still runs here: written without `ref`, its `return s.value`
-//! of a `for` element's field is refused (NK1104).
+//! container that drops entries, and `a_keep_is_forwarded_two_frames_up`
+//! (#2860). Here is only what their lowering writes.
 //!
 //! The programs that need no files - a buffer moved, copied or assigned again -
 //! are run as behaviour tests in `tests/language/src/tether_keep.nika`; here
 //! only what their lowering writes is checked.
 
-use crate::common;
-use nikaia::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use std::process::Command;
 
 use nikaia::emit::{Build, emit_program};
 use nikaia::parser::parse_to_ast;
-
-const APP_CONF: &str = "# settings\nhost = example.org\nport = 8080\ninclude = extra.conf\n";
-const EXTRA_CONF: &str = "mode = fast\nhost = override.org\n";
 
 fn lowered(source: &str, how: Build) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -40,68 +33,6 @@ fn lowered(source: &str, how: Build) -> String {
 /// (ADR-pointers-v1 D2), which names a lint, not an `unsafe` the code holds.
 fn code(rust: &str) -> String {
     String::from(rust.replace("unused_unsafe", ""))
-}
-
-/// Compile the lowering and run it in a directory holding the two files.
-fn ran(purpose: &str, source: &str, how: Build) -> String {
-    let rust = lowered(source, how);
-    let dir = common::scratch_dir(&format!("tether-{purpose}"));
-    std::fs::write(dir.join("app.conf"), APP_CONF).expect("write app.conf");
-    std::fs::write(dir.join("extra.conf"), EXTRA_CONF).expect("write extra.conf");
-    let path = dir.join("program.rs");
-    std::fs::write(&path, &rust).expect("write the Rust");
-    let binary = dir.join("program");
-    let compiled = common::compile(
-        &path,
-        &[
-            "--crate-type",
-            "bin",
-            "-o",
-            binary.to_str().expect("utf-8 path"),
-        ],
-    );
-    assert!(
-        compiled.status.success(),
-        "{purpose} did not compile:\n{}\n--- emitted ---\n{rust}",
-        String::from_utf8_lossy(&compiled.stderr)
-    );
-    let out = Command::new(&binary)
-        .current_dir(&dir)
-        .output()
-        .expect("run it");
-    assert!(
-        out.status.success(),
-        "{purpose} failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let printed = String::from_utf8_lossy(&out.stdout).trim().to_text();
-    std::fs::remove_dir_all(&dir).ok();
-    printed
-}
-
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
-    let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
-}
-
-/// Both settings, the same output, and no refusal on the way.
-fn runs(purpose: &str, source: &str, expected: &str) {
-    assert!(
-        findings(source).is_empty(),
-        "{purpose}: {:#?}",
-        findings(source)
-    );
-    {
-        let how = Build::default();
-        assert_eq!(ran(purpose, source, how), expected, "{purpose} at {how:?}");
-    }
 }
 
 const LOADER: &str = r##"use std::fs
@@ -128,40 +59,6 @@ fn main() throws {
     for s in load("app.conf") {
         println(f"{s.key} -> {s.value}")
     }
-}
-"##;
-
-const CHAIN: &str = r##"use std::fs
-
-struct Setting {
-    key: ref String,
-    value: ref String,
-}
-
-fn load(path: String) -> Vec[Setting] throws {
-    let text = fs::read_to_string(path, fs::Root::Anywhere)
-    let stamp = fs::read_to_string("extra.conf", fs::Root::Anywhere)
-    let mut settings: Vec[Setting] = []
-    for line in text.lines() {
-        let parts: Vec[ref String] = line.split("=").collect()
-        if parts.len() == 2 {
-            settings.push(Setting { key: parts[0].trim(), value: parts[1].trim() })
-        }
-    }
-    println(f"stamp has {stamp.len()} bytes")
-    return settings
-}
-
-fn host_of(path: String) -> ref String throws {
-    let settings = load(path)
-    for s in settings {
-        if s.key == "host" { return s.value }
-    }
-    return "localhost"
-}
-
-fn main() throws {
-    println(host_of("app.conf"))
 }
 "##;
 
@@ -212,12 +109,6 @@ fn main() throws {
     println(f"{last_seen.len()} lines remembered")
 }
 "##;
-
-/// Two frames up, and a pause after the buffer exists: the keep is forwarded, and nothing is a closure that could not pause.
-#[test]
-fn chain() {
-    runs("chain", CHAIN, "stamp has 32 bytes\nexample.org");
-}
 
 /// **The shape of what is written**, for the three representations: plain
 /// borrows of the caller's keep, a packed value for the task, a held view.

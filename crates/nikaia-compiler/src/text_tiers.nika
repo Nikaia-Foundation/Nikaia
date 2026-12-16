@@ -3972,8 +3972,12 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.inner = walked_list(iter, ask, walk)
 					// A line of a stream is kept by its buffer's count, not
 					// copied as a temporary's view is (D10).
+					// **An element that is a struct of the program holds no
+					// text of the list's** (ADR-tether-v1 D2, D23, #2860):
+					// its fields are their positions, a view field views
+					// what the struct's text is kept by, as `xs[0].f` does.
 					local.unkept = !streamed
-						&& ((only_own_text(kinds) && !rooted_in_a_parameter(
+						&& ((only_own_text(kinds) && walked == null && !rooted_in_a_parameter(
 							iter,
 							ask,
 							walk,
