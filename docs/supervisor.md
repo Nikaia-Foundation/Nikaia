@@ -230,7 +230,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   followed). It is responsible for the outcome: `develop` green, and every
   queued ref landed or handed back to its lane with a reason (a comment on
   the lane's issue or a `red` issue naming the ref). Without a red session
-  nothing lands; the queue waits.
+  nothing lands; the queue waits. No ref waits unseen: the red session's CI
+  watcher also wakes it on each new queue tip ahead of `develop` and again on
+  one that has waited over three hours, and each round starts from the whole
+  `--queue-list`, not from the lanes it last took. A red `develop` holds
+  only refs that touch what is red; a ref that merges clean and touches no
+  compiler, `std` or test source (a website page, a document) is landed
+  while the red fix runs.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
   straight to `develop` from 2026-12-01 to 2026-12-14, since then through
   the queue above). A
