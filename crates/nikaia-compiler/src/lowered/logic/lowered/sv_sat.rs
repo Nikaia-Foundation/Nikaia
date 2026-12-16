@@ -243,7 +243,7 @@ impl SvSat {
     }
     pub(crate) fn propagate(&mut self) -> i64 {
         while self.head < self.trail.len() as i64 {
-            let p = *(&self.trail[nikaia_std::index::at(self.head)]);
+            let p = *unsafe { nikaia_std::proven::read(&self.trail, (self.head) as usize) };
             self.head = unsafe { nikaia_std::proven::add::<i64>(self.head, 1) };
             self.stats.propagations += 1;
             let f = p ^ 1u32;
@@ -348,7 +348,7 @@ impl SvSat {
                 let v = sv_sat_var(q);
                 if *(&self.seen[nikaia_std::index::at(v)]) { continue; }
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
-                if *(&self.level[nikaia_std::index::at(v)]) == 0 {
+                if *unsafe { nikaia_std::proven::read(&self.level, (v) as usize) } == 0 {
                     zero.push_in(v, nikaia_std::block::place::Block);
                     continue;
                 }
@@ -371,7 +371,7 @@ impl SvSat {
         hints.reserve(zero.iter().size_hint().0); for v in zero.iter() {
             let v = *v;
             hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(v)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
-            { let __nikaia_stored = false; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
+            { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
         }
         let mut r = unsafe { nikaia_std::proven::sub::<i64>(chain.len() as i64, 1) };
         while r >= 0 {

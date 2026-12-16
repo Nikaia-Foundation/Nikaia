@@ -2328,10 +2328,10 @@ impl EmitState {
             },
             _ => { },
         }
-        Ok(match func {
+        match func {
             Expr::Path(segments, _) => { return Ok(self.emit_call_by_path(world, walk, out, host, segments, args, config, depth, flow, scope)?); },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2509,7 +2509,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_supervised<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        Ok(match func {
+        match func {
             Expr::Path(segments, _) => {
                 if segments.len() != 2 || args.len() != 1 { return Ok(false); }
                 if emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "SharedMut" && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "any_order" && config.is_empty() { return Ok(self.emit_call_by_name(world, walk, out, host, "SharedMut", args, config, depth, flow, scope)?); }
@@ -2532,7 +2532,7 @@ impl EmitState {
                 return Ok(true);
             },
             _ => return Ok(false),
-        })
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

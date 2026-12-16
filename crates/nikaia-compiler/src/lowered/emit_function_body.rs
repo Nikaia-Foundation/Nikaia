@@ -55,6 +55,16 @@ pub(crate) fn emit_is_a_throw(stmt: &Stmt) -> bool {
     }
 }
 
+pub(crate) fn emit_never_a_value_statement(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Expr(expr) => match expr {
+            Expr::If { .. } => false,
+            _ => never_a_value(expr),
+        },
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_is_a_return_tail(tail: &EmitTail) -> bool { matches!(tail, EmitTail::Return) }
 
 impl EmitState {
@@ -133,7 +143,7 @@ impl EmitState {
             let stmt = (&body.stmts[nikaia_std::index::at(index)]);
             out.push(&inner_pad);
             let here = tail.at(i, last);
-            let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node) && !emit_a_never_statement(&self.facts, &stmt.node);
+            let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_never_a_value_statement(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node) && !emit_a_never_statement(&self.facts, &stmt.node);
             let binds = wrap && self.a_tail_that_enters_a_grammar(world, &stmt.node);
             self.write_keep_prelude(walk, out, key, stmt.span.start as i64, depth + 1);
             self.emit_async_joins(walk, out, stmt.span.start as i64, &inner_pad);

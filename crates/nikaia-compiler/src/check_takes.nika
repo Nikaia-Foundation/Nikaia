@@ -371,7 +371,11 @@ impl CheckState {
 		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
 		let mut element = value
 		let mut fields: String = ""
-		let mut peeling = to.starts_with("stored in") || to.starts_with("passed to")
+		// So is one put into a tuple (#3516), unless a view slot lends it:
+		// that is known only once the tuple's own slot is, so its `NK1131`
+		// waits for the body's end (`element_parts_in_tuples_said`).
+		let into_a_tuple = to.starts_with("put into a tuple")
+		let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
@@ -408,14 +412,37 @@ impl CheckState {
 		let read = f"{element_read}{fields}"
 		let whose = if fields == "" { "an element" } else { "part of an element" }
 		let notes: Vec[String] = [f"`{element_read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
-		self.findings.push(check_refusal(
+		let refusal = check_refusal(
 			"NK1131",
 			span,
 			f"You can't give away `{read}` here: it is {whose} of `{list}`, which keeps it.",
 			notes,
 			f"Write `{read}.clone()` for a copy.",
-		))
+		)
+		if into_a_tuple && fields != "" {
+			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
+			return false
+		}
+		self.findings.push(refusal)
 		return true
+	}
+
+	/// **The parts of a list's element put into a tuple no view slot lent**
+	/// (#3516): `es.push((1, ns[0].raw))` gives away what `ns` keeps, as
+	/// `(1, ns[0])` does; `(1, ns[0].raw)` under `(i64, ref String)`, or
+	/// matched against a text literal, only reads it. Asked where the body
+	/// ends, when every tuple's slot is known.
+	fn element_parts_in_tuples_said(ref mut self) sync {
+		let held = self.flow.element_parts_in_tuples.clone()
+		self.flow.element_parts_in_tuples = []
+		for (key, refusal) in held {
+			if self.facts.lent_reads.contains(key)
+				|| self.facts.text_parts.contains_key(key)
+				|| self.facts.nullable_args.contains_key(key) {
+					continue
+				}
+			self.findings.push(refusal)
+		}
 	}
 
 	/// **An element of a list as a place** (ADR-views-v5 D18, #1208): `w[1]`,
