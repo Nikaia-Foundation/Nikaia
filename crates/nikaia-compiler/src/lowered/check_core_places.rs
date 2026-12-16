@@ -912,12 +912,29 @@ pub(crate) fn check_pos_text_named(state: &CheckState, world: &CheckWorld<'_, '_
         _ => false,
     };
     if !named { return None; }
-    Some(CheckPosText { key: check_core_places_text_key(state, world, text), text: text.clone(), chosen: false, cursor: false })
+    Some(CheckPosText { key: check_core_places_text_key(state, world, text), text: text.clone(), chosen: false, cursor: false, inline: false })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_pos_texts_either(one: &CheckPosText, other: &CheckPosText) -> CheckPosText { CheckPosText { key: nikaia_std::block::Text::from(one.key.to_string()), text: one.text.clone(), chosen: one.chosen || other.chosen || one.key != other.key || one.cursor != other.cursor, cursor: one.cursor } }
+pub(crate) fn check_pos_text_placed(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, text: &Expr) -> Option<CheckPosText> {
+    let named: Option<CheckPosText> = check_pos_text_named(state, world, text);
+    if named.is_some() { return std::convert::identity(named); }
+    let receiver: &Expr = match text {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+        _ => return None,
+    };
+    let key: String = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if key != "str::before" && key != "str::after" && key != "str::between" { return None; }
+    Some(CheckPosText { key: format!("inline:{}", written_expression(world.words, text)), text: text.clone(), chosen: false, cursor: false, inline: true })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_texts_either(one: &CheckPosText, other: &CheckPosText) -> CheckPosText { CheckPosText { key: nikaia_std::block::Text::from(one.key.to_string()), text: one.text.clone(), chosen: one.chosen || other.chosen || one.key != other.key || one.cursor != other.cursor, cursor: one.cursor, inline: one.inline || other.inline } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -939,14 +956,14 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if key == "str::start" || key == "str::end" || key == "str::find" || key == "str::rfind" { return check_pos_text_named(state, world, receiver); }
-            if key == "regex::Regex::find" && args.len() == 1 { return check_pos_text_named(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+            if key == "str::start" || key == "str::end" || key == "str::find" || key == "str::rfind" { return check_pos_text_placed(state, world, receiver); }
+            if key == "regex::Regex::find" && args.len() == 1 { return check_pos_text_placed(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
             if key == "text::Pos::forward" || key == "text::Pos::back" { return check_pos_text_of(state, world, receiver); }
             if key == "text::Cursor::at" {
                 let made: Option<CheckPosText> = check_pos_text_of(state, world, receiver);
                 if made.is_some() { return std::convert::identity(made); }
                 let held: CheckPosText = match check_pos_text_named(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(CheckPosText { key: nikaia_std::block::Text::from(held.key.to_string()), text: held.text.clone(), chosen: false, cursor: true });
+                return Some(CheckPosText { key: nikaia_std::block::Text::from(held.key.to_string()), text: held.text.clone(), chosen: false, cursor: true, inline: false });
             }
             return None;
         },
@@ -1298,7 +1315,7 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
 pub(crate) fn check_pos_parameter_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, frame: &[CheckLocal], args: &[FnArg], at: i64) -> CheckPosText {
     let named = (&args[nikaia_std::index::at(at)]).name;
     let key = format!("{}:{}", (&frame[nikaia_std::index::at(at)]).id, world.words.resolve(named));
-    CheckPosText { key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
+    CheckPosText { key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false, inline: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1425,7 +1442,7 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
         return;
     }
     if key == "text::Pos::bytes" {
-        if state.inside_an_action.is_some() && check_pos_text_of(&state, world, receiver).is_none() { state.facts.pos_input_bytes.insert(id_of(expr) as i64); }
+        if state.inside_an_action.is_some() && nikaia_std::index::or(check_pos_text_of(&state, world, receiver).as_ref().map(|__nikaia_it| __nikaia_it.inline), || true) { state.facts.pos_input_bytes.insert(id_of(expr) as i64); }
         return;
     }
     if key == "str::before" || key == "str::after" || key == "str::between" || key == "str::split_at" {
@@ -1440,7 +1457,8 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_scalars(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, receiver: &Expr, span: &Span) {
-    let held: Option<CheckPosText> = check_pos_text_of(&state, world, receiver);
+    let mut held: Option<CheckPosText> = check_pos_text_of(&state, world, receiver);
+    if nikaia_std::index::or(held.as_ref().map(|__nikaia_it| __nikaia_it.inline), || false) { held = None; }
     let shown = written_expression(world.words, receiver);
     let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: its scalars are counted in the text it came from, which the compiler follows through names and branches (ADR-text-positions-v3 D5, D11).")];
     let help: String = String::from("Take the position from the text it counts in: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; or read `.bytes()`, which needs no text."); #[allow(clippy::redundant_locals)] let notes = notes;
@@ -1486,6 +1504,10 @@ pub(crate) fn check_pos_move(state: &mut CheckState, world: &CheckWorld<'_, '_, 
         return;
     }
     let text: CheckPosText = match held { Some(__nikaia_value) => __nikaia_value, None => return };
+    if text.inline && !text.chosen {
+        state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but it is a position of `{}`, a cut written inline that no name holds: a position moves only in the text it was taken from.", shown, way, written_expression(world.words, &text.text)), notes, Some(help)));
+        return;
+    }
     if text.chosen {
         state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but it is a position of a text chosen at run time: a position moves only in one text.", shown, way), notes, Some(help)));
         return;
@@ -1516,8 +1538,8 @@ pub(crate) fn check_pos_in_text(state: &mut CheckState, world: &CheckWorld<'_, '
         state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of a text chosen at run time.", shown, doing, at), notes, Some(help)));
         return false;
     }
-    let own: CheckPosText = match check_pos_text_named(&state, world, text) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if own.key == held.key { return true; }
+    let own: CheckPosText = match check_pos_text_placed(&state, world, text) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if own.key == held.key { return !own.inline; }
     let of = written_expression(world.words, &held.text); #[allow(clippy::redundant_locals)] let notes = notes;
     if of == shown {
         let renewed: Vec<String> = vec![String::from("A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).")];

@@ -13,7 +13,7 @@ pub struct EmitKeptCall {
     pub call: Expr,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
     pub words: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,

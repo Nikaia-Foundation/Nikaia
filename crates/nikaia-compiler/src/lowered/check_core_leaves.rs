@@ -703,6 +703,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         found = check_core_expr(state, world, host, given, span);
+        if !lending { check_core_ops_a_boxed_move(state, world, given, &found); }
         if !lending && state.a_made_element_lent(world, given, &nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

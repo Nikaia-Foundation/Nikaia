@@ -96,7 +96,7 @@ pub fn crossing(ty: &Ty, walking: &Walking<'_, '_>) -> Crossing {
     crossing_walk(ty, walking, &mut seen, CROSSING_DEPTH)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Walking<'a, 'a1> {
     pub own: &'a Ledger,
     pub library: &'a1 Ledger,

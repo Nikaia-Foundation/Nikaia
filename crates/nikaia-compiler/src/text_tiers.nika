@@ -6166,6 +6166,10 @@ struct TierLate {
 	/// read in another branch of the same choice is not after it.
 	branch_args: Vec[TierLateArm],
 	branches: i64,
+	/// **The `if`s without an `else` being walked** (#3875), innermost
+	/// last: the branches around each, and how much waited before it, in
+	/// `branch_args` inside a branch and in `pending` outside one.
+	alone: Vec[(i64, i64)],
 	/// The functions of this program whose result may hold a view of a text
 	/// handed to them, by key, and the methods among them by name (ADR-views-v5
 	/// D8).
@@ -6244,6 +6248,7 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		params_from: 0,
 		params_upto: 0,
 		branch_args: [],
+		alone: [],
 		branches: 0,
 		viewing: collections::BTreeSet(),
 		viewing_methods: collections::BTreeSet(),
@@ -6393,6 +6398,7 @@ fn late_body(body: ref Block, names: Vec[String], ask: ref TierAsk, mut late: Ti
 	late.pending = []
 	late.branch_args = []
 	late.branches = 0
+	late.alone = []
 	late.views.clear()
 	late.viewers.clear()
 	late.held.clear()
@@ -6551,6 +6557,32 @@ fn late_defer(arm: TierLateArm, mut late: TierLate) {
 	}
 }
 
+/// **A `return` ends the branch it stands in** (#3875): what was handed
+/// over since the branch began is not read after it on this path, and a
+/// read in another branch or after the choice is on another path. The
+/// branch is the innermost `if` without an `else`, or else the innermost
+/// branch of a choice. Inside a lambda or a task the `return` leaves only
+/// that.
+fn late_returned(mut late: TierLate) {
+	if late.leaving > 0 {
+		return
+	}
+	let mut inside = -1
+	let mut waited = 0
+	if late.alone.len() > 0 {
+		let (branches, before) = late.alone[late.alone.len() - 1]
+		inside = branches
+		waited = before
+	}
+	if inside == late.branches && inside > 0 {
+		late.branch_args.truncate(waited)
+	} else if inside == late.branches && inside == 0 {
+		late.pending.truncate(waited)
+	} else if late.branches > 0 {
+		late.branch_args = []
+	}
+}
+
 /// The branches of a choice begin: what waits from inside each is gathered
 /// apart from the others.
 fn late_branches_opened(mut late: TierLate) -> Vec[TierLateArm] {
@@ -6650,6 +6682,7 @@ fn late_stmt(stmt: ref Stmt, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 			late.leaving += 1
 			late_maybe(value, ask, late)
 			late.leaving -= 1
+			late_returned(late)
 		}
 		Stmt::Expr(inner) => late_expr(inner, leaf, ask, late),
 		else => {},
@@ -6718,7 +6751,10 @@ fn late_expr(expr: ref Expr, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			late_expr(cond, false, ask, late)
 			if else_branch == null {
+				let waited = if late.branches > 0 { late.branch_args.len() } else { late.pending.len() }
+				late.alone.push((late.branches, waited))
 				late_block(then_branch, false, ask, late)
+				late.alone.pop()
 				return
 			}
 			let otherwise = else_branch ?? return

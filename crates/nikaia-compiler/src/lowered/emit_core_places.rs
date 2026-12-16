@@ -403,7 +403,7 @@ impl EmitState {
         let mut lent: &'static str = "";
         if (copies || viewed) && !emit_place_already_lent(world, base) { lent = ".as_ref()"; }
         let mut place = format!("__nikaia_it.{}", field);
-        if self.facts.boxed_reads.contains(&node_key(node)) { place = format!("(*__nikaia_it.{})", field); }
+        if self.facts.boxed_reads.contains(&node_key(node)) { if !copies && !viewed && !emit_place_already_lent(world, base) { place = format!("nikaia_std::boxed::open(__nikaia_it.{})", field); } else { place = format!("(*__nikaia_it.{})", field); } }
         let reach = self.emit_place_reach(base, &place, flattens);
         self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
         out.push(&format!("{}.{}(|__nikaia_it| {})", lent, how, reach));

@@ -106,8 +106,8 @@ fn width_of_method(
 		&& !name.starts_with("truncating_")
 		&& !name.starts_with("bits_as_")
 		&& !name.starts_with("rotate_") {
-			return []
-		}
+		return []
+	}
 	return [f"`{name}`", f"({written_expression(world.words, receiver)} as {into}).{name}(…)"]
 }
 
@@ -341,6 +341,21 @@ impl CheckState {
 					}
 					return
 				}
+				// **A position is read in a unit it names** (ADR-text-positions-v3
+				// D11, #3486): a `text::Pos` has no text of its own, `p.bytes()`
+				// and `p.scalars()` are its numbers.
+				if name == "text::Pos" {
+					let mut message = f"You can't put a `text::Pos` in an `f\"…\"` hole."
+					let mut note = f"A hole is written as its value's text, and a position has none of its own: it is read as a number in a unit it names (ADR-text-positions-v3 D11). `{written}` is `text::Pos`."
+					let mut out = f"Write the number in the unit you mean: `{{{shown}.bytes()}}` or `{{{shown}.scalars()}}`."
+					if printed {
+						message = "You can't print a `text::Pos`."
+						note = f"A print call writes its value's text, and a position has none of its own: it is read as a number in a unit it names (ADR-text-positions-v3 D11). `{written}` is `text::Pos`."
+						out = f"Print the number in the unit you mean: `{shown}.bytes()` or `{shown}.scalars()`."
+					}
+					self.findings.push(check_refusal("NK1201", span, message, [note], out))
+					return
+				}
 				// **A struct or `enum` of a package this file `use`s** (#1422):
 				// its ledger says what it is made of, and the lowering writes
 				// a text form only for an error of it, as for one of this
@@ -359,8 +374,8 @@ impl CheckState {
 					&& !is_struct
 					&& !from_a_package
 					&& !world.own.types.contains_key(name) {
-						return
-					}
+					return
+				}
 				let own = world.own.implementations.get("Error")
 				if own != null && (own?.contains(name) ?? false) {
 					return
@@ -540,8 +555,8 @@ impl CheckState {
 			|| fallback.is_never()
 			|| a_plain_string(held)
 			|| self.a_word_by_its_kind(world, held) {
-				return
-			}
+			return
+		}
 		let name = match held {
 			Ty::Named { name, .. } => name.clone(),
 			else => return,
@@ -587,9 +602,9 @@ impl CheckState {
 			for leaf in self.value_leaves(world, value) {
 				if (self.arm_type_of(leaf) ?? Ty::Unknown) == text
 					&& self.a_place_of_a_lent_parameter(world, leaf) {
-						self.facts.lent_reads.insert(node_key(leaf))
-						self.flow.lent_tail_leaves.insert(node_key(leaf))
-					}
+					self.facts.lent_reads.insert(node_key(leaf))
+					self.flow.lent_tail_leaves.insert(node_key(leaf))
+				}
 			}
 			self.note_mixed(world, value, false)
 			return true

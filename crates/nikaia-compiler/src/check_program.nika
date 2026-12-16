@@ -68,6 +68,7 @@ fn check_program_impl[H: CheckHost](
 	target: ref Type,
 	methods: ref Vec[Spanned[Item]],
 	bounds: ref Vec[GenericParam],
+	inherent: bool,
 ) sync {
 	// **An `impl`'s parameters carry the bounds their slots write**
 	// (ADR-295 D20): `impl Table[K: Hash, V]` answers `K`'s members by
@@ -95,7 +96,7 @@ fn check_program_impl[H: CheckHost](
 	for method in methods {
 		state.enclosing = outer.clone()
 		state.subject_arguments = arguments.clone()
-		check_function_function(state, world, host, method.node, method.span, named)
+		check_function_function(state, world, host, method.node, method.span, named, inherent)
 	}
 	state.enclosing.clear()
 	state.subject_arguments = []
@@ -130,7 +131,7 @@ fn check_program_program[H: CheckHost](
 				state.an_entry_point(world, item.node, item.span, false)
 				// **`main`'s parameters are the command line** (ADR-cli-v1 D2).
 				state.main_parameters(world, item.node, item.span)
-				check_function_function(state, world, host, item.node, item.span, null)
+				check_function_function(state, world, host, item.node, item.span, null, false)
 			},
 			Item::Struct { fields, .. } => {
 				for field in fields {
@@ -161,7 +162,10 @@ fn check_program_program[H: CheckHost](
 					}
 					state.a_trait_nothing_declares(world.here, world, written, item.span)
 				}
-				check_program_impl(state, world, host, target, methods, bounds)
+				// **Only an `impl` of the type's own** (#3939): a trait's
+				// method answers the trait's `&self`.
+				let inherent = trait_name == null && target.generics.is_empty()
+				check_program_impl(state, world, host, target, methods, bounds, inherent)
 				state.inside_a_drop = false
 			},
 			Item::Test { body, .. } => {
@@ -272,7 +276,7 @@ fn check_program_turns[H: CheckHost](
 		let before = state.findings.len()
 		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
 		state.flow.unrolling = CheckUnrolling { on: on.clone(), field: field.clone() }
-		check_function_function(state, world, host, item, span, null)
+		check_function_function(state, world, host, item, span, null, false)
 		state.flow.unrolling = outer
 		// **What the generic walk already said is not said again.** The same
 		// body was walked once with nothing known, and a message from that

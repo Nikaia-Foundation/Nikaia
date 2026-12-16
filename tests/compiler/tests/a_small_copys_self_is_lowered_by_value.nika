@@ -1,0 +1,130 @@
+// **A small copy's read-only `self` is lowered by value** (#3939): a copy
+// of at most 16 bytes, in its own `impl`, takes `self` as Rust's by-value
+// `self`, so the body has its fields in registers. A larger copy, a type
+// that does not copy, `mut self`, a trait's method and a result that is no
+// copy keep `&self`. The same methods run here, and print as before.
+use std::env
+use std::fs
+use std::process
+
+struct Pair {
+	a: i64,
+	b: i64,
+}
+
+struct Small {
+	x: i32,
+	on: bool,
+}
+
+struct Wide {
+	a: i64,
+	b: i64,
+	c: i64,
+}
+
+struct Named {
+	name: String,
+}
+
+trait Total {
+	fn total(self) -> i64
+}
+
+impl Pair {
+	fn sum(self) -> i64 sync {
+		return self.a + self.b
+	}
+
+	fn swapped(self) -> Pair sync {
+		return Pair { a: self.b, b: self.a }
+	}
+
+	fn both(self) -> (Pair, Pair) sync {
+		let kept = self
+		return (kept, self.swapped())
+	}
+
+	fn shown(self) -> String {
+		return f"{self.a}/{self.b}"
+	}
+
+	fn grow(mut self) sync {
+		self.a += 1
+	}
+}
+
+impl Small {
+	fn value(self) -> i32 sync {
+		return if self.on { self.x } else { 0 }
+	}
+}
+
+impl Wide {
+	fn all(self) -> i64 sync {
+		return self.a + self.b + self.c
+	}
+}
+
+impl Named {
+	fn size(self) -> i64 sync {
+		return self.name.len()
+	}
+}
+
+impl Total for Pair {
+	fn total(self) -> i64 {
+		return self.sum()
+	}
+}
+
+fn add(p: Pair) -> i64 sync {
+	return p.sum()
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// How the lowered text declares `method`'s receiver, up to its `)`.
+fn signature(rust: String, method: String) -> String {
+	for line in rust.lines() {
+		let (_, after) = line.split_once(f"fn {method}(") ?? continue
+		if line.contains("{") {
+			let (params, _) = after.split_once(")") ?? continue
+			return f"fn {method}({params})"
+		}
+	}
+	return f"no {method}"
+}
+
+fn main() throws {
+	let mut p = Pair { a: 1, b: 2 }
+	let (q, r) = p.both()
+	p.grow()
+	println(f"{p.sum()} {q.sum()} {r.a} {add(p)} {p.total()} {p.shown()}")
+	println(f"{Small { x: 7, on: true }.value()} {Wide { a: 1, b: 2, c: 3 }.all()} {Named { name: "ab" }.size()}")
+
+	let tmp = fs::scratch()
+	fs::write(
+		"p.nika",
+		tmp,
+		"struct Pair {\n\ta: i64,\n\tb: i64,\n}\n\nstruct Small {\n\tx: i32,\n\ton: bool,\n}\n\nstruct Wide {\n\ta: i64,\n\tb: i64,\n\tc: i64,\n}\n\nstruct Named {\n\tname: String,\n}\n\ntrait Total {\n\tfn total(self) -> i64\n}\n\nimpl Pair {\n\tfn sum(self) -> i64 sync {\n\t\treturn self.a + self.b\n\t}\n\n\tfn swapped(self) -> Pair sync {\n\t\treturn Pair { a: self.b, b: self.a }\n\t}\n\n\tfn both(self) -> (Pair, Pair) sync {\n\t\tlet kept = self\n\t\treturn (kept, self.swapped())\n\t}\n\n\tfn shown(self) -> String {\n\t\treturn f\"{self.a}/{self.b}\"\n\t}\n\n\tfn grow(mut self) sync {\n\t\tself.a += 1\n\t}\n}\n\nimpl Small {\n\tfn value(self) -> i32 sync {\n\t\treturn if self.on { self.x } else { 0 }\n\t}\n}\n\nimpl Wide {\n\tfn all(self) -> i64 sync {\n\t\treturn self.a + self.b + self.c\n\t}\n}\n\nimpl Named {\n\tfn size(self) -> i64 sync {\n\t\treturn self.name.len()\n\t}\n}\n\nimpl Total for Pair {\n\tfn total(self) -> i64 {\n\t\treturn self.sum()\n\t}\n}\n\n"
+			+ "fn main() {}\n",
+	)
+	let lowered = process::run(
+		toolchain(),
+		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	for method in ["sum", "swapped", "both", "shown", "grow", "value", "all", "size", "total"] {
+		println(signature(rust, method))
+	}
+}

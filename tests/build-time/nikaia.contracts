@@ -304,6 +304,7 @@ fields = ["a: i64", "tags: ref Array[ref String]"]
 compares = true
 equates = true
 hashes = true
+copies = true
 tethered = ["tags"]
 
 [type."FixedMapShade"]

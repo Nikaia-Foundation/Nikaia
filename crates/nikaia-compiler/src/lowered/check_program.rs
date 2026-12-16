@@ -40,7 +40,7 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam]) {
+pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for name in host.impl_parameters(target) {
         let mut traits: Vec<String> = vec![];
@@ -60,7 +60,7 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
     for method in methods.iter() {
         state.enclosing = outer.copy_owned();
         state.subject_arguments = arguments.copy_owned();
-        check_function_function(state, world, host, &method.node, &method.span, (named).as_deref());
+        check_function_function(state, world, host, &method.node, &method.span, (named).as_deref(), inherent);
     }
     state.enclosing.clear();
     state.subject_arguments = vec![];
@@ -84,7 +84,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             Item::Fn { .. } => {
                 state.an_entry_point(world, &item.node, &item.span, false);
                 state.main_parameters(world, &item.node, &item.span);
-                check_function_function(state, world, host, &item.node, &item.span, None);
+                check_function_function(state, world, host, &item.node, &item.span, None, false);
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
@@ -106,7 +106,8 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                     if written == "Fatal" { state.a_fatal_type_that_is_no_error(world, &owner, &item.span); }
                     state.a_trait_nothing_declares(&world.here, world, &written, &item.span);
                 }
-                check_program_impl(state, world, host, target, methods, bounds);
+                let inherent = trait_name.is_none() && target.generics.is_empty();
+                check_program_impl(state, world, host, target, methods, bounds, inherent);
                 state.inside_a_drop = false;
             },
             Item::Test { body, .. } => { check_program_body(state, world, host, body); },
@@ -187,7 +188,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         };
         state.flow.unrolling = Some(CheckUnrolling { on: nikaia_std::block::Text::from(on.to_string()), field: field.clone() });
-        check_function_function(state, world, host, item, span, None);
+        check_function_function(state, world, host, item, span, None, false);
         state.flow.unrolling = outer;
         let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
         let mut at: i64 = 0;
