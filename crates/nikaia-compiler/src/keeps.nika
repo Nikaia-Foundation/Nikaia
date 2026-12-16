@@ -170,6 +170,18 @@ fn keeps_a_taking_walk(
 				Expr::Variable(word, _) => interner.resolve(word).clone(),
 				else => return,
 			}
+			// **A `for` over a list literal's local binds what it holds**
+			// (`literals_lend`, #3935): `let l = [text]`, then `for x in l {
+			// all.push(x) }` hands `text` on.
+			match walk.held[name] {
+				held => {
+					let reached = held.clone()
+					for bound in bindings {
+						alias(interner.resolve(bound).clone(), reached, walk.aliases)
+					}
+				},
+				null => {},
+			}
 			if !context.written_keeps.contains(name) {
 				return
 			}
@@ -636,6 +648,9 @@ fn keeps_held_of(
 				}
 			}
 		}
+		// A list or a tuple holds each element whole (#3935).
+		Expr::ListLit { items, .. } => held_items(items, interner, context, found),
+		Expr::Tuple(items, _) => held_items(items, interner, context, found),
 		Expr::Variable(ident, _) => {
 			let held = walk.held[interner.resolve(ident)] ?? return found
 			found.extend(held.clone())
@@ -654,6 +669,21 @@ fn keeps_held_of(
 		else => {},
 	}
 	return found
+}
+
+// The parameters a list or a tuple literal is given whole (#3935).
+fn held_items(
+	items: ref Vec[Expr],
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut found: collections::BTreeSet[String],
+) {
+	for item in items {
+		let held = parameter_named(item, interner, context) ?? continue
+		if keeps_held_by_a_literal(held, context) {
+			found.insert(held)
+		}
+	}
 }
 
 fn held_by_last(
@@ -847,6 +877,16 @@ fn keeps_viewed_of(
 		Expr::StructLit { .. } => found.extend(
 			keeps_lent_into_views(expr, interner, context, own, walk),
 		),
+		Expr::ListLit { .. } => found.extend(
+			keeps_lent_into_views(expr, interner, context, own, walk),
+		),
+		Expr::Tuple(_, _) => found.extend(keeps_lent_into_views(
+			expr,
+			interner,
+			context,
+			own,
+			walk,
+		)),
 		Expr::Variable(ident, _) => {
 			let viewing = walk.views[interner.resolve(ident)] ?? return found
 			found.extend(viewing.clone())
@@ -1462,20 +1502,32 @@ fn classify(
 			}
 		}
 		// **So does a list or a tuple literal every element it is given**
-		// (ADR-297 D13): `[h]` builds a list that holds `h`.
+		// (ADR-297 D13): `[h]` builds a list that holds `h`. **A parameter
+		// moved whole into one lends it while the list stays in the function**
+		// (`literals_lend`, ADR-views-v5 D5, #3935), as a struct literal's
+		// field does: `keeps_held_of` and `keeps_lent_into_views` keep it
+		// where the list leaves.
 		Expr::ListLit { items, .. } => {
 			for item in items {
-				if !walk.declared_views.contains(id_of(item) as i64) {
-					keep_part(item, interner, context, own, library, walk)
-				}
+				if !walk.declared_views.contains(id_of(item) as i64)
+					&& !keeps_held_by_a_literal(
+						parameter_named(item, interner, context) ?? "",
+						context,
+					) {
+						keep_part(item, interner, context, own, library, walk)
+					}
 				keep_lambda(item, interner, holes_of, context, walk)
 			}
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
-				if !walk.declared_views.contains(id_of(item) as i64) {
-					keep_part(item, interner, context, own, library, walk)
-				}
+				if !walk.declared_views.contains(id_of(item) as i64)
+					&& !keeps_held_by_a_literal(
+						parameter_named(item, interner, context) ?? "",
+						context,
+					) {
+						keep_part(item, interner, context, own, library, walk)
+					}
 				keep_lambda(item, interner, holes_of, context, walk)
 			}
 		}
@@ -2515,7 +2567,11 @@ fn keeps_lent_into_views(
 				}
 			}
 		}
-		else => {}
+		// **A list or a tuple literal carries the parameters it lends**
+		// (#3935): handed to a keeper, they leave with it.
+		Expr::ListLit { items, .. } => held_items(items, interner, context, found),
+		Expr::Tuple(items, _) => held_items(items, interner, context, found),
+		else => {},
 	}
 	return found
 }
