@@ -1,0 +1,19 @@
+// A `let mut` over `??` of a boxed field of a `let mut` value is a mutable
+// view of the field through its box (ADR-246 D2, #816), not the field taken
+// out of it into a temporary the view would outlive (ADR-327 D16, #3855).
+
+struct Code { pub result: Type? }
+
+struct Type { pub name: String, pub code: Code? }
+
+fn make() -> Type {
+	return Type { name: "b", code: Code { result: Type { name: "before", code: null } } }
+}
+
+fn main() throws {
+	let mut t = make()
+	let mut code = t.code ?? return
+	println(code.result?.name ?? "none")
+	code.result = Type { name: "through", code: null }
+	println(code.result?.name ?? "none")
+}

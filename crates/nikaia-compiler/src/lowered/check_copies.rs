@@ -131,3 +131,124 @@ impl CheckState {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn copies_scalar_bytes(name: &str) -> i64 {
+    match name {
+        "u8" | "i8" | "bool" => 1,
+        "u16" | "i16" => 2,
+        "i32" | "u32" | "f32" | "char" | "scalar" => 4,
+        "i64" | "u64" | "f64" | "usize" | "isize" => 8,
+        _ => 0,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn copies_aligned(at: i64, align: i64) -> i64 { (at + align - 1) / align * align }
+
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn lent_by_value<H: CheckHost>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, target: Option<&str>, args: &[FnArg], ret_type: Option<&Type>) -> bool {
+        let given = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !given.is_ref || given.is_mut || given.is_keep { return false; }
+        let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !self.copies_in_the_package.contains(nikaia_std::index::as_text(&owner)) || !self.subject_arguments.is_empty() { return false; }
+        for arg in args.iter() {
+            let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if world.words.resolve(source) == "self" { return false; }
+        }
+        match ret_type {
+            Some(written) => {
+                let result = host.type_of(written);
+                if !a_copied_part(&result, &self.copies_in_the_package) || self.copy_holds_a_view(&result, 0) { return false; }
+            },
+            None => { },
+        }
+        let named = Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false };
+        let layout = match self.copy_layout(&named, 0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        layout.0 <= 16
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copy_layout(&self, ty: &Ty, depth: i64) -> Option<(i64, i64)> {
+        if depth > 8 { return None; }
+        match ty {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if view {
+                    let own = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enum_payloads.contains_key(nikaia_std::index::as_text(&name));
+                    if args.is_empty() && (own || copies_scalar_bytes(name) > 0) { return Some((8, 8)); }
+                    return Some((16, 8));
+                }
+                if name == "Array" {
+                    if args.len() != 2 { return None; }
+                    let count: i64 = match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
+                        Ty::Count(n) => { let n = *n; n },
+                        _ => -1,
+                    };
+                    if count < 0 { return None; }
+                    let item = match self.copy_layout(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    return Some((item.0 * count, item.1));
+                }
+                if !args.is_empty() { return None; }
+                let scalar = copies_scalar_bytes(name);
+                if scalar > 0 { return Some((scalar, scalar)); }
+                if !self.copies_in_the_package.contains(nikaia_std::index::as_text(&name)) { return None; }
+                if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
+                    let payloads = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    if payloads.is_empty() { return Some((4, 4)); }
+                    return None;
+                }
+                let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let mut parts: Vec<Ty> = vec![];
+                parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
+                return self.copy_layout_of_parts(&parts, depth);
+            },
+            Ty::Tuple(parts) => { return self.copy_layout_of_parts(parts, depth); },
+            Ty::Pointed { mutable: false, .. } => { return Some((16, 8)); },
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                let held = match self.copy_layout(inner, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return Some((held.0 + held.1, held.1));
+            },
+            _ => { },
+        }
+        None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copy_holds_a_view(&self, ty: &Ty, depth: i64) -> bool {
+        if depth > 8 { return true; }
+        match ty {
+            Ty::Named { view: true, .. } => true,
+            Ty::Pointed { .. } => true,
+            Ty::Named { name, args, .. } => {
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { self.copy_holds_a_view(arg, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+                if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
+                    let payloads = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+                    return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match payloads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                }
+                let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { self.copy_holds_a_view(&field.ty, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+            },
+            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copy_holds_a_view(inner, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copy_layout_of_parts(&self, parts: &[Ty], depth: i64) -> Option<(i64, i64)> {
+        let mut at: i64 = 0;
+        let mut align: i64 = 1;
+        for part in parts.iter() {
+            let laid = match self.copy_layout(part, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            at = copies_aligned(at, laid.1) + laid.0;
+            if laid.1 > align { align = laid.1; }
+        }
+        Some((copies_aligned(at, align), align))
+    }
+}
+

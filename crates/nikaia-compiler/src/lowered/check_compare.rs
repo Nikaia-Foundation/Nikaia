@@ -18,7 +18,7 @@ pub enum CompareStrength {
     Hashes,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub beside: &'a collections::BTreeMap<String, Vec<Ty>>,
     pub structs: &'a1 collections::BTreeMap<String, Vec<FieldContract>>,

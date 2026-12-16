@@ -380,6 +380,7 @@ impl CheckState {
         }
         self.a_narrowed_read_given_up(value);
         if self.an_element_taken_out(world, value, ty, to, span) || self.an_element_given_away(world, value, ty, to, span) { return; }
+        check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }
         let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());

@@ -15,6 +15,6 @@ impl LineBreaks {
         self.end = end;
         self.newline = newline || carried;
     }
-    pub fn began_a_line(&self, at: i64) -> bool { self.end == at && self.newline }
+    pub fn began_a_line(self, at: i64) -> bool { self.end == at && self.newline }
 }
 

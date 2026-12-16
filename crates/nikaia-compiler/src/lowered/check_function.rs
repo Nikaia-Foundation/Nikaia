@@ -1004,11 +1004,11 @@ pub(crate) fn check_function_hands_nothing(state: &mut CheckState, body: &Block,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, at: &Span, target: Option<&str>) {
+pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, at: &Span, target: Option<&str>, inherent: bool) {
     match item {
         Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, can_throw, is_sync, sync_by, is_extern, .. } => {
             let can_throw = *can_throw; let is_extern = *is_extern; let is_sync = *is_sync; let name = *name; let spread = *spread;
-            check_function_fn(state, world, host, name, generics, (receiver).as_ref(), args, config, spread, (ret_type).as_ref(), body, can_throw, is_sync, sync_by, is_extern, at, target);
+            check_function_fn(state, world, host, name, generics, (receiver).as_ref(), args, config, spread, (ret_type).as_ref(), body, can_throw, is_sync, sync_by, is_extern, at, target, inherent);
         },
         _ => { },
     }
@@ -1017,7 +1017,7 @@ pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<winnow_grammar::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[winnow_grammar::Symbol], is_extern: bool, at: &Span, target: Option<&str>) {
+pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<winnow_grammar::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[winnow_grammar::Symbol], is_extern: bool, at: &Span, target: Option<&str>, inherent: bool) {
     let mut own_name: String = String::from("new");
     match name {
         Some(sym) => { own_name = nikaia_std::block::Text::from(world.words.resolve(sym).to_string()); },
@@ -1060,11 +1060,19 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     parameters.insert(String::from("Self"));
     let outer_declared = state.type_parameters.copy_owned();
     state.type_parameters = declared;
+    let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
+    if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
+    let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false }) } else {
+        match receiver {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }
+    };
     let outer_borrowing = state.borrowing_self;
-    state.borrowing_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false);
+    state.borrowing_self = nikaia_std::index::or(lent.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false);
     let outer_changing = state.changing_self;
     state.changing_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false);
-    let frame = check_function_frame(state, world, host, receiver, args, config, spread, target, &key, &parameters);
+    let frame = check_function_frame(state, world, host, (lent).as_ref(), args, config, spread, target, &key, &parameters);
     let mut expected: Option<Ty> = None;
     match ret_type {
         Some(written) => {

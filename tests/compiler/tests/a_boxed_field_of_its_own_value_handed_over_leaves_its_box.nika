@@ -1,0 +1,43 @@
+// A boxed field of a value of its own, handed over by a plain `return`, into
+// a literal or to a parameter that keeps it, leaves its box as `??` takes it
+// (ADR-327 D16, #3855); a read of it stays a read through the box.
+
+struct Code { pub result: Type? }
+
+struct Type { pub name: String, pub code: Code? }
+
+struct Held { pub t: Type? }
+
+fn make(name: String) -> Type {
+	return Type { name: "b", code: Code { result: Type { name: name, code: null } } }
+}
+
+fn inner() -> Type? {
+	let t = make("returned")
+	let code = t.code ?? return null
+	return code.result
+}
+
+fn first(t: Type) -> Code? {
+	return t.code
+}
+
+fn held(t: Type?) -> Held {
+	return Held { t: t }
+}
+
+fn main() throws {
+	println(inner()?.name ?? "none")
+	println(first(make("kept"))?.result?.name ?? "none")
+	let t = make("literal")
+	let code = t.code ?? return
+	let w = Code { result: code.result }
+	println(w.result?.name ?? "none")
+	let u = make("argument")
+	let other = u.code ?? return
+	println(held(other.result).t?.name ?? "none")
+	let r = make("read")
+	let c = r.code ?? return
+	println(c.result?.name ?? "none")
+	println(c.result?.name ?? "none")
+}

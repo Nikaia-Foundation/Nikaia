@@ -411,9 +411,9 @@ fn sv_nl_test_lemmas(source: String) -> String {
 	for i in 0..<changed.len() {
 		let s = changed[i].schema.clone()
 		if s == "point" || s == "tangent" || s == "pow2-point" {
-			changed[i].a = sv_rat_add(changed[i].a, sv_int(1)) ?? return out
+			changed[i].a = sv_rat_add(changed[i].a, SV_ONE) ?? return out
 		} else if s == "divpoint" || s == "division" {
-			changed[i].b = sv_rat_add(changed[i].b, sv_int(1)) ?? return out
+			changed[i].b = sv_rat_add(changed[i].b, SV_ONE) ?? return out
 		} else {
 			continue
 		}
