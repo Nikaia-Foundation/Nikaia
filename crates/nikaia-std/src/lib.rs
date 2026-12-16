@@ -283,6 +283,12 @@ pub mod meta {
     clippy::len_without_is_empty,
     clippy::needless_return,
     clippy::precedence,
+    // `@likely` (ADR-370 D3) is lowered a block in the condition that calls
+    // `core::hint::cold_path` on the rare side (`insert_index`, #3920;
+    // `find`'s key compare, #3957), a hint newer than the crate's
+    // `rust-version`.
+    clippy::blocks_in_conditions,
+    clippy::incompatible_msrv,
     // A proved read of a control byte is `*(&ctrl[i])`, the emitter's form
     // of an element read through a view (the map table, #3754).
     clippy::deref_addrof,
