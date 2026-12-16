@@ -41,7 +41,13 @@ fn sv_nl_engine(
 	let mut lemmas: Vec[SvLemma] = []
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut work = 0
-	for _ in 0..<sv_nl_rounds() {
+	// Spike: the rounds and the power schemas are parameters of `settings`.
+	let mut params = sv_params()
+	if !sv_params_set_all(params, settings.clone()) {
+		return null
+	}
+	let rounds = if params.nl_rounds > 0 { params.nl_rounds } else { sv_nl_rounds() }
+	for _ in 0..<rounds {
 		let mut scratch = arena.clone()
 		let mut all = facts.clone()
 		for l in lemmas {
@@ -79,8 +85,11 @@ fn sv_nl_engine(
 		// order `sv_nl_candidates` lists them.
 		let mut added = 0
 		let mut served: collections::BTreeSet[i64] = collections::BTreeSet()
-		for l in sv_nl_candidates(defs, values) {
-			if served.contains(l.def) {
+		for l in sv_nl_candidates(defs, values, params.nl_powers && reals.len() == 0) {
+			// Spike: every power lemma the model violates is added, not only
+			// the term's first.
+			let power = params.nl_power_all && l.schema.starts_with("pow-")
+			if served.contains(l.def) && !power {
 				continue
 			}
 			let mut probe = arena.clone()
@@ -305,12 +314,41 @@ fn sv_nl_isqrt(n: i64) -> i64? {
 /// order they are tried: its relations to the other terms of its operator,
 /// then the bounds, signs and points of its own (`sv_nl_engine` keeps the
 /// first the model violates).
-fn sv_nl_candidates(defs: ref Vec[SvNl], values: ref collections::BTreeMap[String, SvRat]) -> Vec[SvLemma] {
+fn sv_nl_candidates(defs: ref Vec[SvNl], values: ref collections::BTreeMap[String, SvRat], powers: bool) -> Vec[SvLemma] {
 	let mut out: Vec[SvLemma] = []
 	for i in 0..<defs.len() {
 		let t = defs[i]
 		let a = sv_real_named(values, t.a)
 		let b = sv_real_named(values, t.b)
+		// Spike: a power `x^k` first gets the power schemas, at the model's
+		// value of `x` (integer queries only: `pow-gap` holds at integers).
+		if powers {
+			match sv_nl_power(defs, i) {
+				null => {},
+				pw => {
+					let v = sv_real_named(values, pw.base)
+					if sv_rat_is_int(v) {
+						for sa in [1, -1] {
+							let mut sg = sv_lemma("pow-sign", i)
+							sg.sa = sa
+							out.push(sg)
+						}
+						let mut gp = sv_lemma("pow-gap", i)
+						gp.a = v.clone()
+						out.push(gp)
+						for sa in [1, -1] {
+							let mut og = sv_lemma("pow-origin", i)
+							og.sa = sa
+							og.a = v.clone()
+							out.push(og)
+						}
+						let mut pp = sv_lemma("pow-point", i)
+						pp.a = v.clone()
+						out.push(pp)
+					}
+				},
+			}
+		}
 		for j in 0..<defs.len() {
 			if j != i && defs[j].op == t.op {
 				let mut c = sv_lemma("congruence", i)

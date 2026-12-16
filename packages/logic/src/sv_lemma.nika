@@ -23,6 +23,9 @@
 // * `pow2`: `pow2-neg`, `pow2-low` (`m > x` for `x >= 0`), `pow2-pos`,
 //   `pow2-point` (`x = a` gives `m = 2^a`), `pow2-mono`.
 // * any: `congruence` (equal arguments give equal values).
+// * a power `x^k` (a chain of products over one variable), spike, only
+//   where the parameter `nl_powers` is set: `pow-point`, `pow-sign`,
+//   `pow-gap`, `pow-origin` (`sv_lemma_power`).
 //
 // The exact meaning of a term, against which a model is held, is
 // `sv_nl_value`: a division by zero has no fixed value (SMT-LIB leaves it
@@ -83,6 +86,183 @@ fn sv_rat_abs(b: ref SvRat) -> SvRat? {
 	return b.clone()
 }
 
+/// A term read as a power (spike, incremental linearization of powers): the
+/// variable `base` to the degree `k`.
+struct SvPower {
+	base: String,
+	k: i64,
+}
+
+/// The degree of `name` over the variable `base` in the terms `defs`: `1` for
+/// `base` itself, the sum of its factors' for a product of powers of `base`,
+/// `0` where it is neither.
+fn sv_nl_degree(defs: ref Vec[SvNl], name: String, base: String, depth: i64) -> i64 {
+	if name == base {
+		return 1
+	}
+	if depth > 64 {
+		return 0
+	}
+	for t in defs {
+		if t.name == name {
+			if t.op != "*" {
+				return 0
+			}
+			let da = sv_nl_degree(defs, t.a, base, depth + 1)
+			let db = sv_nl_degree(defs, t.b, base, depth + 1)
+			if da == 0 || db == 0 {
+				return 0
+			}
+			return da + db
+		}
+	}
+	return 0
+}
+
+/// The base of a chain of products: the first argument that is no product.
+fn sv_pow_root(defs: ref Vec[SvNl], name: String, depth: i64) -> String {
+	if depth > 64 {
+		return name
+	}
+	for t in defs {
+		if t.name == name && t.op == "*" {
+			return sv_pow_root(defs, t.a.clone(), depth + 1)
+		}
+	}
+	return name
+}
+
+/// Term `i` as a power `x^k`, `k >= 2`: a product all of whose factors are
+/// powers of one variable `x`. `null` where it is not one.
+fn sv_nl_power(defs: ref Vec[SvNl], i: i64) -> SvPower? {
+	let t = defs[i]
+	if t.op != "*" {
+		return null
+	}
+	let base = sv_pow_root(defs, t.name.clone(), 0)
+	let k = sv_nl_degree(defs, t.name, base, 0)
+	if k < 2 {
+		return null
+	}
+	return SvPower { base: base, k: k }
+}
+
+/// `v^k` as a number; `null` where it leaves `i64`.
+fn sv_rat_pow(v: ref SvRat, k: i64) -> SvRat? {
+	let mut out = sv_int(1)
+	for _ in 0..<k {
+		out = sv_rat_mul(out, v) ?? return null
+	}
+	return out
+}
+
+/// The formula of a power lemma (spike): `m` stands for `x^k`, `a` is the
+/// model's value `v` of `x`, an integer.
+///
+/// * `pow-point`: `x = v` gives `m = v^k`.
+/// * `pow-sign`: `k` even, `m >= 0`; `k` odd, `sa = 1`: `x >= 0` gives
+///   `m >= 0`, `sa = -1`: `x <= 0` gives `m <= 0`.
+/// * `pow-origin` (the paper's secant through the origin and `(v, v^k)`,
+///   `c = v^{k-1}`, `v` not zero, `s` the sign of the curvature: `-1` for
+///   `k` odd and `v < 0`, else `1`): `sa = 1`, `x` between `0` and `v` gives
+///   `s·(m - c·x) <= 0`; `sa = -1`, `x` beyond `v` gives `s·(m - c·x) >= 0`.
+/// * `pow-gap` (the secant through `(v, v^k)` and `(v+1, (v+1)^k)`, below
+///   the curve at every integer where it is convex: everywhere for `k` even,
+///   at `x >= 0` for `k` odd and `v >= 0`; above it at `x <= 0` for `k` odd
+///   and `v <= -1`): `m >= L(x)`, resp. `m <= L(x)`, with
+///   `L(x) = v^k + d·(x - v)`, `d = (v+1)^k - v^k`. It leaves no integer
+///   room between two consecutive powers.
+fn sv_lemma_power(mut arena: TermArena, defs: ref Vec[SvNl], l: ref SvLemma) -> i64? {
+	let pw = sv_nl_power(defs, l.def) ?? return null
+	let m = defs[l.def].name
+	let x = pw.base
+	let k = pw.k
+	let zero = sv_int(0)
+	let one = sv_int(1)
+	let odd = k % 2 == 1
+	let s = l.schema
+	if s == "pow-sign" {
+		if !odd {
+			return sv_lv(arena, ">=", m, zero)
+		}
+		if l.sa == 1 {
+			let off = sv_lv(arena, "<", x, zero) ?? return null
+			let on = sv_lv(arena, ">=", m, zero) ?? return null
+			return arena.or([off, on])
+		}
+		if l.sa == -1 {
+			let off = sv_lv(arena, ">", x, zero) ?? return null
+			let on = sv_lv(arena, "<=", m, zero) ?? return null
+			return arena.or([off, on])
+		}
+		return null
+	}
+	if !sv_rat_is_int(l.a) {
+		return null
+	}
+	let v = l.a.clone()
+	let vk = sv_rat_pow(v, k) ?? return null
+	if s == "pow-point" {
+		let off = sv_lv(arena, "distinct", x, v) ?? return null
+		let on = sv_lv(arena, "=", m, vk) ?? return null
+		return arena.or([off, on])
+	}
+	if s == "pow-origin" {
+		if v.num == 0 || (l.sa != 1 && l.sa != -1) {
+			return null
+		}
+		let c = sv_rat_pow(v, k - 1) ?? return null
+		let sign = if odd && v.num < 0 { -1 } else { 1 }
+		let nc = sv_rat_neg(c) ?? return null
+		// `s·(m - c·x)`.
+		let d = sv_lin_scale(
+			sv_lin_add(sv_lin_var(m.clone()), sv_lm(nc, x.clone()) ?? return null) ?? return null,
+			sv_int(sign),
+		)
+			?? return null
+		if l.sa == 1 {
+			// Off the segment between 0 and v.
+			let (low, high) = if v.num > 0 { (zero.clone(), v.clone()) } else {
+				(v.clone(), zero.clone())
+			}
+			let below = sv_lv(arena, "<", x.clone(), low) ?? return null
+			let above = sv_lv(arena, ">", x, high) ?? return null
+			let on = sv_la(arena, "<=", d) ?? return null
+			return arena.or([below, above, on])
+		}
+		// Short of v, seen from 0.
+		let short = if v.num > 0 { sv_lv(arena, "<", x, v) ?? return null } else {
+			sv_lv(arena, ">", x, v) ?? return null
+		}
+		let on = sv_la(arena, ">=", d) ?? return null
+		return arena.or([short, on])
+	}
+	if s == "pow-gap" {
+		let next = sv_rat_add(v, one) ?? return null
+		let nk = sv_rat_pow(next, k) ?? return null
+		let slope = sv_rat_sub(nk, vk) ?? return null
+		// `m - L(x) = m - d·x + (d·v - v^k)`.
+		let dv = sv_rat_mul(slope, v) ?? return null
+		let c = sv_rat_sub(dv, vk) ?? return null
+		let ns = sv_rat_neg(slope) ?? return null
+		let mut d = sv_lin_add(sv_lin_var(m.clone()), sv_lm(ns, x.clone()) ?? return null)
+			?? return null
+		d = sv_lin_add(d, sv_lin_constant(c)) ?? return null
+		if !odd {
+			return sv_la(arena, ">=", d)
+		}
+		if v.num >= 0 {
+			let off = sv_lv(arena, "<", x, zero) ?? return null
+			let on = sv_la(arena, ">=", d) ?? return null
+			return arena.or([off, on])
+		}
+		let off = sv_lv(arena, ">", x, zero) ?? return null
+		let on = sv_la(arena, "<=", d) ?? return null
+		return arena.or([off, on])
+	}
+	return null
+}
+
 /// The formula of lemma `l` over the terms `defs`; `null` where the
 /// instance is not one of its schema (a wrong term, a zero divisor, a
 /// number out of `i64`).
@@ -97,6 +277,9 @@ fn sv_lemma_formula(mut arena: TermArena, defs: ref Vec[SvNl], l: ref SvLemma) -
 	let zero = sv_int(0)
 	let one = sv_int(1)
 	let s = l.schema
+	if s.starts_with("pow-") {
+		return sv_lemma_power(arena, defs, l)
+	}
 	// The schemas that relate two terms of one operator.
 	if s == "mono" || s == "pow2-mono" || s == "congruence" {
 		if l.other < 0 || l.other >= defs.len() || defs[l.other].op != t.op {
@@ -381,4 +564,64 @@ fn sv_lemma_check(
 ) -> SvVerdict? {
 	let cnf = sv_lemma_query(arena, facts, goal, reals, defs, lemmas) ?? return null
 	return sv_check(cnf.query, steps)
+}
+
+// --- Spike: the power schemas hold at every integer point they speak of ---
+
+// The terms of `x^2 .. x^5` as the reader writes them: each a product of
+// the one before and `x`.
+fn sv_lemma_test_powers() -> Vec[SvNl] {
+	let mut defs: Vec[SvNl] = [SvNl { name: "p2", op: "*", a: "x", b: "x", partner: "" }]
+	for k in 3..<6 {
+		defs.push(SvNl { name: f"p{k}", op: "*", a: f"p{k - 1}", b: "x", partner: "" })
+	}
+	return defs
+}
+
+test "the power schemas hold at every integer and are violated off the power" {
+	let defs = sv_lemma_test_powers()
+	let mut bad: Vec[String] = []
+	let mut violated = 0
+	for i in 0..<defs.len() {
+		let pw = sv_nl_power(defs, i) ?? SvPower { base: "", k: 0 }
+		assert(pw.k == i + 2 && pw.base == "x")
+		for v in -6..<7 {
+			for schema in ["pow-point", "pow-sign", "pow-gap", "pow-origin"] {
+				for sa in [1, -1] {
+					let mut l = sv_lemma(schema.clone(), i)
+					l.a = sv_int(v)
+					l.sa = sa
+					let mut arena = TermArena::empty()
+					let id = sv_lemma_formula(arena, defs, l) ?? continue
+					for x in -9..<10 {
+						let mut values: collections::BTreeMap[String, SvRat] = collections::BTreeMap()
+						values.insert("x", sv_int(x))
+						let mut p = x
+						for k in 2..<6 {
+							p = p * x
+							values.insert(f"p{k}", sv_int(p))
+						}
+						if !(sv_real_truth(arena, id, values) ?? false) {
+							bad.push(f"{schema} sa={sa} k={pw.k} v={v} x={x}")
+						}
+						// Off by one from the power at `x = v`: some schema
+						// must cut it.
+						if x == v {
+							let m = defs[i].name.clone()
+							let exact = values[m] ?? sv_int(0)
+							for off in [-1, 1] {
+								let mut wrong = values.clone()
+								wrong.insert(m.clone(), sv_rat_add(exact, sv_int(off)) ?? sv_int(0))
+								if !(sv_real_truth(arena, id, wrong) ?? true) {
+									violated += 1
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	assert(bad.join("; ") == "")
+	assert(violated > 0)
 }

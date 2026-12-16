@@ -4019,12 +4019,25 @@ touches = []
 views = ["defs: borrowed", "l: borrowed"]
 signature = "(mut arena: TermArena, defs: ref Vec[SvNl], l: ref SvLemma) -> i64?"
 
+[fn."sv_lemma_power"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["defs: borrowed", "l: borrowed"]
+signature = "(mut arena: TermArena, defs: ref Vec[SvNl], l: ref SvLemma) -> i64?"
+
 [fn."sv_lemma_query"]
 sync = "inferred"
 panics = true
 places = true
 views = ["arena: borrowed", "facts: borrowed", "reals: borrowed", "defs: borrowed", "lemmas: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, reals: ref collections::BTreeSet[String], defs: ref Vec[SvNl], lemmas: ref Vec[SvLemma]) -> SvCnf?"
+
+[fn."sv_lemma_test_powers"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> Vec[SvNl]"
 
 [fn."sv_lin"]
 sync = "inferred"
@@ -4277,10 +4290,17 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, reals: ref c
 
 [fn."sv_nl_candidates"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 views = ["defs: borrowed", "values: borrowed"]
-signature = "(defs: ref Vec[SvNl], values: ref collections::BTreeMap[String, SvRat]) -> Vec[SvLemma]"
+signature = "(defs: ref Vec[SvNl], values: ref collections::BTreeMap[String, SvRat], powers: bool) -> Vec[SvLemma]"
+
+[fn."sv_nl_degree"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["defs: borrowed", "name: borrowed", "base: borrowed"]
+signature = "(defs: ref Vec[SvNl], name: String, base: String, depth: i64) -> i64"
 
 [fn."sv_nl_driven"]
 sync = "inferred"
@@ -4319,6 +4339,13 @@ places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, status: String, theory: String, reals: ref collections::BTreeSet[String], settings: ref String, defs: ref Vec[SvNl]) -> String"
+
+[fn."sv_nl_power"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["defs: borrowed"]
+signature = "(defs: ref Vec[SvNl], i: i64) -> SvPower?"
 
 [fn."sv_nl_rats"]
 sync = "inferred"
@@ -4560,6 +4587,14 @@ panics = true
 touches = []
 signature = "(n: i64) -> i64?"
 
+[fn."sv_pow_root"]
+sync = "inferred"
+keeps = ["name"]
+panics = false
+touches = []
+views = ["defs: borrowed"]
+signature = "(defs: ref Vec[SvNl], keep name: String, depth: i64) -> String"
+
 [fn."sv_pre"]
 sync = "inferred"
 panics = true
@@ -4661,6 +4696,13 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(a: ref SvRat) -> SvRat?"
+
+[fn."sv_rat_pow"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["v: borrowed"]
+signature = "(v: ref SvRat, k: i64) -> SvRat?"
 
 [fn."sv_rat_sub"]
 sync = "inferred"
@@ -6665,7 +6707,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["pub version: String", "pub pipeline: String", "pub theory: String", "pub fast: bool", "pub pre: bool", "pub walk_after: bool", "pub walk_first: i64", "pub walk: SvWalkParams", "pub bland_after: i64", "pub pivot_limit: i64", "pub big_budget: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub dense_width: i64", "pub dense_share: i64", "pub steps: i64", "pub cases: i64"]
+fields = ["pub version: String", "pub pipeline: String", "pub theory: String", "pub fast: bool", "pub pre: bool", "pub walk_after: bool", "pub walk_first: i64", "pub walk: SvWalkParams", "pub bland_after: i64", "pub pivot_limit: i64", "pub big_budget: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub dense_width: i64", "pub dense_share: i64", "pub steps: i64", "pub cases: i64", "pub nl_rounds: i64", "pub nl_powers: bool", "pub nl_power_all: bool"]
 compares = true
 equates = true
 hashes = true
@@ -6687,6 +6729,12 @@ hashes = true
 [type."SvPivoted"]
 pub = true
 variants = ["Done", "Ended(SvChecked)", "Left"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvPower"]
+fields = ["base: String", "k: i64"]
 compares = true
 equates = true
 hashes = true

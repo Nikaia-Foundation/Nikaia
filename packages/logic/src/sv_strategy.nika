@@ -74,6 +74,17 @@ pub struct SvParams {
 	/// always reaches first, so only that limit stops ours (ADR-270 D17,
 	/// #2090). The walk first still gets its share of at most `lg_budget()`.
 	pub cases: i64,
+	/// The rounds of the non-linear loop (`sv_nl.nika`) before it answers
+	/// `unknown (non-linear, budget)`. Spike (incremental linearization of
+	/// powers): a parameter so a run can raise it.
+	pub nl_rounds: i64,
+	/// Whether the non-linear loop reads a chain of products over one
+	/// variable as a power `x^k` and refines it with the power schemas
+	/// (`pow-*`, sv_lemma.nika) before the product ones. Spike.
+	pub nl_powers: bool,
+	/// Whether every power lemma a model violates is added in a round, or
+	/// only the term's first, as for the other schemas. Spike.
+	pub nl_power_all: bool,
 }
 
 /// The set's defaults.
@@ -97,6 +108,9 @@ fn sv_params() -> SvParams {
 		dense_share: 100,
 		steps: 0,
 		cases: 0,
+		nl_rounds: 24,
+		nl_powers: false,
+		nl_power_all: true,
 	}
 }
 
@@ -124,7 +138,7 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.cut_kind = value.clone()
 		return true
 	}
-	if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" {
+	if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" || name == "nl_powers" || name == "nl_power_all" {
 		if value != "true" && value != "false" {
 			return false
 		}
@@ -135,6 +149,10 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			p.pre = on
 		} else if name == "walk_after" {
 			p.walk_after = on
+		} else if name == "nl_powers" {
+			p.nl_powers = on
+		} else if name == "nl_power_all" {
+			p.nl_power_all = on
 		} else {
 			p.gcd_test = on
 		}
@@ -172,6 +190,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.steps = n
 	} else if name == "cases" {
 		p.cases = n
+	} else if name == "nl_rounds" && n > 0 {
+		p.nl_rounds = n
 	} else {
 		return false
 	}
