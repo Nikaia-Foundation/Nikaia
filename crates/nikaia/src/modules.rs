@@ -60,6 +60,10 @@ pub struct Unit {
     pub path: PathBuf,
     pub source: String,
     pub parsed: Parsed,
+    /// **The file as the build proves it** (ADR-prover-loops-v1 D18): where
+    /// `nikaia test` turned its `test` blocks into functions, the parse
+    /// with them left in, which the walks prove and hand to `parsed`.
+    pub proved: Option<Parsed>,
 }
 
 impl Unit {
@@ -245,6 +249,7 @@ impl Parsing {
                 path: unit.path,
                 source: unit.source,
                 parsed: kept[unit.parsed as usize].take().expect(KEPT),
+                proved: None,
             })
             .collect();
         // **Each package's text tiers, once all its files are parsed**
@@ -371,6 +376,7 @@ fn package_ledger_checked(
     }
 
     let parsed: Vec<&Parsed> = units.iter().map(|u| &u.parsed).collect();
+    let walked_as: Vec<Option<&Parsed>> = units.iter().map(|u| u.proved.as_ref()).collect();
     // A dependency's ledger is inferred from its own `nikaia.proofs` and
     // kept out of this build's (ADR-270 D23).
     // Each question the ledger pass asks is placed in its file, where it is
@@ -381,7 +387,7 @@ fn package_ledger_checked(
         .collect();
     let infer = || {
         crate::proofs::with_units(files, || {
-            crate::contracts::infer_package_beside(&parsed, beside, library)
+            crate::contracts::infer_package_beside(&parsed, beside, &walked_as, library)
         })
     };
     let (mut own, checked, noted) = match (dependency, units.first()) {
@@ -744,21 +750,37 @@ impl Program {
         // may break a fact (ADR-prover-loops-v1 D18), so the program is proved
         // as `lower-std` and `nikaia test` prove it.
         for unit in &mut units {
-            let program = &mut unit.parsed.program;
-            let (tests, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut program.items)
-                .into_iter()
-                .partition(|item| matches!(item.node, Item::Test { .. }));
-            program.items = kept;
-            program.set_aside.extend(tests);
+            for parsed in std::iter::once(&mut unit.parsed).chain(unit.proved.as_mut()) {
+                let program = &mut parsed.program;
+                let (tests, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut program.items)
+                    .into_iter()
+                    .partition(|item| matches!(item.node, Item::Test { .. }));
+                program.items = kept;
+                program.set_aside.extend(tests);
+            }
         }
         // **A type's rule is a fact only where no file of its package, and
         // no package using it, can break it** (ADR-369 D3).
         for range in groups(&units) {
-            let mut files: Vec<(&mut crate::parser::Parsed, &str)> = units[range]
+            let mut files: Vec<(&mut crate::parser::Parsed, &str)> = units[range.clone()]
                 .iter_mut()
                 .map(|u| (&mut u.parsed, u.source.as_str()))
                 .collect();
             crate::type_rules::across_files(&mut files);
+            drop(files);
+            // The parses the walks prove read the same rules (D18).
+            if units[range.clone()].iter().any(|u| u.proved.is_some()) {
+                let mut files: Vec<(&mut crate::parser::Parsed, &str)> = units[range]
+                    .iter_mut()
+                    .map(|u| {
+                        (
+                            u.proved.as_mut().unwrap_or(&mut u.parsed),
+                            u.source.as_str(),
+                        )
+                    })
+                    .collect();
+                crate::type_rules::across_files(&mut files);
+            }
         }
         // **The dependencies first, and the program's own package last**
         // (ADR-100 D5): in Nikaia (`modules_program_of`, ADR-294, #125).
@@ -1331,6 +1353,24 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         return Ok((units, Vec::new()));
     }
 
+    // **Each file with tests parsed again for them** (ADR-prover-loops-v1
+    // D18): the parse the build proves stays beside, with its `test` blocks,
+    // and the walks prove it rather than the functions made of them.
+    let beside_all = {
+        let read: Vec<&Parsed> = own.iter().map(|&at| &units[at].parsed).collect();
+        crate::text_tiers::beside_fields(&read)
+    };
+    for &at in &own[1..] {
+        if modules::modules_test_count(&units[at].parsed.program.items) == 0 {
+            continue;
+        }
+        let mut again = parser::parse_unrefined(&units[at].source)
+            .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        crate::text_tiers::refine_with(&mut again, &beside_all);
+        let proved = std::mem::replace(&mut units[at].parsed, again);
+        units[at].proved = Some(proved);
+    }
+
     // The entry first, because it is parsed again with the dispatcher in it.
     let entry = &units[0];
     let cli = modules::modules_cli_word(&entry.parsed.interner, &entry.parsed.program.items);
@@ -1361,7 +1401,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         DISPATCH,
         &mut |text| interner.intern_string(text),
     );
-    units[0].parsed = parsed;
+    let proved = std::mem::replace(&mut units[0].parsed, parsed);
+    units[0].proved = Some(proved);
 
     let mut tests = Vec::new();
     for at in own {

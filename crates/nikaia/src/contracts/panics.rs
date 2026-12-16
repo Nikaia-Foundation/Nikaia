@@ -41,11 +41,13 @@ pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
 
 /// Give every function of this package its `panics`; a unit `proved_as`
 /// names is lowered as that parse, which takes the unit's proof
-/// (ADR-prover-loops-v1 D18).
+/// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that
+/// parse, which hands it its proof (`nikaia test`, D18).
 pub fn infer(
     ledger: &mut Ledger,
     units: &[&Parsed],
     proved_as: &[Option<&Parsed>],
+    walked_as: &[Option<&Parsed>],
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
     checked: &[Checked],
@@ -108,11 +110,16 @@ pub fn infer(
         .into_iter()
         .map(|at| at as usize)
         .collect();
+    // **The parses the walks prove** (ADR-prover-loops-v1 D18): a unit's
+    // own, or the one `walked_as` names, which hands its proof to the unit.
+    let walking: Vec<&Parsed> = (0..units.len())
+        .map(|at| walked_as.get(at).copied().flatten().unwrap_or(units[at]))
+        .collect();
     let own: &Ledger = ledger;
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
-        units
+        walking
             .iter()
             .enumerate()
             .filter(|(other, _)| *other != at)
@@ -121,14 +128,14 @@ pub fn infer(
     };
     // **Each unit's facts with its summaries, worked out once** (ADR-359
     // D14): for the walks over its fields and returns and for its proof.
-    let summed_facts: Vec<std::sync::OnceLock<crate::check::CheckFacts>> = (0..units.len())
+    let summed_facts: Vec<std::sync::OnceLock<crate::check::CheckFacts>> = (0..walking.len())
         .map(|_| std::sync::OnceLock::new())
         .collect();
     let summed_of = |at: usize| -> &crate::check::CheckFacts {
         summed_facts[at].get_or_init(|| {
             let empty = crate::check::CheckFacts::empty();
             let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
-            with_summaries(units[at], facts, own, library)
+            with_summaries(walking[at], facts, own, library)
         })
     };
     let published_of = |at: usize| -> Ledger {
@@ -145,7 +152,7 @@ pub fn infer(
         let proven = crate::proofs::in_unit(at, || {
             let summed = summed_of(at);
             crate::bounds::proven_for_lowering(
-                units[at],
+                walking[at],
                 &beside,
                 summed,
                 &[&published, library],
@@ -156,7 +163,10 @@ pub fn infer(
         // D18, #3756): proved once with its `test` blocks left in, the parse
         // with the tests as functions is the same source read again.
         if let Some(tested) = proved_as.get(at).copied().flatten() {
-            crate::bounds::hand_over(units[at], tested);
+            crate::bounds::hand_over(walking[at], tested);
+        }
+        if !std::ptr::eq(walking[at], units[at]) {
+            crate::bounds::hand_over(walking[at], units[at]);
         }
         proven
     };
@@ -167,7 +177,7 @@ pub fn infer(
     // file that calls one is proved even where it is not worth it, as its
     // lowering would prove it.
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
-        units.iter().map(|p| p.bounds_beside()).collect();
+        walking.iter().map(|p| p.bounds_beside()).collect();
     let others = |at: usize| -> Vec<&nikaia_compiler::bounds_frame::BoundsBeside> {
         besides
             .iter()
@@ -176,12 +186,12 @@ pub fn infer(
             .map(|(_, b)| *b)
             .collect()
     };
-    let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..units.len())
+    let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..walking.len())
         .map(|at| {
             nikaia_compiler::bounds_derived::bounds_offered(
-                &units[at].program,
+                &walking[at].program,
                 &others(at),
-                &units[at].interner,
+                &walking[at].interner,
             )
         })
         .collect();
@@ -193,7 +203,7 @@ pub fn infer(
             .flat_map(|(_, f)| f.iter().cloned())
             .collect()
     };
-    for (at, unit) in units.iter().enumerate() {
+    for (at, unit) in walking.iter().enumerate() {
         crate::bounds::set_across(
             unit,
             crate::bounds::Across {
@@ -203,7 +213,7 @@ pub fn infer(
         );
     }
     let mut proving: BTreeSet<usize> = worth.iter().copied().collect();
-    for at in 0..units.len() {
+    for at in 0..walking.len() {
         if nikaia_compiler::bounds_derived::derived_asks(&offered, besides[at], at as i64) {
             proving.insert(at);
         }
@@ -215,11 +225,11 @@ pub fn infer(
     // files proved and those that declare a name another file says; the
     // questions stay in the walked file's book.
     let mut founds: BTreeMap<usize, crate::bounds::Found> = BTreeMap::new();
-    if units.len() > 1 {
-        let order: Vec<usize> = (0..units.len())
+    if walking.len() > 1 {
+        let order: Vec<usize> = (0..walking.len())
             .filter(|at| {
                 proving.contains(at)
-                    || free_functions(units[*at]).iter().any(|name| {
+                    || free_functions(walking[*at]).iter().any(|name| {
                         besides.iter().enumerate().any(|(other, b)| {
                             other != *at && (b.called.contains(name) || b.names.contains(name))
                         })
@@ -230,7 +240,7 @@ pub fn infer(
             let published = published_of(at);
             crate::proofs::in_unit(at, || {
                 crate::bounds::found(
-                    units[at],
+                    walking[at],
                     &beside_of(at),
                     summed_of(at),
                     &[&published, library],
@@ -248,7 +258,7 @@ pub fn infer(
                 *said.entry(name).or_default() += 1;
             }
         }
-        for (at, unit) in units.iter().enumerate() {
+        for (at, unit) in walking.iter().enumerate() {
             let returns = founds
                 .iter()
                 .filter(|(other, _)| **other != at)
@@ -267,7 +277,7 @@ pub fn infer(
             );
         }
     }
-    let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; units.len()];
+    let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; walking.len()];
     let mut proofs: BTreeMap<usize, crate::bounds::Proven> = BTreeMap::new();
     for wave in nikaia_compiler::bounds_derived::derived_waves(&offered, &besides) {
         for &at in &wave {
@@ -281,7 +291,7 @@ pub fn infer(
             let taken =
                 nikaia_compiler::bounds_derived::derived_taken(&offered[at], &others(at), &heard);
             if !taken.is_empty() {
-                crate::bounds::add_taken(units[at], taken);
+                crate::bounds::add_taken(walking[at], taken);
             }
         }
         // The largest first, so no core is left with a long file at the end.
@@ -290,7 +300,7 @@ pub fn infer(
             .map(|at| *at as usize)
             .filter(|at| proving.contains(at))
             .collect();
-        order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
+        order.sort_by_key(|at| std::cmp::Reverse(walking[*at].program.items.len()));
         for (at, proven) in crate::proofs::in_parallel(&order, None, |at| (at, prove(at))) {
             reports[at] = Some(proven.across.clone());
             proofs.insert(at, proven);

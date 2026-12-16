@@ -371,7 +371,7 @@ impl LedgerOps for Ledger {
         units: &[&Parsed],
         library: &Ledger,
     ) -> (Self, Vec<crate::check::Checked>, sync::Noted) {
-        infer_package_with(units, &[], &[], library, false, false)
+        infer_package_with(units, &[], &[], &[], library, false, false)
     }
 
     /// A function by the name a caller wrote.
@@ -750,7 +750,7 @@ pub fn infer_package_parallel<'a>(
     proved_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>) {
-    let (ledger, checked, _) = infer_package_with(units, &[], proved_as, library, true, true);
+    let (ledger, checked, _) = infer_package_with(units, &[], proved_as, &[], library, true, true);
     (ledger, checked)
 }
 
@@ -760,9 +760,10 @@ pub fn infer_package_parallel<'a>(
 pub(crate) fn infer_package_beside(
     units: &[&Parsed],
     beside: &[&Parsed],
+    walked_as: &[Option<&Parsed>],
     library: &Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
-    infer_package_with(units, beside, &[], library, true, false)
+    infer_package_with(units, beside, &[], walked_as, library, true, false)
 }
 
 /// [`LedgerOps::infer_package_noted`], with the units checked in parallel
@@ -771,6 +772,7 @@ fn infer_package_with<'a>(
     units: &'a [&'a Parsed],
     beside: &'a [&'a Parsed],
     proved_as: &'a [Option<&'a Parsed>],
+    walked_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     parallel: bool,
     told: bool,
@@ -800,6 +802,7 @@ fn infer_package_with<'a>(
         units,
         beside,
         proved_as,
+        walked_as,
         library,
         checked: RefCell::new(Vec::new()),
         resolved: RefCell::new(BTreeMap::new()),
@@ -846,6 +849,10 @@ struct InferHost<'a> {
     /// The parse a unit is proved as, where its lowering lowers another
     /// (ADR-prover-loops-v1 D17); none for a unit not named.
     proved_as: &'a [Option<&'a Parsed>],
+    /// The parse the walks prove in a unit's place, which hands its proof
+    /// to the unit (`nikaia test`, ADR-prover-loops-v1 D18); none for a
+    /// unit proved as it is.
+    walked_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
@@ -1100,6 +1107,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 ledger,
                 self.units,
                 self.proved_as,
+                self.walked_as,
                 self.library,
                 &self.resolved.borrow(),
                 &self.checked.borrow(),
