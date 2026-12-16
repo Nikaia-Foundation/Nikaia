@@ -155,11 +155,7 @@ pub(crate) fn not_promised_note(callee: &str) -> String {
 }
 
 pub(crate) fn is_a_lookup(key: &str) -> bool {
-    let mut bare = nikaia_std::block::Text::from(key.to_string());
-    if key.starts_with("collections::") {
-        let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
-        bare = nikaia_std::block::Text::from((*(&parts[1])).to_string());
-    }
+    let bare: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("collections::"), || std::convert::AsRef::<str>::as_ref(key)).to_string());
     bare == "HashMap::get" || bare == "HashMap::contains_key" || bare == "HashSet::contains" || bare == "HashSet::remove" || bare == "HashMap::remove" || bare == "BTreeMap::remove" || bare == "BTreeSet::remove" || bare == "BTreeMap::get" || bare == "BTreeMap::contains_key" || bare == "BTreeSet::contains" || bare == "Vec::contains" || bare == "Array::contains"
 }
 

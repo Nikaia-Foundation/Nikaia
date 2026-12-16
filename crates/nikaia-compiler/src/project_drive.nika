@@ -547,7 +547,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// (`crate::run_fast`): `rustc` compiles it against `std` as a dynamic
 	// library. The workspace above is still written, for whoever reads it;
 	// where that library cannot be built, Cargo's path follows.
-	if subcommand == "run" && host.runs_without_cargo(link_flags) {
+	if subcommand == "run" && rust.len() > 0 && host.runs_without_cargo(link_flags) {
 		match host.compile_fast(rust[0]) {
 			null => {},
 			built => {
@@ -1602,6 +1602,9 @@ fn project_drive_rust_library[H: ProjectDriveHost](
 			continue
 		}
 		host.write_spliced(dir.join("src"), lowered)
+	}
+	if members.len() == 0 {
+		throw ProjectDriveRefusal::Refused("The package has no member to build as a Rust library.")
 	}
 	let crate_dir = made.join(project_drive_rust_crate(members[0].name))
 	// **Every feature alone, the core, and all together** (D6): what rustc

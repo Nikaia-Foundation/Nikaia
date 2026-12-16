@@ -600,12 +600,15 @@ fn check_fields_map_first_written(
 
 /// A map's key and value types, `?` where one is not said.
 fn check_fields_map_parts(ty: ref Ty) -> Vec[Ty] sync {
-	return match ty {
-		Ty::Named { args, .. } => if args.len() == 2 { args.clone() } else {
-			[Ty::Unknown, Ty::Unknown]
+	match ty {
+		Ty::Named { args, .. } => {
+			if args.len() == 2 {
+				return [args[0].clone(), args[1].clone()]
+			}
 		},
-		else => [Ty::Unknown, Ty::Unknown],
+		else => {},
 	}
+	return [Ty::Unknown, Ty::Unknown]
 }
 
 /// The type a map's index key gives: text for a literal, the type of a

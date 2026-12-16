@@ -1314,7 +1314,12 @@ fn check_core_flow_narrow_set(
 			continue
 		}
 		let name: String = match written[i] {
-			MatchPattern::Path(one) => world.words.resolve(one[0]).clone(),
+			MatchPattern::Path(one) => {
+				if one.len() == 0 {
+					continue
+				}
+				world.words.resolve(one[0]).clone()
+			},
 			else => continue,
 		}
 		let ty: Ty = parts.get(name)?.clone() ?? continue

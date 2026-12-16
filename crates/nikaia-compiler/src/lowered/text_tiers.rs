@@ -2410,7 +2410,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                         None => None,
                     } { Some(__nikaia_value) => __nikaia_value, None => continue };
                     local = plain_local(element_kinds(&found, at == 0, ask, walk));
-                    if at == 0 && plain_string(ask.names, (&found.ty.generics[0])) { local.from = Some(seen(&found.owner, &vec![0], walk)); }
+                    if at == 0 && !found.ty.generics.is_empty() && plain_string(ask.names, unsafe { nikaia_std::proven::read(&found.ty.generics, (0) as usize) }) { local.from = Some(seen(&found.owner, &vec![0], walk)); }
                 }
                 bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(binding).to_string()), local, walk);
                 at += 1;
@@ -3449,7 +3449,7 @@ pub(crate) fn tier_struct_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn element_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
     let found = match source_of(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return literal_items_struct(list, ask, &walk) };
     let ty = through_ref(&found.ty);
-    if a_raw_pointer(ask.names, &ty) { return plain_type_name((&ty.generics[0]), ask); }
+    if a_raw_pointer(ask.names, &ty) && !ty.generics.is_empty() { return plain_type_name(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, ask); }
     if !a_container(ask.names, &ty) { return None; }
     let mut at: i64 = 0;
     if a_map(ask.names, &ty) { at = 1; }
@@ -3954,8 +3954,9 @@ pub(crate) fn late_bind(name: String, late: &mut TierLate) {
 #[inline(always)]
 pub(crate) fn late_hands_back_an_element(signature: &Signature) -> bool {
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if signature.params.is_empty() { return false; }
     #[allow(unused_mut)] let mut held: Vec<String> = vec![];
-    match &(&signature.params[0]).1 {
+    match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
         Ty::Named { args, .. } => { for arg in args.iter() { late_type_variables(arg, &mut held); } },
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); late_type_variables(item, &mut held); },
         _ => { },

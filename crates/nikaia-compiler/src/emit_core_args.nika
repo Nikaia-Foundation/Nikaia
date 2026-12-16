@@ -4847,7 +4847,7 @@ impl EmitState {
 					walk.unpinned,
 					[emit_text(world, name).clone(), "new"],
 				),
-				Expr::Path(segments, _) => {
+				Expr::Path(segments, _) if segments.len() >= 2 => {
 					let written = emit_text(world, segments[0])
 					let module: String = (world.aliases[written] ?? written).clone()
 					let name = emit_text(world, segments[1]).clone()

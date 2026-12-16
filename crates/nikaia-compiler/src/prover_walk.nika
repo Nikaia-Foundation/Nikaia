@@ -2047,6 +2047,9 @@ fn prover_mutable_literal(
 		},
 		else => return,
 	}
+	if names.len() != 1 {
+		return
+	}
 	let fields = match value {
 		Expr::StructLit { fields, .. } => fields,
 		else => return,
@@ -4220,7 +4223,7 @@ fn prover_expr_stmt(
 	let nested = at.inside(false)
 	match expr {
 		Expr::Call { func, args, config, .. } => {
-			if prover_an_assert_call(func, args, span, walk.claims) {
+			if prover_an_assert_call(func, args, span, walk.claims) && args.len() == 1 {
 				let cond = args[0]
 				// **A type's rule holds where a value of it is read** (ADR-369
 				// D3): a fact, never a claim to prove or check.
@@ -8734,7 +8737,9 @@ fn raw_sink_part(
 		if walk.findings.len() > before {
 			let mut said = walk.findings.pop() ?? return
 			let function = carrying_function(at.function) ?? "this function"
-			said.notes[0] = f"`{from}` is a parameter of the `pub` function `{function}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds."
+			if said.notes.len() > 0 {
+				said.notes[0] = f"`{from}` is a parameter of the `pub` function `{function}`: a caller the compiler cannot see chooses the value, so nothing here says what it holds."
+			}
 			walk.findings.push(said)
 		}
 		return
@@ -14235,6 +14240,9 @@ fn prover_properties_in(
 				return
 			}
 			let name = property_name(expr, words) ?? return
+			if args.len() == 0 {
+				return
+			}
 			let on = path_through_clone(args[0], words) ?? return
 			out.push((name, on))
 		},
@@ -14941,7 +14949,7 @@ fn prover_entry_properties(
 		}
 		let cond = match stmt.node {
 			Stmt::Expr(inner) => match inner {
-				Expr::Call { args, .. } => args[0].clone(),
+				Expr::Call { args, .. } if args.len() > 0 => args[0].clone(),
 				else => continue,
 			},
 			else => continue,

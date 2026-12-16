@@ -549,7 +549,8 @@ impl CheckState {
 				// a bound `span(p)` is `p` with the range it covered (ADR-grammar-syntax-v1 D16)
 				let inner = grammar_ungrouped(pat.node)
 				match inner {
-					Pattern::Ref { args, .. } if grammar_a_span_call(world, inner, rules) => {
+					Pattern::Ref { args, .. } if args.len() > 0
+						&& grammar_a_span_call(world, inner, rules) => {
 						for bound in self.bindings_of(world, args[0].node, rules) {
 							out.push(bound)
 						}

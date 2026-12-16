@@ -1,0 +1,41 @@
+/// A `match` arm written as a bare `return`, `continue`, `break` or `throw`
+/// does not reach the join after the `match` (#3896), as an arm whose block
+/// leaves does not: the guard of the one arm that falls through proves
+/// `args[0]` after it.
+pub enum Shape {
+	Call(i64),
+	Other,
+}
+
+pub fn first_of_call(shape: ref Shape, args: ref Vec[i64]) -> i64 {
+	match shape {
+		Shape::Call(n) => {
+			if n != 1 || args.len() != 1 {
+				return 0
+			}
+		},
+		else => return 0,
+	}
+	return args[0]
+}
+
+pub fn sum_of_calls(shapes: ref Vec[Shape], args: ref Vec[i64]) -> i64 {
+	let mut sum = 0
+	for shape in shapes {
+		match shape {
+			Shape::Call(_) => {
+				if args.len() < 2 {
+					break
+				}
+			},
+			else => continue,
+		}
+		sum = args[1]
+	}
+	return sum
+}
+
+fn main() throws {
+	println(first_of_call(Shape::Call(1), [7]))
+	println(sum_of_calls([Shape::Other, Shape::Call(2)], [1, 5]))
+}

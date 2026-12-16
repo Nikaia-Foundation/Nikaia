@@ -627,8 +627,8 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn open_walk_variable(signature: &Signature) -> Option<String> {
-    if !signature.takes_a_receiver() { return None; }
-    let item: Ty = match open_walk_held(&(&signature.params[0]).1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !signature.takes_a_receiver() || signature.params.is_empty() { return None; }
+    let item: Ty = match open_walk_held(&unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1) { Some(__nikaia_value) => __nikaia_value, None => return None };
     open_walk_named(&item)
 }
 

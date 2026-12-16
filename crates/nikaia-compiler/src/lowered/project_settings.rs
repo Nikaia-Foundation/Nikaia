@@ -388,7 +388,7 @@ pub fn project_settings_chosen_cpu(level: String, levels: &[String], target_name
         let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { format!("`{}`", known) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
         return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--cpu={}` is not a CPU level of `{}`. Its levels are: {}.", level, target_name, named)), &"project_settings_chosen_cpu"));
     }
-    Ok(if level != *(&levels[0]) { Some(level) } else { None })
+    Ok(if levels.is_empty() || level != *unsafe { nikaia_std::proven::read(&levels, (0) as usize) } { Some(level) } else { None })
 }
 
 pub fn project_settings_cpu_key<H: ProjectSettingsHost>(words: &ProjectWords, triple: &str, host: &H) -> Result<String, std::boxed::Box<dyn std::error::Error>> {

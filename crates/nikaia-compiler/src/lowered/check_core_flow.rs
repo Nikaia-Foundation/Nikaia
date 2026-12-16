@@ -841,7 +841,10 @@ pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, 
         let i = *i;
         if i >= written.len() as i64 { continue; }
         let name: String = match (&written[nikaia_std::index::at(i)]) {
-            MatchPattern::Path(one) => nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string()),
+            MatchPattern::Path(one) => {
+                if one.is_empty() { continue; }
+                nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string())
+            },
             _ => continue,
         };
         let ty: Ty = match match parts.get(nikaia_std::index::as_text(&name)) {

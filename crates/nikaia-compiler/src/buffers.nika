@@ -2716,7 +2716,7 @@ fn walked_statement(
 				null
 			}
 			let a_stream = streamed != null
-			if a_stream {
+			if a_stream && bindings.len() == 1 {
 				let binding = ask.names.resolve(bindings[0]).clone()
 				let mut known = false
 				for (loop_at, _, _) in walk.stream_loops {
@@ -2933,7 +2933,7 @@ fn let_statement(
 			}
 			let no_callee: String = ""
 			let id = (at, no_callee.clone())
-			if !walk.sources.contains_key(id) {
+			if !walk.sources.contains_key(id) && names.len() >= 1 {
 				let source = Source::Buffer {
 					at: at,
 					name: ask.names.resolve(names[0]).clone(),

@@ -933,7 +933,7 @@ impl CheckState {
 /// **The type variable a signature's receiver holds**: the `T` of
 /// `self: Seq[T]` or of `self: ref Vec[T]`.
 fn open_walk_variable(signature: ref Signature) -> String? sync {
-	if !signature.takes_a_receiver() {
+	if !signature.takes_a_receiver() || signature.params.len() == 0 {
 		return null
 	}
 	let item: Ty = open_walk_held(signature.params[0].1) ?? return null

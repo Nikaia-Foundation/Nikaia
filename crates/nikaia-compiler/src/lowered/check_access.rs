@@ -85,8 +85,9 @@ impl CheckState {
     pub(crate) fn an_or_pattern_that_binds_unevenly(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
         match pattern {
             MatchPattern::Or(alternatives) => {
+                if alternatives.is_empty() { return; }
                 let mut first: collections::BTreeSet<String> = collections::BTreeSet::new();
-                first.extend(pattern_names(world, (&alternatives[0])));
+                first.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }));
                 let mut at: i64 = 1;
                 while at < alternatives.len() as i64 {
                     let _nikaia_turn = nikaia_std::block::Turn::start();
