@@ -476,7 +476,7 @@ fn a_read_only_parameter_of_a_borrowing_impl_has_its_own_lifetime() {
          \n\
          fn main() { println(\"x\") }\n",
     );
-    assert!(rust.contains("fn two(&self, a: &G<'_>)"), "{rust}");
+    assert!(rust.contains("fn two(self, a: &G<'_>)"), "{rust}");
     assert!(rust.contains("fn st(&mut self, b: &'a W)"), "{rust}");
 }
 
@@ -644,8 +644,8 @@ fn a_parameter_handed_to_a_method_on_self_is_kept_only_if_that_method_keeps_it()
     let head = "struct E { k: i64 }\nstruct Walk { last: ref E, n: i64 }\n\n";
     let reading = "impl Walk {\n    fn peek(ref self, e: ref E) -> i64 { return e.k + self.n }\n    fn walk(ref self, e: ref E) -> i64 { return self.peek(e) }\n}\n";
     let rust = lowered(&format!("{head}{reading}\nfn main() {{}}\n"));
-    assert!(rust.contains("fn walk(&self, e: &E) -> i64"), "{rust}");
-    assert!(rust.contains("fn peek(&self, e: &E) -> i64"), "{rust}");
+    assert!(rust.contains("fn walk(self, e: &E) -> i64"), "{rust}");
+    assert!(rust.contains("fn peek(self, e: &E) -> i64"), "{rust}");
     let storing = "impl Walk {\n    fn put(ref mut self, e: ref E) { self.last = e }\n    fn walk(ref mut self, e: ref E) { self.put(e) }\n}\n";
     let rust = lowered(&format!("{head}{storing}\nfn main() {{}}\n"));
     assert!(rust.contains("fn put(&mut self, e: &'a E)"), "{rust}");
@@ -653,14 +653,14 @@ fn a_parameter_handed_to_a_method_on_self_is_kept_only_if_that_method_keeps_it()
     // Two methods calling each other that only read keep nothing.
     let mutual = "impl Walk {\n    fn even(ref self, e: ref E, d: i64) -> i64 { if d == 0 { return e.k }\nreturn self.odd(e, d - 1) }\n    fn odd(ref self, e: ref E, d: i64) -> i64 { if d == 0 { return self.n }\nreturn self.even(e, d - 1) }\n}\n";
     let rust = lowered(&format!("{head}{mutual}\nfn main() {{}}\n"));
-    assert!(rust.contains("fn even(&self, e: &E, d: i64)"), "{rust}");
-    assert!(rust.contains("fn odd(&self, e: &E, d: i64)"), "{rust}");
+    assert!(rust.contains("fn even(self, e: &E, d: i64)"), "{rust}");
+    assert!(rust.contains("fn odd(self, e: &E, d: i64)"), "{rust}");
     // A call on a shared `ref` field is no store: it cannot keep what it reads.
     let field = "struct Names { v: Vec[i64] }\n\nimpl Names {\n    fn get(ref self, e: ref E) -> i64 { return self.v[e.k] }\n}\n\nstruct Body { names: ref Names, n: i64 }\n\nimpl Body {\n    fn seg(ref self, e: ref E) -> i64 { return self.names.get(e) }\n}\n";
     let rust = lowered(&format!(
         "struct E {{ k: i64 }}\n\n{field}\nfn main() {{}}\n"
     ));
-    assert!(rust.contains("fn seg(&self, e: &E) -> i64"), "{rust}");
+    assert!(rust.contains("fn seg(self, e: &E) -> i64"), "{rust}");
 }
 
 /// #813 and #818: a non-literal argument to a parameter a `ref self` method
