@@ -999,3 +999,75 @@ together. A, hashbrown's `likely(eq)` of #3912, turns naive's
 (368,972,596 against 370,131,240, -8.2 M on the table without it), but
 raises `std_map.nika` brc by 2.87 M and 1brc by 1.28 M; it lowers the
 seven's sum by 4.1 M, not each count, so it is not kept.
+
+## hashbrown's probe written whole, and why naive then loses its line search (2026-12-16, on 6c63769e7, #3915)
+
+The earlier rounds changed one thing at a time. This one wrote the table
+side's `find` as hashbrown's `find_inner` is, all at once, and the entry
+as hashbrown's holds its slot, and counted the three text-key workloads
+(the table side's `std` changed in a copy, built and counted as
+`measure.nika` does; the outputs the same, byte for byte):
+
+* **A**: `@likely` on the key compare, `eq(bucket[0])` (#3920's A).
+* **C**: `@likely` on the empty test, `group.eq(0xFF).any()` (#3920's C).
+* **P16**: the matches walked as hashbrown's `BitMaskIter` walks a
+  `u16`, `NonZeroU16::trailing_zeros` (`simd.rs`'s `SetBits` walks a
+  `u64`: the `movzx; jmp` before the first bit).
+* **R**: `find` hands back the bucket's index and the slot is made after
+  the loop, as hashbrown's `find` does.
+* **Entry**: what the occupied entry holds: the slot's distance from
+  `end` (applied), the slot pointer (`NonNull`, a raw `*mut`, or the end
+  of the element as hashbrown's `Bucket`), the address as an integer
+  (`with_addr` on `end`, no exposed provenance), or the distance turned
+  into the pointer once when the entry is made.
+
+| Table side | `std_map.nika` brc | 1brc | naive |
+| :--- | ---: | ---: | ---: |
+| hashbrown | 294,799,590 | 149,484,953 | 370,130,537 |
+| as applied | 298,934,399 | 153,665,150 | 377,183,416 |
+| A | 301,802,276 | 154,998,163 | 368,971,549 |
+| A inside the closures of `with_key!` (short keys, or long keys) | 298,934,401 | 153,655,141 | 377,181,112 |
+| P16 | 302,076,631 | 151,784,447 | 375,275,637 |
+| A + P16 | 300,400,633 | 150,940,397 | 373,012,945 |
+| A + C + P16 | 300,309,997 | 150,731,337 | 370,782,309 |
+| A + C + P16 + R | 300,309,997 | 150,699,708 | 370,780,041 |
+| slot pointer | 297,529,507 | 153,675,216 | 402,014,192 |
+| A + slot pointer | 300,810,415 | 152,829,489 | 397,382,017 |
+| P16 + slot pointer | 299,761,365 | 151,773,356 | 400,106,454 |
+| A + C + P16 + slot pointer (raw or end of element alike) | 295,208,270 | 150,437,061 | 393,393,636 |
+| the same, the entry made in each key class's arm | 295,208,270 | 150,431,322 | 394,368,217 |
+| integer address | 299,924,394 | 153,661,016 | 377,183,381 |
+| A + P16 + integer address | 301,390,626 | 150,928,665 | 373,012,936 |
+| A + C + P16 + distance made a pointer at the entry | 300,309,997 | 150,715,509 | 370,782,314 |
+
+So hashbrown's probe, written whole, comes within 0.65 M of hashbrown's
+naive and 1.25 M of its 1brc, and the slot pointer brings brc within
+0.41 M: on `std_map.nika` brc the gap is the entry, not the probe
+(`and_modify` stores through the slot pointer the probe handed out; with
+the distance the loop keeps `end` and the distance live and works the
+slot out again, `sub; [end + distance + field]`, and spills the random
+state and the reading each row). No single row brings all three under
+hashbrown, and the pointer costs naive 23 M.
+
+**Why the slot pointer costs naive 23 M** (LLVM's own record:
+`-Cremark=gvn -Zremark-dir`, and the closure's IR printed before GVN,
+on `naive.nika`'s generated Rust built with cargo directly): the stores
+of `and_modify` (`s.sum`, `s.count`) clobber the loads of `lines()`'
+`CharSearcher` (`core/src/str/iter.rs:646`, `:680`) in GVN, so the
+needle's length (1) is loaded from the stack every row, `bcmp` is called
+on the needle (`memcmp` 10.1 M) and the search is not a `memchr` alone.
+The searcher's stack slot is never captured (its uses are loads,
+stores and `bcmp`, which captures nothing); the stores' pointer is a
+`phi` of ten inputs, the slot of each key class's `find` (a GEP of the
+table's loaded `end`) and `null`. With the distance, that pointer is one
+GEP of `end` after the merge, and GVN forwards the needle. Building the
+entry in each class's arm (as the hashbrown side does) does not help
+(394 M). The hashbrown side's own `Bucket` pointer does not hit it.
+
+Left for the issue: the slot pointer, with A, C and P16, counts brc and
+1brc 0.41 M and 0.95 M over hashbrown (1brc: 0.49 M in the fold, about
+one instruction a compared key in the WORDS and HALVES classes; 0.29 M
+in `vacant_insert_out`, which hashbrown's side inlines; 0.15 M more in
+`reserve_rehash`), and naive 23 M over until the line search survives
+it. Nothing here is applied: no row lowers all three, and none was
+counted on the word-key workloads.
