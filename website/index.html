@@ -44,8 +44,8 @@ description: >-
 <section class="home-section" id="safe">
   <div class="home-inner">
     <p class="home-eyebrow home-eyebrow-center">Safe, secure, reliable</p>
-    <h2 class="home-heading">Safety as a whole, in five layers.</h2>
-    <p class="safe-lead home-intro">A program fails in more than one way. Nikaia looks at five of them, checks at compile time wherever it can, and says for each where its checks stop.</p>
+    <h2 class="home-heading">Safety as a whole.</h2>
+    <p class="safe-lead home-intro">A program fails in more than one way. Nikaia checks at compile time wherever it can, checks while the program runs where it cannot, and says for each check where it stops.</p>
     <div class="safe-tiles">
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Caught at compile time</span>
@@ -110,15 +110,32 @@ assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre clas
   …/src/main.nika:10  assert(n == 41)  proved</code></pre></div>
         <a class="safe-more" href="{{ "/safe/#changes" | relative_url }}">Read more →</a>
       </div>
-      <div class="safe-tile safe-tile-b">
-        <span class="safe-chip safe-chip-part">Memory budget, first part built</span>
-        <h3><a href="{{ "/safe/#load" | relative_url }}">Steady under load and failure</a></h3>
-        <p>A wait with a deadline has to handle its timeout. A lock held across a pause is refused, and a value a task was changing when it crashed is not read half-changed. A task that fills its memory block ends alone with <code>task::OverBudget</code>, and the tasks beside it run on.</p>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></h3>
+        <p>A task started with <code>async(within: d)</code> ends with <code>task::TimedOut</code> when its time runs out, and the compiler asks for the timeout to be handled. A fallback stands in where the value is needed. The check is that a timeout is handled, not that the time chosen is right.</p>
 <div class="home-code markdown-body"><pre><code class="language-nika">let price = async(within: 100.millis()) lookup()
     catch { "cached price" }</code></pre></div>
-        <a class="safe-more" href="{{ "/safe/#load" | relative_url }}">Read more →</a>
+        <a class="safe-more" href="{{ "/safe/deadlines.html" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/stuck-tasks.html" | relative_url }}">Tasks that get stuck on a lock</a></h3>
+        <p>A task that pauses while it holds a lock is refused, since everyone who needs that value would wait too, and so is a lock taken while another is held. Whether a program can get stuck cannot be decided for every program, and where the analysis cannot tell, it does not claim the problem is solved.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">a.update fn(mut acc) {
+    acc.balance -= 30
+    time::sleep(5.millis())
+}</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `time::sleep` can pause, but you're holding a lock here.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/stuck-tasks.html" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a></h3>
+        <p>Every task gets a memory block of its own. A task that fills it ends with <code>task::OverBudget</code>, an error its caller handles like any other, and the tasks beside it run on. It is a protection while the program runs, not a proof, and memory a Rust crate or a C library keeps for itself is in no budget.</p>
+        <a class="safe-more" href="{{ "/safe/memory.html" | relative_url }}">Read more →</a>
       </div>
     </div>
+    <p class="safe-below"><a href="{{ "/safe/#load" | relative_url }}">Six more checks for a program under load and failure →</a></p>
   </div>
 </section>
 
