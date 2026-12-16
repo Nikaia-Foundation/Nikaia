@@ -85,6 +85,30 @@ signature = "(ref self) -> String"
 pub = true
 signature = "(ref self) -> String"
 
+[fn."Store::count"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
+
+[fn."Store::put"]
+pub = true
+sync = true
+keeps = ["item"]
+signature = "(ref self, keep item: T)"
+
+[fn."StoreShelf::count"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."StoreShelf::put"]
+sync = true
+keeps = ["item"]
+panics = false
+touches = []
+signature = "[T](ref mut self, keep item: T)"
+
 [fn."TraitKeepBesideSink::put"]
 pub = true
 keeps = ["text"]
@@ -196,6 +220,13 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(xs: Vec[i64], n: i64) -> i64"
+
+[fn."empty_store_shelf"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> StoreShelf[String]"
 
 [fn."fields_beside_first"]
 pub = true
@@ -609,9 +640,14 @@ signature = "(text: String) -> Vec[String]"
 
 [trait."PackageTraitNamed"]
 
+[trait."Store"]
+params = ["T: Clone"]
+
 [trait."TraitKeepBesideSink"]
 
 [impl."PackageTraitNamed for PackageTraitHolder"]
+
+[impl."Store[T] for StoreShelf[T]"]
 
 [type."Branching"]
 pub = true
@@ -761,6 +797,13 @@ equates = true
 hashes = true
 copies = true
 tethered = ["xs"]
+
+[type."StoreShelf"]
+pub = true
+fields = ["pub items: Vec[$T]"]
+compares = true
+equates = true
+hashes = true
 
 [type."TierBesideParams"]
 fields = ["theory: String"]

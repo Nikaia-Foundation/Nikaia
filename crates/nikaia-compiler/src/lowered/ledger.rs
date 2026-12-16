@@ -210,6 +210,7 @@ pub(crate) enum Section {
     Kind,
     Sources,
     Nothing,
+    Trait,
 }
 
 pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>> {
@@ -262,9 +263,11 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 } else if kind == "trait" {
                     if !ledger.traits.contains_key(nikaia_std::index::as_text(&current)) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
                     traits.push_in(nikaia_std::block::Text::from(current.to_string()), nikaia_std::block::place::Block);
-                    section = Section::Nothing;
+                    section = Section::Trait;
                 } else {
-                    answers.push_in(implemented(&current, n)?, nikaia_std::block::place::Block);
+                    let (trait_name, answering) = implemented(&current, n)?;
+                    if current.contains('[') { ledger.impl_keys.insert(format!("{} for {}", trait_name, answering), nikaia_std::block::Text::from(current.to_string())); }
+                    answers.push_in((trait_name, answering), nikaia_std::block::place::Block);
                     section = Section::Nothing;
                 }
             },
@@ -283,7 +286,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
             },
             LedgerLine::Unterminated => { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unterminated section header", n)), &"read")); },
             LedgerLine::Bad(text) => {
@@ -355,7 +358,26 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl` entry is `A for T`: {}", n, name)), &"implemented")); }
-    Ok((trimmed(&slice(&c, 0, at)), trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64))))
+    Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+}
+
+pub(crate) fn without_arguments(written: String) -> String {
+    let (name, _) = match written.split_once('[') { Some(__nikaia_value) => __nikaia_value, None => return written };
+    nikaia_std::block::Text::from(name.to_string())
+}
+
+pub(crate) fn trait_params_of(value: &str, n: i64) -> Result<Vec<(String, Vec<String>)>, nikaia_std::error::Thrown<Refused>> {
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    for one in entries(value, n)? {
+        let (name, bounds) = nikaia_std::index::or(one.split_once(':'), || (std::convert::AsRef::<str>::as_ref(&*one), "".into()));
+        let mut named: Vec<String> = vec![];
+        for bound in bounds.split('+') {
+            let word = bound.trim();
+            if !word.is_empty() { named.push(nikaia_std::block::Text::from(word.to_string())); }
+        }
+        out.push((nikaia_std::block::Text::from(name.trim().to_string()), named));
+    }
+    Ok(out)
 }
 
 #[inline(always)]

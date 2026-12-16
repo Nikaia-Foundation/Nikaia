@@ -1,0 +1,21 @@
+use compiler_tests
+
+// Generic traits, step 2 (ADR-generic-traits-v1 D8; Part III 13.5): the
+// package declares `Store[T]` and `impl Store[T] for Shelf[T]`; this program
+// bounds by `Store[String]` and calls through it on the package's type.
+
+fn fill[S: compiler_tests::Store[String]](mut s: S) {
+	s.put("a")
+	s.put("b")
+	s.put("c")
+}
+
+fn size[S: compiler_tests::Store[String]](s: S) -> i64 {
+	return s.count()
+}
+
+fn main() throws {
+	let mut s = compiler_tests::empty_store_shelf()
+	fill(s)
+	println(f"{size(s)}")
+}
