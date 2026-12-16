@@ -3181,7 +3181,10 @@ pub mod bounds_proven {
     #[allow(unused_imports)]
     pub use super::{WALK_VERSION, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG};
 }
-pub mod bounds_reasons {}
+pub mod bounds_reasons {
+    #[allow(unused_imports)]
+    pub use super::{site_holders};
+}
 pub mod bounds_report {
     #[allow(unused_imports)]
     pub use super::{BoundsReportFacts, bounds_report_checked, bounds_report_unproved, bounds_report_derived, bounds_report_trace, bounds_report_trace_rows};
@@ -4075,4 +4078,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7cc19bb869adcd35c1c59ab64b74899893b8820a3a1bbd182c0f11888acbc571";
+pub const LOWERED_DIGEST: &str = "8d4ca77fc16e41dbcf09a33f50ee41ad56a48300295cb54fea02a28b449feebf";
