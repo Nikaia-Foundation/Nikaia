@@ -288,6 +288,8 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
             let resolved: CheckResolved<'_> = match found { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             let mut contract: FnContract = resolved.contract.clone();
             contract.signature = check_core_call_on_self_signature((contract.signature).as_ref(), type_name);
+            let replaced = state.bound_replacements(world, type_name, &check_core_call_on_type_name(&answered));
+            if !replaced.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &replaced); }
             return check_core_call_on_described(state, world, host, &answered, receiver, method, args, entry, &resolved.key, &contract, span);
         }
         return check_core_call_on(state, world, host, &answered, receiver, method, args, entry, span);
@@ -363,6 +365,49 @@ pub(crate) fn check_core_call_on_self_signature(signature: Option<&Signature>, p
         written.result = Some(check_core_call_on_self_as(&held, parameter));
     }
     Some(written)
+}
+
+pub(crate) fn check_core_call_on_replaced_signature(signature: Option<&Signature>, replaced: &collections::BTreeMap<String, Ty>) -> Option<Signature> {
+    let mut written: Signature = match match signature {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut params: Vec<(String, Ty)> = vec![];
+    params.reserve(written.params.iter().size_hint().0); for (name, ty) in written.params.iter() { params.push((nikaia_std::block::Text::from(name.to_string()), check_core_call_on_replaced(ty, replaced))); }
+    written.params = params;
+    let result: Option<Ty> = match written.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if result.is_some() {
+        let held: Ty = nikaia_std::index::or(result, || Ty::Unknown);
+        written.result = Some(check_core_call_on_replaced(&held, replaced));
+    }
+    Some(written)
+}
+
+pub(crate) fn check_core_call_on_replaced(ty: &Ty, replaced: &collections::BTreeMap<String, Ty>) -> Ty {
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            let given: Option<Ty> = match *nikaia_std::index::get(&replaced, name) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if args.is_empty() && given.is_some() {
+                let put: Ty = nikaia_std::index::or(given, || Ty::Unknown);
+                return match put {
+                    Ty::Named { name: ref other, args: ref inner, view: seen } => Ty::Named { name: nikaia_std::block::Text::from(other.to_string()), args: inner.copy_owned(), view: view || seen },
+                    _ => put.clone(),
+                };
+            }
+            Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
+        },
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(check_core_call_on_replaced(inner, replaced))) },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; Ty::Pointed { item: nikaia_std::block::Boxed::new(check_core_call_on_replaced(item, replaced)), slice, mutable } },
+        _ => ty.clone(),
+    }
 }
 
 pub(crate) fn check_core_call_on_self_as(ty: &Ty, parameter: &str) -> Ty {
@@ -648,7 +693,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
     for at in through.iter() {
         let at = *at;
         if at >= args.len() as i64 { continue; }
-        let arg = (&args[nikaia_std::index::at(at)]);
+        let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
         let a_lambda = matches!(arg, Expr::Closure { .. });
         if !a_lambda || !state.flow.last_lambda_fails { continue; }
         failed = true;

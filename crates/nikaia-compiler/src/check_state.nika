@@ -176,6 +176,9 @@ pub struct CheckTaken {
 	/// Which binding of the path's first name was taken: a read of another
 	/// binding of the same name is not a read of it.
 	pub binding: i64?,
+	/// **The argument handed over a copy where it is read again**, by its
+	/// node (`held_whole`, ADR-views-v5 D5, #3940); `-1` for any other.
+	pub copy_at: i64,
 }
 
 /// **One read**: of what, in which statement, on which path, in which order.
@@ -553,12 +556,50 @@ fn a_jump_leaves(block: ref Block, loops: i64) -> bool {
 				}
 			}
 			else => {
+				// **A `break` written as an expression** (#3695): the
+				// fallback of `??`, a `match` arm's value.
+				if loops == 0 && a_break_stands_in(stmt.node) {
+					return true
+				}
 				for inner in blocks_of_stmt(stmt.node) {
 					if a_jump_leaves(inner, loops) {
 						return true
 					}
 				}
 			}
+		}
+	}
+	return false
+}
+
+/// Whether a `break` stands among the expressions a statement holds outside
+/// its blocks (ADR-never-v1 D2): `let v = xs.first() ?? break` leaves the
+/// loop around it as a `break` statement does. A block below, a lambda's
+/// among them, is the caller's to walk.
+fn a_break_stands_in(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Let { value, .. } => a_break_in_expr(value),
+		Stmt::Expr(value) => a_break_in_expr(value),
+		Stmt::Assign { target, value, .. } => a_break_in_expr(target) || a_break_in_expr(value),
+		Stmt::Return(value) => if value != null { a_break_in_expr(value ?? return false) } else {
+			false
+		},
+		else => false,
+	}
+}
+
+/// Whether `expr` is a `break`, or holds one outside its blocks.
+fn a_break_in_expr(expr: ref Expr) -> bool {
+	let found = match expr {
+		Expr::Break(_) => true,
+		else => false,
+	}
+	if found {
+		return true
+	}
+	for child in child_exprs_of(expr) {
+		if a_break_in_expr(child) {
+			return true
 		}
 	}
 	return false
@@ -914,6 +955,11 @@ pub struct CheckState {
 	/// at every call site ([ADR-295](../../docs/specification/adr/adr-295.md)
 	/// D1). Empty everywhere else, which is every function written today.
 	pub type_parameters: collections::BTreeMap[String, Vec[String]],
+	/// **The arguments a bound in scope names its trait with**
+	/// (ADR-generic-traits-v1 D7), keyed `"{parameter} {trait}"`: `[String]`
+	/// under `"S Store"` in `fill[S: Store[String]]`. Absent for a bound
+	/// without arguments; set and restored with `type_parameters`.
+	pub bound_arguments: collections::BTreeMap[String, Vec[Ty]],
 	/// Every generic struct declared here, with its parameters in **declaration
 	/// order** - which is what makes a type argument's position mean something.
 	///

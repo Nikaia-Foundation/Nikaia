@@ -6,7 +6,7 @@
 
 pub(crate) fn cargo_json_lines(messages: &str) -> Vec<json::Value> {
     let mut out: Vec<json::Value> = vec![];
-    for line in messages.lines() {
+    for line in nikaia_std::text::text_lines(&messages) {
         let value = match json::parse(line) {
             Ok(value) => value,
             Err(_error) => { continue; },

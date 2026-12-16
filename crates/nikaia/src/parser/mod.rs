@@ -14,8 +14,8 @@ pub use nikaia_compiler::parse_errors::RESERVED_WORDS;
 /// What the grammar's actions build the tree with - the postfix steps and the folds of
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_compiler::tree_build::{
-    Postfix, bracket_arguments, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped,
-    guarded, lambda, marked_names, params_of, split_mut, unpacked,
+    Postfix, bracket_arguments, counted_pattern, delimited_pattern, flat_shape, fold_binary,
+    fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut, unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -411,6 +411,10 @@ pub struct Parsed {
     /// A node the compiler built has none; who reports on it falls back to
     /// the enclosing statement's span.
     pub expr_spans: std::collections::BTreeMap<u32, ast::Span>,
+    /// **The conditions a weight stood around**, by their nodes, `true` for
+    /// `@likely` ([ADR-370](../../../docs/specification/adr/adr-370.md) D3,
+    /// `node_numbers.nika`): only the emitter writes them.
+    pub weights: std::collections::BTreeMap<i64, bool>,
     /// **Every comment of the file, in order**, by the bytes it stands on
     /// from its `//` or `/*` to its last character
     /// ([ADR-337](../../../docs/specification/adr/adr-337.md) D2): beside the
@@ -574,6 +578,7 @@ impl Parsed {
             bounds_beside: Default::default(),
             next_id: std::sync::Mutex::new(*self.next_id.lock().expect("a hole parse panicked")),
             expr_spans: self.expr_spans.clone(),
+            weights: self.weights.clone(),
             comments: self.comments.clone(),
             dumped_source: None,
         }
@@ -892,7 +897,14 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     // ADR-383 D2: the numbering pass, right after the grammar and before
     // the first rewrite; the spans the rules put on the ids move into the
     // table, by number (D4).
-    let numbered = nikaia_compiler::node_numbers::node_numbers_items(program.items, 0);
+    // ADR-370 D3: the weights of conditions come off the tree there.
+    let weight_words = vec![
+        interner.intern_string("@likely"),
+        interner.intern_string("@unlikely"),
+    ];
+    let numbered =
+        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+    let weights = numbered.weights.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
@@ -930,6 +942,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         bounds_beside: Default::default(),
         next_id: std::sync::Mutex::new(after_ids),
         expr_spans,
+        weights,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
     };
@@ -1250,11 +1263,14 @@ grammar! {
             KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
-                let (trait_name, (target, bounds)) = match rest {
-                    Some(t) => (Some(first.0.name), t),
-                    None => (None, first),
+                // **The trait's arguments are the first type's**
+                // ([ADR-generic-traits-v1](../../../../docs/specification/adr/adr-generic-traits-v1.md)
+                // D2): `impl Store[T] for Shelf[T]` names `Store` with `[T]`.
+                let (trait_name, trait_args, (target, bounds)) = match rest {
+                    Some(t) => (Some(first.0.name), first.0.generics, t),
+                    None => (None, Vec::new(), first),
                 };
-                Item::Impl { trait_name, target, methods, words, bounds }
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args }
             }
 
         rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }
@@ -1269,9 +1285,9 @@ grammar! {
             name:type_name [ head:impl_slot tail:impl_slot_tail* ] not("?") -> {
                 let mut generics = Vec::new();
                 let mut bounds = Vec::new();
-                for (ty, bound) in std::iter::once(head).chain(tail) {
+                for (ty, (bound, bound_args)) in std::iter::once(head).chain(tail) {
                     if !bound.is_empty() {
-                        bounds.push(GenericParam { name: ty.name, bounds: bound });
+                        bounds.push(GenericParam { name: ty.name, bounds: bound, bound_args });
                     }
                     generics.push(ty);
                 }
@@ -1292,10 +1308,10 @@ grammar! {
             }
           | t:type_ref -> { (t, Vec::new()) }
 
-        rule impl_slot -> (Type, Vec<Symbol>) =
+        rule impl_slot -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) =
             t:type_ref bound:generic_bound? -> { (t, bound.unwrap_or_default()) }
 
-        rule impl_slot_tail -> (Type, Vec<Symbol>) = "," s:impl_slot -> { s }
+        rule impl_slot_tail -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) = "," s:impl_slot -> { s }
 
         // **What a sequence is as a whole**, after the type of an `impl`
         // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)
@@ -1330,9 +1346,13 @@ grammar! {
             vis:kw_pub?
             KW_TRAIT
             name:NAME
+            generics:generic_list?
             "{" methods:trait_method* "}"
             -> {
-                Item::Trait { name, methods, is_public: vis.is_some() }
+                // `trait Store[T]` (ADR-generic-traits-v1 D1): its parameters
+                // read as a function's, bounds included.
+                let generics = generics.unwrap_or_default();
+                Item::Trait { name, methods, is_public: vis.is_some(), generics }
             }
 
         // A trait's methods are entries too — `Summarize::summary` is how a
@@ -1961,7 +1981,10 @@ grammar! {
         // ([ADR-295](../../../../docs/specification/adr/adr-295.md) D7).
         rule generic_param -> GenericParam =
             name:NAME bounds:generic_bound?
-            -> { GenericParam { name, bounds: bounds.unwrap_or_default() } }
+            -> {
+                let (bounds, bound_args) = bounds.unwrap_or_default();
+                GenericParam { name, bounds, bound_args }
+            }
 
         // **A bound takes a path, as every other position that names a type
         // does** ([ADR-295](../../../../docs/specification/adr/adr-295.md) D10):
@@ -1970,14 +1993,25 @@ grammar! {
         // own sentence — *the grammar's rule for a type name is the rule for a
         // bound's trait name* — so the whole path is interned as one name,
         // exactly as `impl http::Handler for Fixed` already had it.
-        rule generic_bound -> Vec<Symbol> =
-            ":" head:type_name tail:generic_bound_tail* -> {
-                let mut bounds = vec![head];
-                bounds.extend(tail);
-                bounds
+        //
+        // **A bound's trait may take arguments** (ADR-generic-traits-v1 D2,
+        // D3): `[S: Store[String]]`, `[M: Map[K, V], K, V]`. They are kept
+        // beside the names, one list per bound, empty where it has none.
+        rule generic_bound -> (Vec<Symbol>, Vec<Vec<Type>>) =
+            ":" head:generic_bound_one tail:generic_bound_tail* -> {
+                let mut bounds = vec![head.0];
+                let mut args = vec![head.1];
+                for (name, of) in tail {
+                    bounds.push(name);
+                    args.push(of);
+                }
+                (bounds, args)
             }
 
-        rule generic_bound_tail -> Symbol = "+" n:type_name -> { n }
+        rule generic_bound_one -> (Symbol, Vec<Type>) =
+            n:type_name args:generic_type_args? -> { (n, args.unwrap_or_default()) }
+
+        rule generic_bound_tail -> (Symbol, Vec<Type>) = "+" b:generic_bound_one -> { b }
 
         // **`&[u8]` and `&mut [u8]`, what the C boundary lends**
         // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5): a run of
@@ -2562,7 +2596,13 @@ grammar! {
         rule g_cut -> Spanned<Pattern> @= "=>" -> { Spanned::new(Pattern::Cut, Span::from(_span)) }
 
         rule g_bind -> Spanned<Pattern> @=
-            name:NAME ":" p:g_postfix -> {
+            // **`x:[ p ]` binds what `p` yields** (Part II 10.8, #3854); a
+            // repeat or a bound after it makes it an element of a list, as below.
+            name:NAME ":" d:g_delimited not(g_repeat) not("{") -> {
+                let (open, p, close) = d;
+                delimited_pattern(open, p, close, Some(name), Span::from(_span))
+            }
+          | name:NAME ":" p:g_postfix -> {
                 Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, Span::from(_span))
             }
 
@@ -2600,8 +2640,19 @@ grammar! {
           | g:g_guard -> { g }
           | s:STRING -> { Spanned::new(Pattern::Literal(s), Span::from(_span)) }
           | g:g_group -> { g }
+          | d:g_delimited -> {
+                let (open, p, close) = d;
+                delimited_pattern(open, p, close, None, Span::from(_span))
+            }
           | m:g_members -> { m }
           | r:g_ref -> { r }
+
+        // **`[ p ]`, `paren( p )`: the delimiter around `p` in the input**
+        // (Part II 10.8, #3854); `tree_build`'s `delimited_pattern` reads it
+        // as the group `( "[" p "]" )`, so the labels inside are the action's.
+        rule g_delimited -> (String, Spanned<Pattern>, String) =
+            "[" p:g_choice "]" -> { ("[".to_text(), p, "]".to_text()) }
+          | "paren" not(ident) "(" p:g_choice ")" -> { ("(".to_text(), p, ")".to_text()) }
 
         // **`members[S](key, value, sep; null: N, unknown: U)`**
         // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
@@ -2679,6 +2730,23 @@ grammar! {
                     Span::from(_span),
                 )
             }
+          // **A built-in takes no type arguments** (Part II 10.8, #3967):
+          // after `raw_ident`, `eof`, … a `[` begins a bracket element, so
+          // `raw_ident [ raw_ident ]` is two elements. `dec[T](p)` is the one
+          // built-in with a type argument, read above.
+          | name:G_PLAIN_BUILTIN values:called -> {
+                let (args, config) = values;
+                Spanned::new(
+                    Pattern::Call { name, generics: Vec::new(), args, config },
+                    Span::from(_span),
+                )
+            }
+          | name:G_PLAIN_BUILTIN -> {
+                Spanned::new(
+                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new() },
+                    Span::from(_span),
+                )
+            }
           | name:NAME generics:generic_type_args? values:called -> {
                 let (args, config) = values;
                 Spanned::new(
@@ -2694,6 +2762,18 @@ grammar! {
             }
 
         rule G_BUILTIN -> Symbol = peek(G_BUILTIN_WORD) n:NAME -> { n }
+
+        // The built-ins of Part II 10.8 that take no patterns as arguments and
+        // no type arguments (`check_grammar.nika`'s `grammar_built_ins`, less
+        // `G_BUILTIN_WORD`, `members`, `fold` and `par_fold`).
+        rule G_PLAIN_BUILTIN -> Symbol = peek(G_PLAIN_BUILTIN_WORD) n:NAME -> { n }
+
+        rule G_PLAIN_BUILTIN_WORD =
+            ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any"
+             | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1"
+             | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS"
+             | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident)
+            -> { () }
 
         rule G_BUILTIN_WORD =
             ("until" | "text" | "bytes" | "peek" | "not" | "list" | "dec" | "span"
@@ -3894,6 +3974,30 @@ grammar! {
           // its own is the statement it always was and `NK1133` still answers
           // about what follows it (D3).
           | j:jump_expr -> { j }
+          | w:weight_expr -> { w }
+
+        // **`@likely(c)` and `@unlikely(c)`** ([ADR-370](../../../../docs/specification/adr/adr-370.md)
+        // D3, Part I 5.6): a `bool` whose value is `c`'s, read as a call of
+        // the name the word is, `@` and all, which no program can declare:
+        // every pass after the parser sees an ordinary call of a function
+        // `std` describes, and only the emitter writes the weight.
+        rule weight_expr -> Expr =
+            "@likely" "(" e:expr ")" -> {
+                Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@likely"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }
+            }
+          | "@unlikely" "(" e:expr ")" -> {
+                Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@unlikely"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }
+            }
 
         rule jump_expr -> Expr =
             KW_THROW e:expr -> { Expr::Throw(nikaia_std::block::Boxed::new(e), NodeId::parsed()) }
@@ -4186,6 +4290,7 @@ grammar! {
           // error has: `if { }` answered *"expected one of `!`, `-`, `dsl`,
           // `false`, `true`, identifier"*, leading with the rarest of the six.
           | d:dsl_from_expr -> { d }
+          | w:weight_expr -> { w }
           // **The way out, named** (D4; ADR-301 D4): a `match` in a
           // condition or a guard is one of the brace-led forms a head leaves
           // out, and the parentheses are what takes it.

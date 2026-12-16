@@ -252,7 +252,9 @@ impl MapTable[T] {
 			while true {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				let bit = group.ge(simd::splat(0x80)).first()
-				if bit != null {
+				// hashbrown's weight; of its seven in the probe the only one
+				// that lowers every count (#3920, `benches/map/README.md`).
+				if @likely(bit != null) {
 					let index = (pos + (bit ?? 0)) & self.mask
 					return self.fixed(control, index)
 				}
@@ -282,12 +284,10 @@ impl MapTable[T] {
 
 	/// The slot of the element `eq` says yes to, or nothing: hashbrown's
 	/// `find`, which hands back the `Bucket`, so whoever reads or changes the
-	/// element does not work its address out again. `map.rs`'s entry keeps
-	/// the slot as its distance from `end`, a number (#3905: kept as a
-	/// pointer, the entry made `benches/brc/naive.nika`'s loop keep the
-	/// state of `lines()` on the stack and call `bcmp` once a row; kept as
-	/// the bucket's index, it worked the address out again, 4 instructions a
-	/// row).
+	/// element does not work its address out again. `map.rs`'s occupied
+	/// entry keeps this pointer (#3949: kept as its distance from `end`, the
+	/// row loop kept `end` and the distance live and worked the slot out
+	/// again; kept as the bucket's index, 4 instructions a row, #3905).
 	@inline(always)
 	pub fn find(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> raw::PointerMut[T]? sync {
 		let tag = tag_of(hash)

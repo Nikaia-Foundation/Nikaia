@@ -63,6 +63,38 @@ impl CheckState {
 		return null
 	}
 
+	/// **What a bound's arguments put in place of its trait's parameters**
+	/// (ADR-generic-traits-v1 D7): `{T: String}` for `[S: Store[String]]` and
+	/// `trait Store[T]`, `{T: T}` (the caller's) for `[S: Store[T], T]`. Empty
+	/// for a bound without arguments, and for a trait this file does not
+	/// declare: the ledger does not carry a trait's parameters yet (D8).
+	fn bound_replacements(
+		ref self,
+		world: ref CheckWorld,
+		parameter: ref String,
+		bound: ref String,
+	) -> collections::BTreeMap[String, Ty] sync {
+		let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		let args = self.bound_arguments[f"{parameter} {bound}"] ?? return out
+		for item in world.here.items {
+			match item.node {
+				Item::Trait { name, generics, .. } => {
+					if world.here.text(name) != bound {
+						continue
+					}
+					for (at, g) in generics.iter().enumerate() {
+						if at < args.len() {
+							out.insert(world.here.text(g.name), args[at].clone())
+						}
+					}
+					return out
+				},
+				else => {},
+			}
+		}
+		return out
+	}
+
 	/// **`NK1126`: a member reached on a type parameter, which has no bound.**
 	/// `kind` is `"field"` or `"method"`.
 	///

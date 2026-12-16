@@ -1,0 +1,63 @@
+// Known defect: A caller reads a list again after handing it to a function that only builds a value that stays (#3940)
+//
+// ADR-views-v5 D5: "A struct literal, a variant's value, a tuple or a list
+// built in a function takes a local or a parameter as a call argument does:
+// it lends it while the value stays in the function, and building it is not
+// keeping." So none of `parse`, `listed`, `paired` and `wrap` keeps its
+// parameter, and `main` reads each argument again after the call, which
+// hands over a copy. The last call hands `w` over, never read again.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+
+struct Inner {
+	n: Vec[i64],
+}
+
+struct Outer {
+	inner: Inner,
+}
+
+fn first(r: R) -> i64 {
+	return r.t[r.pos]
+}
+
+fn parse(v: Vec[i64]) -> i64 {
+	let r = R { t: v, pos: 0 }
+	return first(r)
+}
+
+fn listed(v: Vec[i64]) -> i64 {
+	let l: Vec[Vec[i64]] = [v]
+	return l.len() + l[0].len()
+}
+
+fn paired(v: Vec[i64]) -> i64 {
+	let p = (v, 7)
+	return p.0.len() + p.1
+}
+
+fn wrap(inner: Inner) -> i64 {
+	let o = Outer { inner: inner }
+	return o.inner.n.len()
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = []
+	v.push(4)
+	println(parse(v))
+	println(v.len())
+	println(listed(v))
+	println(paired(v))
+	println(v[0])
+	let mut n: Vec[i64] = []
+	n.push(1)
+	n.push(2)
+	let inner = Inner { n: n }
+	println(wrap(inner))
+	println(inner.n.len())
+	let mut w: Vec[i64] = []
+	w.push(9)
+	println(parse(w))
+}

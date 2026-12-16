@@ -191,7 +191,7 @@ impl<T> MapTable<T> {
             loop {
                 let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&ctrl, (pos) as usize) });
                 let bit = group.ge(simd::splat(128u8)).first();
-                if bit.is_some() {
+                if { let weighed: bool = bit.is_some(); if !weighed { nikaia_std::runtime::cold_path(); } weighed } {
                     let index = unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask;
                     return self.fixed(control, index);
                 }

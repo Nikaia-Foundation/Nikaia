@@ -343,6 +343,7 @@ pub(crate) fn check_gives_back_tail(expr: &Expr, name: &str, words: &winnow_gram
             for arm in arms.iter() { if check_gives_back_tail(&arm.body, name, words) { return true; } }
             false
         },
+        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); check_gives_back_tail(value, name, words) || check_gives_back_tail(fallback, name, words) },
         _ => check_gives_back_is_name(expr, name, words),
     }
 }

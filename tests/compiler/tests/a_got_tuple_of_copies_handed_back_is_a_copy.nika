@@ -1,0 +1,73 @@
+// A tuple of copies read by a borrowed list's `get` and handed back from a
+// match arm is a copy (ADR-294 D9.1, #3982): at a `return`, as the last
+// value, beside a fallback, compared and nested, and so is one bound by a
+// `let` past a jump or read by a map's `get`. It was refused with `NK1104`
+// or `NK1131` as a view of the element, and compared it reached rustc.
+use std::collections
+
+fn returned(pairs: ref Vec[(i64, i64)]) -> (i64, i64)? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn last_value(pairs: ref Vec[(i64, i64)]) -> (i64, i64)? sync {
+	match pairs.get(0) {
+		null => null,
+		e => e,
+	}
+}
+
+fn or_none(pairs: ref Vec[(i64, i64)]) -> (i64, i64) sync {
+	match pairs.get(1) {
+		null => (0, 0),
+		e => e,
+	}
+}
+
+fn compared(pairs: ref Vec[(i64, i64)]) -> bool sync {
+	match pairs.get(0) {
+		null => false,
+		e => e == (1, 2),
+	}
+}
+
+fn nested(pairs: ref Vec[((i64, bool), scalar)]) -> ((i64, bool), scalar)? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn ended(pairs: ref Vec[(i64, i64)]) -> (i64, i64)? sync {
+	let s = pairs.last() ?? return null
+	return s
+}
+
+fn held(pairs: ref Vec[(i64, i64)]) -> (i64, i64)? sync {
+	let s = pairs.get(0)
+	return s
+}
+
+fn mapped(m: ref collections::BTreeMap[i64, (i64, i64)]) -> (i64, i64)? sync {
+	match m.get(1) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn main() throws {
+	let pairs: Vec[(i64, i64)] = [(1, 2)]
+	let p = returned(pairs) ?? (0, 0)
+	let q = last_value(pairs) ?? (0, 0)
+	let r = or_none(pairs)
+	let deep: Vec[((i64, bool), scalar)] = [((7, true), 'x')]
+	let d = nested(deep) ?? ((0, false), 'y')
+	let mut m: collections::BTreeMap[i64, (i64, i64)] = collections::BTreeMap()
+	m.insert(1, (8, 9))
+	let e = ended(pairs) ?? (0, 0)
+	let h = held(pairs) ?? (0, 0)
+	let g = mapped(m) ?? (0, 0)
+	println(f"{p.0 + p.1} {q.1} {r.0} {compared(pairs)} {d.0.0} {d.1} {e.1} {h.0} {g.1}")
+}

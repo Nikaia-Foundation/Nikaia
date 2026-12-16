@@ -194,6 +194,11 @@ pub mod text {
     mod lowered {
         #[allow(unused_imports)]
         use super::*;
+        // The block-placed `String` a lowered program's header brings in
+        // (#3568): `escape_control` answers the text a program's `String`
+        // is, as `bigint`'s `to_text` does.
+        #[allow(unused_imports)]
+        use crate::block::names::String;
         include!("text.rs");
     }
     pub use lowered::*;
@@ -206,6 +211,9 @@ pub mod text {
     /// One match of a search, a view of the searched text (ADR-text-positions-v3, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
+    /// **`t.lines()`, std's own line search** (#3949), written in
+    /// `runtime/text_lines.nika`.
+    pub use crate::runtime::{TextLines, text_lines};
 }
 
 /// **`std::meta`, what a program may keep of reflection at run time**
@@ -287,6 +295,10 @@ pub mod meta {
     // `.map` where the method neither pauses nor fails
     // (`runtime/grammar_span.nika`'s `rfind('\n')?.end?.bytes()`, #3933).
     clippy::manual_map,
+    // A branch weight (ADR-370 D3) is a block in its condition that calls
+    // the empty cold function on the rare side (`runtime/table.nika`'s
+    // `@likely`, #3920).
+    clippy::blocks_in_conditions,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case

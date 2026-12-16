@@ -1,0 +1,39 @@
+// Generic traits, step 1 (ADR-generic-traits-v1 D1, D3, D7, D9; Part I 4.7;
+// #3960): a trait with a type parameter, an `impl` that names it with an
+// argument, and bounds with arguments: `fill` puts `String`s through
+// `Store[String]`, `size` counts through `Store[T]`.
+
+trait Store[T] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Store[T] for Shelf[T] {
+	fn put(mut self, item: T) sync {
+		self.items.push(item)
+	}
+
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+}
+
+fn fill[S: Store[String]](mut s: S) {
+	s.put("a")
+	s.put("b")
+	s.put("c")
+}
+
+fn size[S: Store[T], T](s: S) -> i64 {
+	return s.count()
+}
+
+fn main() throws {
+	let mut s: Shelf[String] = Shelf { items: [] }
+	fill(s)
+	println(f"{size[Shelf[String], String](s)}")
+}

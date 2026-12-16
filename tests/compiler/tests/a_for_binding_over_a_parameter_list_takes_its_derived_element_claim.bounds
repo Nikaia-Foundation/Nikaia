@@ -1,0 +1,3 @@
+bounds in tests/a_for_binding_over_a_parameter_list_takes_its_derived_element_claim.nika: 1 indexes, 1 proved; 0 operations, 0 proved
+     9  args[i]  proved
+  derived  handed: 0 <= into[..], proved at the calls on lines 18

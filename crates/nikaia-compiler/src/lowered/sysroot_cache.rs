@@ -74,7 +74,7 @@ pub fn sysroot_cpu_levels<H: SysrootHost>(triple: &str, host: &H) -> Result<Vec<
         true => vec![String::from("x86-64"), String::from("x86-64-v2"), String::from("x86-64-v3"), String::from("x86-64-v4")],
         false => {
             let cpus = host.rustc_cpus(triple, &vec![])?;
-            let line = nikaia_std::index::or(cpus.lines().find(|&line| { line.contains("default target CPU") }), || "");
+            let line = nikaia_std::index::or(nikaia_std::text::text_lines(&cpus).find(|&line| { line.contains("default target CPU") }), || "");
             vec![nikaia_std::block::Text::from(nikaia_std::index::or(line.split_whitespace().next(), || "generic").to_string())]
         },
     };
@@ -85,13 +85,13 @@ pub fn sysroot_cpu_levels<H: SysrootHost>(triple: &str, host: &H) -> Result<Vec<
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sysroot_native_cpu(said: &str) -> String {
-    let line = nikaia_std::index::or(said.lines().find(|&line| { line.trim_start().starts_with("native ") }), || "");
+    let line = nikaia_std::index::or(nikaia_std::text::text_lines(&said).find(|&line| { line.trim_start().starts_with("native ") }), || "");
     let mut cpu: String = nikaia_std::block::Text::from(nikaia_std::index::or(line.split("currently ").nth(1), || "").to_string());
     while cpu.ends_with(')') || cpu.ends_with('.') {
         let cut: String = nikaia_std::block::Text::from(cpu.trim_end_matches(')').trim_end_matches('.').to_string());
         cpu = cut;
     }
-    let features: Vec<&str> = said.lines().filter(|&line| { line.starts_with("target_feature=") }).collect::<Vec<_>>();
+    let features: Vec<&str> = nikaia_std::text::text_lines(&said).filter(|&line| { line.starts_with("target_feature=") }).collect::<Vec<_>>();
     format!("native={};{}", cpu, nikaia_std::block::Text::from(features.join(",")))
 }
 
@@ -162,13 +162,13 @@ pub(crate) fn sysroot_declared_text(source: &str, start: i64, end: i64, cut: &[(
         at = b;
     }
     kept.push_str(sysroot_package_slice(source, at, end));
-    let lines: Vec<String> = kept.lines().filter(|&line| { !line.trim_start().starts_with("//") }).map(|line| { format!("{}\n", line) }).collect::<Vec<_>>();
+    let lines: Vec<String> = nikaia_std::text::text_lines(&kept).filter(|&line| { !line.trim_start().starts_with("//") }).map(|line| { format!("{}\n", line) }).collect::<Vec<_>>();
     nikaia_std::block::Text::from(lines.join(""))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
+pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
     let mut out: Vec<SysrootDeclared> = vec![];
     let mut whole: String = String::from("");
     for item in unit.items.iter() {
@@ -190,7 +190,7 @@ pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
+pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     match &item.node {
         Item::Fn { name, .. } => { let name = *name; names.push(unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => return names })); },

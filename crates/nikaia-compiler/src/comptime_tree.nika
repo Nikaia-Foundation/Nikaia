@@ -295,7 +295,11 @@ fn comptime_turn_function(
 		nowhere(each),
 		nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))),
 	]
-	let generics: Vec[GenericParam] = [GenericParam { name: t, bounds: [intern("Struct")] }]
+	let generics: Vec[GenericParam] = [GenericParam {
+		name: t,
+		bounds: [intern("Struct")],
+		bound_args: [],
+	}]
 	return Item::Fn {
 		name: intern(named),
 		generics: generics,
@@ -511,7 +515,7 @@ pub fn comptime_drop_readers(
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Impl { trait_name, target, methods, words: said, bounds } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
 				let mut left: Vec[Spanned[Item]] = []
 				for method in methods {
 					if comptime_reads_any(words, method.node, gone) {
@@ -526,6 +530,7 @@ pub fn comptime_drop_readers(
 					methods: left,
 					words: said,
 					bounds: bounds,
+					trait_args: trait_args,
 				}
 				kept.push(Spanned {
 					node: node,
@@ -1835,7 +1840,7 @@ pub fn comptime_without_foreign(
 	for item in items.drain() {
 		match item.node {
 			Item::Extern { .. } => {},
-			Item::Impl { trait_name, target, methods, words: said, bounds } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
 				let mut left = methods
@@ -1852,6 +1857,7 @@ pub fn comptime_without_foreign(
 					methods: left,
 					words: said,
 					bounds: bounds,
+					trait_args: trait_args,
 				}
 				kept.push(Spanned {
 					node: node,

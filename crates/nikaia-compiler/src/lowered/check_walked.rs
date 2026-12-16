@@ -211,7 +211,7 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     CheckPlace { at: -1, function }
 }
 
-pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
+pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -395,7 +395,10 @@ impl CheckMultiLock {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn written(&self) -> String {
+    pub fn written(self) -> String { Self::written__lent(&self) }
+    #[inline(always)]
+    #[allow(non_snake_case)]
+    pub(crate) fn written__lent(&self) -> String {
         match self {
             CheckMultiLock::Reading => String::from("access_all"),
             CheckMultiLock::Writing => String::from("update_all"),

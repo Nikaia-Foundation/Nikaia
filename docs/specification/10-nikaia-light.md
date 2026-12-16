@@ -96,6 +96,7 @@ Some names need no `use`. They are these, and there are no others:
 * the doors over several locks: **`access_all`** and **`update_all`**
   (Part II, 12.3);
 * the shared types: **`Shared`**, **`SharedMut`** and **`Locked`** (6.2);
+* the branch weights **`@likely`** and **`@unlikely`** (5.6);
 * the numeric conversions 2.2 already offers.
 
 Nothing in the prelude does I/O but printing, and nothing in it pauses. The
@@ -2318,6 +2319,44 @@ may take a path, `[H: http::Handler]`, and the ledger records a trait and each
 `impl` where they were written. Whether a type implements a trait is the union
 over every ledger the program reads plus its own. A call that passes a type with no `impl` of the bound's trait is refused at the call, with `NK1164`.
 
+**A trait may take type parameters** ([ADR-generic-traits-v1](adr/adr-generic-traits-v1.md)), in
+brackets as a `struct` does; inside its signatures a parameter is a type:
+
+```nika
+trait Store[T] {
+    fn put(mut self, item: T) sync
+    fn count(self) -> i64 sync
+}
+
+struct Shelf[T] { items: Vec[T] }
+
+impl Store[T] for Shelf[T] {
+    fn put(mut self, item: T) sync { self.items.push(item) }
+    fn count(self) -> i64 sync { return self.items.len() }
+}
+
+fn fill[S: Store[String]](mut s: S) {
+    s.put("a")                  // takes a `String`
+}
+
+fn size[S: Store[T], T](s: S) -> i64 {
+    return s.count()            // `T` is read off the `impl`
+}
+```
+
+Such a trait is always named with its arguments, in a bound and in an `impl`'s head; one named
+without them, with too few or too many, or a trait without parameters named with brackets, is
+refused with `NK1397`. An argument is a type, or a type parameter declared in the same brackets
+of the function, or in the slots of the `impl`'s target; any other name is `NK1135`, so an `impl`
+whose target is a bare parameter, `impl Store[T] for T`, is refused. **A type implements a trait
+once**, whatever the arguments: a second `impl Store[i64] for Shelf[i64]` beside the one above is
+refused with `NK1398`. A parameter of the trait may carry a bound, `trait Indexed[K: Hash]`, which
+every argument written for it has to meet. Through a bound the body sees the trait's methods with
+its parameters replaced by the bound's arguments. At a call, a type parameter named only in a
+bound's arguments, `T` in `size` above, is read off the one `impl` of the trait for the type the
+call passes. A call whose type has no `impl` of the trait, or one with other arguments than the
+bound's, is refused with `NK1164`. A generic trait lowers to Rust's generic trait.
+
 **A trait method reads like any signature.** Without `sync` it may pause;
 without `throws` it cannot fail. An implementation is checked against the
 declaration: a body that pauses under a `sync` declaration is refused, and a
@@ -2760,7 +2799,7 @@ fn focus_next(file: String, skipped: Vec[String]; global: Global = Global {}) th
 
 ---
 
-### 5.6. Inlining
+### 5.6. Inlining and Branch Weights
 
 **`@inline` asks that a function's body be copied to where it is called**
 ([ADR-370](adr/adr-370.md)). It stands before a function or a method:
@@ -2775,6 +2814,33 @@ backend would leave out of line - what a `fold`'s or `par_fold`'s step calls
 @inline
 fn digit(b: Bytes, i: i64) -> i64 {
     return (b[i] as i64) - 48
+}
+```
+
+**`@cold`, `@likely` and `@unlikely` say which way the code usually goes**
+([ADR-370](adr/adr-370.md) D3). `@cold` stands before a function or a method
+that is rarely called; a branch that leads to its call is laid out as the
+unlikely one. `@likely(c)` and `@unlikely(c)` are `bool` expressions whose
+value is `c`'s and which say that `c` is usually `true` (`false`); they count
+where they are a condition. None of them changes what a program means. Where the
+compiler knows a weight itself - a `throw`'s path - it adds it; a written one wins.
+
+```nika
+@cold
+fn bad_row(line: i64) -> i64 {
+    return -line
+}
+
+fn checked(rows: Vec[i64]) -> i64 {
+    let mut total = 0
+    for row in rows {
+        if @unlikely(row < 0) {
+            total += bad_row(row)
+        } else {
+            total += row
+        }
+    }
+    return total
 }
 ```
 

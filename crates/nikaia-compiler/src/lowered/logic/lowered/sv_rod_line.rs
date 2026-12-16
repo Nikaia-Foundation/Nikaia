@@ -26,7 +26,7 @@ pub(crate) fn sv_fm_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 }
 
 pub(crate) fn sv_status(source: &str) -> String {
-    for raw in source.lines() {
+    for raw in nikaia_std::text::text_lines(&source) {
         let line = raw.trim();
         if line.starts_with("(set-info :status ") {
             let rest = nikaia_std::block::Text::from(nikaia_std::block::Text::from(nikaia_std::index::or(line.strip_prefix("(set-info :status "), || "").replace(')', "")).trim().to_string());

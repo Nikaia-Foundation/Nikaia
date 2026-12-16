@@ -8,7 +8,7 @@ pub(crate) fn check_function_shape_member(bound: &str) -> Option<String> {
 }
 
 #[inline(always)]
-pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, shape: &str) -> bool {
+pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, shape: &str) -> bool {
     for expr in visited_in_block(body) {
         match expr {
             Expr::Path(segments, _) => {
@@ -25,7 +25,7 @@ pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
+pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
     let mut called: collections::BTreeSet<u32> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         match expr {
@@ -57,7 +57,7 @@ pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '
 
 pub(crate) fn check_function_test_case(case: &str) -> bool { nikaia_std::list::contains(&vec!["", "I64", "I32", "U8", "U64", "U32", "F64", "Bool", "Scalar", "Text", "Bytes"], &case) }
 
-pub(crate) fn check_function_kind_tests_in(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> collections::BTreeSet<u32> {
+pub(crate) fn check_function_kind_tests_in(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> collections::BTreeSet<u32> {
     let mut tested: collections::BTreeSet<u32> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         match expr {
@@ -81,7 +81,7 @@ pub(crate) fn check_function_kind_tests_in(here: &ParsedView<'_, '_, '_, '_, '_,
     tested
 }
 
-pub(crate) fn check_function_tests_text_or_bytes(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
+pub(crate) fn check_function_tests_text_or_bytes(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
     let tested = check_function_kind_tests_in(here, body, parameter);
     for expr in visited_in_block(body) {
         match expr {
@@ -103,7 +103,7 @@ pub(crate) fn check_function_tests_text_or_bytes(here: &ParsedView<'_, '_, '_, '
     false
 }
 
-pub(crate) fn check_function_tests_kind_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool { !check_function_kind_tests_in(here, body, parameter).is_empty() }
+pub(crate) fn check_function_tests_kind_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool { !check_function_kind_tests_in(here, body, parameter).is_empty() }
 
 pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>) -> CompareDeclared {
     let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
@@ -112,7 +112,7 @@ pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) {
     for item in file.items.iter() {
         match &item.node {
             Item::Fn { name, generics, args, body, ret_type, .. } => {
@@ -230,7 +230,7 @@ pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, b
     }
 }
 
-pub(crate) fn check_function_grown_text(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> { grown_text_of(here.words, body) }
+pub(crate) fn check_function_grown_text(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> { grown_text_of(here.words, body) }
 
 pub(crate) fn lone_texts_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
     let seen = visited_in_block(body);
@@ -363,6 +363,12 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
     let words = world.here.words;
     let mut leaving: Vec<&Expr> = vec![];
     check_function_leaving_in(body, &mut leaving);
+    if !body.stmts.is_empty() {
+        match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
+            Stmt::Expr(value) => { leaving.push(value); },
+            _ => { },
+        }
+    }
     for each in visited_in_block(body) {
         match each {
             Expr::Return(value, _) => {
@@ -542,7 +548,7 @@ pub(crate) fn check_function_block_ends_in(block: &Block, grows: bool) -> bool {
     }
 }
 
-pub(crate) fn check_function_fielded_in(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, block: &Block, out: &mut collections::BTreeSet<String>, both: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_function_fielded_in(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, out: &mut collections::BTreeSet<String>, both: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, op, value } => {
@@ -563,7 +569,7 @@ pub(crate) fn check_function_fielded_in(here: &ParsedView<'_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn check_function_mixed_text(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, grown: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn check_function_mixed_text(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, grown: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut fielded: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut both: collections::BTreeSet<String> = collections::BTreeSet::new();
     check_function_fielded_in(here, body, &mut fielded, &mut both);
@@ -942,6 +948,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
     match &last.node {
         Stmt::Expr(value) => {
             if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
+            if !lending && !tail_view && check_core_a_lent_value_last(state, world, value, expected, span) { return; }
             if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
             if lending && nullable && tail_nullable && check_core_a_field(value) { state.facts.lent_option_results.insert(node_key(value)); } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
             if !lending {
@@ -1060,6 +1067,17 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     parameters.insert(String::from("Self"));
     let outer_declared = state.type_parameters.copy_owned();
     state.type_parameters = declared;
+    let outer_bound_arguments = state.bound_arguments.copy_owned();
+    for g in generics.iter() {
+        let parameter = nikaia_std::block::Text::from(world.words.resolve(g.name).to_string());
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let mut written: Vec<Ty> = vec![];
+            written.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { written.push(host.type_of(t)); }
+            state.bound_arguments.insert(format!("{} {}", parameter, world.words.resolve(*b)), written);
+        } } } }
+    }
     let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
     if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
     let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false }) } else {
@@ -1231,6 +1249,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.pos_result = outer_pos_result;
     state.flow.pos_result_tail = outer_pos_tail;
     state.type_parameters = outer_declared;
+    state.bound_arguments = outer_bound_arguments;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;
     if check_function_unchecked_pointer(&state, world.words, body) {
@@ -1393,7 +1412,7 @@ pub(crate) fn check_function_channel_items(state: &mut CheckState) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) -> bool {
     let mut added = false;
     for item in file.items.iter() {
         match &item.node {
@@ -1443,7 +1462,7 @@ pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_,
     added
 }
 
-pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &collections::BTreeMap<String, String>) -> Vec<CheckFinding> {
+pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, walks: &collections::BTreeMap<String, String>) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     for item in file.items.iter() {
         match &item.node {
@@ -1469,7 +1488,7 @@ pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
     refused
 }
 
-pub(crate) fn check_function_shape_reason(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, walks: &collections::BTreeMap<String, String>) -> (String, u32) {
+pub(crate) fn check_function_shape_reason(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, walks: &collections::BTreeMap<String, String>) -> (String, u32) {
     let tested = check_function_kind_tests_in(file, body, parameter);
     for expr in visited_in_block(body) {
         match expr {

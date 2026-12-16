@@ -82,6 +82,7 @@ pub(super) fn hollow() -> Box<CheckState> {
         std_modules: Default::default(),
         expected: None,
         type_parameters: BTreeMap::new(),
+        bound_arguments: BTreeMap::new(),
         struct_parameters: BTreeMap::new(),
         borrowing_self: false,
         changing_self: false,

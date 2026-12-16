@@ -12,7 +12,7 @@ pub enum Denied {
 
 pub fn allowlist_entries(text: &str) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         let parts: Vec<&str> = line.split('#').collect::<Vec<_>>();
         let entry = (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).trim();
         if !entry.is_empty() { out.insert(nikaia_std::block::Text::from(entry.to_string())); }

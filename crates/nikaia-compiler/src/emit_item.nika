@@ -195,6 +195,26 @@ impl EmitState {
 	}
 
 	/// A type, with the atomic floor for any `Shared` inside it.
+	/// A generic parameter as it is declared, each bound with its arguments
+	/// (ADR-generic-traits-v1 D9): `S: Store<String>`.
+	fn emit_item_bounded[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		param: ref GenericParam,
+	) -> String sync {
+		let mut spelled: Vec[String] = []
+		for written in param.bound_args {
+			let mut parts: Vec[String] = []
+			for t in written {
+				parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
+			}
+			spelled.push(emit_angled(parts))
+		}
+		return emit_bounded_with(world, param, spelled)
+	}
+
 	fn emit_item_ty[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -457,7 +477,7 @@ impl EmitState {
 					}
 				}
 				for g in generics {
-					parts.push(emit_bounded(world, g))
+					parts.push(self.emit_item_bounded(world, walk, host, g))
 				}
 				for s in emit_seeds_declared(0, hidden, true) {
 					parts.push(s)
@@ -528,7 +548,7 @@ impl EmitState {
 						}
 					}
 					for g in generics {
-						declared.push(emit_bounded(world, g))
+						declared.push(self.emit_item_bounded(world, walk, host, g))
 						applied.push(escaped_name(world.words.resolve(g.name)))
 					}
 					for s in emit_seeds_declared(0, hidden, false) {
@@ -564,7 +584,7 @@ impl EmitState {
 					null,
 				)
 			},
-			Item::Impl { trait_name, target, methods, words, bounds } => {
+			Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
 				self.emit_item_impl(
 					world,
 					walk,
@@ -575,14 +595,20 @@ impl EmitState {
 					methods,
 					words,
 					bounds,
+					trait_args,
 				)
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
 			// (ADR-295 D6). No method here is `async` (ADR-295 D9, #253).
-			Item::Trait { name, methods, is_public } => {
+			Item::Trait { name, methods, is_public, generics } => {
 				let vis = if is_public || self.every_item_public { "pub " } else { "" }
-				out.push(f"{vis}trait {escaped_name(emit_text(world, name))} {{\n")
+				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
+				let mut declared: Vec[String] = []
+				for g in generics {
+					declared.push(self.emit_item_bounded(world, walk, host, g))
+				}
+				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)} {{\n")
 				for method in methods {
 					let st = out.mark()
 					out.push("    ")
@@ -695,6 +721,7 @@ impl EmitState {
 		methods: ref Vec[Spanned[Item]],
 		words: ref Vec[String],
 		bounds: ref Vec[GenericParam],
+		trait_args: ref Vec[Type],
 	) sync throws {
 		// A type that holds a view carries the input lifetime, and the impl
 		// has to declare the lifetime its methods are written with.
@@ -747,7 +774,7 @@ impl EmitState {
 			let mut slot = g.clone()
 			for written in bounds {
 				if world.words.resolve(written.name) == g {
-					slot = emit_bounded(world, written)
+					slot = self.emit_item_bounded(world, walk, host, written)
 				}
 			}
 			head_parts.push(slot)
@@ -856,13 +883,21 @@ impl EmitState {
 						}
 						match ret_type {
 							null => {},
+							// **A type that holds a view hands out views of
+							// what it views** (#3949): the item is written over
+							// the impl's `'a`, as `next`'s result is.
 							written => if named == "next" {
+								let over = if borrows {
+									EmitLifetimes::Named
+								} else {
+									EmitLifetimes::Elided
+								}
 								item = self.emit_item_ty(
 									world,
 									walk,
 									host,
 									written.clone() with { is_nullable: false },
-									EmitLifetimes::Elided,
+									over,
 								)
 							},
 						}
@@ -958,7 +993,13 @@ impl EmitState {
 			out.push("}\n")
 		}
 		if has_trait {
-			out.push(f"impl{declares} {trait_text} for {target_name}{applied} {{\n")
+			// `impl Store[T] for Shelf[T]` is `impl<T> Store<T> for Shelf<T>`
+			// (ADR-generic-traits-v1 D9).
+			let mut given: Vec[String] = []
+			for a in trait_args {
+				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
+			}
+			out.push(f"impl{declares} {trait_text}{emit_angled(given)} for {target_name}{applied} {{\n")
 		} else {
 			out.push(f"impl{declares} {target_name}{applied} {{\n")
 		}
@@ -1184,7 +1225,7 @@ impl EmitState {
 			generics.push("'r")
 		}
 		for g in method.generics {
-			generics.push(emit_bounded(world, g))
+			generics.push(self.emit_item_bounded(world, walk, host, g))
 		}
 		out.push(f"fn {escaped_name(emit_text(world, method.name))}{emit_angled(generics)}({params.join(", ")}){ret};\n")
 		walk.floor = false

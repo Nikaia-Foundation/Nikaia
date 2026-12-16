@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "1.4";
+pub const WALK_VERSION: &str = "2.1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
@@ -69,7 +69,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
                 let at = item.span.start as i64;
                 let counters = nonnegative_locals(body);
                 counted(body, &counters);
-                context.owner = nikaia_std::block::Text::from((*(&owners[nikaia_std::index::at(k)])).to_string());
+                context.owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).to_string());
                 let walked = bp_walk_adopted(args, body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
@@ -215,7 +215,7 @@ pub fn bounds_found_of_text(text: &str) -> Option<BoundsFound> {
     let mut r = bf_returns_empty();
     let mut open = false;
     let mut first = true;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         if first {
             if AsRef::<str>::as_ref(&(line)) != AsRef::<str>::as_ref(&("found 1")) { return None; }
             first = false;

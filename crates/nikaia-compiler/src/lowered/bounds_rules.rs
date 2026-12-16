@@ -279,6 +279,18 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { rules_test_built(body, &every_field, &defaults, &mut built, words); },
+            _ => { },
+        }
+    }
+    for item in program.set_aside.iter() {
+        match &item.node {
+            Item::Test { body, .. } => { rules_test_built(body, &every_field, &defaults, &mut built, words); },
+            _ => { },
+        }
+    }
     let mut out: Vec<BoundsRule> = vec![];
     for (owner, fields) in lists.iter() {
         if dropped.contains(nikaia_std::index::as_text(&(format!("{}.", owner)))) { continue; }
@@ -381,6 +393,16 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     (out, unread)
+}
+
+#[inline(always)]
+pub(crate) fn rules_test_built(body: &Block, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) {
+    for e in visited_in_block(body) {
+        match e {
+            Expr::StructLit { name, fields, .. } => { let name = *name; rules_literal(&rules_last_name(words.resolve(name)), fields, lists, defaults, built, false, false, words); },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn rules_has(rules: &[BoundsRule], owner: &str, kind: &str, a: &str, b: &str) -> bool {

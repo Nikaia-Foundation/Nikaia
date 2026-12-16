@@ -49,6 +49,7 @@ impl CheckState {
 			until: null,
 			to: to.clone(),
 			binding: binding,
+			copy_at: -1,
 		}
 	}
 
@@ -1072,6 +1073,7 @@ impl CheckState {
 			until: null,
 			to: "",
 			binding: read.binding,
+			copy_at: -1,
 		}
 		self.a_handle_pending(name, node, "", false, taken)
 	}
@@ -1095,6 +1097,7 @@ impl CheckState {
 			until: null,
 			to: "",
 			binding: self.binding_id(name),
+			copy_at: -1,
 		}
 		self.a_handle_pending(name, node, name, false, taken)
 	}
@@ -1119,6 +1122,7 @@ impl CheckState {
 			until: null,
 			to: "",
 			binding: self.binding_id(name),
+			copy_at: -1,
 		}
 		self.a_handle_pending(name, task, name, true, taken)
 	}
@@ -1240,6 +1244,14 @@ impl CheckState {
 		let mut found: Vec[CheckFinding] = []
 		for taken in self.handed {
 			let used = self.first_read_after(taken) ?? continue
+			// **A callee that only builds a value that stays is handed a
+			// copy** (`held_whole`, ADR-views-v5 D5, #3940): it does not
+			// keep the argument, and the Rust that takes it whole is given
+			// one of its own.
+			if taken.copy_at >= 0 {
+				self.facts.held_copies.insert(taken.copy_at)
+				continue
+			}
 			let name = taken.path.clone()
 			// The part read where the whole was taken, or the whole where a part
 			// was: the sentence says which (ADR-collections-v4 D42).

@@ -120,7 +120,7 @@ pub struct TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub beside_views: &'a7 collections::BTreeSet<String>,
 }
 
-pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
@@ -160,7 +160,7 @@ pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> co
     out
 }
 
-pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -202,7 +202,7 @@ pub(crate) fn owned_text_list(names: &winnow_grammar::InternerContext, ty: &Type
     plain_string(names, element) && !element.is_nullable && !element.lasting
 }
 
-pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for file in files.iter() {
@@ -257,7 +257,7 @@ pub(crate) fn bc_item(item: &Item, words: &winnow_grammar::InternerContext, own:
     }
 }
 
-pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
+pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
     let mut out: collections::BTreeMap<String, Vec<FieldContract>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -2660,12 +2660,21 @@ pub(crate) fn tier_assign(target: &Expr, value: &Expr, compound: bool, ask: &Tie
                 if read_from != "" {
                     walk.flows.changed.insert(nikaia_std::block::Text::from(read_from.to_string()));
                     flow_word(&read_from, &kinds, walk);
+                    if !compound && a_field_word(&read_from, &walk) {
+                        walk.flows.unwrappable.insert(nikaia_std::block::Text::from(read_from.to_string()));
+                        flow_word(&read_from, &owned_kinds(), walk);
+                    }
                 }
             }
             if !compound && !a_literal_text(value) { local.literal = -1; }
             set_tier_local(&name, local, walk);
         },
     }
+}
+
+pub(crate) fn a_field_word(word: &str, walk: &TierWalk) -> bool {
+    let position = match *nikaia_std::index::get(&walk.flows.known, word) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    matches!(position.owner, TextOwner::Field(_, _))
 }
 
 pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
@@ -6715,6 +6724,19 @@ pub(crate) fn tier_keeping(flows: &Flows) -> collections::BTreeSet<String> {
             }
         }
     }
+    let mut owning: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (from, to) in flows.param_into.iter() { if flows.unlinked.contains(nikaia_std::index::as_text(&to)) { owning.insert(nikaia_std::block::Text::from(from.to_string())); } }
+    growing = true;
+    while growing {
+        growing = false;
+        for (from, to) in flows.param_into.iter() {
+            if owning.contains(nikaia_std::index::as_text(&to)) && !owning.contains(nikaia_std::index::as_text(&from)) {
+                owning.insert(nikaia_std::block::Text::from(from.to_string()));
+                growing = true;
+            }
+        }
+    }
+    for word in owning.iter() { out.remove(nikaia_std::index::as_text(&word)); }
     out
 }
 
@@ -7478,7 +7500,7 @@ pub struct SliceFills {
     pub pieces: collections::BTreeMap<String, bool>,
 }
 
-pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
+pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
     let mut filled: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut pieces: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() { for item in file.items.iter() { sf_item(&item.node, file.words, &mut filled, &mut pieces); } }

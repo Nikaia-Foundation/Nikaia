@@ -21,12 +21,12 @@ pub(crate) fn emit_seeds_applied(first: i64, n: i64) -> Vec<String> {
     out
 }
 
-pub(crate) fn emit_item_text_of(world: &EmitWorld<'_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn emit_item_text_of(world: &EmitWorld<'_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> String {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     emit_text(world, symbol)
 }
 
-pub(crate) fn emit_item_declares_trait(world: &EmitWorld<'_, '_, '_, '_>, wanted: &str) -> bool {
+pub(crate) fn emit_item_declares_trait(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Trait { name, .. } => {
@@ -39,7 +39,7 @@ pub(crate) fn emit_item_declares_trait(world: &EmitWorld<'_, '_, '_, '_>, wanted
     false
 }
 
-pub(crate) fn emit_item_public_type(world: &EmitWorld<'_, '_, '_, '_>, wanted: &str) -> bool {
+pub(crate) fn emit_item_public_type(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Struct { name, is_public, .. } => {
@@ -57,7 +57,7 @@ pub(crate) fn emit_item_public_type(world: &EmitWorld<'_, '_, '_, '_>, wanted: &
 }
 
 #[inline(always)]
-pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_>, trait_name: &str, wanted: &str) -> Option<TraitMethod> {
+pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_>, trait_name: &str, wanted: &str) -> Option<TraitMethod> {
     for item in world.items.iter() {
         match &item.node {
             Item::Trait { name, methods, .. } => {
@@ -73,7 +73,7 @@ pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_>, trait_na
     None
 }
 
-pub(crate) fn emit_item_lent_view(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> Option<Type> {
+pub(crate) fn emit_item_lent_view(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type) -> Option<Type> {
     if (*ty.code).is_some() || ty.is_slice { return None; }
     if ty.is_view { return Some(ty.clone()); }
     let text = emit_text(world, ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_mut;
@@ -103,13 +103,13 @@ impl EmitState {
         let found = match self.facts.comptime_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(found.clone())
     }
-    pub(crate) fn emit_item_built(&self, world: &EmitWorld<'_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> bool {
+    pub(crate) fn emit_item_built(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> bool {
         let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.built_at_build_time.contains(nikaia_std::index::as_text(&(emit_text(world, symbol))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_trait_returned<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, given: Option<&Type>, foreign: bool) -> String {
+    pub(crate) fn emit_trait_returned<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, given: Option<&Type>, foreign: bool) -> String {
         let ty = match given { Some(__nikaia_value) => __nikaia_value, None => return String::from("()") };
         if foreign && emit_base(&emit_text(world, ty.name)) == "CStr" { return format!("{}<nikaia_std::foreign::CText>", self.rust_option()); }
         if foreign && self.handle_named(world, ty).is_some() { return format!("*mut {}", self.pointed_at(world, ty)); }
@@ -120,11 +120,22 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_item_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &lifetimes) }
+    pub(crate) fn emit_item_bounded<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, param: &GenericParam) -> String {
+        let mut spelled: Vec<String> = vec![];
+        spelled.reserve(param.bound_args.iter().size_hint().0); for written in param.bound_args.iter() {
+            let mut parts: Vec<String> = vec![];
+            parts.reserve(written.iter().size_hint().0); for t in written.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); }
+            spelled.push(emit_angled(&parts));
+        }
+        emit_bounded_with(world, param, &spelled)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_item_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &lifetimes) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, lifetimes: EmitLifetimes, target: &str, declared_by: Option<&str>, bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_item_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, lifetimes: EmitLifetimes, target: &str, declared_by: Option<&str>, bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let carries = self.emit_item_carries(i64::from(method.span.start));
         let st = out.mark();
         out.push("    ");
@@ -134,7 +145,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_item<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, written: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, written: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let at = written.span.start;
         let only_in_tests = emit_fn_only_in_tests(world.words, &written.attributes);
         let test_gate = if only_in_tests { "#[cfg(test)]\n" } else { "" };
@@ -261,7 +272,7 @@ impl EmitState {
                         more = unsafe { nikaia_std::proven::add::<i64>(more, 1) };
                     }
                 }
-                parts.reserve(generics.iter().size_hint().0); for g in generics.iter() { parts.push(emit_bounded(world, g)); }
+                parts.reserve(generics.iter().size_hint().0); for g in generics.iter() { parts.push(self.emit_item_bounded(world, walk, host, g)); }
                 for s in emit_seeds_declared(0, hidden, true) { parts.push(s); }
                 out.push(&format!("{}struct {}{} {{\n", vis, escaped_name(&text), emit_angled(&parts)));
                 out.append(&body);
@@ -297,7 +308,7 @@ impl EmitState {
                         }
                     }
                     for g in generics.iter() {
-                        declared.push(emit_bounded(world, g));
+                        declared.push(self.emit_item_bounded(world, walk, host, g));
                         applied.push(escaped_name(world.words.resolve(g.name)));
                     }
                     for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
@@ -314,14 +325,16 @@ impl EmitState {
                 let carries = self.emit_item_carries(i64::from(at));
                 self.emit_function(world, walk, out, host, written, 0, EmitLifetimes::Elided, &carries, None, None, None)?;
             },
-            Item::Impl { trait_name, target, methods, words, bounds } => {
+            Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
                 let trait_name = *trait_name;
-                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, bounds)?;
+                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, bounds, trait_args)?;
             },
-            Item::Trait { name, methods, is_public } => {
+            Item::Trait { name, methods, is_public, generics } => {
                 let is_public = *is_public; let name = *name;
                 let vis = if is_public || self.every_item_public { "pub " } else { "" };
-                out.push(&format!("{}trait {} {{\n", vis, escaped_name(&emit_text(world, name))));
+                let mut declared: Vec<String> = vec![];
+                declared.reserve(generics.iter().size_hint().0); for g in generics.iter() { declared.push(self.emit_item_bounded(world, walk, host, g)); }
+                out.push(&format!("{}trait {}{} {{\n", vis, escaped_name(&emit_text(world, name)), emit_angled(&declared)));
                 for method in methods.iter() {
                     let st = out.mark();
                     out.push("    ");
@@ -381,7 +394,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
@@ -407,7 +420,7 @@ impl EmitState {
         if borrows { head_parts.push(String::from("'a")); }
         head_parts.reserve(generics.iter().size_hint().0); for g in generics.iter() {
             let mut slot = nikaia_std::block::Text::from(g.to_string());
-            for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = emit_bounded(world, written); } }
+            for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = self.emit_item_bounded(world, walk, host, written); } }
             head_parts.push(slot);
         }
         #[allow(unused_mut)] let mut target_parts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut head_parts = head_parts;
@@ -458,7 +471,10 @@ impl EmitState {
                         if can_throw && named == "next" { throws_ = true; }
                         match ret_type {
                             None => { },
-                            Some(written) => { if named == "next" { item = self.emit_item_ty(world, walk, host, &Type { is_nullable: false, ..written.clone() }, &EmitLifetimes::Elided); } },
+                            Some(written) => { if named == "next" {
+                                let over = if borrows { EmitLifetimes::Named } else { EmitLifetimes::Elided };
+                                item = self.emit_item_ty(world, walk, host, &Type { is_nullable: false, ..written.clone() }, &over);
+                            } },
                         }
                     },
                     _ => { },
@@ -512,7 +528,11 @@ impl EmitState {
             }
             out.push("}\n");
         }
-        if has_trait { out.push(&format!("impl{} {} for {}{} {{\n", declares, trait_text, target_name, applied)); } else { out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied)); }
+        if has_trait {
+            let mut given: Vec<String> = vec![];
+            given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
+            out.push(&format!("impl{} {}{} for {}{} {{\n", declares, trait_text, emit_angled(&given), target_name, applied));
+        } else { out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied)); }
         let mut i: i64 = 0;
         for method in methods.iter() {
             let w = match unsafe { nikaia_std::proven::read(&wider, (i) as usize) } {
@@ -540,7 +560,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_trait_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, method: &TraitMethod, is_sync: bool, foreign: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_trait_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, method: &TraitMethod, is_sync: bool, foreign: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         walk.floor = true;
         let key = format!("{}::{}", trait_name, emit_text(world, method.name));
         #[allow(unused_mut)] let mut from_names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -626,14 +646,14 @@ impl EmitState {
         if !is_sync { ret = format!(" -> impl std::future::Future<Output = {}>", outcome); } else if method.ret_type.is_some() || method.can_throw { ret = format!(" -> {}", outcome); }
         let mut generics: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if shares_a_lifetime { generics.push(String::from("'r")); }
-        generics.reserve(method.generics.iter().size_hint().0); for g in method.generics.iter() { generics.push(emit_bounded(world, g)); }
+        generics.reserve(method.generics.iter().size_hint().0); for g in method.generics.iter() { generics.push(self.emit_item_bounded(world, walk, host, g)); }
         out.push(&format!("fn {}{}({}){};\n", escaped_name(&emit_text(world, method.name)), emit_angled(&generics), nikaia_std::block::Text::from(params.join(", ")), ret));
         walk.floor = false;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_foreign_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type) -> String {
+    pub(crate) fn emit_foreign_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type) -> String {
         if self.writes_a_run(world, ty) {
             let mut element: String = String::from("u8");
             if !ty.generics.is_empty() { element = self.emit_foreign_ty(world, walk, host, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
@@ -647,7 +667,7 @@ impl EmitState {
         }
         self.emit_item_ty(world, walk, host, ty, &EmitLifetimes::Elided)
     }
-    pub(crate) fn emit_declared_wider(&self, world: &EmitWorld<'_, '_, '_, '_>, has_trait: bool, trait_name: &str, target: &str, method: &Item) -> Option<TraitMethod> {
+    pub(crate) fn emit_declared_wider(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, has_trait: bool, trait_name: &str, target: &str, method: &Item) -> Option<TraitMethod> {
         if !has_trait { return None; }
         match method {
             Item::Fn { name, can_throw, .. } => {
@@ -667,7 +687,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn emit_bridge<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, declared: &TraitMethod, target: &str, method: &Item) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_bridge<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, declared: &TraitMethod, target: &str, method: &Item) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let mut own_throws = false;
         match method {
             Item::Fn { can_throw, .. } => {
@@ -695,7 +715,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &Ledger, package: &str) -> Vec<String> {
+pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_>, own: &Ledger, package: &str) -> Vec<String> {
     let prefix = format!("{}::", package);
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in [own, world.library] {
@@ -781,7 +801,7 @@ pub(crate) fn emit_item_copied_inner(ty: &str, open: &str) -> Option<String> {
     Some(nikaia_std::block::Text::from(match rest.strip_suffix('>') { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
 }
 
-pub(crate) fn emit_item_publishes_views(world: &EmitWorld<'_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_item_publishes_views(world: &EmitWorld<'_, '_, '_, '_, '_>, borrowing: &collections::BTreeSet<String>) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Struct { name, is_public, .. } => {

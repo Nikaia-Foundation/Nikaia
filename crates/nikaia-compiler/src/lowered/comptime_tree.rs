@@ -141,7 +141,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
     let each = Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![nowhere(Stmt::Expr(pick))] }, handler: None, caught: None, armed: false };
     let start = Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(list.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } };
     let stmts: Vec<Spanned<Stmt>> = vec![nowhere(start), nowhere(each), nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id()))))];
-    let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")] }];
+    let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")], bound_args: vec![] }];
     Item::Fn { name: Some(intern(named)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(list), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
 }
 
@@ -231,10 +231,10 @@ pub fn comptime_drop_readers(items: &mut Vec<Spanned<Item>>, words: &winnow_gram
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {
         match item.node {
-            Item::Impl { trait_name, target, ref methods, words: said, bounds } => {
+            Item::Impl { trait_name, target, ref methods, words: said, bounds, trait_args } => {
                 let mut left: Vec<Spanned<Item>> = vec![];
                 for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, &mut dropped); } else { left.push(method.clone()); } }
-                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
@@ -1122,13 +1122,13 @@ pub fn comptime_without_foreign(items: &mut Vec<Spanned<Item>>, words: &winnow_g
     for item in items.drain(..) {
         match item.node {
             Item::Extern { .. } => { },
-            Item::Impl { trait_name, target, methods, words: said, bounds } => {
+            Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
                 let owner = format!("{}::", a_symbols_text(words, Some(target.name)));
                 let whole = methods.len() as i64;
                 let mut left = methods;
                 left.retain(|method| { comptime_runs(&method.node, words, &owner, &mut *runs) });
                 if trait_name.is_some() && (left.len() as i64) != whole { continue; }
-                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_runs(&other, words, "", &mut *runs) { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
@@ -1201,7 +1201,7 @@ pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn comptime_build_said(detail: &str) -> String {
-    let lines: Vec<String> = detail.trim().lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let lines: Vec<String> = nikaia_std::text::text_lines(&detail.trim()).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.is_empty() { return nikaia_std::block::Text::from(COMPTIME_NOT_LOWERED.to_string()); }
     let mut said = format!("{}. The build said:", COMPTIME_NOT_LOWERED); #[allow(clippy::redundant_locals)] let lines = lines;
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(COMPTIME_SAID_LINES); for __nikaia_item in __nikaia_cursor {
@@ -1222,7 +1222,7 @@ pub(crate) const COMPTIME_BLOCK_TYPES: &str = "#[allow(unused_imports)]\npub use
 pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> Option<(String, i64)> {
     let mut said: String = String::from("");
     let mut line: i64 = -1;
-    for one in detail.lines() {
+    for one in nikaia_std::text::text_lines(&detail) {
         if said == "" {
             if one.starts_with("error") {
                 let colon = match nikaia_std::text::find_first(&one, &": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1250,7 +1250,7 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
     let mut best: i64 = -1;
     let mut at: i64 = -1;
     let mut in_unit: i64 = -1;
-    for row in { let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(table.start, shut.start); unsafe { nikaia_std::proven::text_cut(&program, __nikaia_start, __nikaia_end) } }.lines() {
+    for row in nikaia_std::text::text_lines(&{ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(table.start, shut.start); unsafe { nikaia_std::proven::text_cut(&program, __nikaia_start, __nikaia_end) } }) {
         let open = match nikaia_std::text::find_first(&row, &"(") { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = { let __nikaia_at = (open.end).byte(); unsafe { nikaia_std::proven::text_from(&row, __nikaia_at) } }.split(", ").collect::<Vec<_>>();
         if fields.len() < 3 { continue; }

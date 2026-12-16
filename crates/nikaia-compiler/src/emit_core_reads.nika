@@ -685,8 +685,11 @@ impl EmitState {
 				}
 				// **An element read out of a list is a view of it too** (#2391):
 				// `gather().first()` is Rust's `Option<&String>` into the list.
+				// **So is a cut in two** (#3937): `shown(1).split_once("\n")`
+				// is two views of the `String` `shown(1)` made.
 				let views = viewed
 					|| views_what_it_is_called_on(name)
+					|| cuts_in_two(name)
 					|| name == "first"
 					|| name == "last"
 					|| name == "get"
@@ -727,7 +730,8 @@ impl EmitState {
 			},
 			// **A field or an element of a call's result dies with it** (#1894):
 			// `mk().out.split(" ")` holds `mk()`, and the chain reads its field.
-			Expr::Field { base, .. } => self.emit_core_hold_chain_base(
+			// A `?.` field too (#3937): `shown(3).rsplit_once("\n")?.0`.
+			Expr::Field { base, .. } | Expr::SafeField { base, .. } => self.emit_core_hold_chain_base(
 				world,
 				walk,
 				out,

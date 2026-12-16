@@ -1190,7 +1190,12 @@ impl EmitState {
 			|| changing_code == 3
 			|| changing_code == 5
 		// A handle put into a variant (`stored_handles`, #1212) likewise.
-		let duplicate = shares_a_handle || hands_on_kept || self.facts.stored_handles.contains(node)
+		// **And an argument the callee only holds in a value that stays,
+		// read again after the call** (`held_copies`, ADR-views-v5 D5, #3940).
+		let duplicate = shares_a_handle
+			|| hands_on_kept
+			|| self.facts.stored_handles.contains(node)
+			|| self.facts.held_copies.contains(node)
 		// **A lambda handed to a parameter whose type may pause** (ADR-277 D11).
 		let future = emit_arg_is_closure(arg)
 			&& self.facts.future_lambdas.contains(node)
@@ -4724,7 +4729,7 @@ impl EmitState {
 		if self.emit_call_field_copy(world, walk, out, host, func, args, depth, flow, scope) {
 			return true
 		}
-		if self.emit_call_filled(world, walk, out, host, func, args, depth, flow, scope) {
+		if self.emit_call_filled(world, walk, out, host, func, args, config, depth, flow, scope) {
 			return true
 		}
 		if self.facts.unrolled_calls.contains_key(node_key(func)) {
@@ -5040,6 +5045,7 @@ impl EmitState {
 		host: ref H,
 		func: ref Expr,
 		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -5055,7 +5061,7 @@ impl EmitState {
 		if !emit_generic_fn(world, callee) {
 			return false
 		}
-		let mut written: String = self.facts.unrolled_calls.get(node_key(base))?.clone() ?? ""
+		let written: String = self.facts.unrolled_calls.get(node_key(base))?.clone() ?? ""
 		if written == "" && self.facts.plain_bracket_calls.contains(node_key(base)) {
 			return false
 		}
@@ -5085,7 +5091,24 @@ impl EmitState {
 					else => return false,
 				}
 			}
-			written = f"{callee}::<{types.join(", ")}>"
+			// **The plain call with its types after the name**: each
+			// argument is written as the plain call writes it, so a lent
+			// parameter gets its `&` (#3960: `size[Shelf[String], String](s)`
+			// passed `s` by value to `s: &S`).
+			walk.path_types = f"::<{types.join(", ")}>"
+			self.emit_core_call_inner(
+				world,
+				walk,
+				out,
+				host,
+				base,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			return true
 		}
 		out.push(f"{written}(")
 		let mut at = 0

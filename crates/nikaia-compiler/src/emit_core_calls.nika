@@ -1387,6 +1387,43 @@ impl EmitState {
 
 	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
 	/// An `assume` (ADR-376 D2): checked as an `assert` is where the build
+	/// **`@likely(c)` and `@unlikely(c)`** (ADR-370 D3): `c`, with the
+	/// side it is said not to take calling std's empty cold function
+	/// `nikaia_std::runtime::cold_path`, which is how a stable toolchain says
+	/// what `core::hint::likely` says; `core::hint::cold_path` is above the
+	/// Rust floor (ADR-305). `true` where it has been written.
+	fn emit_call_weight[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		func: ref Expr,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if args.len() != 1 {
+			return false
+		}
+		let word = match func {
+			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			else => return false,
+		}
+		let unlikely_side = if word == "@likely" {
+			"!"
+		} else if word == "@unlikely" {
+			""
+		} else {
+			return false
+		}
+		out.push("{ let weighed: bool = ")
+		self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+		out.push(f"; if {unlikely_side}weighed {{ nikaia_std::runtime::cold_path(); }} weighed }}")
+		return true
+	}
+
 	/// removes no checks, and believed where it removes them.
 	/// `true` where it has been written.
 	fn emit_call_assert[H: EmitHost](
@@ -1613,6 +1650,9 @@ impl EmitState {
 					}
 			},
 			else => {},
+		}
+		if self.emit_call_weight(world, walk, out, host, func, args, depth, flow, scope) {
+			return
 		}
 		if self.emit_call_assert(world, walk, out, host, func, args, config, depth, flow, scope) {
 			return
@@ -7371,6 +7411,15 @@ impl EmitState {
 				out.push(")")
 				return
 			}
+		// **`lines` is std's own line search** (#3949): the runtime's
+		// `text_lines`, whose state is the one view of the text left, where
+		// Rust's `str::lines()` kept a searcher with its needle in memory.
+		if name == "lines" && args.len() == 0 && self.facts.text_finds.contains(node_key(receiver)) {
+			out.push("nikaia_std::text::text_lines(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **`find` gives a `text::Match`** (ADR-text-positions-v3 D2), from the text's start
 		// or from a position of it.
 		if name == "find" && self.facts.text_finds.contains(node_key(receiver)) {

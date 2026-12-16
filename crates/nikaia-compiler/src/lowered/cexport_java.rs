@@ -666,7 +666,7 @@ pub(crate) fn cx_java_after_comma(items: &[String]) -> String {
 #[inline(always)]
 pub(crate) fn cx_java_reindent(member: &str) -> String {
     let mut out: String = String::from("");
-    for line in member.lines() { if line.is_empty() { out.push_str("\n"); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {}\n", line)); }; } }
+    for line in nikaia_std::text::text_lines(&member) { if line.is_empty() { out.push_str("\n"); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {}\n", line)); }; } }
     out
 }
 

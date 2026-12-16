@@ -608,7 +608,9 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Ty::Named { ref name, ref args, .. } => args.is_empty() && (name == "String" || name == "str"),
         _ => false,
     };
-    if text && (name == "find" || name == "rfind" || name == "replacen" || name == "split_at") { state.facts.text_finds.insert(id_of(receiver) as i64); }
+    let lines = name == "lines" && args.is_empty();
+    let search = name == "find" || name == "rfind" || name == "replacen" || name == "split_at";
+    if text && (search || lines) { state.facts.text_finds.insert(id_of(receiver) as i64); }
     let replacing = name == "replace" || name == "replacen";
     if text && replacing {
         state.facts.text_replaces.insert(id_of(receiver) as i64);
@@ -827,7 +829,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if a_copy_by_value(inner) || state.a_word_by_its_kind(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" { let ended = state.flow.list_ends.insert(id_of(expr) as i64); }
+                if a_copy_by_value(inner) || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" { let ended = state.flow.list_ends.insert(id_of(expr) as i64); }
             },
             _ => { },
         }

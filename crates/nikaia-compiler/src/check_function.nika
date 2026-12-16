@@ -603,11 +603,12 @@ fn check_function_shrunk_leaves(
 	}
 }
 
-/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned,
-/// stored into a place that is not a local, or put into a container
-/// (`push`, `insert`, ...). Syntactic, because it is asked at the `let`,
-/// before the uses have been walked: a `let` over a part of a `mut` place
-/// that binds such a name takes the part, one that binds another views it.
+/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
+/// (by `return` or as the body's last value, #3958), stored into a place
+/// that is not a local, or put into a container (`push`, `insert`, ...).
+/// Syntactic, because it is asked at the `let`, before the uses have been
+/// walked: a `let` over a part of a `mut` place that binds such a name takes
+/// the part, one that binds another views it.
 fn check_function_kept_names(
 	world: ref CheckWorld,
 	body: ref Block,
@@ -615,6 +616,13 @@ fn check_function_kept_names(
 	let words = world.here.words
 	let mut leaving: Vec[ref Expr] = []
 	check_function_leaving_in(body, leaving)
+	// The body's last value is returned too (#3958).
+	if body.stmts.len() > 0 {
+		match body.stmts[body.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push(value),
+			else => {},
+		}
+	}
 	for each in visited_in_block(body) {
 		match each {
 			Expr::Return(value, _) => {
@@ -1469,6 +1477,13 @@ fn check_function_tail_checks[H: CheckHost](
 			) {
 				return
 			}
+			// **A lent tuple or a `get`'s element as the last value** is
+			// `NK1104`, as at a `return` (ADR-views-v5 D1, #3978, #3979).
+			if !lending
+				&& !tail_view
+				&& check_core_a_lent_value_last(state, world, value, expected, span) {
+					return
+				}
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {
@@ -1735,6 +1750,22 @@ fn check_function_fn[H: CheckHost](
 	parameters.insert("Self")
 	let outer_declared = state.type_parameters.clone()
 	state.type_parameters = declared
+	// **A bound's arguments replace its trait's parameters** in what a call
+	// through it takes and hands back (ADR-generic-traits-v1 D7).
+	let outer_bound_arguments = state.bound_arguments.clone()
+	for g in generics {
+		let parameter = world.words.resolve(g.name).clone()
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut written: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				written.push(host.type_of(t))
+			}
+			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+	}
 	// **A small copy's `self` is lowered by value** (#3939): the body reads
 	// it as an owned copy, so nothing in it is a reference to `self`.
 	let by_value = inherent
@@ -1743,7 +1774,9 @@ fn check_function_fn[H: CheckHost](
 	if by_value {
 		state.facts.by_value_self.insert(key.clone())
 	}
-	let lent: Receiver? = if by_value { Receiver { is_ref: false, is_mut: false, is_keep: false } } else {
+	let lent: Receiver? = if by_value {
+		Receiver { is_ref: false, is_mut: false, is_keep: false }
+	} else {
 		receiver?.clone()
 	}
 	let outer_borrowing = state.borrowing_self
@@ -1977,6 +2010,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.pos_result = outer_pos_result
 	state.flow.pos_result_tail = outer_pos_tail
 	state.type_parameters = outer_declared
+	state.bound_arguments = outer_bound_arguments
 	state.borrowing_self = outer_borrowing
 	state.changing_self = outer_changing
 	// ADR-pointers-v1 D8: a body that reads or writes through a pointer it

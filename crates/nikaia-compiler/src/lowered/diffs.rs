@@ -3,11 +3,11 @@
 
 pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for line in committed.lines() { kept.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
+    for line in nikaia_std::text::text_lines(&committed) { kept.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     #[allow(unused_mut)] let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept;
     let mut entry: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut named: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-    for line in ledger.lines() {
+    for line in nikaia_std::text::text_lines(&ledger) {
         if line.starts_with('[') {
             entry = nikaia_std::block::Text::from(line.to_string());
             named = String::from("");
@@ -29,9 +29,9 @@ pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
 
 pub fn differing_lines(expected: &str, produced: &str) -> String {
     #[allow(unused_mut)] let mut a: Vec<String> = vec![];
-    for line in expected.lines() { a.push(nikaia_std::block::Text::from(line.to_string())); }
+    for line in nikaia_std::text::text_lines(&expected) { a.push(nikaia_std::block::Text::from(line.to_string())); }
     #[allow(unused_mut)] let mut b: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut a = a;
-    for line in produced.lines() { b.push(nikaia_std::block::Text::from(line.to_string())); }
+    for line in nikaia_std::text::text_lines(&produced) { b.push(nikaia_std::block::Text::from(line.to_string())); }
     if same_lines(&a, &b) { return String::from("  the same lines; they differ in the line break at the end\n"); }
     if (unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) }) * (unsafe { nikaia_std::proven::add::<i64>(b.len() as i64, 1) }) > 4000000 { return format!("  expected:\n{}\n  produced:\n{}\n", expected, produced); }
     let mut common: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);

@@ -1,0 +1,56 @@
+// A `let mut` over a field of struct type, in a place the function may
+// change, is a view of the field (ADR-views-v5 D18, Part I 6.5, #3952): a
+// change through the name reaches the place, lowered as its `&mut`. It drew
+// rustc's NK1343 (`&t.code`), and a read of the place after the change NK2105.
+struct Code { pub result: Type?, pub n: i64 }
+struct Type { pub name: String }
+struct Mid { pub code: Code }
+struct Outer { pub code: Code, pub mid: Mid }
+
+fn made() -> Outer {
+	return Outer {
+		code: Code { result: Type { name: "c" }, n: 1 },
+		mid: Mid { code: Code { result: null, n: 10 } },
+	}
+}
+
+// The issue's probe: the change is read through the name.
+fn through_the_name() -> i64 {
+	let mut t = made()
+	let mut code = t.code
+	code.n += 1
+	return code.n
+}
+
+// The change is read off the place, after the view's last use.
+fn off_the_place() -> i64 {
+	let mut t = made()
+	let mut code = t.code
+	code.n += 1
+	return t.code.n
+}
+
+// A field two steps down, changed and assigned a part.
+fn two_steps_down() -> String {
+	let mut t = made()
+	let mut code = t.mid.code
+	code.n += 1
+	code.result = Type { name: "d" }
+	let name = t.mid.code.result?.name ?? "none"
+	return f"{t.mid.code.n} {name}"
+}
+
+// A field of a `mut` parameter.
+fn bump(mut t: Outer) {
+	let mut code = t.code
+	code.n += 5
+}
+
+fn main() throws {
+	println(f"{through_the_name()}")
+	println(f"{off_the_place()}")
+	println(two_steps_down())
+	let mut t = made()
+	bump(t)
+	println(f"{t.code.n}")
+}

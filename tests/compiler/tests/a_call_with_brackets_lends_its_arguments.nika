@@ -1,0 +1,21 @@
+// A call whose brackets say a type no argument does (`U` below) lends its
+// arguments as the plain call does: `count[i64, String](seen)` hands `seen`
+// as the view `items` is, and `add[i64, String](v, 4)` lends `v` to change
+// (#3960: both went by value and rustc refused the generated call).
+
+fn count[T, U](items: Vec[T]) -> i64 {
+	return items.len()
+}
+
+fn add[T, U](mut items: Vec[T], item: T) {
+	items.push(item)
+}
+
+fn main() throws {
+	let seen: Vec[i64] = [7, 8]
+	println(f"{count[i64, String](seen)}")
+	println(f"{seen.len()}")
+	let mut v: Vec[i64] = [1, 2, 3]
+	add[i64, String](v, 4)
+	println(f"{v.len()}")
+}

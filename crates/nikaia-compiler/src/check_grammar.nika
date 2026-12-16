@@ -170,6 +170,46 @@ fn grammar_ungrouped(pattern: ref Pattern) -> ref Pattern sync {
 	}
 }
 
+/// **Whether a label stands on a sequence** (Part II 10.8, `NK1397`, #3966):
+/// a group yields as the pattern inside it, and a sequence of two or more
+/// elements yields each of its bindings, not one value.
+fn grammar_a_sequence(pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Group(inner) => grammar_a_sequence(inner.node),
+		Pattern::Seq(parts) => parts.len() > 1,
+		else => false,
+	}
+}
+
+/// **The labels inside a sequence the action reads**, in the order they
+/// stand: through groups, labels and `text(..)`, as `bindings_of` hands them
+/// on; below a repeat, a choice or another built-in a name stays there.
+fn grammar_labels_inside(
+	world: ref CheckWorld,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+	mut out: Vec[String],
+) sync {
+	match pattern {
+		Pattern::Bind { name, pat } => {
+			out.push(world.words.resolve(name).clone())
+			grammar_labels_inside(world, pat.node, rules, out)
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				grammar_labels_inside(world, part.node, rules, out)
+			}
+		},
+		Pattern::Group(inner) => grammar_labels_inside(world, inner.node, rules, out),
+		Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern, rules) => {
+			for arg in args {
+				grammar_labels_inside(world, arg.node, rules, out)
+			}
+		},
+		else => {},
+	}
+}
+
 /// **The built-ins of Part II 10.8** (*The Grammar's Vocabulary*), by name:
 /// what a grammar may name without declaring it. A name neither the grammar
 /// declares nor this list holds is no rule at all (`NK1171`, #2245).
@@ -1052,9 +1092,29 @@ impl CheckState {
 						self.grammar_values(world, host, gram, pat, rules, scope.clone())
 					},
 				}
+				let label = world.words.resolve(name).clone()
+				// **A label on a sequence has no single value to bind** (Part
+				// II 10.8, `NK1397`, #3966): `( p q )` yields as `p q`, each
+				// of its bindings, so the action reads the labels inside.
+				if grammar_a_sequence(pat.node) {
+					let mut inside: Vec[String] = []
+					grammar_labels_inside(world, pat.node, rules, inside)
+					let help = if inside.len() > 0 {
+						f"Remove the label `{label}:` and read the labels inside in the action: `{inside.join("`, `")}`."
+					} else {
+						f"Label the part the action reads inside the group, or write `{label}:text(…)` for the text the sequence covered."
+					}
+					self.findings.push(check_refusal(
+						"NK1397",
+						pattern.span,
+						f"The label `{label}` stands on a sequence, which yields no single value to bind.",
+						["A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8)."],
+						help,
+					))
+				}
 				let ty = self.pattern_type(world, pat.node, rules)
 				self.next_binding = self.next_binding + 1
-				out.push(CheckLocal::free(world.words.resolve(name).clone(), ty, self.next_binding))
+				out.push(CheckLocal::free(label, ty, self.next_binding))
 				return out
 			},
 			Pattern::Choice(parts) => {

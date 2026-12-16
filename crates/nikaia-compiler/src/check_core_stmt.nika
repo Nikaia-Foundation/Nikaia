@@ -482,7 +482,7 @@ fn check_core_stmt_mut_view_of_an_element(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	a_copy_type: bool,
+	viewed: bool,
 	span: ref Span,
 ) sync {
 	match value {
@@ -512,9 +512,10 @@ fn check_core_stmt_mut_view_of_an_element(
 			}
 		},
 		// The same for a field of a `mut` place (#962) that holds a struct
-		// of numbers, which is no copy either; any other field is moved.
+		// of numbers, which is no copy either, or a struct of the program the
+		// name is not kept (#3952, `viewed`); any other field is moved.
 		Expr::Field { .. } => {
-			if !a_copy_type {
+			if !viewed {
 				return
 			}
 			let path = dotted_path(world, value) ?? return
@@ -526,6 +527,54 @@ fn check_core_stmt_mut_view_of_an_element(
 			}
 		},
 		else => {},
+	}
+}
+
+/// **`let mut c = t.code` over a field that is no copy, in a `mut` place, is
+/// a view of the field** (ADR-views-v5 D18, Part I 6.5, #3952), as one of a
+/// struct of numbers is: a change through `c` reaches `t.code`. So for a
+/// struct of the program (#3952) and a held value of any other named type
+/// that is taken away, or a `T?` of one (#3956); a tuple keeps the move. A
+/// name the body keeps takes the field instead (D23), as before.
+fn check_core_stmt_a_mut_view_of_a_struct_field(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
+	value: ref Expr,
+	found: ref Ty,
+) -> bool sync {
+	if names.len() != 1 || shape.len() != 0 {
+		return false
+	}
+	if !check_core_stmt_a_lent_struct(state, found)
+		&& !check_core_stmt_a_viewed_held_value(state, world, found) {
+		return false
+	}
+	match value {
+		Expr::Field { .. } => {},
+		else => return false,
+	}
+	if state.flow.kept_names.contains(world.words.resolve(names[0])) {
+		return false
+	}
+	let path = dotted_path(world, value) ?? return false
+	let root = a_root_segment(path)
+	let local = state.binding(root) ?? return false
+	return local.without_mut == null
+}
+
+/// A held value of a named type that is taken away: a `Vec`, a map, a set,
+/// a `String`, an enum of the program (#3956), or a `T?` of one.
+fn check_core_stmt_a_viewed_held_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Named { view, .. } => !view && state.takes_away(world, ty),
+		Ty::Nullable(inner) => check_core_stmt_a_viewed_held_value(state, world, inner),
+		else => false,
 	}
 }
 
@@ -590,6 +639,11 @@ fn check_core_stmt_a_place(state: ref CheckState, value: ref Expr) -> bool sync 
 	return match value {
 		Expr::Field { base, .. } => check_core_stmt_a_lent_root(state, base),
 		Expr::Index { base, .. } => check_core_stmt_a_lent_root(state, base),
+		// **A `let mut` through `??` is a view of its place** (ADR-views-v5
+		// D18, #3929): `let mut code = t.code ?? return` is bound as the
+		// `&mut` of the place (`mut_view_reads`), as `let mut code = t.code`
+		// is a view of it.
+		Expr::Coalesce { .. } => state.facts.mut_view_reads.contains_key(id_of(value) as i64),
 		else => false,
 	}
 }
@@ -704,6 +758,34 @@ fn check_core_stmt_a_part_of_an_unchanged_let(
 		},
 		else => false,
 	}
+}
+
+/// A field path whose root is a `let mut` the function owns (#3958): no
+/// parameter, no view of a place, no `for` binding.
+fn check_core_stmt_a_part_of_an_owned_let_mut(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => match base {
+			Expr::Variable(symbol, _) => check_core_stmt_an_owned_let_mut(
+				state,
+				f"{world.words.resolve(symbol)}",
+			),
+			else => check_core_stmt_a_part_of_an_owned_let_mut(state, world, base),
+		},
+		else => false,
+	}
+}
+
+/// A name bound by a `let mut` that owns its value.
+fn check_core_stmt_an_owned_let_mut(state: ref CheckState, name: ref String) -> bool sync {
+	if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(name) {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	return local.written_mut && local.without_mut == null && !local.changing && local.view_of == ""
 }
 
 /// A name bound by a `let` or a `for` without `mut`, owning its value.
@@ -1138,6 +1220,16 @@ fn check_core_stmt_lent_let(
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
+	check_core_stmt_lent_names(state, world, names)
+}
+
+/// The names a `let` over a place binds, lent to this body: a part of them
+/// handed away is the place's (ADR-views-v5 D18, D19).
+fn check_core_stmt_lent_names(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+) sync {
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		let mut depth = state.scope.len() as i64 - 1
@@ -1793,6 +1885,12 @@ fn check_core_stmt_let[H: CheckHost](
 		&& state.a_text_bytes_view(world, value)
 	let mut moved_out = false
 	let mut handing_refused = false
+	// **A `let mut` over a struct field of a `mut` place is a view of it**
+	// (ADR-views-v5 D18, #3952): nothing is handed over, a change through
+	// the name reaches the place.
+	let viewed_struct_field = mutable
+		&& ty == null
+		&& check_core_stmt_a_mut_view_of_a_struct_field(state, world, names, shape, value, found)
 	// **A `let` over a part of a tuple a lending walk hands is a view of
 	// it** (#2597), as the lowering binds it: nothing is handed over.
 	let over_a_walked_tuple = !mutable
@@ -1840,7 +1938,7 @@ fn check_core_stmt_let[H: CheckHost](
 		if !moved_out && !handing_refused {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 		}
-	} else if any_named && !bytes_view && !(ty == null
+	} else if any_named && !bytes_view && !viewed_struct_field && !(ty == null
 			&& !mutable
 			&& names.len() == 1
 			&& shape.len() == 0
@@ -1859,8 +1957,15 @@ fn check_core_stmt_let[H: CheckHost](
 				// takes the part** (#1142): no change could reach the place through
 				// it, so it is no view (ADR-views-v5 D5), and it moves, as a part of an
 				// owned parameter does (#665).
+				// **Kept, a `let mut` over a part of a `let mut` the function owns
+				// takes the part** (ADR-views-v5 D23, #3958): returned or put away,
+				// the name holds what it holds, as one over a plain `let` does.
 				let owned_root = check_core_stmt_a_part_of_an_owned_parameter(state, world, value)
 					|| (mutable && check_core_stmt_a_part_of_an_unchanged_let(state, world, value))
+					|| (mutable
+							&& names.len() == 1
+							&& state.flow.kept_names.contains(world.words.resolve(names[0]))
+							&& check_core_stmt_a_part_of_an_owned_let_mut(state, world, value))
 				moved_out = a_name_or_a_field(value) && owned_root && state.findings.len() == before
 				handing_refused = state.findings.len() > before
 				check_core_places_give_handle(state, world, value, found, span)
@@ -2491,9 +2596,11 @@ fn check_core_stmt_let[H: CheckHost](
 	if of_a_map && ty == null {
 		match bound {
 			Ty::Nullable(inner) => {
+				// A list's `get` copies one out by itself (`copied_walks`, #3982).
 				if check_core_stmt_a_tuple(inner)
 					&& !state.takes_away(world, inner)
-					&& state.flow.map_read_sites.contains(id_of(value) as i64) {
+					&& state.flow.map_read_sites.contains(id_of(value) as i64)
+					&& !state.facts.copied_walks.contains(id_of(value) as i64) {
 					let added = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			},
@@ -2591,12 +2698,24 @@ fn check_core_stmt_let[H: CheckHost](
 			value,
 		)) {
 			check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(bound))
-		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) {
+			// **Bound as the `&mut` of its place, the name is lent** (#3929):
+			// the lowering writes the `&mut` itself, so the emitter lends
+			// nothing more (`lent_lets` stays without it).
+			if names.len() == 1
+				&& shape.len() == 0
+				&& check_core_stmt_a_choice(value)
+				&& check_core_stmt_a_place(state, value)
+				&& state.takes_away(world, found) {
+				check_core_stmt_lent_names(state, world, names)
+			}
+		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) || viewed_struct_field {
 			check_core_stmt_mut_view_of_an_element(
 				state,
 				world,
 				value,
-				state.a_package_copy(world, bound),
+				state.a_package_copy(world, bound)
+					&& !state.flow.kept_names.contains(world.words.resolve(names[0]))
+					|| viewed_struct_field,
 				span,
 			)
 		}

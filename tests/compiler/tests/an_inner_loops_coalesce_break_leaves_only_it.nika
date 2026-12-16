@@ -1,0 +1,18 @@
+// A `?? break` leaves the loop it is written in, never the one around it
+// (ADR-never-v1 D2, #3695): the outer `while true` still never ends, so the
+// `-> never` function is accepted.
+fn spin(xs: Vec[i64]) -> never {
+	while true {
+		while true {
+			let _v = xs.first() ?? break
+		}
+	}
+}
+
+fn main() throws {
+	let xs: Vec[i64] = []
+	if xs.len() > 0 {
+		spin(xs)
+	}
+	println("not spun")
+}

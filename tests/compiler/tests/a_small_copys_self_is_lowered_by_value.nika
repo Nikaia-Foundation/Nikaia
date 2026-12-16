@@ -1,8 +1,8 @@
 // **A small copy's read-only `self` is lowered by value** (#3939): a copy
 // of at most 16 bytes, in its own `impl`, takes `self` as Rust's by-value
 // `self`, so the body has its fields in registers. A larger copy, a type
-// that does not copy, `mut self`, a trait's method and a result that is no
-// copy keep `&self`. The same methods run here, and print as before.
+// that does not copy, `mut self` and a trait's method keep `&self`. A result that is no
+// copy still takes `self` (#3939, the twin). The same methods run here, and print as before.
 use std::env
 use std::fs
 use std::process

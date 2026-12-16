@@ -11,10 +11,10 @@ pub(crate) fn project_batch_module(k: i64, rust: &str) -> Option<String> {
 pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("#![allow(hidden_glob_reexports, unused_unsafe, unused_parens, private_interfaces, private_bounds)]\n", EMIT_PROGRAM_RECURSION_LIMIT)), "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n")) }
 
 pub(crate) fn project_batch_ranges(names: &[String], modules: &[String]) -> String {
-    let mut first = project_batch_header().lines().count() as i64 + 1;
+    let mut first = nikaia_std::text::text_lines(&project_batch_header()).count() as i64 + 1;
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, module) in names.iter().zip(modules.iter()) {
-        let last = first + module.lines().count() as i64 - 1;
+        let last = first + nikaia_std::text::text_lines(&module).count() as i64 - 1;
         parts.push_in(format!("{}\t{}\t{}\n", name, first, last), nikaia_std::block::place::Block);
         first = last + 1;
     }
@@ -29,7 +29,7 @@ pub(crate) fn project_batch_cited(said: &str, ranges: &str, file: &str) -> Vec<S
         lines.push_in(line, nikaia_std::block::place::Block);
     }
     let mut cited: Vec<String> = vec![];
-    for range in ranges.lines() {
+    for range in nikaia_std::text::text_lines(&ranges) {
         let parts: Vec<String> = range.split("\t").map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
         if parts.len() != 3 { continue; }
         let first = match text::parse_i64(unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -58,7 +58,7 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
     #[allow(unused_mut)] let mut listed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut entries: Vec<fs::Path> = vec![];
     let mut roots: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut listed = listed;
-    for line in text.lines() {
+    for line in nikaia_std::text::text_lines(&text) {
         let (name, entry) = match line.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => continue };
         let path: fs::Path = std::path::PathBuf::from(entry);
         roots.push(format!("crate::p{}", listed.len() as i64));

@@ -387,7 +387,7 @@ pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[
 pub(crate) fn features_dependency_keys(manifest: &str) -> Vec<String> {
     let mut keys: Vec<String> = vec![];
     let mut inside = false;
-    for line in manifest.lines() {
+    for line in nikaia_std::text::text_lines(&manifest) {
         if line.starts_with('[') {
             inside = line.trim() == "[dependencies]";
             continue;
@@ -670,8 +670,8 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
 pub(crate) fn features_manifest(manifest: &str, made: &FeaturesMade) -> String {
     let mut out = String::from("");
     let mut inside = false;
-    let merged = manifest.lines().any(|line| { line.trim() == "[features]" });
-    for line in manifest.lines() {
+    let merged = nikaia_std::text::text_lines(&manifest).any(|line| { line.trim() == "[features]" });
+    for line in nikaia_std::text::text_lines(&manifest) {
         if line.starts_with('[') {
             inside = line.trim() == "[dependencies]";
             if line.trim() == "[workspace]" && !merged { out = format!("{}{}\n", out, made.table); }
@@ -711,7 +711,7 @@ pub(crate) fn features_blamed(said: &str, made: &FeaturesMade, fallback: &str) -
 }
 
 pub(crate) fn features_first_error(said: &str) -> String {
-    for line in said.lines() {
+    for line in nikaia_std::text::text_lines(&said) {
         if !line.contains("\"reason\":\"compiler-message\"") || !line.contains("\"level\":\"error\"") { continue; }
         let after = match line.split("\"rendered\":\"").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let first = nikaia_std::index::or(after.split("\\n").next(), || "");

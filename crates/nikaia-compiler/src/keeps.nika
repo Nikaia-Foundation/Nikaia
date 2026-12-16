@@ -3573,7 +3573,122 @@ pub fn keeps_infer[H: KeepsHost](
 	}
 	keeps_by_value(ledger, units, library)
 	keeps_copies_whole(ledger, units)
+	keeps_held_whole(ledger, units, library, indexes, resolved, host, graph)
 	return column
+}
+
+/// **The kept parameters only a value built in the body holds while it
+/// stays there** (`held_whole`, ADR-views-v5 D5, #3940): the column keeps
+/// such a parameter, since the Rust takes it whole, but the walk the `keep`
+/// marks are judged by (`keep_marks_body_keeps`) does not, so a caller that
+/// reads its argument again hands over a copy. Asked only of a parameter
+/// the body keeps on its own evidence, a free function's or an inherent
+/// method's: a trait's entry keeps what any impl keeps.
+fn keeps_held_whole[H: KeepsHost](
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	host: ref H,
+	graph: ref collections::BTreeMap[String, Uses],
+) {
+	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut unit = 0
+	for view in units {
+		for item in view.items {
+			match item.node {
+				Item::Fn { name, .. } => {
+					let key = view.text(name ?? continue)
+					let held = keeps_held_whole_of(
+						view,
+						item,
+						null,
+						key,
+						ledger,
+						library,
+						indexes,
+						resolved,
+						fn(e) { host.holes(unit, e) },
+						graph,
+					)
+					if !held.is_empty() {
+						found.insert(key, held)
+					}
+				},
+				Item::Impl { trait_name, target, methods, .. } => {
+					if trait_name != null {
+						continue
+					}
+					let owner = view.text(target.name)
+					for method in methods {
+						let named = match method.node {
+							Item::Fn { name, .. } => view.text(name ?? continue),
+							else => continue,
+						}
+						let key = f"{owner}::{named}"
+						let held = keeps_held_whole_of(
+							view,
+							method,
+							owner.clone(),
+							key,
+							ledger,
+							library,
+							indexes,
+							resolved,
+							fn(e) { host.holes(unit, e) },
+							graph,
+						)
+						if !held.is_empty() {
+							found.insert(key, held)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		unit += 1
+	}
+	for (key, held) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.held_whole = held.clone()
+	}
+}
+
+fn keeps_held_whole_of(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	key: ref String,
+	ledger: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	graph: ref collections::BTreeMap[String, Uses],
+) -> Vec[String] {
+	let mut held: Vec[String] = []
+	let contract = ledger.functions[key] ?? return held
+	let uses = graph[key] ?? return held
+	for parameter in contract.keeps {
+		if parameter == "self" || !uses.kept.contains(parameter) {
+			continue
+		}
+		if !keep_marks_body_keeps(
+			view,
+			item,
+			target?.clone(),
+			parameter,
+			ledger,
+			library,
+			indexes,
+			resolved,
+			holes_of,
+		) {
+			held.push(parameter.clone())
+		}
+	}
+	return held
 }
 
 /// **One function's final `keeps`, or its recursive group's** (ADR-100 D7):

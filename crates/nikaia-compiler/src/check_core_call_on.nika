@@ -460,6 +460,20 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			let resolved: CheckResolved = found ?? return Ty::Unknown
 			let mut contract: FnContract = resolved.contract.clone()
 			contract.signature = check_core_call_on_self_signature(contract.signature, type_name)
+			// **A generic trait's parameters are the bound's arguments**
+			// (ADR-generic-traits-v1 D7): `put` of `[S: Store[String]]`
+			// takes a `String`.
+			let replaced = state.bound_replacements(
+				world,
+				type_name,
+				check_core_call_on_type_name(answered),
+			)
+			if replaced.len() > 0 {
+				contract.signature = check_core_call_on_replaced_signature(
+					contract.signature,
+					replaced,
+				)
+			}
 			return check_core_call_on_described(
 				state,
 				world,
@@ -591,6 +605,62 @@ fn check_core_call_on_self_signature(
 		written.result = check_core_call_on_self_as(held, parameter)
 	}
 	return written
+}
+
+/// `signature` with each of a trait's parameters replaced by the bound's
+/// argument (ADR-generic-traits-v1 D7).
+fn check_core_call_on_replaced_signature(
+	signature: ref Signature?,
+	replaced: ref collections::BTreeMap[String, Ty],
+) -> Signature? {
+	let mut written: Signature = signature?.clone() ?? return null
+	let mut params: Vec[(String, Ty)] = []
+	for (name, ty) in written.params {
+		params.push((name.clone(), check_core_call_on_replaced(ty, replaced)))
+	}
+	written.params = params
+	let result: Ty? = written.result?.clone()
+	if result != null {
+		let held: Ty = result ?? Ty::Unknown
+		written.result = check_core_call_on_replaced(held, replaced)
+	}
+	return written
+}
+
+/// `ty` with every name `replaced` holds put by its type; a `ref T` stays a
+/// view of what `T` stands for.
+fn check_core_call_on_replaced(ty: ref Ty, replaced: ref collections::BTreeMap[String, Ty]) -> Ty {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			let given: Ty? = replaced[name]?.clone()
+			if args.len() == 0 && given != null {
+				let put: Ty = given ?? Ty::Unknown
+				return match put {
+					Ty::Named { name: other, args: inner, view: seen } => Ty::Named {
+						name: other.clone(),
+						args: inner.clone(),
+						view: view || seen,
+					},
+					else => put.clone(),
+				}
+			}
+			Ty::Named {
+				name: name.clone(),
+				args: args.iter().map(fn(a) { check_core_call_on_replaced(a, replaced) }).collect(),
+				view: view,
+			}
+		},
+		Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(a) {
+			check_core_call_on_replaced(a, replaced)
+		}).collect()),
+		Ty::Nullable(inner) => Ty::Nullable(check_core_call_on_replaced(inner, replaced)),
+		Ty::Pointed { item, slice, mutable } => Ty::Pointed {
+			item: check_core_call_on_replaced(item, replaced),
+			slice: slice,
+			mutable: mutable,
+		},
+		else => ty.clone(),
+	}
 }
 
 /// `ty` with every `Self` in it named `parameter`.
