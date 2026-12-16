@@ -67,6 +67,13 @@ unsafe impl<T: Sync> Sync for MapTable<T> {}
 unsafe impl Send for MapCursor {}
 #[allow(unsafe_code)]
 unsafe impl Sync for MapCursor {}
+// An occupied entry holds the table `&mut` and a slot of it (#3949), so it
+// moves and is shared as that borrow of the table does, as `hashbrown`'s
+// `OccupiedEntry` with its `Bucket` says of its own.
+#[allow(unsafe_code)]
+unsafe impl<K: Send, V: Send> Send for OccupiedEntry<'_, K, V> {}
+#[allow(unsafe_code)]
+unsafe impl<K: Sync, V: Sync> Sync for OccupiedEntry<'_, K, V> {}
 
 /// The element of bucket `index`, borrowed for as long as the table is.
 #[allow(unsafe_code)]
@@ -84,23 +91,6 @@ fn slot<K, V>(table: &MapTable<(K, V)>, index: i64) -> &(K, V) {
 fn slot_mut<'a, K, V>(table: &MapTable<(K, V)>, index: i64) -> &'a mut (K, V) {
     // SAFETY: as `slot`; each bucket is handed out once per borrow `'a`.
     unsafe { &mut *table.bucket(index).as_ptr() }
-}
-
-/// The bytes from the slot `bucket` to the table's control bytes, which an
-/// occupied entry holds in place of the slot (#3905).
-#[inline(always)]
-fn gap_of<T>(table: &MapTable<T>, bucket: NonNull<T>) -> usize {
-    (table.end.as_ptr() as usize).wrapping_sub(bucket.as_ptr() as usize)
-}
-
-/// The slot `gap` bytes below the table's control bytes, `gap_of` of it.
-/// Wrapping, as the table's `slot` is for a slot of no size, whose address
-/// lies below the region.
-#[allow(unsafe_code)]
-#[inline(always)]
-fn at_gap<T>(table: &MapTable<T>, gap: usize) -> NonNull<T> {
-    // SAFETY: `gap` is `gap_of` of a slot the table handed out, never null.
-    unsafe { NonNull::new_unchecked(table.end.as_ptr().wrapping_byte_sub(gap)) }
 }
 
 /// The element of the slot `bucket`, which the table's `find`, `find_or_insert`
@@ -616,10 +606,7 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
             (table.find(hash, &mut eq), hash)
         });
         match found {
-            Some(bucket) => Entry::Occupied(OccupiedEntry {
-                bucket: gap_of(table, bucket),
-                table,
-            }),
+            Some(bucket) => Entry::Occupied(OccupiedEntry { bucket, table }),
             None => Entry::Vacant(VacantEntry {
                 hash,
                 key,
@@ -901,15 +888,16 @@ pub enum Entry<'a, K, V, S, G = Asked> {
     Vacant(VacantEntry<'a, K, V, S, G>),
 }
 
-/// A place that holds an entry: its slot as the bytes from it to the
-/// control bytes (`gap_of`), a number. Held as a pointer from `entry` to
-/// `and_modify`, the slot made `benches/brc/naive.nika`'s loop keep the
-/// state of `lines()` on the stack and call `bcmp` once a row (+8.6 %); held
-/// as the bucket's index, the address was worked out again, 4 instructions
-/// a row (#3754, #3905).
+/// A place that holds an entry: its slot, the pointer the table's `find`
+/// handed out, as hashbrown's `Bucket` is (#3949). Held as the slot's
+/// distance from the control bytes, the loop kept the table's `end` and the
+/// distance live through `and_modify` and worked the slot out again
+/// (`std_map.nika` brc 1.4 M, naive 2.8 M more, #3915, #3949); held as the
+/// pointer, its stores once cost `benches/brc/naive.nika` Rust's `lines()`
+/// searcher state, which std's own line search no longer keeps in memory.
 pub struct OccupiedEntry<'a, K, V> {
     table: &'a mut MapTable<(K, V)>,
-    bucket: usize,
+    bucket: NonNull<(K, V)>,
 }
 
 /// A place a key names that holds nothing yet; its insert grows the table
@@ -1004,25 +992,25 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     /// The key as stored.
     #[inline]
     pub fn key(&self) -> &K {
-        &held::<K, V>(at_gap(self.table, self.bucket)).0
+        &held::<K, V>(self.bucket).0
     }
 
     /// The value.
     #[inline]
     pub fn get(&self) -> &V {
-        &held::<K, V>(at_gap(self.table, self.bucket)).1
+        &held::<K, V>(self.bucket).1
     }
 
     /// The value, changeable.
     #[inline]
     pub fn get_mut(&mut self) -> &mut V {
-        &mut held_mut::<K, V>(at_gap(self.table, self.bucket)).1
+        &mut held_mut::<K, V>(self.bucket).1
     }
 
     /// The value, changeable for as long as the map is borrowed.
     #[inline]
     pub fn into_mut(self) -> &'a mut V {
-        &mut held_mut::<K, V>(at_gap(self.table, self.bucket)).1
+        &mut held_mut::<K, V>(self.bucket).1
     }
 
     /// Puts `value` there, handing back the one that was.
@@ -1041,7 +1029,7 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
     #[inline]
     pub fn remove_entry(self) -> (K, V) {
         self.table
-            .remove_at(self.table.index_of(at_gap(self.table, self.bucket)))
+            .remove_at(self.table.index_of(self.bucket))
             .expect("an occupied entry holds its pair")
     }
 }
@@ -1078,7 +1066,6 @@ impl<'a, K: Hash, V, S: BuildHasher, G: Grows> VacantEntry<'a, K, V, S, G> {
         } else {
             vacant_insert_out(self.table, self.hash, pair, self.hash_builder, self.place)
         };
-        let bucket = gap_of(self.table, bucket);
         OccupiedEntry {
             table: self.table,
             bucket,

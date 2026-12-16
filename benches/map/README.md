@@ -1071,3 +1071,33 @@ in `vacant_insert_out`, which hashbrown's side inlines; 0.15 M more in
 `reserve_rehash`), and naive 23 M over until the line search survives
 it. Nothing here is applied: no row lowers all three, and none was
 counted on the word-key workloads.
+
+## std's own line search, and the slot pointer applied (2026-12-16, #3949)
+
+`t.lines()` lowers to `runtime/text_lines.nika`'s `text_lines`, whose
+state is the one view of the text not handed out yet (a `find('\n')`, a
+`memchr`, from the front), where Rust's `str::lines()` kept a
+`CharSearcher` with a `[u8; 4]` needle in a stack slot. Counted with
+`measure.nika` with ce8c3d42's compiler and with the one that lowers
+`lines()` so (the same `std`), then with the occupied entry holding the slot pointer
+(`map.rs`, `switch.patch` made again):
+
+| Workload | hashbrown, `str::lines()` | table, `str::lines()` | hashbrown, std's lines | table, std's lines | table, std's lines, slot pointer |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `std_map.nika` knuc | 149,360,760 | 143,495,327 | 149,360,707 | 143,495,196 | 145,195,486 |
+| `std_map.nika` churn | 16,175,036 | 15,815,299 | 16,175,112 | 15,815,258 | 15,901,854 |
+| `std_map.nika` brc | 294,797,340 | 298,938,998 | 294,797,290 | 298,938,920 | 297,534,030 |
+| `examples/1brc.nika` | 149,544,994 | 153,700,405 | 149,538,601 | 153,674,345 | 153,650,965 |
+| `benches/brc/naive.nika` | 370,130,422 | 377,183,241 | 313,071,344 | 316,904,307 | 314,074,547 |
+| game k-nucleotide | 391,105,994 | 381,248,597 | 389,697,009 | 379,844,477 | 388,311,916 |
+| game binary-trees 16 | 804,551,727 | 804,551,660 | 804,551,665 | 804,551,565 | 804,551,487 |
+
+std's line search lowers naive by 57 M on both sides (15 %) and
+k-nucleotide by 1.4 M, and moves no other workload by more than 0.03 M.
+With it, the slot pointer no longer costs naive its search: naive and brc
+fall 2.8 M and 1.4 M, so the three text-key workloads stand 1.0 M (naive),
+2.7 M (brc) and 4.2 M (1brc) over hashbrown, where the distance left them
+3.8, 4.1 and 4.1 M over. The word-key workloads rise and stay under
+hashbrown: k-nucleotide by 8.5 M (1.3 M under), knuc by 1.7 M (4.2 M
+under), churn by 0.09 M. #3915's A, C and P16 were not applied: C alone
+raised k-nucleotide 17 M and knuc 3.4 M (#3920).
