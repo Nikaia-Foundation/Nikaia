@@ -725,9 +725,10 @@ fn check_arguments[H: CheckHost](
 		// that takes an `Array[T, N]` **is** that array; **one handed to a
 		// `String` is one** (ADR-text-representation-v2 D4). **What is printed is only read**
 		// (ADR-279 D5), and **a pattern is only read** (D28).
-		let mut lent = if own { lends_in_own(contract, at + offset, [world.library]) } else {
+		let contract_lends = if own { lends_in_own(contract, at + offset, [world.library]) } else {
 			lends_in(contract, at + offset, [world.library])
 		}
+		let mut lent = contract_lends
 		lent = lent || (at == 0 && is_a_lookup(key)) || check_arguments_a_print(key)
 		// Every text method's pattern, `strip_prefix`'s among them (D41).
 		let text_method: String = (key.strip_prefix("str::") ?? "").clone()
@@ -915,13 +916,15 @@ fn check_arguments[H: CheckHost](
 			}
 		// **A view handed to a `String` the callee only reads is lent as it
 		// is** (ADR-text-representation-v2 D11), for a function this compiler declares; **not a
-		// `ref` the source wrote**, which is `NK1137`'s below.
+		// `ref` the source wrote**, which is `NK1137`'s below. **So for a
+		// library function whose contract lends it** (ADR-views-v5 D2,
+		// #3973): `text::escape_control`'s `s: borrowed` is lowered `&str`.
 		let string = Ty::Named { name: "String", args: [], view: false }
 		if !kept
 			&& !check_arguments_wrote_ref(given_here)
 			&& found_here == text_view
 			&& want == string
-			&& own {
+			&& (own || contract_lends) {
 				// **Unless it is a name holding `EitherText`** (ADR-text-representation-v2 D14,
 				// #1310): that is lent, `&x`, as text of its own is.
 				if given_here != null {
