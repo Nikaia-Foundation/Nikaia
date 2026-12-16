@@ -644,6 +644,10 @@ impl CheckState {
 			|| self.an_element_given_away(world, value, ty, to, span) {
 				return
 			}
+		// **A boxed field of a value of its own, handed over, leaves its box**
+		// (ADR-327 D16, #3855): by `return`, into a literal or to whatever
+		// keeps it, as `??` takes it.
+		check_core_ops_a_boxed_move(self, world, value, ty)
 		let at = self.flow.read_index.get((node_key(value), read_at)) ?? return
 		if !a_name_or_a_field(value) {
 			return

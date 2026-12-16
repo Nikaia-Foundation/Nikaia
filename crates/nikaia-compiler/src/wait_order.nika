@@ -63,53 +63,38 @@ struct WaitOrderTask {
 	span: Span,
 }
 
-/// An edge of the order: `from` is owed above `to`, because `task` (shown as
-/// `who`) waits on `to` at event `wait` (shown as `label`, written at `span`)
-/// while it holds the end named `held` (`""`: its own end).
+/// An edge of the order: `from` is owed above `to`, because `task` waits on
+/// `to` at event `wait` while it holds `end` (`-1`: its own end).
 struct WaitOrderEdge {
 	from: String,
 	to: String,
 	task: i64,
 	wait: i64,
-	who: String,
-	label: String,
-	span: Span,
-	held: String,
+	end: i64,
 	race: i64,
 	arm: i64,
 }
 
-/// A name in scope, bound to end `end` (`-1` for a name that is no tracked
-/// end).
-struct WaitOrderName {
-	name: String,
-	end: i64,
-}
-
-/// A race: where it was written, and how many arms it has.
-struct WaitOrderRace {
-	span: Span,
-	arms: i64,
-}
-
 /// The walk of one function: its ends, events and tasks, and the names in
-/// scope (`floor` is where a called function's own names begin). `grouped`
-/// holds the tasks started in the open `async` groups.
+/// scope (`names[k]` bound to end `bound[k]`, `-1` for a name that is no
+/// tracked end; `floor` is where a called function's own names begin).
 struct WaitOrderWalk {
 	ends: Vec[WaitOrderEnd],
 	events: Vec[WaitOrderEvent],
 	tasks: Vec[WaitOrderTask],
-	names: Vec[WaitOrderName],
+	names: Vec[String],
+	bound: Vec[i64],
 	floor: i64,
 	assigned: Vec[String],
 	task: i64,
 	race: i64,
 	arm: i64,
 	from: i64,
-	races: Vec[WaitOrderRace],
+	races: Vec[Span],
+	arms: Vec[i64],
 	calls: Vec[String],
 	groups: i64,
-	grouped: Vec[WaitOrderTask],
+	grouped: Vec[i64],
 	at: Span,
 }
 
@@ -163,6 +148,7 @@ fn wait_order_function(
 		events: [],
 		tasks: [WaitOrderTask { name: f"`{name}`", node: "", span: span.clone() }],
 		names: [],
+		bound: [],
 		floor: 0,
 		assigned: wait_order_assigned(world, body),
 		task: 0,
@@ -170,6 +156,7 @@ fn wait_order_function(
 		arm: -1,
 		from: -1,
 		races: [],
+		arms: [],
 		calls: [name.clone()],
 		groups: 0,
 		grouped: [],
@@ -188,15 +175,14 @@ fn wait_order_function(
 	}
 	let cycle = wait_order_cycle(chosen)
 	if cycle.len() > 0 {
-		wait_order_report_cycle(state, cycle)
+		wait_order_report_cycle(state, walk, chosen, cycle)
 		return
 	}
 	let mut race = 0
 	while race < walk.races.len() {
-		let arms = walk.races[race].arms
 		let mut kept = false
 		let mut arm = 0
-		while arm < arms && !kept {
+		while arm < walk.arms[race] && !kept {
 			let mut trial = chosen.clone()
 			for edge in edges {
 				if edge.race == race && edge.arm == arm {
@@ -210,7 +196,7 @@ fn wait_order_function(
 			arm += 1
 		}
 		if !kept {
-			wait_order_report_race(state, edges, race, walk.races[race].span)
+			wait_order_report_race(state, walk, edges, race)
 		}
 		race += 1
 	}
@@ -276,6 +262,7 @@ fn wait_order_block(mut walk: WaitOrderWalk, world: ref CheckWorld, block: ref B
 	}
 	walk.at = around
 	walk.names.truncate(mark)
+	walk.bound.truncate(mark)
 }
 
 fn wait_order_stmt(mut walk: WaitOrderWalk, world: ref CheckWorld, stmt: ref Stmt) sync {
@@ -309,6 +296,7 @@ fn wait_order_stmt(mut walk: WaitOrderWalk, world: ref CheckWorld, stmt: ref Stm
 			}
 			wait_order_block(walk, world, body)
 			walk.names.truncate(mark)
+			walk.bound.truncate(mark)
 			wait_order_event(walk, WaitOrderStep::LoopEnd, -1, "", "")
 		},
 		Stmt::While { cond, body } => {
@@ -358,13 +346,15 @@ fn wait_order_let(
 		let started = wait_order_started(value)
 		match started {
 			Expr::Spawn { .. } => {
-				let node = wait_order_task(walk, world, started, name.clone())
+				let task = wait_order_task(walk, world, started, name.clone())
+				let node = walk.tasks[task].node.clone()
 				let handle = wait_order_new_end(walk, WaitOrderKind::Handle, node, name.clone())
 				wait_order_bind(walk, name, handle)
 				return
 			},
 			Expr::Async(_, _, _, _, _) => {
-				let node = wait_order_task(walk, world, started, name.clone())
+				let task = wait_order_task(walk, world, started, name.clone())
+				let node = walk.tasks[task].node.clone()
 				let future = wait_order_new_end(walk, WaitOrderKind::Future, node, name.clone())
 				wait_order_bind(walk, name, future)
 				return
@@ -401,7 +391,7 @@ fn wait_order_let(
 	}
 	wait_order_expr(walk, world, value)
 	for word in words {
-		wait_order_bind(walk, word.clone(), -1)
+		wait_order_bind(walk, word, -1)
 	}
 }
 
@@ -443,10 +433,10 @@ fn wait_order_variable(walk: ref WaitOrderWalk, world: ref CheckWorld, expr: ref
 
 fn wait_order_lookup(walk: ref WaitOrderWalk, name: ref String) -> i64 sync {
 	let mut at = walk.names.len()
-	while at > walk.floor && at > 0 {
+	while at > walk.floor {
 		at -= 1
-		if walk.names[at].name == name {
-			return walk.names[at].end
+		if walk.names[at] == name {
+			return walk.bound[at]
 		}
 	}
 	return -1
@@ -463,7 +453,8 @@ fn wait_order_new_end(
 }
 
 fn wait_order_bind(mut walk: WaitOrderWalk, name: String, id: i64) sync {
-	walk.names.push(WaitOrderName { name: name.clone(), end: id })
+	walk.names.push(name)
+	walk.bound.push(id)
 	if id >= 0 {
 		wait_order_event(walk, WaitOrderStep::Bind, id, "", "")
 	}
@@ -555,8 +546,9 @@ fn wait_order_expr(mut walk: WaitOrderWalk, world: ref CheckWorld, expr: ref Exp
 			// The end of a group joins the tasks it started (D1).
 			while walk.grouped.len() > mark {
 				let task = walk.grouped.pop() ?? break
-				let label = f"the end of {task.name}"
-				wait_order_wait(walk, world, expr, -1, task.node, label)
+				let node = walk.tasks[task].node.clone()
+				let label = f"the end of {walk.tasks[task].name}"
+				wait_order_wait(walk, world, expr, -1, node, label)
 			}
 		},
 		Expr::Select(arms, _, _, _, _, race) => {
@@ -569,10 +561,8 @@ fn wait_order_expr(mut walk: WaitOrderWalk, world: ref CheckWorld, expr: ref Exp
 				walk.race = walk.races.len()
 				walk.from = walk.events.len()
 				let at = walk.at.clone()
-				walk.races.push(WaitOrderRace {
-					span: wait_order_span(world, expr, at),
-					arms: arms.len(),
-				})
+				walk.races.push(wait_order_span(world, expr, at))
+				walk.arms.push(arms.len())
 				let mut k = 0
 				for arm in arms {
 					walk.arm = k
@@ -588,6 +578,7 @@ fn wait_order_expr(mut walk: WaitOrderWalk, world: ref CheckWorld, expr: ref Exp
 				wait_order_bind_maybe(walk, world, arm.binding)
 				wait_order_block(walk, world, arm.body)
 				walk.names.truncate(mark)
+				walk.bound.truncate(mark)
 			}
 		},
 		Expr::Match { value, arms, .. } => {
@@ -785,6 +776,7 @@ fn wait_order_call(
 				wait_order_block(walk, world, body)
 				walk.calls.pop()
 				walk.names.truncate(mark)
+				walk.bound.truncate(mark)
 				walk.floor = floor
 				walk.assigned = assigned
 				return
@@ -796,22 +788,20 @@ fn wait_order_call(
 
 /// **A task started at `expr`**: its body is walked as a task of its own,
 /// which owes its end (D2); the ends it names are moved into it at its start
-/// (D7), so the starting task mentions them there. Returns the node of its
-/// end.
+/// (D7), so the starting task mentions them there. Returns the task.
 fn wait_order_task(
 	mut walk: WaitOrderWalk,
 	world: ref CheckWorld,
 	expr: ref Expr,
 	name: String,
-) -> String sync {
+) -> i64 sync {
 	let shown = if name == "" { "a task" } else { f"task `{name}`" }
 	let task = walk.tasks.len()
-	let started = WaitOrderTask {
+	walk.tasks.push(WaitOrderTask {
 		name: shown,
 		node: f"end:t{id_of(expr)}",
 		span: wait_order_span(world, expr, walk.at.clone()),
-	}
-	walk.tasks.push(started.clone())
+	})
 	let parent = walk.task
 	let outer = [walk.race, walk.arm, walk.from]
 	let groups = walk.groups
@@ -820,17 +810,18 @@ fn wait_order_task(
 	walk.arm = -1
 	walk.from = -1
 	walk.groups = 0
+	let start = walk.events.len()
 	match expr {
 		Expr::Spawn { body, child, .. } => {
 			wait_order_lambda(walk, world, body)
 			if child && groups > 0 {
-				walk.grouped.push(started.clone())
+				walk.grouped.push(task)
 			}
 		},
 		Expr::Async(inner, _, _, _, _) => {
 			wait_order_lambda(walk, world, inner)
 			if groups > 0 {
-				walk.grouped.push(started.clone())
+				walk.grouped.push(task)
 			}
 		},
 		else => {},
@@ -843,7 +834,10 @@ fn wait_order_task(
 	// What the task names and did not bind came with it.
 	let mut bound: Vec[i64] = []
 	let mut taken: Vec[i64] = []
-	for event in walk.events {
+	let mut at = start
+	while at < walk.events.len() {
+		let event = walk.events[at].clone()
+		at += 1
 		if event.task != task {
 			continue
 		}
@@ -860,7 +854,7 @@ fn wait_order_task(
 	for id in taken {
 		wait_order_event(walk, WaitOrderStep::Mention, id, "", "")
 	}
-	return started.node
+	return task
 }
 
 /// The body of a task: a lambda's block, or the expression `async e` runs.
@@ -888,17 +882,14 @@ fn wait_order_edges(walk: ref WaitOrderWalk) -> Vec[WaitOrderEdge] sync {
 			else => continue,
 		}
 		let here = if wait.race >= 0 { wait.from } else { at - 1 }
-		let task = walk.tasks[wait.task]
-		if task.node != "" {
+		let own = walk.tasks[wait.task].node.clone()
+		if own != "" {
 			edges.push(WaitOrderEdge {
-				from: task.node.clone(),
+				from: own,
 				to: wait.node.clone(),
 				task: wait.task,
 				wait: at - 1,
-				who: task.name.clone(),
-				label: wait.label.clone(),
-				span: wait.span,
-				held: "",
+				end: -1,
 				race: wait.race,
 				arm: wait.arm,
 			})
@@ -909,19 +900,16 @@ fn wait_order_edges(walk: ref WaitOrderWalk) -> Vec[WaitOrderEdge] sync {
 			let owed = wait_order_owed(end)
 			if owed != "" && !wait_order_exempt(end, wait.node)
 				&& wait_order_held(walk, wait.task, id, here) {
-				edges.push(WaitOrderEdge {
-					from: owed,
-					to: wait.node.clone(),
-					task: wait.task,
-					wait: at - 1,
-					who: task.name.clone(),
-					label: wait.label.clone(),
-					span: wait.span,
-					held: end.name.clone(),
-					race: wait.race,
-					arm: wait.arm,
-				})
-			}
+					edges.push(WaitOrderEdge {
+						from: owed,
+						to: wait.node.clone(),
+						task: wait.task,
+						wait: at - 1,
+						end: id,
+						race: wait.race,
+						arm: wait.arm,
+					})
+				}
 			id += 1
 		}
 	}
@@ -1012,7 +1000,7 @@ fn wait_order_held(walk: ref WaitOrderWalk, task: i64, id: i64, here: i64) -> bo
 }
 
 /// **A cycle among `edges`**, as the edges that close it in order, or none.
-fn wait_order_cycle(edges: ref Vec[WaitOrderEdge]) -> Vec[WaitOrderEdge] sync {
+fn wait_order_cycle(edges: ref Vec[WaitOrderEdge]) -> Vec[i64] sync {
 	let mut nodes: Vec[String] = []
 	for edge in edges {
 		if !nodes.contains(edge.from) {
@@ -1026,14 +1014,14 @@ fn wait_order_cycle(edges: ref Vec[WaitOrderEdge]) -> Vec[WaitOrderEdge] sync {
 	for _ in nodes {
 		colors.push(0)
 	}
-	let mut path: Vec[WaitOrderEdge] = []
-	let mut found: Vec[WaitOrderEdge] = []
+	let mut path: Vec[i64] = []
+	let mut found: Vec[i64] = []
 	let mut start = 0
 	while start < nodes.len() {
 		if colors[start] == 0
 			&& wait_order_visit(edges, nodes, start, colors, path, found) {
-			return found
-		}
+				return found
+			}
 		start += 1
 	}
 	return found
@@ -1044,40 +1032,37 @@ fn wait_order_visit(
 	nodes: ref Vec[String],
 	node: i64,
 	mut colors: Vec[i64],
-	mut path: Vec[WaitOrderEdge],
-	mut found: Vec[WaitOrderEdge],
+	mut path: Vec[i64],
+	mut found: Vec[i64],
 ) -> bool sync {
 	colors[node] = 1
-	for edge in edges {
-		if edge.from != nodes[node] {
-			continue
-		}
-		// Every edge ends at one of `nodes`, so `next` is always found.
-		let next = wait_order_index(nodes, edge.to)
-		if next < 0 || next >= colors.len() {
-			continue
-		}
-		if colors[next] == 1 {
-			// The cycle runs from the edge that left `next` to this one.
-			let mut inside = false
-			for step in path {
-				if step.from == edge.to {
-					inside = true
+	let mut k = 0
+	while k < edges.len() {
+		if edges[k].from == nodes[node] {
+			let next = wait_order_index(nodes, edges[k].to)
+			if colors[next] == 1 {
+				// The cycle runs from the edge that left `next` to this one.
+				let mut inside = false
+				for step in path {
+					if edges[step].from == nodes[next] {
+						inside = true
+					}
+					if inside {
+						found.push(step)
+					}
 				}
-				if inside {
-					found.push(step.clone())
-				}
-			}
-			found.push(edge.clone())
-			return true
-		}
-		if colors[next] == 0 {
-			path.push(edge.clone())
-			if wait_order_visit(edges, nodes, next, colors, path, found) {
+				found.push(k)
 				return true
 			}
-			path.pop()
+			if colors[next] == 0 {
+				path.push(k)
+				if wait_order_visit(edges, nodes, next, colors, path, found) {
+					return true
+				}
+				path.pop()
+			}
 		}
+		k += 1
 	}
 	colors[node] = 2
 	return false
@@ -1097,26 +1082,34 @@ fn wait_order_index(nodes: ref Vec[String], node: ref String) -> i64 sync {
 // --- The messages (D8) ------------------------------------------------------
 
 /// One step of a cycle: who waits on what, holding which end.
-fn wait_order_step(edge: ref WaitOrderEdge) -> String sync {
-	if edge.held == "" {
-		return f"{edge.who} waits on {edge.label} before it ends"
+fn wait_order_step(walk: ref WaitOrderWalk, edge: ref WaitOrderEdge) -> String sync {
+	let task = walk.tasks[edge.task].name.clone()
+	let label = walk.events[edge.wait].label.clone()
+	if edge.end < 0 {
+		return f"{task} waits on {label} before it ends"
 	}
-	return f"{edge.who} waits on {edge.label} while it holds `{edge.held}`"
+	return f"{task} waits on {label} while it holds `{walk.ends[edge.end].name}`"
 }
 
 /// `NK2720`: the cycle, each wait with its line, and the ways out that apply
 /// first (D8).
-fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge]) sync {
+fn wait_order_report_cycle(
+	mut state: CheckState,
+	walk: ref WaitOrderWalk,
+	edges: ref Vec[WaitOrderEdge],
+	cycle: ref Vec[i64],
+) sync {
 	let mut steps: Vec[String] = []
 	let mut labels: Vec[CheckLabel] = []
 	let mut tasks: Vec[i64] = []
 	let mut sites: Vec[String] = []
 	let mut sends = false
 	let mut once = false
-	for edge in cycle {
-		let step = wait_order_step(edge)
+	for k in cycle {
+		let edge = edges[k].clone()
+		let step = wait_order_step(walk, edge)
 		labels.push(CheckLabel {
-			span: edge.span,
+			span: walk.events[edge.wait].span.clone(),
 			word: "",
 			text: step.clone(),
 			main: labels.len() == 0,
@@ -1129,10 +1122,12 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 		if edge.to.starts_with("space:") {
 			sends = true
 		}
-		// A wait on a channel's data or room: the channel it waits on.
-		let site = edge.to.strip_prefix("data:") ?? edge.to.strip_prefix("space:") ?? ""
-		if site != "" && !sites.contains(site) {
-			sites.push(site.clone())
+		let waited = walk.events[edge.wait].end
+		if waited >= 0 && wait_order_owed(walk.ends[waited]) != "" {
+			let site = walk.ends[waited].site.clone()
+			if !sites.contains(site) {
+				sites.push(site)
+			}
 		}
 	}
 	let mut ways: Vec[String] = [
@@ -1166,7 +1161,7 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 	for way in rest {
 		ways.push(way.clone())
 	}
-	let at = cycle[0].span
+	let at = walk.events[edges[cycle[0]].wait].span.clone()
 	state.findings.push(CheckFinding {
 		severity: CheckSeverity::Error,
 		span: at,
@@ -1181,12 +1176,12 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 	})
 }
 
-/// `NK2722`: no arm of the race written at `at` keeps the order (D6).
+/// `NK2722`: no arm of the race keeps the order (D6).
 fn wait_order_report_race(
 	mut state: CheckState,
+	walk: ref WaitOrderWalk,
 	edges: ref Vec[WaitOrderEdge],
 	race: i64,
-	at: Span,
 ) sync {
 	let mut labels: Vec[CheckLabel] = []
 	let mut seen: Vec[i64] = []
@@ -1194,13 +1189,14 @@ fn wait_order_report_race(
 		if edge.race == race && !seen.contains(edge.wait) {
 			seen.push(edge.wait)
 			labels.push(CheckLabel {
-				span: edge.span,
+				span: walk.events[edge.wait].span.clone(),
 				word: "",
-				text: f"waits on {edge.label}",
+				text: f"waits on {walk.events[edge.wait].label}",
 				main: false,
 			})
 		}
 	}
+	let at = walk.races[race].clone()
 	labels.push(CheckLabel { span: at.clone(), word: "", text: "no arm has an order", main: true })
 	state.findings.push(CheckFinding {
 		severity: CheckSeverity::Error,

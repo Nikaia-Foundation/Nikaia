@@ -1162,7 +1162,7 @@ impl SvSmtReader {
 						acc = sv_lin_var(self.nl_term("/", x, y, "", true))
 						continue
 					}
-					let inverse = sv_rat_div(sv_int(1), next.c) ?? return sv_overflow(lg_show(sexp))
+					let inverse = sv_rat_div(SV_ONE, next.c) ?? return sv_overflow(lg_show(sexp))
 					acc = sv_lin_scale(acc, inverse) ?? return sv_overflow(lg_show(sexp))
 				}
 				return SvGot::Val(SvVal::Lin(acc))

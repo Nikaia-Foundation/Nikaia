@@ -1218,6 +1218,273 @@ fn check_core_call_made_for_the_call(given: ref Expr) -> bool {
 	}
 }
 
+/// **`NK1395`: a call over build-time values only, left at run time inside a
+/// loop** (#3824; Part II 10.2, Part III, the diagnostics table). A call in a
+/// loop's body or a lambda's, to a function of the package the build may run
+/// (`bt_may_not_run`, and it touches nothing at all), whose arguments are each
+/// a build-time value and whose result crosses to run time, gives the same
+/// value every time it is reached: a warning at the call, whose help writes
+/// the `comptime` binding. A warning, never a refusal.
+fn check_core_call_constant_in_a_loop(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	contract: ref FnContract,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	result: ref Ty,
+	name: ref String,
+	span: ref Span,
+) sync {
+	if state.reading_only || state.flow.inside_a_comptime || state.repeats.is_empty() {
+		return
+	}
+	if !world.own.functions.contains_key(key) || args.is_empty() {
+		return
+	}
+	// A constructor builds what it is handed; it computes nothing.
+	if key.ends_with("::new") && !name.ends_with("::new") {
+		return
+	}
+	if bt_may_not_run(contract) != null
+		|| !contract.touches.is_empty()
+		|| !contract.fails_with.is_empty() {
+		return
+	}
+	let mut written: Vec[String] = []
+	for given in args {
+		if !check_core_call_built(state, world, given) {
+			return
+		}
+		written.push(check_core_call_built_written(world, given))
+	}
+	for option in config {
+		if !check_core_call_built(state, world, option.value) {
+			return
+		}
+		written.push(f"{world.words.resolve(option.name)}: {check_core_call_built_written(world, option.value)}")
+	}
+	if !check_core_call_crosses(state, world, result, 0) {
+		return
+	}
+	let call = f"{name}({written.join(", ")})"
+	let mut last = name.clone()
+	let segments: Vec[ref String] = name.split("::").collect()
+	if segments.len() > 0 {
+		last = segments[segments.len() - 1].clone()
+	}
+	let bound = last.to_uppercase()
+	// **The call itself**, from its name to the last thing written in it and
+	// the bracket after that.
+	let mut at = Span { start: span.start, end: span.end }
+	let callee: Span? = world.here.spans[id_of(func)]?.clone()
+		?? state.facts.declared_at[node_key(func)]?.clone()
+	if callee != null {
+		let named = callee ?? return
+		let mut last_given = args[args.len() - 1].clone()
+		if !config.is_empty() {
+			last_given = config[config.len() - 1].value.clone()
+		}
+		let given_at = world.here.spans[id_of(last_given)]
+		at = Span { start: named.start, end: named.end }
+		if given_at != null {
+			let given = given_at ?? return
+			if given.end < span.end {
+				at = Span { start: named.start, end: given.end + 1 }
+			}
+		}
+	}
+	state.a_constant_call_left_at_run_time(
+		at,
+		f"`{call}` gives the same value every time this is reached.",
+		[
+			f"Its arguments are known while the program is built, and `{name}` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.",
+		],
+		f"Compute it once while the program is built: write `comptime {bound} = {call}` at item level and use `{bound}` in its place.",
+	)
+}
+
+/// **A build-time value by Part II 10.2**: a literal, a `comptime` read by
+/// name, a part of one, or a list or a pair of such.
+fn check_core_call_built(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+) -> bool sync {
+	return match given {
+		Expr::LitInt { .. } | Expr::LitFloat(..) | Expr::LitBool(..) | Expr::LitChar(..) | Expr::LitStr { .. } => true,
+		Expr::Unary { op, expr, .. } => match op {
+			UnaryOp::Neg => check_core_call_built(state, world, expr),
+			else => state.check_arguments_a_comptime(world, given),
+		},
+		Expr::Variable(..) => state.check_arguments_a_comptime(world, given),
+		Expr::Field { base, .. } => check_core_call_a_part_of_a_comptime(state, world, base),
+		Expr::Index { base, index, .. } => check_core_call_a_part_of_a_comptime(state, world, base)
+			&& check_core_call_built(state, world, index),
+		Expr::ListLit { items, .. } => !items.is_empty() && items.iter().all(fn(item) {
+			check_core_call_built(state, world, item)
+		}),
+		Expr::Tuple(parts, _) => parts.iter().all(fn(part) {
+			check_core_call_built(state, world, part)
+		}),
+		else => false,
+	}
+}
+
+/// A `comptime` read by name, or a field or an element of one.
+fn check_core_call_a_part_of_a_comptime(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	base: ref Expr,
+) -> bool sync {
+	return match base {
+		Expr::Variable(..) => state.check_arguments_a_comptime(world, base),
+		Expr::Field { base: inner, .. } => check_core_call_a_part_of_a_comptime(
+			state,
+			world,
+			inner,
+		),
+		Expr::Index { base: inner, index, .. } => check_core_call_a_part_of_a_comptime(
+			state,
+			world,
+			inner,
+		)
+			&& check_core_call_built(state, world, index),
+		else => false,
+	}
+}
+
+/// A build-time argument as the help writes it.
+fn check_core_call_built_written(world: ref CheckWorld, given: ref Expr) -> String {
+	return match given {
+		Expr::LitFloat(text, _) => text.clone(),
+		Expr::LitChar(text, _) => f"'{text}'",
+		Expr::Field { base, name, .. } => f"{check_core_call_built_written(world, base)}.{world.words.resolve(name)}",
+		Expr::Index { base, index, .. } => f"{check_core_call_built_written(world, base)}[{check_core_call_built_written(world, index)}]",
+		Expr::ListLit { items, .. } => {
+			let parts: Vec[String] = items.iter().map(fn(item) {
+				check_core_call_built_written(world, item)
+			}).collect()
+			f"[{parts.join(", ")}]"
+		},
+		Expr::Tuple(items, _) => {
+			let parts: Vec[String] = items.iter().map(fn(item) {
+				check_core_call_built_written(world, item)
+			}).collect()
+			f"({parts.join(", ")})"
+		},
+		else => check_walked_written(given, world.words),
+	}
+}
+
+/// **Whether a result crosses from build time to run time** (Part II 10.2),
+/// judged by its type: a whole number, a float, a `bool`, text, a list of
+/// such, a `struct` or an `enum` that owns no memory, a `T?` of one.
+fn check_core_call_crosses(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	depth: i64,
+) -> bool sync {
+	return match ty {
+		Ty::Nullable(held) => check_core_call_crosses(state, world, held, depth),
+		Ty::Named { name, args, .. } => {
+			if args.is_empty() && (name == "String" || name == "str") {
+				return true
+			}
+			if (name == "Vec" || name == "Array") && !args.is_empty() {
+				return check_core_call_text(args[0])
+					|| check_core_call_owns_nothing(state, world, args[0], depth + 1)
+			}
+			check_core_call_owns_nothing(state, world, ty, depth)
+		},
+		else => check_core_call_owns_nothing(state, world, ty, depth),
+	}
+}
+
+fn check_core_call_text(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => args.is_empty() && (name == "String" || name == "str"),
+		else => false,
+	}
+}
+
+/// **A value of this type owns no memory** (Part II 10.2): what a `const`
+/// holds, a `struct` none of whose fields owns any, an `enum` none of whose
+/// variants holds a part that does.
+fn check_core_call_owns_nothing(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	depth: i64,
+) -> bool sync {
+	if depth > 8 {
+		return false
+	}
+	if rust_constant_type(world.library, ty) != null {
+		return true
+	}
+	return match ty {
+		Ty::Nullable(held) => check_core_call_owns_nothing(state, world, held, depth + 1),
+		Ty::Named { name, args, view } => {
+			if view || !args.is_empty() {
+				return false
+			}
+			if state.enums.contains_key(name) {
+				let variants = state.enums[name] ?? return false
+				for variant in variants {
+					let at = f"{name}::{variant}"
+					let mut parts: Vec[Ty] = state.variant_parts[at]?.clone() ?? []
+					let named: Vec[FieldContract] = state.structs[at]?.clone() ?? []
+					for field in named {
+						parts.push(field.ty.clone())
+					}
+					for part in parts {
+						if !check_core_call_owns_nothing(state, world, part, depth + 1) {
+							return false
+						}
+					}
+				}
+				return true
+			}
+			if state.structs.contains_key(name) {
+				let fields: Vec[FieldContract] = state.structs[name]?.clone() ?? []
+				if fields.is_empty() {
+					return false
+				}
+				for field in fields {
+					if !check_core_call_owns_nothing(state, world, field.ty, depth + 1) {
+						return false
+					}
+				}
+				return true
+			}
+			let declared = world.own.types.get(name) ?? return false
+			if !declared.variants.is_empty() {
+				for variant in declared.variants {
+					for field in variant.holds {
+						if !check_core_call_owns_nothing(state, world, field.ty, depth + 1) {
+							return false
+						}
+					}
+				}
+				return true
+			}
+			if declared.fields.is_empty() {
+				return false
+			}
+			for field in declared.fields {
+				if !check_core_call_owns_nothing(state, world, field.ty, depth + 1) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
+}
+
 /// **A list of text written out, handed to an option, is text of its own**
 /// (ADR-text-representation-v2 D4), as it is at a parameter: `env: [("A", "1")]` is the
 /// `Vec[(String, String)]` the option takes, built where it is kept.
@@ -1709,6 +1976,7 @@ fn check_core_call_named_call[H: CheckHost](
 		passed,
 		span,
 	)
+	check_core_call_constant_in_a_loop(state, world, key, contract, func, args, config, described, name, span)
 	// **`std`'s `Wide[T]` is made by its three functions** (Part I 2.2,
 	// #2619): `T` one of the five integer types, the call recorded.
 	let widened: Ty? = if key.starts_with("Wide::") {

@@ -162,6 +162,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
 
 pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
+    let counted = length_of("result");
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
@@ -177,7 +178,6 @@ pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &col
             }
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
             names.extend(params.iter().cloned());
-            let counted = length_of("result");
             names.insert(nikaia_std::block::Text::from(counted.to_string()));
             let mut conditions: Vec<Vec<logic::SolverTerm>> = vec![];
             for text in contract.ensures.iter() {

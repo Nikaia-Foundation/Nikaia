@@ -1491,6 +1491,39 @@ fn check_pos_text_named(
 		text: text.clone(),
 		chosen: false,
 		cursor: false,
+		inline: false,
+	}
+}
+
+/// **A cut written inline is a text of its own** (ADR-text-positions-v3 D5,
+/// #3936): the text a position is taken from where it is a name, or a field
+/// read off one, as `check_pos_text_named` answers; else where it is a cut,
+/// `t.after(p)`, `t.before(p)` or `t.between(p, q)`, that cut, which no name
+/// holds and whose positions count from its own start, not `t`'s. Anything
+/// else is `null`.
+fn check_pos_text_placed(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	text: ref Expr,
+) -> CheckPosText? sync {
+	let named: CheckPosText? = check_pos_text_named(state, world, text)
+	if named != null {
+		return named
+	}
+	let receiver: ref Expr = match text {
+		Expr::MethodCall { receiver, .. } => receiver,
+		else => return null,
+	}
+	let key: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? return null
+	if key != "str::before" && key != "str::after" && key != "str::between" {
+		return null
+	}
+	return CheckPosText {
+		key: f"inline:{written_expression(world.words, text)}",
+		text: text.clone(),
+		chosen: false,
+		cursor: false,
+		inline: true,
 	}
 }
 
@@ -1502,6 +1535,7 @@ fn check_pos_texts_either(one: ref CheckPosText, other: ref CheckPosText) -> Che
 		text: one.text.clone(),
 		chosen: one.chosen || other.chosen || one.key != other.key || one.cursor != other.cursor,
 		cursor: one.cursor,
+		inline: one.inline || other.inline,
 	}
 }
 
@@ -1539,10 +1573,10 @@ fn check_pos_text_of(
 				|| key == "str::end"
 				|| key == "str::find"
 				|| key == "str::rfind" {
-					return check_pos_text_named(state, world, receiver)
+					return check_pos_text_placed(state, world, receiver)
 				}
 			if key == "regex::Regex::find" && args.len() == 1 {
-				return check_pos_text_named(state, world, args[0])
+				return check_pos_text_placed(state, world, args[0])
 			}
 			if key == "text::Pos::forward" || key == "text::Pos::back" {
 				return check_pos_text_of(state, world, receiver)
@@ -1561,6 +1595,7 @@ fn check_pos_text_of(
 					text: held.text.clone(),
 					chosen: false,
 					cursor: true,
+					inline: false,
 				}
 			}
 			return null
@@ -2066,6 +2101,7 @@ fn check_pos_parameter_text(
 		text: Expr::Variable(named, node_id::NodeId::fresh()),
 		chosen: false,
 		cursor: false,
+		inline: false,
 	}
 }
 
@@ -2279,7 +2315,8 @@ fn check_pos_call(
 	// D11): in a grammar's action, a position the compiler cannot follow is one
 	// of the input (D7), whose start a `@stream` step's window does not hold.
 	if key == "text::Pos::bytes" {
-		if state.inside_an_action != null && check_pos_text_of(state, world, receiver) == null {
+		if state.inside_an_action != null
+			&& (check_pos_text_of(state, world, receiver)?.inline ?? true) {
 			state.facts.pos_input_bytes.insert(id_of(expr) as i64)
 		}
 		return
@@ -2324,7 +2361,12 @@ fn check_pos_scalars(
 	receiver: ref Expr,
 	span: ref Span,
 ) sync {
-	let held: CheckPosText? = check_pos_text_of(state, world, receiver)
+	let mut held: CheckPosText? = check_pos_text_of(state, world, receiver)
+	// A position of a cut written inline counts in no text a name holds
+	// (#3936): as one not known here.
+	if held?.inline ?? false {
+		held = null
+	}
 	let shown = written_expression(world.words, receiver)
 	let notes: Vec[String] = ["A position is a byte offset below the language: its scalars are counted in the text it came from, which the compiler follows through names and branches (ADR-text-positions-v3 D5, D11)."]
 	let help: String = "Take the position from the text it counts in: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; or read `.bytes()`, which needs no text."
@@ -2406,6 +2448,16 @@ fn check_pos_move(
 		return
 	}
 	let text: CheckPosText = held ?? return
+	if text.inline && !text.chosen {
+		state.findings.push(check_refusal(
+			"NK1214",
+			span,
+			f"`{shown}` moves {way}, but it is a position of `{written_expression(world.words, text.text)}`, a cut written inline that no name holds: a position moves only in the text it was taken from.",
+			notes,
+			help,
+		))
+		return
+	}
 	if text.chosen {
 		state.findings.push(check_refusal(
 			"NK1214",
@@ -2467,9 +2519,13 @@ fn check_pos_in_text(
 		))
 		return false
 	}
-	let own: CheckPosText = check_pos_text_named(state, world, text) ?? return false
+	// **A cut written inline is another text** (#3936): its positions count
+	// from its own start, so one of it in its parent, or one of the parent in
+	// it, cuts the wrong place. One of it in the same cut written again keeps
+	// the cut's check below.
+	let own: CheckPosText = check_pos_text_placed(state, world, text) ?? return false
 	if own.key == held.key {
-		return true
+		return !own.inline
 	}
 	let of = written_expression(world.words, held.text)
 	// **The same name holding another text** (D9, #2523): `t = other` left

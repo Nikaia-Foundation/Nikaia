@@ -1,0 +1,16 @@
+warning[NK1395]: `parse("let x = 1 ;")` gives the same value every time this is reached.
+   --> tests/constant_call_in_a_loop.nika:20:8
+    |
+ 20 | 		n += parse("let x = 1 ;").len()
+    |        ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `parse` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime PARSE = parse("let x = 1 ;")` at item level and use `PARSE` in its place.
+warning[NK1395]: `parse(LINE)` gives the same value every time this is reached.
+   --> tests/constant_call_in_a_loop.nika:24:54
+    |
+ 24 | 	let sizes: Vec[i64] = [1, 2].iter().map(fn(k) { k + parse(LINE).len() }).collect()
+    |                                                      ^^^^^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `parse` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime PARSE = parse(LINE)` at item level and use `PARSE` in its place.

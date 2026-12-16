@@ -64,6 +64,7 @@ pub(crate) fn check_core_comptime_declared_below(state: &CheckState, world: &Che
 
 pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     match want {
+        Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Named { name: String::from("String"), args: vec![], view: true },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
             Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Named { name: String::from("str"), args: vec![], view: true })),
             _ => want.clone(),
