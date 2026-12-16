@@ -4373,6 +4373,17 @@ fn tier_assign(
 				if read_from != "" {
 					walk.flows.changed.insert(read_from.clone())
 					flow_word(read_from, kinds, walk)
+					// **A whole assignment through a `let mut` over a field
+					// reaches the field** (ADR-views-v5 D18, #3959): the name is
+					// the field's `&mut`, so the field holds text of its own,
+					// as one changed in place does; a view of static text
+					// there would make the name a copy the assignment never
+					// leaves (ADR-text-representation-v2: a tier changes no
+					// output).
+					if !compound && a_field_word(read_from, walk) {
+						walk.flows.unwrappable.insert(read_from.clone())
+						flow_word(read_from, owned_kinds(), walk)
+					}
 				}
 			}
 			// Assigned again: no longer the literal it was bound to; `x += ..`
@@ -4384,6 +4395,15 @@ fn tier_assign(
 			}
 			set_tier_local(name, local, walk)
 		}
+	}
+}
+
+/// Whether a position the walk saw is a struct's field.
+fn a_field_word(word: ref String, walk: ref TierWalk) -> bool {
+	let position = walk.flows.known[word] ?? return false
+	return match position.owner {
+		TextOwner::Field(_, _) => true,
+		else => false,
 	}
 }
 

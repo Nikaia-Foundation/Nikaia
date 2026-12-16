@@ -2660,12 +2660,21 @@ pub(crate) fn tier_assign(target: &Expr, value: &Expr, compound: bool, ask: &Tie
                 if read_from != "" {
                     walk.flows.changed.insert(nikaia_std::block::Text::from(read_from.to_string()));
                     flow_word(&read_from, &kinds, walk);
+                    if !compound && a_field_word(&read_from, &walk) {
+                        walk.flows.unwrappable.insert(nikaia_std::block::Text::from(read_from.to_string()));
+                        flow_word(&read_from, &owned_kinds(), walk);
+                    }
                 }
             }
             if !compound && !a_literal_text(value) { local.literal = -1; }
             set_tier_local(&name, local, walk);
         },
     }
+}
+
+pub(crate) fn a_field_word(word: &str, walk: &TierWalk) -> bool {
+    let position = match *nikaia_std::index::get(&walk.flows.known, word) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    matches!(position.owner, TextOwner::Field(_, _))
 }
 
 pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
