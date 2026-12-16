@@ -413,9 +413,19 @@ pub(crate) fn number_variable_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn number_list_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
     match value {
-        Expr::MethodCall { receiver, method, .. } => {
+        Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if world.words.resolve(method) == "clone" { return number_variable_name(world, receiver); }
+            let word = world.words.resolve(method);
+            if word == "clone" { return number_variable_name(world, receiver); }
+            if word == "collect" && args.is_empty() {
+                match receiver {
+                    Expr::MethodCall { receiver: list, method: step, args: none, .. } => {
+                        let list = nikaia_std::boxed::open(list); let step = *step;
+                        if world.words.resolve(step) == "iter" && none.is_empty() { return number_variable_name(world, list); }
+                    },
+                    _ => { },
+                }
+            }
         },
         _ => { },
     }

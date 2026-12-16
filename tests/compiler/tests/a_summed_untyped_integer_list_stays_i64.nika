@@ -1,0 +1,9 @@
+// A `collect` of a list's own items into a `Vec[i64]` asks the list's
+// literals for an `i64` (ADR-285 D24, #2943), as `xs.clone()` would, so the
+// `sum` beside it does not make them `i32`s.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let s = xs.iter().sum()
+	let v: Vec[i64] = xs.iter().collect()
+	println(f"{v.len()} {s}")
+}
