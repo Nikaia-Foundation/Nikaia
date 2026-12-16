@@ -26,7 +26,7 @@ pub(crate) struct MpPosition {
     pub(crate) within: Option<i64>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct MpHeld<'a, 'a1> {
     pub units: &'a [&'a Program],
     pub words: &'a1 [&'a1 winnow_grammar::InternerContext],

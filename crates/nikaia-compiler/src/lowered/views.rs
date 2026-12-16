@@ -23,7 +23,7 @@ pub enum Destination {
     ParamField { param: winnow_grammar::Symbol, owner: String, field: String, ty: String },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct Asked<'a, 'a1, 'a2> {
     pub names: &'a winnow_grammar::InternerContext,
     pub own: &'a1 Ledger,

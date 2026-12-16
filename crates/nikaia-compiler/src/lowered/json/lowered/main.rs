@@ -50,7 +50,7 @@ impl std::fmt::Display for ConvertError {
 }
 impl std::error::Error for ConvertError {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Reader<'a> {
     pub(crate) bs: &'a [u8],
     pub(crate) pos: i64,

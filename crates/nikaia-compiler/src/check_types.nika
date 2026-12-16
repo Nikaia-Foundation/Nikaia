@@ -770,9 +770,14 @@ fn is_a_literal_other_than(expr: ref Expr, kind: ref String) -> bool {
 }
 
 /// A part a value copies with: a plain number, `bool`, `char`, an array of
-/// such, or a type the program declared as copying.
+/// such, a type the program declared as copying, or a shared view (ADR-294
+/// D9.1, #3938: a view is lent again, never handed over; `ref mut` is not
+/// one). Not text: a text field is a value however it is lowered, `ref
+/// String` says what `String` says (ADR-text-representation-v2 D2, NK1261).
 fn a_copied_part(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> bool {
 	return match ty {
+		Ty::Named { name, view: true, .. } => name != "String" && name != "str",
+		Ty::Pointed { mutable, .. } => !mutable,
 		Ty::Named { name, args, view } => if name == "Array" {
 			args.iter().all fn(arg) { a_count(arg) || a_copied_part(arg, copies) }
 		} else {

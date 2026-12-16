@@ -8,7 +8,7 @@ pub(crate) const HIGH: u64 = 9259542123273814144;
 #[inline]
 pub(crate) fn splat(b: u8) -> u64 { b as u64 * 72340172838076673u64 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AsciiClass<'a> {
     pub(crate) ranges: &'a [(u8, u8)],
 }

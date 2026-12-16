@@ -108,7 +108,7 @@ pub fn hand_number(hand: &Hand) -> i64 {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub names: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,

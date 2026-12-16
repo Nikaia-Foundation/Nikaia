@@ -52,7 +52,7 @@ pub trait FbHost {
     fn ask(&self, arena: &logic::TermArena, facts: &[i64], goal: i64) -> bool;
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct FbSource<'a, 'a1> {
     pub program: &'a Program,
     pub words: &'a1 winnow_grammar::InternerContext,

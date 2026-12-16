@@ -251,7 +251,9 @@ impl CheckState {
 		}
 		match ret_type {
 			written => {
-				if !a_copied_part(host.type_of(written), self.copies_in_the_package) {
+				let result = host.type_of(written)
+				if !a_copied_part(result, self.copies_in_the_package)
+					|| self.copy_holds_a_view(result, 0) {
 					return false
 				}
 			},
@@ -325,6 +327,35 @@ impl CheckState {
 			else => {},
 		}
 		return null
+	}
+
+	/// **Whether a copy holds a view anywhere in its parts** (#3938): a
+	/// result that does could view a by-value `self`, whose fields end with
+	/// the call. `true` where a part is not known, as the safe answer.
+	fn copy_holds_a_view(ref self, ty: ref Ty, depth: i64) -> bool sync {
+		if depth > 8 {
+			return true
+		}
+		return match ty {
+			Ty::Named { view: true, .. } => true,
+			Ty::Pointed { .. } => true,
+			Ty::Named { name, args, .. } => {
+				if args.iter().any fn(arg) { self.copy_holds_a_view(arg, depth + 1) } {
+					return true
+				}
+				if self.enum_payloads.contains_key(name) {
+					let payloads = self.enum_payloads.get(name) ?? return true
+					return payloads.iter().any fn(part) { self.copy_holds_a_view(part, depth + 1) }
+				}
+				let fields = self.structs.get(name) ?? return false
+				fields.iter().any fn(field) { self.copy_holds_a_view(field.ty, depth + 1) }
+			},
+			Ty::Tuple(parts) => parts.iter().any fn(part) {
+				self.copy_holds_a_view(part, depth + 1)
+			},
+			Ty::Nullable(inner) => self.copy_holds_a_view(inner, depth + 1),
+			else => false,
+		}
 	}
 
 	/// [`copy_layout`] of a struct or a tuple made of `parts`.
