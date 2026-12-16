@@ -3522,7 +3522,7 @@ impl EmitState {
 			&& !self.facts.fallible_loops.contains(at)
 			&& !self.facts.timed_loops.contains(at)
 			&& !self.facts.lent_stream_loops.contains(at) {
-			let copied = self.emit_stmt_loop_copies(world, bindings, key)
+			let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
 			if self.emit_list_for(
 				world,
 				walk,
@@ -3625,7 +3625,7 @@ impl EmitState {
 		} else if lent_item != "" {
 			unwrap = f"let {names} = &{names};"
 		}
-		let copied = f"{dereffed}{self.emit_stmt_loop_copies(world, bindings, key)}"
+		let copied = f"{dereffed}{self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)}"
 		let mut opening: String? = null
 		if copied == "" {
 			opening = unwrap
@@ -3787,7 +3787,7 @@ impl EmitState {
 		inner.push(f"let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {scope.channel}> = (|| {{ ")
 		inner.push(f"{allowed}for {bound} in ::std::iter::once({one}).chain(::std::iter::from_fn(|| {{ __nikaia_went_on = true; ::std::option::Option::None }})) ")
 		let inside = flow.inside_a_loop() with { returns_out: true }
-		let copied = self.emit_stmt_loop_copies(world, bindings, key)
+		let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
 		let opening: String? = if copied == "" { null } else { copied }
 		self.emit_stmt_block_opening_with(
 			world,
@@ -3834,9 +3834,16 @@ impl EmitState {
 	/// a `@stream`), whose item is `&T` below; the call cost 12 `Ir` a turn
 	/// at opt-level 0, and its `Out` hid an open element's type from rustc's
 	/// inference (`let mut open = []` beside an `i64` sum became `i32`).
+	/// **A walk over a list that holds its views is lent each `Held`**
+	/// (ADR-tether-v1 D12, #2857): `Held` does not copy, so the binding is
+	/// the text the entry views, read through it (`&Held` to `&str`), never
+	/// `*w`.
 	fn emit_stmt_loop_copies(
 		ref self,
 		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: ref String,
+		iter: ref Expr,
 		bindings: ref Vec[winnow_grammar::Symbol],
 		key: i64,
 	) -> String {
@@ -3847,10 +3854,18 @@ impl EmitState {
 				copied += f"let {name} = *{name};"
 			}
 		}
+		let held = match iter {
+			Expr::Variable(list, _) => self.emit_stmt_held_type_of(walk, function, emit_text(world, list)) != null,
+			else => false,
+		}
 		for one in bindings {
 			if self.facts.copied_view_bindings.contains((key, emit_text(world, one))) {
 				let name = self.emit_stmt_local(emit_text(world, one))
-				copied += f"let {name} = *{name};"
+				if held {
+					copied += f"let {name}: &str = {name};"
+				} else {
+					copied += f"let {name} = *{name};"
+				}
 			}
 		}
 		return copied
