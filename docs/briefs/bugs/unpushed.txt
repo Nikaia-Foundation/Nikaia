@@ -1,0 +1,2 @@
+docs/briefs/bugs/issue-3482.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3483.md
