@@ -2318,6 +2318,44 @@ may take a path, `[H: http::Handler]`, and the ledger records a trait and each
 `impl` where they were written. Whether a type implements a trait is the union
 over every ledger the program reads plus its own. A call that passes a type with no `impl` of the bound's trait is refused at the call, with `NK1164`.
 
+**A trait may take type parameters** ([ADR-generic-traits-v1](adr/adr-generic-traits-v1.md)), in
+brackets as a `struct` does; inside its signatures a parameter is a type:
+
+```nika
+trait Store[T] {
+    fn put(mut self, item: T) sync
+    fn count(self) -> i64 sync
+}
+
+struct Shelf[T] { items: Vec[T] }
+
+impl Store[T] for Shelf[T] {
+    fn put(mut self, item: T) sync { self.items.push(item) }
+    fn count(self) -> i64 sync { return self.items.len() }
+}
+
+fn fill[S: Store[String]](mut s: S) {
+    s.put("a")                  // takes a `String`
+}
+
+fn size[S: Store[T], T](s: S) -> i64 {
+    return s.count()            // `T` is read off the `impl`
+}
+```
+
+Such a trait is always named with its arguments, in a bound and in an `impl`'s head; one named
+without them, with too few or too many, or a trait without parameters named with brackets, is
+refused with `NK1397`. An argument is a type, or a type parameter declared in the same brackets
+of the function, or in the slots of the `impl`'s target; any other name is `NK1135`, so an `impl`
+whose target is a bare parameter, `impl Store[T] for T`, is refused. **A type implements a trait
+once**, whatever the arguments: a second `impl Store[i64] for Shelf[i64]` beside the one above is
+refused with `NK1398`. A parameter of the trait may carry a bound, `trait Indexed[K: Hash]`, which
+every argument written for it has to meet. Through a bound the body sees the trait's methods with
+its parameters replaced by the bound's arguments. At a call, a type parameter named only in a
+bound's arguments, `T` in `size` above, is read off the one `impl` of the trait for the type the
+call passes. A call whose type has no `impl` of the trait, or one with other arguments than the
+bound's, is refused with `NK1164`. A generic trait lowers to Rust's generic trait.
+
 **A trait method reads like any signature.** Without `sync` it may pause;
 without `throws` it cannot fail. An implementation is checked against the
 declaration: a body that pauses under a `sync` declaration is refused, and a
