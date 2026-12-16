@@ -1,0 +1,18 @@
+Result: done
+Gate: green
+Tests: tests/compiler/tests/a_field_of_a_for_element_is_handed_back_as_a_view.nika moved from known/ (.stdout `example.org`) and new tests/compiler/tests/a_keep_is_forwarded_two_frames_up.nika (`tether_keep::chain` without `ref`, files in fs::scratch(), .stdout `stamp has 32 bytes`/`example.org`), both --both-settings ok; the issue's probe on the pre-fix binary (0fc343193) drew NK1104 at `return s.value` (scratch run before the change); probes after the fix: `let v = s.value` then `return v`, `settings.iter()`, a typed `let settings: Vec[Setting]`, a non-throwing loader, the list read after the walk, and a list of structs of owned text made in the body (`return s.value` and `.clone()`) all run; --filter view 413 ok, for 179 ok, text 351 ok, list 351 ok, held 26 ok, tether 8 ok, field 288 ok; test --std --filter grammar_ 21 ok; cargo test --test it -- tether_keep:: 10 ok; lower-std fixpoint holds; cargo fmt, clippy -D warnings clean
+Deviation: the cause was not in check_arm_leaves.nika (the issue's suspicion) but in the tier pass: text_tiers.nika's `for` binding over a local list whose kinds are own text (a list of structs reads as owned_kinds) was marked `unkept`, so a field of it flowed into the result as owned text and the result stayed `String`, while `xs[0].value` (no unkept root) made it a view
+Found: none
+Needs: none
+Changelog: A field of a `for` element over a list of structs that view a buffer, handed back as `-> String`, is a view the caller's keep holds, as an index read of the list is (was NK1104); `tether_keep::chain` runs as a `.nika` test without `ref`
+Issue: fits I1-I13; I7 wrong: the checker's expect_kept_asked only reported it; the tier pass decided the result owned (`TierLocal::unkept` of the `for` binding), traced with temporary prints of the result's found/wanted type (`ref String` wanted for `xs[0].value`, `String` for `s.value`)
+Friction: none
+Body: text_tiers.nika: a single `for` binding whose walked list's element is a struct of the program (walked_struct) is no longer `unkept` for the list's own-text kinds alone (only a view of a temporary or a stream keeps that), since the struct's fields are their own positions: a view field views what the struct's text is kept by, as `xs[0].f` does (ADR-tether-v1 D2, D23). crates/nikaia/tests/it/tether_keep.rs: `chain`, its CHAIN source and the helpers only it used (ran, runs, findings, APP_CONF, EXTRA_CONF) removed, its twin now tests/compiler/tests/a_keep_is_forwarded_two_frames_up.nika; this finishes #2849's remainder. No new Rust: the .rs changes under lowered/ are lower-std output.
+Files: crates/nikaia-compiler/src/text_tiers.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia/tests/it/tether_keep.rs tests/compiler/tests/known/a_field_of_a_for_element_is_handed_back_as_a_view.nika tests/compiler/tests/known/a_field_of_a_for_element_is_handed_back_as_a_view.stdout tests/compiler/tests/a_field_of_a_for_element_is_handed_back_as_a_view.nika tests/compiler/tests/a_field_of_a_for_element_is_handed_back_as_a_view.stdout tests/compiler/tests/a_keep_is_forwarded_two_frames_up.nika tests/compiler/tests/a_keep_is_forwarded_two_frames_up.stdout
+Commit: A field of a for element over a list of structs of views is handed back as a view
+Fixes: #2860, #2849
+Reviewed: f7cb1d7115bd1cb7d8e2486a1a9cfdca7af9f0615dd61f0c58020a4f9e791f27
+Pushed: local e2fab5606b910f35a16828115061218ae9f5a71e
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
