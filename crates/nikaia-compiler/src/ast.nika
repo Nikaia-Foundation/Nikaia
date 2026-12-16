@@ -192,6 +192,10 @@ pub enum Item {
 		/// Table[K: Hash + Clone, V]` declares `K` with its bounds, one entry
 		/// per bounded slot, in source order. Empty where no slot writes one.
 		bounds: Vec[GenericParam],
+		/// **The arguments of the trait** (ADR-generic-traits-v1 D2, D3):
+		/// `[T]` of `impl Store[T] for Shelf[T]`. Empty for an inherent `impl`
+		/// and a trait named without brackets.
+		trait_args: Vec[Type],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }
@@ -205,6 +209,9 @@ pub enum Item {
 		name: winnow_grammar::Symbol,
 		methods: Vec[Spanned[TraitMethod]],
 		is_public: bool,
+		/// **`[T]` of `trait Store[T]`** (ADR-generic-traits-v1 D1): in its
+		/// signatures a parameter is a type. Empty for a trait without brackets.
+		generics: Vec[GenericParam],
 	},
 
 	/// Part III 15.1: `extern { fn getpid() -> i32 }`, and
@@ -1268,6 +1275,11 @@ pub struct GenericParam {
 	/// may move and pass its value and nothing else
 	/// ([ADR-295](../../../docs/specification/adr/adr-295.md) D5's `NK1126`).
 	pub bounds: Vec[winnow_grammar::Symbol],
+	/// **The arguments each bound names its trait with**
+	/// (ADR-generic-traits-v1 D2): `[String]` of `[S: Store[String]]`. One
+	/// list per entry of `bounds`, in order, empty where the bound has none;
+	/// a parameter built by the compiler itself may leave the whole list empty.
+	pub bound_args: Vec[Vec[Type]],
 }
 
 /// One method of a `trait` declaration: a signature, with no body (Kap 4.7).

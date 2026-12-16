@@ -853,6 +853,10 @@ own driver run:
   labelled `1brc`: `examples/1brc.nika` closer to `fast.nika` and
   `fast-unsafe.nika`, and the performance page's 1BRC comparisons. It starts
   with the comparisons' headings (#3545) and the generated tables (#3404).
+* **Generics lane, `docs/briefs/generics/`** (owner, 2026-12-16): the issues
+  labelled `generics`: the build of ADR-generic-traits-v1 (generic traits,
+  #593), its steps in the order of their dependencies; the session sets a
+  `blocked` step to `ready` once the one it waits for is closed.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

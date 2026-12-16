@@ -249,6 +249,13 @@ fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 				out.push(names.resolve(parameter.name).clone())
 			}
 		}
+		// **In a trait's signatures its parameter is a type**
+		// (ADR-generic-traits-v1 D1).
+		Item::Trait { generics, .. } => {
+			for parameter in generics {
+				out.push(names.resolve(parameter.name).clone())
+			}
+		}
 		else => {}
 	}
 	return out
@@ -265,6 +272,7 @@ fn bounds_of(
 	match item {
 		Item::Fn { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Struct { generics, .. } => bounds_in(names, generics, traits, span, out),
+		Item::Trait { generics, .. } => bounds_in(names, generics, traits, span, out),
 		else => {},
 	}
 }

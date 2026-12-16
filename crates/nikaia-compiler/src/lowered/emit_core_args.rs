@@ -2256,7 +2256,7 @@ impl EmitState {
     pub(crate) fn emit_call_special<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if self.emit_call_slotted(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
         if self.emit_call_field_copy(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
-        if self.emit_call_filled(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
+        if self.emit_call_filled(world, walk, out, host, func, args, config, depth, flow, scope)? { return Ok(true); }
         if self.facts.unrolled_calls.contains_key(&node_key(func)) {
             let mut copy: String = match match self.facts.unrolled_calls.get(&node_key(func)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2414,7 +2414,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_filled<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_call_filled<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, func: &Expr, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let (base, index) = match func {
             Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); (base, index) },
             _ => return Ok(false),
@@ -2424,7 +2424,7 @@ impl EmitState {
             _ => return Ok(false),
         };
         if !emit_generic_fn(world, &callee) { return Ok(false); }
-        let mut written: String = nikaia_std::index::or(match self.facts.unrolled_calls.get(&node_key(base)) {
+        let written: String = nikaia_std::index::or(match self.facts.unrolled_calls.get(&node_key(base)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
@@ -2443,7 +2443,9 @@ impl EmitState {
                     _ => { return Ok(false); },
                 }
             }
-            written = format!("{}::<{}>", callee, nikaia_std::block::Text::from(types.join(", ")));
+            walk.path_types = format!("::<{}>", nikaia_std::block::Text::from(types.join(", ")));
+            self.emit_core_call_inner(world, walk, out, host, base, args, config, depth, flow, scope)?;
+            return Ok(true);
         }
         out.push(&format!("{}(", written));
         let mut at = 0;

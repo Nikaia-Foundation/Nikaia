@@ -189,20 +189,22 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				rules: rules2,
 			}
 		},
-		Item::Impl { trait_name, target, methods, words: said, bounds } => {
+		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
 			return Item::Impl {
 				trait_name: trait_name,
 				target: target,
 				methods: numbers_items(methods, st),
 				words: said,
 				bounds: bounds,
+				trait_args: trait_args,
 			}
 		},
-		Item::Trait { name, methods, is_public } => {
+		Item::Trait { name, methods, is_public, generics } => {
 			return Item::Trait {
 				name: name,
 				methods: numbers_trait_methods(methods, st),
 				is_public: is_public,
+				generics: generics,
 			}
 		},
 		Item::Extern { abi, library, declarations, opaque } => {

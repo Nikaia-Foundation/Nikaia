@@ -612,7 +612,7 @@ fn declare_items(
 				// Kap 4.7: a trait's methods are recorded under the trait's own
 				// name - `Summarize::summary` - which is what lets a bound be
 				// looked up (ADR-295 D3).
-				Item::Trait { name, methods, is_public } => {
+				Item::Trait { name, methods, is_public, .. } => {
 					let own = view.text(name)
 					for method in methods {
 						let entry = declared_trait_method(

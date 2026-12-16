@@ -332,7 +332,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     } } } }
                 },
                 Item::Extern { declarations, .. } => { for entry in declared_extern(view.words, view.aliases, declarations) { ledger.functions.insert(entry.key, entry.contract); } },
-                Item::Trait { name, methods, is_public } => {
+                Item::Trait { name, methods, is_public, .. } => {
                     let is_public = *is_public; let name = *name;
                     let own = view.text(name);
                     for method in methods.iter() {

@@ -914,6 +914,11 @@ pub struct CheckState {
 	/// at every call site ([ADR-295](../../docs/specification/adr/adr-295.md)
 	/// D1). Empty everywhere else, which is every function written today.
 	pub type_parameters: collections::BTreeMap[String, Vec[String]],
+	/// **The arguments a bound in scope names its trait with**
+	/// (ADR-generic-traits-v1 D7), keyed `"{parameter} {trait}"`: `[String]`
+	/// under `"S Store"` in `fill[S: Store[String]]`. Absent for a bound
+	/// without arguments; set and restored with `type_parameters`.
+	pub bound_arguments: collections::BTreeMap[String, Vec[Ty]],
 	/// Every generic struct declared here, with its parameters in **declaration
 	/// order** - which is what makes a type argument's position mean something.
 	///
