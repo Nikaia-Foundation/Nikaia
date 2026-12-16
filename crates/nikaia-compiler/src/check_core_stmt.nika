@@ -482,7 +482,7 @@ fn check_core_stmt_mut_view_of_an_element(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	a_copy_type: bool,
+	viewed: bool,
 	span: ref Span,
 ) sync {
 	match value {
@@ -512,9 +512,10 @@ fn check_core_stmt_mut_view_of_an_element(
 			}
 		},
 		// The same for a field of a `mut` place (#962) that holds a struct
-		// of numbers, which is no copy either; any other field is moved.
+		// of numbers, which is no copy either, or a struct of the program the
+		// name is not kept (#3952, `viewed`); any other field is moved.
 		Expr::Field { .. } => {
-			if !a_copy_type {
+			if !viewed {
 				return
 			}
 			let path = dotted_path(world, value) ?? return
@@ -527,6 +528,34 @@ fn check_core_stmt_mut_view_of_an_element(
 		},
 		else => {},
 	}
+}
+
+/// **`let mut c = t.code` over a struct of the program in a `mut` place is a
+/// view of the field** (ADR-views-v5 D18, Part I 6.5, #3952), as one of a
+/// struct of numbers is: a change through `c` reaches `t.code`. A name the
+/// body keeps takes the field instead (D23), as before.
+fn check_core_stmt_a_mut_view_of_a_struct_field(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
+	value: ref Expr,
+	found: ref Ty,
+) -> bool sync {
+	if names.len() != 1 || shape.len() != 0 || !check_core_stmt_a_lent_struct(state, found) {
+		return false
+	}
+	match value {
+		Expr::Field { .. } => {},
+		else => return false,
+	}
+	if state.flow.kept_names.contains(world.words.resolve(names[0])) {
+		return false
+	}
+	let path = dotted_path(world, value) ?? return false
+	let root = a_root_segment(path)
+	let local = state.binding(root) ?? return false
+	return local.without_mut == null
 }
 
 /// A name or a field, the values a `let` may see through.
@@ -1808,6 +1837,12 @@ fn check_core_stmt_let[H: CheckHost](
 		&& state.a_text_bytes_view(world, value)
 	let mut moved_out = false
 	let mut handing_refused = false
+	// **A `let mut` over a struct field of a `mut` place is a view of it**
+	// (ADR-views-v5 D18, #3952): nothing is handed over, a change through
+	// the name reaches the place.
+	let viewed_struct_field = mutable
+		&& ty == null
+		&& check_core_stmt_a_mut_view_of_a_struct_field(state, world, names, shape, value, found)
 	// **A `let` over a part of a tuple a lending walk hands is a view of
 	// it** (#2597), as the lowering binds it: nothing is handed over.
 	let over_a_walked_tuple = !mutable
@@ -1855,7 +1890,7 @@ fn check_core_stmt_let[H: CheckHost](
 		if !moved_out && !handing_refused {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 		}
-	} else if any_named && !bytes_view && !(ty == null
+	} else if any_named && !bytes_view && !viewed_struct_field && !(ty == null
 			&& !mutable
 			&& names.len() == 1
 			&& shape.len() == 0
@@ -2621,7 +2656,7 @@ fn check_core_stmt_let[H: CheckHost](
 				state,
 				world,
 				value,
-				state.a_package_copy(world, bound),
+				state.a_package_copy(world, bound) || viewed_struct_field,
 				span,
 			)
 		}
