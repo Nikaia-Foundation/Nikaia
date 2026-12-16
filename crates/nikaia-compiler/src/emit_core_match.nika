@@ -467,9 +467,10 @@ impl EmitState {
 				// whatever its fields or variants (ADR-357 D1, #673): the
 				// checker proved the type is the subject's, or the member's
 				// whose half this is, so it is Rust's `_` - never a binding,
-				// and never a path Rust reads as a unit struct.
+				// and never a path Rust reads as a unit struct. So is a library
+				// error keyed with no module, a grammar's `ParseError` (#3483).
 				let named = emit_match_path(world, p)
-				if p.len() == 1 && error_kind(self.declared_errors, world.library, named) == 1 {
+				if p.len() == 1 && error_kind(self.declared_errors, world.library, named) != 0 {
 					out.push("_")
 				} else if p.len() == 1 {
 					for one in p {
@@ -748,11 +749,11 @@ impl EmitState {
 						&& collect
 						&& self.boxed_part(world, path, i)
 						&& !binds_a_part(part) {
-							out.push(f"__nikaia_box{n}")
-							n += 1
-							i += 1
-							continue
-						}
+						out.push(f"__nikaia_box{n}")
+						n += 1
+						i += 1
+						continue
+					}
 					if some {
 						out.push("Some(")
 					}
@@ -806,10 +807,10 @@ impl EmitState {
 						&& collect
 						&& self.boxed_field(world, path, field.name)
 						&& !binds_a_part(field.pat) {
-							out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
-							n += 1
-							continue
-						}
+						out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
+						n += 1
+						continue
+					}
 					out.push(f"{emit_text(world, field.name)}: ")
 					if some {
 						out.push("Some(")
@@ -1305,10 +1306,10 @@ impl EmitState {
 		for name in self.emit_copied_bindings(node_key(body)) {
 			if read.contains(name)
 				&& self.facts.changed_copies.contains((node_key(body), name.clone())) {
-					copied.push(f"let mut {name} = *{name}; ")
-				} else if read.contains(name) {
-					copied.push(f"let {name} = *{name}; ")
-				}
+				copied.push(f"let mut {name} = *{name}; ")
+			} else if read.contains(name) {
+				copied.push(f"let {name} = *{name}; ")
+			}
 		}
 		// **A part the arm took and changes is opened `mut`** (#734).
 		for one in self.facts.changed_bindings {
@@ -2111,63 +2112,63 @@ impl EmitState {
 			if arm.guard == null
 				&& !self.looks_inside_a_box(world, arm.pattern)
 				&& self.facts.taking_arms.contains_key(key) {
-					let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
-					self.emit_core_arm_pattern_written(
-						world,
-						walk,
-						out,
-						host,
-						arm,
-						true,
-						-1,
-						false,
-						depth + 1,
-						flow,
-						scope,
-					)
-					out.push(" => ")
-					let mut place = EmitOut::empty()
-					self.emit_expr(world, walk, place, host, value, depth, flow, scope)
-					let mut place_text = place.buf.clone()
-					if !emit_match_is_variable(value) {
-						place_text = f"&mut {place.buf}"
-					}
-					let mut bound = EmitOut::empty()
-					self.emit_core_arm_pattern_written(
-						world,
-						walk,
-						bound,
-						host,
-						arm,
-						false,
-						-1,
-						false,
-						depth + 1,
-						flow,
-						scope,
-					)
-					// An `|` in parentheses, as a `let` takes it (#3246).
-					let mut taken = bound.buf.clone()
-					if emit_match_alternatives(arm.pattern) {
-						taken = f"({taken})"
-					}
-					let lead = f"let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
-					self.emit_core_arm_body_led(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						0,
-						arm.body,
-						depth + 1,
-						flow,
-						scope,
-						lead,
-					)
-					out.push(",\n")
-					continue
+				let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
+				self.emit_core_arm_pattern_written(
+					world,
+					walk,
+					out,
+					host,
+					arm,
+					true,
+					-1,
+					false,
+					depth + 1,
+					flow,
+					scope,
+				)
+				out.push(" => ")
+				let mut place = EmitOut::empty()
+				self.emit_expr(world, walk, place, host, value, depth, flow, scope)
+				let mut place_text = place.buf.clone()
+				if !emit_match_is_variable(value) {
+					place_text = f"&mut {place.buf}"
 				}
+				let mut bound = EmitOut::empty()
+				self.emit_core_arm_pattern_written(
+					world,
+					walk,
+					bound,
+					host,
+					arm,
+					false,
+					-1,
+					false,
+					depth + 1,
+					flow,
+					scope,
+				)
+				// An `|` in parentheses, as a `let` takes it (#3246).
+				let mut taken = bound.buf.clone()
+				if emit_match_alternatives(arm.pattern) {
+					taken = f"({taken})"
+				}
+				let lead = f"let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
+				self.emit_core_arm_body_led(
+					world,
+					walk,
+					out,
+					host,
+					arm.pattern,
+					0,
+					arm.body,
+					depth + 1,
+					flow,
+					scope,
+					lead,
+				)
+				out.push(",\n")
+				continue
+			}
 			// **A part looked into through its box** (ADR-246 D5): the language
 			// below matches no pattern through a box, so the part is bound to a
 			// fresh name, the guard asks whether it has the shape (the next arm is

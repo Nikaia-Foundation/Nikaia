@@ -368,6 +368,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     ledger.types.insert(key, contract);
                 },
                 Item::Grammar(def) => {
+                    grammar_computed_defaults(&mut defaults, u, i, view, def);
                     for entry in declared_grammar(view.words, view.aliases, def) {
                         entries.push_in(nikaia_std::block::Text::from(entry.key.to_string()), nikaia_std::block::place::Block);
                         ledger.functions.insert(entry.key, entry.contract);
@@ -406,6 +407,18 @@ pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64
         _ => return,
     };
     for at in computed_options(function) { into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text((&config[nikaia_std::index::at(at)]).name), field: false }); }
+}
+
+pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, item: i64, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, definition: &GrammarDef) {
+    let owner = view.text(definition.name);
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match definition.rules.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (r, rule) = __nikaia_item; 
+        if !rule.is_entry { continue; }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rule.config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
+            if !a_literal(&option.default) { into.push(ComputedAt { key: format!("{}::{}", owner, view.text(rule.name)), at, unit, item, method: Some(r), option: view.text(option.name), field: false }); }
+        } } } }
+    } } } }
 }
 
 pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) {
@@ -678,6 +691,10 @@ pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, 
             Item::Impl { methods, .. } => {
                 let method = match methods.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 ledger_option_default(view, computed, &method.node, host)
+            },
+            Item::Grammar(def) => {
+                let option = match match def.rules.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
             },
             _ => None,
         },
