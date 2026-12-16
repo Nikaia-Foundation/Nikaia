@@ -1,0 +1,13 @@
+1. **Most time:** making the tests fail on the old binary. `size(shelf)` and `keys(m)` from *Done when* already ran on HEAD, because a `T` that is never used stays `?` and passes. The real gap only showed with a `T` result (`first(s)`) and a wrong `let`. The fmt-only split commit and creating the `.stderr` (`--bless` writes none for a new test) cost a few more turns.
+2. **Looked up:** where a generic call binds (`argument_bindings` in `check_calls.nika`, called from `check_core_call_described`); that `Signature.bounds` keeps only names, so bound arguments must be read from the AST; `impl_parameters`, `written_ty`, `typed` (ledger.nika) and `impl_keys`; that `probe.nika --file` needs a path below the checkout; and that `use std::collections` is the import form.
+3. **Checks:** the probe matrix (4 shapes) on old and new binaries, one build plus the `lower-std` fixpoint, the 3 new tests and 3 step-1/2 tests with `--both-settings`, a fails-before run on `$NIKAIA_OLD`, clippy on `-p nikaia-compiler`, and pre-push twice. Wasted: the first package test (it passed on both binaries, so it showed nothing) and an extra build that turned out to be a no-op.
+4. **One change:** builder.md should say that a new refusal test's `.stderr` is written with `nikaia check F.nika > F.stderr 2>&1`, because `--bless` does not create it.
+5. **The issue:**
+   - `wrong I5`: the *Done when* programs pass before the fix (`T` stays `?` and is accepted), so they cannot show the step.
+   - `broke I7`: "binding of ADR-295 D2" names no function; the binding is `argument_bindings` in `check_calls.nika`, called from `check_core_call_described`.
+   - `knowledge: Checker and views | Signature.bounds holds trait names only; a bound's arguments exist only in the AST (GenericParam.bound_args) and do not cross the ledger.`
+6. Fact: Core | `scripts/probe.nika -- --file F` refuses a path outside the checkout; copy the probe below `target/` first.
+   Fact: Checker and views | A type parameter left unbound (`?`) is accepted wherever it goes, so a test of new binding needs a typed result or a wrong `let` to fail before the fix.
+   Fact: Core | `nikaia test --bless` writes no `.stderr` for a new refusal test; write it with `nikaia check F.nika > F.stderr 2>&1`.
+7. Fact: Checker and views | Generic-trait call binding: `bindings_read_off_impls` (check_calls.nika, 3dfc809f, 2026-12-16) runs after `argument_bindings` in `check_core_call_described`; a package's impl comes from `Ledger.impl_keys`, read back with `typed`.
+   Fact: Checker and views | Package impl methods are written in the ledger as `[T](ref mut self, …)` with no receiver type (tests/compiler/nikaia.contracts, 2026-12-16), so a direct call on a package's generic type binds no `T`.
