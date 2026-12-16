@@ -1,0 +1,19 @@
+// A pattern has the shape of what it names (Part I 3.4, NK1253, #3483):
+// `ParseError(error)` over a grammar's `ParseError`, a struct, is no
+// pattern of it, and is refused rather than handed to rustc.
+grammar G {
+	entry rule Top -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn f(s: String) -> i64 throws {
+	let n = G::Top(s)
+	println(f"{n}")
+	return n
+}
+
+fn main() throws {
+	f("x") catch {
+		ParseError(error) => println(f"refused: {error}"),
+		else => println("other"),
+	}
+}
