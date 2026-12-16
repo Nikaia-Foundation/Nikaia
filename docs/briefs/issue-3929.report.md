@@ -1,0 +1,17 @@
+Result: done
+Pushed: local 619b8d98447fab055e90d9aa731e6fb9f2c19563
+Gate: green
+Tests: two new test programs in tests/compiler/tests (a_part_of_a_let_mut_view_through_coalesce_handed_to_a_keeper draws NK2108, a_part_of_a_let_mut_view_through_coalesce_returned draws NK1131) pass with --both-settings; the same programs drew NK1343 on the HEAD 732eadb15 build before the fix; `--both-settings --filter view` 407 passed, `--filter coalesce` 45 passed; lower-std fixpoint holds (second run unchanged); cargo fmt, clippy -D warnings clean; nikaia-compiler --lib check_core_stmt:: ok; controls (immutable `let code = t.code ?? return 0` still moves, `let mut code = t.code ?? return 0; code.n += 1` still runs, `let mut e = xs.get(i) ?? continue` and `xs[0] ?? return` unchanged) checked by hand
+Deviation: the lent name is registered after check_core_stmt_mut_view, with the checker's lent_lets only (not facts.lent_lets, which would make the emitter write `&` before the `match ... as_mut()` it already writes), and the new a_place arm is gated on mut_view_reads, since an immutable `let x = place ?? jump` is lowered as a move and must stay owned
+Found: `let mut code = t.code` over a field of struct type (no `??`) followed by `code.n += 1` draws NK1343 "cannot assign to `code.n`, which is behind a `&` reference": the lowering writes `let mut code = &t.code;` (facts.lent_lets) where a `let mut` view needs `&mut`. Probe: `struct Code { pub result: Type?, pub n: i64 }\nstruct Type { pub name: String }\nstruct Outer { pub code: Code }\n\nfn inner() -> i64 {\n\tlet mut t = Outer { code: Code { result: Type { name: "c" }, n: 1 } }\n\tlet mut code = t.code\n\tcode.n += 1\n\treturn code.n\n}\n\nfn main() throws {\n\tprintln(f"{inner()}")\n}` with `nikaia run FILE.nika` on HEAD 732eadb15 plus this fix; should print 2 (ADR-views-v5 D18: `let mut` over a place is a view through which a change reaches the place; the same with `t.code ?? return 0` over a `Code?` field prints 2). Suspected: emit_stmt.nika let emission (the `Expr::Field` arm under `mut_view_reads` is taken only for copy-type fields, check_core_stmt_mut_view_of_an_element), settled by checking whether mut_view_reads holds the value for this let
+Needs: none
+Changelog: A `let mut` taken through `??` (`let mut code = t.code ?? return`) is a view of its place to the checker as well: a part of it handed away or returned is refused with NK2108 / NK1131 instead of an internal NK1343
+Issue: ok
+Friction: `nikaia test --bless` did not write the .stderr of a new refusal test program; the expectations were cut from the test's failure output by hand
+Files: crates/nikaia-compiler/src/check_core_stmt.nika crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_part_of_a_let_mut_view_through_coalesce_handed_to_a_keeper.nika tests/compiler/tests/a_part_of_a_let_mut_view_through_coalesce_handed_to_a_keeper.stderr tests/compiler/tests/a_part_of_a_let_mut_view_through_coalesce_returned.nika tests/compiler/tests/a_part_of_a_let_mut_view_through_coalesce_returned.stderr
+Commit: A let mut through ?? is a view of its place to the checker
+Fixes: #3929
+Reviewed: a77f600b198fde1886cf0c3949ebc5b49e9c38ce36f836050c06478d7bcaa2cc
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
