@@ -62,9 +62,10 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
-		// said not to take calling `core::hint::cold_path`, which is how a
-		// stable toolchain says what `core::hint::likely` says (rustc 1.97
-		// has `cold_path` stable, `likely` not).
+		// said not to take calling std's empty cold function
+		// `nikaia_std::runtime::cold_path`, which is how a stable toolchain
+		// says what `core::hint::likely` says; `core::hint::cold_path` is
+		// above the Rust floor (ADR-305).
 		if walk.weighing != at && world.weights.contains_key(at) {
 			let likely = world.weights.get(at) ?? true
 			let around = walk.weighing
@@ -72,7 +73,7 @@ impl EmitState {
 			out.push("{ let weighed: bool = ")
 			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
 			let unlikely_side = if likely { "!" } else { "" }
-			out.push(f"; if {unlikely_side}weighed {{ ::core::hint::cold_path(); }} weighed }}")
+			out.push(f"; if {unlikely_side}weighed {{ nikaia_std::runtime::cold_path(); }} weighed }}")
 			walk.weighing = around
 			return
 		}

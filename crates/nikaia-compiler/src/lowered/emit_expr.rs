@@ -43,7 +43,7 @@ impl EmitState {
             out.push("{ let weighed: bool = ");
             self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
             let unlikely_side = if likely { "!" } else { "" };
-            out.push(&format!("; if {}weighed {{ ::core::hint::cold_path(); }} weighed }}", unlikely_side));
+            out.push(&format!("; if {}weighed {{ nikaia_std::runtime::cold_path(); }} weighed }}", unlikely_side));
             walk.weighing = around;
             return Ok(());
         }

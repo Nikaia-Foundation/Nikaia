@@ -71,6 +71,17 @@ mod abort_lines_lowered {
 pub use abort_lines_lowered::*;
 
 #[allow(unsafe_code)]
+mod branch_weight_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/branch_weight.rs");
+}
+#[allow(unused_imports)]
+pub use branch_weight_lowered::*;
+
+#[allow(unsafe_code)]
 mod build_time_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -371,6 +382,10 @@ pub mod abort_lines {
     #[allow(unused_imports)]
     pub use super::{lookup, shown_value, shown_file, place_key, proof_failed};
 }
+pub mod branch_weight {
+    #[allow(unused_imports)]
+    pub use super::{cold_path};
+}
 pub mod build_time {
     #[allow(unused_imports)]
     pub use super::{shown_path};
@@ -522,4 +537,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "683c299d8350b41b3c4b622fafad956a239abcb958145325d28a87ef1e262e5d";
+pub const LOWERED_DIGEST: &str = "dce18b3df524ceed9f48854ec05483162400321d5fcf9f49be8d8ade5d1331f2";

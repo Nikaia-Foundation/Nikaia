@@ -1388,10 +1388,10 @@ impl EmitState {
 	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
 	/// An `assume` (ADR-376 D2): checked as an `assert` is where the build
 	/// **`@likely(c)` and `@unlikely(c)`** (ADR-370 D3): `c`, with the
-	/// side it is said not to take calling `core::hint::cold_path`, which is
-	/// how a stable toolchain says what `core::hint::likely` says (rustc
-	/// 1.97 has `cold_path` stable, `likely` not). `true` where it has been
-	/// written.
+	/// side it is said not to take calling std's empty cold function
+	/// `nikaia_std::runtime::cold_path`, which is how a stable toolchain says
+	/// what `core::hint::likely` says; `core::hint::cold_path` is above the
+	/// Rust floor (ADR-305). `true` where it has been written.
 	fn emit_call_weight[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1420,7 +1420,7 @@ impl EmitState {
 		}
 		out.push("{ let weighed: bool = ")
 		self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-		out.push(f"; if {unlikely_side}weighed {{ ::core::hint::cold_path(); }} weighed }}")
+		out.push(f"; if {unlikely_side}weighed {{ nikaia_std::runtime::cold_path(); }} weighed }}")
 		return true
 	}
 

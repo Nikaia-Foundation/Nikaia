@@ -295,6 +295,10 @@ pub mod meta {
     // `.map` where the method neither pauses nor fails
     // (`runtime/grammar_span.nika`'s `rfind('\n')?.end?.bytes()`, #3933).
     clippy::manual_map,
+    // A branch weight (ADR-370 D3) is a block in its condition that calls
+    // the empty cold function on the rare side (`runtime/table.nika`'s
+    // `@likely`, #3920).
+    clippy::blocks_in_conditions,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case
