@@ -8,6 +8,15 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1790] — 2026-12-17
+
+**Builders' changes (#2930, #2968, #2974, #2975, #2993)**
+- A `for` over a fallible stream of pairs takes them apart: `for (l, x) in io::lines().zip(xs.iter())` binds the line and the item once the step is checked, and a loop-end `catch` sees the failure before anything is bound (ADR-loop-failure-v2 §7)
+- A range between two literals walks a number of its own: a `filter`, `find` or other step after a `map` over `(0..<100)`, and a step over such a range kept in a name, hand their lambda the item as a copy, no longer failing in rustc (ADR-285 D1, D34)
+- A chain over `io::lines()` whose lambda throws runs: kept in a name and counted, collected after a `filter`, or walked by a `for`, the lambda's failure is handed on as the item in the state the compiler writes and ends the walk, as over a list (ADR-loop-failure-v2 D1, ADR-chain-loop-v2 D7)
+- A text literal after `??` beside the line `nth` or `next` of a kept stream, or of a chain over one, is converted to text: `u.nth(1) ?? "none"` over `let u = io::lines().filter(..)` runs, and `next` of a stream hands its failure as the call's, no longer failing in rustc
+- A pausing chain collected into a declared HashSet, BTreeSet, HashMap or BTreeMap builds that collection (ADR-collections-v4 D35), kept in a name or not and where its step fails, and so do a stream's copied lines; this no longer fails in rustc with "found List"
+
 ## [0.0.1789] — 2026-12-17
 
 **Builders' changes (#2895, #2929, #2932, #2933, #2934, #2942, #2943, #2947, #2992, #3962, #3993, #3996, #3997, #3998, #3999, #4000)**
