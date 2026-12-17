@@ -497,7 +497,7 @@ pub(crate) fn bt_asset<H: BtHost>(args: &[Expr], host: &H) -> Result<BuildValue,
 pub fn bt_may_not_run(contract: &FnContract) -> Option<String> {
     if !contract.sync_claim.is_sync() { return Some(String::from("It can pause, and nothing run at build time may pause.")); }
     if !contract.touches_known { return Some(String::from("Nothing says what it touches outside the program.")); }
-    if !contract.touches.iter().all(bt_is_the_builds_own) { return Some(String::from("It touches the world outside the program.")); }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |__nikaia_arg0| { bt_is_the_builds_own(__nikaia_arg0) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return Some(String::from("It touches the world outside the program.")); }
     None
 }
 
