@@ -639,18 +639,42 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 	for item in view.items {
 		match item.node {
 			Item::Fn { generics, .. } => {
+				bounds_counted(world, view, generics, item.span, refused)
 				bound_arguments_met(asking, world, view, generics, item.span, refused)
 			},
+			Item::Struct { generics, .. } => bounds_counted(
+				world,
+				view,
+				generics,
+				item.span,
+				refused,
+			),
+			Item::Trait { generics, methods, .. } => {
+				bounds_counted(world, view, generics, item.span, refused)
+				for method in methods {
+					bounds_counted(world, view, method.node.generics, method.span, refused)
+				}
+			},
 			Item::Impl { trait_name, target, trait_args, bounds, methods, .. } => {
+				bounds_counted(world, view, bounds, item.span, refused)
 				for method in methods {
 					match method.node {
 						Item::Fn { generics, .. } => {
+							bounds_counted(world, view, generics, method.span, refused)
 							bound_arguments_met(asking, world, view, generics, method.span, refused)
 						},
 						else => {},
 					}
 				}
 				let symbol = trait_name ?? continue
+				arguments_counted(
+					world,
+					view.text(symbol),
+					trait_args.len(),
+					"`impl`'s head",
+					item.span,
+					refused,
+				)
 				if trait_args.len() == 0 {
 					continue
 				}
@@ -700,6 +724,102 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 		}
 	}
 	return refused
+}
+
+// `NK1399` for each bound of `generics` that names its trait with another
+// number of arguments than the trait declares (D2). A parameter the compiler
+// built itself, with no list of arguments beside its bounds, is not asked.
+fn bounds_counted(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	for g in generics {
+		if g.bound_args.len() != g.bounds.len() {
+			continue
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			arguments_counted(world, view.text(b), g.bound_args[at].len(), "bound", span, refused)
+		}
+	}
+}
+
+// **`NK1399`** (D2): a generic trait named without its arguments, with too
+// few or too many, or a trait without parameters named with brackets, at
+// `place` (a bound, an `impl`'s head). A trait nothing here declares fails
+// open (Part III C.4).
+fn arguments_counted(
+	world: ref CheckWorld,
+	trait_text: ref String,
+	given: i64,
+	place: ref String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let declared = trait_parameter_names(world, trait_text) ?? return
+	if declared.len() == given {
+		return
+	}
+	let note = "A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2)."
+	if declared.len() == 0 {
+		refused.push(check_refusal(
+			"NK1399",
+			span,
+			f"`{trait_text}` declares no parameters, but this {place} names it with {counted(given, "argument")}.",
+			[note],
+			f"Write `{trait_text}` without brackets.",
+		))
+		return
+	}
+	let written = f"{trait_text}[{declared.join(", ")}]"
+	let message = if given == 0 {
+		f"`{trait_text}` is a generic trait, `{written}`, and this {place} names it without its arguments."
+	} else {
+		f"`{trait_text}` declares {counted(declared.len(), "parameter")}, `{written}`, but this {place} names it with {given}."
+	}
+	refused.push(check_refusal(
+		"NK1399",
+		span,
+		message,
+		[note],
+		f"Name it `{written}`, with a type, or a parameter declared here, in place of each parameter.",
+	))
+}
+
+// The parameters the trait `trait_text` declares, in order: from a file of
+// the program, or else from a ledger; null where nothing here declares the
+// trait.
+fn trait_parameter_names(world: ref CheckWorld, trait_text: ref String) -> Vec[String]? {
+	let here = trait_parameters_in(world.here, trait_text)
+	if here != null {
+		return trait_parameters_named(here ?? [])
+	}
+	for other in world.beside {
+		let found = trait_parameters_in(other, trait_text)
+		if found != null {
+			return trait_parameters_named(found ?? [])
+		}
+	}
+	for ledger in [world.own, world.library] {
+		let written = ledger.trait_params[trait_text]
+		if written != null {
+			return trait_parameters_named(written ?? return [])
+		}
+	}
+	if world.own.traits.contains_key(trait_text) || world.library.traits.contains_key(trait_text) {
+		return []
+	}
+	return null
+}
+
+fn trait_parameters_named(params: ref Vec[(String, Vec[String])]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for (name, _) in params {
+		out.push(name.clone())
+	}
+	return out
 }
 
 // `impl Store[T] for Shelf[T]`, as written.

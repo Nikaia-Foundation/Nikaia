@@ -48,7 +48,7 @@ pub(crate) fn result_from_written_of(names: &winnow_grammar::InternerContext, it
             if ret_from.is_empty() { return; }
             let function = function_name(names, name);
             let key = rsrc_key(owner, &function);
-            written.insert(key, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+            written.insert(key, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
         },
         _ => { },
     }
@@ -57,7 +57,7 @@ pub(crate) fn result_from_written_of(names: &winnow_grammar::InternerContext, it
 pub(crate) fn result_from_parameters(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: Option<&Receiver>, args: &[FnArg]) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     if receiver.is_some() { names.push(String::from("self")); }
-    names.extend(args.iter().map(|arg| { view.text(arg.name) }));
+    names.extend(args.iter().map(move |arg| { view.text(arg.name) }));
     names
 }
 
@@ -135,7 +135,7 @@ pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
             mut_from_names(view, &key, args, &parameters, out);
             if ret_from.is_empty() { return; }
             if result_from_names(view, &key, &item.span, ret_from, &parameters, out) { return; }
-            let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { view.text(*source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { view.text(*source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             let sources = match *nikaia_std::index::get(&reached, &key) { Some(__nikaia_value) => __nikaia_value, None => return }; #[allow(clippy::redundant_locals)] let named = named;
             for source in sources.iter() {
                 if !nikaia_std::list::contains(&named, &source) {

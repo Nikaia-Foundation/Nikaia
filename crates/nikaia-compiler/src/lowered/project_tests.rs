@@ -153,7 +153,7 @@ pub(crate) fn shown_path(path: &std::path::Path, root: &std::path::Path) -> Stri
 }
 
 pub(crate) async fn files_under(dir: &std::path::Path, at: &fs::Root) -> Result<Vec<(String, fs::Path)>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    let mut found: Vec<(String, fs::Path)> = fs::walk(dir, at).await?.iter().map(|name| { (nikaia_std::fs::path::text_of(&(name)), nikaia_std::fs::path::join(&(dir), name)) }).collect::<Vec<_>>();
+    let mut found: Vec<(String, fs::Path)> = fs::walk(dir, at).await?.iter().map(move |name| { (nikaia_std::fs::path::text_of(&(name)), nikaia_std::fs::path::join(&(dir), name)) }).collect::<Vec<_>>();
     found.sort();
     Ok(found)
 }
@@ -702,7 +702,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
         nikaia_std::io::println(format_args!("\nissues:"))?;
         for issue in done.iter() {
             let issue = *issue;
-            let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |entry| { entry.1.contains(&issue) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |entry| { entry.1.contains(&issue) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             match open.is_empty() {
                 true => { nikaia_std::io::println(format_args!("  #{}: no known defect left names it, the commit may say `Fixes #{}`", issue, issue))?; },
                 false => { nikaia_std::io::println(format_args!("  #{}: still named by {} in tests/known/, the commit says `Part of #{}`", issue, nikaia_std::block::Text::from(open.join(", ")), issue))?; },
@@ -747,7 +747,7 @@ pub(crate) async fn project_tests_written(path: &std::path::Path) -> Option<Byte
 pub async fn project_tests_output_outcome(output: &OutputTest, own: &std::path::Path, code: i64, stdout: Bytes, stderr: String) -> ProjectTestsOutcome {
     let ended_well = code == 0;
     let stopped = project_tests_stopped(code);
-    let files: Vec<(String, Option<Bytes>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(output.files.iter()); fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |file| { (nikaia_std::block::Text::from(file.0.to_string()), project_tests_written(&nikaia_std::fs::path::join(&(own), std::path::Path::new(&(file.0)))).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
+    let files: Vec<(String, Option<Bytes>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(output.files.iter()); fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async move |file| { (nikaia_std::block::Text::from(file.0.to_string()), project_tests_written(&nikaia_std::fs::path::join(&(own), std::path::Path::new(&(file.0)))).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
     let printed_right = match &output.stdout {
         None => true,
         Some(want) => *want == stdout,

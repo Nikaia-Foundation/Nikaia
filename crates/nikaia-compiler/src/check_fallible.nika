@@ -162,6 +162,31 @@ impl CheckState {
 		))
 	}
 
+	/// **What a walked sequence fails with is the function's** (#3996,
+	/// ADR-loop-failure-v2 D1): a `for` over it or a walk of it to the end
+	/// fails with what its step fails with, `io::IoError` for a read of
+	/// `io::lines()` handed on through a failing step. The sequence's type
+	/// carries the set and no contract names it, so it is added as a joined
+	/// handle's is; a `catch` that keeps what it caught adds nothing, and a
+	/// set nobody can name (`?`) is the step's lambda's, which its calls bring.
+	fn a_walked_failure(ref mut self, over: ref Ty) sync {
+		if self.flow.swallowed != null || self.current == null {
+			return
+		}
+		let fails: Vec[String] = match over {
+			Ty::Seq { fails, .. } => fails.clone(),
+			else => return,
+		}
+		let current: String = self.current?.clone() ?? ""
+		let mut calls: CheckMethodCalls = self.methods.remove(current) ?? CheckMethodCalls::empty()
+		for error in fails {
+			if error != "?" {
+				calls.joined.insert(error.clone())
+			}
+		}
+		self.methods.insert(current, calls)
+	}
+
 	/// A loop over something whose step **pauses** (ADR-172 D1): nothing is
 	/// reported, the emitter writes the loop as one that gives its thread up.
 	fn pausing_step(ref mut self, over: ref Ty, span: ref Span) sync {
@@ -218,10 +243,18 @@ impl CheckState {
 			}
 			else => return,
 		}
-		// A stream of pairs does not exist in `std`, and taking one apart while
-		// also unwrapping a failure is a shape to design rather than to guess
-		// at (ADR-loop-failure-v2 §7).
-		if bindings != 1 {
+		// **A tuple pattern takes a stream of pairs apart** (ADR-loop-failure-v2
+		// §7, #2930): the step fails before anything is bound, so the pattern
+		// binds what is left as any `for` binds its item. Only an item the
+		// checker knows as a tuple of as many parts is taken apart.
+		let taken_apart = match over {
+			Ty::Seq { item, .. } => match item {
+				Ty::Tuple(parts) => parts.len() as i64 == bindings,
+				else => false,
+			},
+			else => false,
+		}
+		if bindings != 1 && !taken_apart {
 			self.findings.push(check_refusal(
 				"NK2701",
 				span,
@@ -251,6 +284,9 @@ impl CheckState {
 		}
 		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v2
 		// D8): what its block lets out is reported where it is.
+		if !handled {
+			self.a_walked_failure(over)
+		}
 		if self.flow.throwing || handled {
 			return
 		}
@@ -418,8 +454,8 @@ impl CheckState {
 		for teardown in ["Drop", "Cleanup"] {
 			if check_implements_in(world.own, teardown, base)
 				|| check_implements_in(world.library, teardown, base) {
-					return f"`impl {teardown} for {base}`"
-				}
+				return f"`impl {teardown} for {base}`"
+			}
 		}
 		for field in self.fields_of_base(world, base) {
 			let how = self.tears_down(world, field, seen)

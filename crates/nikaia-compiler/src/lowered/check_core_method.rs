@@ -741,6 +741,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.last_resolved = None;
     state.flow.receiver_from_text = state.made_from_text(world, receiver);
     state.flow.walk_open = None;
+    state.flow.walk_pair = vec![];
     state.flow.walk_lent = false;
     state.flow.text_slot = false;
     state.flow.text_walk = false;
@@ -761,6 +762,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if summed != "" { state.facts.summed.insert(id_of(receiver) as i64, summed); }
     let walk_open: Option<i64> = state.flow.walk_open;
     state.flow.walk_open = None;
+    let walk_pair: Vec<i64> = state.flow.walk_pair.copy_owned();
+    state.flow.walk_pair = vec![];
     let walk_item: Option<i64> = state.flow.walk_item;
     state.flow.walk_item = None;
     let walk_slices: Option<i64> = state.flow.walk_slices;
@@ -787,6 +790,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     match value {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
+            if a_tuple(item) && !walk_pair.is_empty() { state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.copy_owned()); }
             if item.is_open() && walk_open.is_some() {
                 state.flow.open_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0));
                 if state.flow.walk_view { state.facts.copied_walks.insert(id_of(expr) as i64); }
@@ -856,6 +860,33 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
                     Expr::Closure { params, .. } => {
                         let copies = !(kept && is_text_type(item)) && (item.is_open() && open_items || !item.is_open() && (item.is_a_view() || !moves(item)));
                         if params.len() == 1 && copies { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+                    },
+                    _ => { },
+                }
+            },
+            _ => { },
+        }
+    }
+    if !check_core_method_a_lazy_step(&name) {
+        match on {
+            Ty::Seq { .. } => { state.a_chain_ended_in_place(receiver); },
+            _ => { },
+        }
+    }
+    if check_core_method_a_lazy_step(&name) && args.len() == 1 {
+        match on {
+            Ty::Seq { .. } => {
+                match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                    Expr::Closure { params, body, .. } => {
+                        let moved = state.a_lambda_a_step_moves(world, params, body);
+                        if moved.is_some() {
+                            let lambda = id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64;
+                            state.facts.moving_lambdas.insert(lambda);
+                            for text in nikaia_std::index::or(moved, || vec![].into()) {
+                                state.facts.step_text_clones.insert((lambda, nikaia_std::block::Text::from(text.to_string())));
+                                state.a_text_a_step_takes(&text, lambda, span);
+                            }
+                        }
                     },
                     _ => { },
                 }
@@ -1011,6 +1042,8 @@ pub(crate) fn check_core_method_float_list(ty: &Ty) -> bool {
         _ => false,
     }
 }
+
+pub(crate) fn check_core_method_a_lazy_step(name: &str) -> bool { name == "filter" || name == "map" || name == "take_while" || name == "skip_while" || name == "filter_map" || name == "flat_map" || name == "inspect" }
 
 pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" || name == "find" || name == "take_while" || name == "skip_while" || name == "map" || name == "any" || name == "all" || name == "for_each" || name == "filter_map" || name == "flat_map" || name == "position" || name == "inspect" || name == "max_by_key" || name == "min_by_key" }
 

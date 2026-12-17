@@ -1,0 +1,8 @@
+// Chains over io::lines() pushed into one list from two push sites compile (#2932)
+use std::io
+fn main() throws {
+	let mut ss = []
+	ss.push(io::lines().take(1))
+	ss.push(io::lines().skip(1))
+	for s in ss.drain() { println(f"{s.count()}") }
+}

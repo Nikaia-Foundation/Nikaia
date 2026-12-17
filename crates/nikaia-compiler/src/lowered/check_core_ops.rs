@@ -700,6 +700,20 @@ pub(crate) fn check_core_ops_a_lent_parameter(state: &CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_kept_stream_answer(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let name = world.words.resolve(method);
+            let pauses = state.flow.pausing_methods.contains(&(id_of(receiver) as i64));
+            (name == "nth" || name == "next") && is_a_place(receiver) && pauses || name == "next" && pauses && check_core_call_on_over_a_stream(world, receiver)
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, fallback: &Expr, span: &Span) -> Ty {
     let outer = state.flow.read_a_map;
     state.flow.read_a_map = false;
@@ -767,6 +781,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if opened.is_some() { state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone() }); } else { state.hands_over(world, value, &left, "given to `??`", span); }
     }
     if nullable && check_core_ops_lit_str(fallback) {
+        if inner == check_core_ops_view("str") && check_core_ops_a_kept_stream_answer(&state, world, value) {
+            state.facts.owned_stream_answers.insert(id_of(expr) as i64);
+            return check_core_ops_named("String");
+        }
         if inner == check_core_ops_view("str") { state.facts.view_fallbacks.insert(id_of(fallback) as i64); }
         if inner == check_core_ops_named("String") && from_a_map {
             state.facts.view_fallbacks.insert(id_of(fallback) as i64);

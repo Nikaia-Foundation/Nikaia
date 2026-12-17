@@ -1429,6 +1429,21 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             }
         }
     }
+    if ty.is_none() && element_at.is_none() && !mutable {
+        match value {
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                if state.open_numbers_in(world, start).is_empty() && state.open_numbers_in(world, end).is_empty() && state.number_shaped(world, start) && state.number_shaped(world, end) {
+                    state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, true, span));
+                    state.flow.open_literal_lists.insert(span.start as i64);
+                    state.open_number_given(world, span.start as i64, start, span);
+                    state.open_number_given(world, span.start as i64, end, span);
+                    element_at = Some(span.start as i64);
+                }
+            },
+            _ => { },
+        }
+    }
     let mut field_opens: Vec<(String, i64, i64)> = vec![];
     if ty.is_none() {
         match value {
@@ -2542,6 +2557,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
     let walked_empty = check_core_stmt_an_empty_list_walked(&state, world, iter);
     let written = check_core_expr(state, world, host, iter, span);
+    state.a_chain_ended_in_place(iter);
     if walked_empty.0 >= 0 { state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone()); }
     let declared = check_core_stmt_declared_walk(world, &written, &state.arguments_of(&written));
     let a_declared_walk = declared.is_some();
@@ -3854,6 +3870,11 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
                         if !check_core_a_plain_binding(&state, &format!("{}", world.words.resolve(one))) { return; }
                     }
                 }
+                for one in names.iter() {
+                    let one = *one;
+                    let named = format!("{}", world.words.resolve(one));
+                    if check_core_holds_a_walk_of(&state, world, block, &named, name, later, last) { return; }
+                }
                 let mut viewed = false;
                 for one in names.iter() {
                     let one = *one;
@@ -3874,6 +3895,41 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
             _ => { },
         }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_holds_a_walk_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, holder: &str, list: &str, from: i64, last: i64) -> bool {
+    let found = match state.binding(holder) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !check_core_ty_holds_a_seq(&found.ty) { return false; }
+    let mut at = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
+    while at <= last {
+        for expr in visited_in_stmt(&(&block.stmts[nikaia_std::index::at(at)]).node) {
+            match expr {
+                Expr::MethodCall { receiver, args, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver);
+                    if check_core_is_the_name(world, receiver, holder) {
+                        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+                        for arg in args.iter() { names_in(arg, world.words, &mut read); }
+                        if read.contains(nikaia_std::index::as_text(&list)) { return true; }
+                    }
+                },
+                _ => { },
+            }
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    false
+}
+
+pub(crate) fn check_core_ty_holds_a_seq(ty: &Ty) -> bool {
+    match ty {
+        Ty::Seq { .. } => true,
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_core_ty_holds_a_seq(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_core_ty_holds_a_seq(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_ty_holds_a_seq(inner) },
+        _ => false,
     }
 }
 

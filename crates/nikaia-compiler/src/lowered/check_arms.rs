@@ -53,7 +53,7 @@ pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
     Some(match (a, b) {
         (Ty::Named { name: x, args: xa, view: xv }, Ty::Named { name: y, args: ya, view: yv }) => {
             let xv = *xv; let yv = *yv;
-            if *x != *y || xv != yv || (xa.len() as i64) != ya.len() as i64 { return None; }
+            if x != y || xv != yv || (xa.len() as i64) != ya.len() as i64 { return None; }
             let args = match the_parts_meet_with_holes(xa, ya) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Ty::Named { name: nikaia_std::block::Text::from(x.to_string()), args, view: xv }
         },

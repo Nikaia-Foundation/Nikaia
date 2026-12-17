@@ -16,7 +16,7 @@ pub trait SysrootPackageHost {
 pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: &str, refusals: &[&CheckFinding], host: &H) -> String {
     let mut ordered: Vec<&CheckFinding> = refusals.copy_owned();
     ordered.sort_by_key(|f| { f.span.start });
-    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ordered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { host.render_finding(f, path, source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(ordered);
+    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ordered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { host.render_finding(f, path, source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(ordered);
     let n = refusals.len() as i64;
     let s = match n == 1 {
         true => "",

@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1788 (Draft)
-**Date:** 2026-12-16
+**Version:** 0.0.1790 (Draft)
+**Date:** 2026-12-17
 
 ---
 
@@ -2346,7 +2346,7 @@ fn size[S: Store[T], T](s: S) -> i64 {
 
 Such a trait is always named with its arguments, in a bound and in an `impl`'s head; one named
 without them, with too few or too many, or a trait without parameters named with brackets, is
-refused with `NK1397`. An argument is a type, or a type parameter declared in the same brackets
+refused with `NK1399`. An argument is a type, or a type parameter declared in the same brackets
 of the function, or in the slots of the `impl`'s target; any other name is `NK1135`, so an `impl`
 whose target is a bare parameter, `impl Store[T] for T`, is refused. **A type implements a trait
 once**, whatever the arguments: a second `impl Store[i64] for Shelf[i64]` beside the one above is

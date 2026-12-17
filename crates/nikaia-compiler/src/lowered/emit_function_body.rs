@@ -126,6 +126,7 @@ impl EmitState {
         let inner_pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         out.push("{\n");
         for line in first.iter() { out.push(&format!("{}{}\n", inner_pad, line)); }
+        self.emit_stream_pushed(world, walk, out, body, &inner_pad);
         let last = if count == 0 { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;

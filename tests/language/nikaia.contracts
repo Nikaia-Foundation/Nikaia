@@ -150,14 +150,14 @@ signature = "(ref mut self, name: ref String) -> i64"
 sync = "inferred"
 panics = false
 touches = []
-signature = "[T](ref mut self) -> T?"
+signature = "[T](mut self: ref DefectsStack[T]) -> T?"
 
 [fn."DefectsStack::push"]
 sync = "inferred"
 keeps = ["x"]
 panics = false
 touches = []
-signature = "[T](ref mut self, keep x: T)"
+signature = "[T](mut self: ref DefectsStack[T], keep x: T)"
 
 [fn."DefectsTally::all"]
 sync = "inferred"

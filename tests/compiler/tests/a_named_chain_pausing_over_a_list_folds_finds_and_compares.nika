@@ -1,0 +1,26 @@
+// A chain whose step pauses over a list, kept in a name, has the walks the
+// chained form has (ADR-233 D1, ADR-chain-loop-v2 D7, #3997): `fold`, `any`,
+// `all`, `find`, `max` and `min` are the loop the compiler writes over the
+// chain's own `next`. They were refused by rustc (NK1343).
+use std::time
+fn slow(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+fn main() throws {
+	let xs: Vec[i64] = [3, 1, 4]
+	let p = xs.iter().map(fn(x) { slow(x) })
+	println(f"{p.fold(0, fn(acc, n) { acc + n })}")
+	let q = xs.iter().map(fn(x) { slow(x) })
+	println(f"{q.any(fn(n) { n > 7 })}")
+	let r = xs.iter().map(fn(x) { slow(x) })
+	println(f"{r.all(fn(n) { n > 1 })}")
+	let s = xs.iter().map(fn(x) { slow(x) })
+	println(f"{s.find(fn(n) { n > 4 }) ?? 0}")
+	let t = xs.iter().map(fn(x) { slow(x) })
+	println(f"{t.max() ?? 0}")
+	let u = xs.iter().map(fn(x) { slow(x) })
+	println(f"{u.min() ?? 0}")
+	let v = xs.iter().filter(fn(x) { slow(x) > 2 })
+	println(f"{v.fold(0, fn(acc, n) { acc + n })}")
+}

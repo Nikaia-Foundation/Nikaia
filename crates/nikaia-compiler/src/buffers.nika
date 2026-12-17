@@ -119,6 +119,14 @@ pub struct BufferPlan {
 	/// **Each loop over a stream, the places it counts and its pool's size**
 	/// (ADR-stream-buffers-v1 D2, D3), in the order the loops stand.
 	pub streams: Vec[StreamLoop],
+	/// **A walk of a stream kept in a name that keeps one line**
+	/// (ADR-stream-buffers-v1 D2's second row, #3998): `min`, `max` and
+	/// `find` on a name bound to a stream's call keep their candidate across
+	/// turns, one name counted as a loop's `prev` is, by the node of the
+	/// call's receiver, as the checker's facts of a method call are.
+	/// `counted` names the candidate (`<found>`) and the name a `let` binds
+	/// the walk's answer to.
+	pub kept_walks: collections::BTreeMap[i64, StreamLoop],
 	/// **The buffers read from a file into a keep of their own per turn**
 	/// (#2859), by their `let`: each turn's keep hands its buffer to a spare
 	/// when the last view of it dies, and the next turn's read reads into it
@@ -541,6 +549,7 @@ fn plan_of(
 			?? return plan
 		stream_plan(streamed, plan, body, in_main, ask, holes_of, unaliased)
 	}
+	kept_walk_plans(body, plan, owner == "" && plan.key == "main", ask, holes_of, unaliased)
 	match item {
 		Item::Fn { ret_type, .. } => {
 			let anchored = untethered_returns(plan.key, ret_type, body, ask)
@@ -562,6 +571,137 @@ fn plan_of(
 	keeps_count(item, owner, walk, plan, ask, holes_of)
 	task_stream_plans(body, plan, ask, holes_of, unaliased)
 	return plan
+}
+
+// **A walk of a stream kept in a name that keeps one line**
+// (ADR-stream-buffers-v1 D2's second row, #3998): `c.min()`, `c.max()` and
+// `c.find(f)`, `c` bound by a `let` to a stream's call, read its lines as
+// views of a pool and keep the candidate, one counted name, as a loop's
+// `prev` is: the pool is that name plus the buffer being read plus the one
+// an unfinished line moves into (`stream_pool`). The candidate is let go out
+// of the order it was read, so it takes a plain count in `main`'s own thread
+// and an atomic one elsewhere (D5's third step). A name a `let` binds the
+// answer to holds the same line, and is counted with it.
+fn kept_walk_plans(
+	body: ref Block,
+	mut plan: BufferPlan,
+	in_main: bool,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) {
+	let blocks = check_visit_blocks_within(body)
+	let mut streamed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for block in blocks {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, value, .. } => {
+					if names.len() == 1 {
+						let callee = stream_callee(value, ask, unaliased)
+						if callee != null {
+							streamed.insert(ask.names.resolve(names[0]).clone(), callee ?? "")
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	if streamed.len() == 0 {
+		return
+	}
+	let mut nodes: Vec[ref Expr] = []
+	for block in blocks {
+		for stmt in block.stmts {
+			nodes.clear()
+			check_visit_stmt_into(stmt.node, nodes)
+			let mut at = 0
+			while at < nodes.len() {
+				let node = nodes[at]
+				at += 1
+				if check_visit_has_holes(node) {
+					for hole in holes_of(node) {
+						kept_walk_in(hole, streamed, in_main, ask, holes_of, plan)
+					}
+				}
+			}
+			let bound: String = match stmt.node {
+				Stmt::Let { names, .. } => if names.len() == 1 {
+					ask.names.resolve(names[0]).clone()
+				} else {
+					""
+				},
+				else => "",
+			}
+			for node in nodes {
+				let named = match stmt.node {
+					Stmt::Let { value, .. } => node_key(value) == node_key(node),
+					else => false,
+				}
+				kept_walk_at(node, if named { bound.clone() } else { "" }, streamed, in_main, ask, plan)
+			}
+		}
+	}
+}
+
+// The walks of `kept_walk_plans` in a hole of a literal and what it holds.
+fn kept_walk_in(
+	expr: ref Expr,
+	streamed: ref collections::BTreeMap[String, String],
+	in_main: bool,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut plan: BufferPlan,
+) {
+	for node in check_visit_preorder(expr) {
+		kept_walk_at(node, "", streamed, in_main, ask, plan)
+		if check_visit_has_holes(node) {
+			for hole in holes_of(node) {
+				kept_walk_in(hole, streamed, in_main, ask, holes_of, plan)
+			}
+		}
+	}
+}
+
+// One walk of `kept_walk_plans`: `node` is `c.min()`, `c.max()` or
+// `c.find(f)` with `c` a name `streamed` holds.
+fn kept_walk_at(
+	node: ref Expr,
+	bound: String,
+	streamed: ref collections::BTreeMap[String, String],
+	in_main: bool,
+	ask: ref BufferAsk,
+	mut plan: BufferPlan,
+) {
+	let (receiver, method, args) = match node {
+		Expr::MethodCall { receiver, method, args, .. } => (receiver, method, args),
+		else => return,
+	}
+	let name = ask.names.resolve(method)
+	let fits = (name == "min" || name == "max") && args.len() == 0
+		|| name == "find" && args.len() == 1
+	if !fits {
+		return
+	}
+	let callee = match receiver {
+		Expr::Variable(read, _) => streamed.get(ask.names.resolve(read)) ?? return,
+		else => return,
+	}
+	let mut counted: Vec[String] = ["<found>"]
+	if bound != "" {
+		counted.push(bound)
+	}
+	let no_channels: Vec[StreamChannel] = []
+	let pool = stream_pool(1, no_channels) ?? 3
+	plan.kept_walks.insert(node_key(receiver), StreamLoop {
+		at: node_key(receiver),
+		binding: "<found>",
+		callee: callee.clone(),
+		counted: counted,
+		channels: no_channels,
+		pool: pool,
+		counting: if in_main { "Plain" } else { "Shared" },
+	})
 }
 
 // **A loop over a stream inside a task the function starts**
@@ -5666,6 +5806,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
 		field_places: collections::BTreeMap(),
 		reput_places: collections::BTreeMap(),
 		streams: [],
+		kept_walks: collections::BTreeMap(),
 		reads: collections::BTreeSet(),
 		made_structs: walk.made_structs.clone(),
 		count: Count::Atomic,

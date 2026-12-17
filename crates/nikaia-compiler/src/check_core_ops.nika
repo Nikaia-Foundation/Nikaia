@@ -1207,6 +1207,27 @@ fn check_core_ops_a_lent_parameter(
 	return !check_function_keeps(world, key).contains(found.name)
 }
 
+/// Whether `value` is `nth` or `next` of a stream, or of a chain over one,
+/// kept in a place, or `next` of one made there (#2975): the call pauses
+/// (its facts are keyed by the receiver), and the line it finds is handed
+/// back as text of its own, whatever view the walk's items are. A chain made
+/// there walks its own `nth`, whose line is a view.
+fn check_core_ops_a_kept_stream_answer(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = world.words.resolve(method)
+			let pauses = state.flow.pausing_methods.contains(id_of(receiver) as i64)
+			(name == "nth" || name == "next") && is_a_place(receiver) && pauses
+				|| name == "next" && pauses && check_core_call_on_over_a_stream(world, receiver)
+		},
+		else => false,
+	}
+}
+
 fn check_core_ops_coalesce[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1391,6 +1412,13 @@ fn check_core_ops_coalesce[H: CheckHost](
 		}
 	}
 	if nullable && check_core_ops_lit_str(fallback) {
+		// **A line a kept stream found is text of its own** (#2975, Part I
+		// 3.5): `nth` and `next` of a stream or a chain over one kept in a
+		// name hand the line back owned, so the literal is made text too.
+		if inner == check_core_ops_view("str") && check_core_ops_a_kept_stream_answer(state, world, value) {
+			state.facts.owned_stream_answers.insert(id_of(expr) as i64)
+			return check_core_ops_named("String")
+		}
 		if inner == check_core_ops_view("str") {
 			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
 		}

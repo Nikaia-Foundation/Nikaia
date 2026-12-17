@@ -434,6 +434,9 @@ pub struct EmitWalk {
 	/// receiver: the arms of a `match` and the elements of a list literal
 	/// that are each a chain over a stream.
 	pub stream_variants: collections::BTreeMap[i64, i64],
+	/// **The enum a pushed chain's variant is of** (#2932), by the same
+	/// node, where it is not `__NikaiaOneOf`: a block's second list.
+	pub stream_enums: collections::BTreeMap[i64, String],
 	/// **The arms of a value `if` that are a call of both kinds of text
 	/// beside an arm of owned text**: made owned (`.into()`), so the arms
 	/// agree, by node.
@@ -717,6 +720,7 @@ impl EmitWalk {
 			stream_use: String(),
 			read_into: null,
 			stream_variants: collections::BTreeMap(),
+			stream_enums: collections::BTreeMap(),
 			owned_either_tails: collections::BTreeSet(),
 			either_arms: collections::BTreeMap(),
 			owned_either_arms: collections::BTreeSet(),

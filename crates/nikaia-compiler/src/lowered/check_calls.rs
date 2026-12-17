@@ -241,6 +241,13 @@ pub(crate) fn sequence_failures(ty: &Ty) -> Vec<String> {
     }
 }
 
+pub(crate) fn shape_pauses(ty: &Ty) -> bool {
+    match ty {
+        Ty::Seq { pauses, .. } => { let pauses = *pauses; pauses },
+        _ => false,
+    }
+}
+
 pub(crate) fn shape_failing_items(ty: &Ty) -> bool {
     match ty {
         Ty::Seq { shape, .. } => shape.failing_items,

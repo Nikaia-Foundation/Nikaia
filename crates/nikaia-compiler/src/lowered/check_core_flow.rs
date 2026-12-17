@@ -885,10 +885,43 @@ pub(crate) fn check_core_flow_or_parts(state: &CheckState, world: &CheckWorld<'_
 #[inline(always)]
 pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, lendable: bool, body: &Expr) -> collections::BTreeMap<String, Ty> {
     let parts = check_core_flow_arm_pattern_parts(&state, world, pattern, typed, body);
-    if lendable || !typed.is_a_view() { return parts; }
-    let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-    for (name, ty) in parts.iter() { if state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
+    if lendable { return parts; }
+    #[allow(unused_mut)] let mut viewed: Vec<String> = vec![];
+    check_core_flow_viewed_names(world, pattern, typed, &mut viewed);
+    if viewed.is_empty() { return parts; }
+    let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut viewed = viewed;
+    for (name, ty) in parts.iter() { if !nikaia_std::list::contains(&viewed, &name) || state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_viewed_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, out: &mut Vec<String>) {
+    if typed.is_a_view() {
+        for name in pattern_names(world, pattern) { out.push(name); }
+        return;
+    }
+    let types: Vec<Ty> = match typed {
+        Ty::Tuple(types) => types.copy_owned(),
+        _ => return,
+    };
+    let parts: Vec<MatchPattern> = match pattern {
+        MatchPattern::Tuple { path, parts } => if path.is_empty() { parts.copy_owned() } else { return; },
+        _ => return,
+    };
+    let mut rest_at: i64 = -1;
+    let mut at: i64 = 0;
+    while at < parts.len() as i64 {
+        if pattern_is_rest(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { rest_at = at; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    at = 0;
+    while at < parts.len() as i64 {
+        let mut place: i64 = at;
+        if rest_at >= 0 && at > rest_at { place = unsafe { nikaia_std::proven::sub::<i64>(types.len() as i64, nikaia_std::proven::sub::<i64>(parts.len() as i64, at)) }; }
+        if (rest_at < 0 || at != rest_at) && place >= 0 && place < types.len() as i64 { check_core_flow_viewed_names(world, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&types, (place) as usize) }, out); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

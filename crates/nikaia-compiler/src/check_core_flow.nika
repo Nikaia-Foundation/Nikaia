@@ -1374,18 +1374,69 @@ fn check_core_flow_parts(
 	body: ref Expr,
 ) -> collections::BTreeMap[String, Ty] sync {
 	let parts = check_core_flow_arm_pattern_parts(state, world, pattern, typed, body)
-	if lendable || !typed.is_a_view() {
+	if lendable {
+		return parts
+	}
+	let mut viewed: Vec[String] = []
+	check_core_flow_viewed_names(world, pattern, typed, viewed)
+	if viewed.is_empty() {
 		return parts
 	}
 	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for (name, ty) in parts {
-		if state.copied(world, ty) || check_core_flow_a_copied_option(state, world, ty) {
+		if !viewed.contains(name)
+			|| state.copied(world, ty)
+			|| check_core_flow_a_copied_option(state, world, ty) {
 			out.insert(name.clone(), ty.clone())
 		} else {
 			out.insert(name.clone(), view_of_type(ty))
 		}
 	}
 	return out
+}
+
+/// **The names a pattern binds out of a view** (#2934): every name of a
+/// pattern over a view, and over a tuple the names of each part whose place
+/// holds a view, `(E::A(p), E::B)` over `(e, d)` of two `ref E`.
+fn check_core_flow_viewed_names(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	mut out: Vec[String],
+) sync {
+	if typed.is_a_view() {
+		for name in pattern_names(world, pattern) {
+			out.push(name)
+		}
+		return
+	}
+	let types: Vec[Ty] = match typed {
+		Ty::Tuple(types) => types.clone(),
+		else => return,
+	}
+	let parts: Vec[MatchPattern] = match pattern {
+		MatchPattern::Tuple { path, parts } => if path.len() == 0 { parts.clone() } else { return },
+		else => return,
+	}
+	let mut rest_at = -1
+	let mut at = 0
+	while at < parts.len() {
+		if pattern_is_rest(parts[at]) {
+			rest_at = at
+		}
+		at = at + 1
+	}
+	at = 0
+	while at < parts.len() {
+		let mut place = at
+		if rest_at >= 0 && at > rest_at {
+			place = types.len() - (parts.len() - at)
+		}
+		if (rest_at < 0 || at != rest_at) && place >= 0 && place < types.len() {
+			check_core_flow_viewed_names(world, parts[at], types[place], out)
+		}
+		at = at + 1
+	}
 }
 
 /// **A `T?` of a value that copies plainly** (#3736): an `i64?` bound out of

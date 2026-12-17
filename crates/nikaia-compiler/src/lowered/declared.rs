@@ -137,9 +137,9 @@ pub(crate) fn self_named(ty: &Ty, owner: &Ty) -> Ty {
                 if view { return owner.as_a_view(); }
                 return owner.clone();
             }
-            Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
+            Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
-        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(self_named(inner, owner))) },
         _ => ty.clone(),
     }
@@ -192,7 +192,17 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
             None => None,
         }, || "Self".into());
         let self_name: String = String::from("self");
-        params.push((self_name, Ty::Named { name: owner, args: vec![], view: subject.is_ref }));
+        let mut subject_ty = Ty::Named { name: owner, args: vec![], view: subject.is_ref };
+        match itself {
+            None => { },
+            Some(written) => {
+                match written {
+                    Ty::Named { name, args, .. } => { if !args.is_empty() { subject_ty = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: subject.is_ref }; } },
+                    _ => { },
+                }
+            },
+        }
+        params.push((self_name, subject_ty));
         mutates = subject.is_mut && subject.is_ref;
     }
     #[allow(unused_mut)] let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -307,7 +317,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     if method.can_throw { contract.fails_with = vec![String::from("?")]; }
     let pos_from: Vec<(String, String)> = check_pos_sources(names, &params, &method.args, &Block { stmts: vec![] }); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
     contract.signature = Some(Signature { bounds: vec![], params, mutable, config: options, result, pos_from });
-    contract.borrows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method.ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    contract.borrows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method.ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     DeclaredFn { key: format!("{}::{}", trait_name, names.resolve(method.name)), contract }
 }
 

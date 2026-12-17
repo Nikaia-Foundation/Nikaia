@@ -1026,11 +1026,11 @@ impl SvSimplex {
             if *(&self.rb_at[nikaia_std::index::at(at)]) != call {
                 { let __nikaia_stored = call; unsafe { nikaia_std::proven::write(&mut self.rb_at, (at) as usize, __nikaia_stored) }; }
                 let found = self.row_bound(r, up);
-                { let __nikaia_stored = found.is_some(); unsafe { nikaia_std::proven::write(&mut self.rb_has, (at) as usize, __nikaia_stored) }; }
-                if found.is_some() { { let __nikaia_stored = nikaia_std::index::or(found, || sv_sx_zero()); unsafe { nikaia_std::proven::write(&mut self.rb_val, (at) as usize, __nikaia_stored) }; } }
+                { let __nikaia_stored = found.is_some(); (self.rb_has)[nikaia_std::index::at(at)] = __nikaia_stored; }
+                if found.is_some() { { let __nikaia_stored = nikaia_std::index::or(found, || sv_sx_zero()); (self.rb_val)[nikaia_std::index::at(at)] = __nikaia_stored; } }
             }
-            if !*unsafe { nikaia_std::proven::read(&self.rb_has, (at) as usize) } { continue; }
-            let order = sv_delta_cmp(unsafe { nikaia_std::proven::read(&self.rb_val, (at) as usize) }, &seen.value);
+            if !*(&self.rb_has[nikaia_std::index::at(at)]) { continue; }
+            let order = sv_delta_cmp((&self.rb_val[nikaia_std::index::at(at)]), &seen.value);
             if up && order <= 0 || !up && order >= 0 {
                 let parts = match self.row_parts(r, up) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let d = match sv_row_coef((&self.rows[nikaia_std::index::at(r)]), match u32::try_from(v).ok() { Some(__nikaia_value) => __nikaia_value, None => continue }).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1842,7 +1842,7 @@ impl SvSimplex {
     #[inline(always)]
     pub(crate) fn gcd_unchanged(&self, r: i64) -> bool {
         let at = *(&self.gcd_at[nikaia_std::index::at(r)]);
-        if at < *unsafe { nikaia_std::proven::read(&self.row_at, (r) as usize) } { return false; }
+        if at < *(&self.row_at[nikaia_std::index::at(r)]) { return false; }
         for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
             let c = *c;
             if *(&self.bound_at[nikaia_std::index::at(c as i64)]) > at { return false; }

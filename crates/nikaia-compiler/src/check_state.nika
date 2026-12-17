@@ -315,7 +315,8 @@ pub struct CheckPendingHandle {
 	/// The handover, as a taking, for `first_read_after`.
 	pub taken: CheckTaken,
 	/// A text name assigned to another (`texts_read_again`, #3983), not a
-	/// handle.
+	/// handle; with `task`, an owned text a lazy step's lambda takes
+	/// (`step_text_clones`, #3999).
 	pub text: bool,
 }
 
@@ -805,7 +806,8 @@ pub struct CheckMethodCalls {
 	/// throw reaches the function only where it is fatal and not named.
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **What the handles it joins outside a `catch` throw** (ADR-async-v7
-	/// D40): the sets their types carry, which the `join`'s contract does not.
+	/// D40): the sets their types carry, which the `join`'s contract does not;
+	/// and what the sequences it walks fail with (#3996).
 	pub joined: collections::BTreeSet[String],
 	/// **Whether it reads or writes through memory nobody checks**
 	/// (ADR-pointers-v1 D8): a pointer from `raw::alloc`, C or

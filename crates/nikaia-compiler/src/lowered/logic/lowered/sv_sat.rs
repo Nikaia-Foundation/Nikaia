@@ -243,7 +243,7 @@ impl SvSat {
     }
     pub(crate) fn propagate(&mut self) -> i64 {
         while self.head < self.trail.len() as i64 {
-            let p = *unsafe { nikaia_std::proven::read(&self.trail, (self.head) as usize) };
+            let p = *(&self.trail[nikaia_std::index::at(self.head)]);
             self.head = unsafe { nikaia_std::proven::add::<i64>(self.head, 1) };
             self.stats.propagations += 1;
             let f = p ^ 1u32;
@@ -550,7 +550,7 @@ impl SvSat {
     pub(crate) fn carried(&self) -> Vec<Vec<u32>> {
         let mut out: Vec<Vec<u32>> = vec![];
         let top = if !self.limits.is_empty() { *unsafe { nikaia_std::proven::read(&self.limits, (0) as usize) } } else { self.trail.len() as i64 };
-        for i in 0..top { out.push(vec![*unsafe { nikaia_std::proven::read(&self.trail, (i) as usize) }]); }
+        for i in 0..top { out.push(vec![*(&self.trail[(i) as usize])]); }
         out.reserve(self.learnts.iter().size_hint().0); for c in self.learnts.iter() {
             let c = *c;
             let at = c as i64;

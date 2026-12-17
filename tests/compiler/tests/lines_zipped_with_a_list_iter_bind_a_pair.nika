@@ -1,0 +1,8 @@
+// A `for` takes a stream of pairs apart (ADR-loop-failure-v2 §7, #2930):
+// `zip` over `io::lines()` pairs each line with a list's item, and the step
+// fails before the pattern binds anything.
+use std::io
+fn main() throws {
+	let xs = [1, 2, 3]
+	for (l, x) in io::lines().zip(xs.iter()) { println(f"{l} {x}") }
+}
