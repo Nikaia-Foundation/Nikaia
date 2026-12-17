@@ -1,10 +1,19 @@
-Result: blocked
-Pushed: none
+Result: done
 Gate: green
-Tests: the probe (tests/compiler/tests/known/lines_zipped_with_a_list_iter_bind_a_pair.nika, stdin `a b c`) on target/fast/nikaia built from 417571883: NK2701 "A `for` over a sequence of `(String, i64)` gives one value at a time, but you're binding 2"; `for p in io::lines().zip(xs.iter()) { println(f"{p.0} {p.1}") }` and `for p in ... { let (l, x) = p; println(f"{l} {x}") }` print `a 1`, `b 2`, `c 3`
-Deviation: none
-Found: `use std::io` / `fn main() throws { let xs = [1, 2, 3]; for (l, x) in io::lines().zip(xs.iter()) { println(f"{l} {x}") } }` gives NK2701 "A `for` over a sequence of `(String, i64)` gives one value at a time, but you're binding 2" on a binary built from 417571883; the issue expects `a 1`/`b 2`/`c 3`; the refusal is on purpose (check_fallible.nika `fallible_step`, traced, cites ADR-loop-failure-v2 §7: "One binding per fallible loop. A stream of pairs does not exist in `std`, and a `for (a, b)` over one is refused rather than guessed at"), but `Seq::zip` over a stream now makes such a stream, so whether a `for (a, b)` over a failing stream of pairs unwraps the step and then takes the pair apart (and how a loop-end `catch`, D8, sees it) needs a language decision, no decision yet
-Needs: supervisor decision
-Changelog: none
-Issue: wrong I7: the item is no longer typed `(String, ?)` (it is `(String, i64)` at 417571883, To build 1 already holds); what refuses the probe is ADR-loop-failure-v2 §7's one-binding rule, which the issue does not name
+Tests: new tests/compiler/tests/a_loop_catch_over_zipped_lines_binds_a_pair.nika (.stdin `a b <not UTF-8> c d`, .stdout `a 1`, `b 2`, the `skipped: not valid UTF-8 ...` arm, `bad: 1`) and the known test lines_zipped_with_a_list_iter_bind_a_pair moved into tests/ (`a 1`/`b 2`/`c 3`), both --both-settings ok; before the change both drew NK2701 "A `for` over a sequence of `(String, i64)` gives one value at a time, but you're binding 2" on target/fast/nikaia built from 30f9e4c15 (run as scratch probes, no stash in the shared checkout); with only the checker accepting the pattern they drew NK1343 (`while let Some((l, x))` against `Result<(Text, i64), IoError>`), which the emitter change fixes; also checked `for (_, x)` (prints 1 2 3) and `for (a, b, c)` over the pair stream (still NK2701); filters zip 6, lines 45, catch 68, fail 119, tuple 107, range 22, filter 13, map 159, chain 42, throws 33 all ok with --both-settings; test --std --filter grammar_ 21 ok; lower-std fixpoint holds; cargo fmt, clippy -D warnings, pre-push green
+Deviation: lowered.rs is committed with the digest of this commit's lowered set (the working tree holds the digest of all three issues' sets, committed with #2974); nikaia.proofs (lower-std's proof cache, changed by #2968's checker change) goes with the #2974 commit; check_fallible.nika carries a 2-line `nikaia fmt` re-indent of an `if` in tears_down beside the change
+Found: none
+Needs: none
+Changelog: A `for` over a fallible stream of pairs takes them apart: `for (l, x) in io::lines().zip(xs.iter())` binds the line and the item once the step is checked, and a loop-end `catch` sees the failure before anything is bound (ADR-loop-failure-v2 §7)
+Issue: fits I1-I13; the title's `(String, ?)` was already `(String, i64)` at 417571883 (previous run); the refusal was ADR-loop-failure-v2 §7's one-binding rule, lifted by the supervisor's decision in 30f9e4c15
 Friction: none
+Body: check_fallible.nika fallible_step accepts a tuple pattern when the stream's item is a tuple of as many parts (other arities still NK2701). emit_stmt.nika: a fallible loop whose head binds a pattern steps into one hidden name `__nikaia_stepped` (`while let Some(__nikaia_stepped)` / `for __nikaia_stepped in`) and binds the pattern from its `?` (or the loop-end catch's match), in both the pausing and the plain loop. A zipped walk over lines does not resume after NotText (single-name head ends the loop the same way), so the catch test's arm leaves the loop. No new Rust: the .rs changes are lower-std output.
+Files: crates/nikaia-compiler/src/check_fallible.nika crates/nikaia-compiler/src/lowered/check_fallible.rs crates/nikaia-compiler/src/emit_stmt.nika crates/nikaia-compiler/src/lowered/emit_stmt.rs tests/compiler/tests/known/lines_zipped_with_a_list_iter_bind_a_pair.nika tests/compiler/tests/known/lines_zipped_with_a_list_iter_bind_a_pair.stdin tests/compiler/tests/known/lines_zipped_with_a_list_iter_bind_a_pair.stdout tests/compiler/tests/lines_zipped_with_a_list_iter_bind_a_pair.nika tests/compiler/tests/lines_zipped_with_a_list_iter_bind_a_pair.stdin tests/compiler/tests/lines_zipped_with_a_list_iter_bind_a_pair.stdout tests/compiler/tests/a_loop_catch_over_zipped_lines_binds_a_pair.nika tests/compiler/tests/a_loop_catch_over_zipped_lines_binds_a_pair.stdin tests/compiler/tests/a_loop_catch_over_zipped_lines_binds_a_pair.stdout
+Partial: crates/nikaia-compiler/src/lowered.rs
+Commit: A for over a fallible stream of pairs takes them apart once the step is checked
+Fixes: #2930
+Reviewed: 475d1c001742f38a64233c79cc57ea97bada112e7f5d03077e0cd97e7b3c9c67
+Pushed: local dc68fcccf347916a618e19441f5f4a1c5494865e
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
