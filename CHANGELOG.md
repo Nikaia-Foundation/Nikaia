@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1789] — 2026-12-17
+
+**Builders' changes (#2895, #2929, #2932, #2933, #2934, #2942, #2943, #2947, #2992, #3962, #3993, #3996, #3997, #3998, #3999, #4000)**
+- A method called directly on another package's generic type binds the type's parameters from the receiver; the ledger writes such a receiver typed, `self: ref Shelf[T]`.
+- A lambda that can fail in a `map` or `filter` over `io::lines()` fails the chain: the loop the compiler writes ends at the first failure, a failed line's or the lambda's, and the `catch` around it handles it; it was refused by rustc (NK1343)
+- Chains over `io::lines()` pushed into one list from several push sites are one enum of their states, as the elements of one list literal are; each push site was a state of its own and rustc refused the list (NK1343)
+- `sum`, `max`, `min` and `find` after a step over `io::lines()`, and `fold`, `any`, `all`, `find`, `max` and `min` after a step that pauses over a list, are the loop the compiler writes; they were accepted by the checker and refused by rustc (NK1343)
+- Generic traits, step 3 (ADR-generic-traits-v1 D2): a generic trait named without its arguments, with too few or too many, in a bound or an `impl`'s head, or a trait without parameters named with brackets, is refused with NK1399, whose help writes the trait's parameters
+- A function that throws its own errors and walks `io::lines()` (a `for`, a walk to the end, a failing step) also fails with `io::IoError`; its error set lacked it and rustc refused the function (NK1343)
+- `fold`, `any`, `all`, `find`, `max` and `min` on a chain kept in a name whose step pauses over a list are the loop the compiler writes; they were accepted by the checker and refused by rustc (NK1343)
+- A `String?` that keeps a line of a stream across the turns of its loop is an option of the counted line: `null`, `!= null` and `??` work on it (#3998).
+- `min`, `max` and `find` on `io::lines()` kept in a name keep their candidate as one counted view of the stream's pool, as a loop's `prev` is, and hand it back as a `String?` (#3998).
+- A list collected from another list's own items (`xs.iter().collect()`) into an annotated `Vec[i64]` asks that list's literals for `i64`, so a `sum` beside it no longer makes them `i32` and the program compiles
+- A name a tuple pattern binds out of a view is a view: `match (e, d) { (E::A(p), E::B) => p with { x: 2 }, ... }` over two `ref E` is refused with NK1173, as the same `with` over `match e` is, instead of failing in rustc
+- A lambda handed to a lazy step (`filter`, `map`, `take_while`, ...) that reads only numbers, `bool`s, `char`s or views takes copies of them, so a step kept past the names it reads (pushed into a list in a loop, a chain over `io::lines()` kept in a list) compiles and runs
+- A lambda handed to a lazy step that reads an owned text takes it too: moved in at the text's last read, cloned in where it is read again after the step, so a step kept past the text (pushed into a list in a loop) compiles and runs; a chain ended where it is written (`count`, `collect`, a `for`) still lends it
+- A list of text whose steps are kept in another list (`ss.push(xs.iter().filter(..))`) is no longer bound again after that list, so it outlives the steps over it and the program compiles and runs
+- A lambda over zip's pairs of open numbers reads the pair: a walk of `zip` over two walks of unannotated numbers hands each part's number to the lambda's tuple parameter, a step that hands the item on (`filter`) hands the pairs on, and a lambda value made of the parts is a walk of that number, so `xs.iter().zip(ys.iter()).map(fn(p) { p.0 + p.1 }).sum()` writes the sum's type (ADR-285 D34).
+- A sum of a chain over a range of unannotated numbers gets their type: a range between open numbers is a walk of that number, so `(0..<n).map(fn(i) { i * 2 + r }).sum()` hands it to the lambda and the sum, which is written `i32` where nothing asks and `i64` where a literal needs it (ADR-285 D1, D21, D34).
+
 ## [0.0.1788] — 2026-12-16
 
 **Builders' changes (#2761, #2857, #2860, #2861, #2863, #2875, #2896, #2908, #2922, #3499, #3579, #3580, #3581, #3960, #3961, #3963, #3983, #3984, #3985, #3986, #3987, #3988, #3989, #3990)**
