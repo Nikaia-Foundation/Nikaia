@@ -4270,6 +4270,14 @@ impl EmitState {
 			out.push(")")
 		}
 		let fails = self.method_can_fail(on_node)
+		// **A pausing walk's `collect` builds what the declaration names**
+		// (#2993, ADR-collections-v4 D35): the walk's own `collect` gathers a list, as
+		// it is awaited, and that list is made the declared set or map.
+		if name == "collect" && args.len() == 0 && declared && !own && !kept_collect && self.method_pauses(on_node) {
+			out.push(if fails { ".map(|__nikaia_all| __nikaia_all.into_iter().collect())" } else {
+				".into_iter().collect()"
+			})
+		}
 		// **`next` of a stream hands a failed line as its item** (#2975,
 		// ADR-chain-loop-v2 D7): below it is an `Option<Result<..>>`, made
 		// the `Result<Option<..>>` the call fails with.
