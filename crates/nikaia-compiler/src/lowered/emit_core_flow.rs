@@ -596,7 +596,7 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn emit_flow_an_optional_held(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, value: &Expr) -> bool {
+    pub(crate) fn emit_flow_an_optional_held(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, value: &Expr) -> bool {
         match value {
             Expr::Variable(name, _) => { let name = *name; self.stream_counted(walk, &scope.function, &emit_text(world, name)) },
             _ => false,

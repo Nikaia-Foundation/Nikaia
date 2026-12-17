@@ -563,7 +563,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_text_a_step_takes(&mut self, name: &str, lambda: i64, span: &Span) {
-        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name), copy_at: -1 };
         self.a_handle_pending(name, lambda, name, true, true, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

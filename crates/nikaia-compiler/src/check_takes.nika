@@ -1167,6 +1167,7 @@ impl CheckState {
 			until: null,
 			to: "",
 			binding: self.binding_id(name),
+			copy_at: -1,
 		}
 		self.a_handle_pending(name, lambda, name, true, true, taken)
 	}
