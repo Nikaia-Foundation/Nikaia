@@ -1429,6 +1429,21 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             }
         }
     }
+    if ty.is_none() && element_at.is_none() && !mutable {
+        match value {
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                if state.open_numbers_in(world, start).is_empty() && state.open_numbers_in(world, end).is_empty() && state.number_shaped(world, start) && state.number_shaped(world, end) {
+                    state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, true, span));
+                    state.flow.open_literal_lists.insert(span.start as i64);
+                    state.open_number_given(world, span.start as i64, start, span);
+                    state.open_number_given(world, span.start as i64, end, span);
+                    element_at = Some(span.start as i64);
+                }
+            },
+            _ => { },
+        }
+    }
     let mut field_opens: Vec<(String, i64, i64)> = vec![];
     if ty.is_none() {
         match value {

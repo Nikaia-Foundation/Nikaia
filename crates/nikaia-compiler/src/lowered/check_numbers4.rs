@@ -787,7 +787,16 @@ impl CheckState {
                 let mut open: Vec<i64> = vec![];
                 for n in self.open_numbers_in(world, start) { open.push(n); }
                 for n in self.open_numbers_in(world, end) { open.push(n); }
-                if open.is_empty() { return; }
+                if open.is_empty() {
+                    if !self.number_shaped(world, start) || !self.number_shaped(world, end) { return; }
+                    let at = -node - 1;
+                    self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("…..<…"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+                    self.flow.open_literal_lists.insert(at);
+                    self.open_number_given(world, at, start, span);
+                    self.open_number_given(world, at, end, span);
+                    self.flow.open_walks.insert(node, at);
+                    return;
+                }
                 self.open_numbers_joined(&open);
                 let walked = self.open_root(*unsafe { nikaia_std::proven::read(&open, (0) as usize) });
                 self.flow.open_walks.insert(node, walked);

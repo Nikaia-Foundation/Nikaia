@@ -2365,6 +2365,31 @@ fn check_core_stmt_let[H: CheckHost](
 			}
 		}
 	}
+	// **So has a range between two literals kept in a name** (ADR-285 D1,
+	// D34, #2968): `let r = 0..<100` walks a number of its own, which
+	// `r.find(fn(i) { big(i) })` hands to the lambda, as the range walked in
+	// place does. No `let` stands where its type is written, so its
+	// literals carry it.
+	if ty == null && element_at == null && !mutable {
+		match value {
+			Expr::Range { start, end, .. } => {
+				if state.open_numbers_in(world, start).len() == 0
+					&& state.open_numbers_in(world, end).len() == 0
+					&& state.number_shaped(world, start)
+					&& state.number_shaped(world, end) {
+					state.flow.open_numbers.insert(
+						span.start as i64,
+						check_core_stmt_open_number(name, true, span),
+					)
+					state.flow.open_literal_lists.insert(span.start as i64)
+					state.open_number_given(world, span.start as i64, start, span)
+					state.open_number_given(world, span.start as i64, end, span)
+					element_at = span.start as i64
+				}
+			},
+			else => {},
+		}
+	}
 	// **So has a generic struct's field holding such a list** (ADR-285 D1,
 	// #2966): `W { x: [5, 6] }` of `struct W[T] { x: T }` holds the list's
 	// number in `x`, and `w.x[1]` hands it on, as `v[1]` of `v = [5, 6]` does.
