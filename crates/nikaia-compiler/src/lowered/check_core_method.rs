@@ -427,6 +427,22 @@ pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: &Expr, args: &[Expr]) {
+    if key != "list::ListExt::map" { return; }
+    let named = match receiver {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        _ => return,
+    };
+    for arg in args.iter() {
+        if reread_mentions(world.words, arg, &named) {
+            state.facts.copied_receivers.insert(id_of(receiver) as i64);
+            return;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
     let last: Option<String> = match state.flow.last_resolved.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -435,6 +451,7 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
     state.flow.last_resolved = None;
     check_core_method_text_searched(state, world, on, receiver, args, (last).as_deref());
     let key: String = match last { Some(__nikaia_value) => __nikaia_value, None => return };
+    check_core_method_copied_receiver(state, world, &key, receiver, args);
     let library = key.ends_with("::clone") && world.library.functions.contains_key(nikaia_std::index::as_text(&key)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if library && args.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);

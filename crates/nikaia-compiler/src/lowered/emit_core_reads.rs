@@ -380,11 +380,8 @@ impl EmitState {
         }
         let expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let inside = if self.facts.changed_elements.contains(&node_key(expr)) { flow.place() } else { flow };
-        if tight {
-            self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)?;
-            return Ok(());
-        }
-        self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)?;
+        if tight { self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)?; }
+        if self.facts.copied_receivers.contains(&node_key(expr)) { out.push(".clone()"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -398,6 +395,7 @@ impl EmitState {
         let expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let inside = if self.facts.changed_elements.contains(&node_key(expr)) { flow.place() } else { flow };
         self.emit_expr(world, walk, out, host, expr, depth, inside, scope)?;
+        if self.facts.copied_receivers.contains(&node_key(expr)) { out.push(".clone()"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

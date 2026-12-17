@@ -677,6 +677,32 @@ fn check_core_method_text_searched(
 		}
 }
 
+/// **A list an eager `map` takes, read by its own lambda, is copied**
+/// (#2995): `xs.map(fn(x) { xs.iter()… })` hands the list over while the
+/// lambda still reads it, so the list handed over is a copy, and only where
+/// the lambda names it (`copied_receivers`).
+fn check_core_method_copied_receiver(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+) sync {
+	if key != "list::ListExt::map" {
+		return
+	}
+	let named = match receiver {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => return,
+	}
+	for arg in args {
+		if reread_mentions(world.words, arg, named) {
+			state.facts.copied_receivers.insert(id_of(receiver) as i64)
+			return
+		}
+	}
+}
+
 /// What `std` resolved the call to: copies, lists of text, counts.
 fn check_core_method_resolved(
 	mut state: CheckState,
@@ -689,6 +715,7 @@ fn check_core_method_resolved(
 	state.flow.last_resolved = null
 	check_core_method_text_searched(state, world, on, receiver, args, last)
 	let key: String = last ?? return
+	check_core_method_copied_receiver(state, world, key, receiver, args)
 	// **A copy of `std`'s is a copy whatever the receiver is** (ADR-collections-v4 D34).
 	let library = key.ends_with("::clone")
 		&& world.library.functions.contains_key(key)
