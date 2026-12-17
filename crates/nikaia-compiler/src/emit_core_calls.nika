@@ -6523,8 +6523,13 @@ impl EmitState {
 			"cloned",
 			"zip",
 		]
+		// **A step whose lambda throws is the state's too** (ADR-loop-failure-v2
+		// D1, #2974): a `map` or a `then` hands its failure on as the item;
+		// a failing `filter` is the general walk's.
+		let carried = ["map", "then"]
 		if !allowed.contains(name)
-			|| (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0 {
+			|| (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0
+				&& !carried.contains(name) {
 				return null
 			}
 		let mut found: Vec[Expr] = []
@@ -6538,9 +6543,10 @@ impl EmitState {
 		for step in found {
 			match step {
 				Expr::MethodCall { receiver: before, method, args: given, .. } => {
-					if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0 {
-						return null
-					}
+					if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0
+						&& !carried.contains(emit_text(world, method)) {
+							return null
+						}
 					steps.push((before.clone(), emit_text(world, method).clone(), given.clone()))
 				},
 				else => return null,
@@ -6875,19 +6881,24 @@ impl EmitState {
 				if filters {
 					bounds.push(f"F{k}: {calling}({seen}) -> bool")
 					body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
-				} else if over != 0 && pausing && self.facts.failing_lambdas.contains(node_key(args[0])) {
-					let lifted = if failing { "Err(__nikaia_error)" } else {
-						"match __nikaia_error {}"
+				} else if (over == 0 || pausing) && self.facts.failing_lambdas.contains(node_key(args[0])) {
+					// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
+					// #2974): the lambda's channel holds the stream's error
+					// (the checker joined them), so a failed line is lifted
+					// into it, and the items from here on fail in it.
+					let lifted = if over != 0 && !failing { "match __nikaia_error {}" } else {
+						"Err(::core::convert::From::from(__nikaia_error))"
 					}
-					if !failing {
-						generics.push("EF")
-						fields.push("__nikaia_failed: ::core::marker::PhantomData<fn() -> EF>")
-						phantoms.push("__nikaia_failed")
-						error = "EF"
-						failing = true
+					if over == 0 || failing {
+						bounds.push(f"EF{k}: ::core::convert::From<{error}>")
 					}
+					generics.push(f"EF{k}")
+					fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
+					phantoms.push(f"__nikaia_failed_{k}")
+					error = f"EF{k}"
+					failing = true
 					generics.push(f"U{k}")
-					bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF>")
+					bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF{k}>")
 					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
 					phantoms.push(f"__nikaia_out_{k}")
 					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
