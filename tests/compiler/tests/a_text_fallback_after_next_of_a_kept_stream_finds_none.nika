@@ -1,0 +1,7 @@
+// The same `next` of a kept stream where no line comes: the fallback is the answer (#2975).
+use std::io
+
+fn main() throws {
+	let mut u = io::lines()
+	println(f"{u.next() ?? "none"}")
+}

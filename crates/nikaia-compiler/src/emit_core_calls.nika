@@ -4270,6 +4270,12 @@ impl EmitState {
 			out.push(")")
 		}
 		let fails = self.method_can_fail(on_node)
+		// **`next` of a stream hands a failed line as its item** (#2975,
+		// ADR-chain-loop-v2 D7): below it is an `Option<Result<..>>`, made
+		// the `Result<Option<..>>` the call fails with.
+		if fails && name == "next" && args.len() == 0 && callee == "Seq::next" && self.method_pauses(on_node) {
+			out.push(".transpose()")
+		}
 		if flow.can_throw && !flow.caught && fails {
 			out.push(emit_async_settle(walk))
 			out.push("?")

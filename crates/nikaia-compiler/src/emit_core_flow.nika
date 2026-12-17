@@ -1504,7 +1504,11 @@ impl EmitState {
 		// **Text an iterator found is made text of its own** before a literal
 		// fallback: `Or` for both `Option<&String>` and `Option<String>` left
 		// `"none".into()` ambiguous in rustc.
-		if !bare && emit_flow_a_lit_str(fallback) && emit_flow_an_iterator_answer(world, value) {
+		// A line a kept stream found is text of its own already (#2975).
+		if !bare
+			&& emit_flow_a_lit_str(fallback)
+			&& emit_flow_an_iterator_answer(world, value)
+			&& !self.facts.owned_stream_answers.contains(node_key(node)) {
 			let (open, close) = (
 				block_text_open(self.on_block_types()),
 				block_text_close(self.on_block_types()),

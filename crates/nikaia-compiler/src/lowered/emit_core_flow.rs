@@ -780,7 +780,7 @@ impl EmitState {
             out.push("))");
             return Ok(());
         }
-        if !bare && emit_flow_a_lit_str(fallback) && emit_flow_an_iterator_answer(world, value) {
+        if !bare && emit_flow_a_lit_str(fallback) && emit_flow_an_iterator_answer(world, value) && !self.facts.owned_stream_answers.contains(&node_key(node)) {
             let (open, close) = (block_text_open(self.on_block_types()), block_text_close(self.on_block_types()));
             out.push(&format!(".map(|__nikaia_found| {}__nikaia_found.to_string(){})", open, close));
         }
