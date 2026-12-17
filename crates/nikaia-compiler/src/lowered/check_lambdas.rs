@@ -122,6 +122,45 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_lambda_a_step_moves(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> Option<Vec<String>> {
+        let own = lambda_own(world, params);
+        let mut reads = false;
+        let mut texts: Vec<String> = vec![];
+        for name in lambda_names(world, body) {
+            if own.contains(nikaia_std::index::as_text(&name)) { continue; }
+            let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if local.written_mut { return None; }
+            if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if !copies_plainly(&local.ty) { return None; }
+            reads = true;
+        }
+        if !reads { return None; }
+        Some(texts)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_chain_ended_in_place(&mut self, chain: &Expr) {
+        let mut at = chain;
+        let mut down = true;
+        while down {
+            match at {
+                Expr::MethodCall { receiver, args, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver);
+                    if args.len() == 1 {
+                        let lambda = id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64;
+                        let texts: Vec<(i64, String)> = self.facts.step_text_clones.iter().filter(move |each| { each.0 == lambda }).cloned().collect::<Vec<_>>();
+                        if !texts.is_empty() {
+                            self.facts.moving_lambdas.remove(&lambda);
+                            for each in texts.iter() { self.facts.step_text_clones.remove(each); }
+                        }
+                    }
+                    at = receiver;
+                },
+                _ => { down = false; },
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_kept_lambda_takes_these(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, pauses: bool, who: &str, span: &Span) {
         match value {
             Expr::Closure { params, body, .. } => { self.takes_of_a_lambda(world, value, params, body, pauses, who, span); },

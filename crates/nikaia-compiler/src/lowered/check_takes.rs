@@ -562,6 +562,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_a_step_takes(&mut self, name: &str, lambda: i64, span: &Span) {
+        let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: Ty::Unknown, from: span.end as i64, at: span.end as i64, seq: -1, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name) };
+        self.a_handle_pending(name, lambda, name, true, true, taken);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_pending(&mut self, name: &str, node: i64, field: &str, task: bool, text: bool, taken: CheckTaken) {
         if !self.task_bindings.is_empty() && !task || self.lent_here(name) { return; }
         let bound = self.frame_of(name);
@@ -582,7 +588,7 @@ impl CheckState {
         for one in pending {
             if !one.task && self.flow.starts_async { continue; }
             if !one.task && self.read_later_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { continue; }
-            if one.text { self.facts.texts_read_again.remove(&one.node); } else if one.task { self.facts.task_handles.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.field != "" { self.facts.stored_handle_fields.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else {
+            if one.text && one.task { self.facts.step_text_clones.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.text { self.facts.texts_read_again.remove(&one.node); } else if one.task { self.facts.task_handles.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.field != "" { self.facts.stored_handle_fields.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else {
                 self.facts.stored_handles.remove(&one.node);
                 self.facts.moved_handles.insert(one.node);
             }

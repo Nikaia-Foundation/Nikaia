@@ -1,0 +1,8 @@
+// `min` on a walk of `io::lines()` kept in a name keeps its candidate as one
+// counted line (ADR-stream-buffers-v1 D2's second row, #3998).
+use std::io
+
+fn main() throws {
+    let c = io::lines()
+    println(f"{c.min() ?? "none"}")
+}

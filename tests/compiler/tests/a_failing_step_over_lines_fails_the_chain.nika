@@ -1,0 +1,17 @@
+// A lambda that fails in a step over `io::lines()` fails the chain, and
+// the `catch` around it gets the failure, as a failing `map` over a list's
+// does (ADR-loop-failure-v2 D1, ADR-chain-loop-v2 D6, #2929): the loop the
+// compiler writes ends at the first failure, a failed line's or the
+// lambda's. It was refused by rustc (NK1343).
+use std::io
+use std::text
+
+struct Bad {}
+impl Error for Bad { fn message(ref self) -> String { return "bad" } }
+
+fn quick(x: i64) -> i64 throws { if x > 2 { throw Bad {} }; return x }
+
+fn main() throws {
+    let v: Vec[i64] = io::lines().map(fn(l) { quick(text::parse_i64(l) ?? 0) }).collect() catch { [] }
+    println(f"{v.len()}")
+}

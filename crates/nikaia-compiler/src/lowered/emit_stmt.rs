@@ -222,6 +222,7 @@ impl EmitState {
             out.push(nikaia_std::index::or(opening.as_deref(), || ""));
             out.push("\n");
         }
+        self.emit_stream_pushed(world, walk, out, block, &inner_pad);
         let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;
@@ -737,11 +738,20 @@ impl EmitState {
         }
         let streamed = names.len() == 1 && ty.is_some() && self.stream_counted(&walk, &scope.function, &bound);
         if streamed {
-            annotation = format!(": {}", self.stream_held_type(&walk, &scope.function, &bound));
+            let optional = match ty {
+                None => false,
+                Some(written) => written.is_nullable,
+            };
+            let held = self.stream_held_type(&walk, &scope.function, &bound);
+            annotation = if optional { format!(": Option<{}>", held) } else { format!(": {}", held) };
             let local = self.emit_stmt_local(&bound);
             match value {
                 Expr::LitStr { text, .. } => {
-                    out.push(&format!("let {}{}{} = nikaia_std::tether::Held::literal(\"{}\");", mut_word, local, annotation, text));
+                    if optional { out.push(&format!("let {}{}{} = Some(nikaia_std::tether::Held::literal(\"{}\"));", mut_word, local, annotation, text)); } else { out.push(&format!("let {}{}{} = nikaia_std::tether::Held::literal(\"{}\");", mut_word, local, annotation, text)); }
+                    return Ok(());
+                },
+                Expr::LitNull(_) => {
+                    out.push(&format!("let {}{}{} = None;", mut_word, local, annotation));
                     return Ok(());
                 },
                 _ => { },

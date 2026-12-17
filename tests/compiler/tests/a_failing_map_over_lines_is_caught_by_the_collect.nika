@@ -1,4 +1,4 @@
-// Known defect: A map with a failing lambda over io::lines() does not compile (NK1343) (#2929)
+// A map with a failing lambda over io::lines(), caught by the collect, compiles (#2929)
 use std::io
 use std::text
 struct Bad {}

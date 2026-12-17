@@ -1169,6 +1169,15 @@ fn check_core_call_on_failing_fn(ty: ref Ty) -> Ty {
 	}
 }
 
+/// **Whether a step is taken on a chain over a stream's lines** (#2929):
+/// the steps called one on another, from the stream's call.
+fn check_core_call_on_over_a_stream(world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+	return match receiver {
+		Expr::MethodCall { receiver: below, .. } => check_core_call_on_over_a_stream(world, below),
+		else => check_core_a_stream_call(world, receiver),
+	}
+}
+
 /// **Where a lambda the callee fails through did fail** (#2736): it hands
 /// back a `Result` (`failing_lambdas`), naming what it fails with; a call
 /// that runs it to the end fails with that, at once, and so does a `catch`
@@ -1183,6 +1192,7 @@ fn check_core_call_on_failed_through(
 	on: ref Ty,
 	node: i64,
 	lazy: bool,
+	over_a_stream: bool,
 ) -> bool sync {
 	let mut failed = false
 	for at in through {
@@ -1207,9 +1217,10 @@ fn check_core_call_on_failed_through(
 		}
 		// **A step that fails over a walk whose elements already fail**
 		// (#2743, ADR-loop-failure-v2 D1): its `Result` carries both sets, the walk's
-		// failure handed on through it.
+		// failure handed on through it. So does a step over a stream's lines
+		// (#2929): a failed line goes on through it (ADR-chain-loop-v2 D6).
 		let below = sequence_failures(on)
-		if shape_failing_items(on) && below.len() > 0 {
+		if (shape_failing_items(on) || over_a_stream && shape_pauses(on)) && below.len() > 0 {
 			if below.contains("?") || thrown.contains("?") {
 				thrown = ["?"]
 			} else {
@@ -2347,6 +2358,7 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	if seq_throws && walks && !hands_back_a_sequence {
 		state.a_walk_of_a_failing_sequence(world, method, span)
+		state.a_walked_failure(on)
 	}
 	let written: String = f"{world.words.resolve(method)}"
 	if !sync_close {
@@ -2416,6 +2428,10 @@ fn check_core_call_on_described[H: CheckHost](
 	let outer_list_params = state.flow.open_list_params.clone()
 	state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args)
 	state.open_walk_copied_params(contract, args, items)
+	// **And a walk of pairs of them hands its lambda the pair** (#2942).
+	let pairs: Vec[i64] = state.open_pairs_of(receiver)
+	let outer_pair_params = state.flow.open_pair_params.clone()
+	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
 	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args)
@@ -2608,6 +2624,7 @@ fn check_core_call_on_described[H: CheckHost](
 			on,
 			node,
 			hands_back_a_sequence || race_first_ok_end,
+			check_core_call_on_over_a_stream(world, receiver),
 		)
 	}
 	if world.own.functions.contains_key(key) {
@@ -2637,8 +2654,9 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	state.flow.open_params = outer_params
 	state.flow.open_list_params = outer_list_params
+	state.flow.open_pair_params = outer_pair_params
 	state.flow.lent_params = outer_lent
-	state.open_walk_result(world, contract, args, items)
+	state.open_walk_result(world, contract, args, items, pairs)
 	state.flow.walk_lent = state.a_walk_that_lends(contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing

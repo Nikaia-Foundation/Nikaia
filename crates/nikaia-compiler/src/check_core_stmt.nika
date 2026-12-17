@@ -4476,6 +4476,8 @@ fn check_core_stmt_for[H: CheckHost](
 	// first use that types them clears it.
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
 	let written = check_core_expr(state, world, host, iter, span)
+	// A chain walked by the `for` is one loop: its steps are not kept (#3999).
+	state.a_chain_ended_in_place(iter)
 	if walked_empty.0 >= 0 {
 		state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone())
 	}
@@ -6842,6 +6844,14 @@ fn check_core_view_list_rebound(
 						}
 					}
 				}
+				// **Nor past a `let` of what keeps a walk of the list** (#4000):
+				// `ss.push(xs.iter().filter(..))` makes `ss` view the list.
+				for one in names {
+					let named = f"{world.words.resolve(one)}"
+					if check_core_holds_a_walk_of(state, world, block, named, name, later, last) {
+						return
+					}
+				}
 				let mut viewed = false
 				for one in names {
 					let named = f"{world.words.resolve(one)}"
@@ -6861,6 +6871,58 @@ fn check_core_view_list_rebound(
 			else => {},
 		}
 		later += 1
+	}
+}
+
+/// **Whether the binding `holder`, bound by the `let` at `from`, keeps a
+/// walk of the list `list`** (#4000): its type holds a sequence, and a
+/// statement after the `let`, up to the list's last use `last`, hands it an
+/// argument that reads the list, `ss.push(xs.iter().filter(..))`. The step
+/// walks the list itself, so the list must outlive it.
+fn check_core_holds_a_walk_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	holder: ref String,
+	list: ref String,
+	from: i64,
+	last: i64,
+) -> bool sync {
+	let found = state.binding(holder) ?? return false
+	if !check_core_ty_holds_a_seq(found.ty) {
+		return false
+	}
+	let mut at = from + 1
+	while at <= last {
+		for expr in visited_in_stmt(block.stmts[at].node) {
+			match expr {
+				Expr::MethodCall { receiver, args, .. } => {
+					if check_core_is_the_name(world, receiver, holder) {
+						let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+						for arg in args {
+							names_in(arg, world.words, read)
+						}
+						if read.contains(list) {
+							return true
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		at += 1
+	}
+	return false
+}
+
+/// Whether a type is or holds a sequence: `Vec[Seq[T]]`, `Seq[T]?`.
+fn check_core_ty_holds_a_seq(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { .. } => true,
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_core_ty_holds_a_seq(arg) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_core_ty_holds_a_seq(part) }),
+		Ty::Nullable(inner) => check_core_ty_holds_a_seq(inner),
+		else => false,
 	}
 }
 

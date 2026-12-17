@@ -1215,6 +1215,7 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.last_resolved = null
 	state.flow.receiver_from_text = state.made_from_text(world, receiver)
 	state.flow.walk_open = null
+	state.flow.walk_pair = []
 	state.flow.walk_lent = false
 	state.flow.text_slot = false
 	state.flow.text_walk = false
@@ -1270,6 +1271,8 @@ fn check_core_method_called[H: CheckHost](
 	}
 	let walk_open: i64? = state.flow.walk_open
 	state.flow.walk_open = null
+	let walk_pair: Vec[i64] = state.flow.walk_pair.clone()
+	state.flow.walk_pair = []
 	let walk_item: i64? = state.flow.walk_item
 	state.flow.walk_item = null
 	let walk_slices: i64? = state.flow.walk_slices
@@ -1303,6 +1306,10 @@ fn check_core_method_called[H: CheckHost](
 	match value {
 		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			// **Of an open number too** (#594): every number type copies.
+			// **Of pairs of them** (#2942): `zip` of two such walks.
+			if a_tuple(item) && walk_pair.len() > 0 {
+				state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.clone())
+			}
 			if item.is_open() && walk_open != null {
 				state.flow.open_walks.insert(id_of(expr) as i64, walk_open ?? 0)
 				if state.flow.walk_view {
@@ -1447,6 +1454,41 @@ fn check_core_method_called[H: CheckHost](
 							&& ((item.is_open() && open_items) || (!item.is_open() && (item.is_a_view() || !moves(item))))
 						if params.len() == 1 && copies {
 							state.facts.filter_patterns.insert(id_of(args[0]) as i64)
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	// **A chain ended where it is written is one loop** (#3999): `count`,
+	// `collect` and the rest over a step do not keep it, so its lambdas
+	// take no text.
+	if !check_core_method_a_lazy_step(name) {
+		match on {
+			Ty::Seq { .. } => state.a_chain_ended_in_place(receiver),
+			else => {},
+		}
+	}
+	// **A lambda a lazy step keeps takes the copies and the texts it reads**
+	// (#2933, #3999): the step is a value that may outlive the names around
+	// it, `ss.push(xs.iter().filter(fn(x) { x >= i }))` in a loop over `i`.
+	if check_core_method_a_lazy_step(name) && args.len() == 1 {
+		match on {
+			Ty::Seq { .. } => {
+				match args[0] {
+					Expr::Closure { params, body, .. } => {
+						// An owned text it reads goes with it, cloned where
+						// something reads it after the step (#3999).
+						let moved = state.a_lambda_a_step_moves(world, params, body)
+						if moved != null {
+							let lambda = id_of(args[0]) as i64
+							state.facts.moving_lambdas.insert(lambda)
+							for text in moved ?? [] {
+								state.facts.step_text_clones.insert((lambda, text.clone()))
+								state.a_text_a_step_takes(text, lambda, span)
+							}
 						}
 					},
 					else => {},
@@ -1702,6 +1744,18 @@ fn check_core_method_float_list(ty: ref Ty) -> bool {
 		Ty::Named { args, .. } => args.len() == 1 && a_float_type(args[0]),
 		else => false,
 	}
+}
+
+/// A step of a sequence that keeps its lambda and runs it later, item by
+/// item (Part II, `Seq`): the step is a value until something ends it.
+fn check_core_method_a_lazy_step(name: ref String) -> bool {
+	return name == "filter"
+		|| name == "map"
+		|| name == "take_while"
+		|| name == "skip_while"
+		|| name == "filter_map"
+		|| name == "flat_map"
+		|| name == "inspect"
 }
 
 /// A walk's method whose lambda is handed one item, and nothing beside it.

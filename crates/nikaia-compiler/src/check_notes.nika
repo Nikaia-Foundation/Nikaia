@@ -449,6 +449,12 @@ impl CheckState {
 		if listed != null && open_slice_of_numbers(local.ty.unseen()) {
 			self.flow.open_elements.insert(local.id, listed ?? 0)
 		}
+		// **Handed a pair of such walks' items, it is a tuple of those
+		// numbers** (#2942), as a `let` of a tuple of open numbers is.
+		let paired = self.flow.open_pair_params.remove(local.name)
+		if paired != null && a_tuple(local.ty.unseen()) {
+			self.flow.open_parts.insert(local.id, paired ?? [])
+		}
 		// **Handed a lent item, a tuple is a view of the walk's** (#626): a
 		// `let` that takes it apart binds views, a number among them read out.
 		// **A text handed so is a view of it** (#688), whose depth below

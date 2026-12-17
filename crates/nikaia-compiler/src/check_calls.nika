@@ -395,6 +395,15 @@ fn sequence_failures(ty: ref Ty) -> Vec[String] {
 	}
 }
 
+/// Whether a step of a walk pauses: a stream's, which a step over it hands
+/// its failed items on through (#2929).
+fn shape_pauses(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { pauses, .. } => pauses,
+		else => false,
+	}
+}
+
 /// Whether each element of a walk carries its step's failure (#2736).
 fn shape_failing_items(ty: ref Ty) -> bool {
 	return match ty {

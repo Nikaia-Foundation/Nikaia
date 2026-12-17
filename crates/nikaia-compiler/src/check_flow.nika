@@ -485,6 +485,17 @@ pub struct CheckFlow {
 	/// The parameters of a lambda such a walk hands its slices to, by name:
 	/// each is bound as a list of that open number.
 	pub open_list_params: collections::BTreeMap[String, i64],
+	/// **A walk whose items are pairs of open numbers** (ADR-285 D34,
+	/// #2942): `xs.iter().zip(ys.iter())` of two lists written in numbers,
+	/// by the call, and the entry of `open_numbers` each part is one of, or
+	/// `-1` for a part that is none.
+	pub open_pair_walks: collections::BTreeMap[i64, Vec[i64]],
+	/// The parameters of a lambda such a walk hands its pairs to, by name:
+	/// each is bound as a tuple of those open numbers.
+	pub open_pair_params: collections::BTreeMap[String, Vec[i64]],
+	/// What the method call just checked hands back: a walk of pairs of
+	/// these open numbers (`[]` for none).
+	pub walk_pair: Vec[i64],
 	/// What the method call just checked hands back: a walk of slices of
 	/// this open number.
 	pub walk_slices: i64?,
@@ -834,6 +845,9 @@ impl CheckFlow {
 			open_params: collections::BTreeMap(),
 			open_slice_walks: collections::BTreeMap(),
 			open_list_params: collections::BTreeMap(),
+			open_pair_walks: collections::BTreeMap(),
+			open_pair_params: collections::BTreeMap(),
+			walk_pair: [],
 			walk_slices: null,
 			walk_open: null,
 			walk_view: false,

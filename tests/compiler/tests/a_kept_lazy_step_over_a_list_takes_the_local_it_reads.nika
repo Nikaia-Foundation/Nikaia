@@ -1,4 +1,5 @@
-// Known defect: A kept lazy step whose lambda reads a local does not compile when the step outlives the local (#2933)
+// A lazy step kept past the loop that made it takes a copy of the number
+// its lambda reads (#2933): each `filter` keeps its own `i`.
 fn main() throws {
 	let xs = [1, 2, 3]
 	let mut ss = []

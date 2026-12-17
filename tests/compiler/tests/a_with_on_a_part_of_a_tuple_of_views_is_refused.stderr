@@ -1,0 +1,9 @@
+error[NK1173]: `with` needs the value itself, but this is only a view of a `P`.
+  --> tests/a_with_on_a_part_of_a_tuple_of_views_is_refused.nika:6:2
+   |
+ 6 | 	return match (e, d) { (E::A(p), E::B) => p with { x: 2 }, else => null }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `with` moves the fields it doesn't change out of the value, but a `ref P` only looks at a value something else keeps, and Nikaia never copies behind your back.
+   = help: Use the value itself instead of a view, or write `P { … }` with every field.
+1 type error

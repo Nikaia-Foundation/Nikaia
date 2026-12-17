@@ -50,7 +50,7 @@ pub fn project_write_locked_missing(root: &std::path::Path, book: &ProofsBook) -
 }
 
 pub(crate) fn project_write_locked_refusal(root: &std::path::Path, book: &ProofsBook) -> String {
-    let mut places: String = book.searched_at.iter().take(nikaia_std::count::of(PROJECT_WRITE_SHOWN)).map(|place| { format!("\n  asked at {}", proofs_shown(place, root)) }).collect();
+    let mut places: String = book.searched_at.iter().take(nikaia_std::count::of(PROJECT_WRITE_SHOWN)).map(move |place| { format!("\n  asked at {}", proofs_shown(place, root)) }).collect();
     if (book.searched_at.len() as i64) > PROJECT_WRITE_SHOWN { { use ::core::fmt::Write as _; let _ = places.write_fmt(format_args!("\n  and at {} other places", unsafe { nikaia_std::proven::sub::<i64>(book.searched_at.len() as i64, PROJECT_WRITE_SHOWN) })); }; }
     let why = match book.searched {
         0 => String::from("it holds entries no question asked"),
