@@ -499,11 +499,13 @@ impl EmitState {
 					&& !is_extern {
 						out.push(emit_item_owned(escaped_name(text), slots.len(), lowered_fields))
 					}
+				// The packages `lower-std` lowers are units of their own too
+				// (#4011): a file that copies such a struct calls its
+				// `__copied`, so the file that declares it writes one.
 				let copied_by = self.facts.struct_copies.len() > 0
 					|| emit_item_publishes_views(world, self.borrowing)
 				if self.borrowing.contains(text)
 					&& generics.is_empty()
-					&& !self.is_std
 					&& !is_extern
 					&& copied_by {
 						walk.copied.push(EmitCopied {
@@ -1479,6 +1481,11 @@ fn emit_item_copied_field(
 		return f"{at}.clone()"
 	}
 	if ty == "&'a str" {
+		// An element of a list of views is a `&&str`, which `copied`
+		// takes as it is: `(*x)` there is the lint `explicit_auto_deref`.
+		if at == "(*__nikaia_one)" {
+			return "keep.copied(__nikaia_one)"
+		}
 		return f"keep.copied({at})"
 	}
 	let either = "nikaia_std::either_text::EitherText<'a>"

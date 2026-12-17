@@ -2,17 +2,17 @@
 // Edit sv_lemma.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SvLemma {
-    pub schema: String,
-    pub def: i64,
-    pub other: i64,
-    pub a: SvRat,
-    pub b: SvRat,
-    pub sa: i64,
-    pub sb: i64,
+pub struct SvLemma<'a> {
+    pub(crate) schema: &'a str,
+    pub(crate) def: i64,
+    pub(crate) other: i64,
+    pub(crate) a: SvRat,
+    pub(crate) b: SvRat,
+    pub(crate) sa: i64,
+    pub(crate) sb: i64,
 }
 
-pub(crate) fn sv_lemma(schema: String, def: i64) -> SvLemma { SvLemma { schema, def, other: -1, a: sv_int(0), b: sv_int(0), sa: 0, sb: 0 } }
+pub(crate) fn sv_lemma(schema: &str, def: i64) -> SvLemma<'_> { SvLemma { schema, def, other: -1, a: sv_int(0), b: sv_int(0), sa: 0, sb: 0 } }
 
 pub(crate) fn sv_lm(k: &SvRat, name: &str) -> Option<SvLin> { sv_lin_scale(&sv_lin_var(name), k) }
 
@@ -35,7 +35,7 @@ pub(crate) fn sv_rat_abs(b: &SvRat) -> Option<SvRat> {
     Some(b.clone())
 }
 
-pub(crate) fn sv_lemma_formula(arena: &mut TermArena, defs: &[SvNl], l: &SvLemma) -> Option<i64> {
+pub(crate) fn sv_lemma_formula(arena: &mut TermArena, defs: &[SvNl], l: &SvLemma<'_>) -> Option<i64> {
     if l.def < 0 || l.def >= defs.len() as i64 { return None; }
     let t = unsafe { nikaia_std::proven::read(&defs, (l.def) as usize) };
     let m = &t.name;
@@ -43,7 +43,7 @@ pub(crate) fn sv_lemma_formula(arena: &mut TermArena, defs: &[SvNl], l: &SvLemma
     let y = &t.b;
     let zero = sv_int(0);
     let one = sv_int(1);
-    let s = &l.schema;
+    let s = l.schema;
     if s == "mono" || s == "pow2-mono" || s == "congruence" {
         if l.other < 0 || l.other >= defs.len() as i64 || unsafe { nikaia_std::proven::read(&defs, (l.other) as usize) }.op != t.op { return None; }
         let u = unsafe { nikaia_std::proven::read(&defs, (l.other) as usize) };
@@ -232,7 +232,7 @@ pub(crate) fn sv_nl_holds(defs: &[SvNl], values: &collections::BTreeMap<String, 
 
 pub(crate) fn sv_nl_same_place(t: &SvNl, u: &SvNl, values: &collections::BTreeMap<String, SvRat>) -> bool { t.op == u.op && sv_rat_cmp(&sv_real_named(values, &t.a), &sv_real_named(values, &u.a)) == 0 && sv_rat_cmp(&sv_real_named(values, &t.b), &sv_real_named(values, &u.b)) == 0 }
 
-pub(crate) fn sv_lemma_query(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma]) -> Option<SvCnf> {
+pub(crate) fn sv_lemma_query(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma<'_>]) -> Option<SvCnf> {
     let mut work = arena.clone();
     let mut all = facts.copy_owned();
     all.reserve(lemmas.iter().size_hint().0); for l in lemmas.iter() { all.push(match sv_lemma_formula(&mut work, defs, l) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -240,8 +240,15 @@ pub(crate) fn sv_lemma_query(arena: &TermArena, facts: &[i64], goal: i64, reals:
     sv_cnf_sorted(&work, &all, goal, reals, &mut why)
 }
 
-pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma], steps: &[SvStep]) -> Option<SvVerdict> {
+pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma<'_>], steps: &[SvStep]) -> Option<SvVerdict> {
     let cnf = match sv_lemma_query(arena, facts, goal, reals, defs, lemmas) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(sv_check(&cnf.query, steps))
+}
+
+impl<'a> SvLemma<'a> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> SvLemma<'k> {
+        SvLemma { schema: keep.copied(self.schema), def: self.def, other: self.other, a: self.a.clone(), b: self.b.clone(), sa: self.sa, sb: self.sb }
+    }
 }
 

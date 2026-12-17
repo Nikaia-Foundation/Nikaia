@@ -14508,7 +14508,6 @@ trace 5ErCmnKS74tATn3-+jXEQe*Tc/$^V)Asf]b4[(`s
 5Ix0pXs!wEFR:p~rP!kuPW:dZ/-zC!JwHkyI)B$x proved R(h8,h12,c0:1:1:1)
 5I}M0ChZY^C2`PVs8.oO~p3S8u92J5m*}^*{{V-G proved R(h20,h51,c1:1:0:1)
 5J)nJ8oM~jf~tsC:?6[}}r_R7D[}BhF==)kT2o.Y proved R(h19,h21,c0:1:1:1)
-5J32)K(yVl{Fv/:?BfuO*OkM(Gj}G:KOm_KdbPAu proved R(h6,h8,c0:1:1:1)
 5J95dTkr6!{n?9=e@aOOd`+3JkC=NB[{u-p+tc96 proved R(h16,h37,c1:1:0:1)
 5JF8V?6da2:0eh0Q#+=i7)saPqn)m@z7[:7r2JtX proved R(h17,h21,c0:1:1:1)
 5JTGxMSOJG?7lk6f*!DE{7X[$2+o)gZz0n^X{K(U proved R(h0,h7,h24,c2:1:0:1,c3:1:1:1)
@@ -29796,6 +29795,7 @@ Fk^ZSQSH[`/R55#wwd`.6GB?=f/M(0}-ko6XtJg1 proved R(h2,h15,c0:1:1:1)
 FkaA$QQIjaq(q]h+o^uEuSfL*j0NN91`)X!dn@#/ proved R(h0,h4,h6,c0:1:2:1,c1:1:3:1)
 FkaGPge-1UqQ?D3.IJN--aR9kdNr=Lar3mv?P~73 proved R(h5,h56,c0:1:1:1)
 Fkl*3oOG*2W.toWyEcA`:!)X.l+h/oaK30:+KN:w proved R(h3,h6,h28,c1:1:0:1,c2:1:3:1)
+FklhRxSnkyf9hW95+Y.d{#D$57{B}V]Pi.QWWh2] proved R(h1,h5,c1:1:0:1)
 Fkq9q9tJ:YVq9X`N*H$iS[D`NhZDBAp4}(40HSL_ proved R(h19,h59,c1:1:0:1)
 Fkyt@ypMy~s0JWOba!D-^!4nbn^+D`8@g!3x8G81 proved R(h0,h51,c0:1:1:1)
 Fk~Hn/m66(j9zvODZAc_8I/}XytNYqQ#RtyY9fs` proved R(h7,h10,c1:1:0:1)
@@ -36994,6 +36994,7 @@ Mh$Ap)M7@68Ag[$fEiNTsBf6jnSzzt8BOsXn8.Ag proved R(h50,h52,c0:1:1:1)
 Mh+_C0PD^sxvqi#IOMP+kbdz4!!d0Tv{KC=sa0o` proved R(h29,h49,c0:1:1:1)
 Mh2W=FO~t~:tk+W+P5?F^W@Km.UA.lTg/?DU+0W= proved R(h7,h104,h161,c0:1:1:1,c2:1:3:1)
 Mh4.+CYqDgW/^7tRI(%7kE{)S7G0VSvS[!/OHfgR refuted d1152921504606846976,1152921504606846977,1,1,1152921504606846976,0,1152921504606846976,1152921504606846976,4611686018427387902,1,0,0,0,0,0,0
+trace Mh5dm+`zW=}laB+O$sNy*4NN)WPaj2BW?V=i}bBS
 Mh6ex=AIB8^V/t4PctsGqr6P$:*3?OVxE(w3*cqe proved S11[R(h103)|R(h104)|R(h40,h62,h106,c2:1:1:1,c0:1:3:1)]
 Mh8Zrqaq`/_:3sVrB32t5yVwGQ/V-wq/r^e26qIy proved R(h1,h38,c1:1:0:1)
 Mh8ks.XbOGtQ_Rx/ZUOLcem.ERFWo7S+0MWuBp]n proved R(h37)
@@ -38286,7 +38287,6 @@ Nw:Qhbx`I/k7^x~KZYgqmDBYfS2o8_z3??!E{ve5 proved R(h0)
 trace NwAHO+g_`dLy`_Hdaxp9Codz6w%!E?k0^b:}g/14
 NwHv5m@BqK@9[%48o^[10Zi8YofbVt9IyK#+Zur{ unknown fourier-motzkin-2+sv-1
 Nw^utVDcL/(Lts75(-yK~BD^~n5/qsbvAq81w!mV proved R(h6,h33,c1:1:0:1)
-NwlDUJMY_9_A.?(pp$moukEtlnYvUct6A9~~h9=@ proved R(h1,h7,c1:1:0:1)
 NwsEHq~}bjw=YJt+93EaKkY3e`V2Z5YGJJz982w^ proved S0[R(h6,h33,c1:1:0:1)|S2[R(h2,h22,h30,h34,h37,c4:1:1:1,c5:1:3:1,c6:1:2:1,c7:1:0:1)|R(h13,h15,h38,c0:1:2:1,c1:1:3:1)]]
 NwsK{/07mAXiy1gcB`(-QO]L#P6{UM]5G^4v+nI^ proved R(h4,h45,c1:1:0:1)
 Nw~(qd$.~5o/^3EL[Ya)tN6fFPSRyhKCj]p@YrMl proved R(h6,h24,h34,c0:1:2:1,c1:1:3:1)
@@ -72826,7 +72826,6 @@ pU9Eh(CQz1cC)]]]Pm.5e:Z?tRUEeSj:iR=~ss`? proved R(h0,h23,h47,c0:1:1:1,c2:1:3:1)
 pU=UH)-j5`QvViAa^k%kr3$^e5_uE/LtYF$d^O~a proved R(h26,h43,c0:1:1:1)
 pUD4uQiVi_@[!}XJ{ay6_=FOze/HBNZ=W5dX%-o~ proved R(h0,h14,h44,c2:1:0:1,c3:1:1:1)
 pUEl^U^?usaPL!0/N/%r3[(3bI={?S:sUUO*P%u8 proved R(h1,h11,c0:1:1:1)
-trace pUKI#4A1Xhez7!N_u2f?ZqnDY+DT5sG[sH{9[ucc
 pUL5:z!MlAB2Se4IhUpzsUI9$]u~8HGTBoZ{-.JF proved R(h0,h4,h36,c0:1:1:1,c2:1:3:1)
 pUP#uUwf.V937GKHrbPzrz0F%dqK-7y$COJDQGYk refuted d-1,0,0,0,1,0,0,0
 pUSkxVuonR0=JBmI%j{Ohll!W-H+gtvSu6fBYYGO proved R(h6,h25,h42,c2:1:0:1,c1:1:3:1)
@@ -74090,7 +74089,6 @@ trace qeE3dsyk73z`a+#h9Y6umVw[5Ad-177p]WS6k%a1
 qeKh@m_N#?GFL(ZpE9X4G)Fv/2xICoc5nE.KXBdY proved R(h0,h13,c1:1:0:1)
 qeZYBegG*qgq(a.xkObWGxK7+Qw~%~H@O9]79tBy proved R(h2,h14,h34,c0:1:2:1,c1:1:3:1)
 qeaw?M0ibh~w+dEkW2V(}!KG9ySnRIa~fE5:F*yo proved R(h21,h61,c1:1:0:1)
-qec!uh6$zBuR@]hs=9^4}Oy@4?%d#Y/:[UxGt.CR proved R(h0,h13,c0:1:1:1)
 qedI5Z-7Cb8Hsr@u7iU0naG#TNZk_kn]ZI81[FC% refuted d0,2,0,0,0,0,0,0,0,0,0,0
 qedXGw~qcN[TkO:Uk^L3fK$=}=a-:A2w!Z:YixI1 unknown fourier-motzkin-2+sv-1
 qef^6ox9d1y2Xd764ocT.hZqq?7AIgF_Mh7GZX9} proved R(h12,h31,c1:1:0:1)

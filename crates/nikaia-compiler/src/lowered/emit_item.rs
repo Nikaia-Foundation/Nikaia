@@ -279,7 +279,7 @@ impl EmitState {
                 out.push("}\n");
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && hidden == 0 && !self.is_std && !is_extern { out.push(&emit_item_owned(&escaped_name(&text), slots.len() as i64, &lowered_fields)); }
                 let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
-                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
                 if by_hand {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
                     let applied = emit_angled(&emit_seeds_applied(0, hidden));
@@ -778,7 +778,10 @@ pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collectio
         if nikaia_std::list::contains(&scalars, &ty) { return Some(at); }
         return Some(format!("{}.clone()", at));
     }
-    if ty == "&'a str" { return Some(format!("keep.copied({})", at)); }
+    if ty == "&'a str" {
+        if at == "(*__nikaia_one)" { return Some(String::from("keep.copied(__nikaia_one)")); }
+        return Some(format!("keep.copied({})", at));
+    }
     let either = "nikaia_std::either_text::EitherText<'a>";
     if ty == either { return Some(format!("nikaia_std::either_text::EitherText::from(keep.copied(&{}))", at)); }
     let inner = nikaia_std::index::or(emit_item_copied_inner(ty, "Option<"), || nikaia_std::index::or(emit_item_copied_inner(ty, "Vec<"), || "".into()).into());

@@ -1392,3 +1392,17 @@ pub(crate) fn is_word_char(c: scalar) -> bool { is_lower(c) || c >= 'A' && c <= 
 
 pub(crate) fn is_lower(c: scalar) -> bool { c >= 'a' && c <= 'z' }
 
+impl<'a, 'a1> Declared<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Declared<'k, 'k> {
+        Declared { name: keep.copied(self.name), traits: self.traits.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect() }
+    }
+}
+
+impl<'a, 'a1, 'a2> Setting<'a, 'a1, 'a2> {
+    #[allow(dead_code)]
+    pub(crate) fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Setting<'k, 'k, 'k> {
+        Setting { name: keep.copied(self.name), ty: keep.copied(self.ty), default: keep.copied(self.default) }
+    }
+}
+

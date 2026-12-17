@@ -2,9 +2,9 @@
 // Edit sv_nl.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SvNlRun {
+pub struct SvNlRun<'a> {
     pub run: SvEngineRun,
-    pub lemmas: Vec<SvLemma>,
+    pub lemmas: Vec<SvLemma<'a>>,
     pub why: String,
 }
 
@@ -12,8 +12,9 @@ pub(crate) fn sv_nl_rounds() -> i64 { 24 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> Option<SvNlRun> {
-    let mut lemmas: Vec<SvLemma> = vec![];
+pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl], __keep: &'k nikaia_std::tether::Keep) -> Option<SvNlRun<'k>> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    let mut lemmas: Vec<SvLemma<'_>> = vec![];
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut work: i64 = 0;
     for _ in 0..sv_nl_rounds() {
@@ -43,7 +44,7 @@ pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: 
         }
         let mut added = 0;
         let mut served: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for l in sv_nl_candidates(defs, &values) {
+        for l in sv_nl_candidates(defs, &values, &__keep_frame) {
             if served.contains(&l.def) { continue; }
             let mut probe = arena.clone();
             let id = match sv_lemma_formula(&mut probe, defs, &l) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -53,7 +54,7 @@ pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: 
             if !truth {
                 seen.insert(key);
                 served.insert(l.def);
-                lemmas.push(l.clone());
+                lemmas.push((l).__copied(__keep));
                 added += 1;
             }
         }
@@ -205,38 +206,38 @@ pub(crate) fn sv_nl_isqrt(n: i64) -> Option<i64> {
     if r * r == n { Some(r) } else { None }
 }
 
-pub(crate) fn sv_nl_candidates(defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Vec<SvLemma> {
-    let mut out: Vec<SvLemma> = vec![];
+pub(crate) fn sv_nl_candidates<'k>(defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>, __keep: &'k nikaia_std::tether::Keep) -> Vec<SvLemma<'k>> {
+    let mut out: Vec<SvLemma<'_>> = vec![];
     for i in 0..defs.len() as i64 {
         let t = unsafe { nikaia_std::proven::read(&defs, (i) as usize) };
         let a = sv_real_named(values, &t.a);
         let b = sv_real_named(values, &t.b);
         for j in 0..defs.len() as i64 {
             if j != i && unsafe { nikaia_std::proven::read(&defs, (j) as usize) }.op == t.op {
-                let mut c = sv_lemma(String::from("congruence"), i);
+                let mut c = sv_lemma("congruence", i);
                 c.other = j;
                 out.push(c);
                 if t.op == "*" || t.op == "pow2" {
-                    let mut mono = sv_lemma(if t.op == "*" { String::from("mono") } else { String::from("pow2-mono") }, i);
+                    let mut mono = sv_lemma(if t.op == "*" { "mono" } else { "pow2-mono" }, i);
                     mono.other = j;
                     out.push(mono);
                 }
             }
         }
         if t.op == "*" {
-            out.push(sv_lemma(String::from("square"), i));
+            out.push(sv_lemma("square", i));
             for k in 0..3 {
-                let mut z = sv_lemma(String::from("zero"), i);
+                let mut z = sv_lemma("zero", i);
                 z.sa = k;
                 out.push(z);
             }
             for sa in [1, -1] {
                 for sb in [1, -1] {
-                    let mut sg = sv_lemma(String::from("sign"), i);
+                    let mut sg = sv_lemma("sign", i);
                     sg.sa = sa;
                     sg.sb = sb;
                     out.push(sg);
-                    let mut tg = sv_lemma(String::from("tangent"), i);
+                    let mut tg = sv_lemma("tangent", i);
                     tg.sa = sa;
                     tg.sb = sb;
                     tg.a = a.clone();
@@ -245,24 +246,24 @@ pub(crate) fn sv_nl_candidates(defs: &[SvNl], values: &collections::BTreeMap<Str
                 }
             }
             for k in 1..3 {
-                let mut pt = sv_lemma(String::from("point"), i);
+                let mut pt = sv_lemma("point", i);
                 pt.sa = k;
                 pt.a = if k == 1 { a.clone() } else { b.clone() };
                 out.push(pt);
             }
         } else if t.op == "/" {
-            let mut dp = sv_lemma(String::from("divpoint"), i);
+            let mut dp = sv_lemma("divpoint", i);
             dp.b = b.clone();
             out.push(dp);
         } else if t.op == "div" || t.op == "mod" {
-            let mut dv = sv_lemma(String::from("division"), i);
+            let mut dv = sv_lemma("division", i);
             dv.b = b.clone();
             out.push(dv);
         } else {
-            out.push(sv_lemma(String::from("pow2-neg"), i));
-            out.push(sv_lemma(String::from("pow2-low"), i));
-            out.push(sv_lemma(String::from("pow2-pos"), i));
-            let mut pp = sv_lemma(String::from("pow2-point"), i);
+            out.push(sv_lemma("pow2-neg", i));
+            out.push(sv_lemma("pow2-low", i));
+            out.push(sv_lemma("pow2-pos", i));
+            let mut pp = sv_lemma("pow2-point", i);
             pp.a = a.clone();
             out.push(pp);
         }
@@ -284,7 +285,8 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let __keep_11599 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs, &__keep_11599) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));

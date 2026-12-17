@@ -3992,10 +3992,11 @@ signature = "(a: i64, b: i64) -> i64?"
 
 [fn."sv_lemma"]
 sync = "inferred"
-keeps = ["schema"]
+returns = "schema: from schema"
 panics = false
 touches = []
-signature = "(keep schema: String, def: i64) -> SvLemma"
+views = ["schema: borrowed", "<result>: borrowed"]
+signature = "(schema: ref String, def: i64) -> SvLemma"
 
 [fn."sv_lemma_alethe"]
 pub = true
@@ -4276,7 +4277,7 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, reals: ref c
 sync = "inferred"
 panics = false
 touches = []
-views = ["defs: borrowed", "values: borrowed"]
+views = ["defs: borrowed", "values: borrowed", "<result>: tethered"]
 signature = "(defs: ref Vec[SvNl], values: ref collections::BTreeMap[String, SvRat]) -> Vec[SvLemma]"
 
 [fn."sv_nl_driven"]
@@ -4292,7 +4293,7 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed", "<result>: tethered"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, theory: String, reals: ref collections::BTreeSet[String], settings: String, defs: ref Vec[SvNl]) -> SvNlRun?"
 
 [fn."sv_nl_holds"]
@@ -6592,10 +6593,11 @@ hashes = true
 
 [type."SvLemma"]
 pub = true
-fields = ["pub schema: String", "pub def: i64", "pub other: i64", "pub a: SvRat", "pub b: SvRat", "pub sa: i64", "pub sb: i64"]
+fields = ["schema: ref String", "def: i64", "other: i64", "a: SvRat", "b: SvRat", "sa: i64", "sb: i64"]
 compares = true
 equates = true
 hashes = true
+tethered = ["schema"]
 
 [type."SvLin"]
 fields = ["terms: collections::BTreeMap[String, SvRat]", "c: SvRat"]
@@ -6652,6 +6654,7 @@ fields = ["pub run: SvEngineRun", "pub lemmas: Vec[SvLemma]", "pub why: String"]
 compares = true
 equates = true
 hashes = true
+tethered = ["lemmas"]
 
 [type."SvNlValue"]
 variants = ["Value(SvRat)", "Free", "Overflow"]

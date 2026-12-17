@@ -128,3 +128,31 @@ pub fn read_head<'a>(written: &Written<'a, 'a>) -> Read<'a, 'a, 'a, 'a> {
 // this was written - see `contracts::sync`.
 pub(crate) fn refused(why: &str) -> Read<'_, '_, '_, '_> { Read { refused: why, method: "", target: "", length: 0, keep_alive: false, headers: vec![] } }
 
+impl<'a, 'a1> Field<'a, 'a1> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Field<'k, 'k> {
+        Field { name: keep.copied(self.name), value: keep.copied(self.value) }
+    }
+}
+
+impl<'a, 'a1> Written<'a, 'a1> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Written<'k, 'k> {
+        Written { words: self.words.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect(), fields: self.fields.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect() }
+    }
+}
+
+impl<'a> Header<'a> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Header<'k> {
+        Header { name: self.name.clone(), value: keep.copied(self.value) }
+    }
+}
+
+impl<'a, 'a1, 'a2, 'a3> Read<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Read<'k, 'k, 'k, 'k> {
+        Read { refused: keep.copied(self.refused), method: keep.copied(self.method), target: keep.copied(self.target), length: self.length, keep_alive: self.keep_alive, headers: self.headers.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect() }
+    }
+}
+

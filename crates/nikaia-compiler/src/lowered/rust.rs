@@ -657,3 +657,24 @@ pub(crate) fn kept<'r>(found: Vec<Found<'r>>) -> Vec<RustItem<'r>> {
     all
 }
 
+impl<'a, 'a1> Part<'a, 'a1> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Part<'k, 'k> {
+        Part { name: keep.copied(self.name), ty: keep.copied(self.ty) }
+    }
+}
+
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Fun<'k, 'k, 'k, 'k, 'k, 'k> {
+        Fun { name: keep.copied(self.name), generics: keep.copied(self.generics), calls: self.calls.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect(), wheres: keep.copied(self.wheres), pauses: self.pauses, parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), result: keep.copied(self.result) }
+    }
+}
+
+impl<'a, 'a1, 'a2, 'a3> Rec<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Rec<'k, 'k, 'k, 'k> {
+        Rec { what: keep.copied(self.what), name: keep.copied(self.name), parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), derives: self.derives.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect() }
+    }
+}
+

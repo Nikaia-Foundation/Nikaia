@@ -34,13 +34,13 @@ use std::collections
 /// where the schema reads them, another term `other`, the numbers `a`, `b`
 /// and the choices `sa`, `sb`.
 pub struct SvLemma {
-	pub schema: String,
-	pub def: i64,
-	pub other: i64,
-	pub a: SvRat,
-	pub b: SvRat,
-	pub sa: i64,
-	pub sb: i64,
+	schema: String,
+	def: i64,
+	other: i64,
+	a: SvRat,
+	b: SvRat,
+	sa: i64,
+	sb: i64,
 }
 
 /// A lemma of `schema` over the term `def`, with nothing else read.

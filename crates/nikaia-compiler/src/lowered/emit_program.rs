@@ -57,8 +57,11 @@ impl EmitState {
             }
         }
         if !walk.copied.is_empty() {
-            out.push(&emit_item_copied_all(&walk.copied));
-            out.push("\n");
+            let copies = emit_item_copied_all(&walk.copied);
+            if copies != "" {
+                out.push(&copies);
+                out.push("\n");
+            }
             walk.copied = vec![];
         }
         self.emit_program_tether_wrappers(world, &walk, out);

@@ -75,6 +75,13 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+impl<'a> TextLines<'a> {
+    #[allow(dead_code)]
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> TextLines<'k> {
+        TextLines { rest: keep.copied(self.rest) }
+    }
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn text_lines_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
