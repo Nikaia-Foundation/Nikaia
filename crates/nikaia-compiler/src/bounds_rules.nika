@@ -135,7 +135,7 @@ fn rules_candidates(
 	beside: ref Vec[ref BoundsBeside],
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
-) -> (Vec[BoundsRule], collections::BTreeSet[String]) {
+) -> (Vec[BoundsRule], collections::BTreeSet[String], collections::BTreeMap[String, String]) {
 	// **A `pub` field is a candidate where every write to it is in the
 	// build** (ADR-prover-found-facts-v1 D3): its type is not `pub`, or the package is a
 	// program no other package imports. A field, `pub` or not, is a
@@ -293,7 +293,7 @@ fn rules_candidates(
 		}
 	}
 	if lists.is_empty() {
-		return ([], collections::BTreeSet())
+		return ([], collections::BTreeSet(), types)
 	}
 	// **What a method of such a type writes, its own type's methods aside**:
 	// they are checked themselves, so a call to one writes nothing here.
@@ -800,7 +800,7 @@ fn rules_candidates(
 			unread.insert(name.clone())
 		}
 	}
-	return (out, unread)
+	return (out, unread, types)
 }
 
 /// **The positions the program reads into its lists, and off what**
@@ -2774,11 +2774,15 @@ fn rules_settle(
 	}
 	let owner = rules_owner_of(program, body, words)
 	let roots = rules_roots(owner, args, walk.shape, context.around.rules, words)
-	if roots.is_empty() {
+	let locals = rules_element_locals(owner, args, body, roots, context, words)
+	if roots.is_empty() && locals.is_empty() {
 		return found
 	}
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
 	for (_, of) in roots {
+		owners.insert(of.clone())
+	}
+	for (_, of) in locals {
 		owners.insert(of.clone())
 	}
 	let mut held: Vec[BoundsRule] = []
@@ -2821,7 +2825,67 @@ fn rules_settle(
 	}
 	walk.rules = given
 	walk.rule_roots = roots
+	walk.rule_locals = locals
 	return found
+}
+
+/// **The values a body reads out of a list, of a type with rules** (#3974):
+/// each name a `for` binds over a list field of a value of known type, or
+/// a `let` binds to one element of it, once and not `mut`
+/// (`rules_typed_loops`), whose type has candidates and which is no root.
+/// A found rule holds of every value of its type, so it holds of such a
+/// name from where it is bound (`rules_local_given`); a proof walk only
+/// assumes it there.
+fn rules_element_locals(
+	owner: ref String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	roots: ref collections::BTreeMap[String, String],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in context.around.rules {
+		owners.insert(rule.owner.clone())
+	}
+	if owners.is_empty() {
+		return out
+	}
+	let mut typed = rules_typed(args, body, owner, collections::BTreeSet(), context, words)
+	let before = typed.clone()
+	rules_typed_loops(
+		body,
+		context.around.rule_types,
+		shape_bound_counts(args, body, context.around, words),
+		typed,
+		words,
+	)
+	for (name, of) in typed {
+		if !before.contains_key(name) && !roots.contains_key(name) && owners.contains(of) {
+			out.insert(name.clone(), of.clone())
+		}
+	}
+	return out
+}
+
+/// **The rules of a value read out of a list, where it is bound** (#3974):
+/// of each name of `names` that is one of `rule_locals`, the rules of its
+/// type, as of a root at the start of a body.
+fn rules_local_given(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	names: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+) {
+	if walk.rule_locals.is_empty() {
+		return
+	}
+	for symbol in names {
+		let name = words.resolve(symbol)
+		let owner = walk.rule_locals.get(name)?.clone() ?? continue
+		rules_give(walk, facts, name, owner, true, true, nothing_changed(), [])
+	}
 }
 
 /// Whether `--bounds-trace` asks about a line inside `body`.

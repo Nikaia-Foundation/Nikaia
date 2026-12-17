@@ -59,6 +59,7 @@ fn bounds_around(
 		frames: collections::BTreeMap(),
 		rules: [],
 		rules_unread: collections::BTreeSet(),
+		rule_types: collections::BTreeMap(),
 		held: collections::BTreeMap(),
 		held_reads: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
@@ -142,6 +143,7 @@ fn bounds_around(
 	let rules = rules_candidates(program, beside, context, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1
+	context.around.rule_types = rules.2
 	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).

@@ -1177,7 +1177,7 @@ impl SvSimplex {
             let mut i: i64 = 0;
             while ((i) as usize) < row.cols.len() {
                 { let __nikaia_pushed = match u32::try_from(*unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) }).ok() { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::push(&mut cols, __nikaia_pushed) } };
-                { let __nikaia_pushed = match (*(&row.ks[(i) as usize])).narrow() { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::push(&mut ks, __nikaia_pushed) } };
+                { let __nikaia_pushed = match (*unsafe { nikaia_std::proven::read(&row.ks, (i) as usize) }).narrow() { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::push(&mut ks, __nikaia_pushed) } };
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
             out.push(SvRow { cols, ks, constant: 0 });
@@ -1231,7 +1231,7 @@ impl SvSimplex {
         let mut i: i64 = 0;
         while ((i) as usize) < row.cols.len() {
             let v = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) };
-            if v == b { d = (*(&row.ks[(i) as usize])).neg(); } else { sum = sv_big_delta_add(&sum, &sv_big_delta_scale((&self.big_values[nikaia_std::index::at(v)]), (&row.ks[(i) as usize]), &one)); }
+            if v == b { d = (*unsafe { nikaia_std::proven::read(&row.ks, (i) as usize) }).neg(); } else { sum = sv_big_delta_add(&sum, &sv_big_delta_scale((&self.big_values[nikaia_std::index::at(v)]), unsafe { nikaia_std::proven::read(&row.ks, (i) as usize) }, &one)); }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         sv_big_delta_scale(&sum, &one, &d)
@@ -1306,7 +1306,7 @@ impl SvSimplex {
         let mut i: i64 = 0;
         while ((i) as usize) < row.cols.len() {
             let v = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) };
-            let positive = (*(&row.ks[(i) as usize])).sign() > 0;
+            let positive = (*unsafe { nikaia_std::proven::read(&row.ks, (i) as usize) }).sign() > 0;
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if v == b { continue; }
             let can_rise = !(&self.upper[nikaia_std::index::at(v)]).set || sv_big_delta_cmp_small((&self.big_values[nikaia_std::index::at(v)]), &unsafe { nikaia_std::proven::read(&self.upper, (v) as usize) }.value) < 0;

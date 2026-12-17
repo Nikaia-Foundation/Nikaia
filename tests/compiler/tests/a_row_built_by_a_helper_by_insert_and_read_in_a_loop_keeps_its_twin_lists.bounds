@@ -1,4 +1,4 @@
-bounds in tests/a_row_built_by_a_helper_by_insert_and_read_in_a_loop_keeps_its_twin_lists.nika: 12 indexes, 10 proved; 13 operations, 9 proved
+bounds in tests/a_row_built_by_a_helper_by_insert_and_read_in_a_loop_keeps_its_twin_lists.nika: 12 indexes, 12 proved; 13 operations, 9 proved
     19  x.cols[i]             proved
     22  i += 1                proved
     32  x.ks[at]              proved
@@ -15,11 +15,11 @@ bounds in tests/a_row_built_by_a_helper_by_insert_and_read_in_a_loop_keeps_its_t
     73  at -= 1               proved
     75  10 - i                proved
     91  t += row.ks[i].abs()  checked: a counter the loop on line 90 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    91  row.ks[i]             checked: the length of another list, which bounds the loop and not this index (#388)
+    91  row.ks[i]             proved
     92  i += 1                proved
    102  self.rows[0]          proved
    106  t += row.ks[i].abs()  checked: a counter the loop on line 105 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-   106  row.ks[i]             checked: the length of another list, which bounds the loop and not this index (#388)
+   106  row.ks[i]             proved
    107  i += 1                proved
    117  table.rows[0]         proved
    118  table.rows[1]         proved

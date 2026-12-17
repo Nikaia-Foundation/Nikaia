@@ -58,7 +58,7 @@ pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<Str
 
 pub(crate) fn rules_rounds() -> i64 { 8 }
 
-pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>) {
+pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>) {
     let mut a_program = false;
     for item in program.items.iter() {
         match &item.node {
@@ -152,7 +152,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
-    if lists.is_empty() { return (vec![], collections::BTreeSet::new()); }
+    if lists.is_empty() { return (vec![], collections::BTreeSet::new(), types); }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (owner, _) in lists.iter() { owners.insert(nikaia_std::block::Text::from(owner.to_string())); }
     let mut every_field = lists.copy_owned();
@@ -396,7 +396,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         let at = match nikaia_std::text::find_first(&name, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
         if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
-    (out, unread)
+    (out, unread, types)
 }
 
 pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
@@ -1607,9 +1607,11 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     if context.around.rules.is_empty() { return found; }
     let owner = rules_owner_of(program, body, words);
     let roots = rules_roots(&owner, args, &walk.shape, &context.around.rules, words);
-    if roots.is_empty() { return found; }
+    let locals = rules_element_locals(&owner, args, body, &roots, context, words);
+    if roots.is_empty() && locals.is_empty() { return found; }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, of) in roots.iter() { owners.insert(nikaia_std::block::Text::from(of.to_string())); }
+    for (_, of) in locals.iter() { owners.insert(nikaia_std::block::Text::from(of.to_string())); }
     let mut held: Vec<BoundsRule> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let tracing = rules_traced_body(&walk, body);
     for of in owners.iter() {
@@ -1635,7 +1637,33 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     for rule in held.iter() { if reached.contains(nikaia_std::index::as_text(&rule.a)) || reached.contains(nikaia_std::index::as_text(&rule.b)) { given.push(rule.clone()); } }
     walk.rules = given;
     walk.rule_roots = roots;
+    walk.rule_locals = locals;
     found
+}
+
+pub(crate) fn rules_element_locals(owner: &str, args: &[FnArg], body: &Block, roots: &collections::BTreeMap<String, String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+    let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for rule in context.around.rules.iter() { owners.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
+    if owners.is_empty() { return out; }
+    let mut typed = rules_typed(args, body, owner, &collections::BTreeSet::new(), context, words);
+    let before = typed.copy_owned();
+    rules_typed_loops(body, &context.around.rule_types, &shape_bound_counts(args, body, &context.around, words), &mut typed, words);
+    for (name, of) in typed.iter() { if !before.contains_key(nikaia_std::index::as_text(&name)) && !roots.contains_key(nikaia_std::index::as_text(&name)) && owners.contains(nikaia_std::index::as_text(&of)) { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
+    out
+}
+
+pub(crate) fn rules_local_given<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) {
+    if walk.rule_locals.is_empty() { return; }
+    for symbol in names.iter() {
+        let symbol = *symbol;
+        let name = words.resolve(symbol);
+        let owner = match match walk.rule_locals.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        rules_give(walk, facts, name, &owner, true, true, &nothing_changed(), &vec![]);
+    }
 }
 
 pub(crate) fn rules_traced_body<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, body: &Block) -> bool {

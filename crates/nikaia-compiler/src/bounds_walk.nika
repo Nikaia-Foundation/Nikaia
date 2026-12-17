@@ -529,6 +529,10 @@ struct BoundsWalk {
 	/// line of this body; `bounding_traced` shows those a goal left open
 	/// names the lists of.
 	rule_lost: Vec[(BoundsRule, String)],
+	/// **The values the body reads out of a list, of a type with rules**
+	/// (#3974): by name, the type whose rules `rules_local_given` gives
+	/// where the name is bound.
+	rule_locals: collections::BTreeMap[String, String],
 	/// **The rules each loop around the walk was given at its head**, as
 	/// the value they hold of (`self` or a value a builder builds) and the
 	/// rule's index, innermost last (`rules_loop_entry`, #1925, #2063):
@@ -1192,6 +1196,7 @@ fn bounding_new(
 		rule_method: String(),
 		trace_why: collections::BTreeMap(),
 		rule_lost: [],
+		rule_locals: collections::BTreeMap(),
 		rule_loops: [],
 		pair_pending: [],
 		pair_extra: [],
@@ -8825,6 +8830,7 @@ fn bounding_stmt(
 		Stmt::Let { names, ty, value, .. } => {
 			bounding_let(walk, names, ty, value, facts, context, program, words, ask)
 			rules_pair_built(walk, facts, names, value, words)
+			rules_local_given(walk, facts, names, words)
 			return false
 		},
 		Stmt::Comptime { name, value, .. } => {
@@ -13380,6 +13386,7 @@ fn bounding_for(
 		bounding_forget(walk, inner, bound)
 		inner.ints.remove(bound)
 	}
+	rules_local_given(walk, inner, bindings, words)
 	for (x, e) in entered {
 		let v = walk.arena.var(x)
 		let n = walk.arena.var(name)
