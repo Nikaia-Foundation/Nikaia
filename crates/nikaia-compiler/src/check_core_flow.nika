@@ -2878,7 +2878,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// A `join` in it is under this `catch` (ADR-async-v7 D40).
 	let task_held = state.flow.task_held
 	state.flow.task_held = false
-	let answers = check_core_expr(state, world, host, guarded_expr, span)
+	let mut answers = check_core_expr(state, world, host, guarded_expr, span)
 	state.flow.task_held = task_held
 	state.flow.task_probe = probing
 	for task in past {
@@ -3022,6 +3022,18 @@ fn check_core_flow_try_catch[H: CheckHost](
 		}
 	}
 	let value = literal ?? parts_built ?? handled
+	// **A `collect` guarded beside the collection it builds is that
+	// collection** (ADR-collections-v4 D35, #4002): `xs.iter().map(f).collect()
+	// catch { HashSet() }` builds the set the handler hands back, as a
+	// declaration of it does, and the handler's holes take the items.
+	if !leaves && !value.fits(answers) {
+		match state.collect_by_use(world, answers, value, guarded_expr) {
+			built => {
+				answers = check_core_flow_collected_filled(built, answers)
+			},
+			null => {},
+		}
+	}
 	// **A fallback of literals fits what the guarded half answers**
 	// (ADR-285 D24, #3453): `one(5) catch { 300 }` of a `u8` is `NK1116`,
 	// as `let x: u8 = 300` is, and so is a part of a tuple.
@@ -3163,6 +3175,29 @@ fn check_core_flow_try_catch[H: CheckHost](
 		)
 	}
 	return Ty::Unknown
+}
+
+/// **The collection a guarded `collect` builds** (#4002): `built`, the
+/// handler's, with each part it leaves open taken from the items of
+/// `listed`, the list the walk would build.
+fn check_core_flow_collected_filled(built: ref Ty, listed: ref Ty) -> Ty sync {
+	let made = named_arguments_of(listed)
+	let (name, parts) = match built {
+		Ty::Named { name, args, view } => if view || made.len() != 1 { return built.clone() } else {
+			(name.clone(), args.clone())
+		},
+		else => return built.clone(),
+	}
+	let items: Vec[Ty] = if parts.len() == 2 {
+		match made[0] {
+			Ty::Tuple(pair) => pair.clone(),
+			else => return built.clone(),
+		}
+	} else {
+		[made[0].clone()]
+	}
+	let full = Ty::Named { name: name, args: items, view: false }
+	return the_types_meet_with_holes(built, full) ?? built.clone()
 }
 
 /// **`async(race) { … }`** (ADR-async-v7 D44, #1237): each statement one

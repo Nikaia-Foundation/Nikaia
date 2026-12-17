@@ -1,0 +1,24 @@
+// A map over a range joined by `if` or `match` with a chain over a list is one value, whatever lambda or function each maps with and whichever steps each takes (#4007, ADR-chain-loop-v2 D7).
+fn f(x: i64) -> i64 { x * 2 }
+
+fn g(x: i64) -> i64 { x + 1 }
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let c = true
+	let ys = if c { (0..<4).map(f) } else { xs.iter().map(g) }
+	for y in ys { println(y) }
+	let zs = if c { (0..<4).map(fn(x) { x * 2 }) } else { xs.iter().map(g) }
+	for z in zs { println(z) }
+	let ws = if !c { (0..<4).map(fn(x) { x * 2 }) } else { xs.iter().map(g) }
+	println(ws.count())
+	let vs = match c {
+		true => xs.iter().map(fn(x) { x + 1 }),
+		false => xs.iter().map(g),
+	}
+	println(vs.collect().len())
+	let us = if c { (0..<4).filter(fn(x) { x > 1 }) } else { xs.iter().map(g) }
+	for u in us { println(u) }
+	let ts = if c { (0..<4).map(f) } else { xs.iter().cloned() }
+	println(ts.count())
+}

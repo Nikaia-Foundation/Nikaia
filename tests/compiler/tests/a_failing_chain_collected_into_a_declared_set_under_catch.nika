@@ -1,0 +1,50 @@
+// A failing chain collected into a declared HashSet or HashMap and guarded by `catch` builds that collection, pausing or not, and a failure reaches the `catch` (#4002, ADR-collections-v4 D35).
+use std::collections
+use std::time
+
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn f(x: i64) -> i64 throws {
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn sf(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 2, 3]
+	let bad: Vec[i64] = [1, -2]
+	let a: collections::HashSet[i64] = xs.iter().map(fn(x) { f(x) }).collect() catch { collections::HashSet() }
+	println(f"{a.len()} {a.contains(6)}")
+	let b: collections::HashSet[i64] = xs.iter().map(fn(x) { sf(x) }).collect() catch { collections::HashSet() }
+	println(f"{b.len()} {b.contains(6)}")
+	let c: collections::HashMap[i64, i64] = xs.iter().map(fn(x) { (x, f(x)) }).collect() catch { collections::HashMap() }
+	println(f"{c.len()} {c[3] ?? 0}")
+	let d: collections::HashMap[i64, i64] = xs.iter().map(fn(x) { (x, sf(x)) }).collect() catch { collections::HashMap() }
+	println(f"{d.len()} {d[3] ?? 0}")
+	let e: collections::HashSet[i64] = bad.iter().map(fn(x) { f(x) }).collect() catch {
+		println("caught")
+		collections::HashSet()
+	}
+	println(f"{e.len()}")
+	let g: collections::HashSet[i64] = bad.iter().map(fn(x) { sf(x) }).collect() catch {
+		println("caught")
+		collections::HashSet()
+	}
+	println(f"{g.len()}")
+	let h: collections::HashMap[i64, i64] = bad.iter().map(fn(x) { (x, sf(x)) }).collect() catch {
+		println("caught")
+		collections::HashMap()
+	}
+	println(f"{h.len()}")
+}

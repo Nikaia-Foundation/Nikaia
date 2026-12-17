@@ -354,7 +354,11 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
         Ty::Named { name: owner, .. } => resolve_method(world, &format!("{}::{}", owner, name)),
         _ => None,
     };
-    if typed.is_some() {
+    let advances_a_walk = match (on, receiver) {
+        (Ty::Seq { .. }, Expr::Variable(..)) => name == "next" || name == "nth",
+        _ => false,
+    };
+    if advances_a_walk { count = 1; } else if typed.is_some() {
         let resolved: CheckResolved<'_> = match typed { Some(__nikaia_value) => __nikaia_value, None => return };
         count = 1;
         all = resolved.contract.mutates;

@@ -1,0 +1,10 @@
+// A walk bound by `let mut` and advanced with `next` or `nth` runs (#4001, ADR-iterator-v2 D2).
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut it = xs.iter()
+	println(it.next() ?? 0)
+	let mut ys = (0..<3).map(fn(x) { x * 2 })
+	println(ys.nth(1) ?? 0)
+	let mut zs = xs.iter().map(fn(x) { x + 10 })
+	println(zs.next() ?? 0)
+}

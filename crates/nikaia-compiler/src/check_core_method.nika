@@ -567,7 +567,17 @@ fn check_core_method_changes(
 		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}"),
 		else => null,
 	}
-	if typed != null {
+	// **A walk advanced changes its binding** (ADR-iterator-v2 D2: `next`
+	// takes `mut self`; #4001): `it.next()` and `it.nth(n)` on a walk need
+	// `let mut it`, as `v.push(x)` needs `let mut v`. Only a name of the walk
+	// itself: `a.scalars.nth(0)` advances a walk made there.
+	let advances_a_walk = match (on, receiver) {
+		(Ty::Seq { .. }, Expr::Variable(..)) => name == "next" || name == "nth",
+		else => false,
+	}
+	if advances_a_walk {
+		count = 1
+	} else if typed != null {
 		let resolved: CheckResolved = typed ?? return
 		count = 1
 		all = resolved.contract.mutates

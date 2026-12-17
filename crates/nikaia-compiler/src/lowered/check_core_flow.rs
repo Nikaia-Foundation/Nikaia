@@ -1727,7 +1727,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
-    let answers = check_core_expr(state, world, host, guarded_expr, span);
+    let mut answers = check_core_expr(state, world, host, guarded_expr, span);
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
@@ -1838,6 +1838,12 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         }
     }
     let value = nikaia_std::index::or(literal, || nikaia_std::index::or(parts_built, || handled.into()).into());
+    if !leaves && !value.fits(&answers) {
+        match state.collect_by_use(world, &answers, &value, guarded_expr) {
+            Some(ref built) => { answers = check_core_flow_collected_filled(built, &answers); },
+            None => { },
+        }
+    }
     if !leaves {
         match tail_value_of(handler) {
             Some(tail) => {
@@ -1904,6 +1910,24 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     }
     if !answers.is_unknown() { state.expect_type(world, &value.owned(), &answers, span, "catch", &mut |found, wanted| { format!("This `catch` hands back `{}`, but the value it guards is `{}`.", found, wanted) }); }
     Ty::Unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_collected_filled(built: &Ty, listed: &Ty) -> Ty {
+    let made = named_arguments_of(listed);
+    let (name, parts) = match built {
+        Ty::Named { name, args, view } => { let view = *view; if view || made.len() != 1 { return built.clone(); } else { (nikaia_std::block::Text::from(name.to_string()), args.copy_owned()) } },
+        _ => return built.clone(),
+    };
+    let items: Vec<Ty> = if parts.len() == 2 {
+        match unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
+            Ty::Tuple(pair) => pair.copy_owned(),
+            _ => return built.clone(),
+        }
+    } else { vec![(*unsafe { nikaia_std::proven::read(&made, (0) as usize) }).clone()] };
+    let full = Ty::Named { name, args: items, view: false };
+    nikaia_std::index::or(the_types_meet_with_holes(built, &full), || built.clone().into())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

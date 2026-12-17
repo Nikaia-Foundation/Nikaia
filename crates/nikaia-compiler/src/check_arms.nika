@@ -107,32 +107,62 @@ fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
 		// **Two kept chains meet as a lending one only where both lend**
 		// (ADR-chain-loop-v2 D7, #2899): the enum of their states lends
 		// where each state does.
-		(Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { shape: other, .. }) => {
+		(Ty::Seq { item, is_sync: own_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { item: other_item, is_sync: other_sync, shape: other, .. }) => {
+			// `sync` too: a chain over a list beside one whose lambda says
+			// nothing of pausing is not claimed `sync` (ADR-172 D1).
+			let is_sync = own_sync && other_sync
+			// **An item a use types takes the other's** (#4007): `map fn(x)
+			// { x * 2 }` over a range makes items of an open integer, which
+			// meet a chain's `i64` items at `i64`.
+			let met_item = the_types_meet_with_holes(item, other_item) ?? return null
+			// **And at the words both have** (Part III, `ends`, `sized`,
+			// `replays`, #4007): a chain with a `filter` beside one without
+			// is walked from the back, or its length known, by neither.
+			let both = shape.clone() with {
+				ends: shape.ends && other.ends,
+				sized: shape.sized && other.sized,
+				replays: shape.replays && other.replays,
+				lends: false,
+			}
+			let both_other = other.clone() with {
+				ends: both.ends,
+				sized: both.sized,
+				replays: both.replays,
+				lends: false,
+			}
 			let plain = Ty::Seq {
-				item: item.clone(),
+				item: met_item.clone(),
 				is_sync: is_sync,
 				pauses: pauses,
 				fails: fails.clone(),
 				resumes: resumes.clone(),
 				parallel: parallel,
-				shape: shape.clone() with { lends: false },
+				shape: both.clone(),
 			}
 			let other_plain = match b {
-				Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => Ty::Seq {
-					item: item.clone(),
+				Ty::Seq { pauses, fails, parallel, .. } => Ty::Seq {
+					item: met_item.clone(),
 					is_sync: is_sync,
 					pauses: pauses,
 					fails: fails.clone(),
 					resumes: resumes.clone(),
 					parallel: parallel,
-					shape: other.clone() with { lends: false },
+					shape: both_other,
 				},
 				else => b.clone(),
 			}
 			if plain != other_plain {
 				return null
 			}
-			if shape.lends && other.lends { a.clone() } else { plain }
+			Ty::Seq {
+				item: met_item,
+				is_sync: is_sync,
+				pauses: pauses,
+				fails: fails.clone(),
+				resumes: resumes.clone(),
+				parallel: parallel,
+				shape: both with { lends: shape.lends && other.lends },
+			}
 		},
 		else => {
 			if a != b {
@@ -439,10 +469,10 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 	let mut index = 0
 	while index < shown.len() {
 		let one = shown[index].clone()
-		if index + 1 == shown.len() {
-			listed = f"{listed} and {one}"
-		} else if index == 0 {
+		if index == 0 {
 			listed = one.clone()
+		} else if index + 1 == shown.len() {
+			listed = f"{listed} and {one}"
 		} else {
 			listed = f"{listed}, {one}"
 		}

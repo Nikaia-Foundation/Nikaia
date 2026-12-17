@@ -1,0 +1,8 @@
+// A walk advanced with `next` or `nth` changes its binding, so a plain `let` of it is NK1139, before rustc (#4001, ADR-iterator-v2 D2).
+fn main() throws {
+	let xs = [1, 2, 3]
+	let it = xs.iter()
+	print(it.next() ?? 0)
+	let ys = (0..<3).map(fn(x) { x * 2 })
+	println(ys.nth(1) ?? 0)
+}
