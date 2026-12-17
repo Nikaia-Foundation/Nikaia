@@ -782,6 +782,16 @@ impl CheckState {
         let node = id_of(receiver) as i64;
         if self.flow.open_walks.contains_key(&node) { return; }
         match receiver {
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                let mut open: Vec<i64> = vec![];
+                for n in self.open_numbers_in(world, start) { open.push(n); }
+                for n in self.open_numbers_in(world, end) { open.push(n); }
+                if open.is_empty() { return; }
+                self.open_numbers_joined(&open);
+                let walked = self.open_root(*unsafe { nikaia_std::proven::read(&open, (0) as usize) });
+                self.flow.open_walks.insert(node, walked);
+            },
             Expr::ListLit { items, .. } => {
                 let mut all_numbers = !items.is_empty();
                 for item in items.iter() { if all_numbers && !self.number_shaped(world, item) { all_numbers = false; } }

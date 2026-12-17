@@ -1109,6 +1109,25 @@ impl CheckState {
 			return
 		}
 		match receiver {
+			// **A range between open numbers walks that number** (ADR-285
+			// D1, #2947): `(0..<n).map(fn(i) { i * 2 }).sum()` hands `n`'s
+			// number to the lambda and on to the sum, as a `for` over the
+			// range binds it (`check_core_stmt_for_a_range`).
+			Expr::Range { start, end, .. } => {
+				let mut open: Vec[i64] = []
+				for n in self.open_numbers_in(world, start) {
+					open.push(n)
+				}
+				for n in self.open_numbers_in(world, end) {
+					open.push(n)
+				}
+				if open.len() == 0 {
+					return
+				}
+				self.open_numbers_joined(open)
+				let walked = self.open_root(open[0])
+				self.flow.open_walks.insert(node, walked)
+			},
 			Expr::ListLit { items, .. } => {
 				let mut all_numbers = items.len() > 0
 				for item in items {
