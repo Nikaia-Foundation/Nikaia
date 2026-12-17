@@ -1,0 +1,14 @@
+// Known defect: A method called directly on a package's generic type does not bind its `T` (#3993)
+use compiler_tests
+
+// `StoreShelf[T]` and its `impl Store[T]` live in the package
+// (src/generic_trait_of_a_package.nika); the call is made on the type itself,
+// not through a bound, so the receiver `StoreShelf[String]` binds `T` and the
+// literal is handed over as a `String`.
+
+fn main() throws {
+	let mut s = compiler_tests::empty_store_shelf()
+	s.put("a")
+	s.put("b")
+	println(s.count())
+}

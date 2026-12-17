@@ -100,14 +100,14 @@ signature = "(ref self, keep item: T)"
 sync = true
 panics = false
 touches = []
-signature = "(ref self) -> i64"
+signature = "[T](self: ref StoreShelf[T]) -> i64"
 
 [fn."StoreShelf::put"]
 sync = true
 keeps = ["item"]
 panics = false
 touches = []
-signature = "[T](ref mut self, keep item: T)"
+signature = "[T](mut self: ref StoreShelf[T], keep item: T)"
 
 [fn."TraitKeepBesideSink::put"]
 pub = true

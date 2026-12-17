@@ -192,7 +192,17 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
             None => None,
         }, || "Self".into());
         let self_name: String = String::from("self");
-        params.push((self_name, Ty::Named { name: owner, args: vec![], view: subject.is_ref }));
+        let mut subject_ty = Ty::Named { name: owner, args: vec![], view: subject.is_ref };
+        match itself {
+            None => { },
+            Some(written) => {
+                match written {
+                    Ty::Named { name, args, .. } => { if !args.is_empty() { subject_ty = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: subject.is_ref }; } },
+                    _ => { },
+                }
+            },
+        }
+        params.push((self_name, subject_ty));
         mutates = subject.is_mut && subject.is_ref;
     }
     #[allow(unused_mut)] let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;

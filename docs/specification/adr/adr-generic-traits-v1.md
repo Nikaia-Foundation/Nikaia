@@ -118,7 +118,7 @@ nothing, since they have no body. A trait without brackets is unchanged.
 In a bound, `[M: Map[String, i64]]`, and in an `impl`'s head, `impl
 Map[String, i64] for Registry`. A generic trait named without its arguments,
 with too few or too many, or a trait without parameters named with brackets,
-is `NK1397`.
+is `NK1399`.
 
 ### D3 — An argument is a type, or a type parameter declared where the trait is named.
 

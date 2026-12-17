@@ -1,0 +1,33 @@
+// ADR-generic-traits-v1 D2: a generic trait is named with its arguments, in a
+// bound and in an `impl`'s head, and a trait without parameters without
+// brackets; each other count is NK1399.
+
+trait Store[T] {
+	fn count(self) -> i64
+}
+
+trait Summarize {
+	fn summary(self) -> String
+}
+
+struct Shelf {
+	items: Vec[i64],
+}
+
+impl Store for Shelf {
+	fn count(self) -> i64 {
+		return self.items.len()
+	}
+}
+
+fn size[S: Store](s: S) -> i64 {
+	return s.count()
+}
+
+fn show[S: Summarize[i64]](s: S) -> String {
+	return s.summary()
+}
+
+fn main() throws {
+	println("not reached")
+}
