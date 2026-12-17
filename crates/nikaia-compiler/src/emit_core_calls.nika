@@ -835,18 +835,50 @@ fn emit_stream_pushes_into(
 	}
 }
 
+/// **What a state of a chain whose step pauses over a plain sequence walks**
+/// (ADR-233 D1, #2927): the sequence's cursor (1) where its first step is the
+/// one that pauses, a kept chain's `next` (2) otherwise.
+fn emit_paused_over(facts: ref CheckFacts, steps: ref Vec[(Expr, String, Vec[Expr])]) -> i64 {
+	if steps.is_empty() {
+		return 2
+	}
+	let first = emit_call_pausing_entry(facts, steps[0].2)
+	if first.0 == 1 && (first.1 == "then" || first.1 == "then_filter") {
+		return 1
+	}
+	return 2
+}
+
+/// Whether a step of such a chain pauses and fails: its state's items are
+/// then results (ADR-loop-failure-v2 D1, #3047).
+fn emit_paused_fails(facts: ref CheckFacts, steps: ref Vec[(Expr, String, Vec[Expr])]) -> bool {
+	for (_, named, args) in steps {
+		if args.len() == 0 {
+			continue
+		}
+		let pausing = named == "then"
+			|| named == "then_filter"
+			|| emit_call_pausing_entry(facts, args).0 != 0
+		if pausing && facts.failing_lambdas.contains(node_key(args[0])) {
+			return true
+		}
+	}
+	return false
+}
+
+
 /// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
 /// #2899, #2927): one variant per chain, and the enum's own `next`, which
 /// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
 /// turn where every state lends. Each state answers the two traits declared
 /// here, in the block of the enum, which no other code sees.
-fn emit_stream_enum(count: i64) -> String {
-	return emit_stream_enum_named(count, "__NikaiaOneOf", true)
-}
-
-/// **The enum of a block's list of pushed chains** (#2932): `emit_stream_enum`
-/// called `name`, with the two traits where `traits` (the block's first).
-fn emit_stream_enum_named(count: i64, name: ref String, traits: bool) -> String {
+/// **The enum of a block's list of pushed chains** (#2932) is one called
+/// `name`, with the two traits where `traits` (the block's first).
+/// **Of chains whose step pauses over a plain sequence** (`paused`, ADR-233
+/// D1, #2994): their states never fail, so the enum's `next` hands out the
+/// item itself and its consumers are `emit_paused_consumers`, as one such
+/// state's own are.
+fn emit_stream_enum_named(count: i64, name: ref String, traits: bool, paused: bool) -> String {
 	let mut params: Vec[String] = []
 	let mut variants: Vec[String] = []
 	let mut nexts: Vec[String] = []
@@ -856,9 +888,15 @@ fn emit_stream_enum_named(count: i64, name: ref String, traits: bool) -> String 
 	for at in 0..<count {
 		params.push(f"T{at}")
 		variants.push(f"V{at}(T{at})")
-		nexts.push(if at == 0 { "T0: __NikaiaNext" } else {
-			f"T{at}: __NikaiaNext<Item = T0::Item, Error = T0::Error>"
-		})
+		if paused {
+			nexts.push(if at == 0 { "T0: __NikaiaNext<Error = ::core::convert::Infallible>" } else {
+				f"T{at}: __NikaiaNext<Item = T0::Item, Error = ::core::convert::Infallible>"
+			})
+		} else {
+			nexts.push(if at == 0 { "T0: __NikaiaNext" } else {
+				f"T{at}: __NikaiaNext<Item = T0::Item, Error = T0::Error>"
+			})
+		}
 		lends.push(f"T{at}: __NikaiaLend")
 		stepped.push(f"Self::V{at}(s) => s.__nikaia_next().await")
 		lent.push(f"Self::V{at}(s) => s.__nikaia_lend().await")
@@ -867,8 +905,13 @@ fn emit_stream_enum_named(count: i64, name: ref String, traits: bool) -> String 
 	let declared = if traits {
 		"trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
 	} else { "" }
-	let consumers = emit_stream_consumers("T0::Item", "T0::Error")
-	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> {name}<{named}> {{ async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} {consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> {name}<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+	let mut consumers = emit_stream_consumers("T0::Item", "T0::Error")
+	let mut next = f"async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} "
+	if paused {
+		consumers = emit_paused_consumers("T0::Item")
+		next = f"async fn next(&mut self) -> Option<T0::Item> {{ match match self {{ {stepped.join(", ")} }} {{ None => None, Some(Ok(__nikaia_item)) => Some(__nikaia_item), Some(Err(__nikaia_error)) => match __nikaia_error {{}} }} }} "
+	}
+	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> {name}<{named}> {{ {next}{consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> {name}<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
 }
 
 /// **A kept chain's own consumers** (ADR-chain-loop-v2 D7, #2927): `collect`,
@@ -6284,12 +6327,10 @@ impl EmitState {
 			if steps.is_empty() {
 				return false
 			}
-			let first = emit_call_pausing_entry(self.facts, steps[0].2)
-			let over = if first.0 == 1 && (first.1 == "then" || first.1 == "then_filter") {
-				1
-			} else {
-				2
-			}
+			// **Joined by an `if`, a `match` or a list, it is its variant of
+			// the enum** (#2994), as a chain over a stream is.
+			let variant = walk.stream_variants.remove(node_key(on)) ?? -1
+			let one_of = walk.stream_enums.remove(node_key(on)) ?? "__NikaiaOneOf"
 			self.emit_stream_state(
 				world,
 				walk,
@@ -6298,9 +6339,9 @@ impl EmitState {
 				root,
 				steps,
 				false,
-				-1,
-				"__NikaiaOneOf",
-				over,
+				variant,
+				one_of,
+				emit_paused_over(self.facts, steps),
 				depth,
 				flow,
 				scope,
@@ -6418,12 +6459,12 @@ impl EmitState {
 		if values.len() < 2 {
 			return false
 		}
+		let (one_kind, paused) = self.emit_joined_kind(world, values)
+		if !one_kind {
+			return false
+		}
 		let mut receivers: Vec[i64] = []
 		for value in values {
-			let mut steps: Vec[(Expr, String, Vec[Expr])] = []
-			if self.emit_stream_value_steps(world, value, steps) == null {
-				return false
-			}
 			match value {
 				Expr::MethodCall { receiver, .. } => {
 					if walk.stream_variants.contains_key(node_key(receiver)) {
@@ -6439,7 +6480,7 @@ impl EmitState {
 			walk.stream_variants.insert(receiver, at)
 			at += 1
 		}
-		out.push(f"{{ {emit_stream_enum_named(values.len(), one_of, traits)}")
+		out.push(f"{{ {emit_stream_enum_named(values.len(), one_of, traits, paused)}")
 		return true
 	}
 
@@ -6589,9 +6630,20 @@ impl EmitState {
 	) -> bool sync throws {
 		let mut first: Vec[(Expr, String, Vec[Expr])] = []
 		let mut second: Vec[(Expr, String, Vec[Expr])] = []
-		let first_root = self.emit_stream_value_steps(world, then_value, first) ?? return false
-		let second_root = self.emit_stream_value_steps(world, else_value, second) ?? return false
-		out.push(f"{{ {emit_stream_enum(2)}if ")
+		let (first_root, first_over) = self.emit_joined_steps(world, then_value, first)
+			?? return false
+		let (second_root, second_over) = self.emit_joined_steps(world, else_value, second)
+			?? return false
+		// **Two chains whose step pauses over a plain sequence too**
+		// (#2994), each a state of its own kind.
+		let (one_kind, paused) = self.emit_joined_kind(
+			world,
+			[then_value.clone(), else_value.clone()],
+		)
+		if !one_kind {
+			return false
+		}
+		out.push(f"{{ {emit_stream_enum_named(2, "__NikaiaOneOf", true, paused)}if ")
 		self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
 		out.push(" { __NikaiaOneOf::V0(")
 		self.emit_stream_state(
@@ -6604,7 +6656,7 @@ impl EmitState {
 			true,
 			-1,
 			"__NikaiaOneOf",
-			0,
+			first_over,
 			depth,
 			flow,
 			scope,
@@ -6620,7 +6672,7 @@ impl EmitState {
 			true,
 			-1,
 			"__NikaiaOneOf",
-			0,
+			second_over,
 			depth,
 			flow,
 			scope,
@@ -6648,6 +6700,68 @@ impl EmitState {
 		}
 	}
 
+	/// **The steps of `value` as one of chains joined into an enum**
+	/// (ADR-chain-loop-v2 D7): a chain over a stream (0), or a chain whose
+	/// step pauses over a plain sequence (#2994), with what its state walks
+	/// (`emit_paused_over`); the root, and that, or `null` where it is
+	/// neither.
+	fn emit_joined_steps(
+		ref self,
+		world: ref EmitWorld,
+		value: ref Expr,
+		mut steps: Vec[(Expr, String, Vec[Expr])],
+	) -> (Expr, i64)? {
+		let streamed: Expr? = self.emit_stream_value_steps(world, value, steps)
+		if streamed != null {
+			return (streamed ?? return null, 0)
+		}
+		steps = []
+		let root: Expr = match value {
+			Expr::MethodCall { receiver, method, args, .. } => self.emit_paused_kept_steps(
+				world,
+				receiver,
+				emit_text(world, method),
+				args,
+				steps,
+			) ?? return null,
+			else => return null,
+		}
+		if steps.is_empty() {
+			return null
+		}
+		return (root, emit_paused_over(self.facts, steps))
+	}
+
+	/// **Whether chains joined into one enum are of one kind** (#2994):
+	/// every one over a stream, or every one paused over a plain sequence,
+	/// each failing or none; `paused` is whether they are the second
+	/// kind and none fails, the enum's flavor (`emit_stream_enum_named`).
+	fn emit_joined_kind(
+		ref self,
+		world: ref EmitWorld,
+		values: ref Vec[Expr],
+	) -> (bool, bool) {
+		let mut streams = 0
+		let mut pauses = 0
+		let mut fails = 0
+		for value in values {
+			let mut steps: Vec[(Expr, String, Vec[Expr])] = []
+			let (_, over) = self.emit_joined_steps(world, value, steps) ?? return (false, false)
+			if over == 0 {
+				streams += 1
+			} else {
+				pauses += 1
+				if emit_paused_fails(self.facts, steps) {
+					fails += 1
+				}
+			}
+		}
+		if streams > 0 && pauses > 0 || fails > 0 && fails < pauses {
+			return (false, false)
+		}
+		return (true, pauses > 0 && fails == 0)
+	}
+
 	/// **A chain over a stream's lines kept as a value is a state the
 	/// compiler writes** (ADR-chain-loop-v2 D7, #2899): a chain not walked
 	/// where it is made (pushed into a list, held in a field or a tuple,
@@ -6661,7 +6775,7 @@ impl EmitState {
 	/// call is a kept chain or stream itself (`kept_stream_steps`): its own
 	/// `next` is the cursor, and its items are values (#2927). Where
 	/// `joined`, or a `variant` of 0 or more puts it into that variant of
-	/// the enum `emit_stream_enum` declared, the state answers that enum's
+	/// the enum `emit_stream_enum_named` declared, the state answers that enum's
 	/// traits. A line that leaves `next` is copied, since its walk holds it
 	/// past the turn; a chain that hands the lines on as they are also lends
 	/// each for one turn (`lend`), which a walk the checker found lending
@@ -6967,7 +7081,11 @@ impl EmitState {
 		// `next` around it would be one more future per turn (+0.5 % of a
 		// joined chain's collect).
 		if joined || variant >= 0 {
-			out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> Option<Result<{item}, {error}>> {{ {next} }} }} ")
+			// The trait hands out results, also where the state's own `next`
+			// hands out the item (a step that pauses over a plain sequence,
+			// #2994): the enum unwraps them.
+			let stepped = f"loop {{ {heads}let __nikaia_item = {pulled}; {body}return Some({handed}); }} None"
+			out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> Option<Result<{item}, {error}>> {{ {stepped} }} }} ")
 			if still {
 				out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
 			}
