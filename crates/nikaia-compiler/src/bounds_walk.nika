@@ -520,6 +520,10 @@ struct BoundsWalk {
 	rule_open: Vec[i64],
 	rule_open_at: i64,
 	rule_method: String,
+	/// **Why each goal of the statement `--bounds-trace` asks about stayed
+	/// open** (#3974), by the goal: the rows `bounding_trace_why` wrote,
+	/// which `bounding_traced` shows under the goal.
+	trace_why: collections::BTreeMap[i64, Vec[String]],
 	/// **The rules the settle found lost, with the row of the walk that
 	/// lost them** (#3491): filled only where `--bounds-trace` asks about a
 	/// line of this body; `bounding_traced` shows those a goal left open
@@ -1186,6 +1190,7 @@ fn bounding_new(
 		rule_open: [],
 		rule_open_at: -1,
 		rule_method: String(),
+		trace_why: collections::BTreeMap(),
 		rule_lost: [],
 		rule_loops: [],
 		pair_pending: [],
@@ -2218,6 +2223,10 @@ fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, prov
 	if proved {
 		return
 	}
+	let why = walk.trace_why.get(goal)?.clone() ?? []
+	for row in why {
+		bounding_trace_row(walk, row.clone())
+	}
 	// **The found rules this goal names that the type does not hold**
 	// (#3491): each with where the walk that checked it lost it.
 	let text = walk.arena.text(goal)
@@ -2376,7 +2385,80 @@ fn bounding_proves_as(
 	if !proved && walk.checking && walk.trace.len() == 2 {
 		bounding_rule_open(walk, goal)
 	}
+	if !proved && bounding_tracing(walk) {
+		bounding_trace_why(walk, facts, goal, ask)
+	}
 	return proved
+}
+
+/// **Why a goal of the statement `--bounds-trace` asks about stayed open**
+/// (#3974): the parts of the goal the facts asked do not prove; where the
+/// budget of the nearest facts (ADR-prover-walk-v1 D7) left connected facts
+/// out, which and whether the goal follows with them; and the names of the
+/// goal no fact asked reads, of which nothing is known. Asked of the solver
+/// itself, so the walk's answers and the book are not touched.
+fn bounding_trace_why(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if walk.trace_why.contains_key(goal) {
+		return
+	}
+	let mut rows: Vec[String] = []
+	let most = if facts.facts.len() <= most_facts() { most_facts() } else { most_facts_again() }
+	let known = bounding_known_of(walk, facts, goal, most)
+	let mut parts: Vec[i64] = []
+	prover_conjuncts(walk.arena, goal, parts)
+	if parts.len() > 1 {
+		let mut open: Vec[String] = []
+		for part in parts {
+			if !ask(walk.arena, known, part) {
+				open.push(walk.arena.text(part))
+			}
+		}
+		if !open.is_empty() {
+			rows.push(f"    open part: {open.join(", ")}")
+		}
+	}
+	if facts.facts.len() > most {
+		let reach = bounding_nearest(walk, facts, goal, facts.facts.len())
+		let taken = bounding_nearest(walk, facts, goal, most)
+		let mut cut: Vec[String] = []
+		for k in 0..<facts.facts.len() {
+			if reach[k] && !taken[k] {
+				cut.push(walk.arena.text(facts.facts[k]))
+			}
+		}
+		if !cut.is_empty() {
+			let all = bounding_known_of(walk, facts, goal, facts.facts.len())
+			let verdict = if ask(walk.arena, all, goal) {
+				"proves it: the budget cut a fact it needs"
+			} else {
+				"does not prove it either"
+			}
+			rows.push(
+				f"    budget: {cut.len()} connected facts past the {most} nearest were left out, and with them the goal {verdict}: {cut.join(", ")}",
+			)
+		}
+	}
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(goal, read)
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for fact in known {
+		walk.arena.variables(fact, named)
+	}
+	let mut unknown: Vec[String] = []
+	for name in read {
+		if !named.contains(name) {
+			unknown.push(name.clone())
+		}
+	}
+	if !unknown.is_empty() {
+		rows.push(f"    nothing known of: {unknown.join(", ")}")
+	}
+	walk.trace_why.insert(goal, rows)
 }
 
 /// **A goal a checking walk left open, under `--bounds-trace`** (#3491):

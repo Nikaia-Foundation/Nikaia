@@ -223,6 +223,14 @@ the first 48 are asked. Below 48 held facts all are asked (#1500). A
 dropped fact can only fail to prove, never prove wrongly, so the choice is
 free; the connected facts are the ones the goal can use.
 
+*Amended 2026-12-17 (#3974):* where a goal of the line `--bounds-trace` asks
+about stays open, the trace says what cut it: the parts of the goal the facts
+asked do not prove (`open part`), the names of it no fact asked reads
+(`nothing known of`), and where connected facts were left past the nearest
+asked, how many and whether the goal follows with them (`budget`). Those
+questions go to the solver itself, outside the walk's answers and the book,
+so tracing changes no proof.
+
 The cost of a question stays bounded by 48 facts; selecting them is linear in
 the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
 measured against the binary before it: `check --bounds` of the slowest tool
