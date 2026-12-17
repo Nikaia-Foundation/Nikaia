@@ -6105,7 +6105,7 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         let e = bounding_rename(walk, facts, x);
         entered.push_in((nikaia_std::block::Text::from(x.to_string()), e, ends_below), nikaia_std::block::place::Block);
     }
-    let kept = rules_loop_entry(walk, &facts, changed, &mut &mut *ask);
+    let kept = rules_loop_entry(walk, &facts, changed, body, words, &mut &mut *ask);
     bounding_loop_change(walk, facts, changed, cands);
     rules_loop_give(walk, facts, &kept, changed);
     for fact in invariant.iter() {
@@ -7408,7 +7408,7 @@ pub(crate) fn bounding_compound<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, facts: &mut BoundsFacts, cands: &[String], invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     bounding_expr(walk, iter, facts, context, program, words, &mut &mut *ask);
     let changed = bounding_changed(body, context, words);
-    let kept = rules_loop_entry(walk, &facts, &changed, &mut &mut *ask);
+    let kept = rules_loop_entry(walk, &facts, &changed, body, words, &mut &mut *ask);
     let mut counted = false;
     let mut name: String = String::from(""); #[allow(clippy::redundant_locals)] let kept = kept;
     let mut low: Option<i64> = None;

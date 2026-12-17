@@ -10668,7 +10668,7 @@ fn bounding_while(
 		let e = bounding_rename(walk, facts, x)
 		entered.push((x.clone(), e, ends_below))
 	}
-	let kept = rules_loop_entry(walk, facts, changed, ask)
+	let kept = rules_loop_entry(walk, facts, changed, body, words, ask)
 	bounding_loop_change(walk, facts, changed, cands)
 	rules_loop_give(walk, facts, kept, changed)
 	for fact in invariant {
@@ -13091,7 +13091,7 @@ fn bounding_for(
 ) {
 	bounding_expr(walk, iter, facts, context, program, words, ask)
 	let changed = bounding_changed(body, context, words)
-	let kept = rules_loop_entry(walk, facts, changed, ask)
+	let kept = rules_loop_entry(walk, facts, changed, body, words, ask)
 	// `for k in low..<high`: the binding, its ends as terms, and whether the
 	// range takes its end.
 	let mut counted = false

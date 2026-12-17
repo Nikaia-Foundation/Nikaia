@@ -777,6 +777,22 @@ fn rules_candidates(
 			}
 		}
 	}
+	// **Only what a check asks for** (ADR-369 D4 as amended on 2026-12-17):
+	// an `index` or `result` rule of `a` below `b` is a candidate only where
+	// a position into `b` is read off `a`, or off what is written into a
+	// list that is (`rules_demanded`); the others no check reads. An
+	// `index` rule of a list below itself stays: it bounds the values read
+	// off it too, which an addition or a field set from them needs.
+	let demanded = rules_demanded(program, words)
+	let mut asked: Vec[BoundsRule] = []
+	for rule in out {
+		if (rule.kind != "index" && rule.kind != "result")
+			|| (rule.kind == "index" && rule.a == rule.b)
+			|| demanded.contains(f"{rule.a}|{rule.b}") {
+				asked.push(rule.clone())
+			}
+	}
+	out = asked
 	let mut unread: collections::BTreeSet[String] = collections::BTreeSet()
 	for name in dropped {
 		let at = name.find(".") ?? continue
@@ -785,6 +801,273 @@ fn rules_candidates(
 		}
 	}
 	return (out, unread)
+}
+
+/// **The positions the program reads into its lists, and off what**
+/// (ADR-369 D4 as amended on 2026-12-17), as `a|b`: an index into a field
+/// `b` (`x.b[e]`, or `swap`, `remove`, `insert`, `truncate` of it) is read
+/// off each field `a` and each method `a` its index names, through the
+/// locals, loop variables and parameters of methods it is bound to; and
+/// what may be written into a list `a` read so (a push, an element set,
+/// a method's `return`) is read off what that names, until nothing is
+/// added. An `index` or `result` rule `a|b` no such read asks for proves
+/// no check, and is not a candidate.
+fn rules_demanded(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
+	// What each field, each method's result and each method's parameter
+	// (`m#k`) may be given, by the names it is read off.
+	let mut flows: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let named = name ?? continue
+				rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, .. } => {
+							let named = name ?? continue
+							rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	// What is written into a list read as positions is read so too.
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut next: Vec[String] = reads.iter().map(fn(r) { r.clone() }).collect()
+	while !next.is_empty() {
+		let pair = next.pop() ?? break
+		if out.contains(pair) {
+			continue
+		}
+		out.insert(pair.clone())
+		let at = pair.find("|") ?? continue
+		let a = pair.before(at.start).clone()
+		let b = pair.after(at.end).clone()
+		for from in flows.get(a)?.clone() ?? collections::BTreeSet() {
+			let more = f"{from}|{b}"
+			if !out.contains(more) {
+				next.push(more)
+			}
+		}
+	}
+	return out
+}
+
+/// `rules_demanded` of one function `name` with parameters `args`.
+fn rules_demanded_fn(
+	name: ref String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut reads: collections::BTreeSet[String],
+	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+) {
+	// Each local by the names its value is read off: a parameter by
+	// itself, `m#k`.
+	let mut locals: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (k, arg) in args.iter().enumerate() {
+		let mut from: collections::BTreeSet[String] = collections::BTreeSet()
+		from.insert(f"{name}#{k}")
+		locals.insert(words.resolve(arg.name).clone(), from)
+	}
+	// Twice, so that a local a loop writes after its read is known there.
+	rules_demanded_locals(body, words, locals)
+	rules_demanded_locals(body, words, locals)
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Index { base, index, .. } => {
+				let into = rules_demanded_field(base, words) ?? continue
+				for from in rules_demanded_names(index, words, locals) {
+					reads.insert(f"{from}|{into}")
+				}
+			},
+			Expr::MethodCall { receiver, method, args: given, .. } => {
+				let called = words.resolve(method).clone()
+				let into = rules_demanded_field(receiver, words)
+				if into != null {
+					let field = into ?? ""
+					let by_position = called == "swap" || called == "remove"
+						|| called == "insert" || called == "truncate"
+						|| called == "swap_remove" || called == "set"
+					let writes = called == "push" || called == "insert" || called == "set"
+						|| called == "extend"
+					for (k, arg) in given.iter().enumerate() {
+						let names = rules_demanded_names(arg, words, locals)
+						// `insert(at, value)`, `set(at, value)`: the first is
+						// a position, the last is written.
+						let last = k + 1 == given.len()
+						if by_position && (!writes || !last) {
+							for from in names {
+								reads.insert(f"{from}|{field}")
+							}
+						}
+						if writes && (last || called == "push" || called == "extend") {
+							rules_demanded_flow(flows, field, names)
+						}
+					}
+				}
+				// What a call hands a method's parameter.
+				for (k, arg) in given.iter().enumerate() {
+					rules_demanded_flow(
+						flows,
+						f"{called}#{k}",
+						rules_demanded_names(arg, words, locals),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	rules_demanded_writes(name, body, words, locals, flows)
+}
+
+/// **The locals of `block` by what each is read off**: a `let`, a `for`'s
+/// bindings by what it walks, a local set again by what it is set to.
+fn rules_demanded_locals(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut locals: collections::BTreeMap[String, collections::BTreeSet[String]],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				let from = rules_demanded_names(value, words, locals)
+				for n in names {
+					rules_demanded_flow(locals, words.resolve(n), from)
+				}
+			},
+			Stmt::For { bindings, iter, .. } => {
+				let from = rules_demanded_names(iter, words, locals)
+				for n in bindings {
+					rules_demanded_flow(locals, words.resolve(n), from)
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Variable(n, _) => {
+						let from = rules_demanded_names(value, words, locals)
+						rules_demanded_flow(locals, words.resolve(n), from)
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_demanded_locals(inner, words, locals)
+		}
+	}
+}
+
+/// **What is written into each field and handed back by `name`**: an
+/// element set (`x.a[i] = v`), the field set whole, each `return`.
+fn rules_demanded_writes(
+	name: ref String,
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, value, .. } => {
+				let into = match target {
+					Expr::Index { base, .. } => rules_demanded_field(base, words),
+					else => rules_demanded_field(target, words),
+				}
+				if into != null {
+					rules_demanded_flow(
+						flows,
+						into ?? "",
+						rules_demanded_names(value, words, locals),
+					)
+				}
+			},
+			Stmt::Return(value) => {
+				let given = value ?? continue
+				rules_demanded_flow(flows, name, rules_demanded_names(given, words, locals))
+			},
+			Stmt::Expr(e) => {
+				match e {
+					Expr::Return(value, _) => {
+						let given = value ?? continue
+						rules_demanded_flow(flows, name, rules_demanded_names(given, words, locals))
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_demanded_writes(name, inner, words, locals, flows)
+		}
+	}
+	// A body's last expression is handed back too.
+	let last = block.stmts.last() ?? return
+	match last.node {
+		Stmt::Expr(e) => rules_demanded_flow(flows, name, rules_demanded_names(e, words, locals)),
+		else => {},
+	}
+}
+
+/// The field `x.f` names, else none.
+fn rules_demanded_field(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	match expr {
+		Expr::Field { name, .. } => return words.resolve(name).clone(),
+		else => return null,
+	}
+}
+
+/// **What `expr` is read off**: each field it names, each method it calls
+/// and what each local it names is read off.
+fn rules_demanded_names(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for e in visited_in_expr(expr) {
+		match e {
+			Expr::Field { name, .. } => {
+				out.insert(words.resolve(name).clone())
+			},
+			Expr::MethodCall { method, .. } => {
+				out.insert(words.resolve(method).clone())
+			},
+			Expr::Variable(n, _) => {
+				for from in locals.get(words.resolve(n))?.clone() ?? collections::BTreeSet() {
+					out.insert(from)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// `names` added to what `key` is read off.
+fn rules_demanded_flow(
+	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+	key: ref String,
+	names: ref collections::BTreeSet[String],
+) {
+	if names.is_empty() {
+		return
+	}
+	let mut held = flows.get(key)?.clone() ?? collections::BTreeSet()
+	for n in names {
+		held.insert(n.clone())
+	}
+	flows.insert(key.clone(), held)
 }
 
 /// **What each literal of a `test` block builds** (ADR-prover-loops-v1
@@ -2518,7 +2801,25 @@ fn rules_settle(
 		reads.insert(of.clone(), read)
 		held.extend(holding)
 	}
-	walk.rules = held
+	// **Only the rules the body can reach are given** (#3974): the walk
+	// only assumes them here, so leaving one out is sound, and a rule of
+	// fields no name of the body or of a function it calls names gives a
+	// fact none of its questions needs but each may take in place of one
+	// it needs (`most_facts`). A result rule of a method it calls reads
+	// the list it speaks of.
+	let mut reached = bp_names_reached(program, body, words)
+	for rule in held {
+		if rule.kind == "result" && reached.contains(rule.a) {
+			reached.insert(rule.b.clone())
+		}
+	}
+	let mut given: Vec[BoundsRule] = []
+	for rule in held {
+		if reached.contains(rule.a) || reached.contains(rule.b) {
+			given.push(rule.clone())
+		}
+	}
+	walk.rules = given
 	walk.rule_roots = roots
 	return found
 }
@@ -3022,10 +3323,21 @@ fn rules_holding_why(
 		if failed.is_empty() {
 			return held
 		}
+		// **A `pair` rule lost beside other rules is asked again** (#3974):
+		// its hole is followed by the first case the facts prove, and a
+		// candidate this round drops can prove a case that leads nowhere,
+		// so what it lost here it may keep once they are gone. Only while
+		// another rule fails, so the rounds end as before and take no more.
+		let mut others = false
+		for at in failed {
+			if at >= 0 && at < held.len() && held[at].kind != "pair" {
+				others = true
+			}
+		}
 		let mut kept: Vec[BoundsRule] = []
 		let mut kept_ids: Vec[i64] = []
 		for (at, rule) in held.iter().enumerate() {
-			if !failed.contains(at) {
+			if !failed.contains(at) || (others && rule.kind == "pair") {
 				kept.push(rule.clone())
 				kept_ids.push(ids[at])
 			}
@@ -3302,7 +3614,9 @@ fn rules_seed_place(owner: ref String, context: ref BoundsContext, phase: ref St
 			text.push_str("\n")
 		}
 	}
-	let digest = hash::sha256_base85n(text.bytes().collect())
+	// In hex: Base85N's alphabet holds `/`, which parts the place.
+	let short = hash::sha256_base85n(text.bytes().collect())
+	let digest = hash::base85n_hex(short) ?? short.clone()
 	return f"{owner}/rules/{phase}/{digest}"
 }
 
@@ -3542,25 +3856,59 @@ fn rules_check(
 		for (name, of) in locals {
 			walk.rule_roots.insert(name.clone(), of.clone())
 		}
-		walk.rules = held.clone()
+		// **Only the rules the body can reach** (#3974): a rule of fields no
+		// name of the body or of a function it calls names, of a method it
+		// is not, is neither changed nor read by it, so it keeps it; given,
+		// its facts only crowd those a question is asked with (a type of
+		// twenty lists of one length gave each walk twenty equations). Not
+		// of a body that hands `self` on, a builder, or one that holds
+		// values of the type in locals.
+		let mut keep: Vec[i64] = []
+		let reach_all = !built.is_empty() || !locals.is_empty() || method.is_empty()
+			|| rules_hands_self_on(body, words)
+		let mut reached = if reach_all { collections::BTreeSet() } else {
+			bp_names_reached(program, body, words)
+		}
+		// The list a result this body hands back is checked against is
+		// read by that check.
+		for rule in held {
+			if rule.kind == "result" && rule.a == method {
+				reached.insert(rule.b.clone())
+			}
+		}
+		for (at, rule) in held.iter().enumerate() {
+			if reach_all
+				|| rule.a == method
+				|| reached.contains(rule.a)
+				|| reached.contains(rule.b) {
+					keep.push(at)
+				}
+		}
+		let mut given: Vec[BoundsRule] = []
+		for at in keep {
+			given.push(held[at].clone())
+		}
+		walk.rules = given
 		walk.checking = true
 		walk.rule_method = method.clone()
 		if !built.is_empty() {
 			walk.rule_built.insert(built.clone())
 			walk.rule_built_literal = rules_built_literal(body, built, owner, words)
 		}
-		for (at, rule) in held.iter().enumerate() {
+		for (at, rule) in walk.rules.iter().enumerate() {
 			if rule.kind == "result" && rule.a == method {
 				walk.checked_results.insert(at)
 			}
 		}
 		bounding_pass(walk, args, body, context, program, words, ask)
-		for at in walk.rule_failed {
-			failed.insert(at)
-			let row = walk.rule_lost_rows.get(at) ?? continue
-			if at < held.len() {
-				lost.push((held[at].clone(), row.clone()))
+		for here in walk.rule_failed {
+			if here < 0 || here >= keep.len() {
+				continue
 			}
+			let at = keep[here]
+			failed.insert(at)
+			let row = walk.rule_lost_rows.get(here) ?? continue
+			lost.push((held[at].clone(), row.clone()))
 		}
 		if walk.rule_evicted {
 			failed.insert(rules_evicted_mark())
@@ -3573,6 +3921,31 @@ fn rules_check(
 			walk.shape.returning.clone(),
 		)
 	}
+
+/// **Whether `body` hands `self` to a call**: what the callee does with
+/// it the names of the body do not show (`rules_check`).
+fn rules_hands_self_on(body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+	for expr in visited_in_block(body) {
+		let given = match expr {
+			Expr::Call { args, .. } => args,
+			Expr::MethodCall { args, .. } => args,
+			else => continue,
+		}
+		for arg in given {
+			for inner in visited_in_expr(arg) {
+				match inner {
+					Expr::Variable(name, _) => {
+						if words.resolve(name) == "self" {
+							return true
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+	return false
+}
 
 /// **A checking walk loses the rule at `at`** (#3491): it goes into
 /// `rule_failed`, and under `--bounds-trace` the walk writes where: the
@@ -4884,13 +5257,15 @@ fn rules_loop_entry(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	changed: ref BoundsChanged,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
 	if !walk.checking {
 		return kept
 	}
-	kept.extend(rules_pair_entry(walk, facts, changed, ask))
+	kept.extend(rules_pair_entry(walk, facts, changed, body, words, ask))
 	for root in rules_loop_roots(walk) {
 		let owner = walk.rule_roots.get(root)?.clone() ?? continue
 		for (at, rule) in walk.rules.clone().iter().enumerate() {
@@ -6324,10 +6699,16 @@ fn rules_pair_grow(
 /// the loop changes lies in `0..X.len()` with `v == X[i]`, the hole `(i,
 /// v)`. Kept as `root|h|w`, given at the head (`rules_pair_give`) and asked
 /// at each end of a turn (`rules_pair_turn`); a value with none loses it.
+/// **A hole only where the loop writes the lists itself** (#3974): where
+/// only methods of the type called in it change them, each keeps the rule
+/// whole at its exit, so whole is the invariant; a moving hole there holds
+/// at the entry only by chance and is lost at the end of the turn.
 fn rules_pair_entry(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	changed: ref BoundsChanged,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
@@ -6352,7 +6733,11 @@ fn rules_pair_entry(
 				rules_lost(walk, at)
 				continue
 			}
-			let hole = rules_pair_moving(walk, facts, xs, changed, ask)
+			let hole = if rules_pair_loop_writes(body, rule.a, rule.b, words) {
+				rules_pair_moving(walk, facts, xs, changed, ask)
+			} else {
+				""
+			}
 			if hole.is_empty() {
 				kept.push((f"{root}|-1|-1", at))
 			} else {
@@ -6361,6 +6746,49 @@ fn rules_pair_entry(
 		}
 	}
 	return kept
+}
+
+/// **Whether `block` writes the list `a` or `b` itself**: an element
+/// assigned, or a method called on the list.
+fn rules_pair_loop_writes(
+	block: ref Block,
+	a: ref String,
+	b: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, .. } => {
+				match target {
+					Expr::Index { base, .. } => {
+						let into = rules_demanded_field(base, words) ?? ""
+						if into == a || into == b {
+							return true
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if rules_pair_loop_writes(inner, a, b, words) {
+				return true
+			}
+		}
+	}
+	for e in visited_in_block(block) {
+		match e {
+			Expr::MethodCall { receiver, .. } => {
+				let on = rules_demanded_field(receiver, words) ?? ""
+				if on == a || on == b {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// `i|v` of a name `i` the loop changes, in `0..X.len()`, and a name `v` it

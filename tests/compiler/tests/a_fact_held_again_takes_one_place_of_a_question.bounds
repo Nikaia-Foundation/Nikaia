@@ -1,4 +1,4 @@
-bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes, 29 proved; 10 operations, 9 proved
+bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes, 30 proved; 10 operations, 9 proved
     61  v += 1                         proved
     70  self.value[…]                  proved
     84  self.place[…]                  proved
@@ -30,7 +30,7 @@ bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes
    148  self.place[…]                  proved
    151  self.heap[i]                   proved
    152  self.place[…]                  proved
-   157  self.heap[i]                   checked: a name the loop on line 158 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+   157  self.heap[i]                   proved
    159  i - 1                          proved
    160  self.heap[parent]              proved
    164  self.heap[i]                   proved
@@ -41,7 +41,7 @@ bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes
    174  self.activity[…]               proved
   derived  above: a <= self.activity.len(), a < self.activity.len(), b <= self.activity.len(), b < self.activity.len(), proved at the calls on lines 138, 144, 161
   derived  bump_var: 0 <= v, v <= self.activity.len(), v < self.activity.len(), v <= self.place.len(), v < self.place.len(), proved at the calls on lines 79
-  derived  heap_down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 123
+  derived  heap_down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 123
   derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 85
   derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 69
-  derived  heap_up: 0 <= start, proved at the calls on lines 95, 111
+  derived  heap_up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 95, 111
