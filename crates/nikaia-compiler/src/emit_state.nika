@@ -431,6 +431,10 @@ pub struct EmitWalk {
 	/// **The enum a pushed chain's variant is of** (#2932), by the same
 	/// node, where it is not `__NikaiaOneOf`: a block's second list.
 	pub stream_enums: collections::BTreeMap[i64, String],
+	/// **The variant a chain over a plain sequence joined by an `if`, a
+	/// `match` or a list is written into** (ADR-chain-loop-v2 D7, #2996),
+	/// by the chain's node: the variant's path, `__NikaiaOneOf::V0`.
+	pub plain_variants: collections::BTreeMap[i64, String],
 	/// **The arms of a value `if` that are a call of both kinds of text
 	/// beside an arm of owned text**: made owned (`.into()`), so the arms
 	/// agree, by node.
@@ -714,6 +718,7 @@ impl EmitWalk {
 			read_into: null,
 			stream_variants: collections::BTreeMap(),
 			stream_enums: collections::BTreeMap(),
+			plain_variants: collections::BTreeMap(),
 			owned_either_tails: collections::BTreeSet(),
 			either_arms: collections::BTreeMap(),
 			owned_either_arms: collections::BTreeSet(),

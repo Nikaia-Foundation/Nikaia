@@ -397,7 +397,27 @@ fn named_steps_expr(
 			named_steps_block(words, known, bound, body, span)
 		},
 		Expr::Spawn { body, .. } => named_steps_expr(words, known, bound, body, span),
+		// **A hole of an `f"…"` is an expression of the tree** (ADR-309 D1,
+		// #4003): the grammar parsed it with the literal.
+		Expr::LitInterpolated { parts, .. } => {
+			for mut part in parts {
+				named_steps_part(words, known, bound, part, span)
+			}
+		},
 		else => {},
+	}
+}
+
+fn named_steps_part(
+	words: ref winnow_grammar::InternerContext,
+	known: ref NamedStepsKnown,
+	mut bound: collections::BTreeSet[String],
+	mut part: FPart,
+	span: ref Span,
+) sync {
+	match part {
+		FPart::Hole { expr, .. } => named_steps_expr(words, known, bound, expr, span),
+		FPart::Text(_) => {},
 	}
 }
 

@@ -280,7 +280,17 @@ pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &
             named_steps_block(words, known, bound, &mut *body, span);
         },
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); named_steps_expr(words, known, bound, &mut *body, span); },
+        Expr::LitInterpolated { parts, .. } => { for part in parts.iter_mut() { named_steps_part(words, known, bound, &mut *part, span); } },
         _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, part: &mut FPart, span: &Span) {
+    match part {
+        FPart::Hole { expr, .. } => { named_steps_expr(words, known, bound, &mut *expr, span); },
+        FPart::Text(_) => { },
     }
 }
 

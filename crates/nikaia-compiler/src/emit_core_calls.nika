@@ -867,6 +867,80 @@ fn emit_paused_fails(facts: ref CheckFacts, steps: ref Vec[(Expr, String, Vec[Ex
 }
 
 
+/// **A chain over a plain sequence that the language below's adapters
+/// walk, kept as a value** (ADR-chain-loop-v2 D7, #2996): a list's or a
+/// map's `iter` (`emit_chain_producer`), or a range below a step, and on it
+/// `map`, `filter`, `take`, `skip`, `step_by`, `enumerate` or a `zip` with
+/// another such chain, none of whose lambdas pauses or fails, which a
+/// state of the compiler's carries.
+fn emit_plain_chain(facts: ref CheckFacts, expr: ref Expr, stepped: bool) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, args, .. } => {
+			let named = facts.method_callees[node_key(receiver)] ?? ""
+			if emit_chain_producer(named) {
+				return args.len() == 0
+			}
+			if ![
+				"Seq::map",
+				"Seq::filter",
+				"Seq::take",
+				"Seq::skip",
+				"Seq::step_by",
+				"Seq::enumerate",
+				"Seq::zip",
+			].contains(named) {
+				return false
+			}
+			if (facts.failing_through_calls.get(node_key(receiver)) ?? 0) != 0
+				|| (facts.failing_through_calls.get(node_key(expr)) ?? 0) != 0 {
+					return false
+				}
+			for arg in args {
+				if facts.failing_lambdas.contains(node_key(arg))
+					|| facts.pausing_lambdas.contains_key(node_key(arg)) {
+						return false
+					}
+			}
+			if named == "Seq::zip" && (args.len() != 1 || !emit_plain_chain(facts, args[0], false)) {
+				return false
+			}
+			emit_plain_chain(facts, receiver, true)
+		},
+		Expr::Range { .. } => stepped,
+		else => false,
+	}
+}
+
+/// **The enum of `count` chains over a plain sequence** (ADR-chain-loop-v2
+/// D7, #2996), called `name`: each chain is the language below's adapters,
+/// so the enum is an iterator there whose `next`, `size_hint` and `fold`
+/// dispatch on the variant, and every walk of it is that language's own. The
+/// two traits of a stream's states are declared beside it where `traits`
+/// (a block's first list, `emit_stream_pushed`).
+fn emit_plain_enum(count: i64, name: ref String, traits: bool) -> String {
+	let mut params: Vec[String] = []
+	let mut variants: Vec[String] = []
+	let mut bounds: Vec[String] = []
+	let mut nexts: Vec[String] = []
+	let mut hints: Vec[String] = []
+	let mut folds: Vec[String] = []
+	for at in 0..<count {
+		params.push(f"T{at}")
+		variants.push(f"V{at}(T{at})")
+		bounds.push(if at == 0 { "T0: ::core::iter::Iterator" } else {
+			f"T{at}: ::core::iter::Iterator<Item = T0::Item>"
+		})
+		nexts.push(f"Self::V{at}(s) => s.next()")
+		hints.push(f"Self::V{at}(s) => s.size_hint()")
+		folds.push(f"Self::V{at}(s) => s.fold(init, f)")
+	}
+	let named = params.join(", ")
+	let declared = if traits {
+		"#[allow(dead_code)] trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } #[allow(dead_code)] trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+	} else { "" }
+	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} impl<{bounds.join(", ")}> ::core::iter::Iterator for {name}<{named}> {{ type Item = T0::Item; #[inline] fn next(&mut self) -> ::core::option::Option<T0::Item> {{ match self {{ {nexts.join(", ")} }} }} #[inline] fn size_hint(&self) -> (usize, ::core::option::Option<usize>) {{ match self {{ {hints.join(", ")} }} }} #[inline] fn fold<B, F: FnMut(B, T0::Item) -> B>(self, init: B, f: F) -> B {{ match self {{ {folds.join(", ")} }} }} }} "
+}
+
 /// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
 /// #2899, #2927): one variant per chain, and the enum's own `next`, which
 /// dispatches on it, its own consumers (`emit_stream_consumers`) and a lent
@@ -6459,6 +6533,9 @@ impl EmitState {
 		if values.len() < 2 {
 			return false
 		}
+		if self.emit_plain_variants(walk, out, values, one_of, traits) {
+			return true
+		}
 		let (one_kind, paused) = self.emit_joined_kind(world, values)
 		if !one_kind {
 			return false
@@ -6481,6 +6558,36 @@ impl EmitState {
 			at += 1
 		}
 		out.push(f"{{ {emit_stream_enum_named(values.len(), one_of, traits, paused)}")
+		return true
+	}
+
+	/// **Chains over a plain sequence joined by an `if`, a `match` or the
+	/// elements of one list are an enum of them** (ADR-chain-loop-v2 D7,
+	/// #2996): where each of `values` is a chain the language below's
+	/// adapters walk (`emit_plain_chain`), and none is told its variant yet,
+	/// each is (`plain_variants`, which `emit_expr` writes it into) and the
+	/// enum's declaration is written into `out` after a `{ `, with `true`;
+	/// the caller writes the join and closes the block with `}`.
+	fn emit_plain_variants(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		values: ref Vec[Expr],
+		one_of: ref String,
+		traits: bool,
+	) -> bool {
+		for value in values {
+			if walk.plain_variants.contains_key(node_key(value))
+				|| !emit_plain_chain(self.facts, value, false) {
+					return false
+				}
+		}
+		let mut at = 0
+		for value in values {
+			walk.plain_variants.insert(node_key(value), f"{one_of}::V{at}")
+			at += 1
+		}
+		out.push(f"{{ {emit_plain_enum(values.len(), one_of, traits)}")
 		return true
 	}
 
