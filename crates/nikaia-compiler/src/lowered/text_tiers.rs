@@ -7296,7 +7296,7 @@ pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerCon
         Item::Struct { name, fields, .. } => {
             let name = *name;
             if words.resolve(name) != of { return; }
-            let j = match fields.iter().position(|f| { words.resolve(f.name) == field }) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let j = match fields.iter().position(|f| { words.resolve(f.name) == field }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
             let declared = match fields.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark(&mut declared.ty, path, 0, &tier);
         },

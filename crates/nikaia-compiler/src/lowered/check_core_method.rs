@@ -775,6 +775,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if state.flow.walk_lent { let lent = state.flow.lent_walks.insert(id_of(expr) as i64); }
     state.flow.walk_lent = false;
     state.flow.receiver_from_text = false;
+    state.flow.last_resolved = match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     let resolved: Option<String> = match state.flow.last_resolved.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

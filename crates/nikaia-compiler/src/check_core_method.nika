@@ -1290,6 +1290,11 @@ fn check_core_method_called[H: CheckHost](
 	}
 	state.flow.walk_lent = false
 	state.flow.receiver_from_text = false
+	// **What `std` resolved is this call's own**: a method called in an
+	// argument (`m.get(parts.join("::"))`) is checked after it and took
+	// `last_resolved`; the callee recorded for this receiver is this call's,
+	// and none is recorded where this call is not `std`'s.
+	state.flow.last_resolved = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 	let resolved: String? = state.flow.last_resolved?.clone()
 	check_core_method_resolved(state, world, on, receiver, args)
 	state.flow.receiver_name = outer_named
