@@ -145,7 +145,14 @@ impl CheckState {
             },
             _ => { return; },
         }
-        if bindings != 1 {
+        let taken_apart = match over {
+            Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); match item {
+                Ty::Tuple(parts) => (parts.len() as i64) == bindings,
+                _ => false,
+            } },
+            _ => false,
+        };
+        if bindings != 1 && !taken_apart {
             self.findings.push(check_refusal("NK2701", span, format!("A `for` over {} gives one value at a time, but you're binding {}.", name, bindings), vec![format!("Each turn of {} can fail, and the loop variable is what's left once that's checked.", name)], Some(String::from("Bind one name and take the pair apart inside the loop."))));
             return;
         }

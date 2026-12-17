@@ -3264,6 +3264,11 @@ impl EmitState {
 			allowed = "#[allow(unused_mut)] "
 		}
 		let plain = emit_stmt_tuple_pattern(each, shape)
+		// **A pattern binds what is left once the step is checked**
+		// (ADR-loop-failure-v2 §7, #2930): the step is one hidden name, and
+		// the pattern takes its value apart.
+		let taken_apart = fallible && each.len() > 1
+		let held = if taken_apart { "__nikaia_stepped" } else { plain.clone() }
 		// **A step that pauses is a loop that gives its thread up** (ADR-172
 		// D1): the sequence is bound once and stepped with a `.next().await`.
 		// Off the checker's set and not off the shape, as the `?` below is.
@@ -3273,7 +3278,7 @@ impl EmitState {
 			let mut unwrap: String? = null
 			let lent_item = if self.facts.lent_stream_loops.contains(at) { "&" } else { "" }
 			if self.facts.fallible_loops.contains(at) {
-				unwrap = f"{handled}let {bound} = {lent_item}{emit_stmt_stepped(plain, stepped_by)};"
+				unwrap = f"{handled}let {bound} = {lent_item}{emit_stmt_stepped(held, stepped_by)};"
 			} else if lent_item != "" {
 				unwrap = f"let {bound} = &{plain};"
 			}
@@ -3303,7 +3308,11 @@ impl EmitState {
 				}
 				unwrap = f"{handled}let ({bound}, __keep_{at}, __place_{at}) = {step}.parts();"
 			}
-			let stepped_bound = if pool != null { "__nikaia_line" } else { bound.clone() }
+			let stepped_bound = if pool != null { "__nikaia_line" } else if taken_apart {
+				held.clone()
+			} else {
+				bound.clone()
+			}
 			let pad = "    ".repeat(depth)
 			let inner = "    ".repeat(deeper)
 			// **The steps between the stream and the loop are the loop's**
@@ -3584,7 +3593,7 @@ impl EmitState {
 				})
 			}
 		}
-		out.push(f"{allowed}for {bound} in ")
+		out.push(f"{allowed}for {if taken_apart { held.clone() } else { bound.clone() }} in ")
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
 		let timed = self.facts.timed_loops.contains(at)
@@ -3639,7 +3648,9 @@ impl EmitState {
 		// A `@stream` call's item is lent from the input (#2708): the step
 		// is held for the turn, and the name is a reference to it.
 		let lent_item = if self.facts.lent_stream_loops.contains(at) { "&" } else { "" }
-		if self.facts.fallible_loops.contains(at) {
+		if taken_apart {
+			unwrap = f"{handled}let {bound} = {lent_item}{emit_stmt_stepped(held, stepped_by)};"
+		} else if self.facts.fallible_loops.contains(at) {
 			unwrap = f"{handled}let {names} = {lent_item}{emit_stmt_stepped(each.join(", "), stepped_by)};"
 		} else if lent_item != "" {
 			unwrap = f"let {names} = &{names};"

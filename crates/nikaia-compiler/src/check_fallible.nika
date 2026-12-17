@@ -243,10 +243,18 @@ impl CheckState {
 			}
 			else => return,
 		}
-		// A stream of pairs does not exist in `std`, and taking one apart while
-		// also unwrapping a failure is a shape to design rather than to guess
-		// at (ADR-loop-failure-v2 §7).
-		if bindings != 1 {
+		// **A tuple pattern takes a stream of pairs apart** (ADR-loop-failure-v2
+		// §7, #2930): the step fails before anything is bound, so the pattern
+		// binds what is left as any `for` binds its item. Only an item the
+		// checker knows as a tuple of as many parts is taken apart.
+		let taken_apart = match over {
+			Ty::Seq { item, .. } => match item {
+				Ty::Tuple(parts) => parts.len() as i64 == bindings,
+				else => false,
+			},
+			else => false,
+		}
+		if bindings != 1 && !taken_apart {
 			self.findings.push(check_refusal(
 				"NK2701",
 				span,
@@ -446,8 +454,8 @@ impl CheckState {
 		for teardown in ["Drop", "Cleanup"] {
 			if check_implements_in(world.own, teardown, base)
 				|| check_implements_in(world.library, teardown, base) {
-					return f"`impl {teardown} for {base}`"
-				}
+				return f"`impl {teardown} for {base}`"
+			}
 		}
 		for field in self.fields_of_base(world, base) {
 			let how = self.tears_down(world, field, seen)

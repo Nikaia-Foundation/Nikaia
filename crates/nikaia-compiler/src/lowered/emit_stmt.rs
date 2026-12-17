@@ -1606,10 +1606,12 @@ impl EmitState {
         let mut allowed = "";
         if mutable && !viewed && each.len() > 1 { allowed = "#[allow(unused_mut)] "; }
         let plain = emit_stmt_tuple_pattern(&each, shape);
+        let taken_apart = fallible && each.len() > 1;
+        let held = if taken_apart { String::from("__nikaia_stepped") } else { nikaia_std::block::Text::from(plain.to_string()) };
         if self.facts.pausing_loops.contains(&at) {
             let mut unwrap: Option<String> = None;
             let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
-            if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, bound, lent_item, emit_stmt_stepped(&plain, (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", bound, plain)); }
+            if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, bound, lent_item, emit_stmt_stepped(&held, (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", bound, plain)); }
             let pool = self.stream_pool(&walk, &scope.function, at);
             let mut stepped = "next";
             let mut opened = String::from("");
@@ -1621,7 +1623,7 @@ impl EmitState {
                 let step = if self.facts.fallible_loops.contains(&at) { emit_stmt_stepped("__nikaia_line", (stepped_by).as_deref()) } else { String::from("__nikaia_line") };
                 unwrap = Some(format!("{}let ({}, __keep_{}, __place_{}) = {}.parts();", handled, bound, at, at, step));
             }
-            let stepped_bound = if pool.is_some() { String::from("__nikaia_line") } else { nikaia_std::block::Text::from(bound.to_string()) };
+            let stepped_bound = if pool.is_some() { String::from("__nikaia_line") } else if taken_apart { nikaia_std::block::Text::from(held.to_string()) } else { nikaia_std::block::Text::from(bound.to_string()) };
             let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
             let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(deeper)));
             let mut steps: Vec<Expr> = vec![];
@@ -1724,7 +1726,7 @@ impl EmitState {
                 out.push(&if place != "" { format!(".iter().size_hint().0, nikaia_std::block::place::{}); ", place) } else { String::from(".iter().size_hint().0); ") });
             }
         }
-        out.push(&format!("{}for {} in ", allowed, bound));
+        out.push(&format!("{}for {} in ", allowed, if taken_apart { nikaia_std::block::Text::from(held.to_string()) } else { nikaia_std::block::Text::from(bound.to_string()) }));
         let timed = self.facts.timed_loops.contains(&at);
         let mut dereffed = String::from("");
         if bindings.len() == 1 && !is_a_place(iter) && self.facts.copied_walks.contains(&node_key(iter)) && !timed && !self.facts.replayed_loops.contains(&at) && !self.facts.fallible_loops.contains(&at) && !self.facts.lent_stream_loops.contains(&at) {
@@ -1748,7 +1750,7 @@ impl EmitState {
         out.push(" ");
         let mut unwrap: Option<String> = None;
         let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
-        if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
+        if taken_apart { unwrap = Some(format!("{}let {} = {}{};", handled, bound, lent_item, emit_stmt_stepped(&held, (stepped_by).as_deref()))); } else if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
         let copied = format!("{}{}", dereffed, self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key));
         let mut opening: Option<String> = None;
         if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
