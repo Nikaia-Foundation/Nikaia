@@ -1,0 +1,18 @@
+// A lambda over zip's pairs of open numbers reads the pair, and the sum is of their type (#2942)
+fn main() throws {
+	let xs = [1, 2, 3]
+	let ys = [4, 5, 6]
+	let a = xs.iter().zip(ys.iter()).map(fn(p) { p.0 + p.1 }).sum()
+	println(f"{a}")
+	// A step that hands the pair on hands its numbers on.
+	let b = xs.iter().zip(ys.iter()).filter(fn(p) { p.0 > 1 }).map(fn(p) { p.0 * p.1 }).sum()
+	println(f"{b}")
+	// One part read, the other side a list of text.
+	let names = ["a", "bb", "ccc"]
+	let c = xs.iter().zip(names.iter()).map(fn(p) { p.0 * 10 }).sum()
+	println(f"{c}")
+	// The numbers are as wide as a literal they meet asks.
+	let big = [3000000000, 1]
+	let d = big.iter().zip(xs.iter()).map(fn(p) { p.0 + p.1 }).sum()
+	println(f"{d}")
+}

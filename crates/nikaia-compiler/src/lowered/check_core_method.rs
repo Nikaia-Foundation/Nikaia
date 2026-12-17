@@ -739,6 +739,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.last_resolved = None;
     state.flow.receiver_from_text = state.made_from_text(world, receiver);
     state.flow.walk_open = None;
+    state.flow.walk_pair = vec![];
     state.flow.walk_lent = false;
     state.flow.text_slot = false;
     state.flow.text_walk = false;
@@ -759,6 +760,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if summed != "" { state.facts.summed.insert(id_of(receiver) as i64, summed); }
     let walk_open: Option<i64> = state.flow.walk_open;
     state.flow.walk_open = None;
+    let walk_pair: Vec<i64> = state.flow.walk_pair.copy_owned();
+    state.flow.walk_pair = vec![];
     let walk_item: Option<i64> = state.flow.walk_item;
     state.flow.walk_item = None;
     let walk_slices: Option<i64> = state.flow.walk_slices;
@@ -785,6 +788,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     match value {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
+            if a_tuple(item) && !walk_pair.is_empty() { state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.copy_owned()); }
             if item.is_open() && walk_open.is_some() {
                 state.flow.open_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0));
                 if state.flow.walk_view { state.facts.copied_walks.insert(id_of(expr) as i64); }

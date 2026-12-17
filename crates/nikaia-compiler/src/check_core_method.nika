@@ -1211,6 +1211,7 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.last_resolved = null
 	state.flow.receiver_from_text = state.made_from_text(world, receiver)
 	state.flow.walk_open = null
+	state.flow.walk_pair = []
 	state.flow.walk_lent = false
 	state.flow.text_slot = false
 	state.flow.text_walk = false
@@ -1266,6 +1267,8 @@ fn check_core_method_called[H: CheckHost](
 	}
 	let walk_open: i64? = state.flow.walk_open
 	state.flow.walk_open = null
+	let walk_pair: Vec[i64] = state.flow.walk_pair.clone()
+	state.flow.walk_pair = []
 	let walk_item: i64? = state.flow.walk_item
 	state.flow.walk_item = null
 	let walk_slices: i64? = state.flow.walk_slices
@@ -1299,6 +1302,10 @@ fn check_core_method_called[H: CheckHost](
 	match value {
 		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			// **Of an open number too** (#594): every number type copies.
+			// **Of pairs of them** (#2942): `zip` of two such walks.
+			if a_tuple(item) && walk_pair.len() > 0 {
+				state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.clone())
+			}
 			if item.is_open() && walk_open != null {
 				state.flow.open_walks.insert(id_of(expr) as i64, walk_open ?? 0)
 				if state.flow.walk_view {

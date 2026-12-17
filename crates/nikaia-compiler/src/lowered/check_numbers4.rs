@@ -713,6 +713,15 @@ pub(crate) fn open_slice_of_numbers(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn open_walk_seq_of(ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); open_walk_named(item) },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn open_walk_made(ty: &Ty) -> Option<Ty> {
     match ty {
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); Some(item.clone()) },
@@ -870,11 +879,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_walk_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>) {
+    pub(crate) fn open_walk_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>, pairs: &[i64]) {
         self.flow.walk_open = None;
         self.flow.walk_view = false;
         self.flow.walk_item = None;
         self.flow.walk_slices = None;
+        self.flow.walk_pair = vec![];
+        self.open_pair_result(world, contract, args, items, pairs);
+        if !self.flow.walk_pair.is_empty() || self.flow.walk_open.is_some() { return; }
         let number: i64 = match items { Some(__nikaia_value) => __nikaia_value, None => return };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let result: Ty = match match signature.result.as_ref() {
@@ -911,6 +923,112 @@ impl CheckState {
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_pair_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>, pairs: &[i64]) {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let result: Ty = match match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let made: Ty = match open_walk_made(&result) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let arguments = call_arguments(signature);
+        match made {
+            Ty::Tuple(ref parts) => {
+                if parts.len() != 2 || !pairs.is_empty() { return; }
+                let mut out: Vec<i64> = vec![];
+                out.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+                    let name = nikaia_std::index::or(open_walk_named(part), || "".into());
+                    let mut number: i64 = -1;
+                    if name == held && !open_walk_a_view(part) { number = nikaia_std::index::or(items, || -1); } else if name != "" {
+                        let mut at: i64 = 0;
+                        for arg in args.iter() {
+                            if at < arguments.len() as i64 && nikaia_std::index::or(open_walk_seq_of(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1), || "".into()) == name { number = nikaia_std::index::or(self.open_items_of(world, arg), || -1); }
+                            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                        }
+                    }
+                    out.push(number);
+                }
+                if *unsafe { nikaia_std::proven::read(&out, (0) as usize) } >= 0 || *unsafe { nikaia_std::proven::read(&out, (1) as usize) } >= 0 { self.flow.walk_pair = out; }
+                return;
+            },
+            _ => { },
+        }
+        if pairs.is_empty() { return; }
+        let name = match open_walk_named(&made) { Some(__nikaia_value) => __nikaia_value, None => return }; #[allow(clippy::redundant_locals)] let arguments = arguments;
+        if name == held {
+            if !open_walk_a_view(&made) { self.flow.walk_pair = pairs.copy_owned(); }
+            return;
+        }
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if at < arguments.len() as i64 && open_walk_hands_back(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1, &name) {
+                let names = open_walk_item_params(world, arg, &unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1, &held);
+                let value = self.open_pair_lambda_value(world, arg, &names, pairs);
+                if value.is_some() {
+                    self.open_walk_found(nikaia_std::index::or(value, || 0), false);
+                    return;
+                }
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_pairs_of(&self, receiver: &Expr) -> Vec<i64> {
+        let mut out: Vec<i64> = vec![];
+        for part in nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.open_pair_walks, &(id_of(receiver) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { if part >= 0 { out.push(self.open_root(part)); } else { out.push(-1); } }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_pair_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], pairs: &[i64]) -> collections::BTreeMap<String, Vec<i64>> {
+        let mut out: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+        if pairs.is_empty() { return out; }
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let arguments = call_arguments(signature);
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if at < arguments.len() as i64 { for name in open_walk_item_params(world, arg, &unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1, &held) { out.insert(name, pairs.copy_owned()); } }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn open_pair_lambda_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr, names: &[String], pairs: &[i64]) -> Option<i64> {
+        let mut frame: Vec<CheckLocal> = vec![];
+        let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for name in names.iter() {
+            let local = CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, self.a_new_binding());
+            self.flow.open_parts.insert(local.id, pairs.copy_owned());
+            ids.push_in(local.id, nikaia_std::block::place::Block);
+            frame.push(local);
+        }
+        self.scope.push(frame);
+        let mut found: Option<i64> = None;
+        match lambda {
+            Expr::Closure { body, .. } => {
+                for tail in block_tail(body) {
+                    let numbers = self.open_numbers_in(world, tail);
+                    if !numbers.is_empty() { found = Some(self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) })); }
+                }
+            },
+            _ => { },
+        }
+        self.scope.pop();
+        for id in ids.iter() {
+            let id = *id;
+            let removed = self.flow.open_parts.remove(&id);
+        }
+        found
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

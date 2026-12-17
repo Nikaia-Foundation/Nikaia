@@ -2358,6 +2358,10 @@ fn check_core_call_on_described[H: CheckHost](
 	let outer_list_params = state.flow.open_list_params.clone()
 	state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args)
 	state.open_walk_copied_params(contract, args, items)
+	// **And a walk of pairs of them hands its lambda the pair** (#2942).
+	let pairs: Vec[i64] = state.open_pairs_of(receiver)
+	let outer_pair_params = state.flow.open_pair_params.clone()
+	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
 	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args)
@@ -2580,8 +2584,9 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	state.flow.open_params = outer_params
 	state.flow.open_list_params = outer_list_params
+	state.flow.open_pair_params = outer_pair_params
 	state.flow.lent_params = outer_lent
-	state.open_walk_result(world, contract, args, items)
+	state.open_walk_result(world, contract, args, items, pairs)
 	state.flow.walk_lent = state.a_walk_that_lends(contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
