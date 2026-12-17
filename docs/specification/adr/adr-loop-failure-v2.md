@@ -340,5 +340,8 @@ as well — the WASM question they answered comes back with the target.
 * `for line in io::lines() { … }` lowers to a loop whose step propagates, and
   the type checker resolves the stream through `let`, so naming it first is the
   same loop.
-* One binding per fallible loop. A stream of pairs does not exist in `std`, and
-  a `for (a, b)` over one is refused rather than guessed at.
+* A fallible loop binds its item as any `for` does: one name, or a tuple
+  pattern over a stream of pairs (`io::lines().zip(xs.iter())`, #2930). The
+  step fails before anything is bound, so a `catch` at the loop's end (D8)
+  sees the same failure whatever the head binds. (Until #2930 Stage 0 took one
+  binding only, because `std` had no stream of pairs.)
