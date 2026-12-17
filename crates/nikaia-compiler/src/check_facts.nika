@@ -508,6 +508,11 @@ pub struct CheckFacts {
 	/// The `??`s whose left side holds a view of text and whose fallback is
 	/// a name that is a view of text (#719): the fallback is read as `str`.
 	pub text_view_fallbacks: collections::BTreeSet[i64],
+	/// **The `??`s whose left side is a line a kept stream found** (#2975):
+	/// `u.nth(1) ?? "none"` where `u` holds a stream or a chain over one;
+	/// its `nth` and `next` hand the line back as text of its own, so the
+	/// literal is converted to it and the line is not copied again.
+	pub owned_stream_answers: collections::BTreeSet[i64],
 	/// The `??`s whose left side holds text, `String` or `&String` below,
 	/// and whose fallback is a name that is a view of text (#752): both sides
 	/// are made the `String` the answer is.
@@ -1653,6 +1658,7 @@ impl CheckFacts {
 			view_coalesces: collections::BTreeSet(),
 			word_fallbacks: collections::BTreeSet(),
 			text_view_fallbacks: collections::BTreeSet(),
+			owned_stream_answers: collections::BTreeSet(),
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),

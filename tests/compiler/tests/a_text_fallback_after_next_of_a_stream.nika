@@ -1,0 +1,6 @@
+// A text literal after `??` beside the line `next` of a stream made there finds (#2975, Part I 3.5).
+use std::io
+
+fn main() throws {
+	println(f"{io::lines().next() ?? "none"}")
+}
