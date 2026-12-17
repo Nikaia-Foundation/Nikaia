@@ -182,6 +182,27 @@ The bound stays only found (D2). Decided by the supervisor as obvious under
 the language principles (`docs/supervisor.md`, *Language decisions*): no
 written form, nobody pays who does not ask for `--bounds`.
 
+*Amended 2026-12-17 (owner, #3974):* `pub` means what Part I 9.2 says, and
+nothing more: a field without it is visible in every file of its package, and
+`pub` opens it to other packages. Three consequences:
+
+* **The proof's reach is the package, not the file.** A found rule or a
+  derived precondition is searched over every file of the package: a write
+  to a field in another file of the package, and a literal of its type there,
+  is checked as a method of the type would be (it keeps the rule where it
+  ends), and the callers of a function in every file of the package bound
+  its parameters. A file is no longer the limit of what is found; a change in
+  another file asks again only what it changes.
+* **A proof that rests on what another package may write is a defect of the
+  package, not only a check left in.** Where an index or an operation stays
+  unproved because a `pub` field of a `pub` type may be written by code
+  outside the package, the build warns at that site and names the field; the
+  author adds a guard or handles the case, or narrows the field's visibility.
+  Once proofs are required, the warning is an error.
+* **A field marked `pub` that no other package needs** is shown as such (a
+  hint, since a library's later users are not known): narrowing it closes
+  the set of its writers.
+
 ### D4 — Found facts across a call, and two lists found as long as each other (supervisor, 2026-11-08, #1414).
 
 Two questions the walk left open, decided the way D2 is, *only found*:
