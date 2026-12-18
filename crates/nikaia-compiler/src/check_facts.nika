@@ -229,6 +229,10 @@ pub struct CheckFacts {
 	pub single_step_errors: collections::BTreeMap[i64, String],
 	pub pausing_walks: collections::BTreeSet[i64],
 	pub pausing_loops: collections::BTreeSet[i64],
+	/// **The `for`s over `std`'s `channel::Receiver`**, by the loop's start
+	/// (ADR-wait-order-v1 D1, Part II 12.5): each step is a `recv` that
+	/// waits, and the walk ends at `null`, once every sender is gone.
+	pub receiver_loops: collections::BTreeSet[i64],
 	/// **The bodies of the loop catch arms after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8), by their nodes: the lowering calls `next`
 	/// again after them.
@@ -1569,6 +1573,7 @@ impl CheckFacts {
 			single_step_errors: collections::BTreeMap(),
 			pausing_walks: collections::BTreeSet(),
 			pausing_loops: collections::BTreeSet(),
+			receiver_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
