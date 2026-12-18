@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1792] — 2026-12-18
+
+**The Rust floor is 1.96, measured by hand (ADR-305) (#4050)**
+- The Rust floor is 1.96 — Nikaia's compiler did not build with Rust 1.88 to 1.95, though the guide promised 1.88; the floor, measured by hand while CI's floor job is off, is now 1.96 in every manifest, the emitter's `rust-version`, the guide, Part III and ADR-305, and an older toolchain is refused before `cargo` runs (#4050).
+
+## [0.0.1791] — 2026-12-18
+
+**Builders' changes (#4051, #4052)**
+- A top-level `let` is refused with a help that names its `comptime` form.
+- `nikaia run` and `nikaia build` without `cargo` on the PATH now say that Nikaia builds through the Rust toolchain and how to install it or put `~/.cargo/bin` on the PATH; other failures to start cargo read as before.
+
 ## [0.0.1790] — 2026-12-17
 
 **Builders' changes (#2930, #2968, #2974, #2975, #2993)**

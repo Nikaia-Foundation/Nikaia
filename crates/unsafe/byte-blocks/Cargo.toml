@@ -2,7 +2,7 @@
 name = "byte-blocks"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 license = "Apache-2.0"
 description = "Which bytes of a 64-byte block belong to a set, one bit a byte, at the vector width the build's CPU level allows."
 publish = false
