@@ -1,0 +1,13 @@
+Gate: red short-checks
+running 1 test
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... FAILED
+
+failures:
+
+--- program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika)
+standard output (- expected, + printed):
+  lowered.rs names a digest: true
++ it is the committed set's: false
+- it is the committed set's: true
+
+test result: FAILED. 0 passed; 1 failed

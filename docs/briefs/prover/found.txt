@@ -1,0 +1,13 @@
+issue-4013: comment #4012
+issue-4014: Found: `for name in args { let mut file = name; let line = "bounds in a"; file = line.strip_prefix("bounds in ") ?? line; println(file) }` in `fn main() throws` after `let mut args: Vec[String] = []; for a in cli::args() { args.push(a) }` (use std::cli), `nikaia run p.nika -- r` on HEAD 39258294: NK1343 internal error, rustc `Expected reference &EitherText<'_> found reference &str`; the same assignment with `let mut file = args[0]` outside a loop draws NK1105 (help: `.clone()`), so this should draw NK1105 or compile; cause unknown, suspected the `for` binding's view type over `Vec[String]` slipping past the checker's NK1105 owned-vs-view assignment check
+issue-4014: filed #4033
+issue-4014: comment #4012
+issue-3674: Found: a `with` copy of a ruled type is not checked against its rule in its own package (ADR-369 D2 says every construction establishes it): `struct T { mask: i64, items: i64, assert(items >= 0 && items <= mask + 1; message: "items") }` `fn give(m: i64) -> T { return T { mask: 3, items: 0 } }` `fn main() throws { let s = give(4); let t = s with { items: 9 }; println(t.items) }` — `nikaia check --asserts` lists the rule checked at 1 point (the literal) and accepts, prints 9; it should refuse or check at the `with`; traced: type_rules.nika tr_changed_outside marks the type for any `with` instead of checking it, and type_rules has no types for the base; no decision yet on where the check goes (type_rules or the checker)
+issue-3674: Found: `let mut t = give(n)` with no written type gets no given rule after it: with T as above, `fn f(n: i64) -> i64 { let mut t = give(n); assert(t.items <= t.mask + 1); return t.mask }` draws NK1300 "nothing before it shows it", while `let mut t: T = give(n)` proves; suspected type_rules.nika tr_given_elements (tr_built/tr_ruled_type know no call's return type; check: the same with the type written passes)
+issue-3674: Found: a ruled field handed to a std call marks the type changed outside: with T as above plus `fn touch(mut self, i: i64) { if self.items < self.mask + 1 { self.items = self.items + 1 } }`, `fn main() throws { let mut t = T { mask: 3, items: 0 }; t.touch(1); println(t.mask) }` draws NK1300 at the end of touch on the rule, while `let k = t.mask; println(k)` passes; traced: type_rules.nika tr_changed_outside / tr_readers_of returns [] for a function not of the file, so a read-only i64 argument counts as a change
+issue-3674: filed #4054
+issue-3674: filed #4055
+issue-3674: filed #4056
+issue-3674: comment #3674
+issue-4054: comment #3674
+issue-3974: comment #3974
