@@ -100,6 +100,7 @@ pub enum SvStep {
     XorInput(u32),
     XorSum(Vec<u32>),
     XorClause(Vec<u32>, Vec<u32>),
+    XorGather(Vec<u32>, bool, Vec<u32>),
 }
 
 pub(crate) fn sv_lit(a: u32, negated: bool) -> u32 { if negated { 2u32 * a + 1u32 } else { 2u32 * a } }
@@ -228,6 +229,7 @@ impl SvLog {
     pub(crate) fn xor_input(&mut self, k: u32) -> u32 { self.add(SvStep::XorInput(k), 1u32) }
     pub(crate) fn xor_sum(&mut self, ids: Vec<u32>) -> u32 { self.add(SvStep::XorSum(ids), 1u32) }
     pub(crate) fn xor_clause(&mut self, lits: Vec<u32>, ids: Vec<u32>) -> u32 { self.add(SvStep::XorClause(lits, ids), 1u32) }
+    pub(crate) fn xor_gather(&mut self, vars: Vec<u32>, odd: bool, ids: Vec<u32>) -> u32 { self.add(SvStep::XorGather(vars, odd, ids), 1u32) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
@@ -260,6 +262,7 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::XorInput(_) => String::from("xor input"),
         SvStep::XorSum(_) => String::from("xor sum"),
         SvStep::XorClause(_, _) => String::from("xor clause"),
+        SvStep::XorGather(_, _, _) => String::from("xor gather"),
     }
 }
 

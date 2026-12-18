@@ -66,12 +66,16 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line(source: &str, budget: i64, max_rows: i64, stats: bool) -> String {
+pub fn sv_dimacs_line(source: &str, budget: i64, max_rows: i64, stats: bool) -> String { sv_dimacs_line_with(source, budget, max_rows, 5, stats) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_dimacs_line_with(source: &str, budget: i64, max_rows: i64, gather: i64, stats: bool) -> String {
     let query = match sv_dimacs_read(source) {
         SvDimacsRead::Query(q) => q,
         SvDimacsRead::Failed(ref why) => return format!("malformed ({})", why),
     };
-    let mut s = match sv_sat_xor_of(&query, max_rows) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
+    let mut s = match sv_sat_xor_with(&query, max_rows, gather) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
     let answer = s.solve(budget);
     let mut out = match answer {
         SvSatAnswer::Sat => { if sv_dimacs_model_holds(&query, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
@@ -84,7 +88,7 @@ pub fn sv_dimacs_line(source: &str, budget: i64, max_rows: i64, stats: bool) -> 
     if stats {
         let a = s.stats;
         let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, reductions {}; xor: dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.reductions, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, reductions {}; xor: gathered {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.reductions, g.gathered, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64)));
     }
     out
 }

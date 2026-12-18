@@ -334,6 +334,7 @@ implementation.
 | [023](adr-023.md) | `throws` carries no type list and the error set is inferred into the ledger; `throw` exists, an error knows its site, and there is no postfix `?`. | Accepted | yes |
 | [loop-failure-v2](adr-loop-failure-v2.md) | A loop's step can fail, and the enclosing function gains a `throws` for it.; `io::lines()` yields views of the stream's buffers (D4); a `catch` at the loop's end matches the step's errors: one the sequence `resumes` after goes on, any other ends the loop (`NK2706`, `NK2707`) (D8) | Accepted | yes |
 | [not-text-v1](adr-not-text-v1.md) | `NotText` carries an `io::BadText`: source, the bad line as a view, offset and line; a stream counts lines unless `numbered: false` | Accepted | no |
+| [byte-lines-v1](adr-byte-lines-v1.md) | A step of `io::byte_lines()` hands out an `io::ByteLine` (`bytes`, `ended`: whether a `\n` ended it); a line is capped at 1 MiB unless `line_cap:` says otherwise, and a longer one fails the step with `io::LineTooLong` (head, length, line), after which the walk reads on | Accepted | no |
 
 ### The runtime
 
@@ -402,7 +403,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 
 ## Topics in use
 
-`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `generic-traits`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `not-text`, `output-buffering`, `package-interface`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-graph`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `type-kinds`, `views`, `yaml`.
+`async`, `byte-lines`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `generic-traits`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `not-text`, `output-buffering`, `package-interface`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-graph`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `type-kinds`, `views`, `yaml`.
 
 ## Reserved numbers
 
