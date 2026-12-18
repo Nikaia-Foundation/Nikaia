@@ -1,0 +1,238 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 31039
+RESUME 495f5347 from drive-backup/bugs: 0 commits, 1751 lane files
+BACKUP 226ec60a and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3785 bugs
+QUEUED-FLAG +#3518
+QUEUED-FLAG +#3519
+QUEUED-FLAG +#3521
+QUEUED-FLAG +#3529
+QUEUED-FLAG +#3536
+QUEUED-FLAG +#3538
+QUEUED-FLAG +#3540
+QUEUED-FLAG +#3543
+QUEUED-FLAG +#3576
+QUEUED-FLAG +#3578
+QUEUED-FLAG +#3588
+QUEUED-FLAG +#3599
+QUEUED-FLAG +#3601
+QUEUED-FLAG +#3603
+QUEUED-FLAG +#3607
+QUEUED-FLAG +#3611
+QUEUED-FLAG +#3619
+QUEUED-FLAG +#3620
+QUEUED-FLAG +#3621
+QUEUED-FLAG +#3622
+QUEUED-FLAG +#3623
+QUEUED-FLAG +#3624
+QUEUED-FLAG +#3628
+QUEUED-FLAG +#3630
+QUEUED-FLAG +#3640
+QUEUED-FLAG +#3642
+QUEUED-FLAG +#3644
+QUEUED-FLAG +#3647
+QUEUED-FLAG +#3649
+QUEUED-FLAG +#3654
+QUEUED-FLAG +#3655
+QUEUED-FLAG +#3662
+QUEUED-FLAG +#3664
+QUEUED-FLAG +#3665
+QUEUED-FLAG +#3676
+QUEUED-FLAG +#3679
+QUEUED-FLAG +#3680
+QUEUED-FLAG +#3687
+QUEUED-FLAG +#3701
+QUEUED-FLAG +#3712
+QUEUED-FLAG +#3716
+QUEUED-FLAG +#3717
+QUEUED-FLAG +#3719
+QUEUED-FLAG +#3718
+QUEUED-FLAG +#3720
+QUEUED-FLAG +#3721
+QUEUED-FLAG +#1828
+QUEUED-FLAG +#2605
+QUEUED-FLAG +#2606
+QUEUED-FLAG +#3341
+QUEUED-FLAG +#3443
+QUEUED-FLAG +#3446
+QUEUED-FLAG +#3485
+QUEUED-FLAG +#3489
+QUEUED-FLAG +#3520
+QUEUED-FLAG +#3523
+QUEUED-FLAG +#3577
+QUEUED-FLAG +#3598
+QUEUED-FLAG +#3600
+QUEUED-FLAG +#3612
+QUEUED-FLAG +#3626
+QUEUED-FLAG +#3629
+QUEUED-FLAG +#3643
+QUEUED-FLAG +#2428
+QUEUED-FLAG +#2659
+QUEUED-FLAG +#2665
+QUEUED-FLAG +#2670
+QUEUED-FLAG +#3500
+QUEUED-FLAG +#3677
+QUEUED-FLAG +#3678
+QUEUED-FLAG +#3702
+QUEUED-FLAG +#3723
+QUEUED-FLAG +#3724
+QUEUED-FLAG +#3740
+QUEUED-FLAG +#3741
+QUEUED-FLAG +#3742
+QUEUED-FLAG +#3745
+QUEUED-FLAG +#3761
+QUEUED-FLAG +#3762
+QUEUED-FLAG +#3767
+QUEUED-FLAG +#3770
+QUEUED-FLAG +#3771
+QUEUED-FLAG +#3773
+QUEUED-FLAG +#3772
+QUEUED-FLAG +#3774
+QUEUED-FLAG +#3776
+QUEUED-FLAG +#3784
+QUEUED-FLAG +#3786
+QUEUED-FLAG +#3785
+MERGE timing generated from theirs, badges 1s, total 1s
+MERGE db9242a4 took generated from theirs nothing changed
+MERGE db9242a4 pulled 3 commits
+BINS db9242a44799 made
+WATCH the driver 31039 runs: watched
+builder done 54f7f143 report /home/user/Nikaia/docs/briefs/bugs/issue-3518.md.report.md cost 3.5441306 turns 9
+BACKUP 54f7f143 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 1 briefs, 1 MB
+CLEANUP freed 0 MB, 52104 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+CLEANUP after the ledgers freed 2289 MB, 53036 MB free: target/ledger-target/fast/incremental 2603 MB, 0 stale sandboxes
+MERGE timing build 266s, round 1 build 0s, lower-std 280s, badges 1s, ledgers 229s, total 778s
+MERGE 18dbc0fb re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 18dbc0fb pulled 3 commits
+CLEANUP after the ledgers freed 1089 MB, 52998 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE 18dbc0fb short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item drive_watch
+KNOWN timing 8 s
+SUITE 18dbc0fb short checks green, develop green at 798c6043: pushed
+QUEUED 18dbc0fb on queue/bugs, 1 reports
+RELEASE ROWS none
+SUITE 18dbc0fb queued for the integration
+BACKUP 18dbc0fb and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3516 closed
+SKIPPED #1778 fixed on develop
+QUEUED #3790 bugs
+QUEUED-FLAG +#3790
+BINS 18dbc0fb50a8 made
+builder done 5467ff54 report /home/user/Nikaia/docs/briefs/bugs/issue-3519.md.report.md cost 1.4994283999999998 turns 9
+BACKUP 5467ff54 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 5467ff54 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3794 bugs
+QUEUED-FLAG +#3794
+MERGE 18743fc8 pulled 2 commits
+BINS 18743fc8c4dc made
+WATCH the driver 31039 runs: watched
+builder done 078838c2 report /home/user/Nikaia/docs/briefs/bugs/issue-3521.md.report.md cost 1.2095485999999998 turns 8
+BACKUP 078838c2 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52193 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1089 MB, 51994 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE 078838c2 short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out drive_watch open_collected_walk
+KNOWN timing 7 s
+CLEANUP after the ledgers freed 1089 MB, 52677 MB free: target/ledger-target/fast/incremental 1223 MB, 1 stale sandboxes
+MERGE timing build 299s, round 1 build 0s, lower-std 238s, badges 1s, ledgers 225s, total 765s
+MERGE db449eab re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE db449eab pulled 3 commits
+MERGE db449eab short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests let_mut_of_a_viewed_copy_holds_the_value
+SUITE db449eab short checks green, develop pending at 99e3bce8: pushed
+QUEUE failed for db449eab on queue/bugs: fatal: expected 'acknowledgments', received 'packfile'
+warning: push negotiation failed; proceeding anyway with push
+error: RPC failed; curl 18 transfer closed with outstanding read data remaining
+send-pack: unexpected disconnect while reading sideband packet
+fatal: the remote end hung up unexpectedly
+BACKUP push to drive-backup/bugs failed: error: RPC failed; curl 18 transfer closed with outstanding read data remaining / send-pack: unexpected disconnect while reading sideband packet / fatal: the remote end hung up unexpectedly
+SKIPPED #1778 fixed on develop
+QUEUED #3798 bugs
+QUEUED-FLAG +#3798
+CLEANUP after the ledgers freed 1089 MB, 52554 MB free: target/ledger-target/fast/incremental 1223 MB, 1 stale sandboxes
+MERGE db449eab short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out drive_watch open_collected_walk
+KNOWN timing 4 s
+MERGE efddd7d3 pulled 1 commits
+MERGE efddd7d3 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE efddd7d3 short checks green, develop pending at 83640ad4: pushed
+QUEUED efddd7d3 on queue/bugs, 3 reports
+RELEASE ROWS none
+SUITE efddd7d3 queued for the integration
+BACKUP efddd7d3 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+BINS efddd7d3a5d6 made
+builder done d8ae053b report /home/user/Nikaia/docs/briefs/bugs/issue-3529.md.report.md cost 2.9165424000000013 turns 13
+FOUND issue-3529: Found: `struct Lines { rest: String }` + `fn next(mut l: Lines) { let r = l.rest; let m = r.find("\n") ?? return; l.rest = r.after(m.end) }`...
+FOUND issue-3529: Found: `struct Lines { rest: String }` + `fn first(mut l: Lines) -> String? { let m = l.rest.find("\n") ?? return null; return l.rest.before...
+FILED #4061 issue-3529
+FILED #4062 issue-3529
+BACKUP d8ae053b and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP d8ae053b and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3797 bugs
+QUEUED-FLAG +#3797
+MERGE skipped before the next issue: develop red at 754825d1
+BINS d8ae053b614b made
+WATCH the driver 31039 runs: watched
+builder done f811019f report /home/user/Nikaia/docs/briefs/bugs/issue-3536.md.report.md cost 4.048865400000001 turns 6
+FOUND issue-3536: Found: a correct program left checked: an inner `while j < calls.len() { let c = calls[j]; j += 1; queue.push(c); ways.push(s); break }` ins...
+FILED #4067 issue-3536
+BACKUP f811019f and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49859 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 2058 MB, 49486 MB free: target/ledger-target/fast/incremental 2461 MB, 0 stale sandboxes
+MERGE timing build 283s, round 1 build 0s, lower-std 276s, round 2 build 52s, lower-std 226s, badges 1s, ledgers 211s, total 1051s
+MERGE 4e0fe687 re-lowered crates/nikaia-compiler/src/lowered.rs packages/logic/nikaia.derived
+MERGE 4e0fe687 pulled 14 commits
+CLEANUP after the ledgers freed 1093 MB, 49362 MB free: target/ledger-target/fast/incremental 1227 MB, 0 stale sandboxes
+MERGE 4e0fe687 short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut drive_watch open_collected_walk two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 9 s
+MERGE 2caa59a2 pulled 2 commits
+MERGE 2caa59a2 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 2caa59a2 short checks green, develop pending at d386cb88: pushed
+QUEUED 2caa59a2 on queue/bugs, 5 reports
+RELEASE ROWS none
+SUITE 2caa59a2 queued for the integration
+BACKUP 2caa59a2 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3799 bugs
+QUEUED-FLAG +#3799
+BINS 2caa59a2f517 made
+builder done f5836780 report /home/user/Nikaia/docs/briefs/bugs/issue-3538.md.report.md cost 1.4967568 turns 43
+FOUND issue-3538: Found: every `async(detached) fn` binding warns "Unreachable expression" though the program runs right: `fn main() throws { let w = async(de...
+FILED #4072 issue-3538
