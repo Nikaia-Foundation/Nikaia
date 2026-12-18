@@ -1,0 +1,6 @@
+// Known defect: A `let` at the top level of a file is refused without pointing to `comptime` (#4051)
+let LIMIT: i64 = 65536
+
+fn main() throws {
+    print(LIMIT)
+}
