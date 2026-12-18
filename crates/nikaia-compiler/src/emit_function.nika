@@ -1986,6 +1986,12 @@ impl EmitState {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}
+				// **A copy of a run its callers may read in place** (ADR-views-v5
+				// D35, #4059): where every call is a view, nothing calls it.
+				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
 				// **A function takes the parameters the program wrote** (#459).
 				if args.len() + recv > 7 {
 					out.push("#[allow(clippy::too_many_arguments)]\n")

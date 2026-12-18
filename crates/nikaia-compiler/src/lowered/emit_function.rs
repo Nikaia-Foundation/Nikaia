@@ -892,6 +892,13 @@ impl EmitState {
                     out.push("#[allow(non_snake_case)]\n");
                     out.push(&pad);
                 }
+                if !nikaia_std::index::or(match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| &__nikaia_it.copies_run) {
+                    Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
+                    None => None,
+                }, || true) {
+                    out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                }
                 if unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, recv) } > 7 {
                     out.push("#[allow(clippy::too_many_arguments)]\n");
                     out.push(&pad);

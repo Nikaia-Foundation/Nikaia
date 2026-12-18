@@ -36,6 +36,11 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        let run: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.run_views.get(&at), || "").to_string());
+        if run != "" {
+            self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
+            return Ok(());
+        }
         if walk.weighing != at && world.weights.contains_key(&at) {
             let likely = nikaia_std::index::or(world.weights.get(&at), || true);
             let around = walk.weighing;
