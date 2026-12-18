@@ -1,0 +1,129 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 31039
+RESUME 495f5347 from drive-backup/bugs: 0 commits, 1751 lane files
+BACKUP 226ec60a and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3785 bugs
+QUEUED-FLAG +#3518
+QUEUED-FLAG +#3519
+QUEUED-FLAG +#3521
+QUEUED-FLAG +#3529
+QUEUED-FLAG +#3536
+QUEUED-FLAG +#3538
+QUEUED-FLAG +#3540
+QUEUED-FLAG +#3543
+QUEUED-FLAG +#3576
+QUEUED-FLAG +#3578
+QUEUED-FLAG +#3588
+QUEUED-FLAG +#3599
+QUEUED-FLAG +#3601
+QUEUED-FLAG +#3603
+QUEUED-FLAG +#3607
+QUEUED-FLAG +#3611
+QUEUED-FLAG +#3619
+QUEUED-FLAG +#3620
+QUEUED-FLAG +#3621
+QUEUED-FLAG +#3622
+QUEUED-FLAG +#3623
+QUEUED-FLAG +#3624
+QUEUED-FLAG +#3628
+QUEUED-FLAG +#3630
+QUEUED-FLAG +#3640
+QUEUED-FLAG +#3642
+QUEUED-FLAG +#3644
+QUEUED-FLAG +#3647
+QUEUED-FLAG +#3649
+QUEUED-FLAG +#3654
+QUEUED-FLAG +#3655
+QUEUED-FLAG +#3662
+QUEUED-FLAG +#3664
+QUEUED-FLAG +#3665
+QUEUED-FLAG +#3676
+QUEUED-FLAG +#3679
+QUEUED-FLAG +#3680
+QUEUED-FLAG +#3687
+QUEUED-FLAG +#3701
+QUEUED-FLAG +#3712
+QUEUED-FLAG +#3716
+QUEUED-FLAG +#3717
+QUEUED-FLAG +#3719
+QUEUED-FLAG +#3718
+QUEUED-FLAG +#3720
+QUEUED-FLAG +#3721
+QUEUED-FLAG +#1828
+QUEUED-FLAG +#2605
+QUEUED-FLAG +#2606
+QUEUED-FLAG +#3341
+QUEUED-FLAG +#3443
+QUEUED-FLAG +#3446
+QUEUED-FLAG +#3485
+QUEUED-FLAG +#3489
+QUEUED-FLAG +#3520
+QUEUED-FLAG +#3523
+QUEUED-FLAG +#3577
+QUEUED-FLAG +#3598
+QUEUED-FLAG +#3600
+QUEUED-FLAG +#3612
+QUEUED-FLAG +#3626
+QUEUED-FLAG +#3629
+QUEUED-FLAG +#3643
+QUEUED-FLAG +#2428
+QUEUED-FLAG +#2659
+QUEUED-FLAG +#2665
+QUEUED-FLAG +#2670
+QUEUED-FLAG +#3500
+QUEUED-FLAG +#3677
+QUEUED-FLAG +#3678
+QUEUED-FLAG +#3702
+QUEUED-FLAG +#3723
+QUEUED-FLAG +#3724
+QUEUED-FLAG +#3740
+QUEUED-FLAG +#3741
+QUEUED-FLAG +#3742
+QUEUED-FLAG +#3745
+QUEUED-FLAG +#3761
+QUEUED-FLAG +#3762
+QUEUED-FLAG +#3767
+QUEUED-FLAG +#3770
+QUEUED-FLAG +#3771
+QUEUED-FLAG +#3773
+QUEUED-FLAG +#3772
+QUEUED-FLAG +#3774
+QUEUED-FLAG +#3776
+QUEUED-FLAG +#3784
+QUEUED-FLAG +#3786
+QUEUED-FLAG +#3785
+MERGE timing generated from theirs, badges 1s, total 1s
+MERGE db9242a4 took generated from theirs nothing changed
+MERGE db9242a4 pulled 3 commits
+BINS db9242a44799 made
+WATCH the driver 31039 runs: watched
+builder done 54f7f143 report /home/user/Nikaia/docs/briefs/bugs/issue-3518.md.report.md cost 3.5441306 turns 9
+BACKUP 54f7f143 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 1 briefs, 1 MB
+CLEANUP freed 0 MB, 52104 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+CLEANUP after the ledgers freed 2289 MB, 53036 MB free: target/ledger-target/fast/incremental 2603 MB, 0 stale sandboxes
+MERGE timing build 266s, round 1 build 0s, lower-std 280s, badges 1s, ledgers 229s, total 778s
+MERGE 18dbc0fb re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 18dbc0fb pulled 3 commits
+CLEANUP after the ledgers freed 1089 MB, 52998 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE 18dbc0fb short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item drive_watch
+KNOWN timing 8 s
+SUITE 18dbc0fb short checks green, develop green at 798c6043: pushed
+QUEUED 18dbc0fb on queue/bugs, 1 reports
+RELEASE ROWS none
+SUITE 18dbc0fb queued for the integration
+BACKUP 18dbc0fb and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3516 closed
+SKIPPED #1778 fixed on develop
+QUEUED #3790 bugs
+QUEUED-FLAG +#3790
+BINS 18dbc0fb50a8 made
+builder done 5467ff54 report /home/user/Nikaia/docs/briefs/bugs/issue-3519.md.report.md cost 1.4994283999999998 turns 9
+BACKUP 5467ff54 and docs/briefs/bugs pushed to drive-backup/bugs
