@@ -812,8 +812,11 @@ own driver run:
   The solver (ADR-270), the bounds walk and the prover behind `--bounds`
   (indexes, divisors, overflow, relations between values, summaries), the
   ledger's facts. The lane owns the solver and the prover alike (owner,
-  2026-11-22): there is no separate prover lane and no `prover` label; an
-  issue about the prover is labelled `solver`.
+  2026-11-22).
+* **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
+  labelled `prover`: the bounds walk behind `--bounds` and how its facts are
+  gathered, kept and reach a site (the phase structure of #4012, its
+  measurements and builds). The solver itself stays the solver lane's.
 * **CI lane, `docs/briefs/ci/`**: the issues labelled `ci`: the workflows,
   the driver's suite and the checks around them. It also checks the result
   of the z3 pipeline (`.github/workflows/z3.yml`, #1989) regularly, on the
