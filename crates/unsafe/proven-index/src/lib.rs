@@ -14,7 +14,6 @@
 //! `README.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
-#![allow(unexpected_cfgs)]
 #![no_std]
 
 /// **A debug build's check of the caller's proof**, with its message; under
@@ -482,6 +481,10 @@ pub unsafe fn neg<T: Signed>(a: T) -> T {
     // SAFETY: the caller guarantees `a` is not the least value.
     unsafe { a.unchecked_negation() }
 }
+
+/// Kani's bounded proofs of every operation (`cargo kani`, #2554).
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod tests {
