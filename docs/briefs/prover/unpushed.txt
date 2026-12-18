@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/prover/issue-3669.md
+docs/briefs/prover/issue-3674.md
