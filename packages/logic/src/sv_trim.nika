@@ -272,6 +272,7 @@ fn sv_trim_mark(
 			}
 			return sv_trim_mark_ids(ids, need, made)
 		},
+		SvStep::XorGather(_, _, ids) => return sv_trim_mark_ids(ids, need, made),
 		else => {},
 	}
 	return true
@@ -364,6 +365,11 @@ fn sv_trim_renamed(
 		}).collect()),
 		SvStep::XorClause(lits, ids) => SvStep::XorClause(
 			sv_trim_lits(lits, atom_of),
+			ids.iter().map(fn(h) { entry_of[h as i64] }).collect(),
+		),
+		SvStep::XorGather(vars, odd, ids) => SvStep::XorGather(
+			vars.iter().map(fn(v) { atom_of[v as i64] }).collect(),
+			odd,
 			ids.iter().map(fn(h) { entry_of[h as i64] }).collect(),
 		),
 		else => step.clone(),
