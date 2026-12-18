@@ -286,6 +286,19 @@ pub struct SvSimplex {
 	/// Cuts in a row, each over the last, before the check splits.
 	pub cut_rounds: i64,
 	pub cut_depth: i64,
+	/// The cut families of a final check (#4017): `"gomory"` (the cut of
+	/// `cut_kind`, then a split on a column), `"hermite"` (the Hermite
+	/// step, `hermite`: the GCD test of the equalities, then a split along
+	/// the lattice of the rows tight at the vertex) or `"both"`.
+	pub cut_family: String,
+	/// Of the splits under a family with the Hermite step, every
+	/// `hermite_period`-th is one along the lattice and the others are on a
+	/// column, as Z3's `hnf_cut_period` alternates them (#4017): the
+	/// lattice's splits alone may not end a bounded search the column's
+	/// end.
+	pub hermite_period: i64,
+	/// The final checks `cut_family` `"both"` has taken its turns at.
+	pub hermite_turns: i64,
 	/// Whether a final check tries the unit cube test (Bromberger and
 	/// Weidenbach, FMSD 2017; ADR-solver-reformulation-v1 D3 step 1) before
 	/// its first cut or split: each row shrunk so that every integer point
@@ -306,6 +319,9 @@ pub struct SvSimplex {
 	pub overflows: i64,
 	pub cuts: i64,
 	pub gcd_conflicts: i64,
+	/// The Hermite step's splits along the lattice and its GCD conflicts.
+	pub hermites: i64,
+	pub hermite_conflicts: i64,
 	/// The stage past `i64` (#2707): whether the query went on there, its
 	/// rows (indexed as `rows`, which it leaves behind) and values, the work
 	/// spent in the current stage (pivots and 64-bit digit products)
@@ -385,6 +401,9 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		cut_kind: "gmi",
 		cut_rounds: 8,
 		cut_depth: 0,
+		cut_family: "gomory",
+		hermite_period: 1,
+		hermite_turns: 0,
 		cube: false,
 		cube_open: false,
 		cube_on: false,
@@ -395,6 +414,8 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		overflows: 0,
 		cuts: 0,
 		gcd_conflicts: 0,
+		hermites: 0,
+		hermite_conflicts: 0,
 		big_on: false,
 		big_fresh: false,
 		big_rows: [],
@@ -3078,6 +3099,223 @@ impl SvSimplex {
 	}
 }
 
+/// The Hermite step of a final check (#4017, ADR-solver-reformulation-v1
+/// D1 and D3 step 2; `sv_hermite.nika`). The forms of the variables fixed
+/// by both sides, then of the non-basic ones on a side, over the columns
+/// they hold, are brought to Hermite normal form `a = h·v`, the fixed rows
+/// first. A coordinate `t = vᵢ·x` the fixed rows give a value that is no
+/// integer refutes them (the GCD test of the equalities as a system,
+/// Griggio, JSAT 2012): with `λ·a = vᵢ` (`sv_hnf_inverse_row`) scaled to
+/// integers, the sides combined from above and from below and each
+/// rounded (`Combine`, `Round`) meet in a Farkas lemma. Else the first
+/// coordinate the tight rows give a value that is no integer is the
+/// direction the vertex is split along (Dillig, Dillig and Aiken, CAV
+/// 2009): `t <= ⌊t*⌋` or `t >= ⌊t*⌋ + 1`, an integer form's `Split`.
+impl SvSimplex {
+	/// The value of variable `u`, in either stage.
+	fn big_value(ref self, u: i64) -> SvBigDelta {
+		if self.big_on {
+			return self.big_values[u].clone()
+		}
+		return sv_big_delta_of(self.values[u])
+	}
+
+	/// Whether non-basic variable `u` sits on one of its sides.
+	fn on_side(ref self, u: i64) -> bool {
+		let lo = self.lower[u]
+		let hi = self.upper[u]
+		if self.big_on {
+			let x = self.big_values[u]
+			return (lo.set && sv_big_delta_cmp_small(x, lo.value) == 0)
+				|| (hi.set && sv_big_delta_cmp_small(x, hi.value) == 0)
+		}
+		let x = self.values[u]
+		return (lo.set && sv_delta_cmp(x, lo.value) == 0)
+			|| (hi.set && sv_delta_cmp(x, hi.value) == 0)
+	}
+
+	/// The Hermite step (see above): a conflict, the split (only where
+	/// `split`), or `null` where it finds neither or a step leaves `i64`.
+	fn hermite(ref mut self, split: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked? {
+		// A real column may take any rational (ADR-270 D27).
+		if self.reals.len() > 0 {
+			return null
+		}
+		let mut picked: Vec[i64] = []
+		let mut u = 0
+		while u < self.var_col.len() {
+			if self.var_form[u].cols.len() > 0 && self.is_fixed(u) {
+				picked.push(u)
+			}
+			u += 1
+		}
+		let fixed = picked.len()
+		u = 0
+		while split && u < self.var_col.len() {
+			if self.var_form[u].cols.len() > 0
+				&& self.row_of[u] < 0
+				&& !self.is_fixed(u)
+				&& self.on_side(u) {
+				picked.push(u)
+			}
+			u += 1
+		}
+		if !split && fixed == 0 {
+			return null
+		}
+		if picked.len() == 0 || picked.len() > sv_hermite_rows() {
+			return null
+		}
+		let mut cols: Vec[u32] = []
+		for p in picked {
+			for c in self.var_form[p].cols {
+				cols.push(c)
+			}
+		}
+		cols.sort()
+		let mut distinct: Vec[u32] = []
+		for c in cols {
+			if distinct.len() == 0 || distinct[distinct.len() - 1] != c {
+				distinct.push(c)
+			}
+		}
+		cols = distinct
+		let n = cols.len()
+		if n > sv_hermite_columns() {
+			return null
+		}
+		let mut a: Vec[Vec[i64]] = []
+		for p in picked {
+			let form = self.var_form[p]
+			let mut row: Vec[i64] = []
+			let mut i = 0
+			let mut c = 0
+			while c < n {
+				if i < form.cols.len() && form.cols[i] == cols[c] {
+					row.push(form.ks[i])
+					i += 1
+				} else {
+					row.push(0)
+				}
+				c += 1
+			}
+			a.push(row)
+		}
+		let hnf = sv_hnf(a, n, sv_hermite_steps()) ?? return null
+		// The vertex over the columns.
+		let mut at: Vec[SvBigDelta] = []
+		for c in cols {
+			let known: i64? = self.col_var.get(c)
+			at.push(self.big_value(known ?? return null))
+		}
+		let one = sv_big(1)
+		let mut k = 0
+		while k < picked.len() {
+			let i = hnf.pivot[k]
+			k += 1
+			if i < 0 {
+				continue
+			}
+			let mut t = sv_big_delta_zero()
+			let mut c = 0
+			while c < n {
+				let m = hnf.v[i][c]
+				if m != 0 {
+					t = sv_big_delta_add(t, sv_big_delta_scale(at[c], sv_big(m), one))
+				}
+				c += 1
+			}
+			if t.c.den == one && t.k.num.sign() == 0 {
+				continue
+			}
+			if k <= fixed {
+				let got = self.hermite_conflict(hnf, i, picked, book) ?? return null
+				self.hermite_conflicts += 1
+				return SvChecked::Conflict(got)
+			}
+			if !split {
+				return null
+			}
+			if self.splits >= limit.cases {
+				return SvChecked::Unknown(LgUnknown::TooManyCases)
+			}
+			// `⌊t*⌋` in the order with `δ`, as `split_point`.
+			let mut floor = sv_big_rat_floor(t.c)
+			if t.c.den == one && t.k.num.sign() < 0 {
+				floor = floor.sub(one)
+			}
+			let f = floor.narrow() ?? return null
+			let mut le_terms: Vec[SvTerm] = []
+			let mut ge_terms: Vec[SvTerm] = []
+			c = 0
+			while c < n {
+				let m = hnf.v[i][c]
+				if m != 0 {
+					le_terms.push(SvTerm { col: cols[c], k: m })
+					ge_terms.push(SvTerm { col: cols[c], k: m.checked_neg() ?? return null })
+				}
+				c += 1
+			}
+			let le = sv_row_of(le_terms, f.checked_neg() ?? return null) ?? return null
+			let ge = sv_row_of(ge_terms, f.checked_add(1) ?? return null) ?? return null
+			let split = book.split(le, ge) ?? return null
+			self.splits += 1
+			self.hermites += 1
+			return SvChecked::Lemmas([split])
+		}
+		return null
+	}
+
+	/// The fixed rows' conflict over coordinate `i` (see above).
+	fn hermite_conflict(
+		ref self,
+		hnf: ref SvHnf,
+		i: i64,
+		picked: ref Vec[i64],
+		mut book: SvBook,
+	) -> SvClause? {
+		let lambda = sv_hnf_inverse_row(hnf, i) ?? return null
+		let mut common: i64 = 1
+		for l in lambda {
+			if l.num != 0 {
+				let g = sv_gcd(common, l.den) ?? return null
+				common = (common / g).checked_mul(l.den) ?? return null
+			}
+		}
+		let mut above: Vec[SvPart] = []
+		let mut below: Vec[SvPart] = []
+		let mut j = 0
+		while j < lambda.len() {
+			let l = lambda[j]
+			let v = picked[j]
+			j += 1
+			if l.num == 0 {
+				continue
+			}
+			let m = l.num.checked_mul(common / l.den) ?? return null
+			let w = m.checked_abs() ?? return null
+			let lo = self.lower[v]
+			let hi = self.upper[v]
+			// `m·F` from above takes a positive `m`'s upper side, from below
+			// its lower side.
+			if m > 0 {
+				above.push(sv_side_part(hi, true, w))
+				below.push(sv_side_part(lo, false, w))
+			} else {
+				above.push(sv_side_part(lo, false, w))
+				below.push(sv_side_part(hi, true, w))
+			}
+		}
+		let up = sv_sx_multipliers(above) ?? return null
+		let down = sv_sx_multipliers(below) ?? return null
+		let a_id = book.combine(up.sources, up.ms) ?? return null
+		let b_id = book.combine(down.sources, down.ms) ?? return null
+		let ra = book.round(a_id) ?? return null
+		let rb = book.round(b_id) ?? return null
+		return book.farkas([SvSrc::Fact(ra), SvSrc::Fact(rb)], [1, 1])
+	}
+}
+
 impl SvSimplex {
 	/// One node of `check`: the relaxation, the GCD test, the model where
 	/// it is integer, a cut, else the split on a fractional variable,
@@ -3128,13 +3366,35 @@ impl SvSimplex {
 			self.found_real = self.rational_values() ?? collections::BTreeMap()
 			return SvChecked::Consistent
 		}
-		if self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
+		if self.cut_family == "both" {
+			// As Z3's `int_solver` takes turns (#4017): the equalities' GCD
+			// test at every final check, the split along the lattice first at
+			// every `hermite_period`-th, Gomory's cut or a column's split at
+			// the others.
+			let along = self.hermite_turns % self.hermite_period.max(1) == 0
+			self.hermite_turns += 1
+			let step = self.hermite(along, limit, book)
+			if step != null {
+				return step ?? self.overflow()
+			}
+		}
+		let gomory = self.cut_family != "hermite"
+		if gomory && self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
 			let b = self.fractional_basic()
 			if b >= 0 {
 				let cut = self.cut_check(b, limit, book)
 				if cut != null {
 					return cut ?? self.overflow()
 				}
+			}
+		}
+		if self.cut_family == "hermite" {
+			// The equalities' GCD test at every final check, the split
+			// along the lattice at every `hermite_period`-th.
+			let along = self.hermite_period <= 1 || self.splits % self.hermite_period == 0
+			let step = self.hermite(along, limit, book)
+			if step != null {
+				return step ?? self.overflow()
 			}
 		}
 		if self.splits >= limit.cases {

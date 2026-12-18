@@ -80,6 +80,23 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with
   Diophantine elimination (`dioph_eq.cpp`) and Hermite cuts (`hnf_cutter.cpp`)
   (§3.1).
+  Built under #4017 (2026-12-18, `SvParams.cut_family`, `sv-params-4`,
+  `sv_hermite.nika`): at a final check the forms of the fixed variables and
+  of the non-basic ones on a side go to Hermite normal form; a fixed
+  coordinate that is no integer is a GCD conflict (`Combine`, `Round`,
+  Farkas), else the first fractional coordinate `t = vᵢ·x` is split,
+  `t <= ⌊t*⌋` or `t >= ⌊t*⌋ + 1` (`Split`). Gomory's cuts drive the six files
+  into `BigInt` (01_005 runs the stack out at 18 s); the lattice's splits
+  alone prove all six in 0.13-1.1 s but lose `ring_2exp4_5vars_3ite_unsat`,
+  `sat-problem__006` and `sat-unbd-sage10` (566/578,
+  `target/research/issue-4017-qflia-hermite.txt`); Z3's turns within one
+  search (`both`) lose the six again, since one Gomory cut's row enters the
+  Hermite form. The default `turns` searches a conjunction under Gomory's
+  cuts and under the lattice's splits in turn (cases 64·4ⁿ and 1024·4ⁿ),
+  a query with a disjunction under Gomory's cuts alone. QF_LIA at 10 s:
+  ours **568/578** (from 562), no file lost, seeds 163/164 (z3 163),
+  cut_lemmas 1/1, 0 wrong, PAR-2 0.6 s; the six in 2.5, 0.21, 0.20, 0.52,
+  0.42 and 1.4 s (`target/research/issue-4017-qflia-turns.txt`).
 * Besides those, three SMPT files (Petri-net state equations), where z3 is at
   0.05-0.44 s and we pass the limit.
 
