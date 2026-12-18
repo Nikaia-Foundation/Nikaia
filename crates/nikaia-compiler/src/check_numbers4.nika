@@ -229,6 +229,10 @@ impl CheckState {
 			// **What a lock hands out is the list it holds** (#2689):
 			// `n.get()` of `n = SharedMut([5, 6])` is that list's number.
 			Expr::MethodCall { receiver, method, args, .. } => {
+				let collected = self.open_collected(world, expr)
+				if collected != null {
+					return (collected ?? 0, 1)
+				}
 				if args.len() != 0 || world.words.resolve(method) != "get" {
 					return null
 				}
@@ -247,6 +251,23 @@ impl CheckState {
 			else => {
 				return null
 			},
+		}
+	}
+
+	/// **A list collected from a walk of an open number holds that number**
+	/// (ADR-285 D34, #3519): `(0..9).collect()` is a list of the range's
+	/// number, as `[0, 1]` is of its literals', so a walk of it copies its
+	/// items.
+	fn open_collected(ref self, world: ref CheckWorld, expr: ref Expr) -> i64? sync {
+		return match expr {
+			Expr::MethodCall { receiver, method, types, args, .. } => {
+				if args.len() != 0 || types.len() != 0 || world.words.resolve(method) != "collect" {
+					return null
+				}
+				let walked = self.flow.open_walks[id_of(receiver) as i64] ?? return null
+				self.open_root(walked)
+			},
+			else => null,
 		}
 	}
 
@@ -1111,6 +1132,9 @@ impl CheckState {
 		}
 		return match receiver {
 			Expr::Variable(name, _) => self.open_items_named(world, name),
+			// **So are a list's collected in place** (#3519):
+			// `(0..9).collect().par_iter()`.
+			Expr::MethodCall { .. } => self.open_collected(world, receiver),
 			else => null,
 		}
 	}
@@ -1338,11 +1362,11 @@ impl CheckState {
 									if index < types.len() as i64
 										&& open_walk_a_view(types[index])
 										&& open_walk_an_item(types[index], held) {
-											let added = self.facts.copied_item_params.insert((
-												id_of(arg) as i64,
-												index,
-											))
-										}
+										let added = self.facts.copied_item_params.insert((
+											id_of(arg) as i64,
+											index,
+										))
+									}
 									index += 1
 								}
 							},
