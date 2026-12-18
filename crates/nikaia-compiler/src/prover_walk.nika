@@ -2050,7 +2050,8 @@ fn prover_mutable_literal(
 	if names.len() != 1 {
 		return
 	}
-	let fields = match value {
+	let built = prover_built_literal(value, words) ?? return
+	let fields = match built {
 		Expr::StructLit { fields, .. } => fields,
 		else => return,
 	}
@@ -2076,6 +2077,67 @@ fn prover_mutable_literal(
 		}
 	}
 	prover_literal_fields(walk, scope, name, staying, words)
+}
+
+/// **The struct literal a value builds**: the literal itself, or the one
+/// a type's rule checks where it is built (ADR-369 D2, #3674), which
+/// `type_rules.nika` (`tr_checked_literal`) writes as `{ assert(..); T {
+/// .. } }` or `{ let t = T { .. }; assert(..); t }`. A block that does more
+/// than claim builds no literal the walk reads: a name it binds may stand
+/// in the literal's fields.
+fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+	return match value {
+		Expr::StructLit { .. } => value,
+		Expr::Block(block, _) => {
+			let count = block.stmts.len()
+			if count == 0 {
+				return null
+			}
+			let last = match block.stmts[count - 1].node {
+				Stmt::Expr(e) => e,
+				else => return null,
+			}
+			let mut first = 0
+			let mut bound: winnow_grammar::Symbol? = null
+			match block.stmts[0].node {
+				Stmt::Let { names, mutable, value: v, .. } => {
+					match v {
+						Expr::StructLit { .. } => {},
+						else => return null,
+					}
+					if mutable || names.len() != 1 || count < 2 {
+						return null
+					}
+					first = 1
+					bound = names[0]
+				},
+				else => {},
+			}
+			for at in first..<(count - 1) {
+				if !prover_a_claim_stmt(block.stmts[at].node, words) {
+					return null
+				}
+			}
+			if bound == null {
+				return match last {
+					Expr::StructLit { .. } => last,
+					else => null,
+				}
+			}
+			let handed = match last {
+				Expr::Variable(name, _) => name,
+				else => return null,
+			}
+			if handed != (bound ?? return null) {
+				return null
+			}
+			return match block.stmts[0].node {
+				Stmt::Let { value: v, .. } => v,
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 /// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =
@@ -15196,9 +15258,15 @@ fn prover_follow_mutables(
 				}
 				// **So is a struct literal's** (#3428): its fields start at
 				// what is written (`prover_mutable_literal`).
-				let literal: String? = match value {
-					Expr::StructLit { name: struct_name, .. } => words.resolve(struct_name).clone(),
-					else => null,
+				// A type's rule checks it where it is built (#3674).
+				let literal: String? = match prover_built_literal(value, words) {
+					null => null,
+					built => match built {
+						Expr::StructLit { name: struct_name, .. } => words
+							.resolve(struct_name)
+							.clone(),
+						else => null,
+					},
 				}
 				if (of_a_call || literal != null) && !pinned.contains(n) {
 					prover_mutable_fields(walk, scope, n, ty, literal, span, program, words)
