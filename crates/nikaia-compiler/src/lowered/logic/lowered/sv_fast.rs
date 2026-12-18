@@ -76,6 +76,12 @@ pub(crate) fn sv_fast_shape(book: &SvBook, cnf: &SvCnf) -> &'static str {
     "difference"
 }
 
+pub(crate) fn sv_fast_applies(cnf: &SvCnf) -> bool {
+    if !cnf.query.reals.is_empty() || !sv_fast_choice_free(cnf) { return false; }
+    let book = match sv_book(&cnf.query) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    sv_fast_shape(&book, cnf) != ""
+}
+
 pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>, multipliers: Vec<i64>, units: &[u32]) -> SvFastEnd {
     let lemma = match book.farkas(sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return SvFastEnd::Skip };
     let mut hints: Vec<u32> = vec![];

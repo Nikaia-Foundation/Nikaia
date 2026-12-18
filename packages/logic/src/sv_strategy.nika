@@ -749,7 +749,8 @@ fn sv_lineality_kinds(setting: String) -> Vec[String] {
 /// (`lg_consistent_answer`); its refutation or log proves nothing about the
 /// query and closes it. The query's own search ended short of its limit is
 /// the search's run, as `sv_smt_search_cnf` gives it. Else, the work spent:
-/// `null` where the query has no lineality direction.
+/// `null` where the query has no lineality direction or a fast path takes
+/// it.
 fn sv_strategy_lineality(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -759,6 +760,10 @@ fn sv_strategy_lineality(
 	p: ref SvParams,
 	phases: ref Vec[bool],
 ) -> SvEngineRun? {
+	// A query a fast path decides is decided there at once (#4016).
+	if p.fast && sv_fast_applies(cnf) {
+		return null
+	}
 	let mut cuts: Vec[SvCnf] = []
 	for kind in sv_lineality_kinds(p.lineality) {
 		cuts.push(sv_lineality_query(cnf, kind) ?? break)

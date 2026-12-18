@@ -3859,6 +3859,13 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvFastRun"
 
+[fn."sv_fast_applies"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref SvCnf) -> bool"
+
 [fn."sv_fast_bound"]
 sync = "inferred"
 panics = true

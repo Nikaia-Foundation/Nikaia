@@ -436,6 +436,7 @@ pub(crate) fn sv_lineality_kinds(setting: &str) -> Vec<&str> {
 }
 
 pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, phases: &[bool]) -> Option<SvEngineRun> {
+    if p.fast && sv_fast_applies(cnf) { return None; }
     let mut cuts: Vec<SvCnf> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for kind in sv_lineality_kinds(&p.lineality) { cuts.push_in(match sv_lineality_query(cnf, kind) { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
     if cuts.is_empty() { return None; }
