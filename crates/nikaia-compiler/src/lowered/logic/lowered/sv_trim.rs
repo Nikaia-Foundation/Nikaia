@@ -48,6 +48,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
             SvStep::Learn(lits, _) => lits.is_empty(),
             SvStep::Farkas(lits, _, _, _) => lits.is_empty(),
             SvStep::BigFarkas(lits, _, _, _) => lits.is_empty(),
+            SvStep::XorClause(lits, _) => lits.is_empty(),
             SvStep::Split(_, _) => {
                 atoms += 2;
                 false
@@ -215,7 +216,21 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
         },
         SvStep::Split(le, ge) => { return sv_trim_mark_row(le, column_need) && sv_trim_mark_row(ge, column_need); },
         SvStep::Extend(l, _, _) => { return sv_trim_mark_row(l, column_need); },
+        SvStep::XorSum(ids) => { return sv_trim_mark_ids(ids, need, made); },
+        SvStep::XorClause(lits, ids) => {
+            if !sv_trim_mark_lits(lits, atom_need) { return false; }
+            return sv_trim_mark_ids(ids, need, made);
+        },
         _ => { },
+    }
+    true
+}
+
+pub(crate) fn sv_trim_mark_ids(ids: &[u32], need: &mut Vec<bool>, made: i64) -> bool {
+    for h in ids.iter() {
+        let h = *h;
+        if (h as i64) >= made { return false; }
+        { let __nikaia_stored = true; (need)[nikaia_std::index::at(h as i64)] = __nikaia_stored; }
     }
     true
 }
@@ -266,6 +281,8 @@ pub(crate) fn sv_trim_renamed(step: &SvStep, entry_of: &[u32], atom_of: &[u32], 
         SvStep::Round(id, d) => { let d = *d; let id = *id; SvStep::Round(*(&entry_of[nikaia_std::index::at(id as i64)]), d) },
         SvStep::Split(le, ge) => SvStep::Split(sv_trim_row(le, column_of), sv_trim_row(ge, column_of)),
         SvStep::Extend(l, m, _) => { let m = *m; SvStep::Extend(sv_trim_row(l, column_of), m, column) },
+        SvStep::XorSum(ids) => SvStep::XorSum(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ids.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |h| { *(&entry_of[nikaia_std::index::at(h as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        SvStep::XorClause(lits, ids) => SvStep::XorClause(sv_trim_lits(lits, atom_of), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ids.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |h| { *(&entry_of[nikaia_std::index::at(h as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         _ => step.clone(),
     }
 }
