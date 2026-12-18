@@ -169,6 +169,17 @@ mod sv_cnf_lowered {
 pub use sv_cnf_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_dimacs_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_dimacs.rs");
+}
+#[allow(unused_imports)]
+pub use sv_dimacs_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_elim_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -189,6 +200,17 @@ mod sv_fast_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_fast_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_hermite_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_hermite.rs");
+}
+#[allow(unused_imports)]
+pub use sv_hermite_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_lemma_lowered {
@@ -356,6 +378,17 @@ mod sv_walk_lowered {
 pub use sv_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_xor_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_xor.rs");
+}
+#[allow(unused_imports)]
+pub use sv_xor_lowered::*;
+
+#[allow(unsafe_code)]
 mod term_text_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -411,10 +444,18 @@ pub mod sv_cnf {
     #[allow(unused_imports)]
     pub use super::{SvCnf};
 }
+pub mod sv_dimacs {
+    #[allow(unused_imports)]
+    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line};
+}
 pub mod sv_elim {}
 pub mod sv_fast {
     #[allow(unused_imports)]
     pub use super::{SvFastEnd, SvFastRun};
+}
+pub mod sv_hermite {
+    #[allow(unused_imports)]
+    pub use super::{SvHnf};
 }
 pub mod sv_lemma {
     #[allow(unused_imports)]
@@ -434,7 +475,7 @@ pub mod sv_pre {
 }
 pub mod sv_proof {
     #[allow(unused_imports)]
-    pub use super::{SvRel, SvAtom, SvQuery, SvSrc, SvStep, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
+    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
@@ -473,6 +514,10 @@ pub mod sv_walk {
     #[allow(unused_imports)]
     pub use super::{SvWalkParams, SvRandom, SvWalkRun};
 }
+pub mod sv_xor {
+    #[allow(unused_imports)]
+    pub use super::{SvXorStats, SvGauss, sv_sat_xor_of};
+}
 pub mod term_text {
     #[allow(unused_imports)]
     pub use super::{term_text, term_ledger_text};
@@ -486,6 +531,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_cnf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -496,6 +542,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_strategy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_walk_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_xor_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -536,4 +583,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "bfc4a42a792057e9a1a463b7c7c10905fca682eb6c0b65b68004cbd2fe2a2200";
+pub const LOWERED_DIGEST: &str = "3aded6ff56f971d5190cfcf5bc0774534b6de09372e200c5b2a5a52855720306";
