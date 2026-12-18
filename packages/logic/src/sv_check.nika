@@ -312,11 +312,15 @@ impl SvReplay {
 		return ""
 	}
 
-	/// `""` where every literal names an atom, else which does not.
 	/// The XOR over `vars` with parity `odd`, gathered from the clause
-	/// entries `ids` (at most 2^19 of them): every clause names each atom of
-	/// `vars` once and no other, their falsifying assignments are distinct
-	/// and of the other parity, and there are all 2^(k-1) of them.
+	/// entries `ids`: every clause names atoms of `vars` only, each once,
+	/// and forbids the assignments that agree with its falsifying literals
+	/// on the atoms it names (all of them where it names every atom). Each
+	/// clause forbids an assignment of the other parity no earlier one did,
+	/// and together they forbid all 2^(k-1) of them; then every model of the
+	/// clauses has parity `odd`. The assignments the clauses forbid, counted
+	/// with their repeats, are at most 2^(k+2), so the check stays linear in
+	/// the size of the XOR.
 	fn xor_gather(ref mut self, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) -> String {
 		let k = vars.len()
 		if k == 0 || k > 20 {
@@ -333,13 +337,13 @@ impl SvReplay {
 			i += 1
 		}
 		let half: i64 = 1 << (k - 1)
-		if ids.len() != half {
-			return f"{k} atoms need {half} clauses, not {ids.len()}"
-		}
+		let all: i64 = 2 * half - 1
+		let mut budget: i64 = 8 * half
 		let mut seen: Vec[bool] = []
 		for _ in 0..<(2 * half) {
 			seen.push(false)
 		}
+		let mut forbidden: i64 = 0
 		for id in ids {
 			let at = id as i64
 			if at >= self.entries.len() {
@@ -350,9 +354,6 @@ impl SvReplay {
 			let mut why = ""
 			match self.entries[at] {
 				SvEntry::Clause(lits) => {
-					if lits.len() != k {
-						why = f"clause {id} does not name the {k} atoms"
-					}
 					for l in lits {
 						let a = l / 2
 						let mut j = 0
@@ -361,6 +362,10 @@ impl SvReplay {
 						}
 						if j == k {
 							why = f"clause {id} names atom {a} outside the XOR"
+							break
+						}
+						if (named & (1 << j)) != 0 {
+							why = f"clause {id} names atom {a} twice"
 							break
 						}
 						named = named | (1 << j)
@@ -374,28 +379,51 @@ impl SvReplay {
 			if why != "" {
 				return why
 			}
-			if named != 2 * half - 1 {
-				return f"clause {id} does not name the {k} atoms"
+			// The assignments it forbids set its negated atoms true, its
+			// other atoms false, and the atoms it does not name freely.
+			let free = all ^ named
+			let mut fresh = false
+			let mut wrong = false
+			let mut sub = free
+			let mut more = true
+			while more {
+				budget -= 1
+				if budget < 0 {
+					return f"the clauses forbid more than {8 * half} assignments"
+				}
+				let a = mask | sub
+				let mut parity = false
+				let mut m = a
+				while m != 0 {
+					parity = !parity
+					m = m & (m - 1)
+				}
+				if parity != odd {
+					wrong = true
+					if !seen[a] {
+						seen[a] = true
+						forbidden += 1
+						fresh = true
+					}
+				}
+				more = sub != 0
+				sub = (sub - 1) & free
 			}
-			// The falsifying assignment sets exactly the negated atoms.
-			let mut parity = false
-			let mut m = mask
-			while m != 0 {
-				parity = !parity
-				m = m & (m - 1)
-			}
-			if parity == odd {
+			if !wrong {
 				return f"clause {id} forbids an assignment of the XOR's parity"
 			}
-			if seen[mask] {
-				return f"clause {id} forbids an assignment forbidden before"
+			if !fresh {
+				return f"clause {id} forbids no assignment not forbidden before"
 			}
-			seen[mask] = true
+		}
+		if forbidden != half {
+			return f"the clauses forbid {forbidden} of the {half} assignments of the other parity"
 		}
 		self.entries.push(SvEntry::Xor(vars.clone(), odd))
 		return ""
 	}
 
+	/// `""` where every literal names an atom, else which does not.
 	fn lits_known(ref self, lits: ref Vec[u32]) -> String {
 		for l in lits {
 			if (l / 2) as i64 >= self.atoms.len() {

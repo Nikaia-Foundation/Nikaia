@@ -119,18 +119,32 @@ exactly those atoms that forbid every assignment of the other parity. Before
 the search (`sv_sat_xor_with`), the clauses of at most `gather` atoms (5 by
 default, `0` switches it off) are grouped by their set of atoms; a group that
 holds all `2^(k-1)` clauses of one parity becomes an XOR of the query, beside
-the `x` lines. The clauses stay: the search keeps them, the matrix adds the
+the `x` lines. A clause of the group may be missing where a shorter clause over
+some of its atoms subsumes it (a simplifier strengthens a 3-clause to a binary,
+say): the shortest such clause covers each assignment of the other parity that
+the full clauses leave open. A group or parity with fewer than half its clauses
+present is not tried. The clauses stay: the search keeps them, the matrix adds the
 linear reasoning over them.
 
 * `XorGather(vars, odd, ids)` (text form `G{vars}/{0|1}/{ids}`): an XOR entry,
   accepted where `vars` has 1 to 20 atoms, ascending, each once; `ids` names
-  `2^(k-1)` earlier clause entries; each names every atom of `vars` and no
-  other, once; each forbids an assignment of the other parity; and no two
-  forbid the same assignment. Then the clauses together forbid every
-  assignment of the other parity, so the XOR follows from them.
+  earlier clause entries, each over some of the atoms of `vars` and no other,
+  each atom once; each forbids at least one assignment of the other parity
+  that no earlier clause of `ids` forbids; and together they forbid all
+  `2^(k-1)` assignments of the other parity. A clause over `j` of the `k`
+  atoms forbids the `2^(k-j)` assignments that extend its falsifying one. Then
+  the XOR follows from the clauses.
 
-The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
-20 atoms.
+The checker counts what each clause forbids; it stops past `8 · 2^(k-1)`
+assignments, so its cost per step stays `2^(k-1)` times a small factor, bounded
+by the limit of 20 atoms.
+
+Measured on random XOR systems spelled as CNF (12 000 atoms, 12 000 XORs of 3
+atoms, every row in one matrix, opt-level 3): with 5 % of the clauses
+strengthened to a binary, D5 without subsumed clauses gathers too few XORs and
+the search does not end in 200 s; with them it gathers 11 595 and answers in
+24 s. The unsatisfiable variant (12 000 gathered) is refuted at level 0 in
+7.6 s, nearly all of it the setup elimination.
 
 ## 5. Consequences
 
@@ -146,8 +160,9 @@ The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
 
 ## 6. What this does not decide
 
-* Recovering XORs that a CNF file encodes with cut variables or across
-  subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
+* Recovering XORs that a CNF file encodes with cut variables
+  (CryptoMiniSat's XOR finding beyond D5's groups and their subsumed
+  clauses).
 * Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
   matrix whose checks found an implication or a conflict in fewer than 1 in
   100 of at least 20 000 was turned into plain rows at the next restart. It
