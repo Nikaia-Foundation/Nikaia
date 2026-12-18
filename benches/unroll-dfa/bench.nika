@@ -1,0 +1,125 @@
+// Issue #2535: an `@unroll`ed automaton (ADR-specialization-1) against a
+// table loop and `regex-automata`'s dense DFA, counted before the lowering
+// is shaped. `src/main.rs` holds the three programs over one DFA (the date
+// pattern `[0-9]{4}-[0-9]{2}-[0-9]{2}`, searched unanchored per line).
+//
+// Counted with callgrind, never timed (docs/measuring.md), all outputs
+// compared byte for byte first, at N and at 2N lines. Callgrind collects only
+// inside each program's search function (`--toggle-collect`, the function
+// and what it calls), so the input's generation, the table's fill and the
+// DFA's build are not in it; the table holds that count per byte scanned. It then reads the chain's machine
+// code: a `jmp *reg` in it means LLVM made the `if s == k` chain a jump table.
+//
+//     nikaia run benches/unroll-dfa/bench.nika            the table README.md keeps
+//     nikaia run benches/unroll-dfa/bench.nika -- 5000    the same at N = 5000 lines
+//
+// Builds, outputs and callgrind's files go to target/unroll-dfa-bench.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+fn root() -> String throws {
+	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+}
+
+fn sh(script: String) -> process::Output throws {
+	return process::run("sh", ["-c", script])
+}
+
+fn must(script: String, what: String) -> String throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed:\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+	return r.stdout.trim().clone()
+}
+
+// Instructions and mispredicted branches (conditional and indirect, by
+// callgrind's predictor model) inside `function` in one run, from callgrind's
+// totals (`events: Ir Bc Bcm Bi Bim`).
+fn count(out: String, cmd: String, function: String) -> (i64, i64) throws {
+	let file = f"{out}/cg.out"
+	must(
+		f"timeout -s KILL 3600 valgrind --tool=callgrind --branch-sim=yes --toggle-collect=unroll_dfa::{function} --callgrind-out-file={file} {cmd} > /dev/null 2>{out}/valgrind.log",
+		f"callgrind of {cmd}",
+	)
+	let totals = must(f"grep -E '^(totals|summary):' {file} | head -1", "callgrind's totals")
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	return (field(fields, 1), field(fields, 3) + field(fields, 5))
+}
+
+// Callgrind leaves trailing zero counts out of its totals line.
+fn field(fields: Vec[String], i: i64) -> i64 {
+	if i >= fields.len() { return 0 }
+	return text::parse_i64(fields[i]) ?? 0
+}
+
+// The bytes scanned, from a program's `matched M scanned B`.
+fn scanned(output: String) -> i64 {
+	let fields: Vec[String] = output.split_whitespace().collect()
+	return text::parse_i64(fields[3]) ?? 0
+}
+
+// `n / units`, rounded, with one decimal for `scale` 10 and two for 100.
+fn per(n: i64, units: i64, scale: i64) -> String {
+	let scaled = (n * scale + units / 2) / units
+	let fraction = scaled % scale
+	let pad = if scale == 100 && fraction < 10 { "0" } else { "" }
+	return f"{scaled / scale}.{pad}{fraction}"
+}
+
+fn main() throws {
+	let repo = root()
+	let mut args = cli::args()
+	args.nth(0)
+	let n = text::parse_i64(args.nth(0) ?? "20000") ?? 20000
+	let out = f"{repo}/target/unroll-dfa-bench"
+	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
+	must(f"mkdir -p {out}", "mkdir")
+	must(
+		f"cargo build -q --release -p unroll-dfa-bench --manifest-path {repo}/Cargo.toml --target-dir {out}/cargo",
+		"the build of the programs",
+	)
+	let bin = f"{out}/cargo/release/unroll-dfa"
+	let programs = ["chain", "table", "automata"]
+	// the same output from every program, at both sizes
+	let mut outputs: Vec[String] = []
+	for size in [n, 2 * n] {
+		let want = must(f"exec {bin} table {size}", "table")
+		for p in programs {
+			let got = must(f"exec {bin} {p} {size}", p)
+			if got != want {
+				println(f"{size} lines: {p} prints `{got}`, table `{want}`")
+				process::exit(1)
+			}
+		}
+		outputs.push(want)
+	}
+	let units = scanned(outputs[0])
+	println(f"Per byte scanned (callgrind, {n} lines, `{outputs[0]}`):")
+	println("")
+	println("| program | instr/byte | mispred/byte | vs table |")
+	println("|---|--:|--:|--:|")
+	let mut table: i64 = 0
+	let mut rows: Vec[(String, i64)] = []
+	for p in programs {
+		let (i, b) = count(out, f"{bin} {p} {n}", p)
+		if p == "table" { table = i }
+		rows.push((f"| {p} | {per(i, units, 100)} | {per(b, units, 100)} |", i))
+	}
+	for (row, cost) in rows {
+		println(f"{row} {per(cost, table, 100)}× |")
+	}
+	let jumps = must(
+		f"objdump -d --no-show-raw-insn -C {bin} | awk '/<unroll_dfa::chain>:/,/^$/' | grep -cE 'jmp +\\*' || true",
+		"objdump of the chain",
+	)
+	println("")
+	if jumps == "0" {
+		println("The `if s == k` chain is no jump table: no indirect jump in `chain`.")
+	} else {
+		println(f"The `if s == k` chain became a jump table: {jumps} indirect jump in `chain`, taken once per byte.")
+	}
+}
