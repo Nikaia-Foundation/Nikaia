@@ -1106,6 +1106,12 @@ panics = false
 touches = []
 signature = "(ref self) -> logic::SvChecked"
 
+[fn."logic::SvSimplex::big_value"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, u: i64) -> logic::SvBigDelta"
+
 [fn."logic::SvSimplex::big_violated"]
 sync = "inferred"
 panics = true
@@ -1299,6 +1305,21 @@ panics = true
 touches = []
 signature = "(ref self, b: i64) -> Vec[logic::SvGomory]?"
 
+[fn."logic::SvSimplex::hermite"]
+sync = "inferred"
+panics = true
+places = true
+views = ["limit: borrowed"]
+signature = "(ref mut self, split: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked?"
+
+[fn."logic::SvSimplex::hermite_conflict"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["hnf: borrowed", "picked: borrowed"]
+signature = "(ref self, hnf: ref logic::SvHnf, i: i64, picked: ref Vec[i64], mut book: logic::SvBook) -> logic::SvClause?"
+
 [fn."logic::SvSimplex::hold"]
 sync = "inferred"
 panics = true
@@ -1352,6 +1373,12 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref mut self, col: i64) -> i64"
+
+[fn."logic::SvSimplex::on_side"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, u: i64) -> bool"
 
 [fn."logic::SvSimplex::original_row"]
 sync = "inferred"
@@ -4238,6 +4265,86 @@ touches = []
 views = ["r: borrowed"]
 signature = "(r: ref logic::SvRow) -> bool"
 
+[fn."logic::sv_hermite_columns"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 128"]
+inferred = ["result == 128"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_hermite_rows"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 512"]
+inferred = ["result == 512"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_hermite_steps"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 100000"]
+inferred = ["result == 100000"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_hermite_test_run"]
+sync = "inferred"
+keeps = ["family"]
+panics = true
+places = true
+signature = "(atoms: Vec[logic::SvAtom], keep family: String, cases: i64, broken: bool) -> String"
+
+[fn."logic::sv_hermite_test_strip"]
+sync = "inferred"
+panics = true
+places = true
+signature = "() -> Vec[logic::SvAtom]"
+
+[fn."logic::sv_hnf"]
+sync = "inferred"
+keeps = ["a"]
+panics = true
+touches = []
+signature = "(keep a: Vec[Vec[i64]], n: i64, most: i64) -> logic::SvHnf?"
+
+[fn."logic::sv_hnf_inverse_row"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["hnf: borrowed"]
+signature = "(hnf: ref logic::SvHnf, i: i64) -> Vec[logic::SvRat]?"
+
+[fn."logic::sv_hnf_least"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["h: borrowed"]
+signature = "(h: ref Vec[Vec[i64]], k: i64, p: i64) -> i64"
+
+[fn."logic::sv_hnf_negate"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], p: i64) -> bool"
+
+[fn."logic::sv_hnf_sub"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], j: i64, p: i64, q: i64) -> bool"
+
+[fn."logic::sv_hnf_swap"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], i: i64, j: i64)"
+
 [fn."logic::sv_i64s_of"]
 sync = "inferred"
 panics = true
@@ -5933,6 +6040,15 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
+[fn."logic::sv_strategy_turns"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, cnf: ref logic::SvCnf, p: ref logic::SvParams, phases: ref Vec[bool]) -> logic::SvEngineRun"
+
 [fn."logic::sv_strategy_values"]
 sync = "inferred"
 panics = false
@@ -7059,6 +7175,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."logic::SvHnf"]
+pub = true
+fields = ["h: Vec[Vec[i64]]", "v: Vec[Vec[i64]]", "pivot: Vec[i64]", "rank: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."logic::SvImplied"]
 pub = true
 fields = ["pub lit: u32", "pub level: i64", "pub parts: Vec[logic::SvPart]", "pub d: i64"]
@@ -7152,7 +7275,7 @@ copies = true
 
 [type."logic::SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: logic::SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: logic::SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
 compares = true
 equates = true
 hashes = true
@@ -7289,7 +7412,7 @@ copies = true
 
 [type."logic::SvSimplex"]
 pub = true
-fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var_col: Vec[i64]", "var_form: Vec[logic::SvRow]", "slack_of: collections::BTreeMap[String, i64]", "rows: Vec[logic::SvRow]", "basic: Vec[i64]", "row_of: Vec[i64]", "values: Vec[logic::SvDelta]", "lower: Vec[logic::SvSide]", "upper: Vec[logic::SvSide]", "undo: Vec[logic::SvUndo]", "trail: Vec[u32]", "levels: Vec[i64]", "marks: Vec[i64]", "implied: Vec[logic::SvImplied]", "held: Vec[i64]", "views: Vec[logic::SvLitView]", "touched: Vec[bool]", "row_dirty: Vec[bool]", "seen_atoms: u32", "touched_list: Vec[i64]", "dirty_list: Vec[i64]", "level_seen: Vec[u32]", "level_rows: Vec[i64]", "level_vars: Vec[i64]", "row_log: Vec[i64]", "var_log: Vec[i64]", "redo: Vec[u32]", "redo_in: Vec[bool]", "var_atoms: Vec[Vec[u32]]", "col_rows: Vec[Vec[i64]]", "mark_round: i64", "row_mark: Vec[i64]", "prop_call: i64", "exam_at: Vec[i64]", "rb_at: Vec[i64]", "rb_has: Vec[bool]", "rb_val: Vec[logic::SvDelta]", "atom_at: Vec[i64]", "stamp: i64", "bound_at: Vec[i64]", "row_at: Vec[i64]", "gcd_at: Vec[i64]", "gcd_rows: Vec[i64]", "gcd_row_in: Vec[bool]", "gcd_vars: Vec[i64]", "spare: Vec[logic::SvRow]", "gcd_var_in: Vec[bool]", "col_count: Vec[i64]", "pub found: collections::BTreeMap[String, i64]", "pub found_real: collections::BTreeMap[String, logic::SvRat]", "pub reals: Vec[u32]", "pub branching: bool", "pub bland_after: i64", "pub pivot_limit: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub cut_depth: i64", "pub cube: bool", "cube_open: bool", "cube_on: bool", "pub cube_tries: i64", "pub cubes: i64", "pub pivots: i64", "pub splits: i64", "pub overflows: i64", "pub cuts: i64", "pub gcd_conflicts: i64", "big_on: bool", "big_fresh: bool", "big_rows: Vec[logic::SvBigRow]", "big_values: Vec[logic::SvBigDelta]", "big_work: i64", "pub big_budget: i64", "pub resumed: i64", "pub returned: i64"]
+fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var_col: Vec[i64]", "var_form: Vec[logic::SvRow]", "slack_of: collections::BTreeMap[String, i64]", "rows: Vec[logic::SvRow]", "basic: Vec[i64]", "row_of: Vec[i64]", "values: Vec[logic::SvDelta]", "lower: Vec[logic::SvSide]", "upper: Vec[logic::SvSide]", "undo: Vec[logic::SvUndo]", "trail: Vec[u32]", "levels: Vec[i64]", "marks: Vec[i64]", "implied: Vec[logic::SvImplied]", "held: Vec[i64]", "views: Vec[logic::SvLitView]", "touched: Vec[bool]", "row_dirty: Vec[bool]", "seen_atoms: u32", "touched_list: Vec[i64]", "dirty_list: Vec[i64]", "level_seen: Vec[u32]", "level_rows: Vec[i64]", "level_vars: Vec[i64]", "row_log: Vec[i64]", "var_log: Vec[i64]", "redo: Vec[u32]", "redo_in: Vec[bool]", "var_atoms: Vec[Vec[u32]]", "col_rows: Vec[Vec[i64]]", "mark_round: i64", "row_mark: Vec[i64]", "prop_call: i64", "exam_at: Vec[i64]", "rb_at: Vec[i64]", "rb_has: Vec[bool]", "rb_val: Vec[logic::SvDelta]", "atom_at: Vec[i64]", "stamp: i64", "bound_at: Vec[i64]", "row_at: Vec[i64]", "gcd_at: Vec[i64]", "gcd_rows: Vec[i64]", "gcd_row_in: Vec[bool]", "gcd_vars: Vec[i64]", "spare: Vec[logic::SvRow]", "gcd_var_in: Vec[bool]", "col_count: Vec[i64]", "pub found: collections::BTreeMap[String, i64]", "pub found_real: collections::BTreeMap[String, logic::SvRat]", "pub reals: Vec[u32]", "pub branching: bool", "pub bland_after: i64", "pub pivot_limit: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub cut_depth: i64", "pub cut_family: String", "pub hermite_period: i64", "pub hermite_turns: i64", "pub cube: bool", "cube_open: bool", "cube_on: bool", "pub cube_tries: i64", "pub cubes: i64", "pub pivots: i64", "pub splits: i64", "pub overflows: i64", "pub cuts: i64", "pub gcd_conflicts: i64", "pub hermites: i64", "pub hermite_conflicts: i64", "big_on: bool", "big_fresh: bool", "big_rows: Vec[logic::SvBigRow]", "big_values: Vec[logic::SvBigDelta]", "big_work: i64", "pub big_budget: i64", "pub resumed: i64", "pub returned: i64"]
 compares = true
 equates = true
 hashes = true
