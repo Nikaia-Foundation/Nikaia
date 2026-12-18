@@ -8,6 +8,7 @@
 // `scripts/solver.nika`) share it.
 
 use std::collections
+use std::text
 
 /// One answer and the work it took, counted in the engine's own units: the
 /// branches Fourier-Motzkin's search looked at (ADR-270 D14).
@@ -118,6 +119,9 @@ fn sv_line(source: String, engine: String) -> String {
 /// `sv_line`, where `stats` says so with the new engine's counters on a
 /// second line (`stats: ...`, #1312 item 2).
 pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync {
+	if sv_engine_name(engine) == "xor" {
+		return sv_xor_line(source, sv_engine_settings(engine), stats)
+	}
 	let status = sv_status(source)
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut defs: Vec[SvNl] = []
@@ -188,6 +192,44 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 		LgAnswer::Unknown { why } => sv_unknown(why),
 	}
 	return f"{answer} {run.work}"
+}
+
+/// `xor[:rows=N,budget=N]` (ADR-solver-xor-v1): a DIMACS CNF file with
+/// XOR lines, solved by the SAT core with its XORs, the components of at
+/// most `rows` XORs (300) eliminated, within `budget` conflicts
+/// (10 000 000); a `c EXPECT: sat` or `unsat` line is held against the
+/// answer.
+fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
+	let mut rows: i64 = 300
+	let mut budget: i64 = 10000000
+	if settings != "" {
+		for item in settings.split(",") {
+			let at = item.find("=") ?? return f"unknown (settings {settings})"
+			let value = text::parse_i64(item.after(at.end))
+				?? return f"unknown (settings {settings})"
+			let name = item.before(at.start)
+			if name == "rows" {
+				rows = value
+			} else if name == "budget" {
+				budget = value
+			} else {
+				return f"unknown (settings {settings})"
+			}
+		}
+	}
+	let mut expect: String = ""
+	for raw in source.lines() {
+		let line = raw.trim()
+		if line.starts_with("c EXPECT: ") {
+			expect = (line.strip_prefix("c EXPECT: ") ?? "").trim().clone()
+		}
+	}
+	let out = sv_dimacs_line(source, budget, rows, stats)
+	if (out.starts_with("sat") && expect == "unsat")
+		|| (out.starts_with("unsat") && expect == "sat") {
+		return f"wrong (answered against the stated {expect}) " + out
+	}
+	return out
 }
 
 /// The new engine's line (#1282, #1283) under the strategy's parameters

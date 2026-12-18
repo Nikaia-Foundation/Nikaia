@@ -53,7 +53,7 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
         if t.real_names.contains(nikaia_std::index::as_text(&(*(&t.vars.names[nikaia_std::index::at(c as i64)])))) { real_cols.push(c); }
         c += 1;
     }
-    Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols }, names: t.vars.names, definition: t.definition })
+    Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols, xors: vec![] }, names: t.vars.names, definition: t.definition })
 }
 
 impl SvTseitin {
