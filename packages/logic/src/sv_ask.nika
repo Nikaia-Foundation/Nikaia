@@ -171,6 +171,10 @@ fn sv_step_text(step: ref SvStep) -> String {
 		SvStep::XorInput(k) => f"X{k}",
 		SvStep::XorSum(ids) => f"S{sv_u32s_text(ids)}",
 		SvStep::XorClause(lits, ids) => f"C{sv_u32s_text(lits)}/{sv_u32s_text(ids)}",
+		SvStep::XorGather(vars, odd, ids) => {
+			let parity = if odd { 1 } else { 0 }
+			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
+		},
 	}
 }
 
@@ -227,7 +231,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x", "X", "S", "C"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x", "X", "S", "C", "G"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -281,6 +285,17 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 		return SvStep::XorClause(
 			sv_u32s_of(fields[0]) ?? return null,
 			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "G" && fields.len() == 3 {
+		let parity = text::parse_i64(fields[1]) ?? return null
+		if parity != 0 && parity != 1 {
+			return null
+		}
+		return SvStep::XorGather(
+			sv_u32s_of(fields[0]) ?? return null,
+			parity == 1,
+			sv_u32s_of(fields[2]) ?? return null,
 		)
 	}
 	if kind == "x" && fields.len() == 3 {

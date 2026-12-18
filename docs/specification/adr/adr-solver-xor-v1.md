@@ -109,12 +109,33 @@ it was combined from, so its clause names one `XorSum` of them, cached until
 the row changes. The clauses are dropped at the next reduction, or at a restart
 once more than `keep_reasons` collected.
 
+### D5 — XORs that the clauses spell out are gathered, by a fourth proof step.
+
+A CNF file often encodes an XOR of `k` atoms as the `2^(k-1)` clauses over
+exactly those atoms that forbid every assignment of the other parity. Before
+the search (`sv_sat_xor_with`), the clauses of at most `gather` atoms (5 by
+default, `0` switches it off) are grouped by their set of atoms; a group that
+holds all `2^(k-1)` clauses of one parity becomes an XOR of the query, beside
+the `x` lines. The clauses stay: the search keeps them, the matrix adds the
+linear reasoning over them.
+
+* `XorGather(vars, odd, ids)` (text form `G{vars}/{0|1}/{ids}`): an XOR entry,
+  accepted where `vars` has 1 to 20 atoms, ascending, each once; `ids` names
+  `2^(k-1)` earlier clause entries; each names every atom of `vars` and no
+  other, once; each forbids an assignment of the other parity; and no two
+  forbid the same assignment. Then the clauses together forbid every
+  assignment of the other parity, so the XOR follows from them.
+
+The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
+20 atoms.
+
 ## 5. Consequences
 
 * The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
-  from the measuring rod (`xor[:rows=N,budget=N]`). Each answer is checked: a
+  from the measuring rod (`xor[:rows=N,budget=N,gather=N]`), and recovers the
+  short XORs a plain CNF spells out as clauses. Each answer is checked: a
   model on every clause and XOR, a refutation by `sv_check`.
-* The checker grows by three rules and one entry kind (an XOR); it stays under
+* The checker grows by four rules and one entry kind (an XOR); it stays under
   ADR-270 D5's 1 500 lines.
 * The log grows by one `XorClause` per explanation used and one `XorSum` per
   changed row used. The cost is accepted: it buys the certificate.
@@ -122,8 +143,8 @@ once more than `keep_reasons` collected.
 
 ## 6. What this does not decide
 
-* Recovering XORs that a CNF file encodes as clauses (CryptoMiniSat's XOR
-  finding); the dialect's `x` lines are the input for now.
+* Recovering XORs that a CNF file encodes with cut variables or across
+  subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
 * Switching a matrix off where it does not pay, and choosing blocks by shared
   variables rather than by input order.
 * XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).
