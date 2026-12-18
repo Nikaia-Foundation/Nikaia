@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 # The oldest Rust this builds and is tested on (ADR-305); the emitter's
 # `RUST_FLOOR` says the same.
-rust-version = "1.88"
+rust-version = "1.96"
 
 [dependencies]
 anyhow = { workspace = true }
