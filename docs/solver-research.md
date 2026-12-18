@@ -73,7 +73,7 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   ms; sage14 times out (the prototype missed it too). `bound` alone solves
   8 of the 10, `equality` alone 4 (10, 12, 16, 20; sage10 in 174 work), both
   together 9. The query's own turn keeps sage13 (search alone 0.4 s) at 2.0 s;
-  without it the pre-pass lost sage13. QF_LIA at 10 s: ours 563/578 (from
+  without it the pre-pass lost sage13. QF_LIA at 10 s: ours 562/578 (from
   554), no file lost, z3 568 (`target/research/issue-4016-qflia-lineality2.txt`).
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
