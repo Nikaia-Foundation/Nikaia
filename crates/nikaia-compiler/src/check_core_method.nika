@@ -1008,6 +1008,22 @@ fn check_core_method_called[H: CheckHost](
 	// into `s`, so a change to `s` while it is used is NK2305.
 	if text && views_what_it_is_called_on(name) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
+		// **A view field read is a copy of the view** (ADR-views-v5 D5,
+		// #3529): `self.rest.before(m)` points into what `rest` views, not
+		// into `self`, so a new value of `self.rest` leaves it alone. Marked
+		// by the receiver's node beside the call's.
+		let a_view = match on {
+			Ty::Named { view, .. } => view,
+			else => false,
+		}
+		match receiver {
+			Expr::Field { .. } => {
+				if a_view {
+					state.facts.receiver_views.insert(id_of(receiver) as i64)
+				}
+			},
+			else => {},
+		}
 	}
 	// **A copy of a list or a set** (ADR-collections-v4 D4): `extend` takes its
 	// elements one by one.
