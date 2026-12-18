@@ -1,7 +1,7 @@
 # ADR-views-v5: A Parameter That Keeps Its Argument Says `keep`, `ref` Leaves the Language, a Result's Source Is Inferred or Written `from`, a `let mut` or `for mut` View of a Place Writes Through and Gives Back What It Takes, and a `for` Over a Local List at Its Last Use Takes the Elements
 
 **Status:** Accepted
-**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
+**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
 **Answers:** whether a signature says that a parameter keeps its argument, and
 with which word; how a view is written once that is said; how a result that
 points into a parameter is written (#1213, which absorbed #1211); how a program
@@ -753,6 +753,24 @@ not at the end of the list's block; for a type whose teardown has an effect,
 that is D6's moved cleanup point, and the ledger names it as it names a keep.
 No error code is added.
 
+### D35 — A copy no one can tell from the original is left out, and warned about.
+
+A copy of a run of a list, `t[a..<b].clone()` or a loop that does the
+same (it pushes `t[i]` for each `i` of a range into a list that starts
+empty), and a call of a function whose result is such a copy of a
+parameter, is not made where no program could tell: neither the copy nor
+the original is changed while both live, and the copy does not outlive
+the original. Then the copy is a view of the run (D23), and what reads it
+reads the original's elements in place. Where any of the three does not
+hold, the copy is made as written. Whether the copy is left out or not,
+a copy that the three conditions would allow is warned about with
+`NK2310`, and the help shows the view: `t[a..<b]`, and a parameter
+declared `Array[T]` where a `Vec[T]` would refuse it. A later change
+that breaks a condition makes the copy again; that is accepted, as for
+every optimisation (owner, 2026-12-18, #4059). D7 of
+ADR-text-representation-v2 is not touched: a copy is left out, none is
+inserted.
+
 ## 5. Consequences
 
 A signature tells a reader what a function does with each argument: kept
@@ -782,6 +800,11 @@ A `for` over a list the function owns and no longer reads hands its elements on
 without `.drain()` and without `.clone()` (D34); Part I 3.3 and 6.5 state it.
 The cost accepted is ADR-312 D2's: a read added below a loop turns a keep in
 its body into a refusal, whose help names that read (#3692).
+
+A copy of a run that only lends what the original holds is a view in the built
+program, and `NK2310` names the view to write (D35); the cost accepted is that
+a change elsewhere, which breaks one of its conditions, brings the copy back
+without a word (#4059).
 
 ## 6. What this does not decide
 
