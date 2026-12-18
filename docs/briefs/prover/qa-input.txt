@@ -1,0 +1,40 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 1 test
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... FAILED
+
+failures:
+
+--- program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika)
+standard output (- expected, + printed):
+  lowered.rs names a digest: true
++ it is the committed set's: false
+- it is the committed set's: true
+
+test result: FAILED. 0 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+def38ea3d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+81284daa8 prover_walk.nika: nikaia fmt
+4600817ef Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e1735aebc A place handed to raw::address_mut in a lambda, a branch or a loop is known of no more (ADR-prover-walk-v1 D16)
+1588a7ba0 ADR-prover-graph-v1: the prover works on one graph of the package (Part of #4012)
+a1eec4948 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+22ac664dd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d8f33fe10 Bounds: tools/bounds-census.nika sums the census of --bounds-trace all reports
+39258294e Bounds: --bounds-trace all traces every line, with the census of each goal
+877622ffd Bounds: counters of a question's layers behind NIKAIA_BOUNDS_COUNT, and where check --bounds spends its time
+087fddda1 supervisor: the prover lane, docs/briefs/prover, takes the issues labelled prover
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-3669.md
+/home/user/Nikaia/docs/briefs/prover/issue-3669.md.report.md
+docs/briefs/prover/issue-3674.md
+docs/briefs/prover/issue-3674.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
