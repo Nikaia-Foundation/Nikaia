@@ -72,6 +72,12 @@ impl EmitState {
 			}
 			// **One copy per field it was called with, and no original**
 			// (Part II 10.3): a reflected field exists only while building.
+			// **One copy per value of its `comptime` parameters, and no
+			// original** (ADR-333 D3): the copy binds each to its value.
+			if emit_takes_a_value_in(world, item.node) {
+				self.emit_program_value_copies(world, walk, out, host, item)
+				continue
+			}
 			let field_slot = emit_field_slot_in(world, item.node)
 			if field_slot >= 0 {
 				self.emit_program_field_copies(world, walk, out, host, item, field_slot)
@@ -169,6 +175,44 @@ impl EmitState {
 				walk.field_copy = null
 				walk.specialising = null
 			}
+		}
+	}
+
+	/// **The copies of a function with a `comptime` parameter** (ADR-333
+	/// D3): one per set of values the checker found it called with.
+	fn emit_program_value_copies[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		item: ref Spanned[Item],
+	) sync throws {
+		let name: String = match item.node {
+			Item::Fn { name, .. } => {
+				let held = name ?? return
+				world.words.resolve(held).clone()
+			},
+			else => return,
+		}
+		let mut copies: Vec[EmitPair] = []
+		for ((written, suffix), values) in self.facts.value_copies {
+			if written == name {
+				let mut lets: String = ""
+				for (parameter, below, value) in values {
+					lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+				}
+				copies.push(EmitPair { first: suffix.clone(), second: lets })
+			}
+		}
+		for copy in copies {
+			walk.value_copy = copy
+			let st = out.mark()
+			host.refuse_unwritten_item(item)
+			self.emit_item(world, walk, out, host, item)
+			out.record(item.span, st)
+			out.push("\n")
+			walk.value_copy = null
 		}
 	}
 

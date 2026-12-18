@@ -37,6 +37,10 @@ impl EmitState {
                 }
                 continue;
             }
+            if emit_takes_a_value_in(world, &item.node) {
+                self.emit_program_value_copies(world, walk, out, host, item)?;
+                continue;
+            }
             let field_slot = emit_field_slot_in(world, &item.node);
             if field_slot >= 0 {
                 self.emit_program_field_copies(world, walk, out, host, item, field_slot)?;
@@ -106,6 +110,36 @@ impl EmitState {
                 walk.field_copy = None;
                 walk.specialising = None;
             }
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_program_value_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let name: String = match &item.node {
+            Item::Fn { name, .. } => {
+                let name = *name;
+                let held = match name { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                nikaia_std::block::Text::from(world.words.resolve(held).to_string())
+            },
+            _ => return Ok(()),
+        };
+        let mut copies: Vec<EmitPair> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for ((written, suffix), values) in self.facts.value_copies.iter() {
+            if *written == name {
+                let mut lets: String = String::from("");
+                for (parameter, below, value) in values.iter() { { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); }; }
+                copies.push_in(EmitPair { first: nikaia_std::block::Text::from(suffix.to_string()), second: lets }, nikaia_std::block::place::Block);
+            }
+        }
+        for copy in copies {
+            walk.value_copy = Some(copy);
+            let st = out.mark();
+            host.refuse_unwritten_item(item)?;
+            self.emit_item(world, walk, out, host, item)?;
+            out.record(&item.span, st);
+            out.push("\n");
+            walk.value_copy = None;
         }
         Ok(())
     }

@@ -1275,6 +1275,11 @@ impl EmitState {
 						k += 1
 						continue
 					}
+					// **Nor is a `comptime` value** (ADR-333 D3): the copy binds it.
+					if emit_a_value_parameter(world, each) {
+						k += 1
+						continue
+					}
 					let is_source = (source_at ?? -1) == k || several_at.contains(k)
 					let pname = emit_text(world, each.name)
 					let at = k + recv
@@ -1939,6 +1944,13 @@ impl EmitState {
 					},
 					null => {},
 				}
+				// **One copy per value of its `comptime` parameters**
+				// (ADR-333 D3).
+				let value_lets: String = (walk.value_copy?.second ?? "").clone()
+				match walk.value_copy {
+					pair => { emitted = f"{emitted}{pair.first}" },
+					null => {},
+				}
 				// **The atomic instance of a function both kinds reach**
 				// (ADR-threads-v3 D4).
 				if walk.instance {
@@ -1970,7 +1982,7 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null || walk.instance {
+				if walk.specialising != null || walk.instance || walk.value_copy != null {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}
@@ -2080,6 +2092,12 @@ impl EmitState {
 					&& params[0] == "&self"
 					&& !returns_a_view
 					&& self.small_copy_receiver(world, target, has_declared_by || is_bridged)
+				// A value copy's body is a block after its `let`s, which Rust
+				// would call needless braces.
+				if value_lets != "" {
+					out.push("#[allow(unused_braces)]\n")
+					out.push(pad)
+				}
 				if lent_twin {
 					let mut taken = params.clone()
 					taken[0] = "self"
@@ -2136,9 +2154,12 @@ impl EmitState {
 					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
 					walk.here_block = false
 				}
-				if !checks.is_empty() && copy {
+				if (!checks.is_empty() && copy) || value_lets != "" {
 					out.push("{ ")
-					out.push(check_lines)
+					if copy {
+						out.push(check_lines)
+					}
+					out.push(value_lets)
 					pending = "}"
 				}
 				// **The parameters a call has to await** (ADR-277 D11): those

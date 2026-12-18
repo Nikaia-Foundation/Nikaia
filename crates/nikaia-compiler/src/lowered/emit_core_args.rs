@@ -505,10 +505,21 @@ impl EmitState {
             None => None,
         }, || vec![].into());
         walk.hoisted_args = None;
+        let skipped: Vec<i64> = nikaia_std::index::or(match walk.comptime_skipped.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        walk.comptime_skipped = None;
         let mut lets = EmitOut::empty();
         let mut i: i64 = 0;
+        let mut written = 0;
         for arg in args.iter() {
-            if i > 0 { out.push(", "); }
+            if skipped.contains(&i) {
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+                continue;
+            }
+            if written > 0 { out.push(", "); }
+            written += 1;
             let os_text = self.emit_arg_os_text(world, callee, (method_callee).as_deref(), i);
             if os_text { out.push("std::ffi::OsStr::new("); }
             let rust_text = method_callee.is_none() && self.emit_arg_library_variant_text(world, callee, i);
@@ -1298,6 +1309,11 @@ impl EmitState {
             out.push("_within");
             deadline = emit_call_option_named(world, config, "within");
         }
+        let value_copy: Option<String> = match self.facts.value_copy_calls.get(&node_key(func)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if value_copy.is_some() { out.push(nikaia_std::index::or(value_copy.as_deref(), || "")); }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
         let here_call = walk.here_block && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
@@ -1319,6 +1335,7 @@ impl EmitState {
         out.push("(");
         let takes = self.takes_a_handle_at(world, func);
         let callee = self.emit_call_callee(world, func);
+        if value_copy.is_some() { walk.comptime_skipped = Some(emit_value_slots_of(world, &callee)); }
         self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?;
         if read_into.is_some() { out.push(&format!(", {}.take()", nikaia_std::index::or(read_into.as_deref(), || ""))); }
         if !deadline.is_empty() {

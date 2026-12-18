@@ -582,6 +582,10 @@ impl EmitState {
                         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                         continue;
                     }
+                    if emit_a_value_parameter(world, each) {
+                        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                        continue;
+                    }
                     let is_source = nikaia_std::index::or(source_at, || -1) == k || several_at.contains(&k);
                     let pname = emit_text(world, each.name);
                     let at = unsafe { nikaia_std::proven::add::<i64>(k, recv) };
@@ -868,6 +872,11 @@ impl EmitState {
                     Some(ref pair) => { emitted = emit_field_copy_name(&escaped_name(&own_name), &nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()), &pair.second); },
                     None => { },
                 }
+                let value_lets: String = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
+                match walk.value_copy {
+                    Some(ref pair) => { emitted = format!("{}{}", emitted, pair.first); },
+                    None => { },
+                }
                 if walk.instance { emitted = format!("{}__atomic", emitted); }
                 if emitted == "__nikaia_main" { host.set_main_params(&params); }
                 let mut declared_pausing = false;
@@ -879,7 +888,7 @@ impl EmitState {
                     out.push("#[cfg(test)]\n");
                     out.push(&pad);
                 }
-                if walk.specialising.is_some() || walk.instance {
+                if walk.specialising.is_some() || walk.instance || walk.value_copy.is_some() {
                     out.push("#[allow(non_snake_case)]\n");
                     out.push(&pad);
                 }
@@ -922,6 +931,10 @@ impl EmitState {
                     Some(ty) => self.carries_a_view(world, ty),
                 };
                 let lent_twin = !here_twin && receiver.is_some() && nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && depth == 1 && walk.specialising.is_none() && !walk.instance && pausing == "" && declared.is_empty() && !ret.contains('&') && !ret.contains('\'') && !params.is_empty() && *unsafe { nikaia_std::proven::read(&params, (0) as usize) } == "&self" && !returns_a_view && self.small_copy_receiver(world, &target, has_declared_by || is_bridged);
+                if value_lets != "" {
+                    out.push("#[allow(unused_braces)]\n");
+                    out.push(&pad);
+                }
                 if lent_twin {
                     let mut taken = params.copy_owned();
                     { let __nikaia_stored = String::from("self"); unsafe { nikaia_std::proven::write(&mut taken, (0) as usize, __nikaia_stored) }; }
@@ -954,9 +967,10 @@ impl EmitState {
                     out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
                     walk.here_block = false;
                 }
-                if !checks.is_empty() && copy {
+                if !checks.is_empty() && copy || value_lets != "" {
                     out.push("{ ");
-                    out.push(&check_lines);
+                    if copy { out.push(&check_lines); }
+                    out.push(&value_lets);
                     pending = Some("}");
                 }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
