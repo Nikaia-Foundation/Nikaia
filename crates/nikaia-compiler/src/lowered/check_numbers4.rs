@@ -144,6 +144,8 @@ impl CheckState {
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let collected = self.open_collected(world, expr);
+                if collected.is_some() { return Some((nikaia_std::index::or(collected, || 0), 1)); }
                 if !args.is_empty() || world.words.resolve(method) != "get" { return None; }
                 let held: String = match receiver {
                     Expr::Variable(name, _) => {
@@ -157,6 +159,19 @@ impl CheckState {
                 return self.open_list_of(world, receiver);
             },
             _ => { return None; },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_collected(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<i64> {
+        match expr {
+            Expr::MethodCall { receiver, method, types, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if !args.is_empty() || !types.is_empty() || world.words.resolve(method) != "collect" { return None; }
+                let walked = match *nikaia_std::index::get(&self.flow.open_walks, &(id_of(receiver) as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+                Some(self.open_root(walked))
+            },
+            _ => None,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -773,6 +788,7 @@ impl CheckState {
         if walked.is_some() { return Some(self.open_root(nikaia_std::index::or(walked, || 0))); }
         match receiver {
             Expr::Variable(name, _) => { let name = *name; self.open_items_named(world, name) },
+            Expr::MethodCall { .. } => self.open_collected(world, receiver),
             _ => None,
         }
     }
