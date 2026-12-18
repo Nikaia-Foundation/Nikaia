@@ -271,6 +271,11 @@ pub struct EmitWalk {
 	/// its harness reports them. `kani_function` is that function's name.
 	pub kani_unwound: Vec[String],
 	pub kani_function: String,
+	/// **Its parameters that are lists of scalars** (#3671): Kani's loop
+	/// contracts take a walk `xs.iter()` only where the element is `Copy`
+	/// (`KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`), and these are
+	/// the walked lists whose element the emitter knows to be one.
+	pub kani_scalar_lists: Vec[String],
 	/// The receiver of the `map` in `fused` being written now, which the
 	/// call's arm hands its body (keyed by the receiver). `-1` for none.
 	pub stepping_receiver: i64,
@@ -632,6 +637,7 @@ impl EmitWalk {
 			dereffed_walks: collections::BTreeSet(),
 			kani_unwound: [],
 			kani_function: "",
+			kani_scalar_lists: [],
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],

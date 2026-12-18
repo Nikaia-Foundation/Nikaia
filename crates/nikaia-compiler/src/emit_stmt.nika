@@ -2960,6 +2960,17 @@ impl EmitState {
 			walk.kani_unwound.push(f"loop at {place}: a walk Kani's loop contracts do not take")
 			return
 		}
+		// **A walk `xs.iter()` is taken only over `Copy` elements** (#3671):
+		// Kani's `KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`, so it is
+		// a parameter that is a list of scalars; any other is unwound.
+		if word == "for" && !header.contains("..") {
+			let walked_list = header.split(" in ").nth(1) ?? ""
+			let list = walked_list.strip_suffix(".iter()") ?? ""
+			if !walk.kani_scalar_lists.contains(list) {
+				walk.kani_unwound.push(f"loop at {place}: a walk of elements Kani's loop contracts do not take (not a list of scalars)")
+				return
+			}
+		}
 		let found = bounds_kani_loop(proven.loops, key)
 		if found.facts.is_empty() {
 			walk.kani_unwound.push(f"loop at {place}: {found.why}")
@@ -3621,7 +3632,14 @@ impl EmitState {
 			&& !self.facts.fallible_loops.contains(at)
 			&& !self.facts.timed_loops.contains(at)
 			&& !self.facts.lent_stream_loops.contains(at) {
-			let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
+			let copied = self.emit_stmt_loop_copies(
+				world,
+				walk,
+				scope.function,
+				iter,
+				bindings,
+				key,
+			)
 			if self.emit_list_for(
 				world,
 				walk,
@@ -3956,7 +3974,12 @@ impl EmitState {
 			}
 		}
 		let held = match iter {
-			Expr::Variable(list, _) => self.emit_stmt_held_type_of(walk, function, emit_text(world, list)) != null,
+			Expr::Variable(list, _) => self.emit_stmt_held_type_of(
+				walk,
+				function,
+				emit_text(world, list),
+			)
+				!= null,
 			else => false,
 		}
 		for one in bindings {

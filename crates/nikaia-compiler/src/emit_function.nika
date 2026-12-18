@@ -2046,6 +2046,8 @@ impl EmitState {
 				let kani_outer = walk.kani_function.clone()
 				let kani_before = walk.kani_unwound.len()
 				walk.kani_function = emitted.clone()
+				let kani_lists_outer = walk.kani_scalar_lists.clone()
+				walk.kani_scalar_lists = emit_kani_scalar_lists(world, params, args)
 				let mut pending: String? = null
 				// **A function that cuts boxes reads the running block once**
 				// (#3865, `emit_here_functions`): under its name it hands the
@@ -2253,6 +2255,7 @@ impl EmitState {
 				}
 				walk.kani_unwound.truncate(kani_before)
 				walk.kani_function = kani_outer
+				walk.kani_scalar_lists = kani_lists_outer
 				match harness {
 					text => {
 						if text.starts_with("#[cfg(kani)]") {
@@ -3415,6 +3418,27 @@ fn emit_kani_harness(
 	}
 	let call = handed.join(", ")
 	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+}
+
+/// **The parameters that are lists of scalars**, by their Rust spelling
+/// (#3671): the lists whose walk `xs.iter()` Kani's loop contracts take,
+/// since its element is `Copy`.
+fn emit_kani_scalar_lists(
+	world: ref EmitWorld,
+	params: ref Vec[String],
+	args: ref Vec[FnArg],
+) -> Vec[String] sync {
+	let mut lists: Vec[String] = []
+	if params.len() != args.len() {
+		return lists
+	}
+	for at in 0..<params.len() {
+		let spelled = params[at].split(": ").nth(1) ?? continue
+		if emit_kani_argument(spelled) != null && !emit_kani_scalar(spelled) {
+			lists.push(world.words.resolve(args[at].name).clone())
+		}
+	}
+	return lists
 }
 
 /// **Kani's value of one argument and how it is handed**, by the type's

@@ -4815,6 +4815,10 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .env(nikaia_std::env::MAIN_VAR, main);
         if kani_asked() {
             command.arg("--kani");
+            // The build runs `cargo kani` on the program's crate (#3671).
+            if verb == "build" {
+                command.env("NIKAIA_KANI_VERIFY", "1");
+            }
         }
         let (seed, cache) = seed_var();
         command.env(seed, cache);

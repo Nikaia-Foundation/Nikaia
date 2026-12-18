@@ -917,6 +917,8 @@ impl EmitState {
                 let kani_outer = nikaia_std::block::Text::from(walk.kani_function.to_string());
                 let kani_before = walk.kani_unwound.len() as i64;
                 walk.kani_function = nikaia_std::block::Text::from(emitted.to_string());
+                let kani_lists_outer = walk.kani_scalar_lists.copy_owned();
+                walk.kani_scalar_lists = emit_kani_scalar_lists(world, &params, &args);
                 let mut pending: Option<&'static str> = None;
                 let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
@@ -1012,6 +1014,7 @@ impl EmitState {
                 for at in kani_before..walk.kani_unwound.len() as i64 { unwound.push_in(nikaia_std::block::Text::from((*(&walk.kani_unwound[nikaia_std::index::at(at)])).to_string()), nikaia_std::block::place::Block); }
                 walk.kani_unwound.truncate(nikaia_std::count::of(kani_before));
                 walk.kani_function = kani_outer;
+                walk.kani_scalar_lists = kani_lists_outer;
                 match harness {
                     Some(ref text) => {
                         if text.starts_with("#[cfg(kani)]") { for line in unwound.iter() { out.push(&format!("// unwound: {}: {}\n", emitted, line)); } }
@@ -1726,6 +1729,18 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
     }
     let call = nikaia_std::block::Text::from(handed.join(", "));
     format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_>, params: &[String], args: &[FnArg]) -> Vec<String> {
+    let mut lists: Vec<String> = vec![];
+    if (params.len() as i64) != args.len() as i64 { return lists; }
+    for at in 0..params.len() as i64 {
+        let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if emit_kani_argument(spelled).is_some() && !emit_kani_scalar(spelled) { lists.push(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name).to_string())); }
+    }
+    lists
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

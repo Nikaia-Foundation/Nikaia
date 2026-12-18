@@ -1465,6 +1465,14 @@ impl EmitState {
             walk.kani_unwound.push(format!("loop at {}: a walk Kani's loop contracts do not take", place));
             return;
         }
+        if word == "for" && !header.contains("..") {
+            let walked_list = nikaia_std::index::or(header.split(" in ").nth(1), || "");
+            let list = nikaia_std::index::or(walked_list.strip_suffix(".iter()"), || "");
+            if !nikaia_std::list::contains(&walk.kani_scalar_lists, &list) {
+                walk.kani_unwound.push(format!("loop at {}: a walk of elements Kani's loop contracts do not take (not a list of scalars)", place));
+                return;
+            }
+        }
         let found = bounds_kani_loop(&proven.loops, key);
         if found.facts.is_empty() {
             walk.kani_unwound.push(format!("loop at {}: {}", place, found.why));
