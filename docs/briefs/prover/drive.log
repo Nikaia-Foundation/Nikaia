@@ -1,0 +1,76 @@
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4013/comments -F body=@<Brief queued: issue-4013, the brief, the footer>; write /home/user/Nikaia/docs/briefs/prover/issue-4013.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4013/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/prover/issue-4013.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/prover/issue-4013.md --dir docs/briefs/prover
+would run: append <date> issue-4013 <seconds from /home/user/Nikaia/docs/briefs/prover/issue-4013.md.posted to its run.json, else duration_ms> to docs/briefs/prover/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4013>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4013
+would run: append /home/user/Nikaia/docs/briefs/prover/issue-4013.md to docs/briefs/prover/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 12462
+BACKUP 087fddda and docs/briefs/prover pushed to drive-backup/prover
+QUEUED #3669 prover
+QUEUED #3674 prover
+QUEUED #3974 prover
+QUEUED #4009 prover
+QUEUED-FLAG +#4013
+QUEUED-FLAG +#4014
+QUEUED-FLAG +#4015
+QUEUED-FLAG +#3669
+QUEUED-FLAG +#3674
+QUEUED-FLAG +#3974
+QUEUED-FLAG +#4009
+MERGE skipped before the next issue: develop red at 1a81ab2b
+BINS 087fddda11f3 made
+WATCH the driver 12462 runs: watched
+builder done 877622ff report /home/user/Nikaia/docs/briefs/prover/issue-4013.md.report.md cost 5.585774199999998 turns 123
+COMMENT #4012 issue-4013
+BACKUP 877622ff and docs/briefs/prover pushed to drive-backup/prover
+BACKUP 877622ff and docs/briefs/prover pushed to drive-backup/prover
+MERGE skipped before the next issue: develop red at 7ad9cae6
+BINS 877622ffda8c made
+WATCH the driver 12462 runs: watched
+builder done d8f33fe1 report /home/user/Nikaia/docs/briefs/prover/issue-4014.md.report.md cost 4.2967027999999985 turns 6
+FOUND issue-4014: Found: `for name in args { let mut file = name; let line = "bounds in a"; file = line.strip_prefix("bounds in ") ?? line; println(file) }` i...
+FILED #4033 issue-4014
+COMMENT #4012 issue-4014
+BACKUP d8f33fe1 and docs/briefs/prover pushed to drive-backup/prover
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1878 MB, 52931 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+CLEANUP after the ledgers freed 2185 MB, 51639 MB free: target/ledger-target/fast/incremental 2595 MB, 0 stale sandboxes
+MERGE timing build 176s, round 1 build 0s, lower-std 217s, round 2 build 41s, lower-std 203s, badges 1s, ledgers 182s, total 821s
+MERGE 22ac664d re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs packages/logic/nikaia.contracts packages/logic/nikaia.lock packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE 22ac664d pulled 7 commits
+CLEANUP after the ledgers freed 1089 MB, 51540 MB free: target/ledger-target/fast/incremental 1223 MB, 0 stale sandboxes
+MERGE 22ac664d short checks
+LOCAL tests bounds_census bounds
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (301)
+LOCAL tests bounds_census bounds_trace_all
+KNOWN timing 5 s
+MERGE a1eec494 pulled 1 commits
+MERGE a1eec494 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE a1eec494 short checks green, develop pending at 0bb9fec6: pushed
+QUEUED a1eec494 on queue/prover, 3 reports
+RELEASE ROWS none
+SUITE a1eec494 queued for the integration
+BACKUP a1eec494 and docs/briefs/prover pushed to drive-backup/prover
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51708 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE CUT issue-4014.md: Deviation: forms add `not linear` (products, quotients) between linear and `||`/`!=`; a goal the solver proves only with rules, D11 or the ...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 8a817d70e)
+WAKE CUT read=docs/briefs/prover/issue-4014.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4014.md: Deviation: forms add `not linear` (products, quotients) between linear and `||`/`!=`; a goal the solver proves only with rules, D11 or the ...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 8a817d70e)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 12462 has ended: started again
+STARTED 5833
+RESUME a1eec494 from drive-backup/prover: 0 commits, 0 lane files
