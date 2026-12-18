@@ -105,6 +105,7 @@ impl SvReplay {
                 String::from("")
             },
             SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
+            SvStep::XorGather(vars, odd, ids) => { let odd = *odd; self.xor_gather(vars, odd, ids) },
         }
     }
     #[inline(always)]
@@ -204,6 +205,60 @@ impl SvReplay {
             let c = *c;
             if self.reals.contains(&c) { return format!("x{} is real, and an integer step may not touch it", c); }
         }
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn xor_gather(&mut self, vars: &[u32], odd: bool, ids: &[u32]) -> String {
+        let k = vars.len() as i64;
+        if k == 0 || k > 20 { return format!("a gathered XOR has 1 to 20 atoms, not {}", k); }
+        let mut i: i64 = 0;
+        while i < k {
+            if (*unsafe { nikaia_std::proven::read(&vars, (i) as usize) } as i64) >= self.atoms.len() as i64 { return format!("atom {} does not exist", *unsafe { nikaia_std::proven::read(&vars, (i) as usize) }); }
+            if i > 0 && *unsafe { nikaia_std::proven::read(&vars, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } >= *unsafe { nikaia_std::proven::read(&vars, (i) as usize) } { return String::from("its atoms are not ascending and each once"); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
+        if (ids.len() as i64) != half { return format!("{} atoms need {} clauses, not {}", k, half, ids.len() as i64); }
+        let mut seen: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for _ in 0..unsafe { nikaia_std::proven::mul::<i64>(2, half) } { seen.push_in(false, nikaia_std::block::place::Block); }
+        for id in ids.iter() {
+            let id = *id;
+            let at = id as i64;
+            if at >= self.entries.len() as i64 { return format!("hint {} is no earlier entry", id); }
+            let mut mask: i64 = 0;
+            let mut named: i64 = 0;
+            let mut why = String::from("");
+            match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+                SvEntry::Clause(lits) => {
+                    if (lits.len() as i64) != k { why = format!("clause {} does not name the {} atoms", id, k); }
+                    for l in lits.iter() {
+                        let l = *l;
+                        let a = l / 2u32;
+                        let mut j: i64 = 0;
+                        while j < k && *unsafe { nikaia_std::proven::read(&vars, (j) as usize) } != a { j = unsafe { nikaia_std::proven::add::<i64>(j, 1) }; }
+                        if j == k {
+                            why = format!("clause {} names atom {} outside the XOR", id, a);
+                            break;
+                        }
+                        named = named | 1 << j;
+                        if l % 2u32 == 1u32 { mask = mask | 1 << j; }
+                    }
+                },
+                _ => { why = format!("hint {} is no clause", id); },
+            }
+            if why != "" { return why; }
+            if named != unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::mul::<i64>(2, half), 1) } { return format!("clause {} does not name the {} atoms", id, k); }
+            let mut parity = false;
+            let mut m = mask;
+            while m != 0 {
+                parity = !parity;
+                m = m & m - 1;
+            }
+            if parity == odd { return format!("clause {} forbids an assignment of the XOR's parity", id); }
+            if *(&seen[nikaia_std::index::at(mask)]) { return format!("clause {} forbids an assignment forbidden before", id); }
+            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut seen, (mask) as usize, __nikaia_stored) }; }
+        }
+        self.entries.push(SvEntry::Xor(vars.copy_owned(), odd));
         String::from("")
     }
     pub(crate) fn lits_known(&self, lits: &[u32]) -> String {
