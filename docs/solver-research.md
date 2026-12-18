@@ -226,6 +226,32 @@ roundings, splits, extensions).
 * **Proof log.** The substitution is an `Extend`. An encoding's clauses are
   each implied by one atom's bounds, so a checker sees them as RUP steps over
   splits.
+* **Built under #4018** (2026-12-18, `sv_encode.nika`, `SvParams.encode`,
+  `sv-params-5`). The features count two-valued and 0/1 columns, rows over
+  two-valued columns only and the widest bounded domain; the pick sets
+  `encode` when every row with two or more columns is pseudo-Boolean. A
+  bounded column of 2 to `encode_width` (16) values gets its order literals
+  `x <= v` as `Split` steps; the exclusion of their two sides and each order
+  axiom are Farkas lemmas. A two-valued column's literal is its shift
+  `x = low + b`. Each minimal cover of a pseudo-Boolean row (a set of
+  columns whose rise past the row's slack breaks it) is a clause, a Farkas
+  lemma of the row, the cover's order literals and the other columns'
+  domain bounds (`encode_per_row` 512, `encode_total` 50000). Every clause
+  enters the SAT core with its log entry; the checker replays it.
+  New set: `vik`, SMT-LIB 2025's `pb2010` and `pidgeons` files (3), ours
+  3/3, z3 3/3; the pigeon holes proved in 7-8 ms with 45 and 133 cover
+  clauses. QF_LIA with it at 10 s: ours **571/581** (568 + 3), z3 572,
+  0 wrong, no file lost against #4017's run
+  (`target/research/issue-4018-qflia.txt`). Pseudo-Boolean competition
+  files (PB15 `3COL`, `SUMINEQ`, `EC_ODD_GRIDS`, PB16 `elffers`; OPB of
+  <https://github.com/TakehideSoh/pb-benchmark> at `b6e1fcf8`, turned into
+  QF_LIA by a scratch converter, the 77 that z3 settles in 30 s, not
+  fetched): ours 56/77, z3 77/77, 0 wrong
+  (`target/research/issue-4018-pb.txt`); the encoding off also 56/77.
+  Of the 21 lost, 11 `3COL` and 8 `elffers-Instances3col` end at the case
+  budget either way, the 2 `SUMINEQ` past 10 s: graph colouring with
+  pseudo-Boolean rows is where resolution needs exponential size, the case
+  for cutting-planes learning above, not for more clauses.
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 
