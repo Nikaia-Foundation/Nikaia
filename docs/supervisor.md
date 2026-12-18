@@ -487,7 +487,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   commands copied from here, 2026-11-21). A driver under `run_in_background`
   ends with the session's turn and cannot be stopped (`kill` is denied), so
   the driver starts itself detached and watches itself. The session runs one
-  command, always the same, as a Bash `run_in_background` task:
+  command, always the same, as a Bash `run_in_background` task with
+  `timeout` 7200000 (the 2 h at most; without it the task is stopped after
+  30 minutes, long before the watch's own end, 2026-12-18):
 
       cd /home/user/Nikaia && nikaia run scripts/drive.nika -- --watch docs/briefs/LANE
 
