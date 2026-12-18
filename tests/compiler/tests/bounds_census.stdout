@@ -1,0 +1,20 @@
+bounds trace 2:
+  goal 3 >= 0 && 3 < xs.len(): proved
+    census: proved by interval; facts: interval 4
+bounds trace 7:
+  goal i >= 0 && i < xs.len(): proved
+    census: proved by difference; facts: interval 4, difference 1
+bounds trace 12:
+  goal i + j >= -4611686018427387904 && i + j <= 4611686018427387904: open
+    census: open; every name known
+  goal i + j + k >= -4611686018427387904 && i + j + k <= 4611686018427387904: open
+    census: open; every name known
+  goal i + j >= -4611686018427387904 && i + j <= 4611686018427387904: proved
+    census: proved by linear; facts: interval 6, linear 1
+  goal i + j + k >= -4611686018427387904 && i + j + k <= 4611686018427387904: proved
+    census: proved by linear; facts: interval 6, linear 1
+  goal i + j + k >= 0 && i + j + k < xs.len(): proved
+    census: proved by linear; facts: interval 6, linear 1
+bounds trace 17:
+  goal n >= 0 && n < xs.len(): open
+    census: open; n: parameter, reaches the open part
