@@ -599,7 +599,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
         }
-        if !open && state.fits_through_deref(world, &found_here, &want) { continue; }
+        let widened_inside = state.flow.widened_inside.remove(&(span.start as i64));
+        if !open && !widened_inside && state.fits_through_deref(world, &found_here, &want) { continue; }
         if state.a_view_that_copies(world, &found_here) && unviewed_type(&found_here) == want && check_arguments_a_variable(given_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.facts.copied_args.insert(id_of(value) as i64);

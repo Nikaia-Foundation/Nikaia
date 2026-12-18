@@ -1163,7 +1163,10 @@ fn check_arguments[H: CheckHost](
 					continue
 				}
 		}
-		if !open && state.fits_through_deref(world, found_here, want) {
+		// **A place widened only inside** (Part I 2.3, #3518): `Vec[C]` for
+		// a `Vec[C?]` is refused, as `check_widened_slot` marked it.
+		let widened_inside = state.flow.widened_inside.remove(span.start as i64)
+		if !open && !widened_inside && state.fits_through_deref(world, found_here, want) {
 			continue
 		}
 		// **A view of a value that copies, where the value is wanted**

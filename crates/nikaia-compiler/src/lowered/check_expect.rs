@@ -93,7 +93,8 @@ impl CheckState {
             return;
         }
         if found.is_open() { self.literal_receivers_take(want); }
-        if self.fits_through_deref(world, found, want) { return; }
+        let widened_inside = self.flow.widened_inside.remove(&(span.start as i64));
+        if !widened_inside && self.fits_through_deref(world, found, want) { return; }
         if text_as_a_path(found, want) >= 0 { return; }
         let path_some = match want {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); text_as_a_path(found, inner) >= 0 },
