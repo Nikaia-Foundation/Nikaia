@@ -1,0 +1,12 @@
+1. **Most time:** waiting on two build cycles of about 10 minutes each: the first build plus `lower-std`, then the fixpoint rebuild. Finding where the type should be written took about 8 turns (number_lets → check_numbers3 → open-number machinery → `check_core_method_literal`).
+2. **Looked up:** that integer literals get typed through `number_lets`/`unsigned_literals` while floats have no such path; the Part I 2.2 float rule (found with `syntax.nika -- float`); where the emitter writes `LitFloat` (`emit_expr.nika`). The brief could have named `check_core_method_literal` and `emit_stmt_annotation`.
+3. **Checks run:** the probe on develop, plus neighbour probes (integer receiver, `let`, sum, `floor`); `lower` of a scratch file; the fails-before run on `$NIKAIA_OLD`; the cycle; the fixpoint rebuild; the new test in both settings; the filters `float`, `num_` and `literal`; clippy on nikaia-std; pre-push. Wasted: the fixpoint rebuild. Only my three lowered files had moved, and no tools `.nika` held a float-literal `let` that would change.
+4. **Change that would have saved most:** a facts line saying "open-number typing (ADR-285) covers integers only; a float literal's `f64` is never written to Rust", plus the two places where a type gets written: `number_lets` → `emit_stmt_annotation`, and `unsigned_literals` → `emit_expr` literal arms.
+5. **What the issue lacked:**
+   - `broke I5`: the probe `fn main() { println(...) }` lacks `throws`, so on today's compiler it stops at NK2605 by ADR-392 before it reaches the defect.
+   - `knowledge: Lowering and lower-std | ...`: a literal's type reaches Rust only through `facts.number_lets` (a `let`'s annotation) or `facts.unsigned_literals` (a literal suffix), and floats used neither before f32c4e5f.
+6. **Traps the next builder will meet:**
+   - Fact: Core | A struct literal inside an `if` condition (`bound == Ty::Named { ... }`) does not parse ("Expected `}`"); bind it with a `match` first.
+   - Fact: Probes | rustc refuses a method on a number whose type nothing wrote (`{float}`/`{integer}`), so a probe of number lowering should also try a `let`-bound name and a parenthesized sum, not only the bare literal.
+7. **For the next builder in this area:**
+   - Fact: Lowering and lower-std | A checker change to `check_core_*.nika` plus `emit_expr.nika` relowered only those three files and `lowered.rs`, and the fixpoint was stable on the first new-binary `lower-std` (2026-12-09, f32c4e5f).
