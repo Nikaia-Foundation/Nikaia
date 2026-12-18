@@ -2514,6 +2514,7 @@ fn bounding_asked(
 	key.push(goal)
 	let held = walk.answers.get(key)
 	if held != null {
+		logic::sv_count("walk.answers")
 		let state = held ?? 0
 		if state == 0 && check {
 			walk.answers.insert(key.clone(), 1)
@@ -2526,6 +2527,7 @@ fn bounding_asked(
 	if bounding_obvious(walk.arena, key, goal) {
 		// Not a question of the book (#3089): no entry is read or written
 		// for it, and the walk's proof does not rest on one.
+		logic::sv_count("walk.obvious")
 		key.push(goal)
 		walk.answers.insert(key, 2)
 		return true
@@ -2540,12 +2542,14 @@ fn bounding_asked(
 	if alike != null {
 		let state = alike ?? 0
 		if state > 0 || !check {
+			logic::sv_count("walk.shape")
 			key.push(goal)
 			walk.answers.insert(key, state)
 			return state == 2
 		}
 	}
 	walk.asks += 1
+	logic::sv_count("walk.ask")
 	let proved = ask(walk.arena, key, goal)
 	let mut state = 0
 	if proved {

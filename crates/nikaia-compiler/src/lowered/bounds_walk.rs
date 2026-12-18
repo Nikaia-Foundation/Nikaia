@@ -1194,6 +1194,7 @@ pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     key.push(goal);
     let held = walk.answers.get(&key);
     if held.is_some() {
+        logic::sv_count("walk.answers");
         let state = nikaia_std::index::or(held, || 0);
         if state == 0 && check {
             walk.answers.insert(key.copy_owned(), 1);
@@ -1204,6 +1205,7 @@ pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     }
     key.pop();
     if bounding_obvious(&walk.arena, &key, goal) {
+        logic::sv_count("walk.obvious");
         key.push(goal);
         walk.answers.insert(key, 2);
         return true;
@@ -1213,12 +1215,14 @@ pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     if alike.is_some() {
         let state = nikaia_std::index::or(alike, || 0);
         if state > 0 || !check {
+            logic::sv_count("walk.shape");
             key.push(goal);
             walk.answers.insert(key, state);
             return state == 2;
         }
     }
     walk.asks += 1;
+    logic::sv_count("walk.ask");
     let proved = ask(&walk.arena, &key, goal);
     let mut state: i64 = 0;
     if proved { state = 2; } else if check { state = 1; }

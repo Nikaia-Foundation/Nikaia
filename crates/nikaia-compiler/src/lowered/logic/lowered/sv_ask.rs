@@ -3,6 +3,19 @@
 
 pub const SV_ASK_COMPARE: &str = "NIKAIA_SOLVER_COMPARE";
 
+pub const SV_ASK_COUNT: &str = "NIKAIA_BOUNDS_COUNT";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_count(what: &str) {
+    if env::var(SV_ASK_COUNT).is_some() {
+        match nikaia_std::io::eprintln(format_args!("nikaia-count {}", nikaia_std::text::escape_control(&format!("{}", what)))) {
+            Ok(_) => {},
+            Err(_error) => { },
+        };
+    }
+}
+
 pub const SV_LOG_PREFIX: &str = "sv:";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -10,10 +23,35 @@ pub const SV_LOG_PREFIX: &str = "sv:";
 pub fn sv_ask(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvDriven {
     let fm = lg_check(arena, facts, goal, budget);
     if env::var(SV_ASK_COMPARE).is_some() { return sv_ask_compared(arena, facts, goal, budget, fm); }
+    if env::var(SV_ASK_COUNT).is_some() { return sv_ask_counted(arena, facts, goal, budget, fm); }
     match fm {
         LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, String::from("both")).driven,
         _ => SvDriven::Answer(fm),
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, fm: LgAnswer) -> SvDriven {
+    match fm {
+        LgAnswer::Proved { .. } => { sv_count("solver.fm proved"); },
+        LgAnswer::Refuted { .. } => { sv_count("solver.fm refuted"); },
+        LgAnswer::Unknown { .. } => {
+            let run = sv_smt_engine(arena, facts, goal, budget, String::from("both"));
+            let kind = match run.driven {
+                SvDriven::Proved(_, _) => "proved",
+                SvDriven::RealModel(_) => "real-model",
+                SvDriven::Answer(ref answer) => match *answer {
+                    LgAnswer::Proved { .. } => "proved",
+                    LgAnswer::Refuted { .. } => "refuted",
+                    LgAnswer::Unknown { .. } => "unknown",
+                },
+            };
+            sv_count(&format!("solver.engine path={} {}", run.path, kind));
+            return run.driven;
+        },
+    }
+    SvDriven::Answer(fm)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
