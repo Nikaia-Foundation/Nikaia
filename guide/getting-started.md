@@ -12,8 +12,9 @@ Linux on x86_64 or on 64-bit ARM (aarch64). CI runs the whole suite on both. mac
 Windows are untested.
 
 Nikaia compiles to Rust and lets the Rust compiler build the binary, so the one thing to
-install is a stable Rust toolchain, 1.88 or newer. No nightly toolchain and no extra
-system libraries are needed.
+install is a stable Rust toolchain, 1.96 or newer. That floor is measured by hand
+while its CI job is switched off, so the current stable release is the safe choice. No
+nightly toolchain and no extra system libraries are needed.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh

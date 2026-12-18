@@ -131,6 +131,16 @@ fn sv_fast_shape(book: ref SvBook, cnf: ref SvCnf) -> String {
 	return "difference"
 }
 
+/// Whether `sv_fast` takes `cnf`'s query on one of its paths: integer
+/// columns only, every clause a theory unit, every unit of one shape.
+fn sv_fast_applies(cnf: ref SvCnf) -> bool {
+	if cnf.query.reals.len() > 0 || !sv_fast_choice_free(cnf) {
+		return false
+	}
+	let book = sv_book(cnf.query) ?? return false
+	return sv_fast_shape(book, cnf) != ""
+}
+
 /// Refutes the query by the Farkas lemma of `sources` and the empty clause
 /// learned from the unit clauses `units` (indices into `ids`) and the lemma.
 fn sv_fast_refute(
@@ -455,7 +465,10 @@ test "interval and difference queries take their fast paths" {
 				"(assert (>= (* 2 x) 5))\n(assert (<= x 2))\n(assert (<= 0 y))\n",
 			),
 		),
-		("interval-sat", sv_fast_test_smt("sat", ["x", "y"], "(assert (<= 1 x 3))\n(assert (= y 4))\n")),
+		(
+			"interval-sat",
+			sv_fast_test_smt("sat", ["x", "y"], "(assert (<= 1 x 3))\n(assert (= y 4))\n"),
+		),
 		(
 			"interval-round",
 			sv_fast_test_smt("unsat", ["x"], "(assert (>= (* 2 x) 3))\n(assert (<= (* 2 x) 3))\n"),

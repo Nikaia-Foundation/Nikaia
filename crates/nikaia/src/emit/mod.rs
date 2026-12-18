@@ -682,12 +682,15 @@ struct Emitter<'p> {
 /// every program the tests emit and compile - passes on this version, and CI
 /// runs it there. It is the highest of what each part needs: the emitted code
 /// writes `impl AsyncFn` and `async` closures (1.85), `std` uses
-/// `NonNull::map_addr` (1.84) and its tests `io::pipe` (1.87), and the
-/// compiler's dependencies ask for 1.88.
+/// `NonNull::map_addr` (1.84) and its tests `io::pipe` (1.87), the
+/// compiler's dependencies ask for 1.88, and the compiler's lowered code
+/// needs 1.96: before it, rustc infers `proven::read(&list, i)`'s element
+/// type from the expected `&str` and refuses `&List<Text>` (measured by hand
+/// on 2026-12-18, while CI's floor job is off; 1.95.0 fails, #4050).
 ///
 /// Every generated `Cargo.toml` carries it, and the build compares
 /// `rustc --version` against it before handing anything to `cargo` - because
-/// Cargo's own *package requires rustc 1.88 or newer* is a message about a
+/// Cargo's own *package requires rustc 1.96 or newer* is a message about a
 /// generated file, which [Part III C.1](../../docs/specification/30-nikaia-tooling.md)
 /// forbids.
 ///
@@ -696,7 +699,7 @@ struct Emitter<'p> {
 /// ([ADR-001](../../docs/specification/adr/adr-001.md) D1). It rises by a
 /// record and a measurement, never silently: `scripts/check-floor.sh` reads it
 /// from here and runs the suite on it.
-pub const RUST_FLOOR: &str = "1.88";
+pub const RUST_FLOOR: &str = "1.96";
 
 impl<'p> Emitter<'p> {
     fn new(parsed: &'p Parsed, build: Build, provenance: crate::contracts::Provenance) -> Self {

@@ -2159,6 +2159,16 @@ fn check_core_stmt_let[H: CheckHost](
 					}
 				} else {
 					bound = found.clone()
+					// **A `let mut` of a view of a value that copies holds the
+					// value** (ADR-387 D1): `let mut share = b` over a `ref B`
+					// is `*b` below, as the typed `let mut share: B = b` is, so
+					// the name's fields can be written.
+					if mutable && names.len() == 1 && shape.len() == 0 {
+						let value_of = unviewed_type(found)
+						if state.a_view_copied_out(world, found, value_of, value) {
+							bound = value_of
+						}
+					}
 					// **And so is one over a place of any type that moves** (#1997): a
 					// struct, an enum or a list read off a local is lent as the text
 					// is, so it is typed the view the emitter writes.

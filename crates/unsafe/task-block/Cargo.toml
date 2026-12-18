@@ -2,7 +2,7 @@
 name = "task-block"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 license = "Apache-2.0"
 description = "A task's memory block of 16 pages of 4 KiB, each counting what it holds, and the lists and text whose growth it may refuse."
 publish = false
