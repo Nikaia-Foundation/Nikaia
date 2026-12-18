@@ -7,9 +7,10 @@
 //
 // * **Matrices.** The XORs are split into the components of the variables
 //   they share, and a component of more than `max_rows` XORs into blocks of
-//   that many in the order of the input. Each is a *dense* matrix: one bit
-//   row per XOR over the block's columns, packed in `u64` words, brought
-//   into reduced row echelon form once at level zero. A variable may be a
+//   that many along a breadth-first walk over shared variables from an end
+//   of the component, whatever the order of the input. Each is a *dense*
+//   matrix: one bit row per XOR over the block's columns, packed in `u64`
+//   words, brought into reduced row echelon form once at level zero. A variable may be a
 //   column of several blocks. With `max_rows` zero every XOR is a *plain*
 //   row, only watched.
 // * **Two triggers per row.** A dense row's first trigger is its *basic*
@@ -39,6 +40,12 @@
 //   the row's current XOR, a `XorSum` of the inputs the row was combined
 //   from: each dense row keeps that combination as a bit set over its
 //   component's inputs, and its entry until the row changes.
+// * **Gathered XORs.** The XORs of 3 to 5 atoms that the clauses spell out
+//   (every clause of those atoms that an assignment of the wrong parity
+//   falsifies) join the query's, each a `XorGather` step of the log over
+//   its clauses; the clauses stay.
+
+use std::collections
 
 /// What the XOR engine did, counted.
 pub struct SvXorStats {
@@ -51,6 +58,8 @@ pub struct SvXorStats {
 	pub row_ops: i64,
 	pub propagations: i64,
 	pub conflicts: i64,
+	/// XORs gathered from the clauses.
+	pub gathered: i64,
 }
 
 /// The XOR engine's state, a part of the solver (`SvSat.gauss`).
@@ -136,6 +145,7 @@ fn sv_gauss() -> SvGauss {
 			row_ops: 0,
 			propagations: 0,
 			conflicts: 0,
+			gathered: 0,
 		},
 		kind: [],
 		odd: [],
@@ -179,6 +189,49 @@ fn sv_gauss() -> SvGauss {
 	}
 }
 
+/// The XORs of the component of XOR `first`, in the order of a breadth-first
+/// walk: an XOR, then every unseen XOR that shares one of its variables.
+/// `occurs[v]` lists the XORs that name variable `v`; `seen_var` and
+/// `seen_xor` mark what earlier walks took.
+fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32] {
+	let mut order: Vec[u32] = [first]
+	seen_xor[first] = true
+	let mut head = 0
+	while head < order.len() {
+		let x = order[head] as i64
+		head += 1
+		let mut i = 0
+		while i < xors[x].vars.len() {
+			let v = xors[x].vars[i] as i64
+			i += 1
+			if seen_var[v] {
+				continue
+			}
+			seen_var[v] = true
+			let mut j = 0
+			while j < occurs[v].len() {
+				let y = occurs[v][j]
+				j += 1
+				if !seen_xor[y] {
+					seen_xor[y] = true
+					order.push(y)
+				}
+			}
+		}
+	}
+	return order
+}
+
+/// Clears the marks a walk set on the XORs `order` and their variables.
+fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool]) {
+	for x in order {
+		seen_xor[x] = false
+		for v in xors[x].vars {
+			seen_var[v] = false
+		}
+	}
+}
+
 /// The root of `v` in the union-find `parent`, the path halved.
 fn sv_xor_root(mut parent: Vec[i64], v: i64) -> i64 {
 	let mut x = v
@@ -196,28 +249,174 @@ fn sv_xor_bit(col: i64) -> u64 {
 
 /// A solver over `query`'s atoms with its clauses and its XORs read as
 /// inputs of a fresh log (ADR-solver-xor-v1); `null` where the atoms
-/// leave `u32`. `max_rows` bounds the components that are eliminated.
+/// leave `u32`. `max_rows` bounds the components that are eliminated; the
+/// XORs of up to five atoms the clauses spell out are gathered too.
 pub fn sv_sat_xor_of(query: ref SvQuery, max_rows: i64) -> SvSat? sync {
-	let mut s = sv_sat_of(query) ?? return null
+	return sv_sat_xor_with(query, max_rows, 5)
+}
+
+/// `sv_sat_xor_of` gathering the XORs of up to `gather` atoms the clauses
+/// spell out (`0` or `2` and less: none).
+pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat? sync {
+	let log = sv_log(query) ?? return null
+	let mut s = sv_sat(log.atoms, log)
+	let mut clause_entry: Vec[u32] = []
+	let mut c: u32 = 0
+	for clause in query.clauses {
+		let id = s.book.log.input(c)
+		clause_entry.push(id)
+		s.add_input(clause, id)
+		c += 1
+	}
 	s.gauss.max_rows = max_rows
-	s.xor_setup(query.xors)
+	let mut xors: Vec[SvXor] = []
+	let mut entries: Vec[u32] = []
+	let mut k: u32 = 0
+	for x in query.xors {
+		entries.push(s.book.log.xor_input(k))
+		xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
+		k += 1
+	}
+	for g in sv_xor_gather(query.clauses, gather) {
+		let mut ids: Vec[u32] = []
+		for at in g.clauses {
+			ids.push(clause_entry[at as i64])
+		}
+		entries.push(s.book.log.xor_gather(g.vars.clone(), g.odd, ids))
+		xors.push(SvXor { vars: g.vars, odd: g.odd })
+		s.gauss.stats.gathered += 1
+	}
+	s.xor_setup(xors, entries)
 	return s
 }
 
+/// An XOR the clauses spell out: its atoms (ascending), its parity and the
+/// clauses, one per assignment it forbids.
+struct SvGathered {
+	vars: Vec[u32],
+	odd: bool,
+	clauses: Vec[u32],
+}
+
+/// The XORs of 3 to `max_len` atoms that `clauses` spell out
+/// (ADR-solver-xor-v1, *Gathered XORs*): an XOR of k atoms forbids the
+/// 2^(k-1) assignments of the wrong parity, each by the clause of exactly
+/// those k atoms that the assignment falsifies. The clauses are grouped by
+/// their atoms; a group that holds every such clause of a parity is that
+/// XOR. A clause naming an atom twice takes no part.
+fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
+	let mut out: Vec[SvGathered] = []
+	let limit = if max_len > 20 { 20 } else { max_len }
+	if limit < 3 {
+		return out
+	}
+	let missing: u32 = 4294967295
+	let mut group_of: collections::BTreeMap[String, u32] = collections::BTreeMap()
+	let mut groups: Vec[Vec[u32]] = []
+	let mut sorted: Vec[Vec[u32]] = []
+	let mut c = 0
+	while c < clauses.len() {
+		let mut lits = clauses[c].clone()
+		lits.sort()
+		let k = lits.len()
+		let mut key = ""
+		let mut ok = k >= 3 && k <= limit
+		if ok {
+			let mut i = 0
+			while i < k {
+				if i > 0 && lits[i - 1] / 2 == lits[i] / 2 {
+					ok = false
+					break
+				}
+				key = key + f"{lits[i] / 2},"
+				i += 1
+			}
+		}
+		if ok {
+			let known: u32 = group_of.get(key) ?? missing
+			if known == missing {
+				group_of.insert(key, groups.len() as u32)
+				groups.push([c as u32])
+			} else {
+				groups[known as i64].push(c as u32)
+			}
+		}
+		sorted.push(lits)
+		c += 1
+	}
+	for group in groups {
+		let first = sorted[group[0] as i64]
+		let k = first.len()
+		let half: i64 = 1 << (k - 1)
+		if group.len() < half {
+			continue
+		}
+		// Per assignment (bit j: atom j of the XOR true), the first clause
+		// that forbids it; a clause forbids the assignment setting exactly
+		// its negated atoms.
+		let mut slot: Vec[u32] = []
+		for _ in 0..<(2 * half) {
+			slot.push(missing)
+		}
+		for at in group {
+			let lits = sorted[at as i64]
+			let mut mask: i64 = 0
+			let mut j = 0
+			while j < k {
+				if lits[j] % 2 == 1 {
+					mask = mask | (1 << j)
+				}
+				j += 1
+			}
+			if slot[mask] == missing {
+				slot[mask] = at
+			}
+		}
+		let mut vars: Vec[u32] = []
+		for l in first {
+			vars.push(l / 2)
+		}
+		// The XOR of parity `odd` forbids the assignments of the other.
+		for odd in [false, true] {
+			let mut ids: Vec[u32] = []
+			let mut mask: i64 = 0
+			while mask < 2 * half {
+				let mut parity = false
+				let mut m = mask
+				while m != 0 {
+					parity = !parity
+					m = m & (m - 1)
+				}
+				if parity != odd {
+					if slot[mask] == missing {
+						break
+					}
+					ids.push(slot[mask])
+				}
+				mask += 1
+			}
+			if ids.len() == half {
+				out.push(SvGathered { vars: vars.clone(), odd: odd, clauses: ids })
+			}
+		}
+	}
+	return out
+}
+
 impl SvSat {
-	/// Reads the XORs `xors` (ascending atoms, each once): each an input of
-	/// the log, split into components, the small ones eliminated at level
+	/// Reads the XORs `xors` (ascending atoms, each once), each entry
+	/// `entries[k]` of the log: split into components, the small ones eliminated at level
 	/// zero. An XOR that sums to `0 = 1` refutes the query.
-	fn xor_setup(ref mut self, xors: ref Vec[SvXor]) {
+	fn xor_setup(ref mut self, xors: ref Vec[SvXor], entries: ref Vec[u32]) {
 		let nvars = self.value.len()
 		while self.gauss.var_in.len() < nvars {
 			self.gauss.var_in.push([])
 			self.gauss.col_tmp.push(-1)
 			self.gauss.watch.push([])
 		}
-		let mut k: u32 = 0
+		let mut k = 0
 		for x in xors {
-			let e = self.book.log.xor_input(k)
+			let e = entries[k]
 			self.gauss.input_entry.push(e)
 			k += 1
 			if x.vars.len() == 0 && x.odd && !self.refuted {
@@ -265,11 +464,35 @@ impl SvSat {
 			x_index += 1
 		}
 		// A component of more than `max_rows` XORs is cut into blocks of
-		// that many, in the order of the input (where a problem's
-		// neighbouring XORs share most variables), each a matrix of its own.
+		// that many, each a matrix of its own, in the order of a breadth-first
+		// walk over shared variables from its first XOR: neighbouring XORs
+		// share most variables, whatever the order of the input.
+		let mut occurs: Vec[Vec[u32]] = []
+		let mut seen_var: Vec[bool] = []
+		for _ in 0..<nvars {
+			occurs.push([])
+			seen_var.push(false)
+		}
+		let mut seen_xor: Vec[bool] = []
+		let mut xi: u32 = 0
+		for x in xors {
+			for v in x.vars {
+				occurs[v].push(xi)
+			}
+			seen_xor.push(false)
+			xi += 1
+		}
 		let mut c = 0
 		while c < members.len() {
-			let all = members[c]
+			let mut all = members[c].clone()
+			if self.gauss.max_rows > 0 && all.len() > self.gauss.max_rows {
+				// A second walk from where the first ended starts at an
+				// end of the component, so a chain is cut into pieces of
+				// itself rather than into rings around its middle.
+				let probe = sv_xor_walk(xors, occurs, seen_var, seen_xor, all[0])
+				sv_xor_unsee(xors, probe, seen_var, seen_xor)
+				all = sv_xor_walk(xors, occurs, seen_var, seen_xor, probe[probe.len() - 1])
+			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
 			} else {
@@ -1028,6 +1251,88 @@ test "a refutation by Gauss-Jordan elimination at level zero is accepted" {
 	let mut s = sv_sat_xor_of(q, 300) ?? return
 	let answer = s.solve(100)
 	assert(answer == SvSatAnswer::Unsat)
+	let v = sv_check(q, s.book.log.steps)
+	assert(v.ok)
+}
+
+// Atoms x0, x1, x2 and the eight clauses over all three: the first four
+// spell x0 + x1 + x2 = 1 (each forbids an assignment of even parity), the
+// last four x0 + x1 + x2 = 0.
+fn sv_xor_test_spelled() -> SvQuery {
+	let mut atoms: Vec[SvAtom] = []
+	for _ in 0..<3 {
+		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+	}
+	return SvQuery {
+		atoms: atoms,
+		clauses: [
+			[0, 2, 4],
+			[1, 3, 4],
+			[1, 2, 5],
+			[0, 3, 5],
+			[1, 2, 4],
+			[0, 3, 4],
+			[0, 2, 5],
+			[1, 3, 5],
+		],
+		columns: 0,
+		reals: [],
+		xors: [],
+	}
+}
+
+// The eight clauses as entries 0 to 7, then `rest`.
+fn sv_xor_test_gathered(rest: Vec[SvStep]) -> String {
+	let mut steps: Vec[SvStep] = []
+	for c in 0..<8 {
+		steps.push(SvStep::Input(c as u32))
+	}
+	for step in rest {
+		steps.push(step.clone())
+	}
+	let v = sv_check(sv_xor_test_spelled(), steps)
+	return if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
+}
+
+test "the XOR four clauses spell is gathered, and with its opposite refuted" {
+	let out = sv_xor_test_gathered([
+		SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 3]),
+		SvStep::XorGather([0, 1, 2], false, [4, 5, 6, 7]),
+		SvStep::XorSum([8, 9]),
+		SvStep::XorClause([], [10]),
+	])
+	assert(out == "accepted")
+}
+
+test "a gathered XOR with a clause of the wrong parity is rejected" {
+	let out = sv_xor_test_gathered([SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 4])])
+	assert(out == "rejected at step 8: xor gather: clause 4 forbids an assignment of the XOR's parity")
+}
+
+test "a gathered XOR one clause short is rejected" {
+	let out = sv_xor_test_gathered([SvStep::XorGather([0, 1, 2], true, [0, 1, 2])])
+	assert(out == "rejected at step 8: xor gather: 3 atoms need 4 clauses, not 3")
+}
+
+test "a gathered XOR naming a clause twice is rejected" {
+	let out = sv_xor_test_gathered([SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 2])])
+	assert(out == "rejected at step 8: xor gather: clause 2 forbids an assignment forbidden before")
+}
+
+test "a gathered XOR is written and read back as text" {
+	let steps: Vec[SvStep] = [SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 3])]
+	let text = sv_log_text(steps)
+	assert(text == "sv:G0.1.2/1/0.1.2.3")
+	let back = sv_log_of(text) ?? []
+	assert(sv_log_text(back) == text)
+}
+
+test "a CNF that spells an XOR and its opposite is refuted by gathering" {
+	let q = sv_xor_test_spelled()
+	let mut s = sv_sat_xor_with(q, 300, 5) ?? return
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Unsat)
+	assert(s.gauss.stats.gathered == 2)
 	let v = sv_check(q, s.book.log.steps)
 	assert(v.ok)
 }

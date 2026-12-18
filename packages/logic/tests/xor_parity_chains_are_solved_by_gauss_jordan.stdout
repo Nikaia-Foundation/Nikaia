@@ -1,21 +1,21 @@
 chain of 200, odd closing: sat
-stats: decisions 1, propagations 200, conflicts 0, restarts 0, reductions 0; xor: dense rows 199, plain rows 0, pivots 1, row additions 20098, implied 199, conflicts 0; log steps 200
+stats: decisions 1, propagations 200, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 199, plain rows 0, pivots 1, row additions 20098, implied 199, conflicts 0; log steps 200
 chain of 200, even closing: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: dense rows 199, plain rows 0, pivots 0, row additions 19900, implied 0, conflicts 0; log steps 202
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 199, plain rows 0, pivots 0, row additions 19900, implied 0, conflicts 0; log steps 202
 chain of 201, even closing: sat
-stats: decisions 1, propagations 201, conflicts 0, restarts 0, reductions 0; xor: dense rows 200, plain rows 0, pivots 1, row additions 20299, implied 200, conflicts 0; log steps 201
+stats: decisions 1, propagations 201, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 200, plain rows 0, pivots 1, row additions 20299, implied 200, conflicts 0; log steps 201
 chain of 200, odd closing, no elimination: sat
-stats: decisions 1, propagations 200, conflicts 0, restarts 0, reductions 0; xor: dense rows 0, plain rows 200, pivots 0, row additions 0, implied 199, conflicts 0; log steps 200
+stats: decisions 1, propagations 200, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 0, plain rows 200, pivots 0, row additions 0, implied 199, conflicts 0; log steps 200
 planted 120 variables, 100 XORs of 4, 200 clauses: sat
-stats: decisions 1427, propagations 29749, conflicts 1317, restarts 8, reductions 0; xor: dense rows 100, plain rows 0, pivots 3097, row additions 152046, implied 45790, conflicts 507; log steps 7923
+stats: decisions 1427, propagations 29749, conflicts 1317, restarts 8, reductions 0; xor: gathered 0, dense rows 100, plain rows 0, pivots 3097, row additions 152046, implied 45790, conflicts 507; log steps 7923
 the same, no elimination: sat
-stats: decisions 4259, propagations 110677, conflicts 3827, restarts 20, reductions 1; xor: dense rows 0, plain rows 100, pivots 0, row additions 0, implied 5594, conflicts 110; log steps 9999
+stats: decisions 4259, propagations 110677, conflicts 3827, restarts 20, reductions 1; xor: gathered 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 5594, conflicts 110; log steps 9999
 the same, cut into matrices of 30 XORs: sat
-stats: decisions 5272, propagations 139574, conflicts 4747, restarts 25, reductions 2; xor: dense rows 100, plain rows 0, pivots 13075, row additions 38677, implied 10135, conflicts 296; log steps 17870
+stats: decisions 5563, propagations 152052, conflicts 5051, restarts 27, reductions 2; xor: gathered 0, dense rows 100, plain rows 0, pivots 15241, row additions 72573, implied 14660, conflicts 448; log steps 21613
 planted, a contradicting triangle added: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat
-stats: decisions 30, propagations 462, conflicts 30, restarts 0, reductions 0; xor: dense rows 0, plain rows 63, pivots 0, row additions 0, implied 644, conflicts 26; log steps 533
+stats: decisions 30, propagations 462, conflicts 30, restarts 0, reductions 0; xor: gathered 0, dense rows 0, plain rows 63, pivots 0, row additions 0, implied 644, conflicts 26; log steps 533
 a clause and an XOR that disagree: unsat
 an empty odd XOR: unsat
 not DIMACS: malformed (line 2: `a` is no literal)
