@@ -33,47 +33,47 @@ use std::text
 /// The parameter set (ADR-270 D14). A field is a heuristic; `version`
 /// changes whenever a default does.
 pub struct SvParams {
-	pub version: String,
+	version: String,
 	/// The pipeline: `"search"`, or `"walk-first"` (a walk on
 	/// `walk_first` per mille of the budget, then the search).
-	pub pipeline: String,
+	pipeline: String,
 	/// The search's theory: `"both"`, `"fm"` or `"simplex"`.
-	pub theory: String,
+	theory: String,
 	/// Whether the fast paths (`sv_fast.nika`) and the preprocessing
 	/// (`sv_pre.nika`) run before the search.
-	pub fast: bool,
-	pub pre: bool,
+	fast: bool,
+	pre: bool,
 	/// Whether a search that ends unknown hands over to the walk.
-	pub walk_after: bool,
-	pub walk_first: i64,
-	pub walk: SvWalkParams,
+	walk_after: bool,
+	walk_first: i64,
+	walk: SvWalkParams,
 	/// The simplex's: pivots before Bland's rule, pivots before a check
 	/// gives up, the GCD test, the cut (`"gmi"`, `"cg"`, `"none"`) and the
 	/// cuts in a row before a split.
-	pub bland_after: i64,
-	pub pivot_limit: i64,
+	bland_after: i64,
+	pivot_limit: i64,
 	/// The work the simplex may spend past `i64` in one query, in pivots
 	/// and 64-bit digit products (#2707); spent, the query is unknown
 	/// (overflow).
-	pub big_budget: i64,
-	pub gcd_test: bool,
-	pub cut_kind: String,
-	pub cut_rounds: i64,
+	big_budget: i64,
+	gcd_test: bool,
+	cut_kind: String,
+	cut_rounds: i64,
 	/// The pick's thresholds: a query of unit clauses only whose atoms
 	/// average at least `dense_width` columns, of which at most
 	/// `dense_share` per mille are interval or difference atoms, looks
 	/// satisfiable to a walk and gets `walk-first`.
-	pub dense_width: i64,
-	pub dense_share: i64,
+	dense_width: i64,
+	dense_share: i64,
 	/// The most steps of the proof log, `0` for no limit (`SvLog.limit`,
 	/// #2107): a work budget that counts the equality elimination, which no
 	/// case does. The runner's `--budget N`.
-	pub steps: i64,
+	steps: i64,
 	/// The branches the search may look at in place of the budget's,
 	/// `0` for the budget's own: the rod's `compare` sets one its time limit
 	/// always reaches first, so only that limit stops ours (ADR-270 D17,
 	/// #2090). The walk first still gets its share of at most `lg_budget()`.
-	pub cases: i64,
+	cases: i64,
 }
 
 /// The set's defaults.
@@ -195,19 +195,19 @@ fn sv_params_set_all(mut p: SvParams, settings: String) -> bool {
 
 /// A query's features (ADR-270 D14), read in one pass.
 pub struct SvFeatures {
-	pub columns: i64,
-	pub reals: i64,
-	pub atoms: i64,
-	pub clauses: i64,
-	pub disjunctions: i64,
-	pub nonzeros: i64,
+	columns: i64,
+	reals: i64,
+	atoms: i64,
+	clauses: i64,
+	disjunctions: i64,
+	nonzeros: i64,
 	/// Per mille of the theory atoms: over one column, and `x - y`.
-	pub interval: i64,
-	pub difference: i64,
-	pub max_coefficient: i64,
-	pub max_constant: i64,
+	interval: i64,
+	difference: i64,
+	max_coefficient: i64,
+	max_constant: i64,
 	/// The literals of all clauses.
-	pub boolean: i64,
+	boolean: i64,
 }
 
 /// The size of `n`, `i64::MAX` for the one `i64` without a negation.

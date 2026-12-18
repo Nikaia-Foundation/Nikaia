@@ -209,8 +209,8 @@ fn sv_column_cost(xj: i64, yj: i64) -> i64? {
 
 /// A rational `num / den`: `den > 0`, `gcd(num, den) = 1`.
 pub struct SvRat {
-	pub num: i64,
-	pub den: i64,
+	num: i64,
+	den: i64,
 }
 
 /// `n / d` normalised; `null` for `d = 0` or where the sign moves out of
@@ -439,8 +439,8 @@ fn sv_rat_text(a: ref SvRat) -> String {
 
 /// `c + k·δ` for an infinitesimal `δ > 0`: `x < 5` is `x <= 5 - δ`.
 pub struct SvDelta {
-	pub c: SvRat,
-	pub k: SvRat,
+	c: SvRat,
+	k: SvRat,
 }
 
 fn sv_delta(c: SvRat, k: SvRat) -> SvDelta {
@@ -496,14 +496,14 @@ fn sv_delta_text(a: ref SvDelta) -> String {
 
 /// A rational of two `BigInt`: `den > 0`, `gcd(num, den) = 1`.
 pub struct SvBigRat {
-	pub num: bigint::BigInt,
-	pub den: bigint::BigInt,
+	num: bigint::BigInt,
+	den: bigint::BigInt,
 }
 
 /// `c + k·δ` over `SvBigRat`.
 pub struct SvBigDelta {
-	pub c: SvBigRat,
-	pub k: SvBigRat,
+	c: SvBigRat,
+	k: SvBigRat,
 }
 
 fn sv_big(n: i64) -> bigint::BigInt {
@@ -832,9 +832,9 @@ test "rationals and delta are normalised, ordered and refuse overflow" {
 /// A Farkas sum past `i64` (#2749): `Σ mᵢ·rowᵢ` with `BigInt` coefficients,
 /// its columns ascending, no zero coefficient.
 pub struct SvBigSum {
-	pub cols: Vec[u32],
-	pub ks: Vec[bigint::BigInt],
-	pub constant: bigint::BigInt,
+	cols: Vec[u32],
+	ks: Vec[bigint::BigInt],
+	constant: bigint::BigInt,
 }
 
 fn sv_big_sum_zero() -> SvBigSum {

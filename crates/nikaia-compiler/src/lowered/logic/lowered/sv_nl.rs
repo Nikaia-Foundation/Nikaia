@@ -3,9 +3,9 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvNlRun<'a> {
-    pub run: SvEngineRun,
-    pub lemmas: Vec<SvLemma<'a>>,
-    pub why: String,
+    pub(crate) run: SvEngineRun,
+    pub(crate) lemmas: Vec<SvLemma<'a>>,
+    pub(crate) why: &'static str,
 }
 impl<'a> SvNlRun<'a> {
     #[allow(dead_code)]
@@ -30,20 +30,20 @@ pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budg
         let values = match run.driven {
             SvDriven::Answer(LgAnswer::Refuted { ref model }) => sv_nl_rats(model),
             SvDriven::RealModel(ref v) => v.copy_owned(),
-            SvDriven::Proved(_, _) => { return Some(SvNlRun { run: sv_nl_worked(&run, work), lemmas, why: String::from("") }); },
+            SvDriven::Proved(_, _) => { return Some(SvNlRun { run: sv_nl_worked(&run, work), lemmas, why: "" }); },
             _ => {
-                let why: String = if !lemmas.is_empty() { String::from("budget") } else { String::from("") };
+                let why = if !lemmas.is_empty() { "budget" } else { "" };
                 return Some(SvNlRun { run: sv_nl_worked(&run, work), lemmas, why });
             },
         };
-        if sv_nl_holds(defs, &values) { return Some(SvNlRun { run: sv_nl_worked(&run, work), lemmas, why: String::from("") }); }
+        if sv_nl_holds(defs, &values) { return Some(SvNlRun { run: sv_nl_worked(&run, work), lemmas, why: "" }); }
         match sv_nl_repair(arena, facts, goal, reals, defs, &values) {
             None => { },
             Some(ref mended) => {
-                let driven = match sv_nl_driven(reals, mended) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvNlRun { run: sv_engine_unknown(LgUnknown::Overflow, work), lemmas, why: String::from("overflow") }) };
+                let driven = match sv_nl_driven(reals, mended) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvNlRun { run: sv_engine_unknown(LgUnknown::Overflow, work), lemmas, why: "overflow" }) };
                 let mut done = sv_nl_worked(&run, work);
                 done.driven = driven;
-                return Some(SvNlRun { run: done, lemmas, why: String::from("") });
+                return Some(SvNlRun { run: done, lemmas, why: "" });
             },
         }
         let mut added = 0;
@@ -64,7 +64,7 @@ pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budg
         }
         if added == 0 { break; }
     }
-    Some(SvNlRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), lemmas, why: String::from("budget") })
+    Some(SvNlRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), lemmas, why: "budget" })
 }
 
 pub(crate) fn sv_nl_worked(run: &SvEngineRun, work: i64) -> SvEngineRun { SvEngineRun { driven: run.driven.clone(), work, path: nikaia_std::block::Text::from(run.path.to_string()), carried: run.carried.copy_owned(), stats: run.stats.clone() } }
@@ -289,8 +289,8 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
-    let __keep_11599 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs, &__keep_11599) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let __keep_11587 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs, &__keep_11587) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));

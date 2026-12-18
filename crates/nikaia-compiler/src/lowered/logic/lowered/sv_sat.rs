@@ -10,14 +10,14 @@ pub enum SvSatAnswer {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvSatStats {
-    pub decisions: i64,
-    pub propagations: i64,
-    pub conflicts: i64,
-    pub learned: i64,
-    pub deleted: i64,
-    pub restarts: i64,
-    pub reductions: i64,
-    pub compactions: i64,
+    pub(crate) decisions: i64,
+    pub(crate) propagations: i64,
+    pub(crate) conflicts: i64,
+    pub(crate) learned: i64,
+    pub(crate) deleted: i64,
+    pub(crate) restarts: i64,
+    pub(crate) reductions: i64,
+    pub(crate) compactions: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -30,12 +30,12 @@ pub(crate) struct SvLearned {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSat {
-    pub book: SvBook,
-    pub stats: SvSatStats,
-    pub refuted: bool,
-    pub reduce_first: i64,
-    pub reduce_step: i64,
-    pub restart_unit: i64,
+    pub(crate) book: SvBook,
+    pub(crate) stats: SvSatStats,
+    pub(crate) refuted: bool,
+    pub(crate) reduce_first: i64,
+    pub(crate) reduce_step: i64,
+    pub(crate) restart_unit: i64,
     pub(crate) arena: Vec<u32>,
     pub(crate) wasted: i64,
     pub(crate) learnts: Vec<u32>,
@@ -47,7 +47,7 @@ pub struct SvSat {
     pub(crate) unit: Vec<i64>,
     pub(crate) trail: Vec<u32>,
     pub(crate) limits: Vec<i64>,
-    pub undone: i64,
+    pub(crate) undone: i64,
     pub(crate) head: i64,
     pub(crate) activity: Vec<i64>,
     pub(crate) bump: i64,

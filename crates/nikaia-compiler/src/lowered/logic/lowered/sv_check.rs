@@ -3,8 +3,8 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBound {
-    pub row: SvRow,
-    pub rel: SvRel,
+    pub(crate) row: SvRow,
+    pub(crate) rel: SvRel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -16,9 +16,9 @@ pub enum SvEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvVerdict {
-    pub ok: bool,
-    pub step: i64,
-    pub reason: String,
+    pub(crate) ok: bool,
+    pub(crate) step: i64,
+    pub(crate) reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

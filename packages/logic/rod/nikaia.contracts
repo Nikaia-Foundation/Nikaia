@@ -1514,10 +1514,10 @@ signature = "(ref mut self, a: ref logic::SvLin, b: ref logic::SvLin) -> logic::
 
 [fn."logic::SvSmtReader::nl_term"]
 sync = "inferred"
-keeps = ["a", "b", "op", "partner"]
+keeps = ["a", "b", "partner"]
 panics = true
 touches = []
-signature = "(ref mut self, keep op: String, keep a: String, keep b: String, keep partner: String, real: bool) -> String"
+signature = "(ref mut self, op: ref String, keep a: String, keep b: String, keep partner: String, real: bool) -> String"
 
 [fn."logic::SvSmtReader::operation"]
 sync = "inferred"
@@ -3872,7 +3872,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["book: borrowed", "cnf: borrowed"]
-signature = "(book: ref logic::SvBook, cnf: ref logic::SvCnf) -> String"
+signature = "(book: ref logic::SvBook, cnf: ref logic::SvCnf) -> ref String"
 
 [fn."logic::sv_fast_skip"]
 sync = "inferred"
@@ -3992,10 +3992,11 @@ signature = "(a: i64, b: i64) -> i64?"
 
 [fn."logic::sv_lemma"]
 sync = "inferred"
-keeps = ["schema"]
+returns = "schema: from schema"
 panics = false
 touches = []
-signature = "(keep schema: String, def: i64) -> logic::SvLemma"
+views = ["schema: borrowed", "<result>: borrowed"]
+signature = "(schema: ref String, def: i64) -> logic::SvLemma"
 
 [fn."logic::sv_lemma_alethe"]
 pub = true
@@ -4276,7 +4277,7 @@ signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, reals
 sync = "inferred"
 panics = false
 touches = []
-views = ["defs: borrowed", "values: borrowed"]
+views = ["defs: borrowed", "values: borrowed", "<result>: tethered"]
 signature = "(defs: ref Vec[logic::SvNl], values: ref collections::BTreeMap[String, logic::SvRat]) -> Vec[logic::SvLemma]"
 
 [fn."logic::sv_nl_driven"]
@@ -4292,7 +4293,7 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed", "<result>: tethered"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, theory: String, reals: ref collections::BTreeSet[String], settings: String, defs: ref Vec[logic::SvNl]) -> logic::SvNlRun?"
 
 [fn."logic::sv_nl_holds"]
@@ -6389,28 +6390,28 @@ copies = true
 
 [type."logic::SvAsserted"]
 pub = true
-fields = ["pub bound: logic::SvBound", "pub src: logic::SvSrc"]
+fields = ["bound: logic::SvBound", "src: logic::SvSrc"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvAssumes"]
 pub = true
-fields = ["pub made_by: Vec[u32]", "pub seen: Vec[i64]", "pub stamp: i64"]
+fields = ["made_by: Vec[u32]", "seen: Vec[i64]", "stamp: i64"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvAtom"]
 pub = true
-fields = ["pub row: logic::SvRow", "pub rel: logic::SvRel"]
+fields = ["row: logic::SvRow", "rel: logic::SvRel"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvBigDelta"]
 pub = true
-fields = ["pub c: logic::SvBigRat", "pub k: logic::SvBigRat"]
+fields = ["c: logic::SvBigRat", "k: logic::SvBigRat"]
 compares = true
 equates = true
 hashes = true
@@ -6423,7 +6424,7 @@ hashes = true
 
 [type."logic::SvBigRat"]
 pub = true
-fields = ["pub num: bigint::BigInt", "pub den: bigint::BigInt"]
+fields = ["num: bigint::BigInt", "den: bigint::BigInt"]
 compares = true
 equates = true
 hashes = true
@@ -6436,28 +6437,28 @@ hashes = true
 
 [type."logic::SvBigSum"]
 pub = true
-fields = ["pub cols: Vec[u32]", "pub ks: Vec[bigint::BigInt]", "pub constant: bigint::BigInt"]
+fields = ["cols: Vec[u32]", "ks: Vec[bigint::BigInt]", "constant: bigint::BigInt"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvBook"]
 pub = true
-fields = ["pub log: logic::SvLog", "pub atoms: Vec[logic::SvAtom]", "pub bounds: collections::BTreeMap[u32, logic::SvBound]", "pub pre: collections::BTreeMap[u32, u32]", "pub reals: Vec[u32]"]
+fields = ["log: logic::SvLog", "atoms: Vec[logic::SvAtom]", "bounds: collections::BTreeMap[u32, logic::SvBound]", "pre: collections::BTreeMap[u32, u32]", "reals: Vec[u32]"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvBoth"]
 pub = true
-fields = ["pub simplex: logic::SvSimplex", "pub exact: logic::SvTheory", "pub by_exact: bool", "pub ran_at: i64", "pub exact_checks: i64"]
+fields = ["simplex: logic::SvSimplex", "exact: logic::SvTheory", "by_exact: bool", "ran_at: i64", "exact_checks: i64"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvBound"]
 pub = true
-fields = ["pub row: logic::SvRow", "pub rel: logic::SvRel"]
+fields = ["row: logic::SvRow", "rel: logic::SvRel"]
 compares = true
 equates = true
 hashes = true
@@ -6477,21 +6478,21 @@ hashes = true
 
 [type."logic::SvClause"]
 pub = true
-fields = ["pub id: u32", "pub lits: Vec[u32]"]
+fields = ["id: u32", "lits: Vec[u32]"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvCnf"]
 pub = true
-fields = ["pub query: logic::SvQuery", "pub names: Vec[String]", "pub definition: Vec[bool]"]
+fields = ["query: logic::SvQuery", "names: Vec[String]", "definition: Vec[bool]"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvDelta"]
 pub = true
-fields = ["pub c: logic::SvRat", "pub k: logic::SvRat"]
+fields = ["c: logic::SvRat", "k: logic::SvRat"]
 compares = true
 equates = true
 hashes = true
@@ -6526,7 +6527,7 @@ copies = true
 
 [type."logic::SvEngineRun"]
 pub = true
-fields = ["pub driven: logic::SvDriven", "pub work: i64", "pub path: String", "pub carried: Vec[Vec[u32]]", "pub stats: logic::SvSmtStats"]
+fields = ["driven: logic::SvDriven", "work: i64", "path: String", "carried: Vec[Vec[u32]]", "stats: logic::SvSmtStats"]
 compares = true
 equates = true
 hashes = true
@@ -6540,7 +6541,7 @@ hashes = true
 
 [type."logic::SvExtended"]
 pub = true
-fields = ["pub column: u32", "pub first: u32"]
+fields = ["column: u32", "first: u32"]
 compares = true
 equates = true
 hashes = true
@@ -6562,14 +6563,14 @@ hashes = true
 
 [type."logic::SvFastRun"]
 pub = true
-fields = ["pub end: logic::SvFastEnd", "pub work: i64", "pub path: String"]
+fields = ["end: logic::SvFastEnd", "work: i64", "path: ref String"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvFeatures"]
 pub = true
-fields = ["pub columns: i64", "pub reals: i64", "pub atoms: i64", "pub clauses: i64", "pub disjunctions: i64", "pub nonzeros: i64", "pub interval: i64", "pub difference: i64", "pub max_coefficient: i64", "pub max_constant: i64", "pub boolean: i64"]
+fields = ["columns: i64", "reals: i64", "atoms: i64", "clauses: i64", "disjunctions: i64", "nonzeros: i64", "interval: i64", "difference: i64", "max_coefficient: i64", "max_constant: i64", "boolean: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6604,7 +6605,7 @@ hashes = true
 
 [type."logic::SvHeld"]
 pub = true
-fields = ["pub row: logic::SvRow", "pub src: logic::SvSrc"]
+fields = ["row: logic::SvRow", "src: logic::SvSrc"]
 compares = true
 equates = true
 hashes = true
@@ -6630,10 +6631,11 @@ hashes = true
 
 [type."logic::SvLemma"]
 pub = true
-fields = ["pub schema: String", "pub def: i64", "pub other: i64", "pub a: logic::SvRat", "pub b: logic::SvRat", "pub sa: i64", "pub sb: i64"]
+fields = ["schema: ref String", "def: i64", "other: i64", "a: logic::SvRat", "b: logic::SvRat", "sa: i64", "sb: i64"]
 compares = true
 equates = true
 hashes = true
+tethered = ["schema"]
 
 [type."logic::SvLin"]
 fields = ["terms: collections::BTreeMap[String, logic::SvRat]", "c: logic::SvRat"]
@@ -6651,7 +6653,7 @@ copies = true
 
 [type."logic::SvLog"]
 pub = true
-fields = ["pub steps: Vec[logic::SvStep]", "pub entries: u32", "pub atoms: u32", "pub columns: u32", "pub limit: i64", "pub walk: logic::SvAssumes"]
+fields = ["steps: Vec[logic::SvStep]", "entries: u32", "atoms: u32", "columns: u32", "limit: i64", "walk: logic::SvAssumes"]
 compares = true
 equates = true
 hashes = true
@@ -6679,17 +6681,18 @@ hashes = true
 
 [type."logic::SvNl"]
 pub = true
-fields = ["pub name: String", "pub op: String", "pub a: String", "pub b: String", "pub partner: String"]
+fields = ["name: String", "op: ref String", "a: String", "b: String", "partner: String"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvNlRun"]
 pub = true
-fields = ["pub run: logic::SvEngineRun", "pub lemmas: Vec[logic::SvLemma]", "pub why: String"]
+fields = ["run: logic::SvEngineRun", "lemmas: Vec[logic::SvLemma]", "why: ref String"]
 compares = true
 equates = true
 hashes = true
+tethered = ["lemmas"]
 
 [type."logic::SvNlValue"]
 variants = ["Value(logic::SvRat)", "Free", "Overflow"]
@@ -6700,7 +6703,7 @@ copies = true
 
 [type."logic::SvParams"]
 pub = true
-fields = ["pub version: String", "pub pipeline: String", "pub theory: String", "pub fast: bool", "pub pre: bool", "pub walk_after: bool", "pub walk_first: i64", "pub walk: logic::SvWalkParams", "pub bland_after: i64", "pub pivot_limit: i64", "pub big_budget: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub dense_width: i64", "pub dense_share: i64", "pub steps: i64", "pub cases: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: logic::SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6728,7 +6731,7 @@ hashes = true
 
 [type."logic::SvPre"]
 pub = true
-fields = ["pub unsat: bool", "pub lemmas: Vec[logic::SvClause]", "pub fixed: i64"]
+fields = ["unsat: bool", "lemmas: Vec[logic::SvClause]", "fixed: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6742,14 +6745,14 @@ copies = true
 
 [type."logic::SvQuery"]
 pub = true
-fields = ["pub atoms: Vec[logic::SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]"]
+fields = ["atoms: Vec[logic::SvAtom]", "clauses: Vec[Vec[u32]]", "columns: u32", "reals: Vec[u32]"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvRandom"]
 pub = true
-fields = ["pub state: i64"]
+fields = ["state: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6757,7 +6760,7 @@ copies = true
 
 [type."logic::SvRat"]
 pub = true
-fields = ["pub num: i64", "pub den: i64"]
+fields = ["num: i64", "den: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6793,7 +6796,7 @@ hashes = true
 
 [type."logic::SvRow"]
 pub = true
-fields = ["pub cols: Vec[u32]", "pub ks: Vec[i64]", "pub constant: i64"]
+fields = ["cols: Vec[u32]", "ks: Vec[i64]", "constant: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6806,7 +6809,7 @@ hashes = true
 
 [type."logic::SvSat"]
 pub = true
-fields = ["pub book: logic::SvBook", "pub stats: logic::SvSatStats", "pub refuted: bool", "pub reduce_first: i64", "pub reduce_step: i64", "pub restart_unit: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "pub undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "seen: Vec[bool]", "next_reduce: i64"]
+fields = ["book: logic::SvBook", "stats: logic::SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "seen: Vec[bool]", "next_reduce: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6821,7 +6824,7 @@ copies = true
 
 [type."logic::SvSatStats"]
 pub = true
-fields = ["pub decisions: i64", "pub propagations: i64", "pub conflicts: i64", "pub learned: i64", "pub deleted: i64", "pub restarts: i64", "pub reductions: i64", "pub compactions: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6844,7 +6847,7 @@ hashes = true
 
 [type."logic::SvSmt"]
 pub = true
-fields = ["pub sat: logic::SvSat", "pub th: $T", "pub theory_atom: Vec[bool]", "pub head: i64", "pub budget: logic::LgBudget", "pub checks: i64", "pub spent: i64", "pub conflicts: i64", "pub propagated: i64", "pub propagating: bool", "pub lemmas: i64", "pub repeated: i64", "pub seen: collections::BTreeSet[Vec[u32]]", "pub fresh: bool"]
+fields = ["sat: logic::SvSat", "th: $T", "theory_atom: Vec[bool]", "head: i64", "budget: logic::LgBudget", "checks: i64", "spent: i64", "conflicts: i64", "propagated: i64", "propagating: bool", "lemmas: i64", "repeated: i64", "seen: collections::BTreeSet[Vec[u32]]", "fresh: bool"]
 compares = true
 equates = true
 hashes = true
@@ -6872,7 +6875,7 @@ hashes = true
 
 [type."logic::SvSmtStats"]
 pub = true
-fields = ["pub conflicts: i64", "pub theory_conflicts: i64", "pub lemmas: i64", "pub repeated: i64", "pub decisions: i64", "pub restarts: i64", "pub overflows: i64", "pub resumed: i64"]
+fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6880,14 +6883,14 @@ copies = true
 
 [type."logic::SvSolved"]
 pub = true
-fields = ["pub column: u32", "pub row: logic::SvRow"]
+fields = ["column: u32", "row: logic::SvRow"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvSorts"]
 pub = true
-fields = ["pub reals: collections::BTreeSet[String]", "pub nl: Vec[logic::SvNl]"]
+fields = ["reals: collections::BTreeSet[String]", "nl: Vec[logic::SvNl]"]
 compares = true
 equates = true
 hashes = true
@@ -6921,7 +6924,7 @@ hashes = true
 
 [type."logic::SvTerm"]
 pub = true
-fields = ["pub col: u32", "pub k: i64"]
+fields = ["col: u32", "k: i64"]
 compares = true
 equates = true
 hashes = true
@@ -6929,7 +6932,7 @@ copies = true
 
 [type."logic::SvTheory"]
 pub = true
-fields = ["pub names: Vec[String]", "pub trail: Vec[u32]", "pub levels: Vec[i64]", "pub implied: Vec[u32]", "pub implied_by: Vec[u32]", "pub values: collections::BTreeMap[String, i64]", "pub facts: Vec[u32]", "pub exact: bool"]
+fields = ["names: Vec[String]", "trail: Vec[u32]", "levels: Vec[i64]", "implied: Vec[u32]", "implied_by: Vec[u32]", "values: collections::BTreeMap[String, i64]", "facts: Vec[u32]", "exact: bool"]
 compares = true
 equates = true
 hashes = true
@@ -6970,14 +6973,14 @@ hashes = true
 
 [type."logic::SvVars"]
 pub = true
-fields = ["pub names: Vec[String]", "pub index: collections::BTreeMap[String, u32]"]
+fields = ["names: Vec[String]", "index: collections::BTreeMap[String, u32]"]
 compares = true
 equates = true
 hashes = true
 
 [type."logic::SvVerdict"]
 pub = true
-fields = ["pub ok: bool", "pub step: i64", "pub reason: String"]
+fields = ["ok: bool", "step: i64", "reason: String"]
 compares = true
 equates = true
 hashes = true
@@ -6998,7 +7001,7 @@ hashes = true
 
 [type."logic::SvWalkParams"]
 pub = true
-fields = ["pub moves_per_unit: i64", "pub noise: i64", "pub tenure: i64", "pub bound: i64", "pub seed: i64"]
+fields = ["moves_per_unit: i64", "noise: i64", "tenure: i64", "bound: i64", "seed: i64"]
 compares = true
 equates = true
 hashes = true
@@ -7006,7 +7009,7 @@ copies = true
 
 [type."logic::SvWalkRun"]
 pub = true
-fields = ["pub found: bool", "pub values: Vec[i64]", "pub moves: i64", "pub least: i64", "pub phases: Vec[bool]"]
+fields = ["found: bool", "values: Vec[i64]", "moves: i64", "least: i64", "phases: Vec[bool]"]
 compares = true
 equates = true
 hashes = true

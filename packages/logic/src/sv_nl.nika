@@ -15,9 +15,9 @@ use std::collections
 /// The loop's answer: the engine's last run, the lemmas the proof needs,
 /// and why it gave up, `budget` or `overflow`, empty where it did not.
 pub struct SvNlRun {
-	pub run: SvEngineRun,
-	pub lemmas: Vec[SvLemma],
-	pub why: String,
+	run: SvEngineRun,
+	lemmas: Vec[SvLemma],
+	why: String,
 }
 
 /// The rounds the loop runs before it answers `unknown (non-linear,

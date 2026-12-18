@@ -29,9 +29,9 @@ use std::collections
 /// clause), the lemmas of the tightening for the SAT core, and how many
 /// literals lost a fixed column.
 pub struct SvPre {
-	pub unsat: bool,
-	pub lemmas: Vec[SvClause],
-	pub fixed: i64,
+	unsat: bool,
+	lemmas: Vec[SvClause],
+	fixed: i64,
 }
 
 fn sv_pre_none() -> SvPre {

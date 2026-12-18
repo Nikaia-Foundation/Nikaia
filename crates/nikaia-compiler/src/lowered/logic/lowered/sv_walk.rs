@@ -3,16 +3,16 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvWalkParams {
-    pub moves_per_unit: i64,
-    pub noise: i64,
-    pub tenure: i64,
-    pub bound: i64,
-    pub seed: i64,
+    pub(crate) moves_per_unit: i64,
+    pub(crate) noise: i64,
+    pub(crate) tenure: i64,
+    pub(crate) bound: i64,
+    pub(crate) seed: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvRandom {
-    pub state: i64,
+    pub(crate) state: i64,
 }
 
 impl SvRandom {
@@ -34,11 +34,11 @@ pub(crate) fn sv_random(seed: i64) -> SvRandom {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvWalkRun {
-    pub found: bool,
-    pub values: Vec<i64>,
-    pub moves: i64,
-    pub least: i64,
-    pub phases: Vec<bool>,
+    pub(crate) found: bool,
+    pub(crate) values: Vec<i64>,
+    pub(crate) moves: i64,
+    pub(crate) least: i64,
+    pub(crate) phases: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

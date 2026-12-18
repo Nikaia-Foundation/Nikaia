@@ -18,8 +18,8 @@ use std::collections
 /// A bound the theory hands to its engine: `row <= 0`, and where it comes
 /// from - a literal on the trail or a bound entry the theory derived.
 pub struct SvHeld {
-	pub row: SvRow,
-	pub src: SvSrc,
+	row: SvRow,
+	src: SvSrc,
 }
 
 /// What `check` answers.
@@ -37,27 +37,27 @@ pub enum SvChecked {
 /// A column solved by an equality on the way: `x = -(rest) / s` with `s`
 /// one or minus one, back-substituted into a model.
 pub struct SvSolved {
-	pub column: u32,
-	pub row: SvRow,
+	column: u32,
+	row: SvRow,
 }
 
 /// **The Fourier-Motzkin theory**: the literals asserted, level by level,
 /// what it propagated and from which literal, and the last model.
 pub struct SvTheory {
 	/// Each column's name, as `logic_lia.nika` and a model name it.
-	pub names: Vec[String],
-	pub trail: Vec[u32],
+	names: Vec[String],
+	trail: Vec[u32],
 	/// The trail's length when each level above zero began.
-	pub levels: Vec[i64],
-	pub implied: Vec[u32],
-	pub implied_by: Vec[u32],
-	pub values: collections::BTreeMap[String, i64],
+	levels: Vec[i64],
+	implied: Vec[u32],
+	implied_by: Vec[u32],
+	values: collections::BTreeMap[String, i64],
 	/// Bound entries that hold at every level: what the engine derived
 	/// before the search (a congruence's `x - a - d·q >= 0`).
-	pub facts: Vec[u32],
+	facts: Vec[u32],
 	/// Whether `check` eliminates equalities before Fourier-Motzkin (#1282
 	/// item 6).
-	pub exact: bool,
+	exact: bool,
 }
 
 fn sv_theory(names: Vec[String]) -> SvTheory {

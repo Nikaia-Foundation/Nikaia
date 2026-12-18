@@ -3,8 +3,8 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvHeld {
-    pub row: SvRow,
-    pub src: SvSrc,
+    pub(crate) row: SvRow,
+    pub(crate) src: SvSrc,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -17,20 +17,20 @@ pub enum SvChecked {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSolved {
-    pub column: u32,
-    pub row: SvRow,
+    pub(crate) column: u32,
+    pub(crate) row: SvRow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvTheory {
-    pub names: Vec<String>,
-    pub trail: Vec<u32>,
-    pub levels: Vec<i64>,
-    pub implied: Vec<u32>,
-    pub implied_by: Vec<u32>,
-    pub values: collections::BTreeMap<String, i64>,
-    pub facts: Vec<u32>,
-    pub exact: bool,
+    pub(crate) names: Vec<String>,
+    pub(crate) trail: Vec<u32>,
+    pub(crate) levels: Vec<i64>,
+    pub(crate) implied: Vec<u32>,
+    pub(crate) implied_by: Vec<u32>,
+    pub(crate) values: collections::BTreeMap<String, i64>,
+    pub(crate) facts: Vec<u32>,
+    pub(crate) exact: bool,
 }
 
 pub(crate) fn sv_theory(names: Vec<String>) -> SvTheory { SvTheory { names, trail: vec![], levels: vec![], implied: vec![], implied_by: vec![], values: collections::BTreeMap::new(), facts: vec![], exact: true } }

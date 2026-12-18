@@ -45,14 +45,14 @@ pub enum SvSatAnswer {
 
 /// What a search did, counted.
 pub struct SvSatStats {
-	pub decisions: i64,
-	pub propagations: i64,
-	pub conflicts: i64,
-	pub learned: i64,
-	pub deleted: i64,
-	pub restarts: i64,
-	pub reductions: i64,
-	pub compactions: i64,
+	decisions: i64,
+	propagations: i64,
+	conflicts: i64,
+	learned: i64,
+	deleted: i64,
+	restarts: i64,
+	reductions: i64,
+	compactions: i64,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -68,16 +68,16 @@ struct SvLearned {
 /// The solver: its book (the log, shared with a theory), its clauses and its
 /// assignment.
 pub struct SvSat {
-	pub book: SvBook,
-	pub stats: SvSatStats,
+	book: SvBook,
+	stats: SvSatStats,
 	/// Whether the log holds the empty clause.
-	pub refuted: bool,
+	refuted: bool,
 	/// Conflicts before the first reduction, and how many more before each
 	/// next one.
-	pub reduce_first: i64,
-	pub reduce_step: i64,
+	reduce_first: i64,
+	reduce_step: i64,
 	/// The conflicts of one Luby unit between restarts.
-	pub restart_unit: i64,
+	restart_unit: i64,
 	arena: Vec[u32],
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
@@ -97,7 +97,7 @@ pub struct SvSat {
 	limits: Vec[i64],
 	/// The shortest the trail was cut to by a backjump since `sv_smt.nika`
 	/// last looked (it hands the theory the trail from there again).
-	pub undone: i64,
+	undone: i64,
 	/// The next trail entry to propagate.
 	head: i64,
 	activity: Vec[i64],

@@ -19,8 +19,8 @@ use std::bigint
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
 pub struct SvBound {
-	pub row: SvRow,
-	pub rel: SvRel,
+	row: SvRow,
+	rel: SvRel,
 }
 
 /// What an entry of the log holds.
@@ -32,9 +32,9 @@ pub enum SvEntry {
 
 /// The checker's answer: accepted, or the step that failed and why.
 pub struct SvVerdict {
-	pub ok: bool,
-	pub step: i64,
-	pub reason: String,
+	ok: bool,
+	step: i64,
+	reason: String,
 }
 
 /// What the replay has built: the atoms (the query's, then the splits'), the

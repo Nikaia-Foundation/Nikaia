@@ -16,15 +16,15 @@ use std::collections
 
 /// `Σ ks[i]·x[cols[i]] + constant`, `cols` ascending, no zero in `ks`.
 pub struct SvRow {
-	pub cols: Vec[u32],
-	pub ks: Vec[i64],
-	pub constant: i64,
+	cols: Vec[u32],
+	ks: Vec[i64],
+	constant: i64,
 }
 
 /// A term of a row while it is built, before it is sorted.
 pub struct SvTerm {
-	pub col: u32,
-	pub k: i64,
+	col: u32,
+	k: i64,
 }
 
 /// The constant row `c`.
@@ -407,8 +407,8 @@ fn sv_row_text(r: ref SvRow) -> String {
 
 /// The names of a query's variables, numbered in the order they are met.
 pub struct SvVars {
-	pub names: Vec[String],
-	pub index: collections::BTreeMap[String, u32],
+	names: Vec[String],
+	index: collections::BTreeMap[String, u32],
 }
 
 fn sv_vars() -> SvVars {

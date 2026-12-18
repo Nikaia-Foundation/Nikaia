@@ -3,27 +3,27 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvParams {
-    pub version: String,
-    pub pipeline: String,
-    pub theory: String,
-    pub fast: bool,
-    pub pre: bool,
-    pub walk_after: bool,
-    pub walk_first: i64,
-    pub walk: SvWalkParams,
-    pub bland_after: i64,
-    pub pivot_limit: i64,
-    pub big_budget: i64,
-    pub gcd_test: bool,
-    pub cut_kind: String,
-    pub cut_rounds: i64,
-    pub dense_width: i64,
-    pub dense_share: i64,
-    pub steps: i64,
-    pub cases: i64,
+    pub(crate) version: &'static str,
+    pub(crate) pipeline: String,
+    pub(crate) theory: String,
+    pub(crate) fast: bool,
+    pub(crate) pre: bool,
+    pub(crate) walk_after: bool,
+    pub(crate) walk_first: i64,
+    pub(crate) walk: SvWalkParams,
+    pub(crate) bland_after: i64,
+    pub(crate) pivot_limit: i64,
+    pub(crate) big_budget: i64,
+    pub(crate) gcd_test: bool,
+    pub(crate) cut_kind: String,
+    pub(crate) cut_rounds: i64,
+    pub(crate) dense_width: i64,
+    pub(crate) dense_share: i64,
+    pub(crate) steps: i64,
+    pub(crate) cases: i64,
 }
 
-pub(crate) fn sv_params() -> SvParams { SvParams { version: String::from("sv-params-1"), pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
+pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-1", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
 
 pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     if name == "pipeline" {
@@ -65,17 +65,17 @@ pub(crate) fn sv_params_set_all(p: &mut SvParams, settings: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvFeatures {
-    pub columns: i64,
-    pub reals: i64,
-    pub atoms: i64,
-    pub clauses: i64,
-    pub disjunctions: i64,
-    pub nonzeros: i64,
-    pub interval: i64,
-    pub difference: i64,
-    pub max_coefficient: i64,
-    pub max_constant: i64,
-    pub boolean: i64,
+    pub(crate) columns: i64,
+    pub(crate) reals: i64,
+    pub(crate) atoms: i64,
+    pub(crate) clauses: i64,
+    pub(crate) disjunctions: i64,
+    pub(crate) nonzeros: i64,
+    pub(crate) interval: i64,
+    pub(crate) difference: i64,
+    pub(crate) max_coefficient: i64,
+    pub(crate) max_constant: i64,
+    pub(crate) boolean: i64,
 }
 
 pub(crate) fn sv_strategy_size(n: i64) -> i64 {

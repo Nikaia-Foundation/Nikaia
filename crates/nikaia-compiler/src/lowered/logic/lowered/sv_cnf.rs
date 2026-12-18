@@ -3,9 +3,9 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvCnf {
-    pub query: SvQuery,
-    pub names: Vec<String>,
-    pub definition: Vec<bool>,
+    pub(crate) query: SvQuery,
+    pub(crate) names: Vec<String>,
+    pub(crate) definition: Vec<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

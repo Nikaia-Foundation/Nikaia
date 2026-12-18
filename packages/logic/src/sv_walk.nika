@@ -35,21 +35,21 @@ use std::collections
 /// (`sv_strategy.nika`).
 pub struct SvWalkParams {
 	/// The moves a walk may make per unit of work it is counted as.
-	pub moves_per_unit: i64,
+	moves_per_unit: i64,
 	/// The chance, per mille, that a step without an improving move takes
 	/// a random critical move instead of the best.
-	pub noise: i64,
+	noise: i64,
 	/// How many steps a moved column is not moved back.
-	pub tenure: i64,
+	tenure: i64,
 	/// The largest size a column's value may take.
-	pub bound: i64,
+	bound: i64,
 	/// The generator's seed.
-	pub seed: i64,
+	seed: i64,
 }
 
 /// A linear congruential generator: the same seed, the same numbers.
 pub struct SvRandom {
-	pub state: i64,
+	state: i64,
 }
 
 impl SvRandom {
@@ -77,11 +77,11 @@ fn sv_random(seed: i64) -> SvRandom {
 /// there, the moves it made, the fewest false clauses it saw, and each
 /// atom's truth at that point (the phases a search may start from).
 pub struct SvWalkRun {
-	pub found: bool,
-	pub values: Vec[i64],
-	pub moves: i64,
-	pub least: i64,
-	pub phases: Vec[bool],
+	found: bool,
+	values: Vec[i64],
+	moves: i64,
+	least: i64,
+	phases: Vec[bool],
 }
 
 /// A critical move: column `col` changed by `delta`.

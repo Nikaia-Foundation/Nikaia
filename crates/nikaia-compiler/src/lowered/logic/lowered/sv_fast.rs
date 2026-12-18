@@ -10,9 +10,9 @@ pub enum SvFastEnd {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvFastRun {
-    pub end: SvFastEnd,
-    pub work: i64,
-    pub path: String,
+    pub(crate) end: SvFastEnd,
+    pub(crate) work: i64,
+    pub(crate) path: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,7 +25,7 @@ pub(crate) struct SvFastBound {
     pub(crate) constant: i64,
 }
 
-pub(crate) fn sv_fast_skip() -> SvFastRun { SvFastRun { end: SvFastEnd::Skip, work: 0, path: String::from("") } }
+pub(crate) fn sv_fast_skip() -> SvFastRun { SvFastRun { end: SvFastEnd::Skip, work: 0, path: "" } }
 
 pub(crate) fn sv_fast_bound(book: &SvBook, l: u32) -> Option<SvFastBound> {
     let at = (l / 2u32) as i64;
@@ -59,21 +59,21 @@ pub(crate) fn sv_fast_choice_free(cnf: &SvCnf) -> bool {
     true
 }
 
-pub(crate) fn sv_fast_shape(book: &SvBook, cnf: &SvCnf) -> String {
+pub(crate) fn sv_fast_shape(book: &SvBook, cnf: &SvCnf) -> &'static str {
     let mut interval = true;
     for clause in cnf.query.clauses.iter() {
-        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return "" };
         if b.width == 2 {
             interval = false;
-            if !(b.k0 == 1 && b.k1 == -1 || b.k0 == -1 && b.k1 == 1) { return String::from(""); }
+            if !(b.k0 == 1 && b.k1 == -1 || b.k0 == -1 && b.k1 == 1) { return ""; }
         }
     }
-    if interval { return String::from("interval"); }
+    if interval { return "interval"; }
     for clause in cnf.query.clauses.iter() {
-        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        if b.width == 1 && b.k0 != 1 && b.k0 != -1 { return String::from(""); }
+        let b = match sv_fast_bound(book, *(&clause[0])) { Some(__nikaia_value) => __nikaia_value, None => return "" };
+        if b.width == 1 && b.k0 != 1 && b.k0 != -1 { return ""; }
     }
-    String::from("difference")
+    "difference"
 }
 
 pub(crate) fn sv_fast_refute(book: &mut SvBook, ids: &[u32], sources: Vec<SvSrc>, multipliers: Vec<i64>, units: &[u32]) -> SvFastEnd {
@@ -240,7 +240,7 @@ pub(crate) fn sv_fast_difference<T: SvDist>(book: &mut SvBook, cnf: &SvCnf, ids:
             values.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&cnf.names, (col) as usize) }).to_string()), v);
             col = unsafe { nikaia_std::proven::add::<i64>(col, 1) };
         }
-        return SvFastRun { end: SvFastEnd::Sat(values), work: round, path: String::from("difference") };
+        return SvFastRun { end: SvFastEnd::Sat(values), work: round, path: "difference" };
     }
     let mut v = last;
     for _ in 0..nodes {
@@ -265,7 +265,7 @@ pub(crate) fn sv_fast_difference<T: SvDist>(book: &mut SvBook, cnf: &SvCnf, ids:
         if v == start { break; }
     }
     let end = sv_fast_refute(book, ids, sources, multipliers, &units);
-    SvFastRun { end, work: round, path: String::from("difference") }
+    SvFastRun { end, work: round, path: "difference" }
 }
 
 pub(crate) fn sv_fast(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvFastRun {

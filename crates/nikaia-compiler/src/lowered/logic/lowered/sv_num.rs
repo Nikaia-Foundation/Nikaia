@@ -136,8 +136,8 @@ pub(crate) fn sv_column_cost(xj: i64, yj: i64) -> Option<i64> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvRat {
-    pub num: i64,
-    pub den: i64,
+    pub(crate) num: i64,
+    pub(crate) den: i64,
 }
 
 pub(crate) fn sv_rat(n: i64, d: i64) -> Option<SvRat> {
@@ -291,8 +291,8 @@ pub(crate) fn sv_rat_text(a: &SvRat) -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvDelta {
-    pub c: SvRat,
-    pub k: SvRat,
+    pub(crate) c: SvRat,
+    pub(crate) k: SvRat,
 }
 
 pub(crate) fn sv_delta(c: SvRat, k: SvRat) -> SvDelta { SvDelta { c, k } }
@@ -332,14 +332,14 @@ pub(crate) fn sv_delta_text(a: &SvDelta) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBigRat {
-    pub num: bigint::BigInt,
-    pub den: bigint::BigInt,
+    pub(crate) num: bigint::BigInt,
+    pub(crate) den: bigint::BigInt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBigDelta {
-    pub c: SvBigRat,
-    pub k: SvBigRat,
+    pub(crate) c: SvBigRat,
+    pub(crate) k: SvBigRat,
 }
 
 pub(crate) fn sv_big(n: i64) -> bigint::BigInt { bigint::BigInt::of(n) }
@@ -545,9 +545,9 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBigSum {
-    pub cols: Vec<u32>,
-    pub ks: Vec<bigint::BigInt>,
-    pub constant: bigint::BigInt,
+    pub(crate) cols: Vec<u32>,
+    pub(crate) ks: Vec<bigint::BigInt>,
+    pub(crate) constant: bigint::BigInt,
 }
 
 pub(crate) fn sv_big_sum_zero() -> SvBigSum { SvBigSum { cols: vec![], ks: vec![], constant: sv_big(0) } }

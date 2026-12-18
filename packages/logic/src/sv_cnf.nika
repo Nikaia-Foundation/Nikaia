@@ -36,9 +36,9 @@ use std::collections
 /// A query in clauses: the log's query, the columns' names, and per atom
 /// whether it is a definition (no theory atom).
 pub struct SvCnf {
-	pub query: SvQuery,
-	pub names: Vec[String],
-	pub definition: Vec[bool],
+	query: SvQuery,
+	names: Vec[String],
+	definition: Vec[bool],
 }
 
 /// A junction while it is built: its literals, a conjunction or a

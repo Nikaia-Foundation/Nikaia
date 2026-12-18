@@ -10,16 +10,16 @@ pub enum SvRel {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvAtom {
-    pub row: SvRow,
-    pub rel: SvRel,
+    pub(crate) row: SvRow,
+    pub(crate) rel: SvRel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvQuery {
-    pub atoms: Vec<SvAtom>,
-    pub clauses: Vec<Vec<u32>>,
-    pub columns: u32,
-    pub reals: Vec<u32>,
+    pub(crate) atoms: Vec<SvAtom>,
+    pub(crate) clauses: Vec<Vec<u32>>,
+    pub(crate) columns: u32,
+    pub(crate) reals: Vec<u32>,
 }
 
 #[inline(always)]
@@ -72,12 +72,12 @@ pub(crate) fn sv_lit(a: u32, negated: bool) -> u32 { if negated { 2u32 * a + 1u3
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvLog {
-    pub steps: Vec<SvStep>,
-    pub entries: u32,
-    pub atoms: u32,
-    pub columns: u32,
-    pub limit: i64,
-    pub walk: SvAssumes,
+    pub(crate) steps: Vec<SvStep>,
+    pub(crate) entries: u32,
+    pub(crate) atoms: u32,
+    pub(crate) columns: u32,
+    pub(crate) limit: i64,
+    pub(crate) walk: SvAssumes,
 }
 
 pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
@@ -87,9 +87,9 @@ pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvAssumes {
-    pub made_by: Vec<u32>,
-    pub seen: Vec<i64>,
-    pub stamp: i64,
+    pub(crate) made_by: Vec<u32>,
+    pub(crate) seen: Vec<i64>,
+    pub(crate) stamp: i64,
 }
 
 pub(crate) fn sv_assumes() -> SvAssumes { SvAssumes { made_by: vec![], seen: vec![], stamp: 0 } }
@@ -225,11 +225,11 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBook {
-    pub log: SvLog,
-    pub atoms: Vec<SvAtom>,
-    pub bounds: collections::BTreeMap<u32, SvBound>,
-    pub pre: collections::BTreeMap<u32, u32>,
-    pub reals: Vec<u32>,
+    pub(crate) log: SvLog,
+    pub(crate) atoms: Vec<SvAtom>,
+    pub(crate) bounds: collections::BTreeMap<u32, SvBound>,
+    pub(crate) pre: collections::BTreeMap<u32, u32>,
+    pub(crate) reals: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -246,8 +246,8 @@ pub(crate) fn sv_book(query: &SvQuery) -> Option<SvBook> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvClause {
-    pub id: u32,
-    pub lits: Vec<u32>,
+    pub(crate) id: u32,
+    pub(crate) lits: Vec<u32>,
 }
 
 pub(crate) fn sv_lits_union(a: &[u32], b: &[u32]) -> Vec<u32> {
@@ -429,14 +429,14 @@ impl SvBook {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvAsserted {
-    pub bound: SvBound,
-    pub src: SvSrc,
+    pub(crate) bound: SvBound,
+    pub(crate) src: SvSrc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvExtended {
-    pub column: u32,
-    pub first: u32,
+    pub(crate) column: u32,
+    pub(crate) first: u32,
 }
 
 pub(crate) fn sv_rounded(b: &SvBound, d: i64) -> Option<SvBound> {

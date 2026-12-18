@@ -50,12 +50,12 @@ pub enum SvDriven {
 /// clauses it learned over the query's atoms and its level-zero literals,
 /// which cross to the walk (ADR-270 D14).
 pub struct SvEngineRun {
-	pub driven: SvDriven,
-	pub work: i64,
-	pub path: String,
-	pub carried: Vec[Vec[u32]],
+	driven: SvDriven,
+	work: i64,
+	path: String,
+	carried: Vec[Vec[u32]],
 	/// What the search did, for `--stats`.
-	pub stats: SvSmtStats,
+	stats: SvSmtStats,
 }
 
 /// The search's counters (#1312 item 2): the SAT core's conflicts, the
@@ -63,16 +63,16 @@ pub struct SvEngineRun {
 /// propagations) and those whose literals an earlier lemma already had,
 /// decisions and restarts.
 pub struct SvSmtStats {
-	pub conflicts: i64,
-	pub theory_conflicts: i64,
-	pub lemmas: i64,
-	pub repeated: i64,
-	pub decisions: i64,
-	pub restarts: i64,
+	conflicts: i64,
+	theory_conflicts: i64,
+	lemmas: i64,
+	repeated: i64,
+	decisions: i64,
+	restarts: i64,
 	/// The simplex steps that left `i64`, and how often the query went on
 	/// past it in `BigInt` (#2707).
-	pub overflows: i64,
-	pub resumed: i64,
+	overflows: i64,
+	resumed: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -126,15 +126,15 @@ fn sv_sorted(ls: Vec[u32]) -> Vec[u32] {
 /// Fourier-Motzkin with the equality elimination checks where the simplex
 /// answers unknown, and once more at level zero after each change there.
 pub struct SvBoth {
-	pub simplex: SvSimplex,
-	pub exact: SvTheory,
+	simplex: SvSimplex,
+	exact: SvTheory,
 	/// Whether Fourier-Motzkin answered the last final check.
-	pub by_exact: bool,
+	by_exact: bool,
 	/// Fourier-Motzkin's trail at level zero when it last checked there,
 	/// `-1` before.
-	pub ran_at: i64,
+	ran_at: i64,
 	/// The checks Fourier-Motzkin ran.
-	pub exact_checks: i64,
+	exact_checks: i64,
 }
 
 fn sv_both(names: Vec[String]) -> SvBoth {
@@ -257,30 +257,30 @@ impl SvTh for SvBoth {
 /// The search: the SAT core (which holds the book), the theory, which
 /// variables are theory atoms, and how far the theory has seen the trail.
 pub struct SvSmt[T: SvTh] {
-	pub sat: SvSat,
-	pub th: T,
-	pub theory_atom: Vec[bool],
+	sat: SvSat,
+	th: T,
+	theory_atom: Vec[bool],
 	/// The SAT trail's entries handed to the theory.
-	pub head: i64,
-	pub budget: LgBudget,
+	head: i64,
+	budget: LgBudget,
 	/// Theory checks, partial and final.
-	pub checks: i64,
+	checks: i64,
 	/// The work of those checks, capped by `budget.cases`: each costs
 	/// `1 + sv_cases_per_pivot() * pivots`, its pivots the growth of the
 	/// theory's count during it (#2048).
-	pub spent: i64,
+	spent: i64,
 	/// Theory conflicts and the literals the theory propagated.
-	pub conflicts: i64,
-	pub propagated: i64,
+	conflicts: i64,
+	propagated: i64,
 	/// Whether the theory's `propagate` is asked after each check.
-	pub propagating: bool,
+	propagating: bool,
 	/// Theory lemmas added, those repeating an earlier one, and the
 	/// literals of each, sorted.
-	pub lemmas: i64,
-	pub repeated: i64,
-	pub seen: collections::BTreeSet[Vec[u32]],
+	lemmas: i64,
+	repeated: i64,
+	seen: collections::BTreeSet[Vec[u32]],
 	/// Whether a literal went to the theory since its last check.
-	pub fresh: bool,
+	fresh: bool,
 }
 
 /// How the search ended.

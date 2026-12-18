@@ -36,9 +36,9 @@ pub enum SvFastEnd {
 
 /// A fast path's answer, its work (the rounds it took) and its name.
 pub struct SvFastRun {
-	pub end: SvFastEnd,
-	pub work: i64,
-	pub path: String,
+	end: SvFastEnd,
+	work: i64,
+	path: String,
 }
 
 /// The bound a unit literal asserts, `Σ k·x + constant <= 0` over at most

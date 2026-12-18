@@ -10,23 +10,23 @@ pub enum SvDriven {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvEngineRun {
-    pub driven: SvDriven,
-    pub work: i64,
-    pub path: String,
-    pub carried: Vec<Vec<u32>>,
-    pub stats: SvSmtStats,
+    pub(crate) driven: SvDriven,
+    pub(crate) work: i64,
+    pub(crate) path: String,
+    pub(crate) carried: Vec<Vec<u32>>,
+    pub(crate) stats: SvSmtStats,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvSmtStats {
-    pub conflicts: i64,
-    pub theory_conflicts: i64,
-    pub lemmas: i64,
-    pub repeated: i64,
-    pub decisions: i64,
-    pub restarts: i64,
-    pub overflows: i64,
-    pub resumed: i64,
+    pub(crate) conflicts: i64,
+    pub(crate) theory_conflicts: i64,
+    pub(crate) lemmas: i64,
+    pub(crate) repeated: i64,
+    pub(crate) decisions: i64,
+    pub(crate) restarts: i64,
+    pub(crate) overflows: i64,
+    pub(crate) resumed: i64,
 }
 
 pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0 } }
@@ -52,11 +52,11 @@ pub(crate) fn sv_sorted(ls: Vec<u32>) -> Vec<u32> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBoth {
-    pub simplex: SvSimplex,
-    pub exact: SvTheory,
-    pub by_exact: bool,
-    pub ran_at: i64,
-    pub exact_checks: i64,
+    pub(crate) simplex: SvSimplex,
+    pub(crate) exact: SvTheory,
+    pub(crate) by_exact: bool,
+    pub(crate) ran_at: i64,
+    pub(crate) exact_checks: i64,
 }
 
 pub(crate) fn sv_both(names: Vec<String>) -> SvBoth { SvBoth { simplex: sv_simplex(names.copy_owned()), exact: sv_theory(names), by_exact: false, ran_at: -1, exact_checks: 0 } }
@@ -133,20 +133,20 @@ impl SvTh for SvBoth {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSmt<T: SvTh> {
-    pub sat: SvSat,
-    pub th: T,
-    pub theory_atom: Vec<bool>,
-    pub head: i64,
-    pub budget: LgBudget,
-    pub checks: i64,
-    pub spent: i64,
-    pub conflicts: i64,
-    pub propagated: i64,
-    pub propagating: bool,
-    pub lemmas: i64,
-    pub repeated: i64,
-    pub seen: collections::BTreeSet<Vec<u32>>,
-    pub fresh: bool,
+    pub(crate) sat: SvSat,
+    pub(crate) th: T,
+    pub(crate) theory_atom: Vec<bool>,
+    pub(crate) head: i64,
+    pub(crate) budget: LgBudget,
+    pub(crate) checks: i64,
+    pub(crate) spent: i64,
+    pub(crate) conflicts: i64,
+    pub(crate) propagated: i64,
+    pub(crate) propagating: bool,
+    pub(crate) lemmas: i64,
+    pub(crate) repeated: i64,
+    pub(crate) seen: collections::BTreeSet<Vec<u32>>,
+    pub(crate) fresh: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

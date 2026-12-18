@@ -55,8 +55,8 @@ pub enum SvRel {
 
 /// `row REL 0`.
 pub struct SvAtom {
-	pub row: SvRow,
-	pub rel: SvRel,
+	row: SvRow,
+	rel: SvRel,
 }
 
 /// A query as the log reads it: its atoms, its clauses over literals, how
@@ -64,10 +64,10 @@ pub struct SvAtom {
 /// D27); every other column, and every column an extension adds, is an
 /// integer.
 pub struct SvQuery {
-	pub atoms: Vec[SvAtom],
-	pub clauses: Vec[Vec[u32]],
-	pub columns: u32,
-	pub reals: Vec[u32],
+	atoms: Vec[SvAtom],
+	clauses: Vec[Vec[u32]],
+	columns: u32,
+	reals: Vec[u32],
 }
 
 /// Whether `row` mentions a real column of `reals` (ADR-270 D27): such a
@@ -135,18 +135,18 @@ fn sv_lit(a: u32, negated: bool) -> u32 {
 
 /// The steps and what they number: entries, atoms and columns so far.
 pub struct SvLog {
-	pub steps: Vec[SvStep],
-	pub entries: u32,
-	pub atoms: u32,
-	pub columns: u32,
+	steps: Vec[SvStep],
+	entries: u32,
+	atoms: u32,
+	columns: u32,
 	/// The most steps the log may hold before the elimination stops with
 	/// `TooManySteps`, `0` for no limit: the work budget the rod sets with
 	/// `steps=N` (`sv_params`), counted, unlike a wall-clock limit, the same
 	/// on every machine (#2107). The compiler sets none.
-	pub limit: i64,
+	limit: i64,
 	/// Per entry, the step that made it, which a Farkas lemma walks for
 	/// what it assumes.
-	pub walk: SvAssumes,
+	walk: SvAssumes,
 }
 
 /// An empty log over `query`.
@@ -161,9 +161,9 @@ fn sv_log(query: ref SvQuery) -> SvLog? {
 /// equalities the elimination substituted: 47 % of SMPT
 /// RwMutex-PT-r0100w0010-RF-00 went to it, for bounds no lemma used.
 pub struct SvAssumes {
-	pub made_by: Vec[u32],
-	pub seen: Vec[i64],
-	pub stamp: i64,
+	made_by: Vec[u32],
+	seen: Vec[i64],
+	stamp: i64,
 }
 
 fn sv_assumes() -> SvAssumes {
@@ -364,14 +364,14 @@ fn sv_step_kind(step: ref SvStep) -> String {
 /// The log and what the checker will know when it replays it: the atoms (the
 /// query's, then each split's two) and the bound every bound entry holds.
 pub struct SvBook {
-	pub log: SvLog,
-	pub atoms: Vec[SvAtom],
-	pub bounds: collections::BTreeMap[u32, SvBound],
+	log: SvLog,
+	atoms: Vec[SvAtom],
+	bounds: collections::BTreeMap[u32, SvBound],
 	/// Per literal, the bound entry the preprocessing of `sv_pre.nika`
 	/// derived from it, which the theories assert in its place.
-	pub pre: collections::BTreeMap[u32, u32],
+	pre: collections::BTreeMap[u32, u32],
 	/// The query's real columns (ADR-270 D27).
-	pub reals: Vec[u32],
+	reals: Vec[u32],
 }
 
 /// Where a book's log stood, which `SvBook.rewind` returns it to.
@@ -395,8 +395,8 @@ fn sv_book(query: ref SvQuery) -> SvBook? {
 
 /// A clause the log derived: its entry and its literals, ascending.
 pub struct SvClause {
-	pub id: u32,
-	pub lits: Vec[u32],
+	id: u32,
+	lits: Vec[u32],
 }
 
 /// The literals in `a` and `b`, once each, ascending.
@@ -671,14 +671,14 @@ impl SvBook {
 
 /// A bound a theory asserts and the source it cites.
 pub struct SvAsserted {
-	pub bound: SvBound,
-	pub src: SvSrc,
+	bound: SvBound,
+	src: SvSrc,
 }
 
 /// What an extension made: its column and its first bound entry.
 pub struct SvExtended {
-	pub column: u32,
-	pub first: u32,
+	column: u32,
+	first: u32,
 }
 
 /// Bound `b` divided by `d`, which divides every coefficient, as the checker

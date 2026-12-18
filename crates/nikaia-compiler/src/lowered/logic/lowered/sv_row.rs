@@ -3,15 +3,15 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvRow {
-    pub cols: Vec<u32>,
-    pub ks: Vec<i64>,
-    pub constant: i64,
+    pub(crate) cols: Vec<u32>,
+    pub(crate) ks: Vec<i64>,
+    pub(crate) constant: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvTerm {
-    pub col: u32,
-    pub k: i64,
+    pub(crate) col: u32,
+    pub(crate) k: i64,
 }
 
 pub(crate) fn sv_row_constant(c: i64) -> SvRow { SvRow { cols: vec![], ks: vec![], constant: c } }
@@ -287,8 +287,8 @@ pub(crate) fn sv_row_text(r: &SvRow) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvVars {
-    pub names: Vec<String>,
-    pub index: collections::BTreeMap<String, u32>,
+    pub(crate) names: Vec<String>,
+    pub(crate) index: collections::BTreeMap<String, u32>,
 }
 
 pub(crate) fn sv_vars() -> SvVars { SvVars { names: vec![], index: collections::BTreeMap::new() } }

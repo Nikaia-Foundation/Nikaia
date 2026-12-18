@@ -3,9 +3,9 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvPre {
-    pub unsat: bool,
-    pub lemmas: Vec<SvClause>,
-    pub fixed: i64,
+    pub(crate) unsat: bool,
+    pub(crate) lemmas: Vec<SvClause>,
+    pub(crate) fixed: i64,
 }
 
 pub(crate) fn sv_pre_none() -> SvPre { SvPre { unsat: false, lemmas: vec![], fixed: 0 } }

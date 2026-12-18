@@ -108,11 +108,11 @@ struct SvIte {
 /// the `div` over the same arguments, `partner`, for the division identity;
 /// every other term's `partner` is empty.
 pub struct SvNl {
-	pub name: String,
-	pub op: String,
-	pub a: String,
-	pub b: String,
-	pub partner: String,
+	name: String,
+	op: String,
+	a: String,
+	b: String,
+	partner: String,
 }
 
 struct SvSmtReader {
@@ -1354,10 +1354,10 @@ fn sv_smtlib_levels(items: ref Vec[LgSexp]) -> i64? {
 /// the names of the real ones (ADR-270 D27). Every other variable is an
 /// integer.
 pub struct SvSorts {
-	pub reals: collections::BTreeSet[String],
+	reals: collections::BTreeSet[String],
 	/// The non-linear terms the reader abstracted, an argument's before
 	/// the term that reads it (ADR-270 D28.1).
-	pub nl: Vec[SvNl],
+	nl: Vec[SvNl],
 }
 
 /// A script, or why not: its assertions in a fresh arena, the reader's

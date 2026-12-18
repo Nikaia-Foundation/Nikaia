@@ -43,11 +43,11 @@ pub(crate) struct SvIte {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvNl {
-    pub name: String,
-    pub op: String,
-    pub a: String,
-    pub b: String,
-    pub partner: String,
+    pub(crate) name: String,
+    pub(crate) op: &'static str,
+    pub(crate) a: String,
+    pub(crate) b: String,
+    pub(crate) partner: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -402,7 +402,7 @@ impl SvSmtReader {
         let otherwise = self.arena.and(vec![not_c, b]);
         self.arena.or(vec![then, otherwise])
     }
-    pub(crate) fn nl_term(&mut self, op: String, a: String, b: String, partner: String, real: bool) -> String {
+    pub(crate) fn nl_term(&mut self, op: &'static str, a: String, b: String, partner: String, real: bool) -> String {
         let key = format!("{} {} {}", op, a, b);
         match self.nl_names.get(nikaia_std::index::as_text(&key)) {
             None => { },
@@ -442,7 +442,7 @@ impl SvSmtReader {
         let x = match self.nl_arg(&match sv_lin_scale(a, &ia) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let y = match self.nl_arg(&match sv_lin_scale(b, &ib) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let real = self.is_real(a) || self.is_real(b);
-        let m = if AsRef::<str>::as_ref(&(x)) <= AsRef::<str>::as_ref(&(y)) { self.nl_term(String::from("*"), x, y, String::from(""), real) } else { self.nl_term(String::from("*"), y, x, String::from(""), real) };
+        let m = if AsRef::<str>::as_ref(&(x)) <= AsRef::<str>::as_ref(&(y)) { self.nl_term("*", x, y, String::from(""), real) } else { self.nl_term("*", y, x, String::from(""), real) };
         let k = match sv_rat_mul(&ka, &kb) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sv_lin_scale(&sv_lin_var(&m), &k)
     }
@@ -712,7 +712,7 @@ impl SvSmtReader {
                     if !next.terms.is_empty() || next.c.num == 0 {
                         let x = match self.nl_arg(&acc) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                         let y = match self.nl_arg(&next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
-                        acc = sv_lin_var(&self.nl_term(String::from("/"), x, y, String::from(""), true));
+                        acc = sv_lin_var(&self.nl_term("/", x, y, String::from(""), true));
                         continue;
                     }
                     let inverse = match sv_rat_div(&SV_ONE, &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
@@ -733,8 +733,8 @@ impl SvSmtReader {
                     }
                     let x = match self.nl_arg(&acc) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                     let y = match self.nl_arg(&next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
-                    let q = self.nl_term(String::from("div"), nikaia_std::block::Text::from(x.to_string()), nikaia_std::block::Text::from(y.to_string()), String::from(""), false);
-                    acc = if op == "div" { sv_lin_var(&q) } else { sv_lin_var(&self.nl_term(String::from("mod"), x, y, q, false)) };
+                    let q = self.nl_term("div", nikaia_std::block::Text::from(x.to_string()), nikaia_std::block::Text::from(y.to_string()), String::from(""), false);
+                    acc = if op == "div" { sv_lin_var(&q) } else { sv_lin_var(&self.nl_term("mod", x, y, q, false)) };
                 }
                 return SvGot::Val(SvVal::Lin(acc));
             }
@@ -746,7 +746,7 @@ impl SvSmtReader {
                     return SvGot::Val(SvVal::Lin(sv_lin_constant(sv_int(p))));
                 }
                 let x = match self.nl_arg(&a) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
-                return SvGot::Val(SvVal::Lin(sv_lin_var(&self.nl_term(String::from("pow2"), x, String::from(""), String::from(""), false))));
+                return SvGot::Val(SvVal::Lin(sv_lin_var(&self.nl_term("pow2", x, String::from(""), String::from(""), false))));
             }
             if (op == "<=" || op == "<" || op == ">=" || op == ">" || op == "=") && n >= 2 {
                 let mut links: Vec<i64> = vec![];
@@ -847,8 +847,8 @@ pub(crate) fn sv_smtlib_levels(items: &[LgSexp]) -> Option<i64> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSorts {
-    pub reals: collections::BTreeSet<String>,
-    pub nl: Vec<SvNl>,
+    pub(crate) reals: collections::BTreeSet<String>,
+    pub(crate) nl: Vec<SvNl>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
