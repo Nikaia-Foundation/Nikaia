@@ -11,7 +11,7 @@ stats: decisions 1427, propagations 29749, conflicts 1317, restarts 8, reduction
 the same, no elimination: sat
 stats: decisions 4259, propagations 110677, conflicts 3827, restarts 20, reductions 1; xor: gathered 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 5594, conflicts 110; log steps 9999
 the same, cut into matrices of 30 XORs: sat
-stats: decisions 5272, propagations 139574, conflicts 4747, restarts 25, reductions 2; xor: gathered 0, dense rows 100, plain rows 0, pivots 13075, row additions 38677, implied 10135, conflicts 296; log steps 17870
+stats: decisions 5563, propagations 152052, conflicts 5051, restarts 27, reductions 2; xor: gathered 0, dense rows 100, plain rows 0, pivots 15241, row additions 72573, implied 14660, conflicts 448; log steps 21613
 planted, a contradicting triangle added: unsat
 stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat

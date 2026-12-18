@@ -6452,6 +6452,20 @@ places = true
 touches = []
 signature = "(rest: Vec[SvStep]) -> String"
 
+[fn."sv_xor_unsee"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["xors: borrowed", "order: borrowed"]
+signature = "(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool])"
+
+[fn."sv_xor_walk"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["xors: borrowed", "occurs: borrowed"]
+signature = "(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32]"
+
 [fn."term_binary"]
 sync = "inferred"
 locks = "?"

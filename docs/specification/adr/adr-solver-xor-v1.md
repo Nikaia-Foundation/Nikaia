@@ -89,8 +89,11 @@ on any other. The checker's cost is linear in the sizes of the XORs named.
 
 The XORs are split into the components of the variables they share, and a
 component of more than `max_rows` XORs (300 by default) into blocks of that
-many in the order of the input. Each block is a matrix of bit rows in reduced
-row echelon form, built once at level zero. Each row has two triggers, its
+many, taken in the order of a breadth-first walk over shared variables that
+starts at an end of the component (the last XOR a first walk from its first
+XOR reaches, as in Cuthill-McKee): neighbouring XORs land in one block
+whatever the order of the input, and a chain is cut into pieces of itself.
+Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
 moves there (the row is added to every other row holding that column). Then a
@@ -145,6 +148,5 @@ The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
 
 * Recovering XORs that a CNF file encodes with cut variables or across
   subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
-* Switching a matrix off where it does not pay, and choosing blocks by shared
-  variables rather than by input order.
+* Switching a matrix off where it does not pay.
 * XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).

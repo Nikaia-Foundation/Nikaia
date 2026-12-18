@@ -7,9 +7,10 @@
 //
 // * **Matrices.** The XORs are split into the components of the variables
 //   they share, and a component of more than `max_rows` XORs into blocks of
-//   that many in the order of the input. Each is a *dense* matrix: one bit
-//   row per XOR over the block's columns, packed in `u64` words, brought
-//   into reduced row echelon form once at level zero. A variable may be a
+//   that many along a breadth-first walk over shared variables from an end
+//   of the component, whatever the order of the input. Each is a *dense*
+//   matrix: one bit row per XOR over the block's columns, packed in `u64`
+//   words, brought into reduced row echelon form once at level zero. A variable may be a
 //   column of several blocks. With `max_rows` zero every XOR is a *plain*
 //   row, only watched.
 // * **Two triggers per row.** A dense row's first trigger is its *basic*
@@ -185,6 +186,49 @@ fn sv_gauss() -> SvGauss {
 		reasons: [],
 		stamp: 0,
 		opens: [],
+	}
+}
+
+/// The XORs of the component of XOR `first`, in the order of a breadth-first
+/// walk: an XOR, then every unseen XOR that shares one of its variables.
+/// `occurs[v]` lists the XORs that name variable `v`; `seen_var` and
+/// `seen_xor` mark what earlier walks took.
+fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32] {
+	let mut order: Vec[u32] = [first]
+	seen_xor[first] = true
+	let mut head = 0
+	while head < order.len() {
+		let x = order[head] as i64
+		head += 1
+		let mut i = 0
+		while i < xors[x].vars.len() {
+			let v = xors[x].vars[i] as i64
+			i += 1
+			if seen_var[v] {
+				continue
+			}
+			seen_var[v] = true
+			let mut j = 0
+			while j < occurs[v].len() {
+				let y = occurs[v][j]
+				j += 1
+				if !seen_xor[y] {
+					seen_xor[y] = true
+					order.push(y)
+				}
+			}
+		}
+	}
+	return order
+}
+
+/// Clears the marks a walk set on the XORs `order` and their variables.
+fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool]) {
+	for x in order {
+		seen_xor[x] = false
+		for v in xors[x].vars {
+			seen_var[v] = false
+		}
 	}
 }
 
@@ -420,11 +464,35 @@ impl SvSat {
 			x_index += 1
 		}
 		// A component of more than `max_rows` XORs is cut into blocks of
-		// that many, in the order of the input (where a problem's
-		// neighbouring XORs share most variables), each a matrix of its own.
+		// that many, each a matrix of its own, in the order of a breadth-first
+		// walk over shared variables from its first XOR: neighbouring XORs
+		// share most variables, whatever the order of the input.
+		let mut occurs: Vec[Vec[u32]] = []
+		let mut seen_var: Vec[bool] = []
+		for _ in 0..<nvars {
+			occurs.push([])
+			seen_var.push(false)
+		}
+		let mut seen_xor: Vec[bool] = []
+		let mut xi: u32 = 0
+		for x in xors {
+			for v in x.vars {
+				occurs[v].push(xi)
+			}
+			seen_xor.push(false)
+			xi += 1
+		}
 		let mut c = 0
 		while c < members.len() {
-			let all = members[c]
+			let mut all = members[c].clone()
+			if self.gauss.max_rows > 0 && all.len() > self.gauss.max_rows {
+				// A second walk from where the first ended starts at an
+				// end of the component, so a chain is cut into pieces of
+				// itself rather than into rings around its middle.
+				let probe = sv_xor_walk(xors, occurs, seen_var, seen_xor, all[0])
+				sv_xor_unsee(xors, probe, seen_var, seen_xor)
+				all = sv_xor_walk(xors, occurs, seen_var, seen_xor, probe[probe.len() - 1])
+			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
 			} else {
