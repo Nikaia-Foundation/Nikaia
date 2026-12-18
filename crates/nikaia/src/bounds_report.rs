@@ -199,6 +199,22 @@ pub fn report_checked(
             &trace,
         )
     });
+    // **The sites a proof would rest on another package's writes** (#4009):
+    // walked again only where an index stayed checked.
+    let open = checked
+        .facts
+        .list_indices
+        .iter()
+        .any(|at| !proven.indices.contains(at));
+    let opened = match open {
+        true => {
+            crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers, through_loops)
+                .into_iter()
+                .filter(|(at, _)| !proven.indices.contains(at))
+                .collect()
+        }
+        false => std::collections::BTreeMap::new(),
+    };
     let traced = match asked {
         Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &proven.trace),
         _ => String::new(),
@@ -216,6 +232,7 @@ pub fn report_checked(
         gates: proven.gates,
         outside: checked.facts.outside_indices.clone(),
         unproved_warn,
+        opened,
     };
     let report = bounds_report_checked(
         &parsed.program,
@@ -296,6 +313,7 @@ pub fn unproved(
         gates: proven.gates,
         outside: facts.outside_indices.clone(),
         unproved_warn: false,
+        opened: std::collections::BTreeMap::new(),
     };
     nikaia_compiler::bounds_report::bounds_report_unproved(
         &parsed.program,
