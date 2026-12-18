@@ -3721,7 +3721,7 @@ pub mod lends {
 }
 pub mod libraries {
     #[allow(unused_imports)]
-    pub use super::{Flags, filtered, as_rustc_args};
+    pub use super::{LibrariesRefusal, libraries_checked, libraries_link_flags, libraries_taken, Flags, filtered, as_rustc_args};
 }
 pub mod locks {
     #[allow(unused_imports)]
@@ -4094,4 +4094,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "64cf8f687954776b4bf3b8029d1f7a262937efac310d490b7e113e267cf4bdf5";
+pub const LOWERED_DIGEST: &str = "63c1aecc894b2514216eb6cefaa5a9d77b4c7cebde27600e33f16687632373da";
