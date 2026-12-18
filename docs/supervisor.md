@@ -208,7 +208,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   for `docs/briefs`) and its builder reports due for it to
   `queue-reports/<lane>`, releases nothing and goes on with the next issue.
   Only the red lane's driver, run with `--integrate`, pushes `develop` and
-  releases. The red session is the integrator: a model that decides, not an
+  releases; the priority lane lands its own work directly (*Lanes*). The red session is the integrator: a model that decides, not an
   automatism. It decides what goes into a batch, in which order, what to do
   with a ref that conflicts or turns the checks red (find the guilty change
   its own way, land the rest, hand a ref back to its lane with a reason, or
@@ -835,7 +835,8 @@ own driver run:
   red session, is the only one that files and repairs them (*Watching CI*);
   its driver runs with `--ignore-ci-red` (and integrates by its `DIR`, or
   with `--integrate`), so a red `develop` does
-  not stop its own fix-forward, and it alone pushes `develop` and releases.
+  not stop its own fix-forward, and it alone pushes `develop` and releases,
+  besides the priority lane's own landings (*Priority lane*).
   Since 2026-12-14 (#3826) it is also the integrator: it lands the other
   lanes' queue refs (*Trunk, CI and issues*, *The lanes queue*), checking
   `--queue-list` each round of its own work, and asks the guilty lane's
@@ -854,6 +855,11 @@ own driver run:
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
   (`io::lines()`, ADR-loop-failure-v2 D8).
+  **Its rights** (owner, 2026-12-18): unlike the other lanes, it
+  lands on `develop` directly (`drive.nika -- --land DIR`), not through a
+  queue ref. To integrate its work faster and undisturbed, it may stop the
+  other lanes' queues; it agrees this with the red session, and in that
+  agreement the priority lane decides.
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with
