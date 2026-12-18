@@ -60,7 +60,9 @@ pub struct SvParams {
 	cut_kind: String,
 	cut_rounds: i64,
 	/// Whether a final check tries the unit cube test before its first cut
-	/// or split (ADR-solver-reformulation-v1 D3 step 1).
+	/// or split (ADR-solver-reformulation-v1 D3 step 1). Off: on the QF_LIA
+	/// set at 10 s it gained 4 files and lost 9 (#4016), since a cube found
+	/// empty leaves the simplex at another vertex and the cuts after it differ.
 	cube: bool,
 	/// The pick's thresholds: a query of unit clauses only whose atoms
 	/// average at least `dense_width` columns, of which at most
@@ -96,7 +98,7 @@ fn sv_params() -> SvParams {
 		gcd_test: true,
 		cut_kind: "gmi",
 		cut_rounds: 8,
-		cube: true,
+		cube: false,
 		dense_width: 4,
 		dense_share: 100,
 		steps: 0,

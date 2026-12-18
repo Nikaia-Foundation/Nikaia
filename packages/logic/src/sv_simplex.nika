@@ -385,7 +385,7 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		cut_kind: "gmi",
 		cut_rounds: 8,
 		cut_depth: 0,
-		cube: true,
+		cube: false,
 		cube_open: false,
 		cube_on: false,
 		cube_tries: 0,
