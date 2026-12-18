@@ -125,6 +125,17 @@ pub(crate) fn check_arguments_a_variable(value: Option<&Expr>) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_a_place(value: Option<&Expr>) -> bool {
+    let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match given {
+        Expr::Variable(_, _) => true,
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_arguments_a_place(Some(base)) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_wrote_ref(value: Option<&Expr>) -> bool {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
     match given {
@@ -594,7 +605,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             open = seen.is_open() && state.an_open_hull(world, value);
             let copies = !seen.is_open() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(&want);
-            if (copies || open && an_integer_named(&want).is_some()) && check_arguments_a_variable(given_here) {
+            if (copies || open && an_integer_named(&want).is_some()) && check_arguments_a_place(given_here) {
                 state.facts.copied_args.insert(id_of(value) as i64);
                 continue;
             }
