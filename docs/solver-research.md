@@ -52,6 +52,17 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   termination/completeness of branch-and-bound solvers" (the files' own
   header). z3 answers each in 15-106 ms. Branch-and-bound wanders along an
   unbounded direction; z3 runs the **unit cube test** (§3.2) first.
+  Measured under #4016 (2026-12-18): the cube does not find them. The
+  unit-cube-shrunk relaxation of every one of the 10 is empty (z3 says unsat
+  on it), and z3's own statistics show cube calls without a cube success: z3
+  finds the point by branching with Hermite cuts. With our cube on (e14cd5bc)
+  the set at 10 s gave ours 549/578 (seeds 146, SMPT 365, c_inference 29):
+  sage19 sat in 0.5 s and two cut_lemma seeds gained, nine files lost, since
+  an empty cube leaves the simplex at another vertex. The cube is therefore
+  off by default (1b8dab27). What does solve them: each sage file is a
+  polytope plus a one-dimensional lineality space (A·l = 0, rank 9 of 10);
+  bounding one free coordinate to `0 <= x_j <= |l_j|-1` solves 8 of 10 in
+  44 ms-2.2 s (z3 prototype, `develop` rod), a model-only reduction.
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with
