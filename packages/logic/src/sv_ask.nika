@@ -168,6 +168,9 @@ fn sv_step_text(step: ref SvStep) -> String {
 		SvStep::Round(entry, d) => f"r{entry}/{d}",
 		SvStep::Split(a, b) => f"s{sv_row_word(a)}/{sv_row_word(b)}",
 		SvStep::Extend(row, m, entry) => f"x{sv_row_word(row)}/{m}/{entry}",
+		SvStep::XorInput(k) => f"X{k}",
+		SvStep::XorSum(ids) => f"S{sv_u32s_text(ids)}",
+		SvStep::XorClause(lits, ids) => f"C{sv_u32s_text(lits)}/{sv_u32s_text(ids)}",
 	}
 }
 
@@ -224,7 +227,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x", "X", "S", "C"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -267,6 +270,18 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 	}
 	if kind == "s" && fields.len() == 2 {
 		return SvStep::Split(sv_row_from(fields[0]) ?? return null, sv_row_from(fields[1]) ?? return null)
+	}
+	if kind == "X" && fields.len() == 1 {
+		return SvStep::XorInput(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "S" && fields.len() == 1 {
+		return SvStep::XorSum(sv_u32s_of(fields[0]) ?? return null)
+	}
+	if kind == "C" && fields.len() == 2 {
+		return SvStep::XorClause(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
 	}
 	if kind == "x" && fields.len() == 3 {
 		return SvStep::Extend(

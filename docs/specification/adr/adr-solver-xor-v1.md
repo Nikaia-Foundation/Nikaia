@@ -1,0 +1,129 @@
+# ADR-solver-xor-v1: XOR constraints are a type of their own, propagated by Gauss-Jordan elimination during the search and checked by three proof steps
+
+**Status:** Accepted
+**Date:** December 18, 2026 (owner's requirements of the same day for CNF/XOR
+workloads of 15 000 to 75 000 variables and 64 000 to 330 000 clauses; the
+solver-special session)
+**Answers:** how the SAT core takes XOR constraints natively, from its API and
+from a DIMACS dialect, and propagates large XOR-linear subsystems that unit
+propagation cannot invert, with every answer still checked
+**Supersedes / Related:** [ADR-270](adr-270.md) D5 (one proof log, replayed
+without search), D12 and D16 (the SAT core's search and log); 
+[ADR-solver-reformulation-v1](adr-solver-reformulation-v1.md) §6 (a new step
+kind of the proof log is its own decision)
+
+## 1. Question
+
+Does an XOR constraint reach the SAT core as clauses (its CNF expansion, with
+cut variables for long ones) or as a constraint of its own, and if of its own,
+how does the search reason with it and how does the proof log certify that
+reasoning?
+
+Without an answer the core cannot take the cryptographic and coding-theory
+workloads the owner named: an XOR of `k` literals expands into `2^(k-1)`
+clauses, and a system of XORs is solved by Gaussian elimination in polynomial
+time while resolution, and so CDCL over the clauses, needs exponential proofs
+for it (Tseitin formulas, Urquhart 1987).
+
+## 2. How others do it
+
+| solver | its answer | what it costs there | source |
+| :--- | :--- | :--- | :--- |
+| CryptoMiniSat 5 | XORs recovered from or given as `x` lines, Gauss-Jordan elimination over GF(2) during the search with two watched columns per row, lazy reason clauses, matrices per cluster of XORs, switched off where they do not pay | BDD-based FRAT proofs only in recent versions; elimination proof by external tools | Soos, Gocht, Meel, CAV 2020 ("Tinted, detached, and lazy CNF-XOR solving"); Han and Jiang, CAV 2012 |
+| Bosphorus, xnf tools | Gaussian elimination as preprocessing only (ANF, XL) | no consequence the search finds later is used | Choo, Soos, Chai, Meel, ICCAD 2019 |
+| Kissat, CaDiCaL | XORs extracted from clauses for preprocessing (`xor` gates in elimination) | no native constraint, no Gauss during the search | Biere et al., SAT competition reports 2020-2024 |
+| pseudo-Boolean / BDD proof systems (VeriPB, FRAT-XOR) | XOR reasoning certified by parity steps or BDDs | a checker beyond clauses | Gocht and Nordström, AAAI 2021 |
+
+What does not transfer: CryptoMiniSat's proofs do not cover the matrix
+reasoning in our sense of ADR-270 D5 (a small checker that replays each step
+without search). We must certify each implication.
+
+## 3. Options, weighed
+
+* **A. CNF expansion.** The reader expands each `x` line into clauses. Nothing
+  new in the core or the checker; exponential in the XOR length and blind to
+  linear combinations.
+* **B. Native XORs, elimination only at level zero.** Gaussian elimination once
+  before the search, its consequences as clauses. Misses every combination
+  that becomes unit only under the search's assignments.
+* **C. Native XORs, Gauss-Jordan elimination during the search, three proof
+  steps.** XORs are their own entries of the log; each clause the search
+  derives from them is checked by summing the XORs it names.
+
+| | D1 the special case pays | D2 the compiler works | D3 no cost for the common case | D4 consistent | if it is wrong |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **A** | the XOR workload pays exponentially | - | yes | yes | the workload stays out of reach |
+| **B** | partly | yes | yes | yes | half the gain; the search still walks the XOR space |
+| **C** | yes: a query without XORs runs the clause propagation alone, one length test | yes | yes | yes: each step is checked like a learned clause | the checker refuses the step and the answer is `wrong`, never trusted |
+
+On a Trivium-like generator (288 state bits, three AND terms and four XORs per
+keystream bit, 18 of 32 state bits known; 74 988 variables, 112 212 clauses,
+49 800 XORs) option C answers in 7 484 conflicts and 10.4 s where the same core
+without elimination needs 76 286 conflicts and 26.6 s.
+
+## 4. Decision
+
+Option C.
+
+### D1 — An XOR is a constraint of the query, over atoms, never expanded.
+
+`SvQuery.xors` holds `SvXor { vars, odd }`: the atoms ascending, each once, and
+whether an odd number of them is true. `sv_xor_of_lits` folds negated literals
+into the parity and cancels an atom named twice. The DIMACS dialect is
+CryptoMiniSat's: `x1 -2 3 0` says the XOR of the literals is true, so the
+reader (`sv_dimacs_read`) and the API (`sv_sat_xor_of`) give the same XOR.
+
+### D2 — Three proof steps; the checker sums XORs over GF(2).
+
+* `XorInput(k)`: XOR `k` of the query, an entry.
+* `XorSum(ids)`: the sum of earlier XOR entries, an entry.
+* `XorClause(lits, ids)`: a clause, accepted where every atom of the sum of the
+  XOR entries `ids` is named by a literal of `lits` and the one assignment that
+  makes every literal false gives the sum the other parity.
+
+The empty clause from an XOR that sums to `0 = 1` is an `XorClause` with no
+literals. A checked clause is an ordinary entry, so `Learn` resolves on it as
+on any other. The checker's cost is linear in the sizes of the XORs named.
+
+### D3 — Gauss-Jordan elimination over GF(2) during the search, complete for each matrix.
+
+The XORs are split into the components of the variables they share, and a
+component of more than `max_rows` XORs (300 by default) into blocks of that
+many in the order of the input. Each block is a matrix of bit rows in reduced
+row echelon form, built once at level zero. Each row has two triggers, its
+basic column and a watched one, open while the row has two open columns; when
+a basic column is assigned and another column of the row is open, the basis
+moves there (the row is added to every other row holding that column). Then a
+combination of the matrix's rows with one open column is a single row, so the
+matrix implies every literal and finds every conflict that its XORs imply
+under the assignment (Han and Jiang 2012). `max_rows = 0` keeps every XOR as a
+plain row with two watched variables.
+
+### D4 — Explanations feed the conflict analysis as clauses, written lazily.
+
+A row that implies a literal above level zero is that literal's reason as it
+stands. A row is not changed while it is full, so its clause is written into
+the arena and the log only when the conflict analysis resolves on the literal.
+A conflict writes its clause at once. Each matrix row keeps the set of inputs
+it was combined from, so its clause names one `XorSum` of them, cached until
+the row changes. The clauses are dropped at the next reduction, or at a restart
+once more than `keep_reasons` collected.
+
+## 5. Consequences
+
+* The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
+  from the measuring rod (`xor[:rows=N,budget=N]`). Each answer is checked: a
+  model on every clause and XOR, a refutation by `sv_check`.
+* The checker grows by three rules and one entry kind (an XOR); it stays under
+  ADR-270 D5's 1 500 lines.
+* The log grows by one `XorClause` per explanation used and one `XorSum` per
+  changed row used. The cost is accepted: it buys the certificate.
+* A query without XORs pays one length test per propagation call.
+
+## 6. What this does not decide
+
+* Recovering XORs that a CNF file encodes as clauses (CryptoMiniSat's XOR
+  finding); the dialect's `x` lines are the input for now.
+* Switching a matrix off where it does not pay, and choosing blocks by shared
+  variables rather than by input order.
+* XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).
