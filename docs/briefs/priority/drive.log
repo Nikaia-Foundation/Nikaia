@@ -1,0 +1,26 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4051/comments -F body=@<Brief queued: issue-4051, the brief, the footer>; write /home/user/Nikaia/docs/briefs/priority/issue-4051.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4051/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/priority/issue-4051.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/priority/issue-4051.md --dir docs/briefs/priority
+would run: append <date> issue-4051 <seconds from /home/user/Nikaia/docs/briefs/priority/issue-4051.md.posted to its run.json, else duration_ms> to docs/briefs/priority/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4051>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4051
+would run: append /home/user/Nikaia/docs/briefs/priority/issue-4051.md to docs/briefs/priority/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 1527
+BACKUP 40aa36d1 and docs/briefs/priority pushed to drive-backup/priority
+QUEUED #1608 priority
+QUEUED-FLAG +#4051
+QUEUED-FLAG +#4052
+QUEUED-FLAG +#4050
+QUEUED-FLAG +#1608
+BINS 40aa36d184e5 made
+builder done a182ef4c report /home/user/Nikaia/docs/briefs/priority/issue-4051.md.report.md cost 0.8716762 turns 8
+BACKUP a182ef4c and docs/briefs/priority pushed to drive-backup/priority
