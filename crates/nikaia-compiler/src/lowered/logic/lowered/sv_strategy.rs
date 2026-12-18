@@ -17,13 +17,14 @@ pub struct SvParams {
     pub(crate) gcd_test: bool,
     pub(crate) cut_kind: String,
     pub(crate) cut_rounds: i64,
+    pub(crate) cube: bool,
     pub(crate) dense_width: i64,
     pub(crate) dense_share: i64,
     pub(crate) steps: i64,
     pub(crate) cases: i64,
 }
 
-pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-1", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
+pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-2", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cube: false, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
 
 pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     if name == "pipeline" {
@@ -41,10 +42,10 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
         p.cut_kind = nikaia_std::block::Text::from(value.to_string());
         return true;
     }
-    if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" {
+    if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" || name == "cube" {
         if value != "true" && value != "false" { return false; }
         let on = value == "true";
-        if name == "fast" { p.fast = on; } else if name == "pre" { p.pre = on; } else if name == "walk_after" { p.walk_after = on; } else { p.gcd_test = on; }
+        if name == "fast" { p.fast = on; } else if name == "pre" { p.pre = on; } else if name == "walk_after" { p.walk_after = on; } else if name == "cube" { p.cube = on; } else { p.gcd_test = on; }
         return true;
     }
     let n = match text::parse_i64(value) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -152,6 +153,7 @@ pub(crate) fn sv_strategy_simplex(names: Vec<String>, p: &SvParams) -> SvSimplex
     sx.gcd_test = p.gcd_test;
     sx.cut_kind = nikaia_std::block::Text::from(p.cut_kind.to_string());
     sx.cut_rounds = p.cut_rounds;
+    sx.cube = p.cube;
     sx
 }
 
@@ -262,7 +264,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         let took = sv_params_set_all(&mut p, setting);
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: {}, noise {}, walk_first {}\n", setting, took, p.walk.noise, p.walk_first)));
     }
-    let expected = vec!["parameters sv-params-1", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
+    let expected = vec!["parameters sv-params-2", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
