@@ -111,6 +111,16 @@ impl<'s> Captures<'s> {
     }
 }
 
+/// **`s` searched from `from` on** (ADR-text-positions-v3 D2): a position of
+/// `s`; one past its end or inside a scalar, a position of another text, stops
+/// the program as the cut `s.after(from)` would.
+#[track_caller]
+fn searched(s: &str, from: crate::text::Pos) -> regex_automata::Input<'_> {
+    let at = from.byte();
+    let _ = &s[at..];
+    regex_automata::Input::new(s).span(at..s.len())
+}
+
 /// **A pattern known only at run time, compiled** (D3, D8), or the crate's
 /// message where it does not compile.
 pub fn dynamic(pattern: &str) -> Result<Regex<Dynamic>, Error> {
@@ -134,9 +144,11 @@ impl Regex<Dynamic> {
         self.inner.is_match(s)
     }
 
-    /// The leftmost-first match in `s`, or `None`.
-    pub fn find<'s>(&self, s: &'s str) -> Option<Match<'s>> {
-        let found = self.inner.find(s)?;
+    /// The leftmost-first match in `s` at or after `from`, or `None`
+    /// (ADR-text-positions-v3 D2). `from` is a position of `s`; the search
+    /// sees the text before it, so `\b` and `^` there read what precedes.
+    pub fn find<'s>(&self, s: &'s str, from: crate::text::Pos) -> Option<Match<'s>> {
+        let found = self.inner.search(&searched(s, from))?;
         Some(Match::of(s, found.range()))
     }
 
@@ -150,10 +162,11 @@ impl Regex<Dynamic> {
             .map(move |found| Match::of(s, found.range()))
     }
 
-    /// The groups of the leftmost-first match in `s`, or `None`.
-    pub fn captures<'s>(&self, s: &'s str) -> Option<Captures<'s>> {
+    /// The groups of the leftmost-first match in `s` at or after `from`, or
+    /// `None`; `from` as `find`'s.
+    pub fn captures<'s>(&self, s: &'s str, from: crate::text::Pos) -> Option<Captures<'s>> {
         let mut caps = self.inner.create_captures();
-        self.inner.captures(s, &mut caps);
+        self.inner.search_captures(&searched(s, from), &mut caps);
         if !caps.is_match() {
             return None;
         }
