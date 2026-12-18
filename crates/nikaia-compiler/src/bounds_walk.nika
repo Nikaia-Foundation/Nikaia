@@ -9459,11 +9459,15 @@ fn bounding_loop_found(mut walk: BoundsWalk, start: i64, invariant: ref BoundsIn
 /// (`kani::index` of a `for`, the counter's growth of a `while`, null where
 /// it has none), and `first` the first `walk.entries` number the loop took:
 /// a value named `x#N` with `N` at or above it is the one the loop was
-/// reached with, `on_entry(x)`.
+/// reached with, `on_entry(x)`. `scaled` holds each closed bound of a name
+/// a turn scales by `a > 1` (`bounding_scaled_bounds`) as `(fact, name, a,
+/// b)`: true at every head, but not what makes it hold, so Kani is handed
+/// the inductive form instead (ADR-proof-kani-v1 D5, #4039).
 struct BoundsKaniNames {
 	turn: String,
 	turn_spelled: String?,
 	first: i64,
+	scaled: Vec[(i64, String, i64, i64)],
 }
 
 /// **The node a loop's Kani invariant is kept under** (#3869): the `for`'s
@@ -9493,7 +9497,7 @@ fn bounding_kani_loop(
 ) {
 	let mut parts: Vec[String] = []
 	for fact in facts {
-		if left.contains(fact) {
+		if left.contains(fact) || names.scaled.iter().any(fn(s) { s.0 == fact }) {
 			continue
 		}
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -9527,7 +9531,53 @@ fn bounding_kani_loop(
 			},
 		}
 	}
+	// Last, so the conjunction has bounded the turns before it shifts by them.
+	for (_, name, a, b) in names.scaled {
+		match bounding_kani_scaled(name, a, b, names) {
+			spelled => {
+				if !parts.contains(spelled) {
+					parts.push(spelled)
+				}
+			},
+			null => {
+				walk.proven.kani_loops.insert(
+					key,
+					f"unwound: no inductive spelling of the bound of {name}, scaled by {a} a turn",
+				)
+				return
+			},
+		}
+	}
 	walk.proven.kani_loops.insert(key, if parts.is_empty() { "true" } else { parts.join("\n") })
+}
+
+/// **The bound of a name a turn scales, as Kani can hold it** (ADR-proof-kani-v1
+/// D5, ADR-prover-loops-v1 D13, #4039): where each turn ends `x` at most
+/// `a * x + b`, `a = 2^p` and `b >= 0`, `x + c <= (x@ + c) << (p * turns)`
+/// with `c` the least whole number with `b <= (a - 1) * c`, which a turn
+/// keeps: its end plus `c` is at most `a * (x + c)`. Null where `a` is no
+/// power of two or the loop has no spelling of its turns.
+fn bounding_kani_scaled(name: ref String, a: i64, b: i64, names: ref BoundsKaniNames) -> String? {
+	let turns = names.turn_spelled ?? return null
+	let x = bounding_kani_plain(name) ?? return null
+	if a < 2 || b < 0 {
+		return null
+	}
+	let mut p = 0
+	let mut f = a
+	while f % 2 == 0 {
+		f = f / 2
+		p += 1
+	}
+	if f != 1 {
+		return null
+	}
+	let c = (b + a - 2) / (a - 1)
+	let shift = if p == 1 { turns.clone() } else { f"({p}i128 * {turns})" }
+	if c == 0 {
+		return f"(({x} as i128) <= ((on_entry({x}) as i128) << {shift}))"
+	}
+	return f"((({x} as i128) + {c}i128) <= (((on_entry({x}) as i128) + {c}i128) << {shift}))"
 }
 
 /// **A fact of the walk as a Rust boolean, or a number as an `i128`**
@@ -10898,6 +10948,7 @@ fn bounding_while(
 	// within constants, at each head and past the loop. A loop that only
 	// adds is asked only where its bound is a constant: D13 bounds it
 	// inside by its turns.
+	let mut kani_scaled: Vec[(i64, String, i64, i64)] = []
 	let scales = bounding_turn_scales(walk, body, outside, changed, facts, context, words)
 	if !scales.is_empty() {
 		let multiplies = scales.iter().any(fn(s) { s.1 > 1 })
@@ -10913,7 +10964,7 @@ fn bounding_while(
 			words,
 			ask,
 		)
-		for fact in bounding_scaled_bounds(walk, facts, scales, most, ask) {
+		for fact in bounding_scaled_bounds(walk, facts, scales, most, kani_scaled, ask) {
 			head_facts.push(fact)
 		}
 	}
@@ -11016,7 +11067,12 @@ fn bounding_while(
 			changed,
 			collections::BTreeSet(),
 			collections::BTreeSet(),
-			BoundsKaniNames { turn: kani_turn, turn_spelled: turns, first: kani_first },
+			BoundsKaniNames {
+				turn: kani_turn,
+				turn_spelled: turns,
+				first: kani_first,
+				scaled: kani_scaled,
+			},
 		)
 	}
 	bounding_expr(walk, cond, facts, context, program, words, ask)
@@ -12538,6 +12594,7 @@ fn bounding_scaled_bounds(
 	facts: ref BoundsFacts,
 	scales: ref Vec[(String, i64, i64)],
 	turns: i64?,
+	mut uppers: Vec[(i64, String, i64, i64)],
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
@@ -12578,7 +12635,11 @@ fn bounding_scaled_bounds(
 		}
 		if fits {
 			let most = walk.arena.int(top)
-			out.push(walk.arena.le(now, most))
+			let upper = walk.arena.le(now, most)
+			out.push(upper)
+			if a > 1 {
+				uppers.push((upper, name.clone(), a, b))
+			}
 		}
 	}
 	return out
@@ -13590,6 +13651,7 @@ fn bounding_for(
 	// **A name each turn scales, in a range of at most `k` turns** (#1644):
 	// within constants, at each head and past the loop.
 	let mut scaled: Vec[i64] = []
+	let mut kani_scaled: Vec[(i64, String, i64, i64)] = []
 	let scales = bounding_turn_scales(walk, body, outside, changed, facts, context, words)
 	if !scales.is_empty() {
 		let multiplies = scales.iter().any(fn(s) { s.1 > 1 })
@@ -13607,7 +13669,7 @@ fn bounding_for(
 				ask,
 			)
 		}
-		scaled = bounding_scaled_bounds(walk, facts, scales, most, ask)
+		scaled = bounding_scaled_bounds(walk, facts, scales, most, kani_scaled, ask)
 	}
 	// **A name each turn sets from the binding** (ADR-prover-loops-v1 D13, #3182): `i =
 	// 5 * k + 5`, set once in the body with no `continue` before it. At the
@@ -13695,6 +13757,7 @@ fn bounding_for(
 				turn: kani_turn,
 				turn_spelled: "(kani::index as i128)",
 				first: kani_first,
+				scaled: kani_scaled,
 			},
 		)
 	}
