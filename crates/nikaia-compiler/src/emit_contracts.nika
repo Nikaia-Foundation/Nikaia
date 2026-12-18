@@ -22,6 +22,12 @@ pub struct EmitContractsProven {
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked; read through `bounds_kani_loop`.
 	pub loops: collections::BTreeMap[i64, String],
+	/// **The preconditions the prover derived from the callers**
+	/// (ADR-prover-found-facts-v1 D11), one row each, `name\tclaims\tlines`
+	/// (`derived_rows`): a function with one is no Kani harness candidate,
+	/// since its sites may be proved from them (ADR-prover-checks-v2 D13,
+	/// #4038).
+	pub derived: Vec[String],
 }
 
 /// The build's switches that decide what the state holds.
@@ -263,6 +269,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 			conversions: proven.conversions.clone(),
 			calls: collections::BTreeMap(),
 			loops: proven.loops.clone(),
+			derived: proven.derived.clone(),
 		}
 		// **A deliberately weakened invariant** (#3869, a test hook read
 		// only under `--kani`): `NIKAIA_KANI_WEAKEN=f` drops the last fact

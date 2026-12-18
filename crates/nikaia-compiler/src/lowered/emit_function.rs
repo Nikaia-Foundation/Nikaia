@@ -913,7 +913,12 @@ impl EmitState {
                 let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) { harness = Some(emit_kani_harness(world, &emitted, &params, &args)); }
+                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) {
+                    harness = Some(match self.kani_from_callers(&own_name) {
+                        Some(why) => format!("// no harness: {}: {}\n", emitted, why),
+                        None => emit_kani_harness(world, &emitted, &params, &args),
+                    });
+                }
                 let kani_outer = nikaia_std::block::Text::from(walk.kani_function.to_string());
                 let kani_before = walk.kani_unwound.len() as i64;
                 walk.kani_function = nikaia_std::block::Text::from(emitted.to_string());
@@ -1706,6 +1711,19 @@ impl EmitState {
         for at in self.facts.shifts.keys().copied().chain(self.facts.divisions.keys().copied()) { if at >= start && at < end { return false; } }
         sites > 0
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn kani_from_callers(&self, name: &str) -> Option<&'static str> {
+        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for row in proven.derived.iter() {
+            if nikaia_std::index::or(row.split("\t").nth(0), || "") != name { continue; }
+            let claims = nikaia_std::index::or(row.split("\t").nth(1), || "");
+            if claims == "" { continue; }
+            if claims.contains(".capacity()") { return Some("proved from the caller's room"); }
+            return Some("proved from its callers");
+        }
+        None
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1752,7 +1770,10 @@ pub(crate) fn emit_kani_argument(spelled: &str) -> Option<(String, String)> {
     for form in forms.iter() {
         let rest = match spelled.strip_prefix(AsRef::<str>::as_ref(form.0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let element = match rest.strip_suffix(AsRef::<str>::as_ref(form.1)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if emit_kani_scalar(element) { return Some((format!("kani::vec::any_vec::<{}, 8>()", element), nikaia_std::block::Text::from(form.2.to_string()))); }
+        if !emit_kani_scalar(element) { continue; }
+        let any = format!("kani::vec::any_vec::<{}, 8>()", element);
+        if form.0.ends_with("Vec<") { return Some((format!("Vec::<{}>::from({})", element, any), nikaia_std::block::Text::from(form.2.to_string()))); }
+        return Some((any, nikaia_std::block::Text::from(form.2.to_string())));
     }
     None
 }
