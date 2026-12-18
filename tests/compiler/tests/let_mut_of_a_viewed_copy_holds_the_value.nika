@@ -1,0 +1,18 @@
+// A `let mut` of a `ref` parameter of a struct that copies holds the value
+// (ADR-387 D1): its fields are written on the copy, the caller's stay.
+struct Budget {
+	cases: i64,
+	bounds: i64,
+}
+
+fn halve(b: ref Budget) -> i64 {
+	let mut share = b
+	share.cases = b.cases / 2
+	return share.cases + share.bounds
+}
+
+fn main() throws {
+	let b = Budget { cases: 10, bounds: 1 }
+	println(f"{halve(b)}")
+	println(f"{b.cases}")
+}

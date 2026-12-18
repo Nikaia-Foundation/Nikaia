@@ -3878,6 +3878,13 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvFastRun"
 
+[fn."sv_fast_applies"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref SvCnf) -> bool"
+
 [fn."sv_fast_bound"]
 sync = "inferred"
 panics = true
@@ -4173,6 +4180,76 @@ places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["source: borrowed", "engine: borrowed"]
 signature = "(source: String, engine: String, stats: bool) -> String"
+
+[fn."sv_lineality"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rows: borrowed"]
+signature = "(rows: ref Vec[SvRow], columns: i64) -> SvRow?"
+
+[fn."sv_lineality_cut"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["l: borrowed", "kind: borrowed"]
+signature = "(l: ref SvRow, kind: ref String) -> Vec[SvRow]?"
+
+[fn."sv_lineality_egcd"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(a: i64, b: i64) -> Vec[i64]?"
+
+[fn."sv_lineality_fixed"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rows: borrowed"]
+signature = "(rows: ref Vec[SvRow], columns: i64) -> Vec[bool]"
+
+[fn."sv_lineality_kinds"]
+sync = "inferred"
+keeps = ["setting"]
+panics = false
+touches = []
+views = ["setting: borrowed", "<result>: borrowed"]
+signature = "(keep setting: ref String) -> Vec[ref(setting) String]"
+
+[fn."sv_lineality_least"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["v: borrowed"]
+signature = "(v: ref Vec[i64]) -> i64"
+
+[fn."sv_lineality_query"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["cnf: borrowed", "kind: borrowed"]
+signature = "(cnf: ref SvCnf, kind: ref String) -> SvCnf?"
+
+[fn."sv_lineality_unit"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["l: borrowed"]
+signature = "(l: ref SvRow) -> SvRow?"
+
+[fn."sv_lineality_width"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 256"]
+inferred = ["result == 256"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."sv_lit"]
 sync = "inferred"
@@ -5566,6 +5643,15 @@ touches = []
 views = ["step: borrowed"]
 signature = "(step: ref SvStep) -> String"
 
+[fn."sv_strategy_lineality"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, phases: ref Vec[bool]) -> SvEngineRun?"
+
 [fn."sv_strategy_model"]
 sync = "inferred"
 panics = true
@@ -6737,7 +6823,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cube: bool", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
 compares = true
 equates = true
 hashes = true
