@@ -401,7 +401,7 @@ pub mod solver_terms {
 }
 pub mod sv_ask {
     #[allow(unused_imports)]
-    pub use super::{SV_ASK_COMPARE, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
+    pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
 }
 pub mod sv_check {
     #[allow(unused_imports)]
@@ -536,4 +536,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "bfc4a42a792057e9a1a463b7c7c10905fca682eb6c0b65b68004cbd2fe2a2200";
+pub const LOWERED_DIGEST: &str = "b49aa3d6dcd43017b6ef8917dbd86b99fa800a2b8d5c7efe5b9acc400340d0d3";

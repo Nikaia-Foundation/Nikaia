@@ -40,6 +40,20 @@ use std::text
 /// The variable that turns on the debug mode.
 pub comptime SV_ASK_COMPARE: ref String = "NIKAIA_SOLVER_COMPARE"
 
+/// The variable that turns on the counters of a bounds question's layers
+/// (#4013): each passage prints `nikaia-count WHAT` to standard error, and
+/// `sort | uniq -c` sums them. Nothing it counts changes an answer.
+pub comptime SV_ASK_COUNT: ref String = "NIKAIA_BOUNDS_COUNT"
+
+/// **One passage through the layer `what`** (#4013), where `SV_ASK_COUNT`
+/// is set. The variable is read at each passage: a flag kept in the
+/// walk's state would be a value from outside the program there.
+pub fn sv_count(what: String) sync {
+	if env::var(SV_ASK_COUNT) != null {
+		eprintln(f"nikaia-count {what}") catch {}
+	}
+}
+
 /// What a log's text starts with, in `nikaia.proofs`; a certificate of
 /// `lg_certificate_text` starts with `R` or `S`.
 pub comptime SV_LOG_PREFIX: ref String = "sv:"
@@ -53,10 +67,44 @@ pub fn sv_ask(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref 
 	if env::var(SV_ASK_COMPARE) != null {
 		return sv_ask_compared(arena, facts, goal, budget, fm)
 	}
+	if env::var(SV_ASK_COUNT) != null {
+		return sv_ask_counted(arena, facts, goal, budget, fm)
+	}
 	return match fm {
 		LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, "both").driven,
 		else => SvDriven::Answer(fm),
 	}
+}
+
+/// `sv_ask` with its counters (#4013): what Fourier-Motzkin answered, and
+/// where it gave up, the engine's path (`interval` or `difference` a fast
+/// path, `pre` the elimination, empty the search) and answer.
+fn sv_ask_counted(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	fm: LgAnswer,
+) -> SvDriven sync {
+	match fm {
+		LgAnswer::Proved { .. } => sv_count("solver.fm proved"),
+		LgAnswer::Refuted { .. } => sv_count("solver.fm refuted"),
+		LgAnswer::Unknown { .. } => {
+			let run = sv_smt_engine(arena, facts, goal, budget, "both")
+			let kind = match run.driven {
+				SvDriven::Proved(_, _) => "proved",
+				SvDriven::RealModel(_) => "real-model",
+				SvDriven::Answer(answer) => match answer {
+					LgAnswer::Proved { .. } => "proved",
+					LgAnswer::Refuted { .. } => "refuted",
+					LgAnswer::Unknown { .. } => "unknown",
+				},
+			}
+			sv_count(f"solver.engine path={run.path} {kind}")
+			return run.driven
+		},
+	}
+	return SvDriven::Answer(fm)
 }
 
 /// The debug mode: the new engine run beside Fourier-Motzkin's answer `fm`,

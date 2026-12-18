@@ -3031,7 +3031,7 @@ signature = "(parts: ref Vec[i64], base: i64) -> Vec[i64]"
 [fn."logic::sv_ask"]
 pub = true
 sync = true
-locks = "?"
+locks = true
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
@@ -3042,6 +3042,16 @@ signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budge
 sync = true
 keeps = ["fm"]
 locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep fm: logic::LgAnswer) -> logic::SvDriven"
+
+[fn."logic::sv_ask_counted"]
+sync = true
+keeps = ["fm"]
+locks = true
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
@@ -3640,6 +3650,15 @@ panics = true
 touches = []
 views = ["ks: borrowed"]
 signature = "(ks: ref Vec[i64]) -> i64?"
+
+[fn."logic::sv_count"]
+pub = true
+sync = true
+locks = true
+panics = false
+touches = ["env read", "stderr line"]
+views = ["what: borrowed"]
+signature = "(what: String)"
 
 [fn."logic::sv_cube_integral"]
 sync = "inferred"

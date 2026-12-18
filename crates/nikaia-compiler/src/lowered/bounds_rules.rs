@@ -1440,7 +1440,7 @@ pub(crate) fn rules_literal_holds<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
             }
             let goal = walk.arena.le(match a { Some(__nikaia_value) => __nikaia_value, None => continue }, match b { Some(__nikaia_value) => __nikaia_value, None => continue });
             let proved = bounding_proves(walk, facts, goal, &mut *ask);
-            bounding_traced(walk, facts, goal, proved);
+            bounding_traced(walk, facts, goal, proved, &mut *ask);
             if !proved { rules_lost(walk, at); }
             continue;
         }
@@ -1455,7 +1455,7 @@ pub(crate) fn rules_literal_holds<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
         let multiple = rules_times(walk, rule.times, b);
         let goal = walk.arena.equal(a, multiple);
         let proved = bounding_proves(walk, facts, goal, &mut *ask);
-        bounding_traced(walk, facts, goal, proved);
+        bounding_traced(walk, facts, goal, proved, &mut *ask);
         if !proved { rules_lost(walk, at); }
     } } } }
 }
@@ -1669,7 +1669,7 @@ pub(crate) fn rules_local_given<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 pub(crate) fn rules_traced_body<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, body: &Block) -> bool {
     let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let last = match body.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    walk.trace.len() == 2 && *unsafe { nikaia_std::proven::read(&walk.trace, (0) as usize) } < last.span.end as i64 && *unsafe { nikaia_std::proven::read(&walk.trace, (1) as usize) } > first.span.start as i64
+    walk.trace.len() >= 2 && *unsafe { nikaia_std::proven::read(&walk.trace, (0) as usize) } < last.span.end as i64 && *unsafe { nikaia_std::proven::read(&walk.trace, (1) as usize) } > first.span.start as i64
 }
 
 pub(crate) fn rules_used(rules: &[BoundsRule], roots: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
@@ -2268,7 +2268,7 @@ pub(crate) fn rules_hands_self_on(body: &Block, words: &winnow_grammar::Interner
 
 pub(crate) fn rules_lost<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, at: i64) {
     walk.rule_failed.insert(at);
-    if walk.trace.len() != 2 || at < 0 || at >= walk.rules.len() as i64 { return; }
+    if walk.trace.len() < 2 || at < 0 || at >= walk.rules.len() as i64 { return; }
     let inside = if walk.rule_method.is_empty() { String::new() } else { format!(" in `{}`", walk.rule_method) };
     let mut row = format!("  lost rule {}{}, line @byte:{};", bounding_rule_text(unsafe { nikaia_std::proven::read(&walk.rules, (at) as usize) }).trim_end(), inside, walk.at);
     if walk.rule_open_at == walk.at {
@@ -2476,7 +2476,7 @@ pub(crate) fn rules_capped_holds<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
     let high_each = walk.arena.le(each, len);
     let goal = bounding_each_guarded(walk, high_each);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2508,7 +2508,7 @@ pub(crate) fn rules_field_holds<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
         walk.arena.ge(a, zero)
     };
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2633,7 +2633,7 @@ pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     let inside = walk.arena.and(vec![low, high]);
     let goal = bounding_each_guarded(walk, inside);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2679,7 +2679,7 @@ pub(crate) fn rules_same_length<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let multiple = rules_times(walk, rule.times, b);
     let goal = walk.arena.equal(a, multiple);
     let proved = rules_length_known(&walk, facts, rule, root) || bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2730,7 +2730,7 @@ pub(crate) fn rules_position<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
     let inside = walk.arena.and(vec![low, high]);
     let goal = if read.is_some() { bounding_each_guarded(walk, inside) } else { inside };
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2784,7 +2784,7 @@ pub(crate) fn rules_up_to<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__
     let high = walk.arena.le(v, len);
     let goal = walk.arena.and(vec![low, high]);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -2795,7 +2795,7 @@ pub(crate) fn rules_at_least_each<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     let above = walk.arena.ge(v, each);
     let goal = bounding_each_guarded(walk, above);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -3355,7 +3355,7 @@ pub(crate) fn rules_pair_holds<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
     let no_w = walk.arena.equal(w, none);
     let goal = walk.arena.and(vec![no_h, no_w]);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
@@ -3793,7 +3793,7 @@ pub(crate) fn rules_pair_turn<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
     let same_w = walk.arena.equal(w, head_w);
     let goal = walk.arena.and(vec![same_h, same_w]);
     let proved = bounding_proves(walk, facts, goal, &mut *ask);
-    bounding_traced(walk, facts, goal, proved);
+    bounding_traced(walk, facts, goal, proved, &mut *ask);
     proved
 }
 
