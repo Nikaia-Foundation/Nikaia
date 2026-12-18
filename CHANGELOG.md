@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1793] — 2026-12-18
+
+**Builders' changes (#4059, #4060)**
+- A copy of a run is read in place where no program could tell (NK2310) | A function that copies `t[a..<b]` into a new list (a loop of `push(t[i])` or `t[a..<b].clone()`), called where neither the copy nor the list changes while both live and the copy does not outlive the list, now reads the list in place, and `NK2310` warns with the view to write (ADR-views-v5 D35, #4059).
+- Freeing a small list is cheaper: a free in the turn region costs 5 instructions instead of 33, and a turn's end costs 9 instead of 56. A free the global allocator serves adds 10 instructions over the global allocator, down from 27. A small list's first allocation outside a block no longer passes through the block's allocator.
+
 ## [0.0.1792] — 2026-12-18
 
 **The Rust floor is 1.96, measured by hand (ADR-305) (#4050)**

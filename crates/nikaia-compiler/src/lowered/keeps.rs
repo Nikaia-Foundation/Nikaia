@@ -1715,6 +1715,7 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
     }
     keeps_by_value(ledger, units, library);
     keeps_copies_whole(ledger, units);
+    keeps_copies_run(ledger, units);
     keeps_held_whole(ledger, units, library, &indexes, resolved, host, &graph);
     column
 }
