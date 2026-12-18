@@ -3136,7 +3136,7 @@ pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::On
 static KANI_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether `--kani` was asked of this process.
-fn kani_asked() -> bool {
+pub(crate) fn kani_asked() -> bool {
     KANI_ASKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 

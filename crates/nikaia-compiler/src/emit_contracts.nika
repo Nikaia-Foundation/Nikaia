@@ -9,6 +9,7 @@
 // (`EmitContractsHost`, implemented in `emit/mod.rs`).
 
 use std::collections
+use std::env
 
 /// What the prover proved of the check's sites (`bounds::Proven`), the parts
 /// the emitter's state reads.
@@ -18,6 +19,9 @@ pub struct EmitContractsProven {
 	pub negations: collections::BTreeSet[i64],
 	pub conversions: collections::BTreeSet[i64],
 	pub calls: collections::BTreeMap[i64, String],
+	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
+	/// the loop's node, where `--kani` asked; read through `bounds_kani_loop`.
+	pub loops: collections::BTreeMap[i64, String],
 }
 
 /// The build's switches that decide what the state holds.
@@ -250,6 +254,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// **The sites `--kani` reads** (#2721): proved, whatever the build
 	// removes. Without the switch nothing is copied.
 	let mut kani: EmitContractsProven? = null
+	let mut kani_weaken = String()
 	if build.kani {
 		kani = EmitContractsProven {
 			indices: proven.indices.clone(),
@@ -257,7 +262,13 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 			negations: proven.negations.clone(),
 			conversions: proven.conversions.clone(),
 			calls: collections::BTreeMap(),
+			loops: proven.loops.clone(),
 		}
+		// **A deliberately weakened invariant** (#3869, a test hook read
+		// only under `--kani`): `NIKAIA_KANI_WEAKEN=f` drops the last fact
+		// of each loop invariant in the function `f`, so `cargo kani` shows
+		// it refusing one the prover did not find.
+		kani_weaken = env::var("NIKAIA_KANI_WEAKEN") ?? ""
 	}
 	let mut state = EmitState {
 		described: described.clone(),
@@ -310,6 +321,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		every_item_public: build.every_item_public,
 		environment_untrusted: build.environment_untrusted,
 		kani: kani,
+		kani_weaken: kani_weaken,
 		raw_path_checks: collections::BTreeMap(),
 		fails: tables.fails,
 		trusted_input: build.trusted,

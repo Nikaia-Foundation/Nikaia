@@ -914,6 +914,9 @@ impl EmitState {
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) { harness = Some(emit_kani_harness(world, &emitted, &params, &args)); }
+                let kani_outer = nikaia_std::block::Text::from(walk.kani_function.to_string());
+                let kani_before = walk.kani_unwound.len() as i64;
+                walk.kani_function = nikaia_std::block::Text::from(emitted.to_string());
                 let mut pending: Option<&'static str> = None;
                 let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
@@ -1005,8 +1008,15 @@ impl EmitState {
                     },
                     None => { out.push("\n"); },
                 }
+                let mut unwound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                for at in kani_before..walk.kani_unwound.len() as i64 { unwound.push_in(nikaia_std::block::Text::from((*(&walk.kani_unwound[nikaia_std::index::at(at)])).to_string()), nikaia_std::block::place::Block); }
+                walk.kani_unwound.truncate(nikaia_std::count::of(kani_before));
+                walk.kani_function = kani_outer;
                 match harness {
-                    Some(ref text) => { out.push(text); },
+                    Some(ref text) => {
+                        if text.starts_with("#[cfg(kani)]") { for line in unwound.iter() { out.push(&format!("// unwound: {}: {}\n", emitted, line)); } }
+                        out.push(text);
+                    },
                     None => { },
                 }
             },
@@ -1715,7 +1725,7 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
         }
     }
     let call = nikaia_std::block::Text::from(handed.join(", "));
-    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

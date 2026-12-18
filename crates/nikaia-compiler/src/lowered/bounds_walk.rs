@@ -35,6 +35,7 @@ pub struct BoundsContext {
     pub whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub array_lengths: collections::BTreeMap<i64, i64>,
     pub through_loops: bool,
+    pub kani: bool,
     pub trace: Vec<i64>,
     pub decided: collections::BTreeMap<String, bool>,
     pub computed: collections::BTreeMap<String, i64>,
@@ -91,6 +92,7 @@ pub struct BoundsProven {
     pub appends_open: collections::BTreeSet<i64>,
     pub calls: collections::BTreeMap<i64, String>,
     pub loops: collections::BTreeMap<i64, String>,
+    pub kani_loops: collections::BTreeMap<i64, String>,
     pub derived: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
     pub fields: collections::BTreeMap<String, Range>,
     pub fields_lost: collections::BTreeSet<String>,
@@ -269,7 +271,7 @@ pub(crate) fn most_held() -> i64 { 256 }
 
 pub(crate) fn call_depth() -> i64 { 4 }
 
-pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
+pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
 
 pub(crate) fn nothing_changed() -> BoundsChanged { BoundsChanged { values: collections::BTreeSet::new(), lengths: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), drops: collections::BTreeSet::new(), falls: collections::BTreeSet::new(), bare_falls: collections::BTreeSet::new(), elements: collections::BTreeSet::new() } }
 
@@ -5461,6 +5463,139 @@ pub(crate) fn bounding_loop_found<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     walk.proven.loops.insert(start, loop_parts_text(&walk.arena, &LoopFound { parts }));
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct BoundsKaniNames {
+    pub(crate) turn: String,
+    pub(crate) turn_spelled: Option<String>,
+    pub(crate) first: i64,
+}
+
+pub(crate) fn bounding_kani_key(expr: &Expr) -> i64 { node_key(expr) }
+
+#[inline(always)]
+pub(crate) fn bounding_kani_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, key: i64, facts: &[i64], changed: &BoundsChanged, left: &collections::BTreeSet<i64>, bound: &collections::BTreeSet<String>, names: &BoundsKaniNames) {
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for fact in facts.iter() {
+        let fact = *fact;
+        if left.contains(&fact) { continue; }
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        walk.arena.variables(fact, &mut read);
+        let mut wanted = false;
+        let mut binds = false;
+        for name in read.iter() {
+            if bound.contains(nikaia_std::index::as_text(&name)) { binds = true; }
+            if !names.turn.is_empty() && *name == names.turn || bounding_changes_name(changed, name) { wanted = true; }
+        }
+        if binds || !wanted { continue; }
+        match bounding_kani_term(&walk.arena, fact, names) {
+            Some(spelled) => { if !nikaia_std::list::contains(&parts, &spelled) { parts.push_in(spelled, nikaia_std::block::place::Block); } },
+            None => {
+                walk.proven.kani_loops.insert(key, format!("unwound: no Rust spelling of {}", walk.arena.text(fact)));
+                return;
+            },
+        }
+    }
+    walk.proven.kani_loops.insert(key, if parts.is_empty() { String::from("true") } else { nikaia_std::block::Text::from(parts.join("\n")) });
+}
+
+pub(crate) fn bounding_kani_term(arena: &logic::TermArena, id: i64, names: &BoundsKaniNames) -> Option<String> {
+    match arena.at(id) {
+        logic::SolverTerm::Bool(b) => Some(format!("{}", b)),
+        logic::SolverTerm::Int(n) => if n < 0 { Some(format!("({}i128)", n)) } else { Some(format!("{}i128", n)) },
+        logic::SolverTerm::Var(ref name) => bounding_kani_name(name, names),
+        logic::SolverTerm::Add(a, b) => bounding_kani_pair(arena, "+", a, b, names),
+        logic::SolverTerm::Sub(a, b) => bounding_kani_pair(arena, "-", a, b, names),
+        logic::SolverTerm::Mul(a, b) => bounding_kani_pair(arena, "*", a, b, names),
+        logic::SolverTerm::Le(a, b) => bounding_kani_pair(arena, "<=", a, b, names),
+        logic::SolverTerm::Lt(a, b) => bounding_kani_pair(arena, "<", a, b, names),
+        logic::SolverTerm::Ge(a, b) => bounding_kani_pair(arena, ">=", a, b, names),
+        logic::SolverTerm::Gt(a, b) => bounding_kani_pair(arena, ">", a, b, names),
+        logic::SolverTerm::Eq(a, b) => bounding_kani_pair(arena, "==", a, b, names),
+        logic::SolverTerm::Ne(a, b) => bounding_kani_pair(arena, "!=", a, b, names),
+        logic::SolverTerm::Neg(a) => Some(format!("(-{})", match bounding_kani_term(arena, a, names) { Some(__nikaia_value) => __nikaia_value, None => return None })),
+        logic::SolverTerm::Not(a) => Some(format!("(!{})", match bounding_kani_term(arena, a, names) { Some(__nikaia_value) => __nikaia_value, None => return None })),
+        logic::SolverTerm::And(ref parts) => bounding_kani_list(arena, " && ", parts, names),
+        logic::SolverTerm::Or(ref parts) => bounding_kani_list(arena, " || ", parts, names),
+        _ => None,
+    }
+}
+
+pub(crate) fn bounding_kani_pair(arena: &logic::TermArena, op: &str, a: i64, b: i64, names: &BoundsKaniNames) -> Option<String> {
+    let left = match bounding_kani_term(arena, a, names) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let right = match bounding_kani_term(arena, b, names) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(format!("({} {} {})", left, op, right))
+}
+
+pub(crate) fn bounding_kani_list(arena: &logic::TermArena, op: &str, parts: &[i64], names: &BoundsKaniNames) -> Option<String> {
+    let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    spelled.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
+        let part = *part;
+        spelled.push_in(match bounding_kani_term(arena, part, names) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
+    }
+    Some(format!("({})", nikaia_std::block::Text::from(spelled.join(op))))
+}
+
+pub(crate) fn bounding_kani_name(name: &str, names: &BoundsKaniNames) -> Option<String> {
+    if !names.turn.is_empty() && name == names.turn {
+        return match names.turn_spelled.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+    }
+    if name.starts_with('#') {
+        let (number, rest) = match name.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let n = match text::parse_i64(nikaia_std::index::or(number.strip_prefix('#'), || "")) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if n < names.first { return None; }
+        let value = match bounding_kani_value(rest) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(format!("(on_entry({}) as i128)", value));
+    }
+    let split = name.rsplit_once('#');
+    if split.is_some() {
+        let (value, number) = nikaia_std::index::or(split, || ("", ""));
+        let n = match text::parse_i64(number) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if n < names.first { return None; }
+        let spelled = match bounding_kani_value(value) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(format!("(on_entry({}) as i128)", spelled));
+    }
+    let spelled = match bounding_kani_value(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(format!("({} as i128)", spelled))
+}
+
+pub(crate) fn bounding_kani_value(name: &str) -> Option<String> {
+    let list = name.strip_suffix(".len()");
+    if list.is_some() {
+        let plain = match bounding_kani_plain(nikaia_std::index::or(list, || "")) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(format!("{}.len()", plain));
+    }
+    bounding_kani_plain(name)
+}
+
+pub(crate) fn bounding_kani_plain(name: &str) -> Option<String> {
+    if name.is_empty() { return None; }
+    let mut first = true;
+    for b in name.bytes() {
+        let c = b as i64;
+        let letter = c >= 97 && c <= 122 || c >= 65 && c <= 90 || c == 95;
+        let digit = c >= 48 && c <= 57;
+        if !letter && !(digit && !first) { return None; }
+        first = false;
+    }
+    Some(escaped_name(name))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BoundsKaniLoop {
+    pub facts: Vec<String>,
+    pub why: String,
+}
+
+pub fn bounds_kani_loop(loops: &collections::BTreeMap<i64, String>, key: i64) -> BoundsKaniLoop {
+    let kept = match *nikaia_std::index::get(&loops, &key) { Some(__nikaia_value) => __nikaia_value, None => return BoundsKaniLoop { facts: vec![], why: String::from("the prover kept no facts of it") } };
+    let why = kept.strip_prefix("unwound: ");
+    if why.is_some() { return BoundsKaniLoop { facts: vec![], why: nikaia_std::block::Text::from(nikaia_std::index::or(why, || "").to_string()) }; }
+    BoundsKaniLoop { facts: kept.split("\n").map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>(), why: String::from("") }
+}
+
 #[inline(always)]
 pub(crate) fn bounding_loop_left<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, guesses: &[i64], changed: &BoundsChanged) {
     for guess in guesses.iter() {
@@ -6075,6 +6210,7 @@ pub(crate) fn bounding_proven_count(proven: &BoundsProven) -> i64 { (unsafe { ni
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, body: &Block, changed: &BoundsChanged, cands: &[String], facts: &mut BoundsFacts, invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let kani_first = walk.entries;
     let outside = bounding_changed_in_expr(cond, context, words).values;
     let mut pairs: Vec<(String, String)> = vec![];
     let steps = bounding_turn_steps(walk, body, &outside, changed, &facts, context, words, &mut &mut *ask, &mut pairs);
@@ -6114,7 +6250,9 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         let most = bounding_turns_most(walk, cond, &steps, changed, &facts, !multiplies, context, program, words, &mut &mut *ask);
         for fact in bounding_scaled_bounds(walk, &facts, &scales, most, &mut &mut *ask) { head_facts.push_in(fact, nikaia_std::block::place::Block); }
     }
+    let mut kani_turn = String::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut step = step; #[allow(unused_mut, clippy::redundant_locals)] let mut others = others;
     if !step.is_empty() && (!others.is_empty() || unsafe { nikaia_std::proven::read(&step, (0) as usize) }.1 > 1) {
+        kani_turn = format!("#turn{}", walk.entries);
         let t = walk.arena.var(&format!("#turn{}", walk.entries));
         walk.entries += 1;
         let zero = walk.arena.int(0);
@@ -6169,6 +6307,22 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         let v = walk.arena.var(x);
         let above = walk.arena.ge(v, e);
         bounding_push(&walk, facts, above);
+    }
+    if context.kani {
+        let mut turns: Option<String> = None;
+        if !step.is_empty() && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.1 == 1 && unsafe { nikaia_std::proven::read(&step, (0) as usize) }.2 == 1 {
+            let c = bounding_kani_plain(&unsafe { nikaia_std::proven::read(&step, (0) as usize) }.0);
+            if c.is_some() {
+                let spelled = nikaia_std::index::or(c, || "".into());
+                turns = Some(format!("(({} as i128) - (on_entry({}) as i128))", spelled, spelled));
+            }
+        }
+        let mut head = facts.facts.copy_owned();
+        head.reserve(turn_facts.iter().size_hint().0); for fact in turn_facts.iter() {
+            let fact = *fact;
+            head.push(fact);
+        }
+        bounding_kani_loop(walk, bounding_kani_key(cond), &head, changed, &collections::BTreeSet::new(), &collections::BTreeSet::new(), &BoundsKaniNames { turn: kani_turn, turn_spelled: turns, first: kani_first });
     }
     bounding_expr(walk, cond, facts, context, program, words, &mut &mut *ask);
     let mut inner = facts.clone();
@@ -7454,6 +7608,7 @@ pub(crate) fn bounding_compound<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, facts: &mut BoundsFacts, cands: &[String], invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let kani_first = walk.entries;
     bounding_expr(walk, iter, facts, context, program, words, &mut &mut *ask);
     let changed = bounding_changed(body, context, words);
     let kept = rules_loop_entry(walk, &facts, &changed, body, words, &mut &mut *ask);
@@ -7486,8 +7641,11 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     let steps = bounding_turn_steps(walk, body, &outside, &changed, &facts, context, words, &mut &mut *ask, &mut pairs);
     let mut turn_facts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut all_turns: Option<i64> = None;
+    let mut kani_turn = String::new(); #[allow(clippy::redundant_locals)] let steps = steps;
+    let mut kani_left: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if !steps.is_empty() {
         let turn_name = format!("#turn{}", walk.entries);
+        kani_turn = nikaia_std::block::Text::from(turn_name.to_string());
         let t = walk.arena.var(&turn_name);
         walk.entries += 1;
         let mut limit: Option<i64> = None;
@@ -7538,7 +7696,14 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         if limit.is_some() || !counted_by.is_empty() {
             let zero = walk.arena.int(0);
             turn_facts.push_in(walk.arena.ge(t, zero), nikaia_std::block::place::Block);
-            if limit.is_some() { turn_facts.push_in(nikaia_std::index::or(limit, || 0), nikaia_std::block::place::Block); }
+            if limit.is_some() {
+                turn_facts.push_in(nikaia_std::index::or(limit, || 0), nikaia_std::block::place::Block);
+                kani_left.insert(nikaia_std::index::or(limit, || 0));
+            }
+            for fact in counted_by.iter() {
+                let fact = *fact;
+                kani_left.insert(fact);
+            }
             turn_facts.extend_in(counted_by, nikaia_std::block::place::Block);
             if binding_at.is_some() { turn_facts.push_in(nikaia_std::index::or(binding_at, || 0), nikaia_std::block::place::Block); }
             for fact in bounding_turn_bounds(walk, &mut inner, &steps, t) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
@@ -7612,6 +7777,14 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         let later = walk.arena.and(vec![past_low, set]);
         let fact = walk.arena.or(vec![first, later]);
         bounding_push(&walk, &mut inner, fact);
+    }
+    if context.kani {
+        let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for binding in bindings.iter() {
+            let binding = *binding;
+            bound.insert(nikaia_std::block::Text::from(words.resolve(binding).to_string()));
+        }
+        bounding_kani_loop(walk, bounding_kani_key(iter), &inner.facts, &changed, &kani_left, &bound, &BoundsKaniNames { turn: kani_turn, turn_spelled: Some(String::from("(kani::index as i128)")), first: kani_first });
     }
     let mut classed: Option<String> = None;
     if bindings.len() == 1 && !counted {

@@ -2041,6 +2041,11 @@ impl EmitState {
 					&& self.kani_all_proved(written, body) {
 					harness = emit_kani_harness(world, emitted, params, args)
 				}
+				// The loops of its body Kani unwinds, reported by its harness
+				// (ADR-proof-kani-v1 D5, #3869).
+				let kani_outer = walk.kani_function.clone()
+				let kani_before = walk.kani_unwound.len()
+				walk.kani_function = emitted.clone()
 				let mut pending: String? = null
 				// **A function that cuts boxes reads the running block once**
 				// (#3865, `emit_here_functions`): under its name it hands the
@@ -2242,8 +2247,21 @@ impl EmitState {
 						out.push("\n")
 					},
 				}
+				let mut unwound: Vec[String] = []
+				for at in kani_before..<walk.kani_unwound.len() {
+					unwound.push(walk.kani_unwound[at].clone())
+				}
+				walk.kani_unwound.truncate(kani_before)
+				walk.kani_function = kani_outer
 				match harness {
-					text => out.push(text),
+					text => {
+						if text.starts_with("#[cfg(kani)]") {
+							for line in unwound {
+								out.push(f"// unwound: {emitted}: {line}\n")
+							}
+						}
+						out.push(text)
+					},
 					null => {},
 				}
 			},
@@ -3396,7 +3414,7 @@ fn emit_kani_harness(
 		}
 	}
 	let call = handed.join(", ")
-	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
 }
 
 /// **Kani's value of one argument and how it is handed**, by the type's

@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "3.2"
+pub comptime WALK_VERSION: ref String = "3.3"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -78,6 +78,9 @@ pub struct BoundsAllProven {
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
 	/// D5, `rules_report`), where `--asserts` asked for them; empty else.
 	pub rules: Vec[String],
+	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
+	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
+	pub kani_loops: collections::BTreeMap[i64, String],
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
@@ -104,6 +107,7 @@ pub fn bounds_proven(
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
+	kani: bool,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	file: ref String,
@@ -121,11 +125,59 @@ pub fn bounds_proven(
 	// and the walk is done once more from those rules, which then asks what
 	// every build after it asks.
 	let trial = keep("", 0, [], BP_RULES_MARK)
-	let mut run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, trace, rules_asked, file, seeds, read, ask, ask_in, keep, counted, folded)
+	let mut run = bp_proven_run(
+		program,
+		words,
+		beside,
+		foreign,
+		taken,
+		handed,
+		found,
+		returned,
+		facts,
+		ledgers,
+		nonnegative,
+		through_loops,
+		kani,
+		trace,
+		rules_asked,
+		file,
+		seeds,
+		read,
+		ask,
+		ask_in,
+		keep,
+		counted,
+		folded,
+	)
 	if trial && run.unseeded {
 		keep("", 0, [], BP_RULES_BACK)
 		let more = bp_seeds_with(seeds, run.seen)
-		run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, trace, rules_asked, file, more, read, ask, ask_in, keep, counted, folded)
+		run = bp_proven_run(
+			program,
+			words,
+			beside,
+			foreign,
+			taken,
+			handed,
+			found,
+			returned,
+			facts,
+			ledgers,
+			nonnegative,
+			through_loops,
+			kani,
+			trace,
+			rules_asked,
+			file,
+			more,
+			read,
+			ask,
+			ask_in,
+			keep,
+			counted,
+			folded,
+		)
 	}
 	if !run.seen.is_empty() {
 		keep("", 0, run.seen, BP_RULES_KEEP)
@@ -158,6 +210,7 @@ fn bp_proven_run(
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
+	kani: bool,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	file: ref String,
@@ -182,6 +235,7 @@ fn bp_proven_run(
 		across: collections::BTreeMap(),
 		trace: [],
 		rules: [],
+		kani_loops: collections::BTreeMap(),
 	}
 	let mut context = bp_context(
 		program,
@@ -193,6 +247,7 @@ fn bp_proven_run(
 		ledgers,
 		nonnegative,
 		through_loops,
+		kani,
 		trace,
 		read,
 	)
@@ -746,6 +801,7 @@ pub fn bounds_found(
 		ledgers,
 		none,
 		true,
+		false,
 		lines,
 		read,
 	)
@@ -829,6 +885,7 @@ fn bp_context(
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
+	kani: bool,
 	trace: ref Vec[i64],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> BoundsContext {
@@ -880,6 +937,7 @@ fn bp_context(
 		whole_arms: facts.whole_arms.clone(),
 		array_lengths: facts.array_lengths.clone(),
 		through_loops: through_loops,
+		kani: kani,
 		trace: trace.clone(),
 		decided: bp_decided(program, words, facts.comptime_values),
 		computed: bp_computed(program, words, facts.comptime_values),
@@ -1350,6 +1408,9 @@ fn bp_add(mut out: BoundsAllProven, walked: ref BoundsProven) {
 		if !out.trace.contains(row) {
 			out.trace.push(row.clone())
 		}
+	}
+	for (at, invariant) in walked.kani_loops {
+		out.kani_loops.insert(at, invariant.clone())
 	}
 }
 
