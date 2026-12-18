@@ -59,6 +59,18 @@ pub struct SvParams {
 	gcd_test: bool,
 	cut_kind: String,
 	cut_rounds: i64,
+	/// The cut families of a final check (#4017, `SvSimplex.cut_family`):
+	/// `"gomory"`, `"hermite"`, `"both"` (Z3's turns within one search,
+	/// `hermite_period`) or `"turns"` (`sv_strategy_turns`: the search under
+	/// each in turn, on a conjunction; Gomory's cuts alone with a
+	/// disjunction). `"turns"`: on the QF_LIA set at 10 s the six
+	/// `cut_lemma` files none of the others closes all, `"hermite"` lost three
+	/// files Gomory's cuts close, `"both"` the `cut_lemma` files again.
+	cut_family: String,
+	/// Of the splits of a family with the Hermite step, every
+	/// `hermite_period`-th is one along the lattice, the others are on a
+	/// column (`SvSimplex.hermite_period`).
+	hermite_period: i64,
 	/// Whether a final check tries the unit cube test before its first cut
 	/// or split (ADR-solver-reformulation-v1 D3 step 1). Off: on the QF_LIA
 	/// set at 10 s it gained 4 files and lost 9 (#4016), since a cube found
@@ -90,7 +102,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-3",
+		version: "sv-params-4",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -104,6 +116,8 @@ fn sv_params() -> SvParams {
 		gcd_test: true,
 		cut_kind: "gmi",
 		cut_rounds: 8,
+		cut_family: "turns",
+		hermite_period: 1,
 		cube: false,
 		lineality: "both",
 		lineality_cases: 1048576,
@@ -136,6 +150,13 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			return false
 		}
 		p.cut_kind = value.clone()
+		return true
+	}
+	if name == "cut_family" {
+		if value != "gomory" && value != "hermite" && value != "both" && value != "turns" {
+			return false
+		}
+		p.cut_family = value.clone()
 		return true
 	}
 	if name == "lineality" {
@@ -193,6 +214,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.lineality_cases = n
 	} else if name == "cut_rounds" {
 		p.cut_rounds = n
+	} else if name == "hermite_period" && n > 0 {
+		p.hermite_period = n
 	} else if name == "dense_width" {
 		p.dense_width = n
 	} else if name == "dense_share" && n <= 1000 {
@@ -332,6 +355,12 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 		p.walk_after = false
 		return p
 	}
+	// The cut families take turns on a conjunction only (#4017): with a
+	// disjunction the search's own splits and Gomory's cuts close it, and
+	// the lattice's turns only cost (`ring_2exp4_5vars_3ite_unsat`).
+	if p.cut_family == "turns" && f.disjunctions > 0 {
+		p.cut_family = "gomory"
+	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
 		p.pipeline = "walk-first"
@@ -356,6 +385,10 @@ fn sv_strategy_simplex(names: Vec[String], p: ref SvParams) -> SvSimplex {
 	sx.gcd_test = p.gcd_test
 	sx.cut_kind = p.cut_kind.clone()
 	sx.cut_rounds = p.cut_rounds
+	// The turns' passes before them (the lineality pass) search under
+	// Gomory's cuts, as before #4017.
+	sx.cut_family = if p.cut_family == "turns" { "gomory" } else { p.cut_family.clone() }
+	sx.hermite_period = p.hermite_period
 	sx.cube = p.cube
 	return sx
 }
@@ -829,6 +862,71 @@ fn sv_strategy_lineality(
 	return tried
 }
 
+/// **The cut families' turns** (#4017): the search of `cnf` under the
+/// Hermite step (`cut_family` `"hermite"`), then under Gomory's cuts
+/// (`"gomory"`), each from the start, under a case limit that starts at
+/// 1024 and grows fourfold a round, until one answers or `budget` is
+/// spent. Each family closes queries the other does not within the
+/// budget: the lattice's splits the `cut_lemma` files Gomory's cuts drive
+/// into `BigInt`, the cuts the bounded systems the lattice's splits do not
+/// end. A family whose search ends unknown short of its limit has no turn
+/// again.
+fn sv_strategy_turns(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	cnf: ref SvCnf,
+	p: ref SvParams,
+	phases: ref Vec[bool],
+) -> SvEngineRun {
+	let mut families: Vec[SvParams] = []
+	for family in ["gomory", "hermite"] {
+		let mut q = p.clone()
+		q.cut_family = family.clone()
+		families.push(q)
+	}
+	let mut open = [true, true]
+	let mut last = sv_engine_unknown(LgUnknown::TooManyCases, 0)
+	let mut spent = 0
+	let mut limit: i64 = 1024
+	while spent < budget.cases {
+		let mut searched = false
+		let mut i = 0
+		while i < families.len() && spent < budget.cases {
+			if open[i] {
+				searched = true
+				let mut share = budget
+				// Gomory's cases cost more where its cuts leave `i64`.
+				let turn = if i == 0 { limit / 16 } else { limit }
+				share.cases = turn.min(budget.cases - spent)
+				let mut run = sv_smt_search_cnf(arena, facts, goal, share, cnf, families[i], phases)
+				spent += run.work
+				let more = match run.driven {
+					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,
+					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::Overflow }) => {
+						open[i] = false
+						true
+					},
+					else => false,
+				}
+				run.work = spent
+				if !more {
+					return run
+				}
+				last = run
+			}
+			i += 1
+		}
+		if !searched {
+			break
+		}
+		limit = limit.checked_mul(4) ?? break
+	}
+	last.work = spent
+	return last
+}
+
 /// **The pipeline** `p` on `cnf`, within `budget`: the walk first where
 /// `p` says so, the search, the walk after an unknown search.
 fn sv_strategy_run(
@@ -898,7 +996,11 @@ fn sv_strategy_run(
 	if !ran {
 		let mut left = budget
 		left.cases = budget.cases - spent
-		run = sv_smt_search_cnf(arena, facts, goal, left, cnf, p, phases)
+		run = if p.cut_family == "turns" {
+			sv_strategy_turns(arena, facts, goal, left, cnf, p, phases)
+		} else {
+			sv_smt_search_cnf(arena, facts, goal, left, cnf, p, phases)
+		}
 	}
 	run.work += spent
 	if first != "" {
@@ -1014,7 +1116,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-3",
+		"parameters sv-params-4",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
