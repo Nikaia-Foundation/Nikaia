@@ -138,9 +138,13 @@ fn grown_here<T>(ptr: *mut T, len: usize, capacity: usize, more: usize) -> (*mut
     // A `Vec` with room grows, never allocates afresh, and [`Address`]'s
     // growth asks the address itself: asking it here first as well
     // (`Where::of`) looked twice (#3596). Only an empty one reads its mark.
+    // An empty one of no mark is outside, and grows with the global
+    // allocator itself, not through [`Where`]'s branches (#4060).
     if capacity == 0 {
-        let at = Where::marked(ptr).unwrap_or(Where::Outside);
-        grown(ptr, len, capacity, at, more)
+        match Where::marked(ptr) {
+            Some(at) => grown(ptr, len, capacity, at, more),
+            None => grown(ptr, len, capacity, crate::place::Outside, more),
+        }
     } else {
         grown(ptr, len, capacity, Address, more)
     }

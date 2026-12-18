@@ -389,12 +389,7 @@ impl<T> Drop for PlacedVec<T> {
         }
         if self.cap != 0 && size_of::<T>() != 0 {
             // SAFETY: `cap` elements' memory of `Address`, as `Vec` frees it.
-            unsafe {
-                free(
-                    self.ptr.cast(),
-                    Layout::from_size_align_unchecked(size_of::<T>() * self.cap, align_of::<T>()),
-                )
-            }
+            unsafe { free(self.ptr.cast(), size_of::<T>() * self.cap, align_of::<T>()) }
         }
     }
 }
@@ -405,14 +400,17 @@ impl<T> Drop for PlacedVec<T> {
 ///
 /// # Safety
 ///
-/// As `Allocator::deallocate`, and `layout`'s size is not 0: told to the
-/// global free, which else checks it again (two instructions a text).
+/// As `Allocator::deallocate` of the layout of `size` and `align`, and
+/// `size` is not 0: told to the global free, which else checks it again (two
+/// instructions a text). The size and alignment come apart, in the global
+/// free's order, so a free sent there moves no register (#4060: a `Layout`
+/// came as alignment and size, three moves a free).
 #[inline(never)]
-unsafe fn free(ptr: NonNull<u8>, layout: Layout) {
+unsafe fn free(ptr: NonNull<u8>, size: usize, align: usize) {
     // SAFETY: the caller's.
     unsafe {
-        std::hint::assert_unchecked(layout.size() != 0);
-        Address.deallocate(ptr, layout)
+        std::hint::assert_unchecked(size != 0);
+        Address.deallocate(ptr, Layout::from_size_align_unchecked(size, align))
     }
 }
 
