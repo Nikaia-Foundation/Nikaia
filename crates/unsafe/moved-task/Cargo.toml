@@ -2,7 +2,7 @@
 name = "moved-task"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 license = "Apache-2.0"
 description = "A pausing task that shares nothing, handed over to be polled on the pool as a whole, where the compiler has proved it shares nothing with what stays behind."
 publish = false

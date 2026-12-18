@@ -83,6 +83,10 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let in_head = head.starts_with("if ") || head.starts_with("while ") || head.starts_with("} else if ");
         if word == "let" && (prev == "if" || prev == "while") || word == "is" && in_head && lists(&error.expected, "`{`") { return Some(reading_at(at, &word, "A condition can't bind a name: `match` binds the value an enum or a `T?` holds.", "Write `match x { ... }`, or test a `T?` with `x != null`.")); }
     }
+    if has_found && found_word == "let" {
+        let constant = a_top_level_let(c, at, &before, &mut *stops_at);
+        if constant.is_some() { return Some(reading_at(at, "let", &what_was_expected(error), &format!("A value at the top level of a file is a constant, written `{}`; `let` is for a name inside a function.", nikaia_std::index::or(constant.as_deref(), || "")))); }
+    }
     if !has_found && lists(&error.expected, "`\"`") {
         let open = unclosed_quote(&source);
         if open >= 0 { return Some(reading_at(open, "\"", "This string is never closed.", "End it with `\"` where the text is meant to stop.")); }
@@ -162,6 +166,22 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         }
     }
     None
+}
+
+pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl FnMut(&str) -> i64) -> Option<String> {
+    if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 { return None; }
+    let mut end = at;
+    while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    let __nikaia_held_1 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 3) }, end);
+    let mut rest = __nikaia_held_1.trim();
+    if rest.starts_with("mut ") {
+        rest = nikaia_std::index::or(rest.strip_prefix("mut "), || "");
+        rest = rest.trim_start();
+    }
+    let constant = format!("comptime {}", rest);
+    let changed = format!("{}{}{}", upto(c, at), constant, slice(c, end, c.len() as i64));
+    if !parses_further(&changed, at + constant.len() as i64, &mut *stops_at) { return None; }
+    Some(constant)
 }
 
 pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at: i64, stops_at: &mut impl FnMut(&str) -> i64) -> Option<String> {

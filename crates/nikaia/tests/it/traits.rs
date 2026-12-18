@@ -607,7 +607,7 @@ fn the_send_bound_follows_the_setting() {
 ///
 /// The floor is measured ([ADR-305](../../../docs/specification/adr/adr-305.md)).
 /// The build compares `rustc --version` against it before handing anything to
-/// Cargo, because Cargo's own *package requires rustc 1.88 or newer* names a
+/// Cargo, because Cargo's own *package requires rustc 1.96 or newer* names a
 /// package the author never wrote — [Part III
 /// C.1](../../../docs/specification/30-nikaia-tooling.md)'s class.
 ///
@@ -616,7 +616,7 @@ fn the_send_bound_follows_the_setting() {
 /// on a reading failure would refuse a correct toolchain (C.4).
 #[test]
 fn the_rust_floor_is_one_constant_and_this_toolchain_clears_it() {
-    assert_eq!(nikaia::emit::RUST_FLOOR, "1.88");
+    assert_eq!(nikaia::emit::RUST_FLOOR, "1.96");
     assert!(
         orchestrator::project::toolchain_is_new_enough(nikaia::emit::RUST_FLOOR).is_ok(),
         "the toolchain the tests run on clears the floor the emitter writes"

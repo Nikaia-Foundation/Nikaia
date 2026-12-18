@@ -1,0 +1,5 @@
+exit 1
+Error: running `cargo build`: no such file or directory: cargo
+  Nikaia builds through the Rust toolchain, and `cargo` was not found on the PATH. Install Rust with rustup, or add `~/.cargo/bin` to the PATH.
+exit 1
+Error: running `cargo build`: permission denied: TMP/empty/notexec

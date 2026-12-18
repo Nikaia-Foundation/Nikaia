@@ -2,7 +2,7 @@
 name = "nikaia-compiler"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 
 # **The compiler's Nikaia as a crate of its own** (ADR-294, #3660): the
 # `.nika` files of `src/` and what `nikaia lower-std` wrote of them

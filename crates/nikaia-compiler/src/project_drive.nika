@@ -14,6 +14,7 @@
 use std::env
 use std::fs
 use std::hash
+use std::io
 use std::path
 use std::process
 
@@ -1314,6 +1315,22 @@ fn project_drive_cargo_program() -> String sync {
 	return env::var("CARGO") ?? "cargo"
 }
 
+/// **Why `cargo command` did not start**, as the refusal says it: the error
+/// of `process::run`, and, when the program was not found, what is missing
+/// and where it usually lives, since a Nikaia installation requires a stable
+/// Rust toolchain (Part III, *Prerequisites*) and a fresh rustup install
+/// whose `~/.cargo/bin` the shell has not picked up yet is the common case
+/// (#4052). Every other failure is said as it is.
+fn project_drive_cargo_failed(command: ref String, error: io::IoError) -> String {
+	let said = f"running `{command}`: {error}"
+	match error {
+		io::IoError::NotFound(_) => {
+			return f"{said}\n  Nikaia builds through the Rust toolchain, and `cargo` was not found on the PATH. Install Rust with rustup, or add `~/.cargo/bin` to the PATH."
+		},
+		else => return said,
+	}
+}
+
 /// A program's exit code as Cargo's caller reads it: `1` for one ended by a
 /// signal, which has none, since claiming success is the one answer that
 /// must not be given.
@@ -1355,7 +1372,7 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 		env_remove: cargo.unset.clone(),
 		stderr: process::Stream::Inherited,
 	) catch {
-		throw ProjectDriveRefusal::Failed(f"running `cargo {verb}`: {error}")
+		throw ProjectDriveRefusal::Failed(project_drive_cargo_failed(f"cargo {verb}", error))
 	}
 	return (project_drive_exit_code(ran.code), ran.stdout.clone())
 }
@@ -1383,7 +1400,7 @@ fn project_drive_cargo_run[H: ProjectDriveHost](
 		stdout: process::Stream::Inherited,
 		stderr: process::Stream::Inherited,
 	) catch {
-		throw ProjectDriveRefusal::Failed(f"running `cargo run`: {error}")
+		throw ProjectDriveRefusal::Failed(project_drive_cargo_failed("cargo run", error))
 	}
 	return project_drive_exit_code(ran.code)
 }
@@ -2159,8 +2176,8 @@ pub fn project_drive_ran(record: ref fs::Path, key: String) -> (fs::Path, String
 	}
 	if (fs::read_to_string(slot_dir.join("key"), fs::Root::Anywhere) catch { return null })
 		!= lines[2] {
-			return null
-		}
+		return null
+	}
 	let mut at = 4
 	while at < lines.len() && lines[at].starts_with("file ") {
 		let parts: Vec[String] = (lines[at].strip_prefix("file ") ?? "").splitn(

@@ -2,7 +2,7 @@
 name = "text-key"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 license = "Apache-2.0"
 description = "Whether a key type is text, decided per type when compiling, and its bytes where it is."
 publish = false
