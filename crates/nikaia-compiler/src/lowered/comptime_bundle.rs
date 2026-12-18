@@ -259,7 +259,8 @@ pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &Co
         Some(bundle) => { return Ok(bundle); },
     }
     let bundle = comptime_bundle_bundle_of(&flavour, host).await?;
-    let mut text = format!("{}\n{}\n{}\n", fingerprint, nikaia_std::fs::path::display(&(bundle.dylib)), nikaia_std::fs::path::display(&(bundle.libdir)));
+    let stamped = comptime_bundle_digest(&bundle.stamp);
+    let mut text = format!("{} {}\n{}\n{}\n", fingerprint, stamped, nikaia_std::fs::path::display(&(bundle.dylib)), nikaia_std::fs::path::display(&(bundle.libdir)));
     for (name, rlib) in bundle.rlibs.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{}={}\n", name, nikaia_std::fs::path::display(&(rlib)))); }; }
     for dir in bundle.deps.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{}\n", nikaia_std::fs::path::display(&(dir)))); }; }
     comptime_bundle_write_if_changed(&record, &text, &host.unique_beside(&record)).await?;
@@ -340,12 +341,14 @@ pub(crate) fn comptime_bundle_tree_of(text: &str) -> Option<fs::Path> {
 
 pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Option<ComptimeBundle> {
     let lines: Vec<&str> = nikaia_std::text::text_lines(&text).collect::<Vec<_>>();
-    if lines.len() < 3 || *unsafe { nikaia_std::proven::read(&lines, (0) as usize) } != fingerprint { return None; }
+    if lines.len() < 3 { return None; }
+    let (head, stamped) = match (*unsafe { nikaia_std::proven::read(&lines, (0) as usize) }).split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if AsRef::<str>::as_ref(&(head)) != AsRef::<str>::as_ref(&(fingerprint)) { return None; }
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple20715| {
-        let (name, rlib) = __nikaia_tuple20715;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple21387| {
+        let (name, rlib) = __nikaia_tuple21387;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
@@ -355,6 +358,7 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
         Ok(value) => value,
         Err(_error) => { return None; },
     };
+    if AsRef::<str>::as_ref(&(comptime_bundle_digest(&stamp))) != AsRef::<str>::as_ref(&(stamped)) { return None; }
     Some(ComptimeBundle { dylib, rlibs, deps, stamp, libdir })
 }
 
