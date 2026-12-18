@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/kani/issue-3869.md 35230675 198 34828882 281035 120368
+/home/user/Nikaia/docs/briefs/kani/issue-3671.md 1186351 16 1145441 32653 8227
+/home/user/Nikaia/docs/briefs/kani/issue-2554.md 5832503 87 5631615 148393 52329
