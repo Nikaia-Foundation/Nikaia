@@ -93,6 +93,14 @@ many, taken in the order of a breadth-first walk over shared variables that
 starts at an end of the component (the last XOR a first walk from its first
 XOR reaches, as in Cuthill-McKee): neighbouring XORs land in one block
 whatever the order of the input, and a chain is cut into pieces of itself.
+Blocks cut only where they share few variables: when the variables of the
+blocks, each counted once per block, exceed the component's by more than half
+of them (an expander, as random XORs couple), the component stays one matrix,
+as long as its rows times its columns plus rows stay within 2^30 bits (128
+MiB). A chain's blocks share about a fifth of its variables (Trivium-like
+instances of 2 000 to 75 000 variables: 0.18 to 0.22), random XORs of three
+over 12 000 variables 1.35; cut into blocks of 300 none of six such instances
+was solved in the measured runs (2026-12-18), kept whole each was in 5 to 20 s.
 Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
