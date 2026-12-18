@@ -1,0 +1,4 @@
+issue-4013: comment #4012
+issue-4014: Found: `for name in args { let mut file = name; let line = "bounds in a"; file = line.strip_prefix("bounds in ") ?? line; println(file) }` in `fn main() throws` after `let mut args: Vec[String] = []; for a in cli::args() { args.push(a) }` (use std::cli), `nikaia run p.nika -- r` on HEAD 39258294: NK1343 internal error, rustc `Expected reference &EitherText<'_> found reference &str`; the same assignment with `let mut file = args[0]` outside a loop draws NK1105 (help: `.clone()`), so this should draw NK1105 or compile; cause unknown, suspected the `for` binding's view type over `Vec[String]` slipping past the checker's NK1105 owned-vs-view assignment check
+issue-4014: filed #4033
+issue-4014: comment #4012
