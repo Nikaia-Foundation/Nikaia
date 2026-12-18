@@ -272,8 +272,8 @@ fn comptime_bundle_toolchain_held(text: String, outer: String) -> ComptimeBundle
 	let (inner, verbose) = after.split_once("\n") ?? return null
 	if verbose.is_empty()
 		|| inner != comptime_bundle_digest(comptime_bundle_toolchain_inner(sysroot)) {
-			return null
-		}
+		return null
+	}
 	return ComptimeBundleToolchain {
 		version: comptime_bundle_first_line(verbose),
 		verbose: verbose.clone(),
@@ -421,7 +421,8 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 		},
 	}
 	let bundle = comptime_bundle_bundle_of(flavour, host)
-	let mut text = f"{fingerprint}\n{bundle.dylib.display()}\n{bundle.libdir.display()}\n"
+	let stamped = comptime_bundle_digest(bundle.stamp)
+	let mut text = f"{fingerprint} {stamped}\n{bundle.dylib.display()}\n{bundle.libdir.display()}\n"
 	for (name, rlib) in bundle.rlibs {
 		text.push_str(f"{name}={rlib.display()}\n")
 	}
@@ -508,11 +509,24 @@ fn comptime_bundle_tree_of(text: ref String) -> fs::Path? {
 }
 
 /// The bundle a record names, where it is still the one it names: its
-/// fingerprint, library and toolchain directory, a line `name=rlib` for each
-/// crate it names, and then each directory its libraries are in (#2136).
+/// fingerprint and the digest of its stamp, library and toolchain directory,
+/// a line `name=rlib` for each crate it names, and then each directory its
+/// libraries are in (#2136).
+///
+/// **The library and its crates as they were when the record was written**:
+/// a `std` built again after the bundle (another build's flags in the shared
+/// tree, or a tree restored beside a record written elsewhere) leaves a
+/// bundle linked against the `std` it replaced, and every build-time program
+/// then failed with rustc's E0460 (`found possibly newer version of crate
+/// nikaia_std`). A stamp that changed sends the bundle back to Cargo, which
+/// builds it again where it is stale.
 fn comptime_bundle_read_record(text: String, fingerprint: String) -> ComptimeBundle? {
 	let lines: Vec[String] = text.lines().collect()
-	if lines.len() < 3 || lines[0] != fingerprint {
+	if lines.len() < 3 {
+		return null
+	}
+	let (head, stamped) = lines[0].split_once(" ") ?? return null
+	if head != fingerprint {
 		return null
 	}
 	let dylib: fs::Path = lines[1]
@@ -533,6 +547,9 @@ fn comptime_bundle_read_record(text: String, fingerprint: String) -> ComptimeBun
 		return null
 	}
 	let stamp = comptime_bundle_stamp_of(dylib, rlibs, libdir) catch { return null }
+	if comptime_bundle_digest(stamp) != stamped {
+		return null
+	}
 	return ComptimeBundle { dylib: dylib, rlibs: rlibs, deps: deps, stamp: stamp, libdir: libdir }
 }
 
