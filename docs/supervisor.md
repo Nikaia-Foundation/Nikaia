@@ -603,8 +603,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `ci-no-run` (no run after 15 minutes) or `ci-timeout` (3 hours) means look
   at the Actions page, then restart the driver. A lane whose pushes its own suite gates runs with
   `--ignore-ci-red`: a red CI line on `develop` no longer stops
-  it, and only its bump waits for green; the main lane runs
-  without it.
+  it, and only its bump waits for green. Since the lanes queue (#3826) a
+  red `develop` is the red lane's alone, so every other lane, the main lane
+  included, runs with it.
 * **Gaps and defects from reports** (owner, 2026-10-31; 2026-11-01): the
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
@@ -766,8 +767,9 @@ own driver run:
   in the form of the entries here: its `DIR`, its label and what it takes. A
   lane already described here is not described again. A lane without a
   session is idle, and its issues wait for one.
-* **Main lane, `docs/briefs/`: self-hosting moves only** (owner, 2026-10-31).
-  A batch holds at least two moves; the one exception is a fix-forward for a
+* **Main lane, `docs/briefs/selfhosting/`: self-hosting moves only** (owner,
+  2026-10-31; its own `DIR` since 2026-12-18, so the driver queues the
+  issues labelled `selfhosting`, the `DIR`'s last name). A batch holds at least two moves; the one exception is a fix-forward for a
   red `develop`. A compiler defect that blocks a move is fixed by the move's
   builder at once, as its own commit (owner, 2026-11-01: who finds it fixes
   it). Only one that does not fit the builder's time box, or needs a
