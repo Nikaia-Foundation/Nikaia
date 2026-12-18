@@ -174,6 +174,7 @@ impl SvReplay {
 				""
 			},
 			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
+			SvStep::XorGather(vars, odd, ids) => self.xor_gather(vars, odd, ids),
 		}
 	}
 
@@ -312,6 +313,89 @@ impl SvReplay {
 	}
 
 	/// `""` where every literal names an atom, else which does not.
+	/// The XOR over `vars` with parity `odd`, gathered from the clause
+	/// entries `ids` (at most 2^19 of them): every clause names each atom of
+	/// `vars` once and no other, their falsifying assignments are distinct
+	/// and of the other parity, and there are all 2^(k-1) of them.
+	fn xor_gather(ref mut self, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) -> String {
+		let k = vars.len()
+		if k == 0 || k > 20 {
+			return f"a gathered XOR has 1 to 20 atoms, not {k}"
+		}
+		let mut i = 0
+		while i < k {
+			if vars[i] as i64 >= self.atoms.len() {
+				return f"atom {vars[i]} does not exist"
+			}
+			if i > 0 && vars[i - 1] >= vars[i] {
+				return "its atoms are not ascending and each once"
+			}
+			i += 1
+		}
+		let half: i64 = 1 << (k - 1)
+		if ids.len() != half {
+			return f"{k} atoms need {half} clauses, not {ids.len()}"
+		}
+		let mut seen: Vec[bool] = []
+		for _ in 0..<(2 * half) {
+			seen.push(false)
+		}
+		for id in ids {
+			let at = id as i64
+			if at >= self.entries.len() {
+				return f"hint {id} is no earlier entry"
+			}
+			let mut mask: i64 = 0
+			let mut named: i64 = 0
+			let mut why = ""
+			match self.entries[at] {
+				SvEntry::Clause(lits) => {
+					if lits.len() != k {
+						why = f"clause {id} does not name the {k} atoms"
+					}
+					for l in lits {
+						let a = l / 2
+						let mut j = 0
+						while j < k && vars[j] != a {
+							j += 1
+						}
+						if j == k {
+							why = f"clause {id} names atom {a} outside the XOR"
+							break
+						}
+						named = named | (1 << j)
+						if l % 2 == 1 {
+							mask = mask | (1 << j)
+						}
+					}
+				},
+				else => { why = f"hint {id} is no clause" },
+			}
+			if why != "" {
+				return why
+			}
+			if named != 2 * half - 1 {
+				return f"clause {id} does not name the {k} atoms"
+			}
+			// The falsifying assignment sets exactly the negated atoms.
+			let mut parity = false
+			let mut m = mask
+			while m != 0 {
+				parity = !parity
+				m = m & (m - 1)
+			}
+			if parity == odd {
+				return f"clause {id} forbids an assignment of the XOR's parity"
+			}
+			if seen[mask] {
+				return f"clause {id} forbids an assignment forbidden before"
+			}
+			seen[mask] = true
+		}
+		self.entries.push(SvEntry::Xor(vars.clone(), odd))
+		return ""
+	}
+
 	fn lits_known(ref self, lits: ref Vec[u32]) -> String {
 		for l in lits {
 			if (l / 2) as i64 >= self.atoms.len() {
