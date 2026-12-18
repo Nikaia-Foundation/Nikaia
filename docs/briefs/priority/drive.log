@@ -1,0 +1,72 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4051/comments -F body=@<Brief queued: issue-4051, the brief, the footer>; write /home/user/Nikaia/docs/briefs/priority/issue-4051.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4051/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/priority/issue-4051.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/priority/issue-4051.md --dir docs/briefs/priority
+would run: append <date> issue-4051 <seconds from /home/user/Nikaia/docs/briefs/priority/issue-4051.md.posted to its run.json, else duration_ms> to docs/briefs/priority/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4051>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4051
+would run: append /home/user/Nikaia/docs/briefs/priority/issue-4051.md to docs/briefs/priority/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 1527
+BACKUP 40aa36d1 and docs/briefs/priority pushed to drive-backup/priority
+QUEUED #1608 priority
+QUEUED-FLAG +#4051
+QUEUED-FLAG +#4052
+QUEUED-FLAG +#4050
+QUEUED-FLAG +#1608
+BINS 40aa36d184e5 made
+builder done a182ef4c report /home/user/Nikaia/docs/briefs/priority/issue-4051.md.report.md cost 0.8716762 turns 8
+BACKUP a182ef4c and docs/briefs/priority pushed to drive-backup/priority
+BACKUP a182ef4c and docs/briefs/priority pushed to drive-backup/priority
+CLEANUP after the ledgers freed 2260 MB, 53419 MB free: target/ledger-target/fast/incremental 2597 MB, 0 stale sandboxes
+MERGE timing build 182s, round 1 build 0s, lower-std 231s, badges 1s, ledgers 200s, total 616s
+MERGE 4db4d92f re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 4db4d92f pulled 3 commits
+BINS 4db4d92f36aa made
+builder done e3ae4af6 report /home/user/Nikaia/docs/briefs/priority/issue-4052.md.report.md cost 1.3036391999999997 turns 46
+BACKUP e3ae4af6 and docs/briefs/priority pushed to drive-backup/priority
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 53658 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE d8d8a55a pulled 1 commits
+CLEANUP after the ledgers freed 1088 MB, 53639 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE d8d8a55a short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_top_level_let_is_told_it_is_a_comptime_constant nikaia_run_without_cargo_says_what_is_missing
+KNOWN timing 8 s
+SUITE d8d8a55a short checks green, develop pending at 83640ad4: pushed
+CLOSED #4052 on develop
+CLOSED #4051 on develop
+RELEASE CI d8d8a55a queued
+RELEASE BUMP 0.0.1791: 2 entries, #4051 #4052
+PUSHED d8d8a55a, release BUMP 0.0.1791: 2 entries, #4051 #4052
+WAKE PUSHED read=- do=nothing, the driver releases: PUSHED d8d8a55a, release BUMP 0.0.1791: 2 entries, #4051 #4052
+PROVED 754825d1 measuring beside the next batch, with the ledger step's compiler
+SUITE 754825d1 on develop, its CI run followed
+BACKUP 754825d1 and docs/briefs/priority pushed to drive-backup/priority
+SKIPPED #4059 issue-check: possible missing Needs #4059: #4059 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4060
+QUEUED-FLAG +#4059
+BINS 754825d10ee1 made
+builder done 3aa49460 report /home/user/Nikaia/docs/briefs/priority/issue-4050.md.report.md cost 1.2976290000000001 turns 48
+BACKUP 3aa49460 and docs/briefs/priority pushed to drive-backup/priority
+BACKUP 3aa49460 and docs/briefs/priority pushed to drive-backup/priority
+PROVED 0.0.1791 754825d1: indexes 4596/5463 84.13 %, operations 2114/3073 68.79 %, left 2181 (first measurement in /home/user/Nikaia/docs/briefs/priority/proved.log)
+SUITE 754825d1 red on develop suite_/_test_(ledgers): the red lane's
+BACKUP 3aa49460 and docs/briefs/priority pushed to drive-backup/priority
+MERGE skipped before the next issue: develop red at 754825d1
+BINS 3aa49460635a made
+builder done 3aa49460 report /home/user/Nikaia/docs/briefs/priority/issue-1608.md.report.md cost 0.31330699999999995 turns 7
+FOUND issue-1608: Found: the code reserved for #1608, NK1394, is taken: bebe05e18 (2026-12-15, "Warn with NK1394 where a value made for a call is lent to a pa...
+FILED #4063 issue-1608
+COMMENT #1608 issue-1608
+COMMENT #3823 issue-1608
