@@ -64,6 +64,12 @@ pub struct SvParams {
 	/// set at 10 s it gained 4 files and lost 9 (#4016), since a cube found
 	/// empty leaves the simplex at another vertex and the cuts after it differ.
 	cube: bool,
+	/// The lineality reduction run before the pipeline (#4016,
+	/// `sv_lineality_query`): `"none"`, `"bound"`, `"equality"` or
+	/// `"both"` (the equality and the bound by turns). Only its model is taken.
+	lineality: String,
+	/// The most cases the lineality pre-pass spends, under half the budget.
+	lineality_cases: i64,
 	/// The pick's thresholds: a query of unit clauses only whose atoms
 	/// average at least `dense_width` columns, of which at most
 	/// `dense_share` per mille are interval or difference atoms, looks
@@ -84,7 +90,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-2",
+		version: "sv-params-3",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -99,6 +105,8 @@ fn sv_params() -> SvParams {
 		cut_kind: "gmi",
 		cut_rounds: 8,
 		cube: false,
+		lineality: "both",
+		lineality_cases: 1048576,
 		dense_width: 4,
 		dense_share: 100,
 		steps: 0,
@@ -130,7 +138,18 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.cut_kind = value.clone()
 		return true
 	}
-	if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" || name == "cube" {
+	if name == "lineality" {
+		if value != "none" && value != "bound" && value != "equality" && value != "both" {
+			return false
+		}
+		p.lineality = value.clone()
+		return true
+	}
+	if name == "fast"
+		|| name == "pre"
+		|| name == "walk_after"
+		|| name == "gcd_test"
+		|| name == "cube" {
 		if value != "true" && value != "false" {
 			return false
 		}
@@ -170,6 +189,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.pivot_limit = n
 	} else if name == "big_budget" && n > 0 {
 		p.big_budget = n
+	} else if name == "lineality_cases" {
+		p.lineality_cases = n
 	} else if name == "cut_rounds" {
 		p.cut_rounds = n
 	} else if name == "dense_width" {
@@ -386,6 +407,428 @@ fn sv_strategy_model(
 	}
 }
 
+// --- The lineality reduction (#4016, ADR-solver-reformulation-v1 D1) ---
+//
+// A direction `l` with `r·l = 0` for every atom's row `r` moves no atom:
+// each model `x` of the query gives the models `x + t·l` for every integer
+// `t`. Branch-and-bound wanders along such a direction (Bromberger's
+// `sat-unbd-sage` files: a polytope plus a one-dimensional lineality
+// space). Cutting it to one period keeps a model where there is one: with
+// `j` the column of least `|l_j|`, `0 <= x_j <= |l_j| - 1` ("bound"), or
+// `c·x = 0` for a `c` with `c·l = 1` ("equality"). The cut query is
+// searched first; only its model is taken, checked against the original
+// query (`lg_consistent_answer`), so the cut needs no proof step. Its
+// refutation or unknown is dropped and the query is searched as it is.
+
+/// The most columns a lineality direction is looked for among, past the
+/// ones a row of one open column fixes: the elimination is dense.
+fn sv_lineality_width() -> i64 {
+	return 256
+}
+
+/// The columns of `rows` no lineality direction moves: a column alone in a
+/// row, once the columns fixed so far are left out of it.
+fn sv_lineality_fixed(rows: ref Vec[SvRow], columns: i64) -> Vec[bool] {
+	let mut fixed: Vec[bool] = Vec(capacity: columns)
+	let mut uses: Vec[Vec[i64]] = Vec(capacity: columns)
+	for _ in 0..<columns {
+		fixed.push(false)
+		uses.push([])
+	}
+	let mut open: Vec[i64] = Vec(capacity: rows.len())
+	let mut queue: Vec[i64] = []
+	let mut r = 0
+	while r < rows.len() {
+		open.push(rows[r].cols.len())
+		for c in rows[r].cols {
+			if (c as i64) < columns {
+				uses[c as i64].push(r)
+			}
+		}
+		if rows[r].cols.len() == 1 {
+			queue.push(r)
+		}
+		r += 1
+	}
+	let mut next = 0
+	while next < queue.len() {
+		let row = queue[next]
+		next += 1
+		for c in rows[row].cols {
+			let col = c as i64
+			if col >= columns || fixed[col] {
+				continue
+			}
+			fixed[col] = true
+			for other in uses[col] {
+				open[other] -= 1
+				if open[other] == 1 {
+					queue.push(other)
+				}
+			}
+		}
+	}
+	return fixed
+}
+
+/// The index of the entry of `v` of least size that is not zero; `-1` for
+/// a zero vector.
+fn sv_lineality_least(v: ref Vec[i64]) -> i64 {
+	let mut best: i64 = -1
+	let mut size: i64 = 0
+	let mut i = 0
+	while i < v.len() {
+		if v[i] != 0 {
+			let a = v[i].checked_abs() ?? 9223372036854775807
+			if best < 0 || a < size {
+				best = i
+				size = a
+			}
+		}
+		i += 1
+	}
+	return best
+}
+
+/// **A lineality direction** of `rows` over `columns` columns: a primitive
+/// integral `l`, as a row (constant `0`), with `r·l = 0` for every row `r`;
+/// `null` where there is none, a step leaves `i64`, or more than
+/// `sv_lineality_width()` columns are free. The rows are brought to reduced
+/// echelon form over the free columns, fraction-free and each divided by its
+/// gcd (`sv_dense_eliminate`); `l` is the kernel vector of the first column
+/// without a pivot.
+fn sv_lineality(rows: ref Vec[SvRow], columns: i64) -> SvRow? {
+	let fixed = sv_lineality_fixed(rows, columns)
+	let mut free: Vec[u32] = []
+	let mut pos: Vec[i64] = Vec(capacity: columns)
+	let mut c = 0
+	while c < columns {
+		if fixed[c] {
+			pos.push(-1)
+		} else {
+			pos.push(free.len())
+			free.push(c.checked_u32() ?? return null)
+		}
+		c += 1
+	}
+	let width = free.len()
+	if width == 0 || width > sv_lineality_width() {
+		return null
+	}
+	let mut pivots: Vec[Vec[i64]] = []
+	let mut at: Vec[i64] = []
+	for r in rows {
+		let mut v: Vec[i64] = Vec(capacity: width)
+		for _ in 0..<width {
+			v.push(0)
+		}
+		let mut any = false
+		let mut i = 0
+		while i < r.cols.len() {
+			let col = r.cols[i] as i64
+			if col < columns && pos[col] >= 0 {
+				v[pos[col]] = r.ks[i]
+				any = true
+			}
+			i += 1
+		}
+		if !any {
+			continue
+		}
+		let mut k = 0
+		while k < pivots.len() {
+			if v[at[k]] != 0 {
+				v = sv_dense_eliminate(v, pivots[k], at[k]) ?? return null
+			}
+			k += 1
+		}
+		let j = sv_lineality_least(v)
+		if j < 0 {
+			continue
+		}
+		k = 0
+		while k < pivots.len() {
+			if pivots[k][j] != 0 {
+				pivots[k] = sv_dense_eliminate(pivots[k], v, j) ?? return null
+			}
+			k += 1
+		}
+		pivots.push(v)
+		at.push(j)
+		if pivots.len() == width {
+			return null
+		}
+	}
+	let mut f = 0
+	while f < width && at.contains(f) {
+		f += 1
+	}
+	// `x_f = t` and every pivot column `p·x_at + a·x_f = 0`: `t` the least
+	// multiple of each `|p / gcd(p, a)|`.
+	let mut t: i64 = 1
+	let mut k = 0
+	while k < pivots.len() {
+		let a = pivots[k][f]
+		if a != 0 {
+			let p = pivots[k][at[k]]
+			let g = sv_gcd(p, a) ?? return null
+			let need = (p / g).checked_abs() ?? return null
+			let h = sv_gcd(t, need) ?? return null
+			t = (t / h).checked_mul(need) ?? return null
+		}
+		k += 1
+	}
+	let mut l: Vec[i64] = Vec(capacity: width)
+	for _ in 0..<width {
+		l.push(0)
+	}
+	l[f] = t
+	k = 0
+	while k < pivots.len() {
+		let a = pivots[k][f]
+		if a != 0 {
+			let p = pivots[k][at[k]]
+			let g = sv_gcd(p, a) ?? return null
+			let times = (t / (p / g)).checked_mul(a / g) ?? return null
+			l[at[k]] = times.checked_neg() ?? return null
+		}
+		k += 1
+	}
+	let primitive = sv_reduced(l)
+	let mut out = SvRow { cols: [], ks: [], constant: 0 }
+	let mut i = 0
+	while i < width {
+		if primitive[i] != 0 {
+			out.cols.push(free[i])
+			out.ks.push(primitive[i])
+		}
+		i += 1
+	}
+	return out
+}
+
+/// `[g, s, t]` with `s·a + t·b = g` and `|g|` the gcd of `a` and `b`;
+/// `null` where a step leaves `i64`.
+fn sv_lineality_egcd(a: i64, b: i64) -> Vec[i64]? {
+	let mut r0 = a
+	let mut r1 = b
+	let mut s0: i64 = 1
+	let mut s1: i64 = 0
+	let mut t0: i64 = 0
+	let mut t1: i64 = 1
+	while r1 != 0 {
+		let q = r0 / r1
+		let r2 = r0.checked_sub(q.checked_mul(r1) ?? return null) ?? return null
+		let s2 = s0.checked_sub(q.checked_mul(s1) ?? return null) ?? return null
+		let t2 = t0.checked_sub(q.checked_mul(t1) ?? return null) ?? return null
+		r0 = r1
+		r1 = r2
+		s0 = s1
+		s1 = s2
+		t0 = t1
+		t1 = t2
+	}
+	return [r0, s0, t0]
+}
+
+/// A row `c` (constant `0`) with `c·l = 1` for a primitive `l`, from the
+/// extended gcd of its entries, the least first; `null` where a step leaves
+/// `i64` or `l` is not primitive.
+fn sv_lineality_unit(l: ref SvRow) -> SvRow? {
+	let first = sv_lineality_least(l.ks)
+	if first < 0 {
+		return null
+	}
+	let mut cs: Vec[i64] = Vec(capacity: l.ks.len())
+	for _ in 0..<l.ks.len() {
+		cs.push(0)
+	}
+	cs[first] = 1
+	let mut g = l.ks[first]
+	let mut i = 0
+	while i < l.ks.len() && g != 1 && g != -1 {
+		if i != first {
+			let e = sv_lineality_egcd(g, l.ks[i]) ?? return null
+			let mut k = 0
+			while k < cs.len() {
+				cs[k] = cs[k].checked_mul(e[1]) ?? return null
+				k += 1
+			}
+			cs[i] = e[2]
+			g = e[0]
+		}
+		i += 1
+	}
+	if g != 1 && g != -1 {
+		return null
+	}
+	let mut out = SvRow { cols: [], ks: [], constant: 0 }
+	i = 0
+	while i < cs.len() {
+		if cs[i] != 0 {
+			out.cols.push(l.cols[i])
+			out.ks.push(if g == 1 { cs[i] } else { cs[i].checked_neg() ?? return null })
+		}
+		i += 1
+	}
+	return out
+}
+
+/// The rows `<= 0` that cut direction `l` to one period, by `kind`:
+/// `"bound"` `0 <= x_j <= |l_j| - 1` for the column `j` of least `|l_j|`,
+/// `"equality"` `c·x = 0` with `c·l = 1` (the bound where `|l_j|` is `1`,
+/// which says `x_j = 0` both ways); `null` where a step leaves `i64`.
+fn sv_lineality_cut(l: ref SvRow, kind: String) -> Vec[SvRow]? {
+	let j = sv_lineality_least(l.ks)
+	if j < 0 {
+		return null
+	}
+	let size = l.ks[j].checked_abs() ?? return null
+	if kind == "bound" || size == 1 {
+		let col = l.cols[j]
+		return [
+			SvRow { cols: [col], ks: [-1], constant: 0 },
+			SvRow { cols: [col], ks: [1], constant: 1 - size },
+		]
+	}
+	let c = sv_lineality_unit(l) ?? return null
+	let minus = sv_row_scale(c, -1) ?? return null
+	return [c, minus]
+}
+
+/// **The query `cnf` cut along its lineality space** by `kind`
+/// (`sv_lineality_cut`), a direction at a time until none is left or after
+/// eight; `null` where it has none (or a real column, or a step leaves
+/// `i64` at the first): the feature probe of the pre-pass. Each cut is an
+/// atom of its own and a unit clause.
+fn sv_lineality_query(cnf: ref SvCnf, kind: String) -> SvCnf? {
+	if cnf.query.reals.len() > 0 {
+		return null
+	}
+	let columns = cnf.query.columns as i64
+	let mut rows: Vec[SvRow] = []
+	for atom in cnf.query.atoms {
+		rows.push(atom.row.clone())
+	}
+	let mut out = cnf.clone()
+	let mut cuts = 0
+	while cuts < 8 {
+		let l = sv_lineality(rows, columns) ?? break
+		let made = sv_lineality_cut(l, kind) ?? break
+		for row in made {
+			let a = out.query.atoms.len().checked_u32() ?? return null
+			out.query.atoms.push(SvAtom { row: row.clone(), rel: SvRel::Le })
+			out.query.clauses.push([sv_lit(a, false)])
+			out.definition.push(false)
+			rows.push(row)
+		}
+		cuts += 1
+	}
+	if cuts == 0 {
+		return null
+	}
+	return out
+}
+
+/// The cuts the parameter `lineality` names, in the order they are tried.
+fn sv_lineality_kinds(setting: String) -> Vec[String] {
+	if setting == "both" {
+		return ["bound", "equality"]
+	}
+	if setting == "bound" || setting == "equality" {
+		return [setting]
+	}
+	return []
+}
+
+/// **The lineality pre-pass** of `p` on `cnf` (#4016): the query itself and
+/// each cut query of `p.lineality` searched in rounds, under a case limit
+/// that starts at 1024 and grows fourfold a round, taking turns, until the
+/// pass has spent `p.lineality_cases` or half the budget. A cut query's
+/// model is the answer, checked against the query itself
+/// (`lg_consistent_answer`); its refutation or log proves nothing about the
+/// query and closes it. The query's own search ended short of its limit is
+/// the search's run, as `sv_smt_search_cnf` gives it. Else, the work spent:
+/// `null` where the query has no lineality direction or a fast path takes
+/// it.
+fn sv_strategy_lineality(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	cnf: ref SvCnf,
+	p: ref SvParams,
+	phases: ref Vec[bool],
+) -> SvEngineRun? {
+	// A query a fast path decides is decided there at once (#4016).
+	if p.fast && sv_fast_applies(cnf) {
+		return null
+	}
+	let mut cuts: Vec[SvCnf] = []
+	for kind in sv_lineality_kinds(p.lineality) {
+		cuts.push(sv_lineality_query(cnf, kind) ?? break)
+	}
+	if cuts.len() == 0 {
+		return null
+	}
+	let cap = (budget.cases / 2).min(p.lineality_cases)
+	// Turn `i` is the cut query `i`, the last turn the query itself.
+	let mut open: Vec[bool] = []
+	for _ in cuts {
+		open.push(true)
+	}
+	open.push(true)
+	let own = cuts.len()
+	let none: Vec[bool] = []
+	let mut spent = 0
+	let mut limit: i64 = 1024
+	while spent < cap {
+		let mut searched = false
+		let mut i = 0
+		while i < open.len() && spent < cap {
+			if open[i] {
+				searched = true
+				let mut share = budget
+				share.cases = limit.min(cap - spent)
+				let run = if i == own {
+					sv_smt_search_cnf(arena, facts, goal, share, cnf, p, phases)
+				} else {
+					sv_smt_search_cnf(arena, facts, goal, share, cuts[i], p, none)
+				}
+				spent += run.work
+				let more = match run.driven {
+					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,
+					else => false,
+				}
+				let found = match run.driven {
+					SvDriven::Answer(LgAnswer::Refuted { .. }) => true,
+					else => false,
+				}
+				if i == own && !more || found {
+					return SvEngineRun {
+						driven: run.driven,
+						work: spent,
+						path: sv_strategy_path(if i == own { "" } else { "lineality" }, run.path),
+						carried: run.carried,
+						stats: run.stats,
+					}
+				}
+				if !more {
+					open[i] = false
+				}
+			}
+			i += 1
+		}
+		if !searched {
+			break
+		}
+		limit = limit.checked_mul(4) ?? break
+	}
+	let mut tried = sv_engine_unknown(LgUnknown::TooManyCases, spent)
+	tried.path = "lineality"
+	return tried
+}
+
 /// **The pipeline** `p` on `cnf`, within `budget`: the walk first where
 /// `p` says so, the search, the walk after an unknown search.
 fn sv_strategy_run(
@@ -403,7 +846,7 @@ fn sv_strategy_run(
 	let real = cnf.query.reals.len() > 0
 	let mut spent = 0
 	let mut phases: Vec[bool] = []
-	let mut first = ""
+	let mut first: String = ""
 	if p.pipeline == "walk-first" && !real {
 		// The walk's share is of the build-time budget at most: under a
 		// larger one (the rod's, #2090) it walks no further, and the search
@@ -429,9 +872,34 @@ fn sv_strategy_run(
 		phases = walk.phases.clone()
 		first = "walk"
 	}
-	let mut left = budget.clone()
-	left.cases = budget.cases - spent
-	let mut run = sv_smt_search_cnf(arena, facts, goal, left, cnf, p, phases)
+	// The lineality reduction after the walk's short share, before the
+	// search (#4016): a model of a cut query, or the search itself ended
+	// early, is the run; else the search goes on with the rest.
+	let mut rest = budget
+	rest.cases = budget.cases - spent
+	let early = sv_strategy_lineality(arena, facts, goal, rest, cnf, p, phases)
+	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
+	let mut ran = false
+	match early {
+		null => {},
+		cut => {
+			match cut.driven {
+				SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
+					spent += cut.work
+					first = sv_strategy_path(first, cut.path)
+				},
+				else => {
+					run = cut
+					ran = true
+				},
+			}
+		},
+	}
+	if !ran {
+		let mut left = budget
+		left.cases = budget.cases - spent
+		run = sv_smt_search_cnf(arena, facts, goal, left, cnf, p, phases)
+	}
 	run.work += spent
 	if first != "" {
 		run.path = sv_strategy_path(first, run.path)
@@ -512,7 +980,15 @@ test "each query's features pick its pipeline" {
 				"(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n",
 			),
 		),
-		("real", sv_walk_test_smt("sat", "Real", ["x", "y"], "(assert (< 0 x 1))\n(assert (= (+ x y) 2))\n")),
+		(
+			"real",
+			sv_walk_test_smt(
+				"sat",
+				"Real",
+				["x", "y"],
+				"(assert (< 0 x 1))\n(assert (= (+ x y) 2))\n",
+			),
+		),
 	]
 	let mut out: String = ""
 	for (name, text) in files {
@@ -538,7 +1014,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-2",
+		"parameters sv-params-3",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
@@ -549,7 +1025,12 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 test "a walk first walks no further under a budget above the build-time one" {
 	// Unsatisfiable, so the walk spends its whole share and the search
 	// proves it (#2090): `cases` above `lg_budget()` leaves the share as is.
-	let text = sv_walk_test_smt("unsat", "Int", ["x", "y"], "(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n")
+	let text = sv_walk_test_smt(
+		"unsat",
+		"Int",
+		["x", "y"],
+		"(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n",
+	)
 	let at = sv_line(text.clone(), "new:pipeline=walk-first")
 	let above = sv_line(text.clone(), "new:pipeline=walk-first,cases=1048576")
 	let below = sv_line(text, "new:pipeline=walk-first,cases=512")
