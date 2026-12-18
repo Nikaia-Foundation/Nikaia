@@ -89,8 +89,11 @@ on any other. The checker's cost is linear in the sizes of the XORs named.
 
 The XORs are split into the components of the variables they share, and a
 component of more than `max_rows` XORs (300 by default) into blocks of that
-many in the order of the input. Each block is a matrix of bit rows in reduced
-row echelon form, built once at level zero. Each row has two triggers, its
+many, taken in the order of a breadth-first walk over shared variables that
+starts at an end of the component (the last XOR a first walk from its first
+XOR reaches, as in Cuthill-McKee): neighbouring XORs land in one block
+whatever the order of the input, and a chain is cut into pieces of itself.
+Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
 moves there (the row is added to every other row holding that column). Then a
@@ -109,12 +112,33 @@ it was combined from, so its clause names one `XorSum` of them, cached until
 the row changes. The clauses are dropped at the next reduction, or at a restart
 once more than `keep_reasons` collected.
 
+### D5 — XORs that the clauses spell out are gathered, by a fourth proof step.
+
+A CNF file often encodes an XOR of `k` atoms as the `2^(k-1)` clauses over
+exactly those atoms that forbid every assignment of the other parity. Before
+the search (`sv_sat_xor_with`), the clauses of at most `gather` atoms (5 by
+default, `0` switches it off) are grouped by their set of atoms; a group that
+holds all `2^(k-1)` clauses of one parity becomes an XOR of the query, beside
+the `x` lines. The clauses stay: the search keeps them, the matrix adds the
+linear reasoning over them.
+
+* `XorGather(vars, odd, ids)` (text form `G{vars}/{0|1}/{ids}`): an XOR entry,
+  accepted where `vars` has 1 to 20 atoms, ascending, each once; `ids` names
+  `2^(k-1)` earlier clause entries; each names every atom of `vars` and no
+  other, once; each forbids an assignment of the other parity; and no two
+  forbid the same assignment. Then the clauses together forbid every
+  assignment of the other parity, so the XOR follows from them.
+
+The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
+20 atoms.
+
 ## 5. Consequences
 
 * The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
-  from the measuring rod (`xor[:rows=N,budget=N]`). Each answer is checked: a
+  from the measuring rod (`xor[:rows=N,budget=N,gather=N]`), and recovers the
+  short XORs a plain CNF spells out as clauses. Each answer is checked: a
   model on every clause and XOR, a refutation by `sv_check`.
-* The checker grows by three rules and one entry kind (an XOR); it stays under
+* The checker grows by four rules and one entry kind (an XOR); it stays under
   ADR-270 D5's 1 500 lines.
 * The log grows by one `XorClause` per explanation used and one `XorSum` per
   changed row used. The cost is accepted: it buys the certificate.
@@ -122,8 +146,14 @@ once more than `keep_reasons` collected.
 
 ## 6. What this does not decide
 
-* Recovering XORs that a CNF file encodes as clauses (CryptoMiniSat's XOR
-  finding); the dialect's `x` lines are the input for now.
-* Switching a matrix off where it does not pay, and choosing blocks by shared
-  variables rather than by input order.
+* Recovering XORs that a CNF file encodes with cut variables or across
+  subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
+* Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
+  matrix whose checks found an implication or a conflict in fewer than 1 in
+  100 of at least 20 000 was turned into plain rows at the next restart. It
+  cost the most where it struck: on a 1 200-row instance the conflicts rose
+  from 1 690 to 47 912 (1.4 s to 29.9 s), on a shuffled 9 800-row one from
+  8 678 to 11 513, and it saved nothing measurable elsewhere. A matrix that
+  rarely implies can still be the one that implies what matters, so the
+  count of its implications is not the rule; a better one is open.
 * XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).

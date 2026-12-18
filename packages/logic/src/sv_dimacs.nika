@@ -117,13 +117,25 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 /// components of at most `max_rows` XORs eliminated: `sat`, `unsat` or
 /// `unknown`, each answer checked - a model on every clause and XOR, a
 /// refutation by `sv_check` - else `wrong (why)`; where `stats`, the
-/// counters on a second line.
+/// counters on a second line. The XORs of up to five atoms the clauses
+/// spell out are gathered.
 pub fn sv_dimacs_line(source: String, budget: i64, max_rows: i64, stats: bool) -> String sync {
+	return sv_dimacs_line_with(source, budget, max_rows, 5, stats)
+}
+
+/// `sv_dimacs_line` gathering the XORs of up to `gather` atoms.
+pub fn sv_dimacs_line_with(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	stats: bool,
+) -> String sync {
 	let query = match sv_dimacs_read(source) {
 		SvDimacsRead::Query(q) => q,
 		SvDimacsRead::Failed(why) => return f"malformed ({why})",
 	}
-	let mut s = sv_sat_xor_of(query, max_rows) ?? return "unknown (overflow)"
+	let mut s = sv_sat_xor_with(query, max_rows, gather) ?? return "unknown (overflow)"
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -141,7 +153,7 @@ pub fn sv_dimacs_line(source: String, budget: i64, max_rows: i64, stats: bool) -
 		let a = s.stats
 		let g = s.gauss.stats
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}"
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: gathered {g.gathered}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}"
 	}
 	return out
 }

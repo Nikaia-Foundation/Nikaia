@@ -221,6 +221,7 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             if !sv_trim_mark_lits(lits, atom_need) { return false; }
             return sv_trim_mark_ids(ids, need, made);
         },
+        SvStep::XorGather(_, _, ids) => { return sv_trim_mark_ids(ids, need, made); },
         _ => { },
     }
     true
@@ -283,6 +284,7 @@ pub(crate) fn sv_trim_renamed(step: &SvStep, entry_of: &[u32], atom_of: &[u32], 
         SvStep::Extend(l, m, _) => { let m = *m; SvStep::Extend(sv_trim_row(l, column_of), m, column) },
         SvStep::XorSum(ids) => SvStep::XorSum(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ids.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |h| { *(&entry_of[nikaia_std::index::at(h as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         SvStep::XorClause(lits, ids) => SvStep::XorClause(sv_trim_lits(lits, atom_of), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ids.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |h| { *(&entry_of[nikaia_std::index::at(h as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        SvStep::XorGather(vars, odd, ids) => { let odd = *odd; SvStep::XorGather(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match vars.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |v| { *(&atom_of[nikaia_std::index::at(v as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), odd, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ids.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |h| { *(&entry_of[nikaia_std::index::at(h as i64)]) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })) },
         _ => step.clone(),
     }
 }
