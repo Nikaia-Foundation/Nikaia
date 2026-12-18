@@ -1,0 +1,38 @@
+// A function of the program that pauses, handed to a step by its name
+// (#2985), is the lambda that calls it: `map(p)`, `filter(pp)` and a method
+// by its path, `map(Scale::of)`, run their futures as their lambdas do.
+use std::time
+
+struct Scale {
+	by: i64,
+}
+
+impl Scale {
+	fn of(self) -> i64 {
+		time::sleep(0.millis())
+		return self.by * 10
+	}
+}
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4]
+	let total: i64 = xs.iter().map(p).sum()
+	println(f"{total}")
+	let even = xs.iter().filter(pp).count()
+	println(f"{even}")
+	let ys = xs.iter().map(p).collect()
+	println(f"{ys.len()} {ys[3]}")
+	let scales = [Scale { by: 1 }, Scale { by: 2 }]
+	let tens = scales.iter().map(Scale::of).collect()
+	println(f"{tens[0]} {tens[1]}")
+}

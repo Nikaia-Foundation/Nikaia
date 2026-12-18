@@ -57,6 +57,14 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
         }
+        let variant: Option<String> = walk.plain_variants.remove(&at);
+        if variant.is_some() {
+            out.push(nikaia_std::index::or(variant.as_deref(), || ""));
+            out.push("(");
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {

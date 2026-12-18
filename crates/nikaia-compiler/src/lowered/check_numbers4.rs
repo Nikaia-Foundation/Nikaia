@@ -46,6 +46,13 @@ pub(crate) fn number_branches(expr: &Expr) -> Option<Vec<&Expr>> {
             out.extend(match number_branches_of_block(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { out.extend(match number_branches_of_value(&arm.body) { Some(__nikaia_value) => __nikaia_value, None => return None }); } },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Expr::Closure { params, body, .. } => {
+                if !params.is_empty() { return None; }
+                out.extend(match number_branches_of_block(body) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            },
+            _ => { return None; },
+        }; },
         _ => { return None; },
     }
     Some(out)
@@ -65,6 +72,7 @@ pub(crate) fn literals_in(expr: &Expr) -> Vec<(i64, Integer)> {
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); out.extend(literals_in(expr)); },
         Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(literals_in(tail)); } },
         Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(literals_in(tail)); } },
+        Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(literals_in(tail)); } },
         _ => { },
     }
     out
@@ -229,6 +237,7 @@ impl CheckState {
             },
             Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_in(world, tail)); } },
             Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_in(world, tail)); } },
+            Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_in(world, tail)); } },
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if an_operation_of_one_type(op) {
@@ -268,6 +277,7 @@ impl CheckState {
             Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.a_method_of_a_number(receiver) && self.number_shaped(world, receiver) || self.flow.open_items.contains_key(&(id_of(expr) as i64)) || world.words.resolve(method) == "or_insert" && check_core_call_on_entry_values(self, world, receiver) >= 0 },
             Expr::If { .. } => self.a_choice_of_numbers(world, expr),
             Expr::Match { .. } => self.a_choice_of_numbers(world, expr),
+            Expr::Async(..) => self.a_choice_of_numbers(world, expr),
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); an_operation_of_one_type(op) && self.number_shaped(world, lhs) && self.number_shaped(world, rhs) },
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); (*op == UnaryOp::Neg || *op == UnaryOp::Not) && self.number_shaped(world, expr) },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); self.a_map_read_of_numbers(world, value, fallback) },

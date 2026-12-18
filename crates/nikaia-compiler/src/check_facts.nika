@@ -780,6 +780,9 @@ pub struct CheckFacts {
 	/// builds that stays (`held_whole`), and the caller reads the name
 	/// again, so the lowering writes `.clone()` and the caller keeps its own.
 	pub held_copies: collections::BTreeSet[i64],
+	/// **A list an eager `map` takes while its lambda reads it** (#2995), by
+	/// the receiver: the list handed over is a copy.
+	pub copied_receivers: collections::BTreeSet[i64],
 	/// **An `or_default()` whose value is a struct of defaults**, by the call:
 	/// the struct's name (ADR-collections-v4 D10). The language below has no `Default`
 	/// for it, so the lowering writes `or_insert_with` and the literal.
@@ -1729,6 +1732,7 @@ impl CheckFacts {
 			kept_paused_steps: collections::BTreeSet(),
 			owned_clones: collections::BTreeSet(),
 			held_copies: collections::BTreeSet(),
+			copied_receivers: collections::BTreeSet(),
 			defaulted_entries: collections::BTreeMap(),
 			filter_patterns: collections::BTreeSet(),
 			moving_lambdas: collections::BTreeSet(),

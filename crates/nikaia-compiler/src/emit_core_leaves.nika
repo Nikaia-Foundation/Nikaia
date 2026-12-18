@@ -1390,6 +1390,25 @@ impl EmitState {
 			) {
 				return
 			}
+			// **And two chains over a plain sequence** (#2996): each
+			// branch writes its chain into its variant.
+			if self.emit_plain_variants(walk, out, [a.clone(), b.clone()], "__NikaiaOneOf", false) {
+				self.emit_core_if_expr(
+					world,
+					walk,
+					out,
+					host,
+					condition,
+					then_block,
+					else_block,
+					depth,
+					flow,
+					scope,
+					tail,
+				)
+				out.push(" }")
+				return
+			}
 		}
 		self.note_owned_either_tails(world, walk, then_block, else_block, tail)
 		out.push("if ")
