@@ -37,6 +37,12 @@
 //   (`L - k <= 0 ∨ k + 1 - L <= 0`) and the clause of both.
 // * `Extend(l, m, q)`: the fresh column `q = ⌊l / m⌋` for `m > 0`, the two
 //   bounds `m·q - l <= 0` and `l - m·q - (m - 1) <= 0`.
+// * `XorInput(k)`: XOR constraint `k` of the query (ADR-solver-xor-v1): the
+//   atoms it names add up to its parity over GF(2).
+// * `XorSum(ids)`: the GF(2) sum of the XOR entries `ids`, kept as an XOR.
+// * `XorClause(lits, ids)`: the clause `lits`, implied by the sum of the XOR
+//   entries `ids`: it names every atom of the sum, and the one assignment
+//   that makes it false breaks the sum's parity.
 //
 // The *book* (`SvBook`) is the log with what the checker will know when it
 // replays it - the atoms and every bound entry's bound - so an engine and
@@ -68,6 +74,41 @@ pub struct SvQuery {
 	clauses: Vec[Vec[u32]],
 	columns: u32,
 	reals: Vec[u32],
+	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
+	xors: Vec[SvXor],
+}
+
+/// An XOR constraint (ADR-solver-xor-v1): the atoms `vars`, ascending and
+/// each once, are true an odd number of times where `odd`, else an even
+/// number.
+pub struct SvXor {
+	pub vars: Vec[u32],
+	pub odd: bool,
+}
+
+/// The XOR of the literals `lits` is true: their atoms ascending, each
+/// once (two of one atom cancel), the negations folded into the parity.
+pub fn sv_xor_of_lits(lits: ref Vec[u32]) -> SvXor sync {
+	let mut odd = true
+	let mut vars: Vec[u32] = []
+	for l in lits {
+		if l % 2 == 1 {
+			odd = !odd
+		}
+		vars.push(l / 2)
+	}
+	vars.sort()
+	let mut once: Vec[u32] = []
+	let mut i = 0
+	while i < vars.len() {
+		if i + 1 < vars.len() && vars[i] == vars[i + 1] {
+			i += 2
+			continue
+		}
+		once.push(vars[i])
+		i += 1
+	}
+	return SvXor { vars: once, odd: odd }
 }
 
 /// Whether `row` mentions a real column of `reals` (ADR-270 D27): such a
@@ -126,6 +167,9 @@ pub enum SvStep {
 	Round(u32, i64),
 	Split(SvRow, SvRow),
 	Extend(SvRow, i64, u32),
+	XorInput(u32),
+	XorSum(Vec[u32]),
+	XorClause(Vec[u32], Vec[u32]),
 }
 
 /// The literal of atom `a`, negated where `negated`.
@@ -298,6 +342,18 @@ impl SvLog {
 		return self.add(SvStep::Learn(lits, hints), 1)
 	}
 
+	fn xor_input(ref mut self, k: u32) -> u32 {
+		return self.add(SvStep::XorInput(k), 1)
+	}
+
+	fn xor_sum(ref mut self, ids: Vec[u32]) -> u32 {
+		return self.add(SvStep::XorSum(ids), 1)
+	}
+
+	fn xor_clause(ref mut self, lits: Vec[u32], ids: Vec[u32]) -> u32 {
+		return self.add(SvStep::XorClause(lits, ids), 1)
+	}
+
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}
@@ -358,6 +414,9 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::Round(_, _) => "round",
 		SvStep::Split(_, _) => "split",
 		SvStep::Extend(_, _, _) => "extend",
+		SvStep::XorInput(_) => "xor input",
+		SvStep::XorSum(_) => "xor sum",
+		SvStep::XorClause(_, _) => "xor clause",
 	}
 }
 

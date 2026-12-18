@@ -1,0 +1,6 @@
+// A `let` at the top level of a file is refused with a help naming the `comptime` form (#4051)
+let LIMIT: i64 = 65536
+
+fn main() throws {
+    print(LIMIT)
+}
