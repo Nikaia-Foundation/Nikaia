@@ -27,6 +27,8 @@ pub struct SvBound {
 pub enum SvEntry {
 	Clause(Vec[u32]),
 	Bound(SvBound),
+	/// An XOR over atoms, ascending, and its parity (ADR-solver-xor-v1).
+	Xor(Vec[u32], bool),
 	Gone,
 }
 
@@ -53,6 +55,16 @@ struct SvReplay {
 	value: Vec[i64],
 	/// Per entry, the step that made it, for what a lemma assumes.
 	walk: SvAssumes,
+	/// Per atom while an XOR sum is added up: whether it is in the sum so
+	/// far; all `false` between sums.
+	odd_in: Vec[bool],
+}
+
+/// An XOR sum's atoms, ascending, and parity, or why there is none.
+struct SvXorSum {
+	vars: Vec[u32],
+	odd: bool,
+	why: String,
 }
 
 /// A combination's result, or why there is none.
@@ -83,6 +95,7 @@ fn sv_check_from(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVe
 		refuted: false,
 		value: [],
 		walk: sv_assumes(),
+		odd_in: [],
 	}
 	for atom in query.atoms {
 		let why = replay.row_known(atom.row)
@@ -151,7 +164,130 @@ impl SvReplay {
 			SvStep::Round(id, d) => self.round(id, d),
 			SvStep::Split(le, ge) => self.split(le, ge),
 			SvStep::Extend(l, m, q) => self.extend(l, m, q),
+			SvStep::XorInput(k) => self.xor_input(query, k),
+			SvStep::XorSum(ids) => {
+				let sum = self.xor_sum(ids)
+				if sum.why != "" {
+					return sum.why
+				}
+				self.entries.push(SvEntry::Xor(sum.vars, sum.odd))
+				""
+			},
+			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
 		}
+	}
+
+	/// XOR `k` of the query: its atoms known, ascending, each once.
+	fn xor_input(ref mut self, query: ref SvQuery, k: u32) -> String {
+		let at = k as i64
+		if at >= query.xors.len() {
+			return f"the query has no XOR {k}"
+		}
+		let x = query.xors[at]
+		let mut i = 0
+		while i < x.vars.len() {
+			if x.vars[i] as i64 >= self.atoms.len() {
+				return f"atom {x.vars[i]} does not exist"
+			}
+			if i > 0 && x.vars[i - 1] >= x.vars[i] {
+				return "its atoms are not ascending and each once"
+			}
+			i += 1
+		}
+		self.entries.push(SvEntry::Xor(x.vars.clone(), x.odd))
+		return ""
+	}
+
+	/// The GF(2) sum of the XOR entries `ids`: its atoms ascending and its
+	/// parity, or why not where an id is no earlier XOR entry.
+	fn xor_sum(ref mut self, ids: ref Vec[u32]) -> SvXorSum {
+		let mut vars: Vec[u32] = []
+		let mut odd = false
+		while self.odd_in.len() < self.atoms.len() {
+			self.odd_in.push(false)
+		}
+		let mut met: Vec[u32] = []
+		let mut why = ""
+		for id in ids {
+			let at = id as i64
+			if at >= self.entries.len() {
+				why = f"hint {id} is no earlier entry"
+				break
+			}
+			match self.entries[at] {
+				SvEntry::Xor(xs, o) => {
+					if o {
+						odd = !odd
+					}
+					for v in xs {
+						if !self.odd_in[v as i64] {
+							met.push(v)
+						}
+						self.odd_in[v as i64] = !self.odd_in[v as i64]
+					}
+				},
+				else => {
+					why = f"hint {id} is no XOR"
+					break
+				},
+			}
+		}
+		met.sort()
+		for v in met {
+			if self.odd_in[v as i64] {
+				vars.push(v)
+				self.odd_in[v as i64] = false
+			}
+		}
+		return SvXorSum { vars: vars, odd: odd, why: why }
+	}
+
+	/// The clause `lits` from the sum of the XOR entries `ids`: every atom
+	/// of the sum is named by one of `lits`, and the assignment that makes
+	/// every literal false gives the sum the other parity.
+	fn xor_clause(ref mut self, lits: ref Vec[u32], ids: ref Vec[u32]) -> String {
+		let why = self.lits_known(lits)
+		if why != "" {
+			return why
+		}
+		let sum = self.xor_sum(ids)
+		if sum.why != "" {
+			return sum.why
+		}
+		let odd = sum.odd
+		while self.value.len() < self.atoms.len() {
+			self.value.push(0)
+		}
+		// Every literal false: atom `l / 2` true where `l` is a negation.
+		let mut result = ""
+		for l in lits {
+			let a = (l / 2) as i64
+			let v: i64 = if l % 2 == 1 { 1 } else { -1 }
+			if self.value[a] == -v {
+				result = f"atom {a} is named twice with both signs"
+			}
+			self.value[a] = v
+		}
+		let mut parity = false
+		for v in sum.vars {
+			let a = v as i64
+			if self.value[a] == 0 {
+				result = f"atom {v} of the sum is named by no literal"
+			}
+			if self.value[a] > 0 {
+				parity = !parity
+			}
+		}
+		for l in lits {
+			self.value[(l / 2) as i64] = 0
+		}
+		if result != "" {
+			return result
+		}
+		if parity == odd {
+			return "the clause's falsifying assignment satisfies the sum"
+		}
+		return self.add_clause(lits.clone())
 	}
 
 	/// `""` where every column of `row` exists, else which does not.
@@ -665,7 +801,7 @@ fn sv_check_test_units(atoms: Vec[SvAtom], columns: u32) -> SvQuery {
 		clauses.push([sv_check_test_pos(a)])
 		a += 1
 	}
-	return SvQuery { atoms: atoms, clauses: clauses, columns: columns, reals: [] }
+	return SvQuery { atoms: atoms, clauses: clauses, columns: columns, reals: [], xors: [] }
 }
 
 fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> String {
@@ -684,7 +820,13 @@ fn sv_check_test_clauses() -> SvQuery {
 		[sv_check_test_neg(0), sv_check_test_pos(1)],
 		[sv_check_test_neg(0), sv_check_test_neg(1)],
 	]
-	return SvQuery { atoms: [sv_check_test_le([1], 0), sv_check_test_le([0, 1], 0)], clauses: clauses, columns: 2, reals: [] }
+	return SvQuery {
+		atoms: [sv_check_test_le([1], 0), sv_check_test_le([0, 1], 0)],
+		clauses: clauses,
+		columns: 2,
+		reals: [],
+		xors: [],
+	}
 }
 
 fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {

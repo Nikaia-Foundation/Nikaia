@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1791 (Draft)
+**Version:** 0.0.1792 (Draft)
 **Date:** 2026-12-18
 
 ---
@@ -9,7 +9,7 @@
 
 Nikaia provides one command-line interface, `nikaia`. It builds and runs a project, manages its dependencies, formats its source and runs its tests.
 
-**Prerequisites.** A Nikaia installation requires a **stable** Rust toolchain and nothing else. The compiler emits stable Rust and hands it to `cargo`. It uses no unstable compiler feature and no `-Z` flag. A Nikaia installation, `std` and the emitted Rust require Rust **1.88 or newer**. The emitted Rust is Edition 2024 ([ADR-305](adr/adr-305.md)). The compiler writes that number as `rust-version` into every generated `Cargo.toml` and compares it with `rustc --version` before `cargo` runs. An older toolchain is refused before the backend runs.
+**Prerequisites.** A Nikaia installation requires a **stable** Rust toolchain and nothing else. The compiler emits stable Rust and hands it to `cargo`. It uses no unstable compiler feature and no `-Z` flag. A Nikaia installation, `std` and the emitted Rust require Rust **1.96 or newer**, measured by hand while the CI job that measures it is switched off. The emitted Rust is Edition 2024 ([ADR-305](adr/adr-305.md)). The compiler writes that number as `rust-version` into every generated `Cargo.toml` and compares it with `rustc --version` before `cargo` runs. An older toolchain is refused before the backend runs.
 
 ### 13.1. Project Structure
 `nikaia new my_project` writes a new directory, and refuses one that exists and is not empty: `nikaia.toml` with `name` and `version` only, `src/main.nika` printing `Hello, Nikaia!`, `tests/main.stdout` holding that line, and a `.gitignore` naming `target/`. A project holds:

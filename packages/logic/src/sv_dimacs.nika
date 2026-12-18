@@ -1,0 +1,164 @@
+// packages/logic/src/sv_dimacs.nika
+//
+// **DIMACS CNF with XOR lines** (ADR-solver-xor-v1): the reader of the
+// SAT core's input format and the run over it.
+//
+// * `p cnf VARS CLAUSES` heads the file; `c` lines are comments; a clause
+//   is its literals (`3`, `-7`) ended by `0`, and may span lines.
+// * An `x` line is one XOR constraint, the dialect CryptoMiniSat reads:
+//   `x1 -2 3 0` (or `x 1 -2 3 0`) says the XOR of the literals is true,
+//   so `x1 2 0` is `x1 ≠ x2` and `x-1 2 0` is `x1 = x2`. It stays an XOR
+//   (`SvXor`), never expanded into clauses.
+//
+// Variable `v` of the file is atom `v - 1` of the query, a Boolean atom
+// no theory reads (`0 <= 0`).
+
+use std::text
+
+/// What reading a DIMACS text gave: the query, or why there is none.
+pub enum SvDimacsRead {
+	Query(SvQuery),
+	Failed(String),
+}
+
+/// The literal of the DIMACS literal `n` (not `0`).
+fn sv_dimacs_lit(n: i64) -> u32 {
+	return if n > 0 { ((n - 1) * 2) as u32 } else { ((-n - 1) * 2 + 1) as u32 }
+}
+
+/// **Reads a DIMACS CNF text with XOR lines** into a query: its clauses and
+/// its XORs, over as many Boolean atoms as the header says (or the largest
+/// variable named, where that is more).
+pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
+	let mut vars: i64 = 0
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut xors: Vec[SvXor] = []
+	let mut clause: Vec[u32] = []
+	let mut line_no = 0
+	for raw in source.lines() {
+		line_no += 1
+		let line = raw.replace("\t", " ").trim().clone()
+		if line.len() == 0 || line.starts_with("c") || line.starts_with("%") {
+			continue
+		}
+		if line.starts_with("p") {
+			let mut fields: Vec[String] = []
+			for f in line.split(" ") {
+				if f.len() > 0 {
+					fields.push(f.clone())
+				}
+			}
+			if fields.len() != 4 || fields[1] != "cnf" {
+				return SvDimacsRead::Failed(f"line {line_no}: the header is not `p cnf VARS CLAUSES`")
+			}
+			vars = text::parse_i64(fields[2])
+				?? return SvDimacsRead::Failed(f"line {line_no}: no variable count")
+			continue
+		}
+		let is_xor = line.starts_with("x")
+		let body = if is_xor { (line.strip_prefix("x") ?? "").clone() } else { line }
+		let mut lits: Vec[u32] = []
+		let mut ended = false
+		for word in body.split(" ") {
+			if word.len() == 0 {
+				continue
+			}
+			let n = text::parse_i64(word)
+				?? return SvDimacsRead::Failed(f"line {line_no}: `{word}` is no literal")
+			if n == 0 {
+				ended = true
+				if is_xor {
+					break
+				}
+				clauses.push(clause.clone())
+				clause.truncate(0)
+				continue
+			}
+			if n > 2147483647 || n < -2147483647 {
+				return SvDimacsRead::Failed(f"line {line_no}: variable {n} is out of range")
+			}
+			let v = if n > 0 { n } else { -n }
+			if v > vars {
+				vars = v
+			}
+			if is_xor {
+				lits.push(sv_dimacs_lit(n))
+			} else {
+				clause.push(sv_dimacs_lit(n))
+			}
+		}
+		if is_xor {
+			if !ended {
+				return SvDimacsRead::Failed(f"line {line_no}: the XOR does not end with 0")
+			}
+			xors.push(sv_xor_of_lits(lits))
+		}
+	}
+	if clause.len() > 0 {
+		clauses.push(clause)
+	}
+	let mut atoms: Vec[SvAtom] = []
+	let mut v = 0
+	while v < vars {
+		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		v += 1
+	}
+	let columns: u32 = 0
+	return SvDimacsRead::Query(SvQuery {
+		atoms: atoms,
+		clauses: clauses,
+		columns: columns,
+		reals: [],
+		xors: xors,
+	})
+}
+
+/// **Solves a DIMACS text with XOR lines** within `budget` conflicts, the
+/// components of at most `max_rows` XORs eliminated: `sat`, `unsat` or
+/// `unknown`, each answer checked - a model on every clause and XOR, a
+/// refutation by `sv_check` - else `wrong (why)`; where `stats`, the
+/// counters on a second line.
+pub fn sv_dimacs_line(source: String, budget: i64, max_rows: i64, stats: bool) -> String sync {
+	let query = match sv_dimacs_read(source) {
+		SvDimacsRead::Query(q) => q,
+		SvDimacsRead::Failed(why) => return f"malformed ({why})",
+	}
+	let mut s = sv_sat_xor_of(query, max_rows) ?? return "unknown (overflow)"
+	let answer = s.solve(budget)
+	let mut out = match answer {
+		SvSatAnswer::Sat => {
+			if sv_dimacs_model_holds(query, s) { "sat" } else {
+				"wrong (the model breaks a clause or an XOR)"
+			}
+		},
+		SvSatAnswer::Unsat => {
+			let v = sv_check(query, s.book.log.steps)
+			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
+		},
+		SvSatAnswer::Unknown => "unknown",
+	}
+	if stats {
+		let a = s.stats
+		let g = s.gauss.stats
+		out = out
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}"
+	}
+	return out
+}
+
+/// Whether the model of `s` holds every clause and XOR of `query`.
+fn sv_dimacs_model_holds(query: ref SvQuery, s: ref SvSat) -> bool {
+	for clause in query.clauses {
+		let mut ok = false
+		for l in clause {
+			if s.holds(l) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return s.xor_model_holds(query.xors)
+}

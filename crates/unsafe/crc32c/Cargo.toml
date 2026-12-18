@@ -2,7 +2,7 @@
 name = "crc32c"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 license = "Apache-2.0"
 description = "One CRC-32C step over a word, as one SSE 4.2 crc32 where the build's CPU level has it."
 publish = false

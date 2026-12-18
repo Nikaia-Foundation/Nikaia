@@ -5,9 +5,9 @@
 # unstable feature either. This file is the single source of truth for the
 # channel, and the channel is never repeated anywhere else.
 #
-# The *version floor* is a different fact and does not live here: Rust 1.88 is
-# the oldest this works with, measured by running the test suite on it
-# (ADR-305). The emitter's `RUST_FLOOR` holds it, writes it as `rust-version`
+# The *version floor* is a different fact and does not live here: Rust 1.96 is
+# the oldest this works with, measured by building on it (ADR-305; by hand
+# while CI's floor job is off). The emitter's `RUST_FLOOR` holds it, writes it as `rust-version`
 # into every generated Cargo.toml, and `scripts/check-floor.sh` tests on it.
 [toolchain]
 channel = "stable"
