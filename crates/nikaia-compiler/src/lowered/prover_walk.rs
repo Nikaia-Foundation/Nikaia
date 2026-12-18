@@ -934,7 +934,6 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
     prover_literal_fields(walk, scope, &name, &staying, words);
 }
 
-#[inline(always)]
 pub(crate) fn prover_built_literal<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
     match value {
         Expr::StructLit { .. } => Some(value),
@@ -981,7 +980,6 @@ pub(crate) fn prover_built_literal<'r>(value: &'r Expr, words: &winnow_grammar::
     }
 }
 
-#[inline(always)]
 pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
     for field in fields.iter() {
         let field_name = words.resolve(field.name);
@@ -1149,6 +1147,13 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     prover_bind_condition(walk, &name, value, scope, words);
     match value {
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
+        Expr::Block(..) => { match prover_built_literal(value, words) {
+            None => { },
+            Some(built) => { match built {
+                Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
+                _ => { },
+            }; },
+        }; },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
@@ -5006,6 +5011,25 @@ pub(crate) fn prover_ruled_type(owner: &str, program: &Program, words: &winnow_g
     Some(contract)
 }
 
+pub(crate) fn prover_own_ruled_type(owner: &str, program: &Program, words: &winnow_grammar::InternerContext) -> Option<TypeContract> {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, fields, is_extern, rules, .. } => {
+                let is_extern = *is_extern; let name = *name;
+                if words.resolve(name) == owner {
+                    if rules.is_empty() { return None; }
+                    let mut contract = TypeContract::empty();
+                    contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |r| { written_expression(words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    contract.fields = declared_fields(words, &collections::BTreeMap::new(), generics, fields, is_extern);
+                    return Some(contract);
+                }
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
 pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
     let mut inner = nikaia_std::block::Text::from(rule.to_string());
     if rule.starts_with("assert(") && rule.ends_with(')') {
@@ -5189,7 +5213,7 @@ pub(crate) fn prover_rule_with(walk: &mut ProverWalk, copy: &Expr, base: &Expr, 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let contract = match prover_ruled_type(&owner, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let contract = match prover_ruled_type(&owner, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => match prover_own_ruled_type(&owner, program, words) { Some(__nikaia_value) => __nikaia_value, None => return } };
     #[allow(unused_mut)] let mut params: Vec<String> = vec![String::from("self")];
     let mut args: Vec<Expr> = vec![base.clone()];
     let mut given: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;

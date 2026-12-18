@@ -1,4 +1,4 @@
-// Known defect: a `with` copy of a ruled type is not checked against its rule in its own package (#4054)
+// A `with` copy of a ruled type is checked against its rule in its own package (#4054)
 //
 // ADR-369 D2: every construction establishes the type's rule, a `with` copy
 // as a literal does. The copy's `items` breaks it for any `mask` the base

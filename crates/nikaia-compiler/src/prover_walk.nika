@@ -2506,6 +2506,21 @@ fn prover_let(
 	prover_bind_condition(walk, name, value, scope, words)
 	match value {
 		Expr::StructLit { fields, .. } => prover_literal_fields(walk, scope, name, fields, words),
+		// So is one a type's rule checks where it is built
+		// (`prover_built_literal`, #4054), as a `let mut`'s is.
+		Expr::Block(..) => match prover_built_literal(value, words) {
+			null => {},
+			built => match built {
+				Expr::StructLit { fields, .. } => prover_literal_fields(
+					walk,
+					scope,
+					name,
+					fields,
+					words,
+				),
+				else => {},
+			},
+		},
 		// **A call's result is read through its fields** (supervisor
 		// decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
 		// D3): `shape.code.len()` of `let shape = where_shape(lines)`.
@@ -12919,6 +12934,43 @@ fn prover_ruled_type(
 	return contract
 }
 
+/// **A type this program declares with a rule**, read from its `struct` as
+/// the ledger publishes a `pub` one (ADR-369 D1): the rules as written and
+/// the fields. `null` for one with no rule, and for a type declared elsewhere.
+/// Only a `with` copy asks it (#4054): the program's own literals are checked
+/// by the rewrite of `type_rules`, which cannot see a copy's type.
+fn prover_own_ruled_type(
+	owner: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> TypeContract? {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name, generics, fields, is_extern, rules, .. } => {
+				if words.resolve(name) == owner {
+					if rules.is_empty() {
+						return null
+					}
+					let mut contract = TypeContract::empty()
+					contract.rules = rules.iter().map(fn(r) {
+						written_expression(words, r.node)
+					}).collect()
+					contract.fields = declared_fields(
+						words,
+						collections::BTreeMap(),
+						generics,
+						fields,
+						is_extern,
+					)
+					return contract
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
 /// The claim and the `message:` of a published rule,
 /// `assert(claim; message: "…")`; the message only where it is text.
 fn prover_rule_parts(rule: ref String) -> (String, String?) {
@@ -13250,8 +13302,8 @@ fn prover_field_write(
 	)
 }
 
-/// **A `with` copy of another package's type keeps the type's rule**
-/// (ADR-369 D2, #714): each rule with the fields the copy gives as given and
+/// **A `with` copy keeps the type's rule** (ADR-369 D2, #714, #4054),
+/// another package's type and the program's own alike: each rule with the fields the copy gives as given and
 /// every other field as the base's own.
 fn prover_rule_with(
 	mut walk: ProverWalk,
@@ -13271,7 +13323,9 @@ fn prover_rule_with(
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
 	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
-	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let contract = prover_ruled_type(owner, program, words, own, library)
+		?? prover_own_ruled_type(owner, program, words)
+		?? return
 	let mut params: Vec[String] = ["self"]
 	let mut args: Vec[Expr] = [base.clone()]
 	let mut given: collections::BTreeSet[String] = collections::BTreeSet()
