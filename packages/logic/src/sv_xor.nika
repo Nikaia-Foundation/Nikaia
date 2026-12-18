@@ -223,6 +223,36 @@ fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Ve
 	return order
 }
 
+/// `[variables, columns]` of the XORs `order` cut into blocks of `block`:
+/// the distinct variables, and the columns of all blocks together (a
+/// variable counted once per block it occurs in). `last` is `-1` for every
+/// variable, and is again on return.
+fn sv_xor_overlap(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut last: Vec[i64]) -> Vec[i64] {
+	let mut vars = 0
+	let mut cols = 0
+	let mut i = 0
+	while i < order.len() {
+		let b = i / block
+		for v in xors[order[i] as i64].vars {
+			let vi = v as i64
+			if last[vi] != b {
+				if last[vi] < 0 {
+					vars += 1
+				}
+				last[vi] = b
+				cols += 1
+			}
+		}
+		i += 1
+	}
+	for x in order {
+		for v in xors[x as i64].vars {
+			last[v as i64] = -1
+		}
+	}
+	return [vars, cols]
+}
+
 /// Clears the marks a walk set on the XORs `order` and their variables.
 fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool]) {
 	for x in order {
@@ -231,6 +261,12 @@ fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[boo
 			seen_var[v] = false
 		}
 	}
+}
+
+/// The most bits a component's matrix and its row combinations may take
+/// (128 MiB) to be eliminated whole when blocks would not cut it.
+fn sv_xor_whole_bits() -> i64 {
+	return 1073741824
 }
 
 /// The root of `v` in the union-find `parent`, the path halved.
@@ -598,9 +634,14 @@ impl SvSat {
 			seen_xor.push(false)
 			xi += 1
 		}
+		let mut last: Vec[i64] = []
+		for _ in 0..<nvars {
+			last.push(-1)
+		}
 		let mut c = 0
 		while c < members.len() {
 			let mut all = members[c].clone()
+			let mut whole = false
 			if self.gauss.max_rows > 0 && all.len() > self.gauss.max_rows {
 				// A second walk from where the first ended starts at an
 				// end of the component, so a chain is cut into pieces of
@@ -608,9 +649,23 @@ impl SvSat {
 				let probe = sv_xor_walk(xors, occurs, seen_var, seen_xor, all[0])
 				sv_xor_unsee(xors, probe, seen_var, seen_xor)
 				all = sv_xor_walk(xors, occurs, seen_var, seen_xor, probe[probe.len() - 1])
+				// Blocks that share more than half as many variables as the
+				// component has do not cut it: its XORs are coupled at
+				// random (an expander), every block's elimination would
+				// miss what its neighbours imply, and the component is one
+				// matrix, as long as its rows and their combinations fit
+				// in `sv_xor_whole_bits()`. Blocks of a chain share about a
+				// fifth.
+				let o = sv_xor_overlap(xors, all, self.gauss.max_rows, last)
+				let rows = all.len()
+				if 2 * (o[1] - o[0]) > o[0] && rows * (o[0] + rows) <= sv_xor_whole_bits() {
+					whole = true
+				}
 			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
+			} else if whole {
+				self.xor_component(xors, all, true)
 			} else {
 				let mut from = 0
 				while from < all.len() {
@@ -1503,4 +1558,42 @@ test "a CNF whose XOR has a subsumed clause is refuted by gathering" {
 	assert(s.gauss.stats.gathered == 2)
 	let v = sv_check(q, s.book.log.steps)
 	assert(v.ok)
+}
+
+// `n` atoms and the even XORs `xors`, no clauses.
+fn sv_xor_test_system(n: i64, xors: Vec[Vec[u32]]) -> SvQuery {
+	let mut atoms: Vec[SvAtom] = []
+	for _ in 0..<n {
+		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+	}
+	let mut list: Vec[SvXor] = []
+	for vars in xors {
+		let mut sorted = vars.clone()
+		sorted.sort()
+		list.push(SvXor { vars: sorted, odd: false })
+	}
+	return SvQuery { atoms: atoms, clauses: [], columns: 0, reals: [], xors: list }
+}
+
+test "a chain of XORs longer than a block is cut into blocks" {
+	let mut xors: Vec[Vec[u32]] = []
+	for i in 0..<40 {
+		xors.push([i as u32, (i + 1) as u32, (i + 2) as u32])
+	}
+	let mut s = sv_sat_xor_of(sv_xor_test_system(42, xors), 10) ?? return
+	assert(s.gauss.c_rows.len() == 4)
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Sat)
+}
+
+test "XORs coupled at random are one matrix however many a block holds" {
+	let mut xors: Vec[Vec[u32]] = []
+	for i in 0..<12 {
+		xors.push([i as u32, ((i + 5) % 12) as u32, ((i * 7 + 2) % 12) as u32])
+	}
+	let mut s = sv_sat_xor_of(sv_xor_test_system(12, xors), 4) ?? return
+	assert(s.gauss.c_rows.len() == 1)
+	assert(s.gauss.c_rows[0] == 12)
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Sat)
 }

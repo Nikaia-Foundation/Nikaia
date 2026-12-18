@@ -6432,6 +6432,13 @@ touches = []
 views = ["lits: borrowed"]
 signature = "(lits: ref Vec[u32]) -> SvXor"
 
+[fn."sv_xor_overlap"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["xors: borrowed", "order: borrowed"]
+signature = "(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut last: Vec[i64]) -> Vec[i64]"
+
 [fn."sv_xor_root"]
 sync = "inferred"
 panics = true
@@ -6477,6 +6484,12 @@ panics = true
 touches = []
 signature = "() -> SvQuery"
 
+[fn."sv_xor_test_system"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64, xors: Vec[Vec[u32]]) -> SvQuery"
+
 [fn."sv_xor_test_verdict"]
 sync = "inferred"
 panics = true
@@ -6497,6 +6510,15 @@ panics = true
 touches = []
 views = ["xors: borrowed", "occurs: borrowed"]
 signature = "(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32]"
+
+[fn."sv_xor_whole_bits"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1073741824"]
+inferred = ["result == 1073741824"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."term_binary"]
 sync = "inferred"
