@@ -148,5 +148,12 @@ The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
 
 * Recovering XORs that a CNF file encodes with cut variables or across
   subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
-* Switching a matrix off where it does not pay.
+* Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
+  matrix whose checks found an implication or a conflict in fewer than 1 in
+  100 of at least 20 000 was turned into plain rows at the next restart. It
+  cost the most where it struck: on a 1 200-row instance the conflicts rose
+  from 1 690 to 47 912 (1.4 s to 29.9 s), on a shuffled 9 800-row one from
+  8 678 to 11 513, and it saved nothing measurable elsewhere. A matrix that
+  rarely implies can still be the one that implies what matters, so the
+  count of its implications is not the rule; a better one is open.
 * XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).
