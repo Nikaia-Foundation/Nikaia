@@ -2408,6 +2408,17 @@ mod node_numbers_lowered {
 pub use node_numbers_lowered::*;
 
 #[allow(unsafe_code)]
+mod one_variant_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/one_variant.rs");
+}
+#[allow(unused_imports)]
+pub use one_variant_lowered::*;
+
+#[allow(unsafe_code)]
 mod order_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3748,6 +3759,10 @@ pub mod node_numbers {
     #[allow(unused_imports)]
     pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again};
 }
+pub mod one_variant {
+    #[allow(unused_imports)]
+    pub use super::{OvRefusal, ov_expand};
+}
 pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
@@ -4079,4 +4094,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "44423a72fde90540cdeb0bb3d432aae18c80037cf80587f22c061070204fdd09";
+pub const LOWERED_DIGEST: &str = "64cf8f687954776b4bf3b8029d1f7a262937efac310d490b7e113e267cf4bdf5";
