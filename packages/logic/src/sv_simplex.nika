@@ -286,6 +286,20 @@ pub struct SvSimplex {
 	/// Cuts in a row, each over the last, before the check splits.
 	pub cut_rounds: i64,
 	pub cut_depth: i64,
+	/// Whether a final check tries the unit cube test (Bromberger and
+	/// Weidenbach, FMSD 2017; ADR-solver-reformulation-v1 D3 step 1) before
+	/// its first cut or split: each row shrunk so that every integer point
+	/// within half a unit of a point of the shrunk relaxation holds it, the
+	/// relaxation solved again, its point rounded and evaluated.
+	pub cube: bool,
+	/// The cube is not tried yet in this `check` (its root node only);
+	/// `cube_on` while the shrunk relaxation is solved, whose conflicts
+	/// write no lemma: its bounds are no atom's.
+	cube_open: bool,
+	cube_on: bool,
+	/// The tests tried and the models they found.
+	pub cube_tries: i64,
+	pub cubes: i64,
 	/// What the theory did, for the runner's work column.
 	pub pivots: i64,
 	pub splits: i64,
@@ -371,6 +385,11 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		cut_kind: "gmi",
 		cut_rounds: 8,
 		cut_depth: 0,
+		cube: true,
+		cube_open: false,
+		cube_on: false,
+		cube_tries: 0,
+		cubes: 0,
 		pivots: 0,
 		splits: 0,
 		overflows: 0,
@@ -978,6 +997,11 @@ impl SvSimplex {
 
 	/// The conflict the parts add up to, written as a Farkas lemma.
 	fn conflict(ref mut self, parts: Vec[SvPart], mut book: SvBook) -> SvChecked {
+		if self.cube_on {
+			// The cube's shrunk bounds are no atom's: no lemma, the test
+			// only fails.
+			return SvChecked::Unknown(LgUnknown::TooManyCases)
+		}
 		let clause = sv_sx_lemma(parts, book) ?? return self.overflow()
 		return SvChecked::Conflict(clause)
 	}
@@ -1265,6 +1289,10 @@ impl SvSimplex {
 		let b = at.var
 		let candidates = self.entering(r, at.below, bland)
 		if candidates.len() == 0 {
+			if self.cube_on {
+				// The shrunk relaxation is empty: the cube test fails.
+				return SvPivoted::Ended(SvChecked::Unknown(LgUnknown::TooManyCases))
+			}
 			// `d·x_b` cannot reach the violated side: the row's bound
 			// from the other side and that side add up to `c < 0`.
 			let mut parts = self.row_parts(r, at.below) ?? return SvPivoted::Ended(self.overflow())
@@ -2134,6 +2162,11 @@ impl SvSimplex {
 		if !self.big_enter() {
 			return self.big_unknown()
 		}
+		if self.cube_on {
+			// The values are made again in `BigInt`; the cube test gives up
+			// there, and the check goes on past `i64` after it.
+			return SvChecked::Unknown(LgUnknown::Overflow)
+		}
 		return self.big_feasible(count, book)
 	}
 
@@ -2277,6 +2310,9 @@ impl SvTh for SvSimplex {
 	/// `SvBranch` frames, not by `check` calling itself: nested once per
 	/// split, a case budget of 2^40 ran the stack out (#3894).
 	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
+		if self.cut_depth == 0 {
+			self.cube_open = true
+		}
 		let mut got = self.check_node(final, limit, book)
 		let mut frames: Vec[SvBranch] = []
 		while true {
@@ -3064,7 +3100,24 @@ impl SvSimplex {
 		if !final {
 			return SvChecked::Consistent
 		}
-		let v = if self.big_on { self.big_fractional() } else { self.fractional() }
+		let mut v = if self.big_on { self.big_fractional() } else { self.fractional() }
+		if v >= 0 && self.cube_open {
+			self.cube_open = false
+			if self.cube && !self.big_on && self.reals.len() == 0 {
+				if self.cube_test(book) {
+					return SvChecked::Consistent
+				}
+				// The relaxation again, from the vertex the cube's left.
+				let again = self.feasible(book)
+				match again {
+					SvChecked::Consistent => {},
+					else => {
+						return again
+					},
+				}
+				v = if self.big_on { self.big_fractional() } else { self.fractional() }
+			}
+		}
 		if v < 0 {
 			if self.big_on {
 				self.found = self.big_integer_values() ?? return self.big_unknown()
@@ -3160,6 +3213,204 @@ pub struct SvViolation {
 	pub row: i64,
 	pub var: i64,
 	pub below: bool,
+}
+
+// --- The unit cube test (Bromberger and Weidenbach, "New techniques for
+// linear arithmetic: cubes and equalities", FMSD 2017; z3's `int_cube`;
+// ADR-solver-reformulation-v1 D3 step 1). A point `x*` of the relaxation
+// with every bound `a·x <= U` shrunk to `a·x < U + 1 - ‖a‖₁/2` rounds to an
+// integer point `r` that holds it: `|rᵢ - x*ᵢ| <= 1/2`, so
+// `a·r <= a·x* + ‖a‖₁/2 < U + 1`, and `a·r` is an integer. The bound is the
+// largest such, half a unit wider than `2·a·x <= 2·U - ‖a‖₁` where
+// `‖a‖₁` is even. A variable of one column (`‖a‖₁ = 1`) keeps its bound, an
+// equality (both sides equal) too: shrunk, it would be empty. The test only
+// finds models (D1): the rounded point is evaluated against every bound the
+// asserted atoms set, and the answer goes through `lg_consistent_answer`
+// as every model does. Its shrunk relaxation writes nothing to the log.
+
+/// `x` as the integer nearest to it, a tie broken towards `δ`'s side.
+fn sv_cube_round(x: ref SvDelta) -> i64? {
+	let num2 = x.c.num.checked_mul(2) ?? return null
+	let den2 = x.c.den.checked_mul(2) ?? return null
+	let up = num2.checked_add(x.c.den) ?? return null
+	if up.rem_euclid(den2) == 0 && x.k.num < 0 {
+		// `c` lies halfway and `δ` pulls it down.
+		let down = num2.checked_sub(x.c.den) ?? return null
+		return down.div_euclid(den2)
+	}
+	return up.div_euclid(den2)
+}
+
+/// The greatest integer at most `x` (`upper`) or the least at least `x`.
+fn sv_cube_integral(x: ref SvDelta, upper: bool) -> i64? {
+	if x.c.den != 1 {
+		return if upper { sv_rat_floor(x.c) } else { sv_rat_ceil(x.c) }
+	}
+	if upper && x.k.num < 0 {
+		return x.c.num.checked_sub(1)
+	}
+	if !upper && x.k.num > 0 {
+		return x.c.num.checked_add(1)
+	}
+	return x.c.num
+}
+
+/// The shrunk side of integral bound `n` on a form of `‖a‖₁ = w`:
+/// `< n + 1 - w/2` from above, `> n - 1 + w/2` from below.
+fn sv_cube_side(n: i64, w: i64, upper: bool) -> SvDelta? {
+	let twice = n.checked_mul(2) ?? return null
+	if upper {
+		let top = twice.checked_add(2) ?? return null
+		return sv_delta(sv_rat(top.checked_sub(w) ?? return null, 2) ?? return null, sv_int(-1))
+	}
+	let low = twice.checked_sub(2) ?? return null
+	return sv_delta(sv_rat(low.checked_add(w) ?? return null, 2) ?? return null, sv_int(1))
+}
+
+impl SvSimplex {
+	/// The unit cube test: `true` where it found a model, in `found`. The
+	/// bounds are as they were after it, the values a vertex of the shrunk
+	/// relaxation or where its solving stopped.
+	fn cube_test(ref mut self, mut book: SvBook) -> bool {
+		self.cube_tries += 1
+		let level = self.level()
+		self.push_level()
+		self.cube_on = true
+		let mut solved = self.cube_shrink(book)
+		if solved {
+			match self.feasible(book) {
+				SvChecked::Consistent => {},
+				else => {
+					solved = false
+				},
+			}
+		}
+		self.cube_on = false
+		let point = if solved && !self.big_on { self.cube_point() } else { null }
+		self.backtrack(level)
+		let at = point ?? return false
+		if !self.cube_holds(at) {
+			return false
+		}
+		let mut found: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		let mut found_real: collections::BTreeMap[String, SvRat] = collections::BTreeMap()
+		let mut v = 0
+		while v < self.var_col.len() {
+			let col = self.var_col[v]
+			if col >= 0 {
+				let name = sv_column_name(col.checked_u32() ?? return false, self.names)
+				found.insert(name.clone(), at[v])
+				found_real.insert(name, sv_int(at[v]))
+			}
+			v += 1
+		}
+		self.found = found
+		self.found_real = found_real
+		self.cubes += 1
+		return true
+	}
+
+	/// Every bound shrunk as the cube test asks; `false` where the cube is
+	/// empty (a variable's shrunk sides cross) or a step leaves `i64`.
+	fn cube_shrink(ref mut self, mut book: SvBook) -> bool {
+		let mut v = 0
+		while v < self.var_col.len() {
+			let at = v
+			v += 1
+			let lo = self.lower[at].clone()
+			let hi = self.upper[at].clone()
+			if !lo.set && !hi.set {
+				continue
+			}
+			if lo.set && hi.set && sv_delta_cmp(lo.value, hi.value) == 0 {
+				continue
+			}
+			let mut w: i64 = 0
+			for k in self.var_form[at].ks {
+				w = w.checked_add(k.checked_abs() ?? return false) ?? return false
+			}
+			if w <= 1 {
+				continue
+			}
+			let mut new_hi = hi
+			if hi.set {
+				let n = sv_cube_integral(hi.value, true) ?? return false
+				let side = sv_cube_side(n, w, true) ?? return false
+				if sv_delta_cmp(side, hi.value) < 0 {
+					new_hi.value = side
+				}
+			}
+			let mut new_lo = lo
+			if lo.set {
+				let n = sv_cube_integral(lo.value, false) ?? return false
+				let side = sv_cube_side(n, w, false) ?? return false
+				if sv_delta_cmp(side, lo.value) > 0 {
+					new_lo.value = side
+				}
+			}
+			if lo.set && hi.set && sv_delta_cmp(new_lo.value, new_hi.value) > 0 {
+				return false
+			}
+			for (upper, side) in [(true, new_hi), (false, new_lo)] {
+				if side.set {
+					match self.tighten(at, upper, side, book) {
+						SvChecked::Consistent => {},
+						else => return false,
+					}
+					if self.big_on {
+						return false
+					}
+				}
+			}
+		}
+		return true
+	}
+
+	/// The query columns' values rounded, by variable (a slack's `0`);
+	/// `null` where one leaves `i64`.
+	fn cube_point(ref self) -> Vec[i64]? {
+		let mut out: Vec[i64] = Vec(capacity: self.var_col.len())
+		let mut v = 0
+		while v < self.var_col.len() {
+			out.push(if self.var_col[v] >= 0 { sv_cube_round(self.values[v]) ?? return null } else { 0 })
+			v += 1
+		}
+		return out
+	}
+
+	/// Whether point `at` holds every bound: each variable's form summed
+	/// over its columns' values against its sides.
+	fn cube_holds(ref self, at: ref Vec[i64]) -> bool {
+		let mut v = 0
+		while v < self.var_col.len() {
+			let lo = self.lower[v]
+			let hi = self.upper[v]
+			if lo.set || hi.set {
+				let mut sum: i64 = 0
+				if self.var_col[v] >= 0 {
+					sum = at[v]
+				} else {
+					let form = self.var_form[v]
+					let mut i = 0
+					while i < form.cols.len() {
+						let found: i64? = self.col_var.get(form.cols[i])
+						let x = at[found ?? return false]
+						sum = sum.checked_add(form.ks[i].checked_mul(x) ?? return false) ?? return false
+						i += 1
+					}
+				}
+				let value = sv_delta(sv_int(sum), sv_int(0))
+				if lo.set && sv_delta_cmp(value, lo.value) < 0 {
+					return false
+				}
+				if hi.set && sv_delta_cmp(value, hi.value) > 0 {
+					return false
+				}
+			}
+			v += 1
+		}
+		return true
+	}
 }
 
 // --- Tests: the simplex theory (moved from
@@ -3668,6 +3919,61 @@ fn sv_simplex_test_branch_deep(cases: i64) -> String {
 test "4096 nested splits end at the case budget without running the stack out" {
 	let out = sv_simplex_test_branch_deep(4096)
 	assert(out == "unknown (cases), 4096 splits, level 1")
+}
+
+// The unit cube test (ADR-solver-reformulation-v1 D3 step 1): every atom
+// over `x` and `y` asserted, then a final check with the test on or off; its
+// answer, model, work and the proof log's length.
+fn sv_cube_test_run(atoms: Vec[SvAtom], cube: bool) -> String {
+	let query = SvQuery { atoms: atoms.clone(), clauses: [], columns: 2, reals: [] }
+	let mut book = sv_book(query) ?? return "no value"
+	let mut theory = sv_simplex(["x", "y"])
+	theory.cube = cube
+	theory.push_level()
+	let mut a: u32 = 0
+	while (a as i64) < atoms.len() {
+		theory.assert(sv_lit(a, false), book)
+		a += 1
+	}
+	let got = theory.check(true, lg_budget(), book)
+	let model = sv_simplex_test_model_text(theory.model())
+	return f"{sv_simplex_test_said_by(got)}, {model}, {theory.splits} splits, {theory.cuts} cuts, cube {theory.cubes} of {theory.cube_tries}, log of {book.log.steps.len()} steps"
+}
+
+// `2x - 3y >= 1`, `2x - 3y <= 50`: the relaxation's vertex is fractional,
+// the shrunk one's (`2x - 3y > 3/2`) rounds to a point that holds both.
+test "the unit cube test rounds a point of the shrunk relaxation into a model" {
+	let atoms = [sv_simplex_test_le([-2, 3], 1), sv_simplex_test_le([2, -3], -50)]
+	let on = sv_cube_test_run(atoms.clone(), true)
+	let off = sv_cube_test_run(atoms, false)
+	assert(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps")
+	assert(off == "consistent, x = -1, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps")
+}
+
+// `2x + 2y >= 1`, `2x - 2y >= -1`, `2x + y <= 2`: the relaxation's vertex
+// is fractional, the only integer point is `(1, 0)`, and the shrunk
+// relaxation (`x + y > 1`, `x - y > 0`, `2x + y < 3/2`) is empty. Its conflict writes no lemma: the log is as
+// long as without the test, and the check splits as it did.
+test "an empty cube writes nothing to the log and the check goes on as without it" {
+	let atoms = [
+		sv_simplex_test_le([-2, -2], 1),
+		sv_simplex_test_le([-2, 2], -1),
+		sv_simplex_test_le([2, 1], -2),
+	]
+	let on = sv_cube_test_run(atoms.clone(), true)
+	let off = sv_cube_test_run(atoms, false)
+	assert(on == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 1, log of 9 steps")
+	assert(off == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 0, log of 9 steps")
+}
+
+// `2x - 2y >= 1`: unbounded along `(1, 1)`. The cube's point is found
+// without a cut or a split.
+test "the unit cube test finds a model along an unbounded direction" {
+	let atoms = [sv_simplex_test_le([-2, 2], 1)]
+	let on = sv_cube_test_run(atoms.clone(), true)
+	let off = sv_cube_test_run(atoms, false)
+	assert(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps")
+	assert(off == "consistent, x = 0, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps")
 }
 
 // #3439: past `i64` the entering variable is scored as in `i64`, the

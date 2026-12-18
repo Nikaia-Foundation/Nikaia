@@ -59,6 +59,9 @@ pub struct SvParams {
 	gcd_test: bool,
 	cut_kind: String,
 	cut_rounds: i64,
+	/// Whether a final check tries the unit cube test before its first cut
+	/// or split (ADR-solver-reformulation-v1 D3 step 1).
+	cube: bool,
 	/// The pick's thresholds: a query of unit clauses only whose atoms
 	/// average at least `dense_width` columns, of which at most
 	/// `dense_share` per mille are interval or difference atoms, looks
@@ -79,7 +82,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-1",
+		version: "sv-params-2",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -93,6 +96,7 @@ fn sv_params() -> SvParams {
 		gcd_test: true,
 		cut_kind: "gmi",
 		cut_rounds: 8,
+		cube: true,
 		dense_width: 4,
 		dense_share: 100,
 		steps: 0,
@@ -124,7 +128,7 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.cut_kind = value.clone()
 		return true
 	}
-	if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" {
+	if name == "fast" || name == "pre" || name == "walk_after" || name == "gcd_test" || name == "cube" {
 		if value != "true" && value != "false" {
 			return false
 		}
@@ -135,6 +139,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			p.pre = on
 		} else if name == "walk_after" {
 			p.walk_after = on
+		} else if name == "cube" {
+			p.cube = on
 		} else {
 			p.gcd_test = on
 		}
@@ -327,6 +333,7 @@ fn sv_strategy_simplex(names: Vec[String], p: ref SvParams) -> SvSimplex {
 	sx.gcd_test = p.gcd_test
 	sx.cut_kind = p.cut_kind.clone()
 	sx.cut_rounds = p.cut_rounds
+	sx.cube = p.cube
 	return sx
 }
 
@@ -529,7 +536,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-1",
+		"parameters sv-params-2",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
