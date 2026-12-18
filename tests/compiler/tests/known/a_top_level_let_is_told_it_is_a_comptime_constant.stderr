@@ -1,0 +1,7 @@
+error: Didn't expect `let` here.
+  --> tests/a_top_level_let_is_told_it_is_a_comptime_constant.nika:2:1
+   |
+ 2 | let LIMIT: i64 = 65536
+   | ^^^
+   |
+   = help: A value at the top level of a file is a constant, written `comptime LIMIT: i64 = 65536`; `let` is for a name inside a function.
