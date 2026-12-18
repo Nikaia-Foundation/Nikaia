@@ -55,6 +55,10 @@ pub(crate) struct Reader<'a> {
     pub(crate) c: text::Cursor<'a>,
     pub(crate) pos: i64,
 }
+impl<'a> Reader<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {
     let mut line: i64 = 1;

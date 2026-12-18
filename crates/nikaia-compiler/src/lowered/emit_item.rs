@@ -277,7 +277,7 @@ impl EmitState {
                 out.push(&format!("{}struct {}{} {{\n", vis, escaped_name(&text), emit_angled(&parts)));
                 out.append(&body);
                 out.push("}\n");
-                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && hidden == 0 && !self.is_std && !is_extern { out.push(&emit_item_owned(&escaped_name(&text), slots.len() as i64, &lowered_fields)); }
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && hidden == 0 && !is_extern { out.push(&emit_item_owned(&escaped_name(&text), slots.len() as i64, &lowered_fields)); }
                 let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
                 if by_hand {

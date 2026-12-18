@@ -12,6 +12,10 @@ pub(crate) fn splat(b: u8) -> u64 { b as u64 * 72340172838076673u64 }
 pub struct AsciiClass<'a> {
     pub(crate) ranges: &'a [(u8, u8)],
 }
+impl<'a> AsciiClass<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub const DIGIT: AsciiClass = AsciiClass { ranges: &[(48, 57)] };
 

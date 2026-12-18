@@ -7,6 +7,10 @@ pub struct SvNlRun<'a> {
     pub lemmas: Vec<SvLemma<'a>>,
     pub why: String,
 }
+impl<'a> SvNlRun<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub(crate) fn sv_nl_rounds() -> i64 { 24 }
 

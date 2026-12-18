@@ -29,6 +29,10 @@ pub struct Asked<'a, 'a1, 'a2> {
     pub own: &'a1 Ledger,
     pub library: &'a2 Ledger,
 }
+impl<'a, 'a1, 'a2> Asked<'a, 'a1, 'a2> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Unit {

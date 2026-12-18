@@ -102,6 +102,10 @@ pub struct Walking<'a, 'a1> {
     pub library: &'a1 Ledger,
     pub into: Going,
 }
+impl<'a, 'a1> Walking<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut collections::BTreeSet<String>, depth: i64) -> Crossing {
     if depth == 0 { return Crossing::Undecided { part: ty.text() }; }

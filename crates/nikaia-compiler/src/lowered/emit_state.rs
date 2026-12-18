@@ -21,6 +21,10 @@ pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
     pub library: &'a3 Ledger,
     pub weights: &'a4 collections::BTreeMap<i64, bool>,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitState {

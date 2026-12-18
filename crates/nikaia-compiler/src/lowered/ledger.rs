@@ -728,12 +728,20 @@ pub(crate) struct Declared<'a, 'a1> {
     pub(crate) name: &'a str,
     pub(crate) traits: Vec<&'a1 str>,
 }
+impl<'a, 'a1> Declared<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Setting<'a, 'a1, 'a2> {
     pub(crate) name: &'a str,
     pub(crate) ty: &'a1 str,
     pub(crate) default: &'a2 str,
+}
+impl<'a, 'a1, 'a2> Setting<'a, 'a1, 'a2> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -742,6 +750,10 @@ pub(crate) struct Signed<'a, 'a1, 'a2, 'a3> {
     pub(crate) parts: Vec<Piece<'a1>>,
     pub(crate) settings: Vec<Setting<'a2, 'a2, 'a2>>,
     pub(crate) result: Option<&'a3 str>,
+}
+impl<'a, 'a1, 'a2, 'a3> Signed<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 grammar! {

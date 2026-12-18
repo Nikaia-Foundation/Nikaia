@@ -6,6 +6,10 @@ pub struct CheckArm<'a> {
     pub tail: Option<&'a Expr>,
     pub ty: Ty,
 }
+impl<'a> CheckArm<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub(crate) fn an_arm_ends_in_null(arm: &CheckArm<'_>) -> bool {
     let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => return false };

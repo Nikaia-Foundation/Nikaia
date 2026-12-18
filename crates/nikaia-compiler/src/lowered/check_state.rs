@@ -374,6 +374,10 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPackage {

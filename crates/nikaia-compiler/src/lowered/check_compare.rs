@@ -28,6 +28,10 @@ pub struct CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub own: &'a5 Ledger,
     pub library: &'a6 Ledger,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     pub fn of(&self, ty: &'a Ty) -> bool {

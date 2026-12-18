@@ -6,6 +6,10 @@ pub struct CheckResolved<'a> {
     pub key: String,
     pub contract: &'a FnContract,
 }
+impl<'a> CheckResolved<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

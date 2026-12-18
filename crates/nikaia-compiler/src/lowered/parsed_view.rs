@@ -12,6 +12,10 @@ pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub given_pushes: &'a6 collections::BTreeSet<i64>,
     pub weights: &'a7 collections::BTreeMap<i64, bool>,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     pub fn text(&self, sym: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }

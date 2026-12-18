@@ -5,6 +5,10 @@
 pub struct TextLines<'a> {
     pub(crate) rest: &'a str,
 }
+impl<'a> TextLines<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 impl<'a> TextLines<'a> {
     pub fn next(&mut self) -> Option<&'a str> {

@@ -8,6 +8,10 @@ pub(crate) struct CheckArgument<'a> {
     pub(crate) given: Option<&'a Expr>,
     pub(crate) found: Ty,
 }
+impl<'a> CheckArgument<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

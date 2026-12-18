@@ -6,6 +6,10 @@ pub struct Part<'a, 'a1> {
     pub name: &'a str,
     pub ty: &'a1 str,
 }
+impl<'a, 'a1> Part<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
@@ -17,6 +21,10 @@ pub struct Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     pub parts: Vec<Part<'a4, 'a4>>,
     pub result: &'a5 str,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Rec<'a, 'a1, 'a2, 'a3> {
@@ -24,6 +32,10 @@ pub struct Rec<'a, 'a1, 'a2, 'a3> {
     pub name: &'a1 str,
     pub parts: Vec<Part<'a2, 'a2>>,
     pub derives: Vec<&'a3 str>,
+}
+impl<'a, 'a1, 'a2, 'a3> Rec<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +45,10 @@ pub struct Group<'a, 'a1, 'a2, 'a3> {
     pub via: &'a2 str,
     pub visible: bool,
     pub items: Vec<RustItem<'a3>>,
+}
+impl<'a, 'a1, 'a2, 'a3> Group<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

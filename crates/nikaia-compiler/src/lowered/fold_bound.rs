@@ -57,12 +57,20 @@ pub struct FbSource<'a, 'a1> {
     pub program: &'a Program,
     pub words: &'a1 winnow_grammar::InternerContext,
 }
+impl<'a, 'a1> FbSource<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FbWidths<'a> {
     pub(crate) rules: collections::BTreeMap<String, &'a GrammarRule>,
     pub(crate) known: collections::BTreeMap<String, u64>,
     pub(crate) open: collections::BTreeSet<String>,
+}
+impl<'a> FbWidths<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 impl<'a> FbWidths<'a> {
@@ -392,6 +400,10 @@ pub(crate) struct FbField<'a> {
     pub(crate) ty: FbTy,
     pub(crate) default: Option<&'a Expr>,
 }
+impl<'a> FbField<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FbFn<'a, 'a1> {
@@ -399,6 +411,10 @@ pub(crate) struct FbFn<'a, 'a1> {
     pub(crate) body: &'a1 Block,
     pub(crate) has_receiver: bool,
     pub(crate) owner: Option<FbTy>,
+}
+impl<'a, 'a1> FbFn<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone)]
@@ -412,6 +428,10 @@ pub struct FbIndex<'a, 'a1, 'a2> {
     pub(crate) fns: collections::BTreeMap<i64, FbFn<'a2, 'a2>>,
     pub(crate) reached_by: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub(crate) implicit: collections::BTreeSet<i64>,
+}
+impl<'a, 'a1, 'a2> FbIndex<'a, 'a1, 'a2> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 pub(crate) fn fb_text_opt(words: &winnow_grammar::InternerContext, sym: Option<winnow_grammar::Symbol>) -> String {

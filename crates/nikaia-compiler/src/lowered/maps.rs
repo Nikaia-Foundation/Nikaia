@@ -31,6 +31,10 @@ pub struct MpHeld<'a, 'a1> {
     pub units: &'a [&'a Program],
     pub words: &'a1 [&'a1 winnow_grammar::InternerContext],
 }
+impl<'a, 'a1> MpHeld<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpField {
@@ -180,6 +184,10 @@ pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
     pub(crate) pending: &'a2 collections::BTreeSet<String>,
     pub(crate) literals: collections::BTreeMap<String, &'a3 Expr>,
     pub(crate) inner_of: collections::BTreeMap<i64, i64>,
+}
+impl<'a, 'a1, 'a2, 'a3> MpBody<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 impl<'a> MpBody<'a, 'a, 'a, 'a> {

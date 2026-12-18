@@ -11,6 +11,10 @@ pub struct SvLemma<'a> {
     pub(crate) sa: i64,
     pub(crate) sb: i64,
 }
+impl<'a> SvLemma<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub(crate) fn sv_lemma(schema: &str, def: i64) -> SvLemma<'_> { SvLemma { schema, def, other: -1, a: sv_int(0), b: sv_int(0), sa: 0, sb: 0 } }
 

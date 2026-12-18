@@ -19,6 +19,10 @@ pub struct KeepsBody<'a, 'a1> {
     pub written_keeps: collections::BTreeSet<String>,
     pub literals_lend: bool,
 }
+impl<'a, 'a1> KeepsBody<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct KeepsWalk {
@@ -1465,11 +1469,19 @@ pub struct KeepsImplRow<'a> {
     pub at_trait: String,
     pub first: i64,
 }
+impl<'a> KeepsImplRow<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeepsIndexes<'a, 'a1> {
     pub own: &'a MethodIndex,
     pub library: &'a1 MethodIndex,
+}
+impl<'a, 'a1> KeepsIndexes<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

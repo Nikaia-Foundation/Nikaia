@@ -6,6 +6,10 @@ pub struct Field<'a, 'a1> {
     pub name: &'a str,
     pub value: &'a1 str,
 }
+impl<'a, 'a1> Field<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Line<'a> {
@@ -18,11 +22,19 @@ pub struct Written<'a, 'a1> {
     pub words: Vec<&'a str>,
     pub fields: Vec<Field<'a1, 'a1>>,
 }
+impl<'a, 'a1> Written<'a, 'a1> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Header<'a> {
     pub name: String,
     pub value: &'a str,
+}
+impl<'a> Header<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +45,10 @@ pub struct Read<'a, 'a1, 'a2, 'a3> {
     pub length: i64,
     pub keep_alive: bool,
     pub headers: Vec<Header<'a3>>,
+}
+impl<'a, 'a1, 'a2, 'a3> Read<'a, 'a1, 'a2, 'a3> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
 }
 
 grammar! {

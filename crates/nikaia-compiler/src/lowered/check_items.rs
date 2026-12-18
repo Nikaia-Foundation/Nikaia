@@ -570,6 +570,10 @@ pub struct ItemGeneric<'a> {
     pub params: Vec<String>,
     pub members: Vec<Type>,
 }
+impl<'a> ItemGeneric<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ItemMember {

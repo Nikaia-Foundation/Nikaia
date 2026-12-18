@@ -119,6 +119,10 @@ pub struct TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub beside_lists: &'a6 collections::BTreeSet<String>,
     pub beside_views: &'a7 collections::BTreeSet<String>,
 }
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 
 pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
