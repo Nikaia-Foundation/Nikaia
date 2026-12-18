@@ -63,6 +63,18 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   polytope plus a one-dimensional lineality space (A·l = 0, rank 9 of 10);
   bounding one free coordinate to `0 <= x_j <= |l_j|-1` solves 8 of 10 in
   44 ms-2.2 s (z3 prototype, `develop` rod), a model-only reduction.
+  Built under #4016 (2026-12-18, `SvParams.lineality`, `sv-params-3`): the
+  pre-pass finds a primitive integral l with A·l = 0 by exact elimination,
+  cuts the query (`bound`: `0 <= x_j <= |l_j|-1` on the smallest |l_j|;
+  `equality`: `c·x = 0` with `c·l = 1`) and searches the cut queries and
+  the query itself in rounds of 1024, 4096, ... cases, at most half the
+  budget; only a model, checked against the original, is taken. At 10 s,
+  sage 1/8/10/11/12/16/19/20/22 are sat in 76/7196/800/345/231/58/470/290/281
+  ms; sage14 times out (the prototype missed it too). `bound` alone solves
+  8 of the 10, `equality` alone 4 (10, 12, 16, 20; sage10 in 174 work), both
+  together 9. The query's own turn keeps sage13 (search alone 0.4 s) at 2.0 s;
+  without it the pre-pass lost sage13. QF_LIA at 10 s: ours 562/578 (from
+  554), no file lost, z3 568 (`target/research/issue-4016-qflia-lineality2.txt`).
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with
