@@ -1,0 +1,19 @@
+// The SMT-LIB file QF_LIA sat-unbd-sage16 (Bromberger's unbounded family)
+// has a lineality direction: its rows keep their values along an integral
+// `l`. The pre-pass cuts it, `c·x = 0` with `c·l = 1` or the coordinate of
+// the smallest `|l_j|` bounded to `0..|l_j|-1`, and answers the cut
+// problem; only its model is taken, checked against the file (#4016,
+// `sv_strategy_lineality`). Without the pre-pass the search runs past the
+// budget, and at 10 s past any.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/sat_unbd_sage16.smt2", root)
+	for setting in ["both", "none"] {
+		let line = logic::sv_line_stats(source, f"new:cases=16384,lineality={setting}", false)
+		let answer = line.split(" ").next() ?? ""
+		println(f"{setting}: {answer} {line.contains("lineality")}")
+	}
+}
