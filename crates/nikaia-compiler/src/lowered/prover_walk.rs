@@ -4733,6 +4733,7 @@ pub(crate) fn prover_pointed_here(stmt: &Stmt, words: &winnow_grammar::InternerC
                 }
             },
             Expr::Unsafe(block, _) => { for inner in block.stmts.iter() { out.extend(prover_pointed_in(&inner.node, words)); } },
+            Expr::Closure { body, .. } => { for inner in body.stmts.iter() { out.extend(prover_pointed_in(&inner.node, words)); } },
             _ => { },
         }
     }
@@ -4755,16 +4756,6 @@ pub(crate) fn prover_pointed_in(stmt: &Stmt, words: &winnow_grammar::InternerCon
     }
     for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { out.extend(prover_pointed_in(&inner.node, words)); } }
     out
-}
-
-pub(crate) fn prover_a_pointer_hand_over(func: &Expr, words: &winnow_grammar::InternerContext) -> bool {
-    match func {
-        Expr::Path(segments, _) => {
-            let name = path_text(segments, words);
-            name == "raw::address_mut" || name == "raw::with_address_mut"
-        },
-        _ => false,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
