@@ -214,6 +214,19 @@ fn a_better_reading(
 			)
 		}
 	}
+	// `let LIMIT = 4` at the top level of a file: a top-level value is a
+	// `comptime` constant (Part II, 10.2 A), never changed, so `let mut` too.
+	if has_found && found_word == "let" {
+		let constant = a_top_level_let(c, at, before, stops_at)
+		if constant != null {
+			return reading_at(
+				at,
+				"let",
+				what_was_expected(error),
+				f"A value at the top level of a file is a constant, written `{constant ?? ""}`; `let` is for a name inside a function.",
+			)
+		}
+	}
 	// The file ended inside a string: the caret on the quote that opened it.
 	if !has_found && lists(error.expected, "`\"`") {
 		let open = unclosed_quote(source)
@@ -403,6 +416,36 @@ fn a_better_reading(
 		}
 	}
 	return null
+}
+
+// The `comptime` form of a `let` that starts a top-level item - the line with
+// `let` (or `let mut`) turned into `comptime` - or nothing where the `let` is
+// not at the start of a line outside every bracket, or the file read so parses
+// no further.
+fn a_top_level_let(
+	c: ref Array[scalar],
+	at: i64,
+	before: ref String,
+	stops_at: fn(ref String) -> i64 sync,
+) -> String? {
+	if last_line_to(c, at).trim().len() > 0 || unclosed_bracket(before) >= 0 {
+		return null
+	}
+	let mut end = at
+	while end < c.len() && c[end] != '\n' {
+		end += 1
+	}
+	let mut rest = slice(c, at + 3, end).trim()
+	if rest.starts_with("mut ") {
+		rest = rest.strip_prefix("mut ") ?? ""
+		rest = rest.trim_start()
+	}
+	let constant = f"comptime {rest}"
+	let changed = f"{upto(c, at)}{constant}{slice(c, end, c.len())}"
+	if !parses_further(changed, at + constant.len(), stops_at) {
+		return null
+	}
+	return constant
 }
 
 // **A reserved word where a name was wanted**, said only where the program
