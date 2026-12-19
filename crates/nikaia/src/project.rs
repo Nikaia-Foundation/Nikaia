@@ -5091,19 +5091,38 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         Ok(out)
     }
 
-    fn check_libraries(&self, at: i64, own: &[PathBuf]) -> HostResult<Vec<String>> {
-        let members = self.members.borrow();
-        let member = &members[at as usize];
-        self.held((|| {
-            let declared = crate::libraries::declared(own)?;
-            crate::libraries::named_both_ways(
-                &member.name,
-                &member.root.join("nikaia.toml"),
-                member.manifest.libraries(),
-                &declared,
-            )?;
-            crate::libraries::link_flags(&member.name, member.manifest.libraries())
-        })())
+    /// **The libraries the `extern` blocks of `own` name**, each with the
+    /// first file naming it (ADR-324 D2): a read of the parsed tree, which
+    /// stays with the parser (#557); the checks are `libraries.nika`'s.
+    fn extern_libraries(&self, own: &[PathBuf]) -> BTreeMap<String, PathBuf> {
+        let mut out = BTreeMap::new();
+        for source in own {
+            let Ok(text) = std::fs::read_to_string(source) else {
+                continue;
+            };
+            // **A file that does not parse names nothing here**: the lowering
+            // of the same file is what says why, in its own words.
+            let Ok(parsed) = crate::parser::parse_to_ast(&text) else {
+                continue;
+            };
+            for item in &parsed.program.items {
+                if let crate::ast::Item::Extern {
+                    library: Some(name),
+                    ..
+                } = &item.node
+                {
+                    out.entry(name.clone()).or_insert_with(|| source.clone());
+                }
+            }
+        }
+        out
+    }
+
+    fn library_entries(&self, at: i64) -> BTreeMap<String, String> {
+        self.members.borrow()[at as usize]
+            .manifest
+            .libraries()
+            .clone()
     }
 
     fn write_ledgers(&self, at: i64, locked: bool) -> HostResult<()> {

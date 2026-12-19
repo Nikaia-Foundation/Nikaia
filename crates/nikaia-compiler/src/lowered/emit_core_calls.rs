@@ -1868,6 +1868,10 @@ impl EmitState {
             if self.facts.par_folds.contains(&node_key(folded)) { written = String::from("fold_merged"); }
         }
         let length = is_length(&name, args) || name == "count" && args.is_empty() && self.facts.counted.contains(&on_node);
+        let decided_key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
+        let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key);
+        let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
+        if settled { out.push("nikaia_std::rt::exec::settled("); }
         let sends = self.method_pauses(on_node) && self.emit_call_sends_a_kept_value(host, args);
         if sends { out.push("(std::boxed::Box::pin("); }
         let boxed = self.method_closes_a_pausing_cycle(&scope.function, &name);
@@ -1897,6 +1901,7 @@ impl EmitState {
                 if !strategy { out.push("::<nikaia_std::task::Adaptive>"); }
                 out.push(")");
                 if boxed { out.push(")"); }
+                if settled { out.push(")"); }
                 return Ok(());
             }
             if host.overlaps_user_code() {
@@ -1913,6 +1918,7 @@ impl EmitState {
             }
             if host.overlaps_user_code() || !piece.is_empty() { out.push(")"); }
             if boxed { out.push(")"); }
+            if settled { out.push(")"); }
             return Ok(());
         }
         if name == "par_pieces" && args.len() == 1 && emit_candidates(&self.own_contracts, "par_pieces").is_empty() {
@@ -1927,6 +1933,7 @@ impl EmitState {
                 out.push("))");
             } else { out.push(", None)"); }
             if boxed { out.push(")"); }
+            if settled { out.push(")"); }
             return Ok(());
         }
         if name == "find_all" && args.len() == 1 && emit_candidates(&self.own_contracts, "find_all").is_empty() {
@@ -1947,6 +1954,7 @@ impl EmitState {
                 let scan = emit_call_option_named(world, config, "scan");
                 if !scan.is_empty() { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&scan, (0) as usize) }, depth, flow, scope)?; } else { out.push("nikaia_std::bytes::Scan::ByBlock"); }
                 out.push(")");
+                if settled { out.push(")"); }
                 return Ok(());
             }
         }
@@ -2144,7 +2152,8 @@ impl EmitState {
         if self.method_pauses(on_node) {
             if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", name, name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
             if callee.starts_with("task::ChildHandle::join") { out.push(&emit_async_child_wait(&walk)); } else { out.push(&emit_async_pause_in(&walk, &nikaia_std::block::Text::from(callee.to_string()))); }
-        }
+        } else if decided && !settled { out.push(&emit_async_pause_in(&walk, &nikaia_std::block::Text::from(callee.to_string()))); }
+        if settled { out.push(")"); }
         if (kind == 1 || kind == 2) && eager != "" && !fan { out.push(" }"); }
         if kept_each { out.push(".collect::<Vec<_>>())"); } else if kept_collect { out.push(")"); }
         if arriving {
@@ -3827,8 +3836,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple284766| {
-        let (i, word) = __nikaia_tuple284766;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple285549| {
+        let (i, word) = __nikaia_tuple285549;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

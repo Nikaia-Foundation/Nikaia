@@ -11,6 +11,7 @@
 // manifests, the generated workspace and what reads Cargo's JSON stay Rust,
 // behind `ProjectDriveHost`; members are named by index.
 
+use std::collections
 use std::env
 use std::fs
 use std::hash
@@ -64,10 +65,16 @@ pub trait ProjectDriveHost {
 		writes: bool,
 		crate_root: ref String,
 	) -> ProjectDriveLowered sync throws
-	/// **The libraries member `at` names in `own`, its own sources**, checked
-	/// both ways (ADR-324 D2-D4): the linker flags `pkg-config` gives for
-	/// them; a library named one way and not the other is thrown.
-	fn check_libraries(ref self, at: i64, own: ref Vec[fs::Path]) -> Vec[String] sync throws
+	/// **The libraries the `extern` blocks of `own` name** (ADR-324 D2), each
+	/// with the first file naming it; a file that does not read or parse
+	/// names nothing here, since its lowering says why in its own words.
+	fn extern_libraries(
+		ref self,
+		own: ref Vec[fs::Path],
+	) -> collections::BTreeMap[String, fs::Path] sync
+	/// **Member `at`'s `[library.<name>]` entries**: each library's name and
+	/// its `pkg-config` name (ADR-324 D2).
+	fn library_entries(ref self, at: i64) -> collections::BTreeMap[String, String] sync
 	/// Writes member `at`'s ledger and derived file, and its proofs, or under
 	/// `locked` compares them.
 	fn write_ledgers(ref self, at: i64, locked: bool) sync throws
@@ -402,7 +409,20 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 						&& s.starts_with(other.root)
 				})
 		}).map(fn(s) { s.clone() }).collect()
-		for flag in host.check_libraries(at, own) {
+		let entries = host.library_entries(at)
+		libraries_checked(
+			member.name,
+			member.root.join("nikaia.toml"),
+			entries,
+			host.extern_libraries(own),
+		) catch {
+			throw ProjectDriveRefusal::Refused(error.message())
+		}
+		let on_macos = (host.host_triple() ?? "").contains("-apple-darwin")
+		let flags = libraries_link_flags(member.name, entries, on_macos) catch {
+			throw ProjectDriveRefusal::Refused(error.message())
+		}
+		for flag in flags {
 			if !link_flags.contains(flag) {
 				link_flags.push(flag.clone())
 			}

@@ -7,6 +7,12 @@
 // and decides only what lies between them: the line ends, the indentation and
 // the blanks. The parser's list of comments (D2) is what tells a `//` in the
 // code from one inside a string or a `dsl` body.
+//
+// **The command too** (`fmt_run`): which files a package's format covers,
+// what `--check` prints and the exit code. Only the parse and the guard (D2,
+// D3) stay in the Rust adapter, `crates/nikaia/src/fmt.rs`, behind `FmtHost`.
+
+use std::fs
 
 enum FmtKind {
 	Word,
@@ -1176,4 +1182,128 @@ pub fn fmt_source(source: String, starts: Vec[i64], ends: Vec[i64]) -> String th
 	}
 	printer.print()
 	return printer.out
+}
+
+/// What `fmt_run` threw, for `fmt.rs` to report as the error it was before
+/// the move.
+pub enum FmtRefusal {
+	/// A statement about how the command was called, in the words the
+	/// compiler reports.
+	Refused(String),
+	/// A file or directory that could not be read or written: what was being
+	/// done, and why it failed.
+	Failed(String, String),
+}
+
+impl Error for FmtRefusal {
+	fn message(ref self) -> String {
+		return match self {
+			FmtRefusal::Refused(why) => why.clone(),
+			FmtRefusal::Failed(doing, why) => f"{doing}: {why}",
+		}
+	}
+}
+
+/// What `fmt_run` asks of the compiler (`fmt.rs`).
+pub trait FmtHost {
+	/// The file in the one style, or why it cannot be formatted: the parse,
+	/// `fmt_source` and the guard (D2, D3).
+	fn formatted(ref self, source: ref String) -> String sync throws
+	/// The root of the package whose `nikaia.toml` is found walking up from
+	/// `start`, or none outside a package.
+	fn package_root(ref self, start: ref fs::Path) -> fs::Path? sync
+}
+
+/// `nikaia fmt [FILE...] [--check]` (D5): the exit code.
+///
+/// No file named means every `.nika` file of the package `start` stands in:
+/// the one whose `nikaia.toml` is found walking up, its directories read
+/// down to the next package's own `nikaia.toml`, without `target/` and the
+/// hidden ones. A directory named is read the same way. Without `--check` a
+/// file that changes is rewritten and named; with it nothing is written and
+/// each file that would change is named. Either way a file the guard refuses
+/// is named with its reason and left as it is, and the code is 1 when a file
+/// was refused or, under `--check`, would change.
+pub fn fmt_run[H: FmtHost](
+	host: ref H,
+	start: ref fs::Path,
+	named: ref Vec[fs::Path],
+	check: bool,
+) -> i32 throws {
+	let mut files: Vec[fs::Path] = []
+	if named.is_empty() {
+		let root = host.package_root(start)
+			?? throw FmtRefusal::Refused(f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia fmt` alone formats a package. To format single files, name them: `nikaia fmt main.nika`.")
+		fmt_sources_into(root, files)
+	} else {
+		for path in named.iter() {
+			if fmt_is_dir(path) {
+				fmt_sources_into(path, files)
+			} else {
+				files.push(path.clone())
+			}
+		}
+	}
+	let mut code = 0
+	for file in files.iter() {
+		let source = fs::read_to_string(file, fs::Root::Anywhere) catch {
+			throw FmtRefusal::Failed(f"cannot read {file.display()}", f"{error}")
+		}
+		let formatted = host.formatted(source) catch {
+			eprintln(f"{file.display()}: not formatted: {error}")
+			code = 1
+			continue
+		}
+		if formatted == source {
+			continue
+		}
+		if check {
+			println(file.display())
+			code = 1
+		} else {
+			fs::write(file, fs::Root::Anywhere, formatted) catch {
+				throw FmtRefusal::Failed(f"cannot write {file.display()}", f"{error}")
+			}
+			println(f"formatted {file.display()}")
+		}
+	}
+	return code
+}
+
+/// Every `.nika` file under `dir`, in name order: not in `target/`, a hidden
+/// directory, or a directory with a `nikaia.toml` of its own (another package).
+pub fn fmt_sources_under(dir: ref fs::Path) -> Vec[fs::Path] throws {
+	let mut files: Vec[fs::Path] = []
+	fmt_sources_into(dir, files)
+	return files
+}
+
+fn fmt_sources_into(dir: ref fs::Path, mut files: Vec[fs::Path]) throws {
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch {
+		throw FmtRefusal::Failed(f"cannot read {dir.display()}", f"{error}")
+	}
+	for name in names.iter() {
+		let path = dir.join(name)
+		if fmt_is_dir(path) {
+			let text = name.to_text() catch { "" }
+			if text == "target" || text.starts_with(".") || fmt_is_file(path.join("nikaia.toml")) {
+				continue
+			}
+			fmt_sources_into(path, files)
+		} else if (path.extension()?.text_of() ?? "") == "nika" {
+			files.push(path)
+		}
+	}
+}
+
+/// Whether `path` names a directory; a name that cannot be read is none.
+fn fmt_is_dir(path: ref fs::Path) -> bool {
+	let meta = fs::metadata(path, fs::Root::Anywhere) catch { return false }
+	return meta.is_dir()
+}
+
+/// Whether `path` names a file; a name that cannot be read is none.
+fn fmt_is_file(path: ref fs::Path) -> bool {
+	let meta = fs::metadata(path, fs::Root::Anywhere) catch { return false }
+	return meta.is_file()
 }

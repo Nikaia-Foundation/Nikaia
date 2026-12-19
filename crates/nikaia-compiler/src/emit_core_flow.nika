@@ -2383,11 +2383,15 @@ impl EmitState {
 		// **A sum takes the member it is** (ADR-280 D16), and `into()` is what picks
 		// the variant: the thrown value says which one it is by its own type.
 		if self.sum_of(scope.function) != null {
-			let thrown = host.error_type(inner)
-			let mut own = false
-			if thrown != null {
-				own = self.name_of_error(world, thrown ?? "") != 0
+			// **Or the type the checker gave it** (Part I 7.1, #4031): a value no
+			// path or literal names, `errs[0].clone()` or a local, is this
+			// package's error as much as `GErr { .. }` is, and goes in the
+			// envelope that picks its variant.
+			let mut thrown: String = host.error_type(inner)?.clone() ?? ""
+			if thrown == "" {
+				thrown = self.facts.thrown_types[node_key(inner)]?.clone() ?? ""
 			}
+			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
 				out.push("return Err(nikaia_std::error::throwing(")
 				self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
