@@ -109,6 +109,7 @@ out. Fetched on 2026-11-17: 578 QF_LIA, 519 QF_LRA.
 | `smtlib-2023` | <https://github.com/SMT-LIB/benchmark-submission-2023>, `7f993a017850ba547c6ea19a1bf3b54adf54a449` | `non-incremental/QF_LIA/*`, `QF_LRA/*` | 0 (2 without status) | CC BY 4.0 |
 | `smtlib-2024` | <https://github.com/SMT-LIB/benchmark-submission-2024>, `02e00a1ad661405c438059820d82a5cf5ef11569` | `non-incremental/QF_LIA/*`, `QF_LRA/*` | 31 (49 over 1 MiB) | CC BY 4.0 |
 | `z3test` | <https://github.com/Z3Prover/z3test>, `b09a2011aabe656b4a4f22c3bf13c883563fa8e1` | `regressions/smtlib-sample/QF_LIA/*`, `QF_LRA/*` | 41 | MIT (`LICENSE.txt`); the files are SMT-LIB's, CC BY 4.0 |
+| `vik` | <https://github.com/epfl-lara/vik>, `27e1d9912668cfa37c1ec95e871a96712af00c74` | `corpus/QF_LIA/smt-lib/pb2010__*`, `pidgeons__*`: the pseudo-Boolean set (#4018), every row over 0/1 columns | 3 | Apache-2.0 (`LICENSE`); the files are SMT-LIB 2025's, unchanged, CC BY 4.0 |
 
 QF_LIA reaches 500 only with the SMPT family: 362 of its 578 files are SMPT
 (Petri-net reachability, RC and RF of each model). The 2022 submission holds more
