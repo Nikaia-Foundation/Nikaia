@@ -247,6 +247,12 @@ fn bp_proven_run(
 		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
 	}
+	// **Opened, nothing to walk in a program or a library without a
+	// `pub` field of a `pub` type** (#4009), known before the frames.
+	if opened && !rules_may_open(program, beside, words) {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
+	}
 	let mut context = bp_context(
 		program,
 		words,

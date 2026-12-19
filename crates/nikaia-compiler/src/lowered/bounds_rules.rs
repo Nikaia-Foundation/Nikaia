@@ -58,18 +58,41 @@ pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<Str
 
 pub(crate) fn rules_rounds() -> i64 { 8 }
 
-pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
-    let mut a_program = false;
+pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+    for other in beside.iter() {
+        let other = *other;
+        if other.has_main { return true; }
+    }
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                a_program = a_program || words.resolve(named) == "main";
+                if words.resolve(named) == "main" { return true; }
             },
             _ => { },
         }
     }
+    false
+}
+
+pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+    if rules_a_program(program, beside, words) { return false; }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { generics, fields, is_extern, is_public, .. } => {
+                let is_extern = *is_extern; let is_public = *is_public;
+                if !is_public || !generics.is_empty() || is_extern { continue; }
+                for field in fields.iter() { if field.is_public { return true; } }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
+    let a_program = rules_a_program(program, beside, words);
     let mut returns = fields_returns(program, words);
     for other in beside.iter() {
         let other = *other;
@@ -83,7 +106,6 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         let other = *other;
-        a_program = a_program || other.has_main;
         for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns, &types)); }
     }
     for name in bounds_tests_changed(program, words) { lost.insert(rules_changed_name(&name, &returns, &types)); }
