@@ -4136,6 +4136,21 @@ impl EmitState {
 					out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
 				}
 			out.push(f".{written}")
+			// **The copy for a build-time receiver** (ADR-specialization-1
+			// D1, #4115): inside a copy, the one for that copy's values.
+			let mut value_copy: String? = self.facts.value_copy_calls.get(on_node)?.clone()
+			if walk.value_copy != null {
+				let within = (walk.value_copy?.first ?? "").clone()
+				let copied: String? = self.facts.value_copy_calls_in
+					.get(f"{on_node}:{within}")
+					?.clone()
+				if copied != null {
+					value_copy = copied
+				}
+			}
+			if receiver != null && value_copy != null {
+				out.push(value_copy ?? "")
+			}
 			// **A call that grows a list or a text the checker placed is told
 			// its place** (ADR-327 D19, `grown_in_block`): its `_in` form.
 			if written == name && kind == 0 {

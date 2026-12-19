@@ -246,6 +246,27 @@ impl EmitState {
 		declared_by: String?,
 		bridged: bool?,
 	) sync throws {
+		// **The copies of a method with a `comptime? self`**
+		// (ADR-specialization-1 D1, #4115): one per receiver the checker
+		// found it called on, beside the method as written.
+		if walk.value_copy == null {
+			for copy in self.emit_item_method_copies(world, method, target) {
+				walk.value_copy = copy
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes.clone(),
+					target,
+					declared_by?.clone(),
+					bridged,
+				)
+				out.push("\n")
+				walk.value_copy = null
+			}
+		}
 		let carries = self.emit_item_carries(method.span.start)
 		let st = out.mark()
 		out.push("    ")
@@ -263,6 +284,41 @@ impl EmitState {
 			bridged,
 		)
 		out.record(method.span, st)
+	}
+
+	/// The copies the checker made of `method` of `target` for its
+	/// `comptime? self` (#4115): the receiver stays `self`, so a copy binds
+	/// only its other parameters.
+	fn emit_item_method_copies(
+		ref self,
+		world: ref EmitWorld,
+		method: ref Spanned[Item],
+		target: ref String,
+	) -> Vec[EmitPair] {
+		let named: winnow_grammar::Symbol? = match method.node {
+			Item::Fn { name, receiver, .. } => {
+				if !(receiver?.maybe_comptime ?? false) {
+					return []
+				}
+				name
+			},
+			else => null,
+		}
+		let held = named ?? return []
+		let key = f"{target}::{world.words.resolve(held)}"
+		let mut copies: Vec[EmitPair] = []
+		for ((written, suffix), values) in self.facts.value_copies {
+			if written == key {
+				let mut lets: String = ""
+				for (parameter, below, value) in values {
+					if parameter != "self" {
+						lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+					}
+				}
+				copies.push(EmitPair { first: suffix.clone(), second: lets })
+			}
+		}
+		return copies
 	}
 
 	/// An item of the unit (`emit/mod.rs` refuses the ones this does not write).

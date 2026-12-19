@@ -400,11 +400,57 @@ fn check_program_value_copies[H: CheckHost](
 							break
 						}
 					},
+					// **A method's copy for its `comptime? self`**
+					// (ADR-specialization-1 D1, #4115), walked as the
+					// `impl` walks it.
+					Item::Impl { target, methods, trait_name, bounds, .. } => {
+						let owner = world.here.text(target.name)
+						for method in methods {
+							let named: winnow_grammar::Symbol? = match method.node {
+								Item::Fn { name: written, .. } => written,
+								else => null,
+							}
+							let called = named ?? continue
+							if f"{owner}::{world.here.text(called)}" == copy.function {
+								let inherent = trait_name == null && target.generics.is_empty()
+								check_program_a_method_copy(
+									state,
+									world,
+									host,
+									target,
+									method,
+									bounds,
+									inherent,
+									copy,
+								)
+							}
+						}
+					},
 					else => {},
 				}
 			}
 		}
 	}
+}
+
+/// One method copy's walk (#4115): [`check_program_a_value_copy`]'s, with
+/// the `impl`'s head in scope.
+fn check_program_a_method_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	target: ref Type,
+	method: ref Spanned[Item],
+	bounds: ref Vec[GenericParam],
+	inherent: bool,
+	copy: ref CheckValueCopy,
+) sync {
+	let before = state.findings.len()
+	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = copy.clone()
+	check_program_impl(state, world, host, target, [method.clone()], bounds, inherent)
+	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
 }
 
 /// One copy's walk, with what only it says noted as said there.
@@ -421,6 +467,12 @@ fn check_program_a_value_copy[H: CheckHost](
 	state.flow.value_copy = copy.clone()
 	check_function_function(state, world, host, item, span, null, false)
 	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
+}
+
+/// What only a copy's walk said, noted as said there: what the walk of the
+/// function as written said is not said again.
+fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref CheckValueCopy) sync {
 	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
 	let mut at = 0
 	while at < before {

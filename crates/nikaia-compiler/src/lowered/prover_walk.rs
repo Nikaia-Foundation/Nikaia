@@ -268,7 +268,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
             if receiver.is_some() {
                 scope.locals.insert(String::from("self"));
-                let lent = nikaia_std::index::or(receiver, || Receiver { is_ref: true, is_mut: true, is_keep: false });
+                let lent = nikaia_std::index::or(receiver, || Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false });
                 if !lent.is_mut { scope.fixed.insert(String::from("self")); }
                 if lent.is_mut && has_owner {
                     let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();

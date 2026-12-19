@@ -1294,7 +1294,14 @@ fn check_function_frame[H: CheckHost](
 			}
 		}
 		let id = state.a_new_binding()
-		frame.push(CheckLocal::free("self", ty, id))
+		let mut subject = CheckLocal::free("self", ty, id)
+		// **In a copy, a `comptime? self` is its value** (ADR-specialization-1
+		// D1, #4115), as a marked parameter is below.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (receiver?.maybe_comptime ?? false) {
+			subject.built = copy?.values?.get("self")?.clone()
+		}
+		frame.push(subject)
 	}
 	let mut at = 0
 	for arg in args {
@@ -1782,7 +1789,7 @@ fn check_function_fn[H: CheckHost](
 		state.facts.by_value_self.insert(key.clone())
 	}
 	let lent: Receiver? = if by_value {
-		Receiver { is_ref: false, is_mut: false, is_keep: false }
+		Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
 	} else {
 		receiver?.clone()
 	}

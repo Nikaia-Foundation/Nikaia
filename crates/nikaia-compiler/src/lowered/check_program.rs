@@ -269,6 +269,21 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                             break;
                         }
                     },
+                    Item::Impl { target, methods, trait_name, bounds, .. } => {
+                        let trait_name = *trait_name;
+                        let owner = world.here.text(target.name);
+                        for method in methods.iter() {
+                            let named: Option<winnow_grammar::Symbol> = match &method.node {
+                                Item::Fn { name: written, .. } => { let written = *written; written },
+                                _ => None,
+                            };
+                            let called = match named { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(owner)), AsRef::<str>::as_ref(&(world.here.text(called))), AsRef::<str>::as_ref(&(copy.function)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
+                                let inherent = trait_name.is_none() && target.generics.is_empty();
+                                check_program_a_method_copy(state, world, host, target, method, bounds, inherent, copy);
+                            }
+                        }
+                    },
                     _ => { },
                 }
             }
@@ -278,7 +293,21 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, method: &Spanned<Item>, bounds: &[GenericParam], inherent: bool, copy: &CheckValueCopy) {
+    let before = state.findings.len() as i64;
+    let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.value_copy = Some(copy.clone());
+    check_program_impl(state, world, host, target, &vec![method.clone()], bounds, inherent);
+    state.flow.value_copy = outer;
+    check_program_copy_findings(state, before, copy);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, copy: &CheckValueCopy) {
     let before = state.findings.len() as i64;
     let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
@@ -288,6 +317,13 @@ pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, w
     state.flow.value_copy = Some(copy.clone());
     check_function_function(state, world, host, item, span, None, false);
     state.flow.value_copy = outer;
+    check_program_copy_findings(state, before, copy);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, copy: &CheckValueCopy) {
     let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
     let mut at: i64 = 0;
     while at < before {

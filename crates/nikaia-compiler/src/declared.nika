@@ -554,7 +554,7 @@ fn declared_trait_method(
 	let mut params: Vec[(String, Ty)] = []
 	if method.receiver != null {
 		let subject = method.receiver?.clone()
-			?? Receiver { is_ref: false, is_mut: false, is_keep: false }
+			?? Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
 		// An extern block's declarations are keyed under an empty name, and
 		// their receiver is named by it as well.
 		let owner = trait_name.clone()

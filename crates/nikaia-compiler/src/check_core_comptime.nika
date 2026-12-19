@@ -937,6 +937,11 @@ fn check_core_value_copies[H: CheckHost](
 			state.findings.truncate(from)
 			let (below, written) = value ?? continue
 			values.push((parameter.clone(), below, written))
+			// **What it came to, for the walk of the copy** (#4115): a
+			// call there hands it on as known (ADR-specialization-1 D1).
+			if came_to != null {
+				built.insert(parameter.clone(), came_to ?? continue)
+			}
 			continue
 		}
 		let mut kept: Vec[CheckFinding] = []
@@ -987,8 +992,19 @@ fn check_core_value_copies[H: CheckHost](
 	if !whole || values.len() == 0 {
 		return
 	}
-	// **One copy per value** (ADR-333 D3): a call with the values of an
-	// earlier one goes to its copy.
+	check_core_record_copy(state, name, node_key(func), values, built)
+}
+
+/// **The copy a call goes to** (ADR-333 D3): one copy per distinct set of
+/// values, a call with the values of an earlier one goes to its copy. `at`
+/// is the node the emitter writes the call's name at.
+fn check_core_record_copy(
+	mut state: CheckState,
+	name: ref String,
+	at: i64,
+	values: Vec[(String, String, String)],
+	built: collections::BTreeMap[String, BuildValue],
+) sync {
 	let mut count: i64 = 0
 	let mut found: String? = null
 	for ((function, suffix), made) in state.facts.value_copies {
@@ -1012,10 +1028,83 @@ fn check_core_value_copies[H: CheckHost](
 	let caller: CheckValueCopy? = state.flow.value_copy?.clone()
 	if caller != null {
 		let within = (caller?.suffix ?? "").clone()
-		state.facts.value_copy_calls_in.insert(f"{node_key(func)}:{within}", suffix)
+		state.facts.value_copy_calls_in.insert(f"{at}:{within}", suffix)
 	} else {
-		state.facts.value_copy_calls.insert(node_key(func), suffix)
+		state.facts.value_copy_calls.insert(at, suffix)
 	}
+}
+
+/// **A call of a method with a `comptime? self` on a build-time receiver**
+/// (ADR-specialization-1 D1, #4115): the call goes to the method's copy for
+/// the receiver's value, as a `comptime?` argument goes to its function's.
+/// A receiver the rule does not know, or the build can't hold, goes to the
+/// method as written, and nothing is said.
+fn check_core_receiver_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: ref String,
+	receiver: ref Expr,
+	span: ref Span,
+) sync {
+	if !check_core_receiver_maybe(world, key) {
+		return
+	}
+	if !check_core_known_by_rule(state, world, receiver) {
+		return
+	}
+	let at = check_span_at(world, receiver, span)
+	let start = at.start as i64
+	let outer = state.facts.comptime_values.remove(start)
+	let from = state.findings.len()
+	let bounds: Vec[ConfigArg] = []
+	let want: Type? = null
+	let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = null
+	state.scope.push([])
+	check_core_comptime_binding(state, world, host, host.intern("self"), want, receiver, bounds, at)
+	let came_to: BuildValue? = state.binding("self")?.built?.clone()
+	state.scope.pop()
+	state.flow.value_copy = copy
+	state.findings.truncate(from)
+	let value = state.facts.comptime_values.remove(start)
+	if outer != null {
+		let kept = outer ?? return
+		state.facts.comptime_values.insert(start, kept)
+	}
+	let (below, written) = value ?? return
+	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
+	if came_to != null {
+		built.insert("self", came_to ?? return)
+	}
+	let values: Vec[(String, String, String)] = [("self", below, written)]
+	check_core_record_copy(state, key, node_key(receiver), values, built)
+}
+
+/// Whether `key` (`Type::method`) names a method of this file with a
+/// `comptime? self`.
+fn check_core_receiver_maybe(world: ref CheckWorld, key: ref String) -> bool {
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, receiver, .. } => {
+							let called = written ?? continue
+							let lent = receiver ?? continue
+							if lent.maybe_comptime && f"{owner}::{world.here.text(called)}" == key {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// The parameters of the function of this file called `name`.
@@ -1097,6 +1186,11 @@ fn check_core_a_comptime_named(
 	let local: CheckLocal? = state.binding(written)
 	if local != null {
 		let held = local ?? return false
+		// **A `comptime` or `comptime?` parameter inside its copy** is
+		// known (ADR-specialization-1 D1): the copy binds it to its value.
+		if held.built != null {
+			return true
+		}
 		let kept = held.without_mut ?? return false
 		return match kept.kind {
 			CheckKind::Comptime => true,
@@ -1141,6 +1235,10 @@ fn check_core_a_maybe_comptime_read(
 				let written = world.words.resolve(read_name).clone()
 				if marked.contains(written) {
 					let held: CheckLocal = state.binding(written) ?? continue
+					// Inside its copy it is its value (#4115).
+					if held.built != null {
+						continue
+					}
 					let kept = held.without_mut ?? continue
 					match kept.kind {
 						CheckKind::Parameter => return written,

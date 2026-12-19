@@ -136,12 +136,45 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_item_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, lifetimes: EmitLifetimes, target: &str, declared_by: Option<&str>, bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if walk.value_copy.is_none() {
+            for copy in self.emit_item_method_copies(world, method, target) {
+                walk.value_copy = Some(copy);
+                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), target, (match declared_by {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }).as_deref(), bridged)?;
+                out.push("\n");
+                walk.value_copy = None;
+            }
+        }
         let carries = self.emit_item_carries(i64::from(method.span.start));
         let st = out.mark();
         out.push("    ");
         self.emit_function(world, walk, out, host, method, 1, lifetimes, &carries, Some(&nikaia_std::block::Text::from(target.to_string())), declared_by, bridged)?;
         out.record(&method.span, st);
         Ok(())
+    }
+    #[inline(always)]
+    pub(crate) fn emit_item_method_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, method: &Spanned<Item>, target: &str) -> Vec<EmitPair> {
+        let named: Option<winnow_grammar::Symbol> = match &method.node {
+            Item::Fn { name, receiver, .. } => {
+                let name = *name;
+                if !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) { return vec![]; }
+                name
+            },
+            _ => None,
+        };
+        let held = match named { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let key = format!("{}::{}", target, world.words.resolve(held));
+        let mut copies: Vec<EmitPair> = vec![];
+        for ((written, suffix), values) in self.facts.value_copies.iter() {
+            if *written == key {
+                let mut lets: String = String::from("");
+                for (parameter, below, value) in values.iter() { if parameter != "self" { { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); }; } }
+                copies.push(EmitPair { first: nikaia_std::block::Text::from(suffix.to_string()), second: lets });
+            }
+        }
+        copies
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

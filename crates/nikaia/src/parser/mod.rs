@@ -1679,14 +1679,19 @@ grammar! {
 
         rule receiver -> Receiver =
             KW_REF KW_MUT KW_SELF -> {
-                Receiver { is_ref: true, is_mut: true, is_keep: false }
+                Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
             }
-          | KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           // **`self` looks, `mut self` changes the object, `keep self`
           // consumes it** (ADR-views-v5 D1, D2): a bare `self` is lent, as
           // `ref self` is, and `mut self` is what `ref mut self` is.
-          | KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
-          | KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+          | KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
+          | KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true, maybe_comptime: false } }
+          // **`comptime? self`: a copy of the method per build-time receiver**
+          // (ADR-specialization-1 D1, #4115); the receiver is lent as `self` is.
+          | KW_COMPTIME "?" KW_SELF -> {
+                Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: true }
+            }
           // Before the bare arm: `self: i64` is a parameter somebody named
           // `self`, and the bare arm would take the word and leave the `: i64`
           // to fail as the *next* parameter - at the colon, with nothing to say.
@@ -1705,8 +1710,8 @@ grammar! {
           | KW_SELF ":" fail(
                 "A parameter can't be called `self`. `self` is the value a method is \
                  called on, written `self`, `ref self` or `ref mut self`, without a type."
-            ) -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
-          | KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            ) -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
+          | KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
 
         // Kap 9.2: use std::fs
         rule use_item -> Item =

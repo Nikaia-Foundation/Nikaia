@@ -852,7 +852,21 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
             }, || "".into()), args: state.subject_arguments.copy_owned(), view: nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) };
         }
         let id = state.a_new_binding();
-        frame.push(CheckLocal::free(String::from("self"), ty, id));
+        let mut subject = CheckLocal::free(String::from("self"), ty, id);
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if copy.is_some() && nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) {
+            subject.built = match match copy.as_ref().map(|__nikaia_it| &__nikaia_it.values) {
+                Some(__nikaia_it) => __nikaia_it.get("self"),
+                None => None,
+            } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        }
+        frame.push(subject);
     }
     let mut at: i64 = 0;
     frame.reserve(args.iter().size_hint().0); for arg in args.iter() {
@@ -1093,7 +1107,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
     if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
-    let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false }) } else {
+    let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }) } else {
         match receiver {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
