@@ -1,0 +1,8 @@
+1. The one test run (108 s) cost the most time. Everything else was short: reading the input, grepping for the failure, reading the test, and writing the report. I used about 8 turns in all.
+2. I looked up nothing beyond the test and the input. The brief could have said that a "timed out after 300 s" failure is probably load, and should be checked by running the test alone before any code is read.
+3. Checks run: the stale-binary check and `nikaia test --filter drive_cleanup`. Neither was wasted. I did not run the suite, clippy or pre-push, because there was nothing to commit.
+4. In `qa.md`, add this rule: "A test that timed out and prints no wrong output is run alone once. If it passes, report `Found:` the test's cost and commit nothing." It would have taken the decision off me.
+5. `complete`. The failure came from the driver's suite log, not an issue. The only gap was the missing `drive_cleanup` timing. That is `knowledge: Core`, so it is not an issue gap.
+6. Fact: Core | `qa-input.txt` lists a timed-out test's output only up to the cut, so a "−" line in the diff after "timed out" is output not yet printed, not a mismatch.
+   Fact: Core | The commit-list range `origin/develop..HEAD` can contain only sweep and merge commits that cannot affect a driver-script test, so a timeout there points to load.
+7. Fact: CI and caches | `tests/compiler/tests/drive_cleanup.nika` takes 1m48s alone (2026-12-19, HEAD 97cc9606f, fast binary). It starts about ten `nikaia run scripts/drive.nika` processes and failed the 300 s limit in a loaded suite run. Fix by cutting its `drive.nika` runs, not by raising the limit.
