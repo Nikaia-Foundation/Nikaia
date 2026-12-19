@@ -439,19 +439,20 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
     for arg in args.iter() {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i >= parts.len() as i64 || i >= found.len() as i64 { break; }
+        let found_i = nikaia_std::index::or(state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span), || (*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).clone().into());
         if state.text_literal(world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, true).is_none() {
-            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() { state.hands_over(world, arg, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, "put into a variant", span); }
+            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() { state.hands_over(world, arg, &found_i, "put into a variant", span); }
             let a_place = matches!(arg, Expr::Field { .. } | Expr::Index { .. });
-            if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, unsafe { nikaia_std::proven::read(&found, (i) as usize) }) { state.facts.lent_reads.insert(node_key(arg)); }
-            check_core_places_give_handle(state, world, arg, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span);
-            if a_plain_str_view(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && a_plain_string(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
+            if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_reads.insert(node_key(arg)); }
+            check_core_places_give_handle(state, world, arg, &found_i, span);
+            if a_plain_str_view(&found_i) && a_plain_string(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
                 let keeper = format!("`{}` keeps its part after this line", name);
-                state.expect_kept_asked(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
+                state.expect_kept_asked(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
             }
         }
-        let copied_out = state.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
+        let copied_out = state.a_view_copied_out(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
         check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span);
-        let how = check_widened_slot(state, world, host, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
+        let how = check_widened_slot(state, world, host, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
         if how.is_some() { state.facts.wrapped.insert(id_of(arg) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     }
     check_core_call_named(&check_core_call_owner(name))

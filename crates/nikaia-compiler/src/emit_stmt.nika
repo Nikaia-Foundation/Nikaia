@@ -2864,7 +2864,8 @@ impl EmitState {
 	) sync throws {
 		out.push("*")
 		out.open_unsafe()
-		if self.a_lent_fixed_array(world, scope.function, base) {
+		if self.a_lent_fixed_array(world, scope.function, base)
+			|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
 			out.push("nikaia_std::proven::read(&*")
 		} else {
 			out.push("nikaia_std::proven::read(&")

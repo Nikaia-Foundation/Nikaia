@@ -1680,6 +1680,11 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
     }
     let written_range = check_core_places_a_range(index);
     check_core_places_array_length(state, id_of(base) as i64, &on);
+    let a_name = matches!(base, Expr::Variable(_, _));
+    match on {
+        Ty::Named { name: ref viewed, args: ref held, view } => { if view && a_name && viewed == "Array" && held.len() == 2 { state.facts.lent_fixed_arrays.insert(id_of(base) as i64); } },
+        _ => { },
+    }
     match on {
         Ty::Pointed { ref item, slice, mutable } => {
             let item = nikaia_std::boxed::open(item);

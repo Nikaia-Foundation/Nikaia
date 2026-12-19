@@ -916,6 +916,11 @@ fn check_core_method_called[H: CheckHost](
 			},
 		else => {},
 	}
+	// **A constant `mask` width outside the address** (ADR-ip-address-v1
+	// D2, #4097): `NK1401`; a computed one panics when it runs.
+	if name == "mask" && args.len() == 1 && check_core_method_an_ip_address(on) {
+		check_core_method_mask_width(state, world, receiver, args[0], span)
+	}
 	// **`NK2203`, the method half** (ADR-288).
 	if state.inside_a_door {
 		match on {
@@ -2866,4 +2871,62 @@ impl CheckState {
 			else => false,
 		}
 	}
+}
+
+/// Whether `on` is `std`'s `net::IpAddr`, held or viewed.
+fn check_core_method_an_ip_address(on: ref Ty) -> bool sync {
+	return match on {
+		Ty::Named { name, .. } => name == "net::IpAddr",
+		else => false,
+	}
+}
+
+/// Whether `receiver` is written as the V4 variant itself,
+/// `net::IpAddr::V4([…])`: the one value the checker knows is an IPv4
+/// address.
+fn check_core_method_a_v4_made(world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+	return match receiver {
+		Expr::Call { func: Expr::Path(segments, _), .. } => segments.len() >= 2
+			&& f"{world.words.resolve(segments[segments.len() - 1])}" == "V4"
+			&& f"{world.words.resolve(segments[segments.len() - 2])}" == "IpAddr",
+		else => false,
+	}
+}
+
+/// **`NK1401`: a constant `mask` width no address has** (ADR-ip-address-v1
+/// D2, #4097): below 0, above 128, or above 32 on a value written as a V4.
+fn check_core_method_mask_width(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	width: ref Expr,
+	span: ref Span,
+) sync {
+	let known = state.constant_of(world, width) ?? return
+	let bits: i64? = if known.beyond { null } else { integer_as_count(known.value) }
+	let v4 = check_core_method_a_v4_made(world, receiver)
+	let most = if v4 { 32 } else { 128 }
+	let n = bits ?? (most + 1)
+	if n >= 0 && n <= most {
+		return
+	}
+	let written = written_expression(world.words, width)
+	let kind = if v4 { "an IPv4 address" } else { "an IPv6 address" }
+	let message = if n < 0 {
+		f"`mask({written})` keeps fewer bits than none."
+	} else {
+		f"`mask({written})` keeps more bits than {kind} has."
+	}
+	let note = if v4 {
+		"`mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one (ADR-ip-address-v1 D2)."
+	} else {
+		"`mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one, so no address takes this width (ADR-ip-address-v1 D2)."
+	}
+	state.findings.push(check_refusal(
+		"NK1401",
+		span,
+		message,
+		[note],
+		f"Write a width from 0 to {most}.",
+	))
 }

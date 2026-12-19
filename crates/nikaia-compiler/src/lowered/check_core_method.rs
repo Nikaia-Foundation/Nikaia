@@ -577,6 +577,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         },
         _ => { },
     }
+    if name == "mask" && args.len() == 1 && check_core_method_an_ip_address(&on) { check_core_method_mask_width(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     if state.inside_a_door {
         match on {
             Ty::Named { ref name, .. } => {
@@ -1584,5 +1585,39 @@ impl CheckState {
             _ => false,
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_an_ip_address(on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, .. } => name == "net::IpAddr",
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_a_v4_made(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    match receiver {
+        Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Path(_, _)) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Path(segments, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; segments.len() >= 2 && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), AsRef::<str>::as_ref(&("V4")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) }))), AsRef::<str>::as_ref(&("IpAddr")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_mask_width(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, width: &Expr, span: &Span) {
+    let known = match state.constant_of(world, width) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let bits: Option<i64> = if known.beyond { None } else { integer_as_count(&known.value) };
+    let v4 = check_core_method_a_v4_made(world, receiver);
+    let most: i64 = if v4 { 32 } else { 128 };
+    let n = nikaia_std::index::or(bits, || (unsafe { nikaia_std::proven::add::<i64>(most, 1) }).into());
+    if n >= 0 && n <= most { return; }
+    let written = written_expression(world.words, width);
+    let kind = if v4 { "an IPv4 address" } else { "an IPv6 address" };
+    let message = if n < 0 { format!("`mask({})` keeps fewer bits than none.", written) } else { format!("`mask({})` keeps more bits than {} has.", written, kind) };
+    let note: String = if v4 { String::from("`mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one (ADR-ip-address-v1 D2).") } else { String::from("`mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one, so no address takes this width (ADR-ip-address-v1 D2).") };
+    state.findings.push(check_refusal("NK1401", span, message, vec![note], Some(format!("Write a width from 0 to {}.", most))));
 }
 

@@ -2802,6 +2802,20 @@ fn check_core_index_of(
 	}
 	let written_range = check_core_places_a_range(index)
 	check_core_places_array_length(state, id_of(base) as i64, on)
+	// **A name that views a fixed array is read as it is** (#4097): a part
+	// of a lent `self` a `match` bound is `&[T; N]` below.
+	let a_name = match base {
+		Expr::Variable(_, _) => true,
+		else => false,
+	}
+	match on {
+		Ty::Named { name: viewed, args: held, view } => {
+			if view && a_name && viewed == "Array" && held.len() == 2 {
+				state.facts.lent_fixed_arrays.insert(id_of(base) as i64)
+			}
+		},
+		else => {},
+	}
 	// **A view of a run is indexed as the run is** (ADR-179 D1, ADR-collections-v4 D33).
 	match on {
 		Ty::Pointed { item, slice, mutable } => {

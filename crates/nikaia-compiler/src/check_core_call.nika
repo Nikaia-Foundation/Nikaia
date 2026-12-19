@@ -792,11 +792,15 @@ fn check_core_call_variant_parts[H: CheckHost](
 		if i >= parts.len() as i64 || i >= found.len() as i64 {
 			break
 		}
+		// **A list written into a part that holds an `Array[T, N]` is that
+		// array** (#4097), as one handed to a parameter is
+		// (`check_arguments`): `IpAddr::V4([a, b, c, d])` lowered a `List`.
+		let found_i = state.array_literal(world, found[i], parts[i], arg, span) ?? found[i].clone()
 		if state.text_literal(world, parts[i], arg, true) == null {
 			// **A part holds what it is given** unless the text tiers made it
 			// a view (ADR-views-v5 D5, #1564), as a field does.
 			if !parts[i].is_a_view() {
-				state.hands_over(world, arg, found[i], "put into a variant", span)
+				state.hands_over(world, arg, found_i, "put into a variant", span)
 			}
 			// **Text of its own read off a place is lent to a part that holds
 			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
@@ -806,18 +810,18 @@ fn check_core_call_variant_parts[H: CheckHost](
 				Expr::Index { .. } => true,
 				else => false,
 			}
-			if a_place && check_core_places_lent_field(parts[i], found[i]) {
+			if a_place && check_core_places_lent_field(parts[i], found_i) {
 				state.facts.lent_reads.insert(node_key(arg))
 			}
-			check_core_places_give_handle(state, world, arg, found[i], span)
+			check_core_places_give_handle(state, world, arg, found_i, span)
 			// **A view kept in a part that holds `String` is refused as a
 			// field's is**, with the field's code (`NK1106`, #1507): pushed into a list handed back,
 			// it outlived what it views, and rustc said so (`NK1343`).
-			if a_plain_str_view(found[i]) && a_plain_string(parts[i]) {
+			if a_plain_str_view(found_i) && a_plain_string(parts[i]) {
 				let keeper = f"`{name}` keeps its part after this line"
 				state.expect_kept_asked(
 					world,
-					found[i],
+					found_i,
 					parts[i],
 					arg,
 					keeper,
@@ -830,12 +834,12 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A view of a value that copies is copied out into the part**
 		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
 		// `ref Start`.
-		let copied_out = state.a_view_copied_out(world, found[i], parts[i], arg)
+		let copied_out = state.a_view_copied_out(world, found_i, parts[i], arg)
 		// **A part that holds code keeps it** (Part I 5.3), as a struct's
 		// field does: a lambda or a named function is the shared closure.
 		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
-		let how = check_widened_slot(state, world, host, found[i], parts[i], arg, span)
+		let how = check_widened_slot(state, world, host, found_i, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
 		}

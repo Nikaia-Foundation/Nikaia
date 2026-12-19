@@ -1246,6 +1246,10 @@ pub struct CheckFacts {
 	/// wanted** (ADR-387 D1): a `let`, a `return`, a field, a described
 	/// method's argument. Written `*name` below.
 	pub copied_views: collections::BTreeSet[i64],
+	/// **A name that views an `Array[T, N]`, read at an index** (#4097): a
+	/// part of a lent `self` a `match` bound is `&[T; N]` below, so a proven
+	/// read takes it as `&*name`, as a lent parameter's (`a_lent_fixed_array`).
+	pub lent_fixed_arrays: collections::BTreeSet[i64],
 	pub settle_fns: collections::BTreeMap[String, bool],
 	/// **The type parameters a std operation weighs, by function** (ADR-327
 	/// D9, #1559): a `T` handed to a channel's `send` or a shared value's
@@ -1903,6 +1907,7 @@ impl CheckFacts {
 			view_derefs: collections::BTreeSet(),
 			copied_args: collections::BTreeSet(),
 			copied_views: collections::BTreeSet(),
+			lent_fixed_arrays: collections::BTreeSet(),
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),
 			weighed_through: collections::BTreeMap(),

@@ -733,7 +733,10 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
         }, || Ty::Unknown);
         let at = unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span;
         match &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
-            Stmt::Expr(value) => { tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into()); },
+            Stmt::Expr(value) => {
+                tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into());
+                tail = nikaia_std::index::or(state.array_literal(world, &tail, &wanted, value, &at), || tail.into());
+            },
             _ => { },
         }
         if !(state.flow.expected_either && a_plain_str_view(&tail) && a_plain_string(&wanted)) { state.expect_type(world, &tail, &wanted, &Span { start: at.start, end: at.end }, "returns", &mut |found, want| { format!("This action builds `{}`, but its rule returns `{}`.", found, want) }); }
