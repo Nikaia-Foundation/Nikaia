@@ -15,7 +15,9 @@
 #   machines underneath: the runtime and its `unsafe` crates (atomics, memory
 #   ordering, io_uring, mmap), and the dependencies. It runs weekly, and on
 #   any push or pull request only where one of those changed (owner,
-#   2026-11-14: a run in minutes; the job took 57 of them on every push).
+#   2026-11-14: a run in minutes; the job took 57 of them on every push); on
+#   `stage` also where the compiler changed, whose generated Rust can differ
+#   there (owner, 2026-12-19).
 #
 # * `docs` - the change touches only documentation: Markdown outside
 #   docs/specification/, CHANGELOG.md and the code trees (crates/, packages/,
@@ -167,10 +169,15 @@ elif git diff "$BASE" HEAD -- crates/nikaia/src/emit/mod.rs | grep -q '^[+-]pub 
 else
     echo "floor=false" >>"$out"
 fi
-# The compiler's own Nikaia (`crates/nikaia-compiler/src/`) is lowering and
-# checking, the same on every architecture: it does not start the job.
-if echo "$changed" | grep -v '^crates/nikaia-compiler/src/' |
-    grep -q '^crates/nikaia-std/\|^crates/unsafe/\|Cargo\.toml$\|^Cargo\.lock$\|^rust-toolchain\.toml$'; then
+# On `stage` (`stage.yml`) the compiler counts too (owner, 2026-12-19): the
+# Rust its code generation writes can differ on ARM (atomics, layout,
+# `unsafe`), and there the tests hold up nobody. Elsewhere it does not start
+# the job.
+arm_paths='^crates/nikaia-std/\|^crates/unsafe/\|Cargo\.toml$\|^Cargo\.lock$\|^rust-toolchain\.toml$'
+if [ "$REF" = "refs/heads/stage" ]; then
+    arm_paths="$arm_paths"'\|^crates/nikaia/\|^crates/nikaia-compiler/'
+fi
+if echo "$changed" | grep -q "$arm_paths"; then
     echo "arm64=true" >>"$out"
 else
     echo "arm64=false" >>"$out"
