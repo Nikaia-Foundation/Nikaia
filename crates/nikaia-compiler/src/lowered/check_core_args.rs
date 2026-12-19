@@ -289,6 +289,14 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     if !lends { lends = check_core_args_lent(world, callee, at); }
+    if !lends && at < expected.len() as i64 && state.borrowing_self && check_core_field_of_self(world, arg).is_some() {
+        let found = check_core_expr(state, world, host, arg, span);
+        let through = state.seen_through(world, &found);
+        if through.is_some() {
+            let seen = match through { Some(__nikaia_value) => __nikaia_value, None => return found };
+            lends = !seen.is_open() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
+        }
+    }
     if !lends && state.changing_self && check_core_args_changes(callee, at) { lends = true; }
     let taken = !lends && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
     if !lends && !taken {

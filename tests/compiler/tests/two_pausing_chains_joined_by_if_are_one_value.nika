@@ -1,4 +1,4 @@
-// Known defect: Two pausing chains joined by if fail in rustc (NK1343): no enum of their states (#2994)
+// Two pausing chains joined by `if` are one value, an enum of their states (ADR-chain-loop-v2 D7, #2994)
 use std::time
 
 fn p(x: i64) -> i64 {

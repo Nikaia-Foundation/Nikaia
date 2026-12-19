@@ -1,0 +1,4 @@
+bounds trace 3:
+  goal 0 >= 0 && 0 < xs.len(): proved
+bounds trace 9:
+  goal i >= 0 && i < xs.len(): proved
