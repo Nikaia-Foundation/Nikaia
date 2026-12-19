@@ -379,6 +379,10 @@ pub struct EmitWalk {
 	/// (ADR-333 D3): the suffix of its name, and the `let`s that bind each
 	/// such parameter, which the copy does not take, to its value.
 	pub value_copy: EmitPair?,
+	/// The parameters that copy binds: its `comptime` ones, and the
+	/// `comptime?` ones its call handed a build-time value
+	/// (ADR-specialization-1 D1).
+	pub value_bound: Vec[String],
 	/// **The arguments the next `emit_core_args` leaves out**: those of the
 	/// `comptime` parameters of a call that goes to a copy (ADR-333 D3).
 	pub comptime_skipped: Vec[i64]?,
@@ -688,6 +692,7 @@ impl EmitWalk {
 			field_owners: collections::BTreeMap(),
 			field_copy: null,
 			value_copy: null,
+			value_bound: [],
 			comptime_skipped: null,
 			type_names: collections::BTreeMap(),
 			code_parameter_runs: false,

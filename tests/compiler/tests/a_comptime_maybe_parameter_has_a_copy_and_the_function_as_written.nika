@@ -1,0 +1,22 @@
+// A `comptime?` parameter (ADR-specialization-1 D1): a call with a
+// build-time value runs the copy made for it, two calls with equal values
+// share it, and a call with a run-time value runs the function as written.
+use std::text
+
+comptime FIVE = 5
+
+fn twice(comptime? n: i64) -> i64 {
+	return n * 2
+}
+
+fn add(k: i64, comptime? n: i64) -> i64 {
+	return n + k
+}
+
+fn main() throws {
+	println(f"{twice(3)}")
+	println(f"{twice(3) + twice(FIVE)}")
+	let k = text::parse_i64("21") ?? 0
+	println(f"{twice(k)}")
+	println(f"{add(k, 4)} {add(1, k)}")
+}

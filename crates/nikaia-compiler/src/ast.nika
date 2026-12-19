@@ -1331,6 +1331,10 @@ pub struct FnArg {
 	/// emitted once per value a call hands it
 	/// ([ADR-333](../../../docs/specification/adr/adr-333.md) D3).
 	pub is_comptime: bool,
+	/// `comptime? n: i64`: a call that hands a build-time value goes to the
+	/// copy made for it, any other to the function as written
+	/// ([ADR-specialization-1](../../../docs/specification/adr/adr-specialization-1.md) D1).
+	pub maybe_comptime: bool,
 	/// `p: text::Pos from a`: the text parameter a position parameter
 	/// belongs to, written where the body uses it with none of several
 	/// (ADR-text-positions-v3 D10, the spelling of ADR-views-v5 D32).

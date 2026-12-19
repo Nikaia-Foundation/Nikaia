@@ -414,9 +414,16 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         let spelled = match below { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let text = match written { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         if at_turn.is_some() { state.facts.turn_comptime_values.insert(nikaia_std::index::or(at_turn, || "".into()), (spelled, text)); } else { state.facts.comptime_values.insert(span.start as i64, (spelled, text)); }
-    } else if !(said || said_a_type || said_a_table || said_a_part || said_a_name) {
-        let notes: Vec<String> = vec![String::from("A `comptime` has to be computed while the program is built."), String::from("At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f\"…\"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.")];
-        state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), notes, Some(format!("Write `let {} = …` to compute it while the program runs instead.", bound))));
+    } else {
+        let maybe_read: Option<String> = check_core_a_maybe_comptime_read(&state, world, value);
+        let quiet = !(said || said_a_type || said_a_table || said_a_part || said_a_name);
+        if maybe_read.is_some() && quiet {
+            let read = nikaia_std::index::or(maybe_read, || "".into());
+            state.findings.push(check_core_maybe_comptime_refusal(&read, &format!("the `comptime` `{}`", bound), span));
+        } else if quiet {
+            let notes: Vec<String> = vec![String::from("A `comptime` has to be computed while the program is built."), String::from("At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f\"…\"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.")];
+            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), notes, Some(format!("Write `let {} = …` to compute it while the program runs instead.", bound))));
+        }
     }
     let shape = check_core_comptime_shape((evaluated).as_ref());
     let declared = want.is_some();
@@ -499,23 +506,41 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         }
         let param: FnArg = (*(&params[nikaia_std::index::at(slot)])).clone();
         let parameter = world.here.text(param.name);
+        let maybe = param.maybe_comptime;
+        if maybe && !check_core_known_by_rule(&state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }) { continue; }
         let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, span);
         let key = at.start as i64;
         let outer = state.facts.comptime_values.remove(&key);
         let from = state.findings.len() as i64;
         let bounds: Vec<ConfigArg> = vec![];
         let want: Option<Type> = Some(param.ty.clone());
+        let maybe_read: Option<String> = check_core_a_maybe_comptime_read(&state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) });
+        state.scope.push(vec![]);
         check_core_comptime_binding(state, world, host, param.name, (want).as_ref(), unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, &bounds, &at);
+        state.scope.pop();
         let value = state.facts.comptime_values.remove(&key);
         if outer.is_some() {
             let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return };
             state.facts.comptime_values.insert(key, kept);
         }
+        if maybe {
+            state.findings.truncate(nikaia_std::count::of(from));
+            let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+            values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
+            continue;
+        }
         let mut kept: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut i = from;
         while i < state.findings.len() as i64 {
             let one: CheckFinding = (*(&state.findings[nikaia_std::index::at(i)])).clone();
-            if one.code == "NK1127" || one.code == "NK1152" {
+            let unknown = one.code == "NK1127" || one.code == "NK1152" || one.code == "NK1305";
+            if unknown && maybe_read.is_some() {
+                let read: String = nikaia_std::index::or(match maybe_read.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                kept.push_in(check_core_maybe_comptime_refusal(&read, &format!("the argument of the `comptime` parameter `{}` of `{}`", parameter, name), &at), nikaia_std::block::place::Block);
+            } else if one.code == "NK1127" || one.code == "NK1152" {
                 let mut said = one;
                 said.message = format!("The argument of the `comptime` parameter `{}` of `{}` can't be computed while the program is built.", parameter, name);
                 said.help = Some(format!("Hand `{}` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs.", parameter));
@@ -537,7 +562,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
         values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
     }
-    if !whole { return; }
+    if !whole || values.is_empty() { return; }
     let mut count: i64 = 0;
     for ((function, suffix), made) in state.facts.value_copies.iter() {
         if function == name {
@@ -553,6 +578,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
     state.facts.value_copy_calls.insert(node_key(func), suffix);
 }
 
+#[inline(always)]
 pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<FnArg> {
     for item in world.here.items.iter() {
         match &item.node {
@@ -566,4 +592,102 @@ pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_,
     }
     vec![]
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_known_by_rule(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    match expr {
+        Expr::LitInt { .. } => true,
+        Expr::LitStr { .. } => true,
+        Expr::LitChar(_, _) => true,
+        Expr::LitBool(_, _) => true,
+        Expr::LitFloat(_, _) => true,
+        Expr::Variable(name, _) => { let name = *name; check_core_a_comptime_named(state, world, name) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_known_by_rule(state, world, inner) },
+        Expr::Binary { lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            check_core_known_by_rule(state, world, lhs) && check_core_known_by_rule(state, world, rhs)
+        },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_known_by_rule(state, world, base) },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            check_core_known_by_rule(state, world, base) && check_core_known_by_rule(state, world, index)
+        },
+        Expr::Tuple(items, _) => check_core_all_known_by_rule(state, world, items),
+        Expr::ListLit { items, .. } => check_core_all_known_by_rule(state, world, items),
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            match func {
+                Expr::Variable(_, _) => check_core_all_known_by_rule(state, world, args),
+                Expr::Path(_, _) => check_core_all_known_by_rule(state, world, args),
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_all_known_by_rule(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr]) -> bool {
+    for each in items.iter() { if !check_core_known_by_rule(state, world, each) { return false; } }
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_a_comptime_named(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> bool {
+    let written = world.words.resolve(name);
+    let local: Option<CheckLocal> = state.binding(written);
+    if local.is_some() {
+        let held = match local { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let kept = match held.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return matches!(kept.kind, CheckKind::Comptime);
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Comptime { name: bound, .. } => {
+                let bound = *bound;
+                if world.here.text(bound) == written { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_a_maybe_comptime_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
+    let current: String = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let params: Vec<FnArg> = check_core_comptime_fn_args(world, &current);
+    let mut marked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for each in params.iter() { if each.maybe_comptime { marked.push_in(world.here.text(each.name), nikaia_std::block::place::Block); } }
+    if marked.is_empty() { return None; }
+    for read in check_visit_preorder(expr) {
+        match read {
+            Expr::Variable(read_name, _) => {
+                let read_name = *read_name;
+                let written = nikaia_std::block::Text::from(world.words.resolve(read_name).to_string());
+                if nikaia_std::list::contains(&marked, &written) {
+                    let held: CheckLocal = match state.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let kept = match held.without_mut { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    match kept.kind {
+                        CheckKind::Parameter => { return Some(written); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+pub(crate) fn check_core_maybe_comptime_refusal(parameter: &str, place: &str, span: &Span) -> CheckFinding { check_refusal("NK1305", span, format!("`{}` is a `comptime?` parameter, and {} has to be known while the program is built.", parameter, place), vec![format!("A call that hands `{}` a run-time value runs the function as written, where `{}` is a run-time value.", parameter, parameter)], Some(format!("Mark `{}` `comptime` to take only build-time values, or compute this with `let` while the program runs.", parameter))) }
 

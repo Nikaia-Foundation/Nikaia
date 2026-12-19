@@ -1,0 +1,10 @@
+error[NK1127]: `m` can't be computed while the program is built.
+   --> tests/a_comptime_argument_leaves_no_local_in_the_caller.nika:10:2
+    |
+ 10 | 	comptime m = n + 1
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `comptime` has to be computed while the program is built.
+    = note: At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f"…"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.
+    = help: Write `let m = …` to compute it while the program runs instead.
+1 type error
