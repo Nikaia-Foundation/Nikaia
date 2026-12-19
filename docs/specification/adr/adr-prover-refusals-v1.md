@@ -144,7 +144,14 @@ a package wants it. A package that wants it is now the case.
   after which the check is proved from the guard and costs nothing.
 * The setting is per package and part of the cache key. `std` and the
   toolchain are lowered at `allow` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12) until their own figure reaches every
-  site.
+  site. Lowering them names no unproved check, so a ratchet apart from
+  `lower-std` keeps the figure from growing: `scripts/unproved.nika` checks
+  each of their packages at `error`, counts the refusals by kind (index,
+  overflow, division, `pub` field) and compares them with the package's
+  ledger `nikaia.unproved` beside its `nikaia.proofs`, which also lists each
+  `NK1316` site. `--check` fails when a count grows; `--refresh` writes a
+  count that fell, never one that grew. The suite runs it (CI on `develop`),
+  neither `lower-std` nor pre-push does (#4102).
 * The default is `warn` (owner, 2026-12-19), the step on the way to
   `error`: it reports only the sites resting on a `pub` field another
   package may write, and builds every other unproved check with its check.
