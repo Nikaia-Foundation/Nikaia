@@ -6,8 +6,12 @@ name: Nikaia
 # on their push; everything runs weekly and by hand.
 #
 # **`develop` is where every change lands at once; `main` is what was tested**
-# (#437). A push to `develop` runs everything, and when every job passed,
-# `promote` moves `main` forward to that commit. A run whose commit a newer
+# (#437). A push to `develop` runs the compiler's checks, and when every job
+# passed, `promote` moves `stage` forward to that commit and starts
+# `stage.yml`: the heavy checks (the unsafe crates with Miri, Kani's proofs,
+# the ARM tests), each only where the changes since `main` need it, and on
+# green `stage.yml` moves `main` there. `develop`'s answer does not wait for
+# them. A run whose commit a newer
 # develop commit already contains does nothing when it starts (`changes`): the
 # newer run tests its changes too, and the runners stay free for that one.
 #
@@ -58,17 +62,11 @@ jobs:
       # A documentation-only change this run tests (not one tested before).
       docs_checked: ${{ steps.decide.outputs.docs }}
       superseded: ${{ steps.tested.outputs.superseded }}
-      unsafe_crates: ${{ steps.crates.outputs.list }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # The crates under crates/unsafe, for the `unsafe_crates` matrix.
-      - name: List the unsafe crates
-        id: crates
-        run: echo "list=$(ls -d crates/unsafe/*/ | jq -R . | jq -sc .)" >>"$GITHUB_OUTPUT"
 
       # One line per run: the supervisor counts the CPU models the pool gives.
       - name: Runner CPU
@@ -194,14 +192,16 @@ jobs:
           export PATH="$PWD/target/release:$PATH"
           cd tests/page-examples && nikaia test
 
-  # **`main` moves only to a commit `develop` tested** (#437). Every job above
-  # ran or was not needed, and none failed: `main` is fast-forwarded to this
-  # run's commit - never to `develop`'s tip, which may have moved on during the
-  # run and is promoted by its own run. A commit `main` already has is left
-  # alone. A push that is not a fast-forward is refused, so a commit that landed
-  # on `main` some other way stops the promotion until `develop` has it.
+  # **`stage` moves only to a commit `develop` tested** (#437). Every job
+  # above ran or was not needed, and none failed: `stage` is fast-forwarded to
+  # this run's commit - never to `develop`'s tip, which may have moved on
+  # during the run and is promoted by its own run - and `stage.yml` is started
+  # on it; that run moves `main` on, deploys the website and closes the
+  # issues. A commit `stage` already has is left alone. A push that is not a
+  # fast-forward is refused, so a commit that landed on `stage` some other way
+  # stops the promotion until `develop` has it.
   promote:
-    needs: [changes, unsafe_crates, unsafe_kani, lint, suite, suite_arm64, examples]
+    needs: [changes, lint, suite, suite_arm64, examples]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -217,114 +217,52 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fast-forward main to the tested commit
-        id: ff
+      # **Once, while `main` lacks `stage.yml`**: GitHub dispatches only a
+      # workflow the default branch holds, so this run promotes as before
+      # (`main`, website, fixed issues), points `stage` at the same commit and
+      # starts `stage.yml` on `main`, which checks everything without promoting.
+      - name: Bring stage.yml onto main
+        id: boot
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch origin main
-          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "main already has $GITHUB_SHA"
-          else
-            echo "old=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+          if git cat-file -e origin/main:.github/workflows/stage.yml 2>/dev/null; then exit 0; fi
+          echo "done=true" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            old=$(git rev-parse origin/main)
             git push origin "${GITHUB_SHA}:refs/heads/main"
+            gh workflow run website.yml --ref main
+            python3 scripts/fixed-issues.py "$old" "$GITHUB_SHA" |
+            while read -r number sha; do
+              if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
+                gh issue close "$number" --reason completed \
+                  --comment "Fixed by $sha, now on \`main\` (promoted after CI passed)."
+              fi
+            done
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/stage"
+          gh workflow run stage.yml --ref main
+
+      - name: Fast-forward stage to the tested commit
+        id: ff
+        if: steps.boot.outputs.done != 'true'
+        run: |
+          git fetch origin stage || true
+          if git rev-parse -q --verify origin/stage >/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" origin/stage; then
+            echo "stage already has $GITHUB_SHA"
+          else
+            git push origin "${GITHUB_SHA}:refs/heads/stage"
+            echo "moved=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # The push above starts no workflow either (GITHUB_TOKEN), so the website
-      # is started by hand-off; workflow_dispatch is allowed with that token.
-      - name: Deploy the website
-        if: steps.ff.outputs.old != ''
+      # The push above starts no workflow (GITHUB_TOKEN), so the stage's run is
+      # started by hand-off; workflow_dispatch is allowed with that token.
+      - name: Start the heavy checks on stage
+        if: steps.ff.outputs.moved == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run website.yml --ref main
-
-      # A push made with this job's token closes no issue, whatever its commits
-      # say (#440), so the issues they fix are closed here.
-      - name: Close the issues the promoted commits fix
-        if: steps.ff.outputs.old != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/fixed-issues.py "${{ steps.ff.outputs.old }}" "$GITHUB_SHA" |
-          while read -r number sha; do
-            if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
-              gh issue close "$number" --reason completed \
-                --comment "Fixed by $sha, now on \`main\` (promoted after CI passed)."
-            fi
-          done
-
-  # The crates that hold `unsafe`, one topic each (ADR-218). Each is its own
-  # workspace and is checked on its own: tests and lints on stable, and Miri on
-  # nightly - which checks the crates' tests and nothing the compiler builds,
-  # so ADR-001 D1's one toolchain for building stands.
-  #
-  # Only where one of them, or the script that checks them, changed: nothing
-  # outside a crate is in its build.
-  # One runner per crate: the fifteen one after another took 29 minutes.
-  unsafe_crates:
-    needs: changes
-    if: needs.changes.outputs.unsafe == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      # The account runs 20 jobs at once. With 14 at once the crates held those
-      # slots exactly when the suite's test shards were created: the x86 shards
-      # queued 8-11 min (run 47476361396). The 19 jobs sum to 1537 s / 1434 s, the
-      # longest (`moved-task`) 445 s / 436 s (runs 47476361396, 47475786319), so 4
-      # at once end after about max(1537/4, 445) s = 7.5 min, before the first
-      # shards finish, and leave the other slots to the builds and the shards.
-      max-parallel: 4
-      matrix:
-        crate: ${{ fromJSON(needs.changes.outputs.unsafe_crates) }}
-    # A hang is a failure, in an hour and a half (see `suite`).
-    timeout-minutes: 90
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Install stable, and nightly with Miri
-        run: |
-          rustup show
-          rustup toolchain install nightly --component miri --profile minimal
-          cargo +nightly miri setup
-
-      - name: Check every crate under crates/unsafe
-        run: sh scripts/check-unsafe-crates.sh "${{ matrix.crate }}"
-
-  # **Kani's bounded proofs** of the unsafe crates whose `unsafe` rests on
-  # arithmetic or a bit layout (#2554, decided in #784): proven-index,
-  # ref-or-box, checked-text, text-key. Not the crates resting on the kernel
-  # or C, nor SIMD paths. `low-bits` has none: Kani does not model `bzhi`, so
-  # its equality is a fuzzed test in `unsafe_crates`. Kani's version is pinned
-  # here; its bundle (CBMC and its own nightly) is cached under that version.
-  unsafe_kani:
-    needs: changes
-    if: needs.changes.outputs.unsafe == 'true'
-    runs-on: ubuntu-latest
-    # A hang is a failure, in an hour and a half (see `suite`).
-    timeout-minutes: 90
-    env:
-      KANI_VERSION: 0.68.0
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Cache Kani
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.kani
-            ~/.cargo/bin/kani
-            ~/.cargo/bin/cargo-kani
-          key: ${{ runner.os }}-kani-${{ env.KANI_VERSION }}
-
-      - name: Install Kani
-        run: |
-          if ! cargo kani --version 2>/dev/null | grep -q " $KANI_VERSION "; then
-            cargo install --locked "kani-verifier@$KANI_VERSION"
-            cargo kani setup
-          fi
-
-      - name: Kani's proofs of the unsafe crates
-        run: sh scripts/check-unsafe-crates.sh --kani
+        run: gh workflow run stage.yml --ref stage
 
   # The cheap checks, beside the suite's `build` rather than in front of the tests:
   # formatting, badges and clippy need no release build.
@@ -366,8 +304,9 @@ jobs:
 
   # **The suite: build once per architecture, test in shards, sweep**
   # (`suite.yml`, one definition for both). x86-64 on every code change;
-  # 64-bit ARM weekly, and on a push or pull request only where the runtime,
-  # an `unsafe` crate or a dependency changed (`scripts/ci-changes.sh`). The
+  # 64-bit ARM tests on a pull request or `ci/` push only where the runtime,
+  # an `unsafe` crate or a dependency changed (`scripts/ci-changes.sh`); for
+  # `develop` they run on `stage` (`stage.yml`), weekly too. The
   # ARM leg builds its own binaries - those of x86 cannot run there - and
   # nothing else twice.
   #
@@ -390,7 +329,8 @@ jobs:
 
   # The ARM leg runs on every push but a docs-only one: its build counts the
   # performance gate (owner, 2026-12-02); its tests and shards only where
-  # `arm64` says the change can differ there.
+  # `arm64` says the change can differ there, and never on `develop` or the
+  # weekly run: there `stage.yml` runs them, after `develop`'s answer.
   suite_arm64:
     needs: changes
     if: needs.changes.outputs.docs != 'true'
@@ -402,7 +342,7 @@ jobs:
     with:
       arch: arm64
       runner: ubuntu-24.04-arm
-      tests: ${{ needs.changes.outputs.arm64 == 'true' }}
+      tests: ${{ needs.changes.outputs.arm64 == 'true' && github.ref != 'refs/heads/develop' && github.event_name != 'schedule' }}
       # At most 8 arm64 shards at once (#3223): its 15 shards (about 59
       # job-minutes) still end before the x86 leg, and the 16 x86 shards and
       # their support jobs find free slots in the account's 20 instead of
