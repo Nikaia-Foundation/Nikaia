@@ -1584,7 +1584,13 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	let made = host.own_dir().join("c-library")
 	project_drive_make_dir(made)
 	let package = host.package_name() ?? "program"
-	host.write_if_changed(made.join(f"{package}.h"), header)
+	// **A WebAssembly module has no header** (ADR-284 D22): its `.js` is the
+	// header for a host without headers, and a host links no `.h` against a
+	// `.wasm`.
+	let module = host.target_triple() == Target::Wasm32Unknown.triple()
+	if !module {
+		host.write_if_changed(made.join(f"{package}.h"), header)
+	}
 	let bind = host.bind() ?? ""
 	// **`<package>/__init__.py`** beside the library it loads (D26).
 	if bind == "python" {
@@ -1631,6 +1637,11 @@ fn project_drive_c_library[H: ProjectDriveHost](
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {
 			throw ProjectDriveRefusal::Failed(f"copying {built.display()}: {error}")
 		}
+	}
+	// The module is one file, and the line names it.
+	if module {
+		println(f"library: {made.join(f"{package.replace("-", "_")}.wasm").display()}")
+		return
 	}
 	println(f"library: {made.display()}")
 }

@@ -1218,14 +1218,14 @@ mod target_tests {
             Target::parse("aarch64-linux-android").expect("triple")
         );
         assert_eq!(android.triple(), "aarch64-linux-android");
-        assert!(android.has_threads() && android.unbuildable().is_none());
+        assert!(android.has_threads() && android.unbuildable(false).is_none());
         assert_eq!(
             Target::parse("x86_64-unknown-linux-gnu").expect("host triple"),
             Target::X86_64Linux
         );
         let board = Target::parse("thumbv7em-none-eabihf").expect("bare metal");
         assert!(board.is_bare_metal() && !board.has_threads());
-        assert!(board.unbuildable().is_some());
+        assert!(board.unbuildable(false).is_some());
         assert!(Target::parse("z80-spectrum").is_err());
     }
 }
