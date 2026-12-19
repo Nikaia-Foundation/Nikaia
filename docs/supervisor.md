@@ -257,7 +257,10 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   ends, the driver lands HEAD (owner, 2026-12-01; before, the whole suite ran
   on a `ci/<lane>` branch first, 38-47 minutes per landing):
   * **its own short checks** here: the compiler built, the tests named after
-    the changed scripts and the changed tests;
+    the changed scripts and the changed tests, and the tests of the areas the
+    change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
+    `area-tests` runs the same list before each commit). When a red run on
+    `develop` shows an area the list lacks, the red lane adds its line;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:
