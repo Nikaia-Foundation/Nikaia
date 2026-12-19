@@ -111,7 +111,9 @@ B.
   source, not in the Rust compiler's output.
 * **D4 — Brackets on an impl.** An impl may declare its own parameters,
   `impl[I: Stream + Location] Trait[I] for T`, each used in the trait's
-  arguments or the target. This holds for every trait, Nikaia's own as well;
+  arguments or the target; a parameter used in neither is `NK1403` (Rust
+  cannot infer it: E0207). A function's own parameters are not touched by
+  this: `fn f[T](x: i64)` stays accepted. This holds for every trait, Nikaia's own as well;
   it widens generic-traits-v1 D3 (an argument may now also be a parameter of
   the impl's brackets). `impl Store[T] for T` without a slot or bracket that
   declares `T` stays `NK1135`.
