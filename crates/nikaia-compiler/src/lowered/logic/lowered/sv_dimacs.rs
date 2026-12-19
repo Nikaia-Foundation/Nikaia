@@ -74,12 +74,17 @@ pub fn sv_dimacs_line_with(source: &str, budget: i64, max_rows: i64, gather: i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, stats: bool) -> String {
+pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, stats: bool) -> String { sv_dimacs_line_limited(source, budget, max_rows, gather, concat, 0, stats) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String {
     let query = match sv_dimacs_read(source) {
         SvDimacsRead::Query(q) => q,
         SvDimacsRead::Failed(ref why) => return format!("malformed ({})", why),
     };
     let mut s = match sv_sat_xor_tuned(&query, max_rows, gather, concat) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
+    s.book.log.limit = steps;
     let answer = s.solve(budget);
     let mut out = match answer {
         SvSatAnswer::Sat => { if sv_dimacs_model_holds(&query, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
@@ -87,7 +92,7 @@ pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i6
             let v = sv_check(&query, &s.book.log.steps);
             if v.ok { String::from("unsat") } else { format!("wrong (the log is rejected at step {}: {})", v.step, v.reason) }
         },
-        SvSatAnswer::Unknown => String::from("unknown"),
+        SvSatAnswer::Unknown => if s.book.log.over() { String::from("unknown (steps)") } else { String::from("unknown") },
     };
     if stats {
         let a = s.stats;

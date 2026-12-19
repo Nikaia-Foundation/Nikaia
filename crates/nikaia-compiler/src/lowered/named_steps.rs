@@ -6,6 +6,7 @@ pub(crate) struct NamedStepsKnown {
     pub(crate) functions: collections::BTreeMap<String, i64>,
     pub(crate) methods: collections::BTreeMap<String, (i64, bool)>,
     pub(crate) names: Vec<winnow_grammar::Symbol>,
+    pub(crate) in_place: collections::BTreeSet<String>,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -30,25 +31,29 @@ pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, items: &[Spanned<Item>]) -> NamedStepsKnown {
-    let mut known = NamedStepsKnown { functions: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), names: vec![intern("__nikaia_arg0"), intern("__nikaia_arg1")] };
+    let mut known = NamedStepsKnown { functions: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), names: vec![intern("__nikaia_arg0"), intern("__nikaia_arg1")], in_place: collections::BTreeSet::new() };
     for item in items.iter() {
         match &item.node {
-            Item::Fn { name, receiver, args, .. } => {
+            Item::Fn { name, receiver, args, ret_type, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if receiver.is_none() && !named_steps_changes_one(args) { known.functions.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), args.len() as i64); }
+                if receiver.is_none() && !named_steps_changes_one(args) {
+                    known.functions.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), args.len() as i64);
+                    if ret_type.is_none() { known.in_place.insert(nikaia_std::block::Text::from(words.resolve(named).to_string())); }
+                }
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { name, receiver, args, .. } => {
+                        Item::Fn { name, receiver, args, ret_type, .. } => {
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if named_steps_changes_one(args) || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { continue; }
                             let takes_self = receiver.is_some();
                             let count = if takes_self { unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } } else { args.len() as i64 };
                             known.methods.insert(format!("{}::{}", owner, words.resolve(named)), (count, takes_self));
+                            if ret_type.is_none() { known.in_place.insert(format!("{}::{}", owner, words.resolve(named))); }
                         },
                         _ => { },
                     }
@@ -297,10 +302,29 @@ pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_steps_handed(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &collections::BTreeSet<String>, method: winnow_grammar::Symbol, args: &mut Vec<Expr>, span: &Span) {
-    let (at, arity) = match named_steps_step(words.resolve(method)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let step = words.resolve(method);
+    let (at, arity) = match named_steps_step(step) { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= args.len() as i64 { return; }
+    if step == "fold" && named_steps_in_place(words, known, (&args[nikaia_std::index::at(at)])) { return; }
     let built: Expr = match named_steps_lambda(words, known, bound, (&args[nikaia_std::index::at(at)]), arity, span) { Some(__nikaia_value) => __nikaia_value, None => return };
     { let __nikaia_stored = built; (args)[nikaia_std::index::at(at)] = __nikaia_stored; }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn named_steps_in_place(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, value: &Expr) -> bool {
+    match value {
+        Expr::Variable(name, _) => { let name = *name; return known.in_place.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
+        Expr::Path(segments, _) => {
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
+                let segment = *segment;
+                parts.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Block);
+            }
+            return known.in_place.contains(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(parts.join("::")))));
+        },
+        _ => return false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

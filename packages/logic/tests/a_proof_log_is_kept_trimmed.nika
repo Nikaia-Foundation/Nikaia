@@ -21,7 +21,7 @@ fn main() throws {
     let facts = script.assertions
     let full = logic::sv_log_of("sv:i0,i1,cl1/1,x0:1:0/2/1,d2,f0.3/l1.l2/1.1/1,l/0.1.5") ?? []
     println(f"untrimmed: {full.len()} steps, checked: {logic::sv_log_verified(arena, facts, goal, full)}")
-    let trimmed = logic::sv_log_trimmed(arena, facts, goal, full) ?? []
+    let trimmed = logic::sv_log_trimmed(arena, facts, goal, logic::sv_steps_of(full)) ?? []
     let text = logic::sv_trimmed_text(trimmed)
     println(f"trimmed: {text}")
     let read = logic::sv_trimmed_of(text) ?? []
@@ -33,5 +33,5 @@ fn main() throws {
     println(f"the untrimmed text read as trimmed: {logic::sv_trimmed_of(logic::sv_log_text(full)) == null}")
     // A log without the empty clause is not trimmed.
     let open = logic::sv_log_of("sv:i0,i1") ?? []
-    println(f"no empty clause, trimmed: {logic::sv_log_trimmed(arena, facts, goal, open) != null}")
+    println(f"no empty clause, trimmed: {logic::sv_log_trimmed(arena, facts, goal, logic::sv_steps_of(open)) != null}")
 }
