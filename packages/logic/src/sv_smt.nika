@@ -845,9 +845,18 @@ fn sv_smt_search_cnf(
 	if !sv_smt_congruences(cnf, ids, book, units, unit_ids, known) {
 		return sv_engine_unknown(LgUnknown::Overflow, 0)
 	}
+	// The equalities' reduced directions (#4019): their extensions hold
+	// throughout, the simplex splits on their columns first.
+	let lattice = if p.lattice && !real { sv_lattice(book, cnf.query) } else { sv_lattice_none() }
+	for f in lattice.facts {
+		known.push(f)
+	}
 	// The order encoding (`sv_encode.nika`, #4018): its atoms are made
 	// before the SAT core counts its variables, its clauses go in below.
-	let encoded = if p.encode {
+	// Not where the lattice found directions: deciding the columns' values
+	// in the SAT core leaves the directions no split (the market-split
+	// files at 10 s: 8 proved with the encoding, 12 without it, #4019).
+	let encoded = if p.encode && lattice.columns.len() == 0 {
 		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off")
 			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	} else {
@@ -937,7 +946,9 @@ fn sv_smt_search_cnf(
 			budget,
 		)
 	} else if theory == "simplex" {
-		sv_smt_run(sv_strategy_simplex(cnf.names.clone(), p), sat,
+		let mut sx = sv_strategy_simplex(cnf.names.clone(), p)
+		sx.lattice = lattice.columns.clone()
+		sv_smt_run(sx, sat,
 			theory_atom,
 			known,
 			cnf,
@@ -949,6 +960,7 @@ fn sv_smt_search_cnf(
 	} else {
 		let mut both = sv_both(cnf.names.clone())
 		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
+		both.simplex.lattice = lattice.columns.clone()
 		sv_smt_run(both, sat,
 			theory_atom,
 			known,
@@ -960,6 +972,9 @@ fn sv_smt_search_cnf(
 		)
 	}
 	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
+	if lattice.columns.len() > 0 {
+		run.path = sv_strategy_path(run.path, f"lattice:{lattice.columns.len()}")
+	}
 	return run
 }
 
@@ -1331,7 +1346,7 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 	let expected = [
 		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
 		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0",
-		"branch-depth.smt2: simplex refuted 902/lineality+pre:l2f0; fm refuted 2/lineality+pre:l2f0; both refuted 902/lineality+pre:l2f0",
+		"branch-depth.smt2: simplex refuted 10/lineality+pre:l2f0+lattice:1; fm refuted 2/lineality+pre:l2f0+lattice:1; both refuted 10/lineality+pre:l2f0+lattice:1",
 		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
 		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",

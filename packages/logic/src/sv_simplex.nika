@@ -322,6 +322,11 @@ pub struct SvSimplex {
 	/// The Hermite step's splits along the lattice and its GCD conflicts.
 	pub hermites: i64,
 	pub hermite_conflicts: i64,
+	/// The columns `λⱼ` of the equalities' reduced directions
+	/// (`sv_lattice.nika`, #4019), in the order a final check splits on
+	/// them before any cut or column split, and how often it did.
+	pub lattice: Vec[u32],
+	pub lattice_splits: i64,
 	/// The stage past `i64` (#2707): whether the query went on there, its
 	/// rows (indexed as `rows`, which it leaves behind) and values, the work
 	/// spent in the current stage (pivots and 64-bit digit products)
@@ -416,6 +421,8 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		gcd_conflicts: 0,
 		hermites: 0,
 		hermite_conflicts: 0,
+		lattice: [],
+		lattice_splits: 0,
 		big_on: false,
 		big_fresh: false,
 		big_rows: [],
@@ -1491,6 +1498,24 @@ impl SvSimplex {
 				return v
 			}
 			v += 1
+		}
+		return -1
+	}
+
+	/// The variable of the first column of `lattice` whose value is no
+	/// integer, `-1` where there is none (or past `i64`, where the column
+	/// splits of `big_fractional` go on).
+	fn lattice_fractional(ref self) -> i64 {
+		if self.big_on {
+			return -1
+		}
+		for c in self.lattice {
+			let known: i64? = self.col_var.get(c)
+			let v = known ?? continue
+			let value = self.values[v]
+			if value.c.den != 1 || value.k.num != 0 {
+				return v
+			}
 		}
 		return -1
 	}
@@ -3404,7 +3429,14 @@ impl SvSimplex {
 			self.found_real = self.rational_values() ?? collections::BTreeMap()
 			return SvChecked::Consistent
 		}
-		if self.cut_family == "both" {
+		// A reduced direction of the equalities first (#4019): with each
+		// of them integral the equalities make every column integral.
+		let along = self.lattice_fractional()
+		if along >= 0 {
+			v = along
+			self.lattice_splits += 1
+		}
+		if along < 0 && self.cut_family == "both" {
 			// As Z3's `int_solver` takes turns (#4017): the equalities' GCD
 			// test at every final check, the split along the lattice first at
 			// every `hermite_period`-th, Gomory's cut or a column's split at
@@ -3417,7 +3449,11 @@ impl SvSimplex {
 			}
 		}
 		let gomory = self.cut_family != "hermite"
-		if gomory && self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
+		if along < 0
+			&& gomory
+			&& self.cut_kind != "none"
+			&& self.cut_depth < self.cut_rounds
+			&& !self.big_on {
 			let b = self.fractional_basic()
 			if b >= 0 {
 				let cut = self.cut_check(b, limit, book)
@@ -3426,7 +3462,7 @@ impl SvSimplex {
 				}
 			}
 		}
-		if self.cut_family == "hermite" {
+		if along < 0 && self.cut_family == "hermite" {
 			// The equalities' GCD test at every final check, the split
 			// along the lattice at every `hermite_period`-th.
 			let along = self.hermite_period <= 1 || self.splits % self.hermite_period == 0
