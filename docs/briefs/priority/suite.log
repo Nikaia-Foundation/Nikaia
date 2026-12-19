@@ -1,0 +1,201 @@
+Gate: red short-checks
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_regress.nika:79:17
+    |
+ 79 | \t\tif !out.ok || out.stderr.trim().len() > 0 {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_regress.nika:82:7
+    |
+ 82 | \t\t\tif said.len() == 0 { println("(empty)") } else { println(said) }
+    |       ^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+--- program "solver_run" (tests/solver_run.nika)
+standard output (- expected, + printed):
+  …
+  smoke/unsat-bounds.smt2 proved 1
+  smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 1), malformed 0, wrong 0, PAR-2 513.0, certificates checked 1, models evaluated 2
++ inner run `nikaia run scripts/solver.nika -- run --engine fm tests/solver/smoke` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  stress/blank: 12 files, solved 0 (proved 0, refuted 0), unknown 12 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 2048.0, certificates checked 0, models evaluated 0
+  stress/disjunctions: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.0, certificates checked 6, models evaluated 6
+  …
+  stress/steps: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.5, certificates checked 6, models evaluated 6
+  all: 59 files, solved 35 (proved 18, refuted 17), unknown 24 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 835.5, certificates checked 18, models evaluated 17
++ inner run `nikaia run scripts/solver.nika -- run --engine fm --summary tests/solver/stress` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  smoke/refused-function.smt2 unknown (unreadable) 0
+  smoke/sat-dotted-symbol.smt2 refuted 1/interval
+  …
+  smoke/unsat-bounds.smt2 proved 3/difference
+  smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 1), malformed 0, wrong 0, PAR-2 513.7, certificates checked 1, models evaluated 2
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/smoke` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  pre/sat-tighten.smt2 refuted 7/pre:l3f0
+  pre/unsat-fixed.smt2 proved 1/pre:l3f4
+  …
+  pre/unsat-tighten.smt2 proved 0/pre:l3f0
+  pre: 5 files, solved 5 (proved 4, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1.6, certificates checked 4, models evaluated 1
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/pre` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  malformed/pysmt-issue_159.smt2 refused (a is unbound: a parallel let binds its names only in its body, in assertion 1) 0
+  malformed/regress0-parser-issue10813-1.smt2 refused (the literal 5/0 has a zero denominator, in assertion 3) 0
+  malformed: 2 files, solved 2 (proved 0, refuted 0, refused 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 0.0, certificates checked 0, models evaluated 0
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/malformed` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  exact/sat-seeds-unbd-sage2.smt2 refuted 226770/walk+lineality
+  exact/sat-sum-of-fractions.smt2 refuted 2
+  …
+  exact/unsat-sum-of-fractions.smt2 proved 0
+  exact: 4 files, solved 4 (proved 2, refuted 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 57374.0, certificates checked 2, models evaluated 2
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/exact` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_run.nika:20:5
+    |
+ 20 | \tif exe.len() == 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_run.nika:40:17
+    |
+ 40 | \t\tif !out.ok || out.stderr.trim().len() > 0 {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_run.nika:42:7
+    |
+ 42 | \t\t\tif out.stderr.trim().len()
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+--- program "solver_sample" (tests/solver_sample.nika)
+standard output (- expected, + printed):
+  …
+  sample/qflra/seeds: 24 files, solved 24 (proved 8, refuted 16), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 7.0, certificates checked 8, models evaluated 16
+  all: 50 files, solved 50 (proved 18, refuted 32), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 117.5, certificates checked 18, models evaluated 32
++ inner run `nikaia run scripts/solver.nika -- run --summary tests/solver/sample` exited 0, stderr:
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_sample.nika:16:5
+    |
+ 16 | \tif exe.len() == 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_sample.nika:36:17
+    |
+ 36 | \t\tif !out.ok || out.stderr.trim().len() > 0 {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_sample.nika:38:7
+    |
+ 38 | \t\t\tif out.stderr.trim().len()
+    |       ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+--- program "solver_targets" (tests/solver_targets.nika)
+standard output (- expected, + printed):
+  solver.nika compare --files tests/solver/ smoke/sat-interval.smt2: exit 2
+  stdout: 
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  no such file or directory: smoke/sat-interval.smt2
+    did you mean `tests/solver/smoke/sat-interval.smt2`, one argument? `tests/solver/` alone is a target of its own: every file below it
+  solver.nika run --timeout 5 tests/solver/smoke tests/solver/no-such.smt2: exit 2
+  stdout: 
++ warning[NK1383]: `len()` on text does not say what it counts.
++      --> scripts/solver.nika:2230:5
++       |
++  2230 | 	if s.len() != n { return false }
++       |     ^^^^^^^
++       |
++       = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++       = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+  no such file or directory: tests/solver/no-such.smt2
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/solver_targets.nika:18:5
+    |
+ 18 | \tif exe.len() == 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 321 passed; 7 failed
