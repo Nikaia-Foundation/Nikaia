@@ -1394,19 +1394,20 @@ pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
 
 pub(crate) fn bounding_answer<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, number: i64) -> bool {
     walk.decided.push(number);
-    (&walk.asked[nikaia_std::index::at(number)]).proved
+    let asked = match walk.asked.get(nikaia_std::count::of(number)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    asked.proved
 }
 
 pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: Vec<i64>, goal: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, check: bool) -> i64 {
     let mut key = facts;
     key.push(goal);
     let held = walk.answers.get(&key);
-    if held.is_some() {
+    let value = nikaia_std::index::or(held, || -1);
+    let number = value / 4;
+    if held.is_some() && number >= 0 && number < walk.asked.len() as i64 {
         logic::sv_count("walk.answers");
-        let value = nikaia_std::index::or(held, || 0);
-        let number = value / 4;
         if value % 4 == 0 && check {
-            walk.answers.insert(key.copy_owned(), 1 + 4 * number);
+            walk.answers.insert(key.copy_owned(), unsafe { nikaia_std::proven::add::<i64>(1, nikaia_std::proven::mul::<i64>(4, number)) });
             key.pop();
             walk.kept.push(BoundsKept { facts: key, goal });
         }

@@ -186,13 +186,11 @@ fn emit_bound_slots_of(
 		}
 	}
 	let mut slots: Vec[i64] = []
-	let mut at: i64 = 0
-	for each in emit_fn_args_named(world, name) {
+	for (at, each) in emit_fn_args_named(world, name).iter().enumerate() {
 		let bound = each.maybe_comptime && names.contains(emit_text(world, each.name))
 		if emit_a_value_parameter(world, each) || bound {
 			slots.push(at)
 		}
-		at += 1
 	}
 	return slots
 }

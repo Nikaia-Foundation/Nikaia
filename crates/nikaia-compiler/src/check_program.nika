@@ -490,7 +490,8 @@ fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref Che
 	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
 	let mut at = 0
 	while at < before {
-		already.insert((state.findings[at].code.clone(), state.findings[at].span.start))
+		let found = state.findings.get(at) ?? break
+		already.insert((found.code.clone(), found.span.start))
 		at += 1
 	}
 	let mut values: Vec[String] = []
@@ -506,7 +507,7 @@ fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref Che
 	let mut fresh: Vec[CheckFinding] = []
 	let mut next = before
 	while next < state.findings.len() {
-		let mut found = state.findings[next].clone()
+		let mut found = (state.findings.get(next) ?? break).clone()
 		if !already.contains((found.code.clone(), found.span.start)) {
 			already.insert((found.code.clone(), found.span.start))
 			found.notes.push(said.clone())

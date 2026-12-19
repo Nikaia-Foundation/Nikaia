@@ -65,7 +65,8 @@ pub(crate) fn cx_lent(contracts: &Ledger, key: &str, position: i64) -> bool {
     let copying: Vec<&Ledger> = vec![];
     let mut at = position;
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if signature.takes_a_receiver() { at += 1; }
+    if position < 0 || ((position) as usize) >= signature.params.len() { return false; }
+    if signature.takes_a_receiver() { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     lends_in_own(contract, at, &copying)
 }
 

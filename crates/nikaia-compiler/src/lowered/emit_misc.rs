@@ -79,12 +79,11 @@ pub(crate) fn emit_bound_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_>, facts: 
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for ((written, made), values) in facts.value_copies.iter() { if written == name && made == suffix { names.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, _, _) in values.iter() { names.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block); } } }
     let mut slots: Vec<i64> = vec![];
-    let mut at: i64 = 0;
-    for each in emit_fn_args_named(world, name) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match emit_fn_args_named(world, name).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, each) = __nikaia_item; 
         let bound = each.maybe_comptime && nikaia_std::list::contains(&names, &emit_text(world, each.name));
-        if emit_a_value_parameter(world, &each) || bound { slots.push(at); }
-        at += 1;
-    }
+        if emit_a_value_parameter(world, each) || bound { slots.push(at); }
+    } } } }
     slots
 }
 

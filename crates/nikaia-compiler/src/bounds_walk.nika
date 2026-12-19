@@ -2862,7 +2862,8 @@ fn bounding_asked(
 /// them.
 fn bounding_answer(mut walk: BoundsWalk, number: i64) -> bool {
 	walk.decided.push(number)
-	return walk.asked[number].proved
+	let asked = walk.asked.get(number) ?? return false
+	return asked.proved
 }
 
 /// **`facts` ⊢ `goal` put once a body** (`answers`, #2885): the number of
@@ -2879,10 +2880,12 @@ fn bounding_put(
 	let mut key = facts
 	key.push(goal)
 	let held = walk.answers.get(key)
-	if held != null {
+	let value = held ?? -1
+	let number = value / 4
+	// Every answer holds the number of an ask in the record
+	// (`bounding_record`); one that does not is asked anew.
+	if held != null && number >= 0 && number < walk.asked.len() {
 		logic::sv_count("walk.answers")
-		let value = held ?? 0
-		let number = value / 4
 		if value % 4 == 0 && check {
 			walk.answers.insert(key.clone(), 1 + 4 * number)
 			key.pop()
