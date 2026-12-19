@@ -129,7 +129,12 @@ For the checks nobody writes it is not: [ADR-prover-checks-v2](adr-prover-checks
 not proved" side, and ADR-269 §6 left SPARK's *all checks proved* open until
 a package wants it. A package that wants it is now the case.
 
-* `[build] unproved-checks` is `allow`, the default, or `error`;
+* `[build] unproved-checks` is `allow`, the default, `warn` or `error`
+  (`warn` added by the supervisor, 2026-12-19, #4092: the build names, as a
+  warning, each site that stays unproved because a `pub` field may be
+  written outside the package, `NK1316`,
+  [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D3; the other
+  unproved checks are not reported at `warn`);
   `--unproved-checks` overrides it for a single build, as
   `unproved-claims` (ADR-380 D2). At `error` each index, overflow and
   division the walk does not prove is refused (a new code beside `NK1300`, reserved with the build)

@@ -131,12 +131,13 @@ pub fn unproved_claims(word: String) -> String throws {
 	}
 }
 
-/// `allow` or `error`, what `--unproved-checks` and `[build]
-/// unproved-checks` may say ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
+/// `allow`, `warn` or `error`, what `--unproved-checks` and `[build]
+/// unproved-checks` may say ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5;
+/// `warn`, #4092).
 pub fn unproved_checks(word: String) -> String throws {
 	return match word {
-		"allow" | "error" => word,
-		else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `error` refuses the program until each is proved or guarded."),
+		"allow" | "warn" | "error" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow`, `warn` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn` does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded."),
 	}
 }
 
@@ -304,7 +305,14 @@ pub fn choices_key(
 	let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" }
 	// A build that refuses every unproved check must not take the lowering
 	// of one that let them through (ADR-prover-refusals-v1 D5).
-	let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" }
+	// A build that warns keeps its warnings with the lowering (#4092).
+	let checks = if words.unproved_checks == "error" {
+		"/unproved-checks:error"
+	} else if words.unproved_checks == "warn" {
+		"/unproved-checks:warn"
+	} else {
+		""
+	}
 	// A build that refuses a raw sink's data must not take the lowering of
 	// one that let it through (ADR-raw-sinks-1 D3); `warn` is the default.
 	let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" }
@@ -666,9 +674,9 @@ pub fn project_settings_allowed(
 				key = before.clone()
 				if !key.starts_with("untrusted-paths-")
 					|| !raw_sinks_allow_sources().iter().any(fn(known) { known == source }) {
-						let sources = raw_sinks_allow_sources().join(", ")
-						throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no source of a path key. A path key takes one of: {sources}, after `=`.")
-					}
+					let sources = raw_sinks_allow_sources().join(", ")
+					throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no source of a path key. A path key takes one of: {sources}, after `=`.")
+				}
 			},
 			null => {},
 		}

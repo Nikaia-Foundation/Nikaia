@@ -196,9 +196,13 @@ nothing more: a field without it is visible in every file of its package, and
 * **A proof that rests on what another package may write is a defect of the
   package, not only a check left in.** Where an index or an operation stays
   unproved because a `pub` field of a `pub` type may be written by code
-  outside the package, the build warns at that site and names the field; the
-  author adds a guard or handles the case, or narrows the field's visibility.
-  Once proofs are required, the warning is an error.
+  outside the package, the build says so at that site and names the field
+  (`NK1316`); the author adds a guard or handles the case, or narrows the
+  field's visibility. The setting is `unproved-checks`
+  ([ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D5), not a key of its
+  own (supervisor, 2026-12-19, #4092): at `allow`, the default, nothing is
+  said and the build pays for no second walk; at `warn` each such site is a
+  warning; at `error`, where proofs are required, it is an error.
 * **A field marked `pub` that no other package needs** is shown as such (a
   hint, since a library's later users are not known): narrowing it closes
   the set of its writers.

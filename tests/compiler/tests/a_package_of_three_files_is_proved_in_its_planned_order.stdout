@@ -1,0 +1,12 @@
+three files: exit 0
+--- src/main.nika
+bounds in src/main.nika: 1 indexes, 1 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+     5  ys[level(7)]  proved
+--- src/clamp.nika
+bounds in src/clamp.nika: 1 indexes, 1 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+     2  xs[i]  proved
+  derived  pick: 0 <= i, i <= xs.len(), i < xs.len(), proved at the calls in the package's other files
+--- src/first.nika
+bounds in src/first.nika: 1 indexes, 1 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+     4  xs[2]  proved
+Checked src/main.nika
