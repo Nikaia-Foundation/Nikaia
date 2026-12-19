@@ -17,7 +17,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
-    fs::write("main.nika", tmp, "struct P { x: i64, y: i64 }\n\nfn make() -> String {\n    let mut g = String()\n    g.push_str(\"abc\")\n    return g\n}\n\nfn main() throws {\n    let x = make()\n    println(x.clone().len())\n    let p = P { x: 1, y: 2 }\n    println(p.clone().x + p.y)\n}\n")
+    fs::write("main.nika", tmp, "struct P { x: i64, y: i64 }\n\nfn make() -> String {\n    let mut g = String()\n    g.push_str(\"abc\")\n    return g\n}\n\nfn main() throws {\n    let x = make()\n    println(x.clone().bytes.len())\n    let p = P { x: 1, y: 2 }\n    println(p.clone().x + p.y)\n}\n")
     let before = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
     let warned = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
     print(f"before: {warned.stdout}{warned.stderr}".replace(tmp.path().to_text(), "TMP"))

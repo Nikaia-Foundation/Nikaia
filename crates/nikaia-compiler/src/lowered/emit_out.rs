@@ -44,13 +44,13 @@ pub struct EmitOut {
 impl EmitOut {
     pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![] } }
     pub fn push(&mut self, text: &str) { self.buf.push_str(text); }
-    pub(crate) fn open_unsafe(&mut self) {
-        if self.unsafe_depth == 0 { self.buf.push_str("unsafe { "); }
+    pub(crate) fn open_unsafe(&mut self, outer: i64) {
+        if self.unsafe_depth == 0 && outer == 0 { self.buf.push_str("unsafe { "); }
         self.unsafe_depth += 1;
     }
-    pub(crate) fn close_unsafe(&mut self) {
+    pub(crate) fn close_unsafe(&mut self, outer: i64) {
         self.unsafe_depth -= 1;
-        if self.unsafe_depth == 0 { self.buf.push_str(" }"); }
+        if self.unsafe_depth == 0 && outer == 0 { self.buf.push_str(" }"); }
     }
     pub(crate) fn block_headed_from(&self, start: i64) -> bool {
         let text = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(start..))) {

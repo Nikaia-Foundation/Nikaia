@@ -234,6 +234,17 @@ assignments of `d, p, q` with an even number true: the XOR `d ⊕ p ⊕ q = 1`,
 in place of a definition for each conjunction and a third over them.
 Constants, one atom twice and every other shape keep the old encoding.
 
+The two encodings propagate the same: each assignment of two of `p`, `q`,
+`(p ⇔ q)` forces the third in both. They differ in the number and the order
+of the atoms, and with it the order of the search. On the regression set
+(2026-12-19), with no XOR propagating, spider_benchmarks-current_frame
+went from 714 to 959 in theory work; the rings instance went from 1086 to
+1038 and sal-carpark from 209 to 207. The work is the same with the gather
+switched off. Narrowing the encoding to the links of an XOR chain (both sides
+atoms, or one side such a link) left spider at 959 and lost 45 of its 81 XORs.
+So the rule stays as it is: the difference is the order of the search, not
+a cost of the encoding.
+
 Before the search, `sv_smt_search_cnf` runs the gather of D5 (groups of at
 most 5 atoms) over the encoded clauses and hands what it finds to the matrix
 of D3, logged as `XorGather` of the clause entries, so a refutation of the

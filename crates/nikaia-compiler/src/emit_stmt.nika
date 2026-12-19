@@ -2344,7 +2344,7 @@ impl EmitState {
 			return
 		}
 		if proven {
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
 				out.push("nikaia_std::proven::copy(&mut *")
 			} else {
@@ -2352,7 +2352,7 @@ impl EmitState {
 			}
 			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 			out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push("; }")
 			return
 		}
@@ -2505,7 +2505,7 @@ impl EmitState {
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
 			out.push("; ")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
 				out.push("nikaia_std::proven::write(&mut *")
 			} else {
@@ -2528,7 +2528,7 @@ impl EmitState {
 				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			}
 			out.push(") as usize, __nikaia_stored)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push("; }")
 			return
 		}
@@ -2824,17 +2824,17 @@ impl EmitState {
 					|| given == BinaryOp::Sub
 					|| given == BinaryOp::Mul
 				if arithmetic != null && wide {
-					out.open_unsafe()
+					out.open_unsafe(walk.in_program_unsafe)
 					out.push(f"{emit_flow_proven(given)}::<{arithmetic ?? ""}>(")
 					self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)
 					out.push(", __nikaia_stored)")
-					out.close_unsafe()
+					out.close_unsafe(walk.in_program_unsafe)
 				} else {
 					self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)
 					out.push(f" {binary_op(given)} __nikaia_stored")
 				}
 				out.push("; ")
-				out.open_unsafe()
+				out.open_unsafe(walk.in_program_unsafe)
 				if lent_on {
 					out.push("nikaia_std::proven::write(&mut *")
 				} else {
@@ -2842,7 +2842,7 @@ impl EmitState {
 				}
 				self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 				out.push(", __nikaia_at, __nikaia_stored)")
-				out.close_unsafe()
+				out.close_unsafe(walk.in_program_unsafe)
 				out.push("; }")
 				return true
 			},
@@ -2863,7 +2863,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		out.push("*")
-		out.open_unsafe()
+		out.open_unsafe(walk.in_program_unsafe)
 		if self.a_lent_fixed_array(world, scope.function, base)
 			|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
 			out.push("nikaia_std::proven::read(&*")
@@ -2872,7 +2872,7 @@ impl EmitState {
 		}
 		self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 		out.push(", __nikaia_at)")
-		out.close_unsafe()
+		out.close_unsafe(walk.in_program_unsafe)
 	}
 
 	/// `x += d` proved to stay inside its type (#387) is written as the
@@ -2918,13 +2918,13 @@ impl EmitState {
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
 		out.push(" = ")
-		out.open_unsafe()
+		out.open_unsafe(walk.in_program_unsafe)
 		out.push(f"{emit_flow_proven(given)}::<{ty}>(")
 		self.emit_expr(world, walk, out, host, target, depth, flow, scope)
 		out.push(", ")
 		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 		out.push(")")
-		out.close_unsafe()
+		out.close_unsafe(walk.in_program_unsafe)
 		out.push(";")
 		return true
 	}

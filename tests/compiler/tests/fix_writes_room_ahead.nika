@@ -1,5 +1,5 @@
 // #1933: `nikaia fix` makes the edit of `NK1385`: the empty text a loop
-// fills from its source gets `String(capacity: s.len())`. `--dry-run` names
+// fills from its source gets `String(capacity: s.bytes.len())`. `--dry-run` names
 // the edit and writes nothing; `fix` writes the file, which then checks with
 // no `NK1385` and runs with the output it had.
 use std::env

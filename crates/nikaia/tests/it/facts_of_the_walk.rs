@@ -225,14 +225,14 @@ grammar Digits {
             for d in x.scalars {
                 n = n * 10 + (d as i32 - 48)
             }
-            let most = x.len() * 2000000000000000000
+            let most = x.bytes.len() * 2000000000000000000
             n
         }
 
     entry rule many -> i64 =
         x:digit+
         -> {
-            x.len() * 2000000000000000000
+            x.bytes.len() * 2000000000000000000
         }
 }
 
@@ -265,7 +265,7 @@ fn a_text_binding_has_its_length_and_its_class() {
     // has no upper end, and the same product may not.
     let products: Vec<&str> = out
         .lines()
-        .filter(|l| l.contains("x.len() * 2000000000000000000"))
+        .filter(|l| l.contains("x.bytes.len() * 2000000000000000000"))
         .collect();
     assert_eq!(products.len(), 2, "{out}");
     assert!(products[0].ends_with("proved"), "{out}");

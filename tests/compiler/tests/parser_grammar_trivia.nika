@@ -61,7 +61,7 @@ fn main() throws {
     let slice = slice_fn(fs::read_to_string("ledger.nika", tools))
     let ast = fs::read_to_string("ast.nika", tools)
     let mut tree = ""
-    for name in ["Type", "Code", "GenericParam", "Receiver"] {
+    for name in ["Type", "Code", "GenericParam", "FixedType", "Receiver"] {
         tree = f"{tree}{tree_struct(ast, name)}"
     }
     fs::write("main.nika", tmp, f"use std::cli\nuse std::fs\n{rules}\n{numbers}\n{slice}\n{tree}\n{driver()}\n")

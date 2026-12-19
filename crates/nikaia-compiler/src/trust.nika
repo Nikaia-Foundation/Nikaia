@@ -496,8 +496,8 @@ pub fn takes_the_command_line(
 				if receiver == null
 					&& names.resolve(called) == "main"
 					&& (args.len() > 0 || config.len() > 0) {
-						return true
-					}
+					return true
+				}
 			}
 			else => {}
 		}
@@ -889,10 +889,10 @@ fn tm_env(
 						if !field.is_public
 							&& field.default == null
 							&& tm_a_map_type(field.ty, words) {
-								let field_name = words.resolve(field.name).clone()
-								env.map_fields.insert(f"{owner}.{field_name}")
-								env.field_names.insert(field_name)
-							}
+							let field_name = words.resolve(field.name).clone()
+							env.map_fields.insert(f"{owner}.{field_name}")
+							env.field_names.insert(field_name)
+						}
 					}
 				}
 			},
@@ -1534,8 +1534,13 @@ fn tm_walk_expr(
 			let id = map_named(receiver, words, walk)
 			let field = tm_field_named(receiver, words, env)
 			if id >= 0 && words.resolve(method) != "clone" {
+				// **The value of `insert(k, v)` is no key** (#3624): only what
+				// is hashed decides the hasher, so a two-argument `insert`
+				// hands on its first argument alone.
+				let named = words.resolve(method)
+				let keys = if named == "insert" && args.len() == 2 { 1 } else { args.len() }
 				let mut all = tm_nothing()
-				for a in args {
+				for a in args[..<keys] {
 					all = tm_join(all, tm_deps_of(a, words, library, env, walk))
 				}
 				walk.kept.push(MapKept { id: id, deps: all })
@@ -1543,8 +1548,10 @@ fn tm_walk_expr(
 				// **A method of a map field** (#1607): what it is handed may
 				// become a key, as for a map named by a binding.
 				let named = field ?? return
+				let method_named = words.resolve(method)
+				let keys = if method_named == "insert" && args.len() == 2 { 1 } else { args.len() }
 				let mut all = tm_nothing()
-				for a in args {
+				for a in args[..<keys] {
 					all = tm_join(all, tm_deps_of(a, words, library, env, walk))
 				}
 				walk.field_kept.push((tm_field_node(named, words), all))
@@ -1739,6 +1746,10 @@ fn tm_walk_expr(
 				walk.unread = true
 			}
 		},
+		Expr::Range { start, end, .. } => {
+			tm_walk_expr(start, words, library, env, classes, walk)
+			tm_walk_expr(end, words, library, env, classes, walk)
+		},
 		Expr::Path(_, _) => {},
 		Expr::LitInt { .. } => {},
 		Expr::LitFloat(_, _) => {},
@@ -1748,9 +1759,27 @@ fn tm_walk_expr(
 		Expr::LitNull(_) => {},
 		Expr::Break(_) => {},
 		Expr::Continue(_) => {},
-		// A lambda, a `match`, a `catch`, a task: names bound some way this
-		// does not follow. A log sink inside writes what is not followed,
-		// so escaped (ADR-398 D3).
+		// **A lambda is read as a block** (#3624): its parameters are what its
+		// caller hands in, never trusted, and what it returns goes to a class
+		// of its own that is keyed, never to the function's result. A map it
+		// only captures keeps the class its uses give it, so one lambda no
+		// longer makes every map of the function keyed.
+		Expr::Closure { params, body, .. } => {
+			walk.scopes.push(collections::BTreeMap())
+			for p in params {
+				tm_opaque(p.clone(), walk)
+			}
+			let ret = walk.ret.clone()
+			let returned = f"c:{walk.at}"
+			mc_poison(classes, returned)
+			walk.ret = returned
+			tm_walk_block(body, words, library, env, classes, walk)
+			walk.ret = ret
+			walk.scopes.pop()
+		},
+		// A `match`, a `catch`, a task: names bound some way this does not
+		// follow. A log sink inside writes what is not followed, so escaped
+		// (ADR-398 D3).
 		else => {
 			walk.unread = true
 			es_fog(expr, words, library, env, walk)
@@ -1818,6 +1847,12 @@ fn tm_deps_of(
 		Expr::Binary { lhs, rhs, .. } => tm_join(
 			tm_deps_of(lhs, words, library, env, walk),
 			tm_deps_of(rhs, words, library, env, walk),
+		),
+		// **A range is made of its ends** (#3624): `for i in 0..<n` binds
+		// numbers no further than `n` is.
+		Expr::Range { start, end, .. } => tm_join(
+			tm_deps_of(start, words, library, env, walk),
+			tm_deps_of(end, words, library, env, walk),
 		),
 		Expr::Field { base, .. } => tm_deps_of(base, words, library, env, walk),
 		Expr::Index { base, index, .. } => tm_join(
@@ -1889,8 +1924,8 @@ fn tm_call_deps(
 		if provenance == Provenance::Trusted
 			|| covered_call(library, words, name, args) != null
 			|| read_by_operator(contract, first_literal(args)) {
-				return tm_nothing()
-			}
+			return tm_nothing()
+		}
 		return tm_from(name)
 	}
 	let mut all = tm_all_deps(args, words, library, env, walk)
@@ -2113,10 +2148,10 @@ fn es_sink_name(
 			if tm_resolve(name.clone(), walk) == -2
 				&& !env.own.contains(written)
 				&& (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") {
-					written.clone()
-				} else {
-					""
-				}
+				written.clone()
+			} else {
+				""
+			}
 		},
 		else => "",
 	}

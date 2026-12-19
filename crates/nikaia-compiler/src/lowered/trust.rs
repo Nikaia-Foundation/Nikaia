@@ -957,13 +957,17 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             let id = map_named(receiver, words, &walk);
             let field = tm_field_named(receiver, words, env);
             if id >= 0 && words.resolve(method) != "clone" {
+                let named = words.resolve(method);
+                let keys = if named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
-                for a in args.iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
+                for a in nikaia_std::index::get(&args, nikaia_std::index::at(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
                 walk.kept.push(MapKept { id, deps: all });
             } else if field.is_some() && words.resolve(method) != "clone" {
                 let named = match field { Some(__nikaia_value) => __nikaia_value, None => return };
+                let method_named = words.resolve(method);
+                let keys = if method_named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
-                for a in args.iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
+                for a in nikaia_std::index::get(&args, nikaia_std::index::at(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
                 walk.field_kept.push((tm_field_node(named, words), all));
                 match receiver {
                     Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tm_walk_expr(base, words, library, env, classes, walk); },
@@ -1089,6 +1093,11 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             }
             if !followed { walk.unread = true; }
         },
+        Expr::Range { start, end, .. } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            tm_walk_expr(start, words, library, env, classes, walk);
+            tm_walk_expr(end, words, library, env, classes, walk);
+        },
         Expr::Path(_, _) => { },
         Expr::LitInt { .. } => { },
         Expr::LitFloat(_, _) => { },
@@ -1098,6 +1107,20 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
         Expr::LitNull(_) => { },
         Expr::Break(_) => { },
         Expr::Continue(_) => { },
+        Expr::Closure { params, body, .. } => {
+            walk.scopes.push(collections::BTreeMap::new());
+            for p in params.iter() {
+                let p = *p;
+                tm_opaque(p.copy_owned(), walk);
+            }
+            let ret = nikaia_std::block::Text::from(walk.ret.to_string());
+            let returned = format!("c:{}", walk.at);
+            mc_poison(classes, &returned);
+            walk.ret = returned;
+            tm_walk_block(body, words, library, env, classes, walk);
+            walk.ret = ret;
+            walk.scopes.pop();
+        },
         _ => {
             walk.unread = true;
             es_fog(expr, words, library, env, walk);
@@ -1143,6 +1166,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_deps_of(expr, words, library, env, walk) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_deps_of(expr, words, library, env, walk) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); tm_join(&tm_deps_of(lhs, words, library, env, walk), &tm_deps_of(rhs, words, library, env, walk)) },
+        Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); tm_join(&tm_deps_of(start, words, library, env, walk), &tm_deps_of(end, words, library, env, walk)) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tm_deps_of(base, words, library, env, walk) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); tm_join(&tm_deps_of(base, words, library, env, walk), &tm_deps_of(index, words, library, env, walk)) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); tm_join(&tm_deps_of(value, words, library, env, walk), &tm_deps_of(fallback, words, library, env, walk)) },

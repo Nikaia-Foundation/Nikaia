@@ -269,7 +269,7 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
 #[test]
 fn a_branch_of_literals_kept_is_declared_string_and_one_looked_at_is_not() {
     let source = "fn look(s: ref String) -> i64 {\n\
-         \x20   return s.len()\n\
+         \x20   return s.bytes.len()\n\
          }\n\
          \n\
          fn main() throws {\n\

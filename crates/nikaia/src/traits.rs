@@ -27,9 +27,12 @@ use crate::parser::Parsed;
 /// #125), the first check written in Nikaia. What stays here is the adapter:
 /// the tree and the ledger go in, and the findings come back as the
 /// compiler's own (`check::from_nikaia`), in the order of the source.
-pub fn check(parsed: &Parsed, own: &Ledger) -> Vec<Finding> {
+///
+/// `library` holds the traits a crate description describes
+/// (ADR-rust-traits-v1 D3), which an `impl` of one is checked against.
+pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
     let mut found: Vec<Finding> =
-        nikaia_compiler::traits::check_impls(&parsed.interner, &parsed.program.items, own)
+        nikaia_compiler::traits::check_impls(&parsed.interner, &parsed.program.items, own, library)
             .into_iter()
             .map(from_nikaia)
             .collect();

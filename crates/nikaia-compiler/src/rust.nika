@@ -122,6 +122,10 @@ pub struct Fun {
 	// The text after `->`, or empty where there is none. Empty is *no result
 	// was written*, which in Rust is the unit type.
 	pub result: ref String,
+	// Whether a body follows, rather than the semicolon a trait's own
+	// declaration ends with: a trait method with one has a default
+	// (ADR-rust-traits-v1 D1).
+	pub body: bool,
 }
 
 // A named type with parts: a `struct` or an `enum`. `what` says which, because
@@ -147,6 +151,12 @@ pub struct Group {
 	pub what: ref String,
 	pub name: ref String,
 	pub via: ref String,
+	// The text between the angle brackets after `trait`, `impl` (or the
+	// name of a trait), empty where there are none.
+	pub generics: ref String,
+	// A trait's supertraits as written after its `:`, empty for every other
+	// scope (ADR-rust-traits-v1 D1).
+	pub supers: ref String,
 	// Whether the scope itself is reachable from outside the crate. False for
 	// a `mod` that is not `pub`.
 	//
@@ -199,6 +209,11 @@ pub enum RustItem {
 	// private `mod` is reachable after all when a `pub use` says so, and a
 	// reader that did not look for one would refuse a call that is correct.
 	Export(ref String),
+	// A `type` item inside a trait or an `impl`, as the text between the
+	// keyword and the semicolon: `Item`, `Item: Clone`, `Item = u8`. A
+	// trait's associated types are named in a draft's note, not drafted
+	// (ADR-rust-traits-v1 D8, #4111).
+	Assoc(ref String),
 }
 
 // What one position in a file turned out to be. A file is a run of these, and
@@ -250,6 +265,7 @@ grammar Rust {
 
 	rule found_exposed -> Found =
 		f:method -> { Found::One(RustItem::Fun(f)) }
+		| a:associated -> { Found::One(RustItem::Assoc(a)) }
 		| i:item -> { Found::One(i) }
 		| JUNK -> { Found::Skip }
 
@@ -282,9 +298,18 @@ grammar Rust {
 		| "pub" "(" IN CRATE ")" f:method -> { f }
 
 	rule method -> Fun =
-		pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause c:tail -> {
-			Fun { name, generics: g, wheres: w, calls: c, pauses, parts, result }
+		pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause c:inside -> {
+			Fun { name, generics: g, wheres: w, calls: c, pauses, parts, result, body: true }
 		}
+		| pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause ";" -> {
+			Fun { name, generics: g, wheres: w, calls: Vec(), pauses, parts, result, body: false }
+		}
+
+	// `type Item;`, `type Item: Clone;`, `type Item = u8;` in a trait or an
+	// `impl` body.
+	rule associated -> ref String = TYPE t:text(ASSOC_RUN) ";" -> { t.trim() }
+	rule ASSOC_RUN = ASSOC_PIECE+ -> { }
+	rule ASSOC_PIECE = not(";") SPAN -> { }
 
 	// `const`, `unsafe` and `extern "C"` may stand between `pub` and `fn`, and
 	// only one of them is a question the ledger asks: whether the function
@@ -304,11 +329,8 @@ grammar Rust {
 
 	rule abi = string -> { } | empty -> { }
 
-	// A body, or the semicolon a trait's own declaration ends with.
-	// A body, or the semicolon a trait's own declaration ends with - and what
-	// the body **calls**, at every depth.
-	rule tail -> Vec[ref String] = cs:inside -> { cs } | ";" -> { Vec() }
-
+	// A body, and what it **calls**, at every depth; `method` above takes
+	// the semicolon a trait's own declaration ends with instead.
 	rule inside -> Vec[ref String] = "{" cs:inside_run "}" -> { cs }
 
 	rule inside_run -> Vec[ref String] =
@@ -451,39 +473,78 @@ grammar Rust {
 	// ---- scopes --------------------------------------------------------
 
 	rule group -> Group =
-		UNSAFE IMPL generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}" -> {
-			Group { what: "unsafe impl", name: t, via: v, visible: true, items }
+		UNSAFE IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}" -> {
+			Group {
+				what: "unsafe impl",
+				name: t,
+				via: v,
+				generics: g,
+				supers: "",
+				visible: true,
+				items,
+			}
 		}
-		| UNSAFE IMPL generics t:IMPL_TYPE where_clause "{" items:public "}" -> {
-			Group { what: "unsafe impl", name: t, via: "", visible: true, items }
+		| UNSAFE IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}" -> {
+			Group {
+				what: "unsafe impl",
+				name: t,
+				via: "",
+				generics: g,
+				supers: "",
+				visible: true,
+				items,
+			}
 		}
-		| IMPL generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}" -> {
-			Group { what: "impl", name: t, via: v, visible: true, items }
+		| IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}" -> {
+			Group { what: "impl", name: t, via: v, generics: g, supers: "", visible: true, items }
 		}
-		| IMPL generics t:IMPL_TYPE where_clause "{" items:public "}" -> {
-			Group { what: "impl", name: t, via: "", visible: true, items }
+		| IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}" -> {
+			Group { what: "impl", name: t, via: "", generics: g, supers: "", visible: true, items }
 		}
-		| PUB TRAIT name:IDENT generics where_clause "{" items:exposed "}" -> {
-			Group { what: "trait", name, via: "", visible: true, items }
+		| PUB TRAIT name:IDENT g:generics s:supertraits where_clause "{" items:exposed "}" -> {
+			Group { what: "trait", name, via: "", generics: g, supers: s, visible: true, items }
 		}
 		| PUB MOD name:IDENT "{" items:public "}" -> {
-			Group { what: "mod", name, via: "", visible: true, items }
+			Group { what: "mod", name, via: "", generics: "", supers: "", visible: true, items }
 		}
 		| PUB MOD name:IDENT ";" -> {
-			Group { what: "mod", name, via: "", visible: true, items: Vec() }
+			Group {
+				what: "mod",
+				name,
+				via: "",
+				generics: "",
+				supers: "",
+				visible: true,
+				items: Vec(),
+			}
 		}
 		// A `mod` that is not `pub`. Read for what a `pub use` may reach
 		// through it, and marked so that nobody mistakes it for an offer.
 		| MOD name:IDENT "{" items:public "}" -> {
-			Group { what: "mod", name, via: "", visible: false, items }
+			Group { what: "mod", name, via: "", generics: "", supers: "", visible: false, items }
 		}
 		| MOD name:IDENT ";" -> {
-			Group { what: "mod", name, via: "", visible: false, items: Vec() }
+			Group {
+				what: "mod",
+				name,
+				via: "",
+				generics: "",
+				supers: "",
+				visible: false,
+				items: Vec(),
+			}
 		}
 
 	rule generics -> ref String =
 		"<" g:text(ANGLE_INNER) ">" -> { g.trim() }
 		| empty -> { "" }
+
+	// A trait's supertraits, `Named + Clone`, as written after its `:`.
+	rule supertraits -> ref String =
+		":" t:text(SUPER_RUN) -> { t.trim() }
+		| empty -> { "" }
+	rule SUPER_RUN = SUPER_PIECE+ -> { }
+	rule SUPER_PIECE = not("{") not(WHERE) SPAN -> { }
 
 	rule where_clause -> ref String =
 		WHERE w:text(WHERE_RUN) -> { w.trim() }
@@ -585,6 +646,7 @@ grammar Rust {
 	rule DERIVE = "derive" not(WORD) -> { }
 	rule ENUM = "enum" not(WORD) -> { }
 	rule TRAIT = "trait" not(WORD) -> { }
+	rule TYPE = "type" not(WORD) -> { }
 	rule IMPL = "impl" not(WORD) -> { }
 	rule MOD = "mod" not(WORD) -> { }
 	rule FOR = "for" not(WORD) -> { }

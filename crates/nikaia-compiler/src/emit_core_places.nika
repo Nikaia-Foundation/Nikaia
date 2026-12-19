@@ -1033,7 +1033,7 @@ impl EmitState {
 				else => {},
 			}
 			out.push("(*")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
 				out.push("nikaia_std::proven::slot(&mut *")
 			} else {
@@ -1056,7 +1056,7 @@ impl EmitState {
 				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push(")")
 			return
 		}
