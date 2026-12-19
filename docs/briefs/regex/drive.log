@@ -1,0 +1,358 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+would run: rm -rf each target/bins/<sha> but HEAD's, the 2 newest of HEAD's history and those a running process names (its args or environment)
+would run: for each docs/briefs/regex/issue-N.md with a .posted whose issue N is closed (and its debrief reviewed in docs/briefs/facts-reviewed.txt): rm its .md, .posted, .running, .session, .run.json, .report.md, .run*.report.md, .debrief.md and its claude session dir; print CLEANUP removed <N> briefs, <M> MB
+would run: a landing still held or followed (target/suite.lock/testing): handle it first (SUITE <sha8> waiting, SUITE held: develop <state>, waiting)
+would run: git fetch origin develop; develop's CI state (gh api repos/.../actions/workflows/nikaia.yml/runs, the develop push run of <origin/develop> picked in jq); green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the suite: develop <state>
+would run: git rev-list --count origin/develop..HEAD (0: nothing to land, empty docs/briefs/regex/unpushed.txt)
+would run: mkdir target/suite.lock (wait while its owner's pid lives); count again (SUITE nothing new after the lock)
+would run: short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))
+would run: queued, not pushed to develop (#3826): an origin/develop HEAD lacks merged in and short-checked, git push --atomic --force origin HEAD:refs/heads/queue/<lane> <reports commit>:refs/heads/queue-reports/<lane> (QUEUED <sha8> on queue/<lane>, <n> reports), empty docs/briefs/regex/unpushed.txt, HEAD noted in docs/briefs/regex/queued.txt; no release and no CI run followed: the red lane integrates the queue (--integrate)
+would run: develop green, pending or red: an origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty docs/briefs/regex/unpushed.txt, then unless --no-bump target/fast/nikaia run scripts/release.nika -- docs/briefs/regex (RELEASE lines) and WAKE PUSHED; the new develop head noted in docs/briefs/regex/develop-pushed.txt
+would run: develop red from another lane's push: landed the same way, once per red head the log line BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits>, nobody woken, the red lane's (docs/briefs/regex/develop-blamed.txt); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known
+would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> docs/briefs/regex/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
+would run: red short checks: write docs/briefs/regex/qa-input.txt, mkdir -p docs/briefs/regex/qa, copy docs/qa-task.md to docs/briefs/regex/qa/qa-task.md (its report path made docs/briefs/regex/qa/qa-task.md.report.md), rm -f docs/briefs/regex/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- docs/briefs/regex/qa/qa-task.md --dir docs/briefs/regex, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released
+would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 12762
+BACKUP 83640ad4 and docs/briefs/regex pushed to drive-backup/regex
+SKIPPED #673 issue-check: possible missing Needs #2533: #2533 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+SKIPPED #2533 waits for #906
+SKIPPED #2536 waits for #2548, #2533
+SKIPPED #2540 waits for #2536
+SKIPPED #2542 waits for #2536
+SKIPPED #2543 waits for #2548, #2540, #906
+SKIPPED #2544 waits for #2537
+SKIPPED #2545 waits for #2543
+SKIPPED #2547 waits for #2535, #2544
+SKIPPED #2548 waits for #2547
+QUEUED #906 regex
+QUEUED #2535 regex
+QUEUED #2537 regex
+QUEUED-FLAG +#906
+QUEUED-FLAG +#2535
+QUEUED-FLAG +#2537
+BINS 83640ad4ecab made
+builder done d6d4a268 report /home/user/Nikaia/docs/briefs/regex/issue-906.md.report.md cost 4.765966400000002 turns 81
+FOUND issue-906: Found: `fn greet(comptime who: String, times: i64) -> String { return f"{who} x{times}" }` `fn main() throws { println(greet("ada", 2)) }` (n...
+FILED #4066 issue-906
+BACKUP d6d4a268 and docs/briefs/regex pushed to drive-backup/regex
+BACKUP d6d4a268 and docs/briefs/regex pushed to drive-backup/regex
+QUEUED-FLAG +#673
+CLEANUP after the ledgers freed 2314 MB, 52237 MB free: target/ledger-target/fast/incremental 2630 MB, 0 stale sandboxes
+MERGE timing build 5s, old lower-std 313s, round 1 build 333s, lower-std 303s, badges 1s, ledgers 260s, total 1218s
+MERGE 01640ef2 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 01640ef2 pulled 13 commits
+BINS 01640ef24472 made
+WATCH the driver 12762 runs: watched
+builder done 169e9c1e report /home/user/Nikaia/docs/briefs/regex/issue-673.md.report.md cost 2.2832658 turns 14
+BACKUP 169e9c1e and docs/briefs/regex pushed to drive-backup/regex
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1125 MB, 52532 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 0 B in entries, limit 2.0 GiB, 0 removed
+MERGE timing generated from ours, badges 1s, total 1s
+MERGE 5e3ee2b2 took generated from ours crates/nikaia-compiler/src/lowered.rs
+MERGE 5e3ee2b2 pulled 3 commits
+CLEANUP after the ledgers freed 1187 MB, 52574 MB free: target/ledger-target/fast/incremental 1328 MB, 0 stale sandboxes
+MERGE 5e3ee2b2 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1250 MB, 50789 MB free: target/release/incremental 1391 MB, 1 stale sandboxes
+LOCAL tests a_comptime_parameter_gets_a_copy_per_value a_run_time_argument_of_a_comptime_parameter_is_refused regex_a_search_from_a_position_of_another_text_is_refused regex_captures_from_a_position regex_find_from_a_position
+KNOWN timing 10 s
+CLEANUP after the ledgers freed 1094 MB, 51828 MB free: target/ledger-target/fast/incremental 1229 MB, 0 stale sandboxes
+MERGE timing build 284s, round 1 build 0s, lower-std 245s, badges 1s, ledgers 222s, total 753s
+MERGE cdc04e62 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE cdc04e62 pulled 5 commits
+MERGE cdc04e62 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE cdc04e62 short checks green, develop pending at db0e9076: pushed
+QUEUED cdc04e62 on queue/regex, 2 reports
+RELEASE ROWS none
+SUITE cdc04e62 queued for the integration
+BACKUP cdc04e62 and docs/briefs/regex pushed to drive-backup/regex
+MERGE skipped before the next issue: develop red at db0e9076
+BINS cdc04e62c942 made
+builder done 3607ec8a report /home/user/Nikaia/docs/briefs/regex/issue-2535.md.report.md cost 1.1923026000000003 turns 26
+FOUND issue-2535: Found: The @unroll if-chain automaton is slower than a table loop over the same DFA: benches/unroll-dfa (nikaia run benches/unroll-dfa/bench...
+FILED #4076 issue-2535
+COMMENT #906 issue-2535
+BACKUP 3607ec8a and docs/briefs/regex pushed to drive-backup/regex
+BACKUP 3607ec8a and docs/briefs/regex pushed to drive-backup/regex
+MERGE skipped before the next issue: develop red at db0e9076
+BINS 3607ec8a07ac made
+builder done 3607ec8a report /home/user/Nikaia/docs/briefs/regex/issue-2537.md.report.md cost 0.21529539999999997 turns 3
+BACKUP 3607ec8a and docs/briefs/regex pushed to drive-backup/regex
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 50642 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at db0e9076
+WATCH the driver 12762 ended with the container (uptime 73 s, its pid file 10799 s old): started again
+STARTED 948
+RESUME 3607ec8a from drive-backup/regex: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49789 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at db0e9076
+CLEANUP after the ledgers freed 1094 MB, 50578 MB free: target/ledger-target/fast/incremental 1229 MB, 0 stale sandboxes
+MERGE 3607ec8a short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1094 MB, 50358 MB free: target/release/incremental 1229 MB, 1 stale sandboxes
+LOCAL tests a_comptime_parameter_gets_a_copy_per_value a_run_time_argument_of_a_comptime_parameter_is_refused regex_a_search_from_a_position_of_another_text_is_refused regex_captures_from_a_position regex_find_from_a_position
+KNOWN timing 5 s
+BLAME develop red at 4f124a9f run 50409168756 by Claude https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S
+CLEANUP after the ledgers freed 1206 MB, 50177 MB free: target/ledger-target/fast/incremental 1348 MB, 0 stale sandboxes
+MERGE timing build 70s, old lower-std 285s, round 1 build 325s, lower-std 257s, badges 1s, ledgers 244s, total 1183s
+MERGE 108c9ecd re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_facts.rs
+MERGE 108c9ecd pulled 5 commits
+MERGE 108c9ecd short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_cloned_run_only_read_is_a_view_and_warned a_copy_of_a_run_handed_back_is_made a_copy_of_a_run_only_read_is_a_view_and_warned a_copy_of_a_run_that_grows_is_made a_copy_of_a_run_whose_original_changes_is_made the_forms_of_a_copy_of_a_run_are_views
+SUITE 108c9ecd short checks green, develop red at 4f124a9f: pushed
+QUEUED 108c9ecd on queue/regex, 3 reports
+RELEASE ROWS none
+SUITE 108c9ecd queued for the integration
+BACKUP 108c9ecd and docs/briefs/regex pushed to drive-backup/regex
+QUEUED-FLAG +#2537
+CLEANUP after the ledgers freed 1103 MB, 49740 MB free: target/ledger-target/fast/incremental 1237 MB, 1 stale sandboxes
+MERGE timing build 329s, round 1 build 0s, lower-std 274s, badges 1s, ledgers 271s, total 877s
+MERGE c837c735 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE c837c735 pulled 5 commits
+BINS c837c73537f7 made
+builder done c837c735 report /home/user/Nikaia/docs/briefs/regex/issue-2537.md.report.md cost 0.256164 turns 5
+FOUND issue-2537: Found: #2537 is "After #906" and #906 is still open: its fix ("A function's comptime parameter: one copy per value (ADR-333 D3)", Fixes #906...
+FILED #4078 issue-2537
+COMMENT #2537 issue-2537
+BACKUP c837c735 and docs/briefs/regex pushed to drive-backup/regex
+BACKUP c837c735 and docs/briefs/regex pushed to drive-backup/regex
+DROPPED #2537 waits for #4078
+QUEUED-FLAG +#4077
+CLEANUP after the ledgers freed 1103 MB, 49671 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE timing build 320s, round 1 build 0s, lower-std 272s, badges 1s, ledgers 255s, total 851s
+MERGE 1dfcf691 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 1dfcf691 pulled 3 commits
+RESTART drive: the merge brought scripts/solver.nika
+RESUME c837c735 from drive-backup/regex: 0 commits, 1 lane files
+BACKUP 1dfcf691 and docs/briefs/regex pushed to drive-backup/regex
+BINS 1dfcf6910bd4 made
+builder done f96a77a1 report /home/user/Nikaia/docs/briefs/regex/issue-4077.md.report.md cost 4.2524994000000005 turns 93
+FOUND issue-4077: Found: Boundary for #4076: code per pattern wins only where a state, above all the start state, keeps most input bytes so a memchr or 16-byt...
+FOUND issue-4077: Found: An `if` that picks an element of a `Vec[String]` is accepted by the checker and rustc refuses its lowering: `fn main() throws { let b...
+FOUND issue-4077: Found: `collect()` of a temporary's `split_whitespace()` into `Vec[String]` lowers to `Vec<&str>` and its views escape the temporary: `use s...
+FOUND issue-4077: Found: A local that shadows a parameter and is returned makes the checker think the parameter is kept: `fn f(out: String) -> Vec[i64] { let ...
+FILED #4079 issue-4077
+FILED #4080 issue-4077
+FILED #4081 issue-4077
+FILED #4082 issue-4077
+BACKUP f96a77a1 and docs/briefs/regex pushed to drive-backup/regex
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49817 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 522 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 731a2548
+CLEANUP after the ledgers freed 1103 MB, 49847 MB free: target/ledger-target/fast/incremental 1238 MB, 0 stale sandboxes
+MERGE f96a77a1 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1207 MB, 49576 MB free: target/release/incremental 1349 MB, 1 stale sandboxes
+LOCAL tests a_comptime_parameter_gets_a_copy_per_value a_run_time_argument_of_a_comptime_parameter_is_refused regex_a_search_from_a_position_of_another_text_is_refused regex_captures_from_a_position regex_find_from_a_position
+KNOWN timing 5 s
+BLAME develop red at 731a2548 run 50415686941 by (no commit of develop missing here)
+SUITE f96a77a1 short checks green, develop red at 731a2548: pushed
+QUEUED f96a77a1 on queue/regex, 4 reports
+RELEASE ROWS none
+SUITE f96a77a1 queued for the integration
+BACKUP f96a77a1 and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49513 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 522 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 731a2548
+ESCALATE RED 731a2548  -> SUPERVISOR: develop is red, the red lane's to file and repair; restart once it is green (drive.nika 8a817d70e)
+WAKE RED read=- do=nothing to repair: a red develop is the red lane's (docs/supervisor.md, Watching CI); the red lane files and repairs it, another lane comments on its issue only when its own push turned develop red and it knows the cause; restart the driver once develop is green: ESCALATE RED 731a2548  -> SUPERVISOR: develop is red, the red lane's to file and repair; restart once it is green (drive.nika 8a817d70e)
+WATCH the driver 948 has ended: started again
+STARTED 2075
+RESUME f96a77a1 from drive-backup/regex: 0 commits, 0 lane files
+BACKUP f96a77a1 and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49529 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 522 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 75be794e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8a817d70e)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8a817d70e)
+WATCH the driver 2075 has ended: started again
+STARTED 2701
+RESUME f96a77a1 from drive-backup/regex: 0 commits, 0 lane files
+BACKUP f96a77a1 and docs/briefs/regex pushed to drive-backup/regex
+QUEUED-FLAG +#2537
+QUEUED-FLAG +#2533
+MERGE skipped before the next issue: develop red at 75be794e
+BINS f96a77a1d2cd made
+builder done 9f1941d2 report /home/user/Nikaia/docs/briefs/regex/issue-2537.md.report.md cost 3.827799200000001 turns 10
+FOUND issue-2537: Found: a `comptime` parameter is no build-time value in its own body: `fn twice(comptime n: i64) -> i64 { comptime m = n * 2; return m }` wi...
+FILED #4105 issue-2537
+BACKUP 9f1941d2 and docs/briefs/regex pushed to drive-backup/regex
+BACKUP 9f1941d2 and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 11546 MB, 44992 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 0 B in entries, limit 2.0 GiB, 292 removed
+MERGE skipped before the suite: develop red at 2fe19ad0
+CLEANUP after the ledgers freed 1104 MB, 44983 MB free: target/ledger-target/fast/incremental 1239 MB, 0 stale sandboxes
+MERGE 9f1941d2 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_comptime_argument_leaves_no_local_in_the_caller a_comptime_maybe_parameter_has_a_copy_and_the_function_as_written a_comptime_maybe_parameter_is_no_build_time_value_in_its_function
+KNOWN timing 4 s
+BLAME develop red at 2fe19ad0 run 50455405573 by https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhh5STUvMhR6eYrPtmJ https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ Claude https://claude.ai/code/session_01EPffhfDULz92b3pCHuS9ox https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9 https://claude.ai/code/session_01EPffhgjRw4muv7VDzhwED8 https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
+WATCH the driver 2701 runs: watched
+    |
+871 |     let ran = match process::run(&project_drive_cargo_program(), args, &nikaia_std::fs::path::display(&(host.where_tools_start())), project_drive_cargo_vars(cargo, &more)?, cargo.unset.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    |                                                                                                                                                                           +
+
+error[E0277]: can't compare `&i64` with `i64`
+   --> crates/nikaia-compiler/src/lowered/named_steps.rs:357:22
+    |
+357 |             if count != arity { return None; }
+    |                      ^^ no implementation for `&i64 == i64`
+    |
+    = help: the trait `PartialEq<i64>` is not implemented for `&i64`
+help: consider dereferencing here
+    |
+357 |             if *count != arity { return None; }
+    |                +
+
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/named_steps.rs:358:16
+    |
+358 |             if takes_self {
+    |                ^^^^^^^^^^ expected `bool`, found `&bool`
+    |
+help: consider dereferencing the borrow
+    |
+358 |             if *takes_self {
+    |                +
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+    |
+871 |     let ran = match process::run(&project_drive_cargo_program(), args, &nikaia_std::fs::path::display(&(host.where_tools_start())), project_drive_cargo_vars(cargo, &more)?, cargo.unset.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    |                                                                                                                                                                           +
+
+error[E0277]: can't compare `&i64` with `i64`
+   --> crates/nikaia-compiler/src/lowered/named_steps.rs:357:22
+    |
+357 |             if count != arity { return None; }
+    |                      ^^ no implementation for `&i64 == i64`
+    |
+    = help: the trait `PartialEq<i64>` is not implemented for `&i64`
+help: consider dereferencing here
+    |
+357 |             if *count != arity { return None; }
+    |                +
+
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/named_steps.rs:358:16
+    |
+358 |             if takes_self {
+    |                ^^^^^^^^^^ expected `bool`, found `&bool`
+    |
+help: consider dereferencing the borrow
+    |
+358 |             if *takes_self {
+    |                +
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+CLEANUP after the ledgers freed 2303 MB, 44315 MB free: target/ledger-target/fast/incremental 2622 MB, 1 stale sandboxes
+MERGE timing build 66s, old lower-std 289s, round 1 build 61s, ours, build 63s, old lower-std 180s, round 1 build 61s, their emitter, their build 303s, their lower-std 267s, round 1 build 247s, lower-std 289s, badges 1s, ledgers 267s, total 2099s
+MERGE 5bd1736c re-lowered with their emitter crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/emit_state.rs
+MERGE 5bd1736c pulled 119 commits
+MERGE 5bd1736c short checks
+LOCAL tests check drive solver bounds_census bounds
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 44182 MB free: target/release/incremental 1367 MB, 1 stale sandboxes
+LOCAL tests a_failing_call_in_a_named_argument_breaks_out_to_its_catch a_fold_step_named_by_a_function_that_hands_back_nothing_is_refused a_for_over_a_receiver_walks_what_the_channel_sends a_found_rule_over_pub_fields_library a_full_block_in_main_stops_the_program_with_its_message a_function_named_in_a_step_inside_an_f_string_hole_is_the_lambda a_let_mut_of_a_checked_literal_is_read_through_its_fields a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_method_on_an_async_tasks_undecided_number_is_refused a_named_failing_pausing_function_in_map_is_collected_under_catch a_named_pausing_function_in_a_step_is_awaited a_named_pausing_throwing_function_in_a_step_runs_its_futures a_named_throwing_function_in_a_step_stops_with_its_error a_place_handed_to_address_mut_in_a_lambda_or_a_branch_is_known_of_no_more a_place_handed_to_address_mut_is_known_of_no_more a_return_in_a_detached_task_draws_no_warning a_shared_field_handed_to_a_lent_number_is_copied_out a_test_place_harness_is_verified_by_kani a_tuple_a_map_gets_by_a_made_key_reads_its_numbers a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut a_with_copy_is_checked_against_its_types_rule a_with_copy_of_a_literal_bound_by_let_is_proved an_eager_map_whose_lambda_reads_its_list_maps_a_copy an_eager_map_whose_lambda_walks_the_same_list_borrows_it an_index_resting_on_a_pub_field_another_package_may_write_names_it bounds_census bounds_trace_all drive_watch kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_off_writes_the_same_rust kani_mode_spells_a_scaled_loop_by_its_turns kani_mode_writes_a_harness_for_each_proved_function kani_mode_writes_the_loop_invariant one_variant_several_is_nk1252 one_variant_short_forms open_collected_walk regex_a_bad_pattern_is_a_regex_error regex_a_literal_pattern_is_dynamic regex_captures regex_captures_from_a_position regex_find regex_find_all regex_find_from_a_position regex_is_match regex_named regex_replace_all regex_split solver_regress solver_run solver_sample two_chains_over_a_list_joined_by_if_are_one_value two_chains_over_a_list_joined_by_match_and_stepped_are_one_value two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length two_pausing_chains_joined_by_if_are_one_value two_pausing_chains_joined_by_match_and_stepped_are_one_value
+SUITE 5bd1736c short checks green, develop red at 2fe19ad0: pushed
+QUEUED 5bd1736c on queue/regex, 1 reports
+RELEASE ROWS none
+SUITE 5bd1736c queued for the integration
+ESCALATE CUT issue-2537.md: Deviation: not built: `comptime? self` (the receiver is a `Receiver`, not an `FnArg`), and the ledger mark across packages (#906's `comptim...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+WAKE CUT read=docs/briefs/regex/issue-2537.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-2537.md: Deviation: not built: `comptime? self` (the receiver is a `Receiver`, not an `FnArg`), and the ledger mark across packages (#906's `comptim...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 2701 has ended: started again
+STARTED 31916
+RESUME 9f1941d2 from drive-backup/regex: 0 commits, 0 lane files
+BACKUP 5bd1736c and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP after the ledgers freed 1111 MB, 43837 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE timing build 297s, round 1 build 0s, lower-std 273s, badges 1s, ledgers 246s, total 819s
+MERGE a5a320a7 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE a5a320a7 pulled 10 commits
+BINS a5a320a7beb8 made
+builder done 8c8142c7 report /home/user/Nikaia/docs/briefs/regex/issue-2533.md.report.md cost 3.137681399999998 turns 27
+FOUND issue-2533: Found: a `comptime` binding over a throwing std call without catch reaches rustc instead of a refusal: `use std::regex` / `comptime OK: bool...
+FILED #4125 issue-2533
+BACKUP 8c8142c7 and docs/briefs/regex pushed to drive-backup/regex
+BACKUP 8c8142c7 and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1187 MB, 43303 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 530 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1205 MB, 43191 MB free: target/ledger-target/fast/incremental 1348 MB, 0 stale sandboxes
+MERGE 8c8142c7 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1205 MB, 42765 MB free: target/release/incremental 1348 MB, 1 stale sandboxes
+LOCAL tests a_comptime_argument_leaves_no_local_in_the_caller a_comptime_maybe_parameter_has_a_copy_and_the_function_as_written a_comptime_maybe_parameter_is_no_build_time_value_in_its_function regex_compile_a_bad_known_pattern_is_refused regex_compile_a_known_pattern regex_compile_a_run_time_pattern_is_refused
+KNOWN timing 29 s
+SUITE 8c8142c7 short checks green, develop green at 8e6b78bb: pushed
+QUEUED 8c8142c7 on queue/regex, 2 reports
+RELEASE ROWS none
+SUITE 8c8142c7 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 226ec60a5)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 226ec60a5)
+WATCH the driver 31916 has ended: started again
+STARTED 31886
+RESUME 8c8142c7 from drive-backup/regex: 0 commits, 0 lane files
+BACKUP 8c8142c7 and docs/briefs/regex pushed to drive-backup/regex
+SKIPPED #2544 waits for #4105
+QUEUED #4105 regex
+QUEUED #4115 regex
+QUEUED-FLAG +#4105
+QUEUED-FLAG +#4115
+BINS 8c8142c76bf8 made
+ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 226ec60a5)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 226ec60a5)
+WATCH the driver 31886 has ended: started again
+STARTED 21053
+RESUME 8c8142c7 from drive-backup/regex: 0 commits, 0 lane files
+BACKUP ecbead68 and docs/briefs/regex pushed to drive-backup/regex
+MERGE 668f4e7d pulled 5 commits
+BINS 668f4e7da173 made
+builder done b590d96f report /home/user/Nikaia/docs/briefs/regex/issue-4115.md.report.md cost 6.148071200000002 turns 19
+FOUND issue-4115: Found: copies across packages need a decision, no decision yet: lib `pub fn thrice(comptime n: i64) -> i64 { return n * 3 }` / `pub fn twice...
+FILED #4135 issue-4115
+BACKUP b590d96f and docs/briefs/regex pushed to drive-backup/regex
+BACKUP b590d96f and docs/briefs/regex pushed to drive-backup/regex
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2073 MB, 43199 MB free: target/debug, target/nikaia-example-tests, 9 stale sandboxes, target/nikaia-project-tests: 529 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WATCH the driver 21053 has ended: started again
+STARTED 7214
+RESUME b590d96f from drive-backup/regex: 0 commits, 0 lane files
