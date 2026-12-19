@@ -74,7 +74,7 @@ struct SvSum {
 }
 
 /// Replays `log` against `query`.
-fn sv_check(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
+fn sv_check(query: ref SvQuery, log: ref SvSteps) -> SvVerdict {
 	return sv_check_from(query, log, false)
 }
 
@@ -82,11 +82,11 @@ fn sv_check(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
 /// with the query's clauses, entry `c` its clause `c`, which the log does
 /// not list (ADR-270 D19 as amended, #2939).
 fn sv_check_trimmed(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
-	return sv_check_from(query, log, true)
+	return sv_check_from(query, sv_steps_of(log), true)
 }
 
 /// [`sv_check`], and [`sv_check_trimmed`] where `inputs` are the query's.
-fn sv_check_from(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVerdict {
+fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdict {
 	let mut replay = SvReplay {
 		atoms: query.atoms.clone(),
 		entries: [],
@@ -119,7 +119,8 @@ fn sv_check_from(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVe
 		}
 	}
 	let mut at = 0
-	for step in log {
+	while at < log.len() {
+		let step = log.at(at)
 		let why = replay.step(query, log, step)
 		if why != "" {
 			return SvVerdict { ok: false, step: at, reason: f"{sv_step_kind(step)}: {why}" }
@@ -136,7 +137,7 @@ fn sv_check_from(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVe
 
 impl SvReplay {
 	/// Replays one step; `""` where it holds, else why not.
-	fn step(ref mut self, query: ref SvQuery, log: ref Vec[SvStep], step: ref SvStep) -> String {
+	fn step(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvStep) -> String {
 		return match step {
 			SvStep::Input(c) => self.input(query, c),
 			SvStep::Learn(lits, hints) => self.learn(lits, hints),
@@ -583,7 +584,7 @@ impl SvReplay {
 	/// clause holds the negation of every literal it assumed.
 	fn farkas(
 		ref mut self,
-		log: ref Vec[SvStep],
+		log: ref SvSteps,
 		lits: ref Vec[u32],
 		sources: ref Vec[SvSrc],
 		multipliers: ref Vec[i64],
@@ -624,7 +625,7 @@ impl SvReplay {
 	/// up in `BigInt`.
 	fn big_farkas(
 		ref mut self,
-		log: ref Vec[SvStep],
+		log: ref SvSteps,
 		lits: ref Vec[u32],
 		sources: ref Vec[SvSrc],
 		multipliers: ref Vec[bigint::BigInt],
@@ -943,7 +944,7 @@ fn sv_check_test_clauses() -> SvQuery {
 
 fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 	let query = sv_check_test_clauses()
-	let mut log = sv_log(query) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let c0 = log.input(0)
 	let c1 = log.input(1)
 	let c2 = log.input(2)
@@ -961,7 +962,7 @@ fn sv_check_test_bounds() -> SvQuery {
 }
 
 fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_bounds()) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_bounds()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let f = log.farkas(lits, [SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))], [m, m], den)
@@ -980,7 +981,7 @@ fn sv_check_test_equal() -> SvQuery {
 }
 
 fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
-	let mut log = sv_log(query) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let f = log.farkas([sv_check_test_neg(0), sv_check_test_neg(1)], [SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))], m, den)
@@ -1003,7 +1004,7 @@ fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog {
 // entry, so what it assumes is found through the rounding and the
 // combination before it (#2012).
 fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_parity()) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_parity()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let ext = log.extend(sv_check_test_row([1], 0), m)
@@ -1036,7 +1037,7 @@ fn sv_check_test_half() -> SvQuery {
 
 // Split on x <= 0 or x >= 1 (`ge_constant` 1); each side refuted.
 fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
-	let mut log = sv_log(sv_check_test_half()) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_half()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let s = log.split(sv_check_test_row([1], 0), sv_check_test_row([-1], ge_constant))
@@ -1047,8 +1048,8 @@ fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
 }
 
 fn sv_check_test_single(query: ref SvQuery, steps: Vec[SvStep]) -> SvLog {
-	let mut log = sv_log(query) ?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
-	log.steps = steps
+	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	log.steps = sv_steps_of(steps)
 	return log
 }
 
@@ -1174,7 +1175,7 @@ fn sv_check_test_chain() -> SvQuery {
 fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
 	let query = sv_check_test_chain()
 	let mut log = sv_log(query) ?? SvLog {
-		steps: [],
+		steps: sv_steps(),
 		entries: 0,
 		atoms: 0,
 		columns: 0,
@@ -1212,9 +1213,9 @@ test "a Farkas lemma past i64 is checked in BigInt" {
 	let negative = sv_check_test_big_log(0, true)
 	out = out + sv_check_test_report("the last multiplier negative", chain, negative)
 	// Through the log's text and back.
-	let text = sv_log_text(sv_check_test_big_log(0, false).steps)
+	let text = sv_log_text(sv_check_test_big_log(0, false).steps.list())
 	let read = sv_log_of(text) ?? []
-	let v = sv_check(chain, read)
+	let v = sv_check(chain, sv_steps_of(read))
 	out = out + f"read back from its text: {if v.ok { "accepted" } else { v.reason }}\n"
 	let expected = [
 		"multipliers up to 2^90: accepted (7 steps)",

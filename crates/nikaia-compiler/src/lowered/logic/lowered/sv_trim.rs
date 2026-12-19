@@ -9,7 +9,7 @@ pub(crate) fn sv_trim_made(step: &SvStep) -> i64 {
     }
 }
 
-pub(crate) fn sv_trim(query: &SvQuery, log: &[SvStep]) -> Option<Vec<SvStep>> {
+pub(crate) fn sv_trim(query: &SvQuery, log: &SvSteps) -> Option<Vec<SvStep>> {
     let scan = match sv_trim_scan(query, log) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let keep = match sv_trim_reach(log, &scan) { Some(__nikaia_value) => __nikaia_value, None => return None };
     sv_trim_renumber(query, log, &keep, scan.end)
@@ -25,7 +25,7 @@ pub(crate) struct SvTrimScan {
     pub(crate) end: i64,
 }
 
-pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan> {
+pub(crate) fn sv_trim_scan(query: &SvQuery, log: &SvSteps) -> Option<SvTrimScan> {
     let atoms0 = query.atoms.len() as i64;
     let columns0 = query.columns as i64;
     let mut first: Vec<i64> = vec![];
@@ -35,33 +35,32 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
     let mut columns = columns0;
     let mut end: i64 = -1;
     let mut at: i64 = 0;
-    while ((at) as usize) < log.len() {
+    while at < log.len() as i64 {
         first.push(entries);
         first_atom.push(atoms);
-        let empty = match unsafe { nikaia_std::proven::read(&log, (at) as usize) } {
+        let step = log.at(at);
+        let empty = match step {
             SvStep::Input(c) => {
-                let c = *c;
                 let k = c as i64;
                 if k >= query.clauses.len() as i64 { return None; }
                 (*unsafe { nikaia_std::proven::read(&query.clauses, (k) as usize) }).is_empty()
             },
-            SvStep::Learn(lits, _) => lits.is_empty(),
-            SvStep::Farkas(lits, _, _, _) => lits.is_empty(),
-            SvStep::BigFarkas(lits, _, _, _) => lits.is_empty(),
-            SvStep::XorClause(lits, _) => lits.is_empty(),
+            SvStep::Learn(ref lits, _) => lits.is_empty(),
+            SvStep::Farkas(ref lits, _, _, _) => lits.is_empty(),
+            SvStep::BigFarkas(ref lits, _, _, _) => lits.is_empty(),
+            SvStep::XorClause(ref lits, _) => lits.is_empty(),
             SvStep::Split(_, _) => {
                 atoms += 2;
                 false
             },
             SvStep::Extend(_, _, q) => {
-                let q = *q;
                 if (q as i64) != columns { return None; }
                 columns = unsafe { nikaia_std::proven::add::<i64>(columns, 1) };
                 false
             },
             _ => false,
         };
-        entries += sv_trim_made(unsafe { nikaia_std::proven::read(&log, (at) as usize) });
+        entries += sv_trim_made(&step);
         if empty {
             end = at;
             break;
@@ -72,7 +71,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
     Some(SvTrimScan { first, first_atom, entries, atoms, columns, end })
 }
 
-pub(crate) fn sv_trim_reach(log: &[SvStep], scan: &SvTrimScan) -> Option<Vec<bool>> {
+pub(crate) fn sv_trim_reach(log: &SvSteps, scan: &SvTrimScan) -> Option<Vec<bool>> {
     let end = scan.end;
     let mut need: Vec<bool> = vec![];
     while (need.len() as i64) < scan.entries { need.push_in(false, nikaia_std::block::place::Outside); }
@@ -84,10 +83,10 @@ pub(crate) fn sv_trim_reach(log: &[SvStep], scan: &SvTrimScan) -> Option<Vec<boo
     while (keep.len() as i64) <= end { keep.push(false); }
     let mut at = end;
     while at >= 0 {
-        let step = (&log[nikaia_std::index::at(at)]);
+        let step = log.at(at);
         let mut kept = at == end;
         let mut k: i64 = 0;
-        while k < sv_trim_made(step) {
+        while k < sv_trim_made(&step) {
             kept = kept || *(&need[nikaia_std::index::at(*(&scan.first[nikaia_std::index::at(at)]) + k)]);
             k += 1;
         }
@@ -97,15 +96,12 @@ pub(crate) fn sv_trim_reach(log: &[SvStep], scan: &SvTrimScan) -> Option<Vec<boo
                 let a = *(&scan.first_atom[nikaia_std::index::at(at)]);
                 kept = kept || *(&atom_need[nikaia_std::index::at(a)]) || *(&atom_need[nikaia_std::index::at(a + 1)]);
             },
-            SvStep::Extend(_, _, q) => {
-                let q = *q;
-                kept = kept || *(&column_need[nikaia_std::index::at(q as i64)]);
-            },
+            SvStep::Extend(_, _, q) => { kept = kept || *(&column_need[nikaia_std::index::at(q as i64)]); },
             _ => { },
         }
         if kept {
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut keep, (at) as usize, __nikaia_stored) }; }
-            let named = sv_trim_mark(step, &mut need, &mut atom_need, &mut column_need, *(&scan.first[nikaia_std::index::at(at)]));
+            let named = sv_trim_mark(&step, &mut need, &mut atom_need, &mut column_need, *(&scan.first[nikaia_std::index::at(at)]));
             if !named { return None; }
         }
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
@@ -113,7 +109,7 @@ pub(crate) fn sv_trim_reach(log: &[SvStep], scan: &SvTrimScan) -> Option<Vec<boo
     Some(keep)
 }
 
-pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &[SvStep], keep: &[bool], end: i64) -> Option<Vec<SvStep>> {
+pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &SvSteps, keep: &[bool], end: i64) -> Option<Vec<SvStep>> {
     let atoms0 = query.atoms.len() as i64;
     let columns0 = query.columns as i64;
     let mut at: i64 = 0;
@@ -136,9 +132,9 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &[SvStep], keep: &[bool], e
     let mut out: Vec<SvStep> = vec![];
     at = 0;
     while at <= end {
-        let step = (&log[(at) as usize]);
-        let made = sv_trim_made(step);
-        if !*(&keep[(at) as usize]) {
+        let step = log.at(at);
+        let made = sv_trim_made(&step);
+        if !*(&keep[nikaia_std::index::at(at)]) {
             let mut k: i64 = 0;
             while k < made {
                 entry_of.push(0u32);
@@ -157,14 +153,13 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &[SvStep], keep: &[bool], e
         }
         match step {
             SvStep::Input(id) => {
-                let id = *id;
                 entry_of.push(id);
                 at += 1;
                 continue;
             },
             _ => { },
         }
-        let renamed = sv_trim_renamed(step, &entry_of, &atom_of, &column_of, next_column);
+        let renamed = sv_trim_renamed(&step, &entry_of, &atom_of, &column_of, next_column);
         match step {
             SvStep::Split(_, _) => {
                 atom_of.push(next_atom);
