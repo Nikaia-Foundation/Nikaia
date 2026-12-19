@@ -9,10 +9,12 @@
 //   analysis could not decide. Every other `Shared` of the corpus is decided:
 //   hello-http's counters cross through a kept lambda under
 //   its one build (corpus_crossings_and_counters_are_the_toolchains).
-// * **Two positions need a tether** (ADR-tether-v1 D2): benches/brc/brc.nika's
+// * **Three positions need a tether** (ADR-tether-v1 D2): benches/brc/brc.nika's
 //   `table_builds` and `history_build` hand back `Build`s whose `source` is a
-//   view of their own path strings, so the view escapes and its buffer is
-//   tethered. Every other
+//   view of their own path strings, and benches/unroll-dfa/bench.nika's
+//   `code_of` hands back words cut from its own `dump` (seen since the fix
+//   for #3529: a cut of a view field views what the field views), so each
+//   view escapes and its buffer is tethered. Every other
 //   position of the `--tethers` report is borrowed or owned, and no file is
 //   refused NK2303.
 // * A file refused for another reason keeps its codes here, verbatim: when
