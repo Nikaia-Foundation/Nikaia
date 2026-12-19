@@ -1,0 +1,12 @@
+1. **What cost the most:** setting up an A/B of one winnow-grammar change with plain cargo. My first manual build failed because the generated `brc/Cargo.toml` points its bin at `src/main.nika`, which only the rustc wrapper can compile. I had to point `path` at `target/nikaia/gen/brc/brc.rs`. That cost 2 turns; the six callgrind runs themselves took about 10 minutes.
+2. **What I looked up that the brief could have given me:** how `brc.nika` builds a Nikaia project (its `nikaia.toml`, `user-pool = 1`, the `gen` binary in `target/release`), where the gen'd `.rs` lives, and where the macro decides `may_be_empty` (`winnow-grammar-macros/src/codegen/expr.rs`).
+3. **Checks:** a `nikaia build`, 8 cargo builds and 9 callgrind runs, with outputs compared by md5. The one control run (`nikaia build` against a manual cargo build, 157.69M against 157.70M Ir) was useful, not wasted. Reading the 8fdaf9c→3a1f20e CHANGELOG diff showed the issue's A/B had mixed five changes. Nothing was wasted.
+4. **One change to save the most:** the brief should say, for a performance Found, "first A/B the blamed change alone on one rev". The `[patch]` recipe could go in the facts.
+5. **What the issue lacked:**
+   - `wrong I7`: the guard skip was blamed, but on 3a1f20e alone it saves 12.0 Ir/row at 16 units.
+   - `broke I5`: the probe compared two revs five changes apart, with no isolated A/B.
+   - `knowledge: Measuring | perf.baseline's brc row pins examples/1brc.nika's count, so an Ir regression needs no tests/compiler test.`
+6. Fact: Measuring | To A/B a winnow-grammar change on a Nikaia program, copy `target/nikaia/build`, point the bin's `path` at `target/nikaia/gen/<pkg>/<pkg>.rs`, append `[patch."https://github.com/keywan-ghadami/winnow-grammar"]` for winnow-grammar, winnow-grammar-macros and winnow-grammar-model with local paths, and run `cargo build` with its own `CARGO_TARGET_DIR`; the binary is `debug/<pkg>-<hash>`.
+   Fact: Measuring | That manual cargo build counts the same as `nikaia build`'s binary (157,695,900 against 157,692,599 Ir for 1brc.nika, 2026-12-16, 94b77e56f).
+7. Fact: Measuring | examples/1brc.nika at 16 codegen units, user-pool = 1, 1,000,000 rows, callgrind --branch-sim=yes, 2026-12-16, 94b77e56f with winnow-grammar 9562bd0: 157.70 Ir/row, and 173.31 with the fold guard forced on.
+   Fact: Measuring | The fold guard skip alone at 16 units (2026-12-16, gen'd brc.rs of 94b77e56f) saves 12.0 Ir/row on winnow-grammar 3a1f20e, 7.2 on c4833cf and 7.2 on b9026e3.
