@@ -64,7 +64,9 @@ pub struct VcAsk {
 	/// `mut` place, by the id of the value (`mut_view_reads`, #959, #962).
 	pub mut_viewed: ref collections::BTreeSet[i64],
 	/// The calls of a text method whose result is a view of the text it is
-	/// called on, by the call's node (`receiver_views`, #1478).
+	/// called on, by the call's node (`receiver_views`, #1478), and the
+	/// receivers among them that read a view field, by the receiver's node
+	/// (#3529).
 	pub receiver_views: ref collections::BTreeSet[i64],
 	/// The cuts a `let mut` changes that take their source's own buffer, by
 	/// the node of the cut (`cut_gives`, ADR-text-representation-v2 D32, #2243).
@@ -1344,6 +1346,9 @@ fn vc_view_of(
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
+			if ask.receiver_views.contains(id_of(receiver) as i64) {
+				return vc_field_view(at, name, receiver, outer, ask)
+			}
 			return vc_place_view(at, name, receiver, outer, ask)
 		}
 		// **A struct literal holds the views its fields are given** (#1478):
@@ -1456,6 +1461,29 @@ fn vc_place_view(
 		into_a_part: false,
 		writes: false,
 	}
+}
+
+/// **A cut of a view field views what the field views** (ADR-views-v5 D5,
+/// #3529): the field holds a copy of a view, so a new value of the field, or
+/// a change to the rest of its root, leaves the cut alone. Where the root is
+/// itself a view still in scope (`let l = Lines { rest: t }`), the cut points
+/// into what that view points into; else into nothing the body holds.
+fn vc_field_view(
+	at: ref Span,
+	name: ref String,
+	place: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let root = root_of(ask.names, place) ?? return null
+	let held = vc_last_named(outer, root)
+	if held < 0 {
+		return null
+	}
+	let mut view = vc_place_view(at, name, place, outer, ask) ?? return null
+	view.roots = outer[held].roots.clone()
+	view.parts = outer[held].parts.clone()
+	return view
 }
 
 /// The view a `let mut` over an element or a field of a `mut` place binds
@@ -2189,7 +2217,11 @@ fn vc_got_view(
 				&& !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			let mut view = vc_place_view(at, name, receiver, outer, ask) ?? return null
+			let mut view = if ask.receiver_views.contains(id_of(receiver) as i64) {
+				vc_field_view(at, name, receiver, outer, ask) ?? return null
+			} else {
+				vc_place_view(at, name, receiver, outer, ask) ?? return null
+			}
 			view.lent_only = true
 			return view
 		}

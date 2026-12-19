@@ -720,8 +720,8 @@ pub fn tethers_report(
 			let (_, callee) = id
 			if (callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@"))
 				&& goes_in_the_callers_keep(keep) {
-					names.push(an_argument(callee))
-				}
+				names.push(an_argument(callee))
+			}
 		}
 		handed.insert(plan.key.clone(), names)
 	}
@@ -888,6 +888,7 @@ fn tether_test_fn(
 		ty: text,
 		mutable: false,
 		keep: false,
+		is_comptime: false,
 		from_param: null,
 		span: Span::nowhere(),
 		attributes: [],

@@ -19,6 +19,12 @@ impl Pos {
         Pos(at)
     }
 
+    /// The start of every text, the default of an option `from: text::Pos =
+    /// s.start()` that was left out at a method call (#673): the lowering
+    /// writes it, never a program.
+    #[doc(hidden)]
+    pub const START: Pos = Pos(0);
+
     /// Its byte offset, for a cut at proven positions (ADR-text-positions-v3
     /// D8): the lowering hands it to `proven::text_cut`, never a program.
     #[doc(hidden)]

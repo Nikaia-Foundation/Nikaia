@@ -6,6 +6,7 @@
 // `Project` do with the words and the project's paths: the structs stay
 // Rust, and these take and return words and paths.
 
+use std::env
 use std::fs
 use std::hash
 
@@ -346,8 +347,12 @@ pub fn choices_key(
 	// A package lowered for its own `tests/` programs has every item `pub`,
 	// a build of its own beside the private one (ADR-403 D4).
 	let open = if every_item_public { "/every-item-pub" } else { "" }
-	// The crate `cargo kani` checks is a lowering of its own (#2721).
-	let kani = if words.kani { "/kani" } else { "" }
+	// The crate `cargo kani` checks is a lowering of its own (#2721), and
+	// so is one whose loop invariants the test hook weakens (#3869).
+	let weakened = env::var("NIKAIA_KANI_WEAKEN") ?? ""
+	let kani = if !words.kani { "" } else if weakened.is_empty() { "/kani" } else {
+		f"/kani:weaken={weakened}"
+	}
 	// A program that keeps a view of its tasks is lowered with the places
 	// before its pauses (ADR-tasks-view-v1 D1); `no` keeps the key it had.
 	let view = if words.task_view == "yes" { "/task-view" } else { "" }

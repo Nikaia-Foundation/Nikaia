@@ -77,6 +77,7 @@ pub(super) fn hollow() -> Box<CheckState> {
         variant_owner: BTreeMap::new(),
         walks_fields: BTreeMap::new(),
         grammars: Default::default(),
+        comptime_params: Default::default(),
         scope: Vec::new(),
         std_in_scope: Default::default(),
         std_modules: Default::default(),

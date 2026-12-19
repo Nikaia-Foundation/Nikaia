@@ -126,31 +126,88 @@ fn rules_rounds() -> i64 {
 
 // --- The candidates, read off the source -------------------------------------
 
+/// Whether the package is a program: a `main` in this file or a file
+/// beside it (ADR-prover-found-facts-v1 D3: no other package imports it).
+fn rules_a_program(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for other in beside {
+		if other.has_main {
+			return true
+		}
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				if words.resolve(named) == "main" {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **Whether `opened` could make any field a candidate** (#4009): a
+/// library with a `pub` field of a `pub` struct that is neither generic
+/// nor extern. Read before the opened walk builds its frames, which it
+/// would only throw away where [`rules_candidates`] opens nothing.
+fn rules_may_open(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if rules_a_program(program, beside, words) {
+		return false
+	}
+	for item in program.items {
+		match item.node {
+			Item::Struct { generics, fields, is_extern, is_public, .. } => {
+				if !is_public || !generics.is_empty() || is_extern {
+					continue
+				}
+				for field in fields {
+					if field.is_public {
+						return true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// **Every candidate of the program**, read with the frames `context`
 /// holds, and beside them the fields of the types searched that no
 /// candidate is read over (`Type.field`, `Type.field[]` of its elements,
-/// `Type.` of every field), for `--asserts` (ADR-369 D5).
+/// `Type.` of every field), for `--asserts` (ADR-369 D5). Where `opened`,
+/// a `pub` field of a `pub` type of a library is a candidate too, and named
+/// in the fourth part (`T.f`): the `--bounds` report's second walk, which
+/// finds the sites a proof would rest on what another package may write
+/// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-17, #4009).
 fn rules_candidates(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
 	context: ref BoundsContext,
+	opened: bool,
 	words: ref winnow_grammar::InternerContext,
-) -> (Vec[BoundsRule], collections::BTreeSet[String], collections::BTreeMap[String, String]) {
+) -> (
+	Vec[BoundsRule],
+	collections::BTreeSet[String],
+	collections::BTreeMap[String, String],
+	collections::BTreeSet[String],
+) {
 	// **A `pub` field is a candidate where every write to it is in the
 	// build** (ADR-prover-found-facts-v1 D3): its type is not `pub`, or the package is a
 	// program no other package imports. A field, `pub` or not, is a
 	// candidate only where no file beside writes, empties or reorders it, or
 	// hands it on (`BoundsBeside.changed`, #1755).
-	let mut a_program = false
-	for item in program.items {
-		match item.node {
-			Item::Fn { name, .. } => {
-				let named = name ?? continue
-				a_program = a_program || words.resolve(named) == "main"
-			},
-			else => {},
-		}
-	}
+	let a_program = rules_a_program(program, beside, words)
 	// A field written through a local bound to a call (`f().field`) is
 	// named with the type `f` declares as its result, in whichever file of
 	// the package `f` is; bare where none is known (#1930).
@@ -170,7 +227,6 @@ fn rules_candidates(
 	}
 	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
 	for other in beside {
-		a_program = a_program || other.has_main
 		for name in other.changed {
 			lost.insert(rules_changed_name(name, returns, types))
 		}
@@ -200,6 +256,8 @@ fn rules_candidates(
 	// The program's generic structs: a value written `G[K]` is a `G`, whose
 	// fields are no other type's (`rules_typed`, #3684).
 	let mut generic: collections::BTreeSet[String] = collections::BTreeSet()
+	// The fields only `opened` makes candidates.
+	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
 		match item.node {
 			Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
@@ -221,9 +279,13 @@ fn rules_candidates(
 				held.insert(owner.clone(), places)
 				for field in fields {
 					let ty = words.resolve(field.ty.name)
-					let seen = !lost.contains(words.resolve(field.name))
+					let unlost = !lost.contains(words.resolve(field.name))
 						&& !lost.contains(f"{owner}.{words.resolve(field.name)}")
-						&& (!field.is_public || !is_public || a_program)
+					let outside = field.is_public && is_public && !a_program
+					if opened && unlost && outside {
+						open.insert(f"{owner}.{words.resolve(field.name)}")
+					}
+					let seen = unlost && (!outside || opened)
 					if seen && field.ty.generics.is_empty() && is_whole_number(ty) {
 						let f = words.resolve(field.name).clone()
 						if field.default != null {
@@ -293,7 +355,7 @@ fn rules_candidates(
 		}
 	}
 	if lists.is_empty() {
-		return ([], collections::BTreeSet(), types)
+		return ([], collections::BTreeSet(), types, collections::BTreeSet())
 	}
 	// **What a method of such a type writes, its own type's methods aside**:
 	// they are checked themselves, so a call to one writes nothing here.
@@ -800,7 +862,7 @@ fn rules_candidates(
 			unread.insert(name.clone())
 		}
 	}
-	return (out, unread, types)
+	return (out, unread, types, open)
 }
 
 /// **The positions the program reads into its lists, and off what**

@@ -136,6 +136,53 @@ fn emit_field_slot_in(world: ref EmitWorld, item: ref Item) -> i64 {
 	return -1
 }
 
+/// Whether a function takes a `comptime` value parameter (ADR-333 D3): a
+/// reflected field is `comptime` by its type and has copies of its own.
+fn emit_takes_a_value_in(world: ref EmitWorld, item: ref Item) -> bool {
+	match item {
+		Item::Fn { args, .. } => {
+			for each in args {
+				if emit_a_value_parameter(world, each) {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	return false
+}
+
+/// Whether `each` is a `comptime` value parameter (ADR-333 D3), which a copy
+/// binds and does not take.
+fn emit_a_value_parameter(world: ref EmitWorld, each: ref FnArg) -> bool {
+	return each.is_comptime && emit_text(world, each.ty.name) != "meta::Field"
+}
+
+/// Where the function of this unit called `name` takes its `comptime` value
+/// parameters (ADR-333 D3).
+fn emit_value_slots_of(world: ref EmitWorld, name: ref String) -> Vec[i64] {
+	let mut slots: Vec[i64] = []
+	for item in world.items {
+		match item.node {
+			Item::Fn { name: written, args, .. } => {
+				let called = written ?? continue
+				if emit_text(world, called) == name {
+					let mut at: i64 = 0
+					for each in args {
+						if emit_a_value_parameter(world, each) {
+							slots.push(at)
+						}
+						at += 1
+					}
+					return slots
+				}
+			},
+			else => {},
+		}
+	}
+	return slots
+}
+
 /// [`emit_field_slot_in`] for the function of this unit called `name`.
 fn emit_field_slot_of(world: ref EmitWorld, name: ref String) -> i64 {
 	for item in world.items {

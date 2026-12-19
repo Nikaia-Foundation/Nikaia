@@ -75,6 +75,14 @@ fn check_cleanup_is_sync(ledger: ref Ledger, owner: ref String) -> bool {
 	return contract.sync_claim == Sync::Asserted
 }
 
+/// Whether a type is a position of a text, `text::Pos`.
+fn a_text_pos(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => !view && args.len() == 0 && name == "text::Pos",
+		else => false,
+	}
+}
+
 impl CheckState {
 	/// **The options a method call leaves out, from the contract** and not from
 	/// the call, so a call that leaves an option out still gets its default,
@@ -96,6 +104,12 @@ impl CheckState {
 			// function's default is (#498): the literal below is a `&str`.
 			if option.default.starts_with("\"") && a_plain_string(option.ty) {
 				options.push((option.name.clone(), f"String::from({option.default})"))
+				continue
+			}
+			// **A text's start**, `from: text::Pos = s.start()` (#673): the
+			// start of every text is the same position below.
+			if option.default.ends_with(".start()") && a_text_pos(option.ty) {
+				options.push((option.name.clone(), "nikaia_std::text::Pos::START"))
 				continue
 			}
 			options.push((option.name.clone(), option.default.clone()))

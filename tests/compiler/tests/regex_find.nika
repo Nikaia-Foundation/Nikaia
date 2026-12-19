@@ -1,4 +1,4 @@
-// `re.find(s)` (ADR-regex-1 D3): the leftmost match, its text a view of `s`,
+// `re.find(s)` (ADR-regex-v2 D3): the leftmost match, its text a view of `s`,
 // in a text of several bytes a scalar; `null` where nothing matches.
 use std::regex
 

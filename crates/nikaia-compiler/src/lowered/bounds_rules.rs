@@ -58,18 +58,41 @@ pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<Str
 
 pub(crate) fn rules_rounds() -> i64 { 8 }
 
-pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>) {
-    let mut a_program = false;
+pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+    for other in beside.iter() {
+        let other = *other;
+        if other.has_main { return true; }
+    }
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                a_program = a_program || words.resolve(named) == "main";
+                if words.resolve(named) == "main" { return true; }
             },
             _ => { },
         }
     }
+    false
+}
+
+pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
+    if rules_a_program(program, beside, words) { return false; }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { generics, fields, is_extern, is_public, .. } => {
+                let is_extern = *is_extern; let is_public = *is_public;
+                if !is_public || !generics.is_empty() || is_extern { continue; }
+                for field in fields.iter() { if field.is_public { return true; } }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
+    let a_program = rules_a_program(program, beside, words);
     let mut returns = fields_returns(program, words);
     for other in beside.iter() {
         let other = *other;
@@ -83,7 +106,6 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         let other = *other;
-        a_program = a_program || other.has_main;
         for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns, &types)); }
     }
     for name in bounds_tests_changed(program, words) { lost.insert(rules_changed_name(&name, &returns, &types)); }
@@ -95,6 +117,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut scalars: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut held: collections::BTreeMap<String, Vec<(String, collections::BTreeSet<String>)>> = collections::BTreeMap::new();
     let mut generic: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut open: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
@@ -113,7 +136,10 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                 held.insert(nikaia_std::block::Text::from(owner.to_string()), places);
                 found.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     let ty = words.resolve(field.ty.name);
-                    let seen = !lost.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))) && !lost.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, words.resolve(field.name))))) && (!field.is_public || !is_public || a_program);
+                    let unlost = !lost.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))) && !lost.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, words.resolve(field.name)))));
+                    let outside = field.is_public && is_public && !a_program;
+                    if opened && unlost && outside { open.insert(format!("{}.{}", owner, words.resolve(field.name))); }
+                    let seen = unlost && (!outside || opened);
                     if seen && field.ty.generics.is_empty() && is_whole_number(ty) {
                         let f = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
                         if field.default.is_some() { defaults.insert(format!("{}.{}", owner, f), rules_scalar_shape(field.default.as_ref().map(|__nikaia_it| &__nikaia_it.value))); }
@@ -152,7 +178,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
-    if lists.is_empty() { return (vec![], collections::BTreeSet::new(), types); }
+    if lists.is_empty() { return (vec![], collections::BTreeSet::new(), types, collections::BTreeSet::new()); }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (owner, _) in lists.iter() { owners.insert(nikaia_std::block::Text::from(owner.to_string())); }
     let mut every_field = lists.copy_owned();
@@ -396,7 +422,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         let at = match nikaia_std::text::find_first(&name, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
         if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
-    (out, unread, types)
+    (out, unread, types, open)
 }
 
 pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {

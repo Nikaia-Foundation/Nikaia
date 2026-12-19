@@ -2,8 +2,9 @@
 
 **Status:** Accepted
 **Date:** October 28, 2026
+**History:** the record that replaces this one is [ADR-regex-v2](../../specification/adr/adr-regex-v2.md); the archive is described in [`docs/history/adr`](README.md)
 **Answers:** whether and how `std` offers regular expressions ([#673](https://github.com/Nikaia-Foundation/Nikaia/issues/673)): which dialect, what type a regular expression has, what the build does with a pattern it knows, which engine runs it, and what a pattern that arrives at run time runs on
-**Supersedes / Related:** [ADR-specialization-1](adr-specialization-1.md) (`comptime?`, `@unroll`, branches decided while building, a result type computed from a `comptime` parameter), [ADR-text-positions-v3](adr-text-positions-v3.md) (a position in a text, `text::Match`), [ADR-375](adr-375.md) (`ByteSet`, `Seq`, positions as facts), [ADR-377](adr-377.md) (`std::simd`), [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D21 (a grammar has no regex terminals), D42 (a `std` type over a crate's table), [ADR-318](adr-318.md) D5-D6 (a `std` type crosses into a `comptime` by its `constant` column; a `std` function runs at build time), [ADR-311](adr-311.md) (a build-time value crosses in its view form), [ADR-333](adr-333.md) D3 (a `comptime` parameter), [ADR-287](adr-287.md) (`comptime`), [ADR-295](adr-295.md) (a trait is not a type), [ADR-218](adr-218.md) (`unsafe` lives in `crates/unsafe`), [ADR-188](adr-188.md) (a backslash is written `\\`)
+**Supersedes / Related:** [ADR-specialization-1](../../specification/adr/adr-specialization-1.md) (`comptime?`, `@unroll`, branches decided while building, a result type computed from a `comptime` parameter), [ADR-text-positions-v3](../../specification/adr/adr-text-positions-v3.md) (a position in a text, `text::Match`), [ADR-375](../../specification/adr/adr-375.md) (`ByteSet`, `Seq`, positions as facts), [ADR-377](../../specification/adr/adr-377.md) (`std::simd`), [ADR-grammar-syntax-v1](../../specification/adr/adr-grammar-syntax-v1.md) D21 (a grammar has no regex terminals), D42 (a `std` type over a crate's table), [ADR-318](../../specification/adr/adr-318.md) D5-D6 (a `std` type crosses into a `comptime` by its `constant` column; a `std` function runs at build time), [ADR-311](../../specification/adr/adr-311.md) (a build-time value crosses in its view form), [ADR-333](../../specification/adr/adr-333.md) D3 (a `comptime` parameter), [ADR-287](../../specification/adr/adr-287.md) (`comptime`), [ADR-295](../../specification/adr/adr-295.md) (a trait is not a type), [ADR-218](../../specification/adr/adr-218.md) (`unsafe` lives in `crates/unsafe`), [ADR-188](../../specification/adr/adr-188.md) (a backslash is written `\\`)
 
 ## 1. Question
 
@@ -69,7 +70,7 @@ Adding the feature later never changes a pattern that works.
 ### D2 — A pattern is a plain string, and the backslash is written `\\`.
 
 `"\\d{4}"`, as Part I 2.5 already prints it. A raw-string form is not decided
-here ([ADR-188](adr-188.md) §4).
+here ([ADR-188](../../specification/adr/adr-188.md) §4).
 
 ### D3 — A regular expression is `regex::Regex[E]`, typed by its engine; a collection of different ones is `regex::Any`.
 
@@ -93,14 +94,14 @@ place where that happens, and only where the program writes it.
 | `re.replace_all(s, with)` | `String`; `with` may name groups as `$1` or `${year}` |
 | `re.split(s)` | `Seq[ref String]`, the pieces between matches |
 
-Every position is a `text::Pos` of the searched text ([ADR-text-positions-v3](adr-text-positions-v3.md)),
+Every position is a `text::Pos` of the searched text ([ADR-text-positions-v3](../../specification/adr/adr-text-positions-v3.md)),
 and a match is `text::Match`, so `before`, `after` and `between` cut with it.
 A `Regex` is read-only and shared between threads. It searches a `String`;
 matching a `Bytes` is not decided here.
 
 **Two ways in.** `regex::compile(comptime pattern) -> regex::Regex[E]` takes a
 pattern the build knows; the build chooses `E` from the pattern
-([ADR-specialization-1](adr-specialization-1.md) D7). A type written where the
+([ADR-specialization-1](../../specification/adr/adr-specialization-1.md) D7). A type written where the
 result is received is a contract: `comptime DATE: regex::Regex[regex::Dfa] =
 regex::compile("…")` is refused when the pattern needs another engine.
 `regex::dynamic(pattern) -> regex::Regex[regex::Dynamic] throws regex::Error`
@@ -113,7 +114,7 @@ type, it costs nothing while the program runs, and engines added later are
 types added, not cases added. **Rejected:** one type whose calls `match` on
 the engine (a branch on every call, also where every value has the same
 engine); a list of values typed by the trait (a trait is not a type,
-[ADR-295](adr-295.md)); one `compile` for both stages (its result's type would
+[ADR-295](../../specification/adr/adr-295.md)); one `compile` for both stages (its result's type would
 depend on whether a caller wrote `comptime`); the pattern itself as the type's
 parameter, `Regex[P]` (every pattern a different type).
 
@@ -127,10 +128,10 @@ lays down its tables (D7). The code that runs is `std`'s own, written once in
 Nikaia: the calls of D3 take `comptime? self`, so a call on a known pattern
 calls a copy made for that pattern, in which the engine's states are constants
 and its loops over them are unrolled
-([ADR-specialization-1](adr-specialization-1.md) D1-D4). A pattern known only
+([ADR-specialization-1](../../specification/adr/adr-specialization-1.md) D1-D4). A pattern known only
 when the program runs is input, compiled by `regex::dynamic` (D8).
 
-**Why.** [Part II 10.1](../20-nikaia-advance.md) forbids code nobody wrote; the
+**Why.** [Part II 10.1](../../specification/20-nikaia-advance.md) forbids code nobody wrote; the
 pattern is code the user wrote, in another notation, and the matcher is code
 `std` wrote, specialised for it by the rules every library has. **Rejected:**
 a case for regular expressions in the compiler's lowering (the next library
@@ -202,7 +203,7 @@ stays as the last stage, not as the answer.
 
 ### D7 — What the program reads lies in the binary in the form it is used in.
 
-A table crosses as an aligned `ref Array[u32]` ([ADR-311](adr-311.md)) and is
+A table crosses as an aligned `ref Array[u32]` ([ADR-311](../../specification/adr/adr-311.md)) and is
 read where it lies. **It is written for the target, not for the host** the
 build runs on: the crate's DFA is serialized in the target's byte order
 (`to_bytes_little_endian` or `to_bytes_big_endian`) and its words are packed in
@@ -215,7 +216,7 @@ byte order, its version and its alignment. That header is the only check at run
 time: a table written for another target is an error when it is opened, never
 a wrong match.
 The call is `unsafe` and lives in a crate of its own under `crates/unsafe`
-([ADR-218](adr-218.md)). An engine of our own (S3-S5) is laid out flat: states
+([ADR-218](../../specification/adr/adr-218.md)). An engine of our own (S3-S5) is laid out flat: states
 as `u32` words, references as indices into the same table, names in one byte
 run with offsets - nothing that must be rebuilt, checked or relocated before it
 is read. The crate's NFA is not used for a known pattern: it is heap blocks
@@ -231,7 +232,7 @@ that built them, its layout is not promised, and its handle writes a count).
 
 `regex::Regex[regex::Dynamic]` wraps `regex-automata`'s `meta::Regex` (with
 `regex-syntax`), as `std`'s maps wrap `hashbrown`'s table
-([ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D5). No type of the crate appears in a program, in the
+([ADR-grammar-lowering-v1](../../specification/adr/adr-grammar-lowering-v1.md) D5). No type of the crate appears in a program, in the
 ledger or in a message. The crate is pinned in `Cargo.lock`; a version that
 changes what a pattern matches is caught by D5.1 before it is taken.
 
@@ -245,7 +246,7 @@ For each pattern the build compiled: its engine, the sizes (DFA bytes, NFA
 states, tagged registers), which limit sent it further down, whether a group
 stage was built because the pattern has capturing groups, and the prefilter;
 for each call, the copy it calls or why it calls the ordinary function
-([ADR-specialization-1](adr-specialization-1.md) D8). A pattern on the floor
+([ADR-specialization-1](../../specification/adr/adr-specialization-1.md) D8). A pattern on the floor
 is listed as such.
 
 **Why.** A pattern changes engine silently when it grows; the type and the
@@ -277,7 +278,7 @@ differ from it.
 
 * **Typed groups.** `dsl regex::Regex { (?P<year>\d{4}) } eod` giving a result
   struct with a field per named group is a record of its own.
-* **Regex terminals in a `grammar`** stay a goal ([ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D21).
+* **Regex terminals in a `grammar`** stay a goal ([ADR-grammar-syntax-v1](../../specification/adr/adr-grammar-syntax-v1.md) D21).
 * **Engines of our own for a pattern that arrives at run time.**
 * **A raw-string form** (D2), **matching bytes** (D3), **backreferences and
   lookaround** (D1): none is decided against; none is promised.
@@ -287,7 +288,7 @@ differ from it.
 * A pattern written as a literal cannot be wrong at run time and, once its
   engine is built, costs nothing before its first match.
 * The engines S1-S5 are ours, written in Nikaia on
-  [ADR-specialization-1](adr-specialization-1.md), each held to the crate by
+  [ADR-specialization-1](../../specification/adr/adr-specialization-1.md), each held to the crate by
   test (D5.1) and built one at a time, each after a measurement says it pays.
 * Code per pattern adds build time and binary size; the limits, the type and
   the report (D9) are how that is kept in view.

@@ -688,6 +688,15 @@ fn tally_here(
 						tally.count += 2
 					}
 			},
+			// **A place handed to `raw::address_mut` may change**
+			// (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5), its length with it.
+			Expr::Call { func, args, .. } if args.len() > 0
+				&& prover_a_pointer_hand_over(func, words) => {
+				let place = written_place(args[0], words) ?? ""
+				if place != "" && path_within(list, place) {
+					tally.count += 2
+				}
+			},
 			Expr::Call { func, args, .. } if names_the(args, list, words) => {
 				if !readers.contains(variable_text(func, words) ?? "") {
 					tally.count += 2
@@ -695,7 +704,21 @@ fn tally_here(
 			},
 			else => {},
 		},
-		Ask::Assigned => {},
+		// **A place handed to `raw::address_mut` is changed** there
+		// (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5): its root, and the
+		// path it names, as a write to it would (#3669).
+		Ask::Assigned => match expr {
+			Expr::Call { func, args, .. } => {
+				if args.len() > 0 && prover_a_pointer_hand_over(func, words) {
+					add_root(args[0], words, tally.names)
+					let place = written_place(args[0], words)
+					if place != null {
+						tally.names.insert(place ?? "")
+					}
+				}
+			},
+			else => {},
+		},
 		Ask::Follows(name, _) => match expr {
 			Expr::Call { args, .. } => {
 				if names_the(args, name, words) {
@@ -950,4 +973,16 @@ fn changes_length_in(
 	let mut changes = tally()
 	tally_block(body, Ask::Changes(list.clone()), readers, false, words, changes)
 	return changes.count > 0
+}
+
+/// Whether `func` is `raw::address_mut` or `raw::with_address_mut`
+/// (ADR-pointers-v1 D3, D5).
+fn prover_a_pointer_hand_over(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match func {
+		Expr::Path(segments, _) => {
+			let name = path_text(segments, words)
+			name == "raw::address_mut" || name == "raw::with_address_mut"
+		},
+		else => false,
+	}
 }

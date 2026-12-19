@@ -40,6 +40,10 @@ pub struct BoundsReportFacts {
 	/// Whether the build lets an unproved claim through with a check
 	/// (`unproved-claims = "warn"`, ADR-prover-refusals-v1 D8).
 	pub unproved_warn: bool,
+	/// **The indices a walk proves only with the `pub` fields of `pub` types
+	/// opened to it** (ADR-prover-found-facts-v1 D3 as amended on
+	/// 2026-12-17, #4009), each with the fields its proof would rest on.
+	pub opened: collections::BTreeMap[i64, String],
 }
 
 /// One site a check stands at.
@@ -81,6 +85,19 @@ fn bounds_report_gate(
 	name: ref String,
 ) -> String {
 	return gates[name]?.clone() ?? "a function the derivation does not weigh"
+}
+
+/// **Why an index stays where its proof would rest on what another
+/// package may write** (ADR-prover-found-facts-v1 D3 as amended on
+/// 2026-12-17, #4009): the `pub` fields of `pub` types a rule over which
+/// proves it; `blocked`, the reason read off the site, elsewhere.
+fn bounds_report_opened(
+	facts: ref BoundsReportFacts,
+	key: i64,
+	blocked: String?,
+) -> String? {
+	let fields = facts.opened.get(key) ?? return blocked
+	return f"a rule over {fields} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold"
 }
 
 /// The gate outside a function: a grammar's action has no callers.
@@ -697,6 +714,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),
@@ -729,6 +747,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),
@@ -771,6 +790,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),

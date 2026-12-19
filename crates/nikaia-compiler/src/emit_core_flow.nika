@@ -2784,11 +2784,17 @@ impl EmitState {
 			if bound_outside {
 				out.push("__nikaia_deadline.bound(async { let __nikaia_value = ")
 				out.append(inner)
-				out.push(f"; Ok::<_, {channel}>(__nikaia_value) }}).await?")
+				out.push(
+					f"; #[allow(unreachable_code)] Ok::<_, {channel}>(__nikaia_value) }}).await?",
+				)
 			} else {
 				out.append(inner)
 			}
-			out.push(f"; Ok::<_, {channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})")
+			// A body that only leaves by `return` never reaches the wrap
+			// (rustc's `unreachable_code`, #3540).
+			out.push(
+				f"; #[allow(unreachable_code)] Ok::<_, {channel}>(__nikaia_task) }}, &{rust_string(scope.origin)})",
+			)
 			if raised {
 				out.push(".await.map_err(nikaia_std::task::OrCrash::Failed) }")
 			}

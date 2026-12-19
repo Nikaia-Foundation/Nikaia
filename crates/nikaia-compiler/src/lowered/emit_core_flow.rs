@@ -1349,9 +1349,9 @@ impl EmitState {
             if bound_outside {
                 out.push("__nikaia_deadline.bound(async { let __nikaia_value = ");
                 out.append(&inner);
-                out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await?", channel));
+                out.push(&format!("; #[allow(unreachable_code)] Ok::<_, {}>(__nikaia_value) }}).await?", channel));
             } else { out.append(&inner); }
-            out.push(&format!("; Ok::<_, {}>(__nikaia_task) }}, &{})", channel, rust_string(&scope.origin)));
+            out.push(&format!("; #[allow(unreachable_code)] Ok::<_, {}>(__nikaia_task) }}, &{})", channel, rust_string(&scope.origin)));
             if raised { out.push(".await.map_err(nikaia_std::task::OrCrash::Failed) }"); }
             out.push(&format!(", |e: &{}| {{ #[allow(unused_imports)] use nikaia_std::task::{{ProbeEnding as _, ProbePlain as _}}; (&&nikaia_std::task::Probe(e)).report() }})", task_channel));
             if hold != "" { out.push(").holding(__handing) }"); }

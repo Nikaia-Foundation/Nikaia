@@ -2460,6 +2460,17 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_received_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty) -> Option<Ty> {
+    let (name, args) = match over {
+        Ty::Named { name, args, .. } => (name, args),
+        _ => return None,
+    };
+    if args.len() != 1 || type_last_segment(name) != "Receiver" || !check_core_stmt_an_end(state, world, name) { return None; }
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), is_sync: false, pauses: true, fails: vec![], resumes: vec![], parallel: false, shape: Shape::none() })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_declared_reached(state: &mut CheckState, written: &Ty, walked: &Ty) {
     let name: String = match written {
         Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
@@ -2565,7 +2576,9 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if walked_empty.0 >= 0 { state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone()); }
     let declared = check_core_stmt_declared_walk(world, &written, &state.arguments_of(&written));
     let a_declared_walk = declared.is_some();
-    let over = nikaia_std::index::or(declared, || written.clone().into());
+    let received = check_core_stmt_received_walk(&state, world, &written);
+    if received.is_some() { state.facts.receiver_loops.insert(span.start as i64); }
+    let over = nikaia_std::index::or(declared, || nikaia_std::index::or(received, || written.clone().into()).into());
     if a_declared_walk { check_core_stmt_declared_reached(state, &written, &over); }
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if collected {

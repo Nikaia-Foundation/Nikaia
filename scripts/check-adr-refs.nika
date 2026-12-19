@@ -29,7 +29,7 @@
 // keep.
 //
 // The dialect of `std::regex` has no backreference and no lookaround
-// (ADR-regex-1): an index row's two names are captured and compared, and the
+// (ADR-regex-v2): an index row's two names are captured and compared, and the
 // letter or digit that must not stand beside a name is looked at by hand.
 
 use std::cli
@@ -425,7 +425,7 @@ fn refs_banished(
 // A name of the topic scheme that no record carries, cited with or without a
 // `Dn`. The old numbers are checked only where a `Dn` or `§` follows; a topic
 // name is checked wherever it stands, because a name that looks right is the
-// easier one to get wrong (`ADR-regex-1` against `ADR-regexp-1`).
+// easier one to get wrong (`ADR-regex-v2` against `ADR-regexp-v2`).
 fn refs_unknown(
 	root: fs::Root,
 	files: Vec[String],
