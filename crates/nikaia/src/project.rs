@@ -2907,7 +2907,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         checked.findings
     }
 
-    fn unproved_checks(&self, source: &str) -> Vec<check::Finding> {
+    fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<check::Finding> {
         match &*self.facts.borrow() {
             Some(facts) => crate::bounds_report::unproved(
                 self.parsed,
@@ -2916,6 +2916,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 facts,
                 self.own,
                 &self.library,
+                refuses,
             ),
             None => Vec::new(),
         }

@@ -60,8 +60,8 @@ pub fn unproved_claims(word: String) -> Result<String, nikaia_std::error::Thrown
 
 pub fn unproved_checks(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
-        "allow" | "error" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-checks` is `allow` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `error` refuses the program until each is proved or guarded.", word)), &"unproved_checks")),
+        "allow" | "warn" | "error" => word,
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-checks` is `allow`, `warn` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn` does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded.", word)), &"unproved_checks")),
     })
 }
 
@@ -153,7 +153,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let tests = if words.tests { "/tests" } else { "" };
     let refuted = if words.refuted_claims == "warn" { "/refuted-claims:warn" } else { "" };
     let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" };
-    let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" };
+    let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else if words.unproved_checks == "warn" { "/unproved-checks:warn" } else { "" };
     let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" };
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" };
     let trusted = nikaia_std::block::Text::from(words.trust.join(","));
