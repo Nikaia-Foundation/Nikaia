@@ -9,7 +9,7 @@ fn make() -> String {
 }
 
 fn size(s: String) -> i64 {
-    return s.len() as i64
+    return s.bytes.len() as i64
 }
 
 fn double(n: i64) -> i64 {

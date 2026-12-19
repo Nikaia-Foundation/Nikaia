@@ -6,7 +6,7 @@ pub(crate) const WINDOW: i64 = 96;
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn line_column(source: &str, offset: i64) -> (i64, i64) {
-    let end = offset.min(source.len() as i64);
+    let end = offset.min(source.as_bytes().len() as i64);
     let before = { let __nikaia_at = (match nikaia_std::text::forward_bytes(&source, source.start(), end) { Some(__nikaia_value) => __nikaia_value, None => panic("offset is not a char boundary") }).byte(); unsafe { nikaia_std::proven::text_cut(&source, 0, __nikaia_at) } };
     let line = before.matches('\n').count() as i64 + 1;
     let column = nikaia_std::index::or(match before.rsplit('\n').next().as_ref().map(|__nikaia_it| __nikaia_it.chars()) {
@@ -19,8 +19,8 @@ pub fn line_column(source: &str, offset: i64) -> (i64, i64) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn span_text(source: &str, start: i64, end: i64) -> &str {
-    let start = start.min(source.len() as i64);
-    let end = end.clamp(start, source.len() as i64);
+    let start = start.min(source.as_bytes().len() as i64);
+    let end = end.clamp(start, source.as_bytes().len() as i64);
     let from = match nikaia_std::text::forward_bytes(&source, source.start(), start) { Some(__nikaia_value) => __nikaia_value, None => panic("start is not a char boundary") };
     let to = match nikaia_std::text::forward_bytes(&source, source.start(), end) { Some(__nikaia_value) => __nikaia_value, None => panic("end is not a char boundary") };
     { let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(from, to); unsafe { nikaia_std::proven::text_cut(&source, __nikaia_start, __nikaia_end) } }
@@ -37,7 +37,7 @@ pub fn span_caret(source: &str, start: i64, end: i64) -> String { caret(source, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn caret(source: &str, offset: i64, width: i64) -> String {
-    let offset = offset.min(source.len() as i64);
+    let offset = offset.min(source.as_bytes().len() as i64);
     let at = match nikaia_std::text::forward_bytes(&source, source.start(), offset) { Some(__nikaia_value) => __nikaia_value, None => panic("offset is not a char boundary") };
     let start = nikaia_std::index::or(match nikaia_std::text::rfind(&{ let __nikaia_at = (at).byte(); unsafe { nikaia_std::proven::text_cut(&source, 0, __nikaia_at) } }, &'\n').as_ref().map(|__nikaia_it| __nikaia_it.end).as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.bytes()),
@@ -46,12 +46,12 @@ pub fn caret(source: &str, offset: i64, width: i64) -> String {
     let end = nikaia_std::index::or(match nikaia_std::text::find(&source, &'\n', at).as_ref().map(|__nikaia_it| __nikaia_it.start).as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.bytes()),
         None => None,
-    }, || (source.len() as i64).into());
+    }, || (source.as_bytes().len() as i64).into());
     let from = match nikaia_std::text::forward_bytes(&source, source.start(), start) { Some(__nikaia_value) => __nikaia_value, None => panic("start is not a char boundary") };
     let to = match nikaia_std::text::forward_bytes(&source, source.start(), end) { Some(__nikaia_value) => __nikaia_value, None => panic("end is not a char boundary") };
     let text = { let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(from, to); unsafe { nikaia_std::proven::text_cut(&source, __nikaia_start, __nikaia_end) } }.trim_end_matches('\r');
     let (line, _) = line_column(source, offset);
-    caret_line(text, line, (offset - start).min(text.len() as i64), width)
+    caret_line(text, line, (offset - start).min(text.as_bytes().len() as i64), width)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -66,7 +66,7 @@ pub(crate) fn caret_line(text: &str, line: i64, at: i64, width: i64) -> String {
     };
     let shown: String = text.chars().skip(nikaia_std::count::of(from)).take(nikaia_std::count::of(to - from)).collect();
     let gutter = format!("{:>4} | ", line);
-    let mut out = String::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(gutter.len() as i64, 2), nikaia_std::proven::mul::<i64>(shown.len() as i64, 2)) } + 8));
+    let mut out = String::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(gutter.as_bytes().len() as i64, 2), nikaia_std::proven::mul::<i64>(shown.as_bytes().len() as i64, 2)) } + 8));
     out.push_str(&gutter);
     if from > 0 { out.push('…'); }
     out.push_str(&shown);
@@ -160,7 +160,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     let out = caret(&src, 200, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
     if !(text.contains('…') && text.ends_with('…')) { nikaia_std::abort::assertion_failed("assert(text.contains(\"…\") && text.ends_with(\"…\"); message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[]) };
-    if !((text.chars().count() as i64) <= unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".len() as i64), 2) }) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".len() + 2; message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(text.chars().count() as i64))).shown()), ("96 + \"   1 | \".len() + 2", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".len() as i64), 2) }))).shown()), ]) };
+    if !((text.chars().count() as i64) <= unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".bytes.len() + 2; message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(text.chars().count() as i64))).shown()), ("96 + \"   1 | \".bytes.len() + 2", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }))).shown()), ]) };
     let under = nikaia_std::index::or(under_caret(&out), || ' '.into());
     if !(under == 'X') { nikaia_std::abort::assertion_failed("assert(under == 'X')", None, &[("under", (&&nikaia_std::abort::Operand(&(under))).shown()), ]) };
     Ok(())
@@ -178,7 +178,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let src: String = String::from("fn f() {\n");
-    let out = caret(&src, src.len() as i64, 1);
+    let out = caret(&src, src.as_bytes().len() as i64, 1);
     if !(out == "   2 | \n       ^") { nikaia_std::abort::assertion_failed("assert(out == \"   2 | \\n       ^\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }

@@ -1,0 +1,13 @@
+// A pattern the build knows (ADR-regex-v2 D3, D4): `regex::compile` checks it
+// while the program is built and gives a `regex::Regex[regex::Dynamic]`, which
+// matches at run time as one `regex::dynamic` compiled does.
+use std::regex
+
+comptime WORD: String = "h[a-z]+o"
+
+fn main() throws {
+	let re: regex::Regex[regex::Dynamic] = regex::compile("[0-9]+")
+	println(f"{re.is_match("year 2026")} {(re.find("in 1999 and 2026") ?? return).text()}")
+	let word = regex::compile(WORD)
+	println(f"{word.is_match("say hello")} {word.is_match("say hi")}")
+}

@@ -523,7 +523,7 @@ impl ProverState {
 			let recorded: String = (self.loops_recorded[record.start] ?? "").clone()
 			let mut found: LoopFound? = null
 			let mut kept: String = ""
-			if recorded.len() > 0 {
+			if !recorded.is_empty() {
 				// A loop the walk states more than once may have one
 				// invariant for each statement: the first that passes.
 				for alternative in recorded.split("|") {
@@ -561,11 +561,11 @@ impl ProverState {
 				self.loops_failed.insert(key.clone())
 				return null
 			}
-			if kept.len() == 0 {
+			if kept.is_empty() {
 				kept = loop_parts_text(arena, held)
 			}
 			let used: String = (self.loops_used[record.start] ?? "").clone()
-			if used.len() == 0 {
+			if used.is_empty() {
 				self.loops_used.insert(record.start, kept)
 			} else {
 				let mut known = false

@@ -973,7 +973,7 @@ fn bounding_kept_texts(walk: ref BoundsWalk, kept: ref Vec[BoundsKept]) -> Vec[S
 	let mut out: Vec[String] = []
 	for question in kept {
 		let text = proofs_written_with(walk.arena, question.facts, question.goal, terms)
-		let length = text.len()
+		let length = text.bytes.len()
 		let last: i64 = latest.get(length) ?? -1
 		let mut at = last
 		let mut again = false
@@ -14926,10 +14926,10 @@ fn bounding_literal_chars(expr: ref Expr, words: ref winnow_grammar::InternerCon
 fn bounding_ascii_length(expr: ref Expr) -> i64? {
 	return match expr {
 		Expr::LitStr { text, .. } => {
-			if text.scalars.count() != text.len() {
+			if text.scalars.count() != text.bytes.len() {
 				return null
 			}
-			text.len() as i64
+			text.bytes.len() as i64
 		},
 		else => null,
 	}

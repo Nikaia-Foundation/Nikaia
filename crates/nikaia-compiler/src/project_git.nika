@@ -84,7 +84,7 @@ pub fn project_git_resolve(
 					}
 			},
 		}
-		let dir = if git.subdir.len() > 0 { checkout.join(git.subdir) } else { checkout }
+		let dir = if !git.subdir.is_empty() { checkout.join(git.subdir) } else { checkout }
 		dirs.insert(name.clone(), dir)
 		pins.insert(
 			name.clone(),
@@ -194,17 +194,17 @@ fn project_git_field(mut out: Vec[u8], bytes: ref Vec[u8]) {
 /// would otherwise change its own hash by being built.
 fn project_git_hash(checkout: ref fs::Path, rev: String, subdir: String) -> String throws {
 	let mut args: Vec[String] = ["ls-tree", "-r", "-z", "--full-tree", rev.clone()]
-	if subdir.len() > 0 {
+	if !subdir.is_empty() {
 		args.push("--")
 		args.push(subdir.clone())
 	}
 	let listed = project_git_run(checkout, checkout.display(), args)
-	let prefix = if subdir.len() > 0 { f"{subdir}/" } else { "" }
+	let prefix = if !subdir.is_empty() { f"{subdir}/" } else { "" }
 	let mut entries: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	let mut objects: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut folded: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for line in listed.split("\0") {
-		if line.len() == 0 {
+		if line.is_empty() {
 			continue
 		}
 		let parts: Vec[String] = line.splitn(2, "\t").map(fn(s) { s.clone() }).collect()

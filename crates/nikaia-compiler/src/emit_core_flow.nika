@@ -2123,14 +2123,14 @@ impl EmitState {
 						if member == "supervisor::Handed" {
 							for ty in fatal_named(handler, world.words) {
 								if !ty.contains("::") && emit_is_fatal(self.own_contracts, ty) {
-									if unless.len() > 0 {
+									if !unless.is_empty() {
 										unless = f"{unless} && "
 									}
 									unless = f"{unless}nikaia_std::error::handed::<{ty}>(error.held()).is_none()"
 								}
 							}
 						}
-						if unless.len() > 0 {
+						if !unless.is_empty() {
 							out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) if {unless} => return Err(error.into()),\n")
 						} else {
 							out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) => return Err(error.into()),\n")
@@ -2383,11 +2383,15 @@ impl EmitState {
 		// **A sum takes the member it is** (ADR-280 D16), and `into()` is what picks
 		// the variant: the thrown value says which one it is by its own type.
 		if self.sum_of(scope.function) != null {
-			let thrown = host.error_type(inner)
-			let mut own = false
-			if thrown != null {
-				own = self.name_of_error(world, thrown ?? "") != 0
+			// **Or the type the checker gave it** (Part I 7.1, #4031): a value no
+			// path or literal names, `errs[0].clone()` or a local, is this
+			// package's error as much as `GErr { .. }` is, and goes in the
+			// envelope that picks its variant.
+			let mut thrown: String = host.error_type(inner)?.clone() ?? ""
+			if thrown == "" {
+				thrown = self.facts.thrown_types[node_key(inner)]?.clone() ?? ""
 			}
+			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
 				out.push("return Err(nikaia_std::error::throwing(")
 				self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
@@ -2914,6 +2918,19 @@ impl EmitState {
 			}
 		}
 		return io_failed && timed_out
+	}
+
+	/// Whether the sum of that name holds `io::LineTooLong`, which with
+	/// `io::IoError` and `task::TimedOut` is where `emit_sums` gives it
+	/// `From<io::TimedLineFailed>` (ADR-byte-lines-v1 D4).
+	fn emit_sum_holds_a_line_too_long(ref self, sum: ref String) -> bool {
+		let members = self.sum_members(sum) ?? return false
+		for member in members {
+			if member == "io::LineTooLong" {
+				return true
+			}
+		}
+		return false
 	}
 
 	fn emit_catch_is_a_field_call(ref self, guarded: ref Expr) -> bool {

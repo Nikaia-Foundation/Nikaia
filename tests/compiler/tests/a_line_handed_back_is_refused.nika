@@ -11,7 +11,7 @@ struct Found {
 
 fn first_long() -> String throws {
     for line in io::lines() {
-        if line.len() > 3 {
+        if line.bytes.len() > 3 {
             return line
         }
     }

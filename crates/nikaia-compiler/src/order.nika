@@ -1226,9 +1226,9 @@ fn task_last_line(lines: ref Vec[ref String], end: i64) -> i64 {
 		return 0
 	}
 	let text = lines[line]
-	if line > 0 && text.len() - text.trim_start().len() >= end - at.1 {
+	if line > 0 && text.bytes.len() - text.trim_start().bytes.len() >= end - at.1 {
 		line -= 1
-		while line > 0 && lines[line].trim().len() == 0 {
+		while line > 0 && lines[line].trim().is_empty() {
 			line -= 1
 		}
 	}

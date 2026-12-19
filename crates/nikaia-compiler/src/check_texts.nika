@@ -22,7 +22,7 @@ fn literal_is_a_byte(written: ref String) -> bool sync {
 	let text = decoded(written) ?? return false
 	// One byte of text is one character of ASCII: an escape naming a scalar
 	// above `\x7F` decodes to several.
-	return text.scalars.count() == 1 && text.len() == 1
+	return text.scalars.count() == 1 && text.bytes.len() == 1
 }
 
 /// A `'…'` that is a byte, as the language below writes it: `b'x'`, with `\`

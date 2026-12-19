@@ -4,7 +4,7 @@
 // field that holds code, and the count too.
 struct Act { f: fn(keep a: String) -> i64 }
 
-fn eat(a: String) -> i64 { return a.len() }
+fn eat(a: String) -> i64 { return a.bytes.len() }
 
 fn via(f: fn(String) -> i64) -> i64 { return f(5) }
 

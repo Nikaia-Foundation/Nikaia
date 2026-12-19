@@ -102,6 +102,7 @@ pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item
         Item::Fn { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Struct { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Trait { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
+        Item::Impl { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         _ => { },
     }
     out
@@ -112,6 +113,7 @@ pub(crate) fn bounds_of(names: &winnow_grammar::InternerContext, item: &Item, tr
         Item::Fn { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Struct { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Trait { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Impl { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         _ => { },
     }
 }
@@ -523,13 +525,19 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
         return;
     }
-    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(nikaia_std::index::as_text(&name)) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
+    if !ty.is_tuple && (*ty.code).is_none() && !known.contains(nikaia_std::index::as_text(&name)) && !a_projection(&name, known) { if !name.contains("::") { out.push(nothing_declares(&name, known, span)); } else { nothing_in_its_module(&name, known, span, out); } }
     if (*ty.code).is_some() {
         let unknown = result_from_of_code(names, ty, span);
         if unknown.is_some() { out.push(match unknown { Some(__nikaia_value) => __nikaia_value, None => return }); }
     }
     for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
     result_written(names, (*ty.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()), known, span, out);
+}
+
+pub(crate) fn a_projection(name: &str, known: &collections::BTreeSet<String>) -> bool {
+    if name.contains("::") { return false; }
+    let (prefix, _) = match name.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => return false };
+    AsRef::<str>::as_ref(&(prefix)) == AsRef::<str>::as_ref(&("Self")) || known.contains(nikaia_std::index::as_text(&prefix))
 }
 
 pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>, span: &Span) -> Finding {
@@ -544,7 +552,7 @@ pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<St
     #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
-        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.len() as i64) > prefix.len() as i64 {
+        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
             let rest = nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
             let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
             if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push_in(format!("`{}`", rest), nikaia_std::block::place::Block); }

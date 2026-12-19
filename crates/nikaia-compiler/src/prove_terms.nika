@@ -346,7 +346,7 @@ fn text_literal_length(expr: ref Expr) -> i64? {
 			escapes += 1
 		}
 	}
-	return text.len() - escapes
+	return text.bytes.len() - escapes
 }
 
 /// **The name of a length the walk reads**: a path's (ADR-prover-walk-v1 D3), or for

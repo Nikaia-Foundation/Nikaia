@@ -160,7 +160,7 @@ fn count_tokens(source: String) -> i64 {
         }
         let mut step = 1
         for op in ops {
-            if step == 1 && starts(c, i, op) { step = op.len() }
+            if step == 1 && starts(c, i, op) { step = op.bytes.len() }
         }
         i += step
     }
@@ -181,6 +181,6 @@ fn main() throws {
         let source = fs::read_to_string(file, fs::Root::Dir("."))
         let n = count_tokens(source)
         let shown = f"{n}"
-        println(f"{" ".repeat(6 - shown.len())}{shown}  {file}")
+        println(f"{" ".repeat(6 - shown.bytes.len())}{shown}  {file}")
     }
 }

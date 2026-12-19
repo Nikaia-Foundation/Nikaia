@@ -289,7 +289,10 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 				let mut slots: Vec[i64] = []
 				let mut at: i64 = 0
 				for each in args {
-					if each.is_comptime && world.here.text(each.ty.name) != "meta::Field" {
+					// `comptime?` too (ADR-specialization-1 D1): a call with a
+					// build-time value goes to its copy.
+					let marked = each.is_comptime || each.maybe_comptime
+					if marked && world.here.text(each.ty.name) != "meta::Field" {
 						slots.push(at)
 					}
 					at += 1

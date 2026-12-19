@@ -307,6 +307,31 @@ type KeptCall = (Vec<Symbol>, ast::Expr);
 
 /// Which option of `members[T](...; null: f, unknown: f, name: f)` a pair
 /// sets (ADR-grammar-typed-read-v2 D4).
+/// One entry of a trait's or an impl's body: a method, or an associated type
+/// ([ADR-associated-types-v1](../../../../docs/specification/adr/adr-associated-types-v1.md)
+/// D1, D2).
+enum BodyEntry<M, T> {
+    Method(M),
+    Type(T),
+}
+
+/// Splits a body's entries into its methods and its associated types.
+fn body_entries<M, T>(entries: Vec<BodyEntry<M, T>>) -> (Vec<M>, Vec<T>) {
+    let mut methods = Vec::new();
+    let mut types = Vec::new();
+    for entry in entries {
+        match entry {
+            BodyEntry::Method(m) => methods.push(m),
+            BodyEntry::Type(t) => types.push(t),
+        }
+    }
+    (methods, types)
+}
+
+/// One argument of a bound's brackets: a type, or an associated type fixed
+/// by name (ADR-associated-types-v1 D4).
+type BoundArg = (Option<ast::Type>, Option<ast::FixedType>);
+
 #[derive(Clone, Copy)]
 enum MembersOption {
     Null,
@@ -1259,10 +1284,17 @@ grammar! {
         // `impl Summarize for User` gives it a trait's. The trait name comes
         // first and the `for` is what tells the two apart, so the grammar reads
         // a name and only then finds out which form it was in.
+        //
+        // **An impl may declare its own parameters**
+        // ([ADR-rust-traits-v1](../../../../docs/specification/adr/adr-rust-traits-v1.md)
+        // D4): `impl[I: Stream] Parser[I] for Fixed`, with the reading a
+        // function's brackets have.
         rule impl_item -> Item =
-            KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
-            "{" methods:impl_method* "}"
+            KW_IMPL generics:generic_list? first:impl_type rest:impl_for_target? words:impl_word*
+            "{" entries:impl_entry* "}"
             -> {
+                let generics = generics.unwrap_or_default();
+                let (methods, types) = body_entries(entries);
                 // **The trait's arguments are the first type's**
                 // ([ADR-generic-traits-v1](../../../../docs/specification/adr/adr-generic-traits-v1.md)
                 // D2): `impl Store[T] for Shelf[T]` names `Store` with `[T]`.
@@ -1270,8 +1302,14 @@ grammar! {
                     Some(t) => (Some(first.0.name), first.0.generics, t),
                     None => (None, Vec::new(), first),
                 };
-                Item::Impl { trait_name, target, methods, words, bounds, trait_args }
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types }
             }
+
+        // **An impl fixes each associated type** (ADR-associated-types-v1
+        // D2): `type Item = i64` beside its methods.
+        rule impl_entry -> BodyEntry<Spanned<Item>, FixedType> =
+            KW_TYPE name:NAME "=" ty:type_ref -> { BodyEntry::Type(FixedType { name, ty }) }
+          | m:impl_method -> { BodyEntry::Method(m) }
 
         rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }
 
@@ -1285,9 +1323,9 @@ grammar! {
             name:type_name [ head:impl_slot tail:impl_slot_tail* ] not("?") -> {
                 let mut generics = Vec::new();
                 let mut bounds = Vec::new();
-                for (ty, (bound, bound_args)) in std::iter::once(head).chain(tail) {
+                for (ty, (bound, bound_args, fixes)) in std::iter::once(head).chain(tail) {
                     if !bound.is_empty() {
-                        bounds.push(GenericParam { name: ty.name, bounds: bound, bound_args });
+                        bounds.push(GenericParam { name: ty.name, bounds: bound, bound_args, fixes });
                     }
                     generics.push(ty);
                 }
@@ -1308,10 +1346,10 @@ grammar! {
             }
           | t:type_ref -> { (t, Vec::new()) }
 
-        rule impl_slot -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) =
+        rule impl_slot -> (Type, (Vec<Symbol>, Vec<Vec<Type>>, Vec<Vec<FixedType>>)) =
             t:type_ref bound:generic_bound? -> { (t, bound.unwrap_or_default()) }
 
-        rule impl_slot_tail -> (Type, (Vec<Symbol>, Vec<Vec<Type>>)) = "," s:impl_slot -> { s }
+        rule impl_slot_tail -> (Type, (Vec<Symbol>, Vec<Vec<Type>>, Vec<Vec<FixedType>>)) = "," s:impl_slot -> { s }
 
         // **What a sequence is as a whole**, after the type of an `impl`
         // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)
@@ -1347,13 +1385,23 @@ grammar! {
             KW_TRAIT
             name:NAME
             generics:generic_list?
-            "{" methods:trait_method* "}"
+            "{" entries:trait_entry* "}"
             -> {
                 // `trait Store[T]` (ADR-generic-traits-v1 D1): its parameters
                 // read as a function's, bounds included.
                 let generics = generics.unwrap_or_default();
-                Item::Trait { name, methods, is_public: vis.is_some(), generics }
+                let (methods, types) = body_entries(entries);
+                Item::Trait { name, methods, is_public: vis.is_some(), generics, types }
             }
+
+        // **A trait declares an associated type** (ADR-associated-types-v1
+        // D1): `type Slice: Eq`, a name with the bounds a parameter takes.
+        rule trait_entry -> BodyEntry<Spanned<TraitMethod>, GenericParam> =
+            KW_TYPE name:NAME bounds:generic_bound? -> {
+                let (bounds, bound_args, fixes) = bounds.unwrap_or_default();
+                BodyEntry::Type(GenericParam { name, bounds, bound_args, fixes })
+            }
+          | m:trait_method -> { BodyEntry::Method(m) }
 
         // A trait's methods are entries too — `Summarize::summary` is how a
         // bound is looked up — so they take their prose the same way
@@ -1910,12 +1958,18 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: true, is_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+            }
+            // **`comptime? n: i64`** (ADR-specialization-1 D1): a copy per
+            // build-time value a call hands it, the function as written for
+            // the rest.
+          | attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref -> {
+                FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime n: i64`** (ADR-333 D3): the argument is a build-time
             // value and the function is emitted once per value.
           | attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: true, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
@@ -1926,20 +1980,20 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, from_param, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, is_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
@@ -1984,12 +2038,28 @@ grammar! {
 
         // Kap 4.7: `[T: Summarize]`, and `[T: A + B]` for several
         // ([ADR-295](../../../../docs/specification/adr/adr-295.md) D7).
+        //
+        // **A projection may be bounded where its parameter is declared**
+        // (ADR-associated-types-v1 D4): `[I: Stream, I.Token: AsChar]`, its
+        // name kept as one, `I.Token`, as a type names it.
         rule generic_param -> GenericParam =
-            name:NAME bounds:generic_bound?
+            name:NAME proj:type_projection? bounds:generic_bound?
             -> {
-                let (bounds, bound_args) = bounds.unwrap_or_default();
-                GenericParam { name, bounds, bound_args }
+                let name = match proj {
+                    Some(member) => _state.intern(&format!(
+                        "{}.{}",
+                        _state.interner.resolve(name),
+                        _state.interner.resolve(member)
+                    )),
+                    None => name,
+                };
+                let (bounds, bound_args, fixes) = bounds.unwrap_or_default();
+                GenericParam { name, bounds, bound_args, fixes }
             }
+
+        // **A signature names an associated type through a parameter, `Self`
+        // or a type** (ADR-associated-types-v1 D3): the `.Item` of `S.Item`.
+        rule type_projection -> Symbol = "." n:SEGMENT -> { n }
 
         // **A bound takes a path, as every other position that names a type
         // does** ([ADR-295](../../../../docs/specification/adr/adr-295.md) D10):
@@ -2002,21 +2072,50 @@ grammar! {
         // **A bound's trait may take arguments** (ADR-generic-traits-v1 D2,
         // D3): `[S: Store[String]]`, `[M: Map[K, V], K, V]`. They are kept
         // beside the names, one list per bound, empty where it has none.
-        rule generic_bound -> (Vec<Symbol>, Vec<Vec<Type>>) =
+        //
+        // **A bound may fix an associated type by name**
+        // (ADR-associated-types-v1 D4): `[S: Source[Item = i64]]`, after the
+        // trait's arguments, one list per bound, as the arguments are.
+        rule generic_bound -> (Vec<Symbol>, Vec<Vec<Type>>, Vec<Vec<FixedType>>) =
             ":" head:generic_bound_one tail:generic_bound_tail* -> {
-                let mut bounds = vec![head.0];
-                let mut args = vec![head.1];
-                for (name, of) in tail {
+                let mut bounds = Vec::new();
+                let mut args = Vec::new();
+                let mut fixes = Vec::new();
+                for (name, of) in std::iter::once(head).chain(tail) {
                     bounds.push(name);
-                    args.push(of);
+                    let mut written = Vec::new();
+                    let mut fixed_here = Vec::new();
+                    for (ty, fixed) in of {
+                        if let Some(ty) = ty {
+                            written.push(ty);
+                        }
+                        if let Some(fixed) = fixed {
+                            fixed_here.push(fixed);
+                        }
+                    }
+                    args.push(written);
+                    fixes.push(fixed_here);
                 }
-                (bounds, args)
+                (bounds, args, fixes)
             }
 
-        rule generic_bound_one -> (Symbol, Vec<Type>) =
-            n:type_name args:generic_type_args? -> { (n, args.unwrap_or_default()) }
+        rule generic_bound_one -> (Symbol, Vec<BoundArg>) =
+            n:type_name args:bound_type_args? -> { (n, args.unwrap_or_default()) }
 
-        rule generic_bound_tail -> (Symbol, Vec<Type>) = "+" b:generic_bound_one -> { b }
+        rule generic_bound_tail -> (Symbol, Vec<BoundArg>) = "+" b:generic_bound_one -> { b }
+
+        rule bound_type_args -> Vec<BoundArg> =
+            [ head:bound_arg tail:bound_arg_tail* ","? ] -> {
+                let mut args = vec![head];
+                args.extend(tail);
+                args
+            }
+
+        rule bound_arg_tail -> BoundArg = "," a:bound_arg -> { a }
+
+        rule bound_arg -> BoundArg =
+            name:NAME "=" not("=") ty:type_ref -> { (None, Some(FixedType { name, ty })) }
+          | ty:type_ref -> { (Some(ty), None) }
 
         // **`&[u8]` and `&mut [u8]`, what the C boundary lends**
         // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5): a run of
@@ -2039,10 +2138,20 @@ grammar! {
           // word is recorded and the emitter decides what it becomes.
             view:amp?
             name:type_name
+            proj:type_projection?
             generics:generic_type_args?
             nullable:question?
             -> {
                 let mutable = matches!(view, Some(true));
+                // `S.Item` is one name, as a path is (ADR-associated-types-v1 D3).
+                let name = match proj {
+                    Some(member) => _state.intern(&format!(
+                        "{}.{}",
+                        _state.interner.resolve(name),
+                        _state.interner.resolve(member)
+                    )),
+                    None => name,
+                };
                 Type {
                     name,
                     generics: generics.unwrap_or_default(),

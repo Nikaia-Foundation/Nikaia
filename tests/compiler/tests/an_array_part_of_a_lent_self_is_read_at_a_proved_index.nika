@@ -1,0 +1,32 @@
+// **A part of a lent `self` that holds an `Array[T, N]` is read at a proved
+// index as it is** (#4097): the `match` binds `&[T; N]` below, and the
+// proven read was lowered `proven::read(&o, …)`, a `&&[u8; 4]` rustc refused
+// (NK1343), as a lent parameter's had been before `a_lent_fixed_array`.
+enum E {
+	A(Array[u8, 4]),
+	B(Array[u8, 16]),
+}
+
+impl E {
+	fn total(self) -> i64 sync {
+		match self {
+			E::A(o) => {
+				let mut n = 0
+				let mut i = 0
+				while i < 4 {
+					n += o[i] as i64
+					i += 1
+				}
+				return n + o[0] as i64
+			},
+			E::B(o) => return o[15] as i64,
+		}
+	}
+}
+
+fn main() throws {
+	let o: Array[u8, 4] = [1, 2, 3, 4]
+	println(f"{E::A(o).total()}")
+	let p: Array[u8, 16] = [6; 16]
+	println(f"{E::B(p).total()}")
+}

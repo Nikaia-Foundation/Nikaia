@@ -236,7 +236,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				rules: rules2,
 			}
 		},
-		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
+		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 			return Item::Impl {
 				trait_name: trait_name,
 				target: target,
@@ -244,14 +244,17 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				words: said,
 				bounds: bounds,
 				trait_args: trait_args,
+				generics: generics,
+				types: types,
 			}
 		},
-		Item::Trait { name, methods, is_public, generics } => {
+		Item::Trait { name, methods, is_public, generics, types } => {
 			return Item::Trait {
 				name: name,
 				methods: numbers_trait_methods(methods, st),
 				is_public: is_public,
 				generics: generics,
+				types: types,
 			}
 		},
 		Item::Extern { abi, library, declarations, opaque } => {
@@ -357,6 +360,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			mutable: a.mutable,
 			keep: a.keep,
 			is_comptime: a.is_comptime,
+			maybe_comptime: a.maybe_comptime,
 			from_param: a.from_param,
 			span: a.span,
 			attributes: attributes,

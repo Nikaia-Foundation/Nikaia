@@ -1,0 +1,27 @@
+// A fixed type meets the bound the trait declares it with
+// (ADR-associated-types-v1 D2, #4113): `Item: Ord`, and a struct that
+// derives no order is `NK1164`.
+
+trait Source {
+	type Item: Ord
+	fn first(ref self) -> Self.Item
+}
+
+struct Mark {
+	n: i64,
+}
+
+struct Marks {
+	n: i64,
+}
+
+impl Source for Marks {
+	type Item = Mark
+	fn first(ref self) -> Mark {
+		return Mark { n: self.n }
+	}
+}
+
+fn main() throws {
+	println(Marks { n: 7 }.first().n)
+}

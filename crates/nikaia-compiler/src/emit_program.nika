@@ -78,6 +78,12 @@ impl EmitState {
 				self.emit_program_value_copies(world, walk, out, host, item)
 				continue
 			}
+			// **A copy per build-time value of its `comptime?` parameters,
+			// and the function as written for the rest**
+			// (ADR-specialization-1 D1).
+			if emit_takes_a_maybe_value_in(world, item.node) {
+				self.emit_program_value_copies(world, walk, out, host, item)
+			}
 			let field_slot = emit_field_slot_in(world, item.node)
 			if field_slot >= 0 {
 				self.emit_program_field_copies(world, walk, out, host, item, field_slot)
@@ -106,6 +112,9 @@ impl EmitState {
 				out.push("\n")
 			}
 			walk.copied = []
+		}
+		if self.kani != null {
+			out.kani_stubs(walk.kani_contracted)
 		}
 		self.emit_program_tether_wrappers(world, walk, out)
 		self.emit_program_entry_point(world, out, host)
@@ -196,23 +205,31 @@ impl EmitState {
 			else => return,
 		}
 		let mut copies: Vec[EmitPair] = []
+		let mut bound: Vec[Vec[String]] = []
 		for ((written, suffix), values) in self.facts.value_copies {
 			if written == name {
 				let mut lets: String = ""
+				let mut names: Vec[String] = []
 				for (parameter, below, value) in values {
 					lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+					names.push(parameter.clone())
 				}
 				copies.push(EmitPair { first: suffix.clone(), second: lets })
+				bound.push(names)
 			}
 		}
+		let mut at = 0
 		for copy in copies {
 			walk.value_copy = copy
+			walk.value_bound = bound[at].clone()
+			at += 1
 			let st = out.mark()
 			host.refuse_unwritten_item(item)
 			self.emit_item(world, walk, out, host, item)
 			out.record(item.span, st)
 			out.push("\n")
 			walk.value_copy = null
+			walk.value_bound = []
 		}
 	}
 

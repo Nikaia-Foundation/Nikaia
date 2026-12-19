@@ -969,6 +969,11 @@ pub struct CheckState {
 	/// under `"S Store"` in `fill[S: Store[String]]`. Absent for a bound
 	/// without arguments; set and restored with `type_parameters`.
 	pub bound_arguments: collections::BTreeMap[String, Vec[Ty]],
+	/// **The associated types a bound in scope fixes**
+	/// (ADR-associated-types-v1 D4), keyed by the projection: `i64` under
+	/// `"S.Item"` in `doubled[S: Source[Item = i64]]`. Set and restored with
+	/// `bound_arguments`.
+	pub projection_fixes: collections::BTreeMap[String, Ty],
 	/// Every generic struct declared here, with its parameters in **declaration
 	/// order** - which is what makes a type argument's position mean something.
 	///

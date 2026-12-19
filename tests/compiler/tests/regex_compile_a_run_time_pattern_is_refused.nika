@@ -1,0 +1,13 @@
+// `regex::compile` takes a pattern the build knows (ADR-regex-v2 D3, ADR-333
+// D3): one computed while the program runs is refused at the argument, and
+// the help names `regex::dynamic`.
+use std::regex
+
+fn matches(pattern: String, text: String) -> bool {
+	let re = regex::compile(pattern)
+	return re.is_match(text)
+}
+
+fn main() throws {
+	println(f"{matches("a+", "caab")}")
+}

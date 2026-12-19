@@ -372,7 +372,7 @@ pub(crate) fn bounding_kept_texts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
     let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
     for question in kept.iter() {
         let text = proofs_written_with(&walk.arena, &question.facts, question.goal, &mut terms);
-        let length = text.len() as i64;
+        let length = text.as_bytes().len() as i64;
         let last: i64 = nikaia_std::index::or(latest.get(&length), || -1);
         let mut at = last;
         let mut again = false;
@@ -8563,8 +8563,8 @@ pub(crate) fn bounding_literal_chars(expr: &Expr, words: &winnow_grammar::Intern
 pub(crate) fn bounding_ascii_length(expr: &Expr) -> Option<i64> {
     match expr {
         Expr::LitStr { text, .. } => {
-            if (text.chars().count() as i64) != text.len() as i64 { return None; }
-            Some(text.len() as i64)
+            if (text.chars().count() as i64) != text.as_bytes().len() as i64 { return None; }
+            Some(text.as_bytes().len() as i64)
         },
         _ => None,
     }

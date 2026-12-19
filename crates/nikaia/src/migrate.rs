@@ -172,8 +172,7 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
     if !manifest.dependencies().is_empty() {
         return Ok(Package::Refused(layout.root.clone()));
     }
-    let mut paths = Vec::new();
-    crate::fmt::sources_under(&src, &mut paths)?;
+    let paths = nikaia_compiler::fmt::fmt_sources_under(&src).map_err(crate::fmt::refusal)?;
     let mut texts = Vec::new();
     let mut units = Vec::new();
     for path in &paths {

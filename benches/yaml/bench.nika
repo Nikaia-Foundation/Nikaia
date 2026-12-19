@@ -40,7 +40,7 @@ fn root() -> String throws {
 // build of the repository's own.
 fn toolchain(repo: String) -> String throws {
 	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	must(
 		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
 		"the compiler's release build",
@@ -144,7 +144,7 @@ fn record(i: i64) -> String {
 fn records(bytes: i64) -> String {
 	let mut out = String()
 	let mut i = 0
-	while out.len() < bytes {
+	while out.bytes.len() < bytes {
 		out.push_str(record(i))
 		i += 1
 	}
@@ -156,7 +156,7 @@ fn records(bytes: i64) -> String {
 fn deep(bytes: i64) -> String {
 	let mut out = String()
 	let mut i = 0
-	while out.len() < bytes {
+	while out.bytes.len() < bytes {
 		out.push_str("- k0:\n")
 		for d in 1..<100 {
 			out.push_str(" ".repeat(2 + 2 * d))
@@ -178,7 +178,7 @@ fn scalars(bytes: i64) -> String {
 	let mut out = String()
 	let mut i = 0
 	let words = "the quick brown fox jumps over the lazy dog and keeps running far"
-	while out.len() < bytes {
+	while out.bytes.len() < bytes {
 		out.push_str("- |\n")
 		for l in 0..<20 {
 			out.push_str(f"  line {l} of block {i}: {words}\n")
@@ -437,7 +437,7 @@ fn measure_tsv(
 		}
 		for i in 1..<programs.len() {
 			let taken = rust_row(rows, suite, case, names[i])
-			if taken.len() > 0 {
+			if !taken.is_empty() {
 				out.push_str(taken)
 			} else if dry {
 				out.push_str(tsv_row(
@@ -481,7 +481,7 @@ fn main() throws {
 	let work = f"{repo}/target/yaml-bench"
 	if tsv {
 		let mut rows = String()
-		if rust_from.len() > 0 {
+		if !rust_from.is_empty() {
 			rows = fs::read_to_string(rust_from, fs::Root::Dir("."))
 		}
 		print(history_rows(repo, work, mb, rows, dry))

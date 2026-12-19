@@ -164,6 +164,56 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_length(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, call: &Expr, receiver: &Expr, safe: bool, span: &Span) {
+        if world.here.spans.get(&id_of(call)).is_none() { return; }
+        let at = check_span_at(world, call, span);
+        for said in self.findings.iter() { if said.code == "NK1383" && said.span.start == at.start { return; } }
+        let mut warned = check_refusal("NK1383", &at, String::from("`len()` on text does not say what it counts."), vec![String::from("Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.")], Some(String::from("Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.")));
+        warned.severity = CheckSeverity::Warning;
+        let written = if safe { "?.bytes?.len()" } else { ".bytes.len()" };
+        warned.edit = text_length_renamed(world, call, receiver, safe, written);
+        self.findings.push(warned);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_length_compared(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, rhs: &Expr, tail: &Span) {
+        let mirrored = text_length_zero(lhs);
+        if !mirrored && !text_length_zero(rhs) { return; }
+        let call = if mirrored { rhs } else { lhs };
+        let receiver = match call {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if !args.is_empty() || world.words.resolve(method) != "len" { return; }
+                receiver
+            },
+            _ => return,
+        };
+        let empty = *op == BinaryOp::Eq;
+        let full = *op == BinaryOp::Ne || !mirrored && *op == BinaryOp::Gt || mirrored && *op == BinaryOp::Lt;
+        if !empty && !full { return; }
+        let whole = match world.here.spans.get(&id_of(call)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut at: i64 = 0;
+        while at < self.findings.len() as i64 {
+            if unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.code == "NK1383" && unsafe { nikaia_std::proven::read(&self.findings, (at) as usize) }.span.start == whole.start { break; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        if at >= self.findings.len() as i64 { return; }
+        let mut edit = match text_length_renamed(world, call, receiver, false, ".is_empty()") { Some(__nikaia_value) => __nikaia_value, None => return };
+        let not = if full { "!" } else { "" };
+        if mirrored {
+            let zero = match world.here.spans.get(&id_of(lhs)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if zero.end > whole.start { return; }
+            edit.also.push(CheckEditPart { span: Span { start: zero.start, end: whole.start }, text: nikaia_std::block::Text::from(not.to_string()), line: -1 });
+        } else {
+            let zero = match world.here.spans.get(&id_of(rhs)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if zero.end <= whole.end || zero.end > tail.end { return; }
+            edit.also.push(CheckEditPart { span: Span { start: whole.end, end: zero.end }, text: String::from(""), line: -1 });
+            if full { edit.also.push(CheckEditPart { span: Span { start: whole.start, end: whole.start }, text: nikaia_std::block::Text::from(not.to_string()), line: -1 }); }
+        }
+        (*unsafe { nikaia_std::proven::slot(&mut self.findings, (at) as usize) }).edit = Some(edit);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_part_of_a_loan_handed_over(&mut self, path: &str, root: &str, ty: &Ty, to: &str, span: &Span) {
         let copy = a_copy_said(path, ty);
         if root == "self" && self.changing_self {
@@ -205,6 +255,26 @@ pub(crate) fn chars_renamed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
     let written = u32::try_from(".chars()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
     if of.start > whole.start && of.end + written < whole.end { return Some(CheckEdit { span: Span { start: whole.end - written, end: whole.end }, text: String::from(".scalars"), also: vec![] }); }
     None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn text_length_renamed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, call: &Expr, receiver: &Expr, safe: bool, written: &str) -> Option<CheckEdit> {
+    let whole = match world.here.spans.get(&id_of(call)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let of = match world.here.spans.get(&id_of(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if of.start == whole.start && of.end < whole.end { return Some(CheckEdit { span: Span { start: of.end, end: whole.end }, text: nikaia_std::block::Text::from(written.to_string()), also: vec![] }); }
+    let size = if safe { u32::try_from("?.len()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(".len()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+    if of.start > whole.start && of.end + size < whole.end { return Some(CheckEdit { span: Span { start: whole.end - size, end: whole.end }, text: nikaia_std::block::Text::from(written.to_string()), also: vec![] }); }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn text_length_zero(expr: &Expr) -> bool {
+    match expr {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; value == 0u64 && !negative },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

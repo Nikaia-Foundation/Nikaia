@@ -5,5 +5,11 @@
 name = "std_modules"
 within = "std"
 
+# `std` and the toolchain stay at `allow` while `warn` is the default
+# (ADR-prover-refusals-v1 D5): every `nikaia check` of a file here walks as
+# `lower-std` does, with no second walk.
+[build]
+unproved-checks = "allow"
+
 [directories]
 "runtime" = "ignore"

@@ -1,7 +1,7 @@
 error[NK1201]: You can't put a `text::Pos` in an `f"…"` hole.
   --> tests/a_text_position_has_no_text_of_its_own.nika:8:52
    |
- 8 | 	entry rule top -> i64 = p:here b:text("ab"+) -> { println(f"{p}") catch {}; b.len() as i64 }
+ 8 | 	entry rule top -> i64 = p:here b:text("ab"+) -> { println(f"{p}") catch {}; b.bytes.len() as i64 }
    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: A hole is written as its value's text, and a position has none of its own: it is read as a number in a unit it names (ADR-text-positions-v3 D11). `p` is `text::Pos`.

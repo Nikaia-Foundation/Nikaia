@@ -8,7 +8,7 @@ fn pair(a: String, b: String) -> Pair {
 }
 
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b

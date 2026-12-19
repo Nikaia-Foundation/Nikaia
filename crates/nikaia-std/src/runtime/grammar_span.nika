@@ -33,7 +33,7 @@ comptime WINDOW: i64 = 96
 /// column counts **scalars**, not bytes, so it is the column a person sees. An
 /// offset past the end of `source` is taken as its end.
 pub fn line_column(source: String, offset: i64) -> (i64, i64) sync {
-	let end = offset.min(source.len())
+	let end = offset.min(source.bytes.len())
 	let before = source.before(source.start().forward(bytes: end) ?? panic("offset is not a char boundary"))
 	let line = before.matches('\n').count() + 1
 	let column = (before.rsplit('\n').next()?.scalars?.count() ?? 0) + 1
@@ -42,8 +42,8 @@ pub fn line_column(source: String, offset: i64) -> (i64, i64) sync {
 
 /// **The text the span `start..<end` covers**, its ends taken into `source`.
 pub fn span_text(source: String, start: i64, end: i64) -> String sync {
-	let start = start.min(source.len())
-	let end = end.clamp(start, source.len())
+	let start = start.min(source.bytes.len())
+	let end = end.clamp(start, source.bytes.len())
 	let from = source.start().forward(bytes: start) ?? panic("start is not a char boundary")
 	let to = source.start().forward(bytes: end) ?? panic("end is not a char boundary")
 	return source.between(from, to)
@@ -71,15 +71,15 @@ pub fn span_caret(source: String, start: i64, end: i64) -> String sync {
 /// tab replaced by a space, so a tab-indented line points at the right scalar
 /// in a terminal that renders tabs as anything at all.
 pub fn caret(source: String, offset: i64, width: i64) -> String sync {
-	let offset = offset.min(source.len())
+	let offset = offset.min(source.bytes.len())
 	let at = source.start().forward(bytes: offset) ?? panic("offset is not a char boundary")
 	let start = source.before(at).rfind('\n')?.end?.bytes() ?? 0
-	let end = source.find('\n'; from: at)?.start?.bytes() ?? source.len()
+	let end = source.find('\n'; from: at)?.start?.bytes() ?? source.bytes.len()
 	let from = source.start().forward(bytes: start) ?? panic("start is not a char boundary")
 	let to = source.start().forward(bytes: end) ?? panic("end is not a char boundary")
 	let text = source.between(from, to).trim_end_matches('\r')
 	let (line, _) = line_column(source, offset)
-	return caret_line(text, line, (offset - start).min(text.len()), width)
+	return caret_line(text, line, (offset - start).min(text.bytes.len()), width)
 }
 
 /// `caret` for one line already cut out: `text` is the line without its
@@ -98,7 +98,7 @@ fn caret_line(text: String, line: i64, at: i64, width: i64) -> String sync {
 	}
 	let shown: String = text.scalars.skip(from).take(to - from).collect()
 	let gutter = f"{line:>4} | "
-	let mut out = String(capacity: gutter.len() * 2 + shown.len() * 2 + 8)
+	let mut out = String(capacity: gutter.bytes.len() * 2 + shown.bytes.len() * 2 + 8)
 	out.push_str(gutter)
 	if from > 0 {
 		out.push('…')
@@ -203,7 +203,7 @@ test "a long line is windowed around the caret" {
 	let out = caret(src, 200, 1)
 	let (text, _) = out.split_once("\n") ?? ("", "")
 	assert(text.contains("…") && text.ends_with("…"); message: text)
-	assert(text.scalars.count() <= 96 + "   1 | ".len() + 2; message: text)
+	assert(text.scalars.count() <= 96 + "   1 | ".bytes.len() + 2; message: text)
 	let under = under_caret(out) ?? ' '
 	assert(under == 'X')
 }
@@ -223,7 +223,7 @@ test "a long line is not scrolled when the caret is at its start" {
 /// where the missing one would be.
 test "end of input points past the last character" {
 	let src = "fn f() {\n"
-	let out = caret(src, src.len(), 1)
+	let out = caret(src, src.bytes.len(), 1)
 	assert(out == "   2 | \n       ^")
 }
 

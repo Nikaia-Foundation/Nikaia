@@ -161,6 +161,11 @@ pub struct CheckFlow {
 	pub harvesting: bool,
 	/// Whether the walk is inside a `comptime` initialiser (ADR-310 D3).
 	pub inside_a_comptime: bool,
+	/// **The text a library's `comptime` parameter is handed** (ADR-333 D3,
+	/// ADR-regex-v2 D4): asked for while that argument is read, and set to
+	/// the text the build computed for it, a pattern `regex::compile` checks.
+	pub wants_known_text: bool,
+	pub known_text: String?,
 	/// Numbers written as a method's receiver in this statement (#417).
 	pub literal_receivers: Vec[(i64, Integer)],
 	/// The function hands back text both kinds of which flow into its result.
@@ -746,6 +751,8 @@ impl CheckFlow {
 			unrolling: null,
 			harvesting: harvesting,
 			inside_a_comptime: false,
+			wants_known_text: false,
+			known_text: null,
 			literal_receivers: Vec(),
 			expected_either: false,
 			field_either: false,

@@ -1,0 +1,9 @@
+error[NK1402]: `S.Item` is ambiguous: `Source` and `Sink` both declare `Item`, and `S` is bound by both.
+   --> tests/an_ambiguous_projection_is_refused.nika:15:1
+    |
+ 15 | fn head[S: Source + Sink](s: ref S) -> S.Item {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A projection names one associated type; a qualified form for a name two bounds declare is not decided (ADR-associated-types-v1 D3, §6).
+    = help: Bound `S` by only one of `Source` and `Sink`, or rename `Item` in one of the two traits.
+1 type error

@@ -15,5 +15,5 @@ fn tier_literal_kept(mut into: Vec[String], keep word: String) {
 }
 
 fn tier_literal_length(word: String) -> i64 {
-	return word.len()
+	return word.bytes.len()
 }

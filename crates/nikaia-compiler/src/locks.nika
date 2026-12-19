@@ -322,7 +322,7 @@ fn key_of_function(
 }
 
 fn with_owner(owner: ref String, own: ref String) -> String {
-	if owner.len() == 0 {
+	if owner.is_empty() {
 		return own.clone()
 	}
 	return f"{owner}::{own}"

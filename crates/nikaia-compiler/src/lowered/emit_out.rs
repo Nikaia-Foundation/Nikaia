@@ -66,7 +66,7 @@ impl EmitOut {
             if (b as i64) == 125 {
                 depth -= 1;
                 if depth == 0 {
-                    if ((at) as usize) >= text.len() { return false; }
+                    if ((at) as usize) >= text.as_bytes().len() { return false; }
                     let rest = match nikaia_std::bytes::text_of_a_cut(&*text, unsafe { nikaia_std::proven::cut(&text.as_bytes(), (at) as usize, (text.as_bytes().len() as i64) as usize) }) {
                         Ok(value) => value,
                         Err(_error) => { return true; },
@@ -90,28 +90,62 @@ impl EmitOut {
             if (b as i64) == 40 { depth += 1; }
             if (b as i64) == 41 {
                 depth -= 1;
-                if depth == 0 && ((at) as usize) < text.len() { return; }
+                if depth == 0 && ((at) as usize) < text.as_bytes().len() { return; }
             }
         }
         let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..start))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        let inner: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(text.len() as i64, 1) }))) {
+        let inner: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(text.as_bytes().len() as i64, 1) }))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
         self.buf = format!("{}{}", head, inner);
         self.shift_entries(start + 1, -1);
-        let end = self.buf.len() as i64;
+        let end = self.buf.as_bytes().len() as i64;
         for entry in self.entries.iter_mut() { if (*entry).end > end { (*entry).end = end; } }
         for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
     }
-    pub fn mark(&self) -> i64 { self.buf.len() as i64 }
-    pub(crate) fn check(&mut self, what: &str, proved: bool) { self.checks.push(EmitCheck { at: self.buf.len() as i64, what: nikaia_std::block::Text::from(what.to_string()), proved }); }
+    pub fn mark(&self) -> i64 { self.buf.as_bytes().len() as i64 }
+    pub(crate) fn check(&mut self, what: &str, proved: bool) { self.checks.push(EmitCheck { at: self.buf.as_bytes().len() as i64, what: nikaia_std::block::Text::from(what.to_string()), proved }); }
     pub fn record(&mut self, span: &Span, start: i64) {
-        let end = self.buf.len() as i64;
+        let end = self.buf.as_bytes().len() as i64;
         self.entries.push(EmitMapEntry { start, end, source: Span { start: span.start, end: span.end }, unit: 0 });
+    }
+    pub fn kani_stubs(&mut self, contracted: &collections::BTreeSet<String>) {
+        let mut from: i64 = 0;
+        loop {
+            let rest: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(from..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let found = match nikaia_std::text::find_first(&rest, &EMIT_KANI_STUBS) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let at = from + found.start.bytes();
+            let tail: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(at..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let ended = match nikaia_std::text::find_first(&tail, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return };
+            let line = ended.start.bytes();
+            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(EMIT_KANI_STUBS.len() as i64..line))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let mut stubs: String = String::from("");
+            for each in contracted.iter() { if each != own { { use ::core::fmt::Write as _; let _ = stubs.write_fmt(format_args!("#[kani::stub_verified({})]\n", each)); }; } }
+            let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..at))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let after: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(line + 1..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            self.buf = format!("{}{}{}", head, stubs, after);
+            self.shift_entries(at + line + 1, stubs.len() as i64 - line - 1);
+            from = at + stubs.len() as i64;
+        }
     }
     pub(crate) fn shift_entries(&mut self, at: i64, by: i64) {
         for entry in self.entries.iter_mut() {
@@ -123,7 +157,7 @@ impl EmitOut {
     pub(crate) fn take_lend(&mut self) -> bool {
         if self.buf.ends_with('&') && !self.buf.ends_with("&&") {
             self.buf.pop();
-            let end = self.buf.len() as i64;
+            let end = self.buf.as_bytes().len() as i64;
             for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
             return true;
         }
@@ -133,17 +167,17 @@ impl EmitOut {
         let brace = match nikaia_std::text::find_first(&self.buf, &"{") { Some(__nikaia_value) => __nikaia_value, None => return };
         let at = { let __nikaia_at = (brace.end).byte(); unsafe { nikaia_std::proven::text_cut(&self.buf, 0, __nikaia_at) } }.as_bytes().len() as i64;
         self.buf.insert_str(nikaia_std::count::of(at), text);
-        self.shift_entries(at, text.len() as i64);
+        self.shift_entries(at, text.as_bytes().len() as i64);
     }
     pub(crate) fn insert_at(&mut self, at: i64, text: &str) {
         self.buf.insert_str(nikaia_std::count::of(at), text);
-        self.shift_entries(at, text.len() as i64);
+        self.shift_entries(at, text.as_bytes().len() as i64);
     }
     pub(crate) fn insert_before_last_brace(&mut self, text: &str) {
         let brace = match nikaia_std::text::rfind(&self.buf, &"}") { Some(__nikaia_value) => __nikaia_value, None => return };
         let at = { let __nikaia_at = (brace.start).byte(); unsafe { nikaia_std::proven::text_cut(&self.buf, 0, __nikaia_at) } }.as_bytes().len() as i64;
         self.buf.insert_str(nikaia_std::count::of(at), text);
-        self.shift_entries(at, text.len() as i64);
+        self.shift_entries(at, text.as_bytes().len() as i64);
     }
     pub(crate) fn push_around(&mut self, text: &str, marker: &str, inner: &EmitOut) {
         if !text.contains(AsRef::<str>::as_ref(marker)) {
@@ -152,7 +186,7 @@ impl EmitOut {
         }
         let at = match nikaia_std::text::find_first(&text, &marker) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.buf.push_str({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } });
-        let offset = self.buf.len() as i64;
+        let offset = self.buf.as_bytes().len() as i64;
         self.buf.push_str(&inner.buf);
         for entry in inner.entries.iter() {
             let entry = *entry;
@@ -162,7 +196,7 @@ impl EmitOut {
         self.buf.push_str({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
     }
     pub fn append(&mut self, other: &EmitOut) {
-        let offset = self.buf.len() as i64;
+        let offset = self.buf.as_bytes().len() as i64;
         self.buf.push_str(&other.buf);
         for entry in other.entries.iter() {
             let entry = *entry;

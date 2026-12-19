@@ -6,7 +6,7 @@ fn first(s: String) -> String {
 }
 
 fn apply(f: fn(String) -> String, s: String) -> i64 {
-    return f(s).len()
+    return f(s).bytes.len()
 }
 
 fn main() throws {

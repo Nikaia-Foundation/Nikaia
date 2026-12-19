@@ -1333,7 +1333,7 @@ impl EmitState {
 			&& copied.len() == 0
 			&& cloned.len() == 0
 			&& nest_count == 0
-			&& lead.len() == 0
+			&& lead.is_empty()
 		if statements && plain {
 			match body {
 				Expr::Block(block, _) => {
@@ -2109,11 +2109,14 @@ impl EmitState {
 			// stand-in meanwhile, the arm binds the parts by value, and writes the
 			// whole back with its assignment. The first `match` only chooses the
 			// arm, so it binds nothing.
-			if arm.guard == null
-				&& !self.looks_inside_a_box(world, arm.pattern)
-				&& self.facts.taking_arms.contains_key(key) {
+			// **One that looks into a boxed part takes it out too** (ADR-246 D5,
+			// #3252): the first `match` names each boxed part looked into and its
+			// guard asks the shape, and the value taken out binds them by value,
+			// to be opened and taken apart as in any arm of D5.
+			if arm.guard == null && self.facts.taking_arms.contains_key(key) {
 				let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
-				self.emit_core_arm_pattern_written(
+				let boxed = self.looks_inside_a_box(world, arm.pattern)
+				let nests = self.emit_core_arm_pattern_written(
 					world,
 					walk,
 					out,
@@ -2121,11 +2124,29 @@ impl EmitState {
 					arm,
 					true,
 					-1,
-					false,
+					boxed,
 					depth + 1,
 					flow,
 					scope,
 				)
+				for at in 0..<nests {
+					out.push(if at == 0 { " if " } else { " && " })
+					out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
+					self.emit_core_nest_written(
+						world,
+						walk,
+						out,
+						host,
+						arm.pattern,
+						at,
+						0,
+						true,
+						depth + 1,
+						flow,
+						scope,
+					)
+					out.push(")")
+				}
 				out.push(" => ")
 				let mut place = EmitOut::empty()
 				self.emit_expr(world, walk, place, host, value, depth, flow, scope)
@@ -2142,7 +2163,7 @@ impl EmitState {
 					arm,
 					false,
 					-1,
-					false,
+					boxed,
 					depth + 1,
 					flow,
 					scope,
@@ -2159,7 +2180,7 @@ impl EmitState {
 					out,
 					host,
 					arm.pattern,
-					0,
+					nests,
 					arm.body,
 					depth + 1,
 					flow,

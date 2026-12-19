@@ -122,8 +122,8 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             }
             return Item::Struct { name, generics, fields: fields2, is_public, is_extern, rules: rules2 };
         },
-        Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => { return Item::Impl { trait_name, target, methods: numbers_items(methods, st), words: said, bounds, trait_args }; },
-        Item::Trait { name, methods, is_public, generics } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics }; },
+        Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => { return Item::Impl { trait_name, target, methods: numbers_items(methods, st), words: said, bounds, trait_args, generics, types }; },
+        Item::Trait { name, methods, is_public, generics, types } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics, types }; },
         Item::Extern { abi, library, declarations, opaque } => {
             let declarations2 = numbers_trait_methods(declarations, st);
             let mut opaque2: Vec<Spanned<OpaqueType>> = vec![];
@@ -174,7 +174,7 @@ pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Ve
     let mut out: Vec<FnArg> = vec![];
     for a in args.into_iter() {
         let attributes = numbers_attributes(a.attributes, st);
-        out.push(FnArg { name: a.name, ty: a.ty, mutable: a.mutable, keep: a.keep, is_comptime: a.is_comptime, from_param: a.from_param, span: a.span, attributes });
+        out.push(FnArg { name: a.name, ty: a.ty, mutable: a.mutable, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
     }
     out
 }

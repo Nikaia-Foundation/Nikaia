@@ -1,0 +1,17 @@
+error[NK1305]: `n` is a `comptime?` parameter, and the `comptime` `m` has to be known while the program is built.
+  --> tests/a_comptime_maybe_parameter_is_no_build_time_value_in_its_function.nika:9:2
+   |
+ 9 | 	comptime m = n * 2
+   |  ^^^^^^^^^^^^^^^^^^
+   |
+   = note: A call that hands `n` a run-time value runs the function as written, where `n` is a run-time value.
+   = help: Mark `n` `comptime` to take only build-time values, or compute this with `let` while the program runs.
+error[NK1305]: `n` is a `comptime?` parameter, and the argument of the `comptime` parameter `n` of `four` has to be known while the program is built.
+   --> tests/a_comptime_maybe_parameter_is_no_build_time_value_in_its_function.nika:14:14
+    |
+ 14 | 	return four(n) - n
+    |              ^
+    |
+    = note: A call that hands `n` a run-time value runs the function as written, where `n` is a run-time value.
+    = help: Mark `n` `comptime` to take only build-time values, or compute this with `let` while the program runs.
+2 type errors

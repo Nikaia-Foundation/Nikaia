@@ -1,0 +1,40 @@
+// A part of a tuple that a lending walk hands is read out of it where it
+// copies: `for (n, k) in xs.iter()` over a `Vec[(String, i64)]` binds `&i64`
+// below, and a function taking the number was handed the borrow (rustc's
+// "mismatched types", NK1343). So for an adapter after `iter()` and for a
+// part of a type that copies by its ledger, `time::Duration`. And so is
+// a `let` over such a part of the walk's tuple, `let k = each.1`.
+use std::time
+
+fn one(k: i64) -> i64 {
+	return k
+}
+
+fn nanos(d: time::Duration) -> i64 {
+	return d.in_nanos()
+}
+
+fn main() throws {
+	let xs: Vec[(String, i64)] = [("a", 3), ("b", 4)]
+	for (n, k) in xs.iter() {
+		println(f"{n} {one(k)}")
+	}
+	for (n, k) in xs.iter().take(1) {
+		println(f"{n} {one(k)}")
+	}
+	let spans: Vec[(String, time::Duration)] = [("c", 3.millis())]
+	for (n, spent) in spans.iter() {
+		println(f"{n} {nanos(spent)}")
+	}
+	for (n, spent) in spans.iter().take(5) {
+		println(f"{n} {nanos(spent)}")
+	}
+	for each in xs.iter() {
+		let k = each.1
+		println(f"{each.0} {one(k)}")
+	}
+	for each in spans.iter().take(5) {
+		let spent = each.1
+		println(f"{each.0} {nanos(spent)}")
+	}
+}

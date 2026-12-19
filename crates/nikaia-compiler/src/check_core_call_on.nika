@@ -460,6 +460,15 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			let resolved: CheckResolved = found ?? return Ty::Unknown
 			let mut contract: FnContract = resolved.contract.clone()
 			contract.signature = check_core_call_on_self_signature(contract.signature, type_name)
+			// **A bound's fixed associated type is the type itself**
+			// (ADR-associated-types-v1 D4): `first` of `[S: Source[Item =
+			// i64]]` hands back an `i64`.
+			if state.projection_fixes.len() > 0 {
+				contract.signature = check_core_call_on_replaced_signature(
+					contract.signature,
+					state.projection_fixes,
+				)
+			}
 			// **A generic trait's parameters are the bound's arguments**
 			// (ADR-generic-traits-v1 D7): `put` of `[S: Store[String]]`
 			// takes a `String`.
@@ -670,6 +679,12 @@ fn check_core_call_on_self_as(ty: ref Ty, parameter: ref String) -> Ty {
 			let mut renamed: String = name.clone()
 			if name == "Self" {
 				renamed = parameter.clone()
+			}
+			// `Self.Item` is the parameter's own `S.Item`
+			// (ADR-associated-types-v1 D3).
+			if name.starts_with("Self.") {
+				let rest = name.strip_prefix("Self.") ?? ""
+				renamed = f"{parameter}.{rest}"
 			}
 			Ty::Named {
 				name: renamed,
@@ -2283,7 +2298,7 @@ fn check_core_call_on_described[H: CheckHost](
 			state.facts.take_drains.insert(id_of(receiver) as i64)
 		}
 		let drained: String = dotted_path(world, receiver) ?? ""
-		if drained.len() > 0 {
+		if !drained.is_empty() {
 			let root = a_root_segment(drained)
 			// A field path of a `let mut` local stays in place too: it is emptied,
 			// not moved. An immutable local's field is taken, as it asks no `mut`.
@@ -3905,7 +3920,7 @@ fn check_core_call_on_part_outlived(
 		|| made.lent
 		|| made.ty.is_a_view()
 		|| made.changing
-		|| made.view_of.len() > 0
+		|| !made.view_of.is_empty()
 		|| state.lent_here(root) {
 		return
 	}
