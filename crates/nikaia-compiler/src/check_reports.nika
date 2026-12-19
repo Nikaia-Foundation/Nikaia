@@ -508,6 +508,31 @@ impl CheckState {
 		))
 	}
 
+	/// **`NK1244`: a pattern the build knows that does not compile**
+	/// (ADR-regex-v2 D4): `regex::compile("(")`. The build compiled it with
+	/// the engine the program runs, and the message is the engine's own.
+	fn a_known_pattern_that_does_not_compile(
+		ref mut self,
+		function: ref String,
+		said: ref String,
+		span: ref Span,
+	) sync {
+		let mut engine: String = "The engine says:"
+		for line in said.lines() {
+			engine.push_str(ref f"\n    {line}")
+		}
+		self.findings.push(CheckFinding {
+			severity: CheckSeverity::Error,
+			span: span.clone(),
+			code: "NK1244",
+			message: f"The pattern handed to `{function}` doesn't compile while the program is built.",
+			notes: [engine],
+			help: "Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.",
+			labels: [],
+			edit: null,
+		})
+	}
+
 	/// **`NK1244`: a build-time run that stopped as the program would**
 	/// (ADR-321 D1, D16): the same code stops the program the same way. In its own words, at the
 	/// place it stopped (`at`, a byte of this file, or -1) and, where that is a

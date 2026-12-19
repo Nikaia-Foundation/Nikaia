@@ -47,6 +47,8 @@ use nikaia_std::process;
 #[allow(unused_imports)]
 use nikaia_std::raw;
 #[allow(unused_imports)]
+use nikaia_std::regex;
+#[allow(unused_imports)]
 use nikaia_std::rt;
 #[allow(unused_imports)]
 use nikaia_std::simd;
@@ -258,6 +260,17 @@ mod raw_sinks_lowered {
 pub use raw_sinks_lowered::*;
 
 #[allow(unsafe_code)]
+mod regex_known_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/regex_known.rs");
+}
+#[allow(unused_imports)]
+pub use regex_known_lowered::*;
+
+#[allow(unsafe_code)]
 mod restart_policy_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -442,6 +455,10 @@ pub mod raw_sinks {
     #[allow(unused_imports)]
     pub use super::{is_plain, HtmlError, is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
 }
+pub mod regex_known {
+    #[allow(unused_imports)]
+    pub use super::{compiled_known};
+}
 pub mod restart_policy {}
 pub mod run_config {
     #[allow(unused_imports)]
@@ -537,4 +554,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "439b5e551ad139b19a0142e6f8493d6d0d13fcf25f8ee02158ca7184d91b88a8";
+pub const LOWERED_DIGEST: &str = "f3519104eb0e748c88f8761115a670a3eebbe4bccf745c25dee2d3a232825cd5";

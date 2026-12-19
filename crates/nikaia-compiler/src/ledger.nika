@@ -723,12 +723,12 @@ fn sync_of(value: ref String, n: i64) -> Sync throws {
 	if value.ends_with(")\"")
 		&& (value.starts_with("\"sync(") || value.starts_with("\"from("))
 		&& c.len() >= 8 {
-			let inside = slice(c, 6, c.len() - 2)
-			let name = inside.trim()
-			if name.len() > 0 {
-				return Sync::From(name.clone())
-			}
+		let inside = slice(c, 6, c.len() - 2)
+		let name = inside.trim()
+		if name.len() > 0 {
+			return Sync::From(name.clone())
 		}
+	}
 	throw Refused::Because(f"line {n}: `sync` is `true` (the source says so), `\"inferred\"` (the body implies it) or `\"sync(f)\"` (its lambda decides), not `{value}`")
 }
 
@@ -1101,8 +1101,9 @@ enum Piece {
 	/// `self: T`, `mut self: T`, `keep self: T`, or a bare type, which is the
 	/// receiver in the spelling before ADR-251.
 	Typed { ty: ref String, mutates: bool, kept: bool },
-	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10).
-	Named { name: ref String, ty: ref String, mutable: bool, kept: bool },
+	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10), or
+	/// `comptime name: T`, handed a value the build knows (ADR-333 D3).
+	Named { name: ref String, ty: ref String, mutable: bool, kept: bool, known: bool },
 }
 
 /// One entry of the bracket list: a type variable, and its bounds.
@@ -1152,13 +1153,16 @@ grammar SignatureText {
 		| SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 		| SELF -> { Piece::Owner { view: false, mutates: false, kept: false } }
 		| MUT n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: true, kept: false }
+			Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false }
 		}
 		| KEEP n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: true }
+			Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false }
+		}
+		| COMPTIME n:raw_ident COLON t:TYPE -> {
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true }
 		}
 		| n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: false }
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false }
 		}
 		| t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1188,6 +1192,7 @@ grammar SignatureText {
 	rule REF = "ref" not(WORD_CHAR) -> { }
 	rule MUT = "mut" not(WORD_CHAR) -> { }
 	rule KEEP = "keep" not(WORD_CHAR) -> { }
+	rule COMPTIME = "comptime" not(WORD_CHAR) -> { }
 	rule SELF = "self" not(WORD_CHAR) -> { }
 	rule COLON = ":" not(":") -> { }
 	rule TRAILING = "," -> { } | empty -> { }
@@ -1254,6 +1259,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 	let mut receiver_changes = false
 	let mut keeps: Vec[String] = []
 	let mut sourced: Vec[(String, String)] = []
+	let mut known: Vec[String] = []
 	let mut first = true
 	for part in parts.parts {
 		match part {
@@ -1283,9 +1289,12 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 					order.push(a_receiver())
 				}
 			}
-			Piece::Named { name, ty, mutable, kept } => {
+			Piece::Named { name, ty, mutable, kept, known: at_build } => {
 				if kept {
 					keeps.push(name.clone())
+				}
+				if at_build {
+					known.push(name.clone())
 				}
 				// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the
 				// text parameter a position parameter belongs to. Only a
@@ -1349,6 +1358,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 			config: config,
 			result: result,
 			pos_from: sourced,
+			comptime_params: known,
 		},
 		borrows: borrows,
 		mutates: receiver_changes,
@@ -1690,8 +1700,8 @@ fn whole_view(result: ref String) -> String? {
 		|| rest.starts_with("fn(")
 		|| rest.starts_with("fn (")
 		|| top_level_from(rest) >= 0 {
-			return null
-		}
+		return null
+	}
 	return f"{slice(c, 0, starts[0])}{rest}"
 }
 

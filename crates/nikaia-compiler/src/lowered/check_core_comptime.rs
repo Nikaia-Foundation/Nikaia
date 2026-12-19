@@ -254,7 +254,6 @@ pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
     let raised: Option<CheckRaised> = state.raised_bounds(world, bounds, span);
     let outside = state.flow.inside_a_comptime;
@@ -331,6 +330,15 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             said = refused;
         }
         state.flow.raised = kept;
+    }
+    if state.flow.wants_known_text {
+        match nikaia_std::index::or(match evaluated.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || BuildValue::Bool(false)) {
+            BuildValue::Text(ref text) => { state.flow.known_text = Some(nikaia_std::block::Text::from(text.to_string())); },
+            _ => { },
+        }
     }
     let before = state.findings.len() as i64;
     if want.is_some() {
@@ -690,4 +698,73 @@ pub(crate) fn check_core_a_maybe_comptime_read(state: &CheckState, world: &Check
 }
 
 pub(crate) fn check_core_maybe_comptime_refusal(parameter: &str, place: &str, span: &Span) -> CheckFinding { check_refusal("NK1305", span, format!("`{}` is a `comptime?` parameter, and {} has to be known while the program is built.", parameter, place), vec![format!("A call that hands `{}` a run-time value runs the function as written, where `{}` is a run-time value.", parameter, parameter)], Some(format!("Mark `{}` `comptime` to take only build-time values, or compute this with `let` while the program runs.", parameter))) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, callee: Option<&FnContract>, func: &Expr, args: &[Expr], span: &Span) {
+    let signature: Signature = match match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let symbol: winnow_grammar::Symbol = match func {
+        Expr::Path(path, _) => match match path.last().copied() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return },
+        Expr::Variable(written, _) => { let written = *written; written.copy_owned() },
+        _ => return,
+    };
+    let mut slot: i64 = 0;
+    for (parameter, _) in signature.params.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        if parameter == "self" { continue; }
+        let at_slot = slot;
+        slot = unsafe { nikaia_std::proven::add::<i64>(slot, 1) };
+        if !nikaia_std::list::contains(&signature.comptime_params, &parameter) || at_slot >= args.len() as i64 { continue; }
+        let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (at_slot) as usize) }, span);
+        let key_at = at.start as i64;
+        let outer = state.facts.comptime_values.remove(&key_at);
+        let from = state.findings.len() as i64;
+        let bounds: Vec<ConfigArg> = vec![];
+        let want: Option<Type> = None;
+        let wanted_before = state.flow.wants_known_text;
+        state.flow.wants_known_text = true;
+        state.flow.known_text = None;
+        check_core_comptime_binding(state, world, host, symbol, (want).as_ref(), unsafe { nikaia_std::proven::read(&args, (at_slot) as usize) }, &bounds, &at);
+        state.flow.wants_known_text = wanted_before;
+        let known: Option<String> = match state.flow.known_text.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        state.flow.known_text = None;
+        state.facts.comptime_values.remove(&key_at);
+        if outer.is_some() {
+            let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return };
+            state.facts.comptime_values.insert(key_at, kept);
+        }
+        let mut kept: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut i = from;
+        while i < state.findings.len() as i64 {
+            let one: CheckFinding = (*(&state.findings[nikaia_std::index::at(i)])).clone();
+            if one.code == "NK1127" || one.code == "NK1152" {
+                let mut said = one;
+                said.message = format!("The argument of the `comptime` parameter `{}` of `{}` can't be computed while the program is built.", parameter, key);
+                said.help = Some(format!("Hand `{}` a literal, a `comptime` or a call the build may run.", parameter));
+                if key == "regex::compile" { said.help = Some(String::from("Hand the pattern as a literal or a `comptime`, or compile a pattern known only while the program runs with `regex::dynamic`, which throws `regex::Error` where it does not compile.")); }
+                kept.push_in(said, nikaia_std::block::place::Block);
+            } else if one.code == "NK1166" || one.code == "NK1167" { kept.push_in(one, nikaia_std::block::place::Block); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        state.findings.truncate(nikaia_std::count::of(from));
+        let refused = !kept.is_empty();
+        for one in kept.iter() { state.findings.push(one.clone()); }
+        if refused || key != "regex::compile" { continue; }
+        let pattern = match known { Some(__nikaia_value) => __nikaia_value, None => continue };
+        match regex::dynamic(&pattern) {
+            Ok(_) => {},
+            Err(error) => { state.a_known_pattern_that_does_not_compile(key, &format!("{}", error), &at); },
+        };
+    }
+}
 

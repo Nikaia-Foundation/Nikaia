@@ -839,8 +839,8 @@ fn article_of(written: ref String) -> String {
 		|| first == 'i'
 		|| first == 'o'
 		|| first == 'u' {
-			return "an"
-		}
+		return "an"
+	}
 	return "a"
 }
 
@@ -1813,6 +1813,10 @@ pub struct Signature {
 	/// it a position of the text it hands for that one, and the ledger
 	/// writes it `p: text::Pos from a` (ADR-037 D8).
 	pub pos_from: Vec[(String, String)],
+	/// **The parameters written `comptime`** (ADR-333 D3): a caller hands
+	/// each a value the build knows, `regex::compile(comptime pattern: ref
+	/// String)`.
+	pub comptime_params: Vec[String],
 }
 
 impl Signature {
@@ -1825,6 +1829,7 @@ impl Signature {
 			config: [],
 			result: null,
 			pos_from: [],
+			comptime_params: [],
 		}
 	}
 
@@ -1870,6 +1875,9 @@ impl Signature {
 			} else if name == "self" {
 				inside.push_str(ref ty.text())
 			} else {
+				if self.comptime_params.contains(name) {
+					inside.push_str("comptime ")
+				}
 				if self.mutable.contains(name) {
 					inside.push_str("mut ")
 				} else if said && keeps.contains(name) && marked_keep(ty) {

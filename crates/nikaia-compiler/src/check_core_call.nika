@@ -1882,6 +1882,11 @@ fn check_core_call_named_call[H: CheckHost](
 	if !key.contains("::") && state.comptime_params.contains_key(key) {
 		check_core_value_copies(state, world, host, key, func, args, span)
 	}
+	// **A library's `comptime` parameter** (ADR-333 D3): `regex::compile`'s
+	// pattern (ADR-regex-v2 D3, D4).
+	if key.contains("::") && (callee?.signature?.comptime_params?.len() ?? 0) > 0 {
+		check_core_known_arguments(state, world, host, key, callee, func, args, span)
+	}
 	// **A parameter of code is a place, given what every caller hands it**
 	// (ADR-351 D1, D4).
 	let feeds = declared_here && !key.contains("::") && check_core_call_takes_code(callee)
