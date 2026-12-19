@@ -3419,7 +3419,8 @@ impl EmitState {
 		// **Where the container stays the caller's, `drain` empties it** (#564,
 		// ADR-views-v5 D3, D5): `drain(..)` neither takes the elements away nor hands
 		// out owned ones, and leaves the list empty in the caller's hands.
-		if name == "drain" && args.len() == 0 && receiver != null {
+		let own_drain = name == "drain" && self.emit_call_is_own_method(receiver)
+		if name == "drain" && args.len() == 0 && receiver != null && !own_drain {
 			let on = receiver ?? return
 			if self.stays_the_callers(world, scope.function, on)
 				|| self.facts.kept_drains.contains(node_key(on)) {
@@ -3639,7 +3640,7 @@ impl EmitState {
 			byte_copy = self.facts.byte_copies.contains(node_key(on))
 		}
 		let mut written = name.clone()
-		if name == "drain" && args.len() == 0 {
+		if name == "drain" && args.len() == 0 && !self.emit_call_is_own_method(receiver) {
 			written = "into_iter"
 		} else if name == "clone" && args.len() == 0 && byte_copy {
 			// **A copy of bytes is a `Bytes` of its own** (ADR-320 D11), from a
@@ -8414,6 +8415,16 @@ impl EmitState {
 			}
 		}
 		return []
+	}
+
+	/// **A method the program declares itself is called as declared** (#3621):
+	/// the call the checker resolved on `receiver` names a function of the
+	/// program's own ledger (`Bag::drain`), so no `std` method of that name is
+	/// written in its place.
+	fn emit_call_is_own_method(ref self, receiver: ref Expr?) -> bool {
+		let on = receiver ?? return false
+		let callee = self.facts.method_callees[node_key(on)] ?? return false
+		return self.own_contracts.functions.contains_key(callee)
 	}
 }
 

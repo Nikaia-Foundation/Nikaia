@@ -500,7 +500,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                     state.a_task_changes_an_outer_name(&name, span);
                     break;
                 }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let value = if run {
                 let tail = nikaia_std::index::or(match state.flow.lambda_tail.as_ref() {

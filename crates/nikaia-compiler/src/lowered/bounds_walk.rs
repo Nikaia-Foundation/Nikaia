@@ -2137,7 +2137,7 @@ pub(crate) fn bounding_range_of<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
             let d = match bounding_range(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let d1 = match d.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
             let d2 = match d.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if d1 < 1 { return None; }
+            if d1 < 1 || d2 < d1 { return None; }
             let mut x = nikaia_std::index::or(bounding_range(walk, lhs, facts, context, program, words, &mut &mut *ask), || Range::open());
             let ty = bounding_type_of(&walk, lhs, context, words);
             if ty.is_some() {

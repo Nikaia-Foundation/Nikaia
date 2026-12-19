@@ -3596,6 +3596,10 @@ pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &P
 
 pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String, depth: i64) -> bool {
     if written_of(expr) == "\"\"" { return true; }
+    match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); return walk.state.outside.empties.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(outside_source_named(func, words), || "".into())))); },
+        _ => { },
+    }
     let name = match raw_sink_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if walk.state.mut_empty.contains(nikaia_std::index::as_text(&name)) { return true; }
     if depth > 16 { return false; }
@@ -4511,7 +4515,7 @@ pub(crate) fn prover_i64_refuted_check(walk: &mut ProverWalk, goal: i64, term: i
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let mut always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let mut always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_none() { always = forced_overflow_values(&mut walk.arena, &scope.facts, term, &read, &mut *ask, &mut *model); }
     let values = match match always.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4573,7 +4577,7 @@ pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &s
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_some() {
         let values = nikaia_std::index::or(always, || collections::BTreeMap::new().into());
         walk.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` {} every time it is reached.", written, fails), notes: vec![format!("What is known before it rules the check out: {}.", shown(&values))], help: Some(help), warning: false, labels: vec![] });

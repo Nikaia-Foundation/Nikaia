@@ -1741,7 +1741,7 @@ pub(crate) fn reads_a_file(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, walk: &mut BufferWalk) {
     let (names, value, ty, made) = match stmt {
-        Stmt::Let { names, value, ty, .. } => (names, value, ty, made_here(names, value, (ty).as_ref(), span.start as i64, ask, &mut *unaliased, &walk)),
+        Stmt::Let { names, value, ty, mutable, .. } => { let mutable = *mutable; (names, value, ty, made_here(names, value, (ty).as_ref(), mutable, span.start as i64, ask, &mut *unaliased, &walk)) },
         _ => return,
     };
     let at = span.start as i64;
@@ -1777,6 +1777,18 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
             walk.held_bases = held_receivers(value, ask);
             origins = origins_of(value, ask, &mut *holes_of, &mut *unaliased, walk);
             walk.held_bases.clear();
+            let fixed_let = match stmt {
+                Stmt::Let { mutable, .. } => { let mutable = *mutable; !mutable },
+                _ => false,
+            };
+            let a_field = matches!(value, Expr::Field { .. });
+            if fixed_let && a_field && names.len() == 1 {
+                let held = lent_text_field(value, ask, &walk);
+                if held.is_some() {
+                    let no_callee: String = String::from("");
+                    origins.insert((nikaia_std::index::or(held, || 0), no_callee));
+                }
+            }
             if names.len() == 1 {
                 let held = nikaia_std::index::or_maybe(struct_made_by(value, ask, &mut *unaliased), || struct_made_here(value, ask));
                 if held.is_some() {
@@ -1834,7 +1846,8 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
 
 pub(crate) fn a_named_buffer(made: &Buffer) -> bool { matches!(made, Buffer::Named(_)) }
 
-pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Option<&Type>, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String, walk: &BufferWalk) -> Buffer {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Option<&Type>, mutable: bool, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String, walk: &BufferWalk) -> Buffer {
     if names.len() != 1 { return Buffer::None; }
     if ask.grown.contains(&node_key(value)) { return Buffer::Named(String::from("String")); }
     match value {
@@ -1851,6 +1864,8 @@ pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Opti
     if joins_text(value, ask, walk) { return Buffer::Named(String::from("String")); }
     let field_text = text_field_of_a_call(value, ask, &mut &mut *unaliased);
     if field_text.is_some() { return Buffer::Named(nikaia_std::index::or(field_text, || "".into())); }
+    let moved_text = text_moved_out_of_a_holder(value, mutable, ask, walk);
+    if moved_text.is_some() { return Buffer::Named(nikaia_std::index::or(moved_text, || "".into())); }
     let found = makes_a_buffer(value, &Asked { names: ask.names, own: ask.own, library: ask.library }, &mut &mut *unaliased);
     if a_named_buffer(&found) { return found; }
     let literal = matches!(value, Expr::LitStr { .. });
@@ -1874,15 +1889,15 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
         _ => { return None; },
     }
     let mut made: Option<String> = None;
-    for tail in tails.iter() {
-        if is_the_buffer(tail, ask, walk) { continue; }
-        if a_text_literal(tail) { continue; }
-        if a_lent_text(tail, ask, walk) { continue; }
+    for tail in tails {
+        if is_the_buffer(&tail, ask, walk) { continue; }
+        if a_text_literal(&tail) { continue; }
+        if a_lent_text(&tail, ask, walk) { continue; }
         let inner = match tail {
-            Expr::If { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
-            Expr::Match { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
-            Expr::Block(_, _) => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
-            _ => match made_here(names, tail, None, at, ask, &mut &mut *unaliased, walk) {
+            Expr::If { .. } => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
+            Expr::Match { .. } => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
+            Expr::Block(_, _) => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
+            _ => match made_here(names, &tail, None, false, at, ask, &mut &mut *unaliased, walk) {
                 Buffer::Named(ref buffer) => Some(nikaia_std::block::Text::from(buffer.to_string())),
                 _ => None,
             },
@@ -2049,6 +2064,36 @@ pub(crate) fn text_field_of_a_call(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_,
                 Ty::Named { .. } => text_of_a_field(&one.ty),
                 _ => None,
             };
+        }
+    }
+    None
+}
+
+#[inline(always)]
+pub(crate) fn text_moved_out_of_a_holder(value: &Expr, mutable: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {
+    let (field, whole) = match value {
+        Expr::Coalesce { value: inner, .. } => { let inner = nikaia_std::boxed::open(inner); (inner, false) },
+        Expr::Field { .. } => match mutable {
+            true => (value, true),
+            false => return None,
+        },
+        _ => return None,
+    };
+    let (base, name) = match field {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
+        _ => return None,
+    };
+    let local = match base {
+        Expr::Variable(bound, _) => { let bound = *bound; match local_of(ask.names.resolve(bound), walk) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+        _ => return None,
+    };
+    let held = match *nikaia_std::index::get(&walk.holders, &local.at) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let found = match *nikaia_std::index::get(&ask.own.types, held) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, held) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    for one in found.fields.iter() {
+        if AsRef::<str>::as_ref(&(one.name)) == AsRef::<str>::as_ref(&(name)) {
+            let optional = matches!(one.ty, Ty::Nullable(_));
+            if whole && optional { return None; }
+            return text_of_a_field(&one.ty);
         }
     }
     None

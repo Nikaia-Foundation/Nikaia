@@ -58,6 +58,33 @@ pub(crate) fn string_ty() -> Ty { Ty::Named { name: String::from("String"), args
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_arguments_a_bound_wants_string(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, var: &str) -> bool {
+    let wanted = match state.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let traits = match wanted.get(nikaia_std::index::as_text(&var)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut own_trait = false;
+    for trait_name in traits.iter() {
+        if !state.answers_for(world, "String", trait_name) { return false; }
+        if world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) && !state.answers_for(world, "str", trait_name) { own_trait = true; }
+    }
+    own_trait
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_owned_literals_bind(state: &CheckState, contract: &FnContract, args: &[Expr], bound: &mut collections::BTreeMap<String, Ty>) {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let arguments = call_arguments(signature);
+    let mut at: i64 = 0;
+    while ((at) as usize) < arguments.len() && ((at) as usize) < args.len() {
+        let var = check_arguments_var_name(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1);
+        if var.is_some() && a_text_literal_expr(unsafe { nikaia_std::proven::read(&args, (at) as usize) }) && state.facts.owned_texts.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }) as i64)) { bound.insert(nikaia_std::index::or(var, || "".into()), string_ty()); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -498,12 +525,20 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 Some(other) => { if *other == string_ty() { literal_wants = string_ty(); } },
             }
         }
+        let mut owned_by_bound = false;
+        if literal_var.is_some() && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if a_text_literal_expr(value) && check_arguments_a_bound_wants_string(&state, world, key, nikaia_std::index::or(literal_var.as_deref(), || "")) {
+                literal_wants = string_ty();
+                owned_by_bound = true;
+            }
+        }
         let a_lent_variable = check_arguments_a_var(&declared) && (own && (lent || declared.is_a_view()) || !own && lent && !declared.is_a_view());
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let array = state.array_literal(world, &found_here, &want, value, span);
-            if array.is_some() { found_here = nikaia_std::index::or(array, || found_here.clone().into()); } else { found_here = nikaia_std::index::or(state.text_literal(world, &literal_wants, value, kept), || nikaia_std::index::or(state.tuple_literal(world, &found_here, &literal_wants, value), || nikaia_std::index::or(state.tuple_list_literal(world, &found_here, &literal_wants, value), || found_here.clone().into()).into()).into()); }
-            if lent && a_text_literal_expr(value) { state.facts.owned_texts.remove(&(id_of(value) as i64)); }
+            if array.is_some() { found_here = nikaia_std::index::or(array, || found_here.clone().into()); } else { found_here = nikaia_std::index::or(state.text_literal(world, &literal_wants, value, kept || owned_by_bound), || nikaia_std::index::or(state.tuple_literal(world, &found_here, &literal_wants, value), || nikaia_std::index::or(state.tuple_list_literal(world, &found_here, &literal_wants, value), || found_here.clone().into()).into()).into()); }
+            if lent && !owned_by_bound && a_text_literal_expr(value) { state.facts.owned_texts.remove(&(id_of(value) as i64)); }
             if found_here.is_open() && an_integer_literal(value) && state.no_integer_is(world, &want) { found_here = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
         }
         if key == "Bytes::find" && at == 0 && check_arguments_a_byte_set(&found_here) { continue; }

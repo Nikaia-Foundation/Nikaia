@@ -2462,7 +2462,7 @@ impl EmitState {
             };
             for part in parts.iter() {
                 match part {
-                    Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                    Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                     Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                     Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                     _ => { return Ok(false); },
@@ -2511,13 +2511,17 @@ impl EmitState {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for part in parts.iter() {
             match part {
-                Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                 Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                 Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                 _ => { return None; },
             }
         }
         Some(format!("::<{}>", nikaia_std::block::Text::from(types.join(", "))))
+    }
+    pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {
+        if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) { return format!("{}<{}>", emit_cleaned(overlaps), name); }
+        name
     }
     pub(crate) fn emit_call_walks(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, func: &Expr, copy: &str) -> bool {
         match func {
