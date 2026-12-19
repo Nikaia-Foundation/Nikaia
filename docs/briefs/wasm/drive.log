@@ -1,0 +1,105 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika beb7c8d4)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika beb7c8d4)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4146/comments -F body=@<Brief queued: issue-4146, the brief, the footer>; write /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4146/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/wasm/issue-4146.md --dir docs/briefs/wasm
+would run: append <date> issue-4146 <seconds from /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.posted to its run.json, else duration_ms> to docs/briefs/wasm/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4146>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4146
+would run: append /home/user/Nikaia/docs/briefs/wasm/issue-4146.md to docs/briefs/wasm/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 12056
+BACKUP a48801ac and docs/briefs/wasm pushed to drive-backup/wasm
+SKIPPED #4146 issue-check: possible missing Needs #4148: #4148 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4146
+QUEUED-FLAG +#4147
+QUEUED-FLAG +#4148
+QUEUED-FLAG +#4151
+MERGE skipped before the next issue: develop red at 689c4291
+BINS a48801ac1c7c made
+builder done bbcad31a report /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.report.md cost 1.0366756000000001 turns 32
+COMMENT #4146 issue-4146
+BACKUP bbcad31a and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP bbcad31a and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS bbcad31a5ca1 made
+builder done 39fd8a54 report /home/user/Nikaia/docs/briefs/wasm/issue-4147.md.report.md cost 0.46333300000000005 turns 12
+BACKUP 39fd8a54 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 248 MB, 53171 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1271 MB, 51973 MB free: target/ledger-target/fast/incremental 1416 MB, 0 stale sandboxes
+MERGE 39fd8a54 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1281 MB, 50445 MB free: target/release/incremental 1426 MB, 1 stale sandboxes
+KNOWN timing 4 s
+BLAME develop red at 689c4291 run 50487033811 by (no commit of develop missing here)
+SUITE 39fd8a54 short checks green, develop red at 689c4291: pushed
+QUEUED 39fd8a54 on queue/wasm, 4 reports
+RELEASE ROWS none
+SUITE 39fd8a54 queued for the integration
+BACKUP 39fd8a54 and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 39fd8a54ca7a made
+builder done 4b78efcd report /home/user/Nikaia/docs/briefs/wasm/issue-4148.md.report.md cost 0.586051 turns 14
+COMMENT #4149 issue-4148
+BACKUP 4b78efcd and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 4b78efcd and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 4b78efcd1e75 made
+builder done 73bb7653 report /home/user/Nikaia/docs/briefs/wasm/issue-4151.md.report.md cost 1.0494008 turns 5
+BACKUP 73bb7653 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1198 MB, 50183 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.1 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1224 MB, 49878 MB free: target/ledger-target/fast/incremental 1369 MB, 0 stale sandboxes
+MERGE timing build 417s, round 1 build 0s, lower-std 283s, badges 1s, ledgers 466s, total 1169s
+MERGE d64bff10 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE d64bff10 pulled 50 commits
+CLEANUP after the ledgers freed 1126 MB, 49763 MB free: target/ledger-target/fast/incremental 1264 MB, 0 stale sandboxes
+MERGE d64bff10 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 49403 MB free: target/release/incremental 1369 MB, 1 stale sandboxes
+LOCAL tests c_library_method_takes_bytes
+KNOWN timing 4 s
+BLAME develop red at 7cd1db72 run 50515958861 by (no commit of develop missing here)
+SUITE d64bff10 short checks green, develop red at 7cd1db72: pushed
+QUEUED d64bff10 on queue/wasm, 6 reports
+RELEASE ROWS none
+SUITE d64bff10 queued for the integration
+BACKUP d64bff10 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49202 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 7cd1db72
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WATCH the driver 12056 ended with the container (uptime 275 s, its pid file 15206 s old): started again
+STARTED 1138
+RESUME d64bff10 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP d64bff10 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4149
+CLEANUP after the ledgers freed 1224 MB, 48968 MB free: target/ledger-target/fast/incremental 1369 MB, 0 stale sandboxes
+MERGE timing build 332s, round 1 build 0s, lower-std 250s, badges 3s, ledgers 392s, total 979s
+MERGE c5ecd95c re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE c5ecd95c pulled 3 commits
+BINS c5ecd95ca812 made
+builder done c5ecd95c report /home/user/Nikaia/docs/briefs/wasm/issue-4149.md.report.md cost 0.2817112 turns 3
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4149
+builder done c5ecd95c report /home/user/Nikaia/docs/briefs/wasm/issue-4149.md.report.md cost 0.1160844 turns 6
+FOUND issue-4149: Found: #4146, #4147 and #4148 are still open: their fixes (`ci: check that std builds for wasm32-unknown-unknown`, `ADR-284 D35 ...`, `ADR-2...
+FILED #4193 issue-4149
