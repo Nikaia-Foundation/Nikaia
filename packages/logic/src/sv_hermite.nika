@@ -292,7 +292,7 @@ fn sv_hermite_test_run(atoms: Vec[SvAtom], family: String, cases: i64, broken: b
 	book.log.learn([], hints)
 	let mut steps: Vec[SvStep] = []
 	let mut changed = !broken
-	for step in book.log.steps {
+	for step in book.log.steps.list() {
 		match step {
 			SvStep::Split(le, ge) => {
 				if !changed {
@@ -311,7 +311,7 @@ fn sv_hermite_test_run(atoms: Vec[SvAtom], family: String, cases: i64, broken: b
 			},
 		}
 	}
-	let v = sv_check(query, steps)
+	let v = sv_check(query, sv_steps_of(steps))
 	let verdict = if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
 	return f"{said}, {counted}, {verdict}"
 }

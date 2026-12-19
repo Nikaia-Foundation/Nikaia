@@ -1893,7 +1893,7 @@ fn sv_xor_test_verdict(rest: Vec[SvStep]) -> String {
 	for step in rest {
 		steps.push(step.clone())
 	}
-	let v = sv_check(sv_xor_test_query(), steps)
+	let v = sv_check(sv_xor_test_query(), sv_steps_of(steps))
 	return if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
 }
 
@@ -1973,7 +1973,7 @@ fn sv_xor_test_gathered(rest: Vec[SvStep]) -> String {
 	for step in rest {
 		steps.push(step.clone())
 	}
-	let v = sv_check(sv_xor_test_spelled(), steps)
+	let v = sv_check(sv_xor_test_spelled(), sv_steps_of(steps))
 	return if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
 }
 
@@ -2043,7 +2043,7 @@ test "a gathered XOR one of whose clauses is subsumed is accepted" {
 		SvStep::XorSum([8, 9]),
 		SvStep::XorClause([], [10]),
 	]
-	let v = sv_check(sv_xor_test_subsumed(), steps)
+	let v = sv_check(sv_xor_test_subsumed(), sv_steps_of(steps))
 	assert(v.ok)
 }
 
@@ -2055,7 +2055,7 @@ test "a gathered XOR whose short clause forbids only what others did is rejected
 		steps.push(SvStep::Input(c as u32))
 	}
 	steps.push(SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 3, 8]))
-	let v = sv_check(q, steps)
+	let v = sv_check(q, sv_steps_of(steps))
 	assert(v.reason == "xor gather: clause 8 forbids no assignment not forbidden before")
 }
 

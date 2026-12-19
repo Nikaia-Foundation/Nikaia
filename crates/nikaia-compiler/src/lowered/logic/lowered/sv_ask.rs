@@ -85,7 +85,7 @@ pub(crate) fn sv_ask_fm_kind(arena: &TermArena, facts: &[i64], goal: i64, fm: &L
 pub(crate) fn sv_ask_new_kind(arena: &TermArena, facts: &[i64], goal: i64, new: &SvDriven) -> &'static str {
     match new {
         SvDriven::Proved(_, steps) => {
-            let read = match sv_log_of(&sv_log_text(steps)) { Some(__nikaia_value) => __nikaia_value, None => panic("sv_ask: the new engine's log does not read back") };
+            let read = match sv_log_of(&sv_log_text(&steps.list())) { Some(__nikaia_value) => __nikaia_value, None => panic("sv_ask: the new engine's log does not read back") };
             if !sv_log_verified(arena, facts, goal, &read) { panic("sv_ask: the new engine's log does not check"); }
             return "proved";
         },
@@ -106,7 +106,7 @@ pub(crate) fn sv_ask_new_kind(arena: &TermArena, facts: &[i64], goal: i64, new: 
 pub fn sv_log_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvStep]) -> bool {
     let mut why = lg_why();
     let cnf = match sv_cnf(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    sv_check(&cnf.query, log).ok
+    sv_check(&cnf.query, &sv_steps_of(log)).ok
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -285,7 +285,7 @@ pub const SV_TRIMMED_PREFIX: &str = "st:";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_log_trimmed(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvStep]) -> Option<Vec<SvStep>> {
+pub fn sv_log_trimmed(arena: &TermArena, facts: &[i64], goal: i64, log: &SvSteps) -> Option<Vec<SvStep>> {
     let mut why = lg_why();
     let cnf = match sv_cnf(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     sv_trim(&cnf.query, log)

@@ -626,8 +626,8 @@ pub(crate) fn sv_omega_test_run(title: &str, names: &[String], atoms: &[SvAtom],
             }
             hints.push(c.id);
             book.learn(vec![], hints);
-            let steps = if how == "" { book.log.steps.copy_owned() } else { sv_omega_test_broken(&book.log.steps, how) };
-            let v = sv_check(&query, &steps);
+            let steps = if how == "" { book.log.steps.list() } else { sv_omega_test_broken(&book.log.steps.list(), how) };
+            let v = sv_check(&query, &sv_steps_of(&steps));
             let said = if v.ok { String::from("checked") } else { format!("rejected at {}: {}", v.step, v.reason) };
             out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: conflict; {}; {}\n", label, sv_omega_test_kinds(&steps), said)));
         },
