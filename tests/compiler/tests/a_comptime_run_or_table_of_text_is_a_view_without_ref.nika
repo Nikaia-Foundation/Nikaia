@@ -1,4 +1,4 @@
-// Known defect: comptime text and runs without `ref` are refused (D15, D11) (#3719)
+// Regression: comptime text and runs without `ref` are views (ADR-views-v5 D15, D11) (#3719)
 //
 // A `comptime` declared `Array[T]` is a view of data the build fixed, and a
 // `comptime` `String` a view of text, wherever it stands in the declared type
