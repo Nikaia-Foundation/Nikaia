@@ -1,10 +1,12 @@
 // Known defect: A build-time `members[S](..; name: f)` infers the whole package once per call, so `lower-std` of the compiler package does not finish (#3600)
 // The program that computes a `name:` function's answers holds only what
-// that function and its structs reach (ADR-321 D4). Three words of `wire_name`
-// name nothing of the package: `meta::Attribute` is std's, the `field` it is
-// placed on is a word of the attribute, and `.attribute(..)` is a method, which
-// no free item answers. So `Attribute`, the rule `field` and the function
-// `attribute` stay out of it, and an edit to `other`, which only they call,
+// that function and its structs reach (ADR-321 D4). Five of its words name
+// nothing of the package: `meta::Attribute` is std's, the `field` it is placed
+// on is a word of the attribute, `.attribute(..)` is a method, which no free
+// item answers, the `Struct` the run's turn is bound by is a kind, no variant,
+// and `use std::text`, kept always, names std's module. So `Attribute`, the
+// rule `field`, the function `attribute`, the enum `Shape` and the function
+// `text` stay out of it, and an edit to `Inner`, which only they hold,
 // finds the run's program built and starts no `rustc`. A wrapper `rustc` first
 // on `PATH` logs each start; the first check may ask, the second asks nothing.
 use std::env
@@ -36,24 +38,25 @@ fn checked(nikaia: String, tmp: ref fs::Root, path: String) -> i64 throws {
 	return log.lines().count()
 }
 
-/// The program, with `other` answering `answer` after this run's `stamp` (all of
-/// one width, so no offset moves, and new to the cache in each run).
+/// The program, with `answer` after this run's `stamp` in the name of a field of
+/// `Inner` (all of one width, so no offset moves, and new to the cache in each
+/// run): a field's name is in every program that holds the struct.
 fn program(stamp: String, answer: i64) -> String {
 	let head = [
+		"use std::text",
+		"fn text() -> i64 sync {",
+		"\treturn Inner {}.n",
+		"}",
 		"@meta::Attribute(field)",
 		"pub struct Wire { value: String }",
 		"struct Point { x: i64, @Wire(\"why\") y: i64 = 0, }",
-		"struct Attribute { id: i64 }",
-		"impl Attribute {",
-		"\tfn more(self) -> i64 sync {",
-		"\t\treturn self.id + other()",
-		"\t}",
-		"}",
+		"struct Attribute { id: Inner }",
 		"fn attribute() -> i64 sync {",
-		"\treturn other()",
+		"\treturn Inner {}.n",
 		"}",
+		"enum Shape { Struct(Inner), Plain }",
 		"grammar Other {",
-		"\tentry rule field -> i64 = \"a\" -> { other() }",
+		"\tentry rule field -> i64 = \"a\" -> { Inner {}.n }",
 		"}",
 		"fn wire_name(f: meta::Field) -> String? {",
 		"\treturn f.attribute(Wire)?.value ?? f.name",
@@ -70,12 +73,15 @@ fn program(stamp: String, answer: i64) -> String {
 		"}",
 		"fn main() throws {",
 		"\tlet p: Point = J::point(\"{\\\"x\\\":1,\\\"why\\\":2}\")",
-		"\tprintln(f\"{p.x} {p.y} {Attribute { id: 0 }.more()} {attribute()} {Other::field(\"a\")}\")",
+		"\tlet shape = match Shape::Struct(Inner {}) {",
+		"\t\tShape::Struct(inner) => inner.n,",
+		"\t\tShape::Plain => 0,",
+		"\t}",
+		"\tprintln(f\"{p.x} {p.y} {Attribute { id: Inner {} }.id.n} {attribute()} {Other::field(\"a\")} {shape} {text()}\")",
 		"}",
-		"fn other() -> i64 sync {",
-		"\treturn ",
+		"struct Inner { n: i64 = 1, m",
 	].join("\n")
-	return f"{head}1{stamp}{answer}\n}}\n"
+	return f"{head}{stamp}{answer}: i64 = 0 }}\n"
 }
 
 fn main() throws {
