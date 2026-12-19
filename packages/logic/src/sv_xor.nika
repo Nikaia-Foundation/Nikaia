@@ -748,7 +748,16 @@ impl SvSat {
 			}
 			c += 1
 		}
-		// Every row is checked once before the first decision.
+		// The masks take what is assigned already - the units of a CDCL(T)
+		// search come before its XORs - and every row is checked once
+		// before the first decision.
+		let mut d = 0
+		while d < self.gauss.c_col0.len() {
+			if self.gauss.c_dense[d] {
+				self.xor_take_assigned(d)
+			}
+			d += 1
+		}
 		let mut r = 0
 		while r < self.gauss.kind.len() {
 			self.xor_enqueue(r as u32)
@@ -1378,7 +1387,6 @@ impl SvSat {
 				return if found >= 0 { found } else { -1 }
 			}
 		}
-		return -1
 	}
 
 	/// Whether the queue and the masks have seen everything.

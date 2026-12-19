@@ -111,7 +111,10 @@ impl SvTseitin {
     pub(crate) fn parts(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<SvParts> {
         match arena.at(id) {
             SolverTerm::And(ref items) => Some(SvParts { conjunction: true, lits: match self.lits(arena, items, why) { Some(__nikaia_value) => __nikaia_value, None => return None } }),
-            SolverTerm::Or(ref items) => Some(SvParts { conjunction: false, lits: match self.lits(arena, items, why) { Some(__nikaia_value) => __nikaia_value, None => return None } }),
+            SolverTerm::Or(ref items) => {
+                let same = match self.equivalence(arena, items, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if same >= 0 { Some(SvParts { conjunction: true, lits: vec![same] }) } else { Some(SvParts { conjunction: false, lits: match self.lits(arena, items, why) { Some(__nikaia_value) => __nikaia_value, None => return None } }) }
+            },
             SolverTerm::Le(a, b) => {
                 let d = match self.difference(arena, a, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 Some(match self.single(d, false) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) })
@@ -147,6 +150,40 @@ impl SvTseitin {
                 None
             },
         }
+    }
+    pub(crate) fn equivalence(&mut self, arena: &TermArena, items: &[i64], why: &mut LgWhy) -> Option<i64> {
+        if items.len() != 2 { return Some(-1); }
+        let first = match arena.at(*unsafe { nikaia_std::proven::read(&items, (0) as usize) }) {
+            SolverTerm::And(xs) => xs,
+            _ => return Some(-1),
+        };
+        let second = match arena.at(*unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
+            SolverTerm::And(ys) => ys,
+            _ => return Some(-1),
+        };
+        if first.len() != 2 || second.len() != 2 { return Some(-1); }
+        let p = match self.lit(arena, *unsafe { nikaia_std::proven::read(&first, (0) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let q = match self.lit(arena, *unsafe { nikaia_std::proven::read(&first, (1) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if p < 0 || q < 0 || p / 2 == q / 2 { return Some(-1); }
+        let r = match self.lit(arena, *unsafe { nikaia_std::proven::read(&second, (0) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let s = match self.lit(arena, *unsafe { nikaia_std::proven::read(&second, (1) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let np = sv_cnf_not(p);
+        let nq = sv_cnf_not(q);
+        if !(r == np && s == nq) && !(r == nq && s == np) { return Some(-1); }
+        let col = match self.vars.column(&format!("def#{}", self.definitions)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        self.definitions += 1;
+        let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        self.atoms.push(SvAtom { row: SvRow { cols: vec![col], ks: vec![1], constant: 0 }, rel: SvRel::Le });
+        self.definition.push(true);
+        let d = sv_lit(a, false);
+        let lp = u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let lq = u32::try_from(q).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        for wrong in [vec![d, lp, lq], vec![d ^ 1u32, lp ^ 1u32, lq], vec![d ^ 1u32, lp, lq ^ 1u32], vec![d, lp ^ 1u32, lq ^ 1u32]] {
+            let mut clause = wrong;
+            clause.sort();
+            self.clauses.push(clause);
+        }
+        Some(d as i64)
     }
     pub(crate) fn single(&mut self, row: SvRow, strict: bool) -> Option<SvParts> {
         let l = match self.atom(row, strict) { Some(__nikaia_value) => __nikaia_value, None => return None };
