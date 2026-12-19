@@ -86,6 +86,11 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
     }
     for (name, _) in ledger.traits.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[trait.\"{}\"]\n", name)); };
+        let supers: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.trait_supers, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !supers.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("supertraits = [{}]\n", quoted_all(&supers))); }; }
         let params = match *nikaia_std::index::get(&ledger.trait_params, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
             let (param, bounds) = p;
@@ -112,6 +117,8 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }
     if contract.twin_of != "" { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("twin_of = \"{}\"\n", contract.twin_of)); }; }
+    if contract.rust_signature != "" { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("rust = \"{}\"\n", contract.rust_signature)); }; }
+    if contract.default_body { out.push_str("default = true\n"); }
     match &contract.sync_claim {
         Sync::Asserted => { out.push_str("sync = true\n"); },
         Sync::Inferred => { out.push_str("sync = \"inferred\"\n"); },

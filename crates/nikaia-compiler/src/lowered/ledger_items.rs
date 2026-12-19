@@ -38,6 +38,19 @@ pub fn impl_parameters(words: &winnow_grammar::InternerContext, target: &Type, d
     out
 }
 
+pub fn impl_declared_parameters(words: &winnow_grammar::InternerContext, generics: &[GenericParam], target: &Type, declared: &collections::BTreeSet<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    out.reserve(generics.iter().size_hint().0); for g in generics.iter() { out.push(nikaia_std::block::Text::from(words.resolve(g.name).to_string())); }
+    for name in impl_parameters(words, target, declared) { if !nikaia_std::list::contains(&out, &name) { out.push(name); } }
+    out
+}
+
+pub fn impl_head_bounds(generics: &[GenericParam], bounds: &[GenericParam]) -> Vec<GenericParam> {
+    let mut out: Vec<GenericParam> = generics.copy_owned();
+    out.extend(bounds.iter().cloned());
+    out
+}
+
 #[inline(always)]
 pub(crate) fn ledger_items_twin_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute]) -> String {
     for attribute in attributes.iter() {
@@ -314,9 +327,9 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]
                     computed_defaults(&mut defaults, &entry.key, u, i, None, view, &item.node);
                     ledger.functions.insert(entry.key, entry.contract);
                 },
-                Item::Impl { trait_name, target, methods, trait_args, .. } => {
+                Item::Impl { trait_name, target, methods, trait_args, generics, .. } => {
                     let trait_name = *trait_name;
-                    let outer: collections::BTreeSet<String> = impl_parameters(view.words, target, &declared).iter().cloned().collect();
+                    let outer: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &declared).iter().cloned().collect();
                     let itself = written_ty(view.words, view.aliases, target).parameterise(&outer);
                     let as_written = written_ty(view.words, view.aliases, target).shown();
                     let target = view.text(target.name);
@@ -326,7 +339,12 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]
                             let trait_text = view.text(name);
                             if !trait_args.is_empty() {
                                 let args: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match trait_args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { written_ty(view.words, view.aliases, a).shown() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                ledger.impl_keys.insert(format!("{} for {}", trait_text, target), format!("{}[{}] for {}", trait_text, nikaia_std::block::Text::from(args.join(", ")), as_written));
+                                let mut head = String::from(""); #[allow(clippy::redundant_locals)] let args = args;
+                                if !generics.is_empty() {
+                                    let own: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { view.text(g.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                                    head = format!("[{}] ", nikaia_std::block::Text::from(own.join(", ")));
+                                }
+                                ledger.impl_keys.insert(format!("{} for {}", trait_text, target), format!("{}{}[{}] for {}", head, trait_text, nikaia_std::block::Text::from(args.join(", ")), as_written));
                             }
                             ledger.implementations.entry(String::from(trait_text)).or_default().insert(nikaia_std::block::Text::from(target.to_string()));
                         },

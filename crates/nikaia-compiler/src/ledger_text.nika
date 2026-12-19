@@ -144,6 +144,11 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 	// needs - *this name is a trait*. Its methods are the `fn` entries above.
 	for (name, _) in ledger.traits {
 		out.push_str(f"\n[trait.\"{name}\"]\n")
+		// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1).
+		let supers: Vec[String] = ledger.trait_supers[name]?.clone() ?? []
+		if supers.len() > 0 {
+			out.push_str(f"supertraits = [{quoted_all(supers)}]\n")
+		}
 		// **And a generic trait's parameters, each with its bounds, in
 		// order** (ADR-generic-traits-v1 D8): `params = ["T", "K: Ord"]`.
 		let params = ledger.trait_params[name] ?? continue
@@ -178,6 +183,14 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	// **A consuming twin names the method it lowers** (ADR-text-representation-v2 D43).
 	if contract.twin_of != "" {
 		out.push_str(f"twin_of = \"{contract.twin_of}\"\n")
+	}
+	// **A described Rust trait method's Rust signature, and whether the trait
+	// gives it a body** (ADR-rust-traits-v1 D1).
+	if contract.rust_signature != "" {
+		out.push_str(f"rust = \"{contract.rust_signature}\"\n")
+	}
+	if contract.default_body {
+		out.push_str("default = true\n")
 	}
 	// `true` is the promise the source made, `"inferred"` the one the body
 	// implies, and `sync(f)` the source's own word (ADR-288 D4). Absent is

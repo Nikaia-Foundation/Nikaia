@@ -94,7 +94,7 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
             let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, t) = __nikaia_item; 
-                if n < given.len() as i64 {
+                if n < given.len() as i64 && !(*(&given[nikaia_std::index::at(n)])).is_unknown() {
                     let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
                     bind(&pattern, (&given[nikaia_std::index::at(n)]), bound);
                 }
@@ -108,13 +108,18 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
             if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
             let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut wanted: Vec<Ty> = vec![];
-            wanted.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() {
+            let mut differs = false;
+            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, t) = __nikaia_item; 
                 let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
-                wanted.push(substitute(&pattern, &bound));
-            }
+                let one = substitute(&pattern, &bound);
+                if n >= given.len() as i64 { differs = true; } else if !(*(&given[nikaia_std::index::at(n)])).is_unknown() && ty_shown(&one) != ty_shown((&given[nikaia_std::index::at(n)])) { differs = true; }
+                wanted.push(one);
+            } } } }
+            if (wanted.len() as i64) != given.len() as i64 { differs = true; }
             let wanted_text = shown_listed(&wanted);
             let given_text = shown_listed(&given);
-            if wanted_text != given_text && !wanted_text.contains('$') && !given_text.contains('$') { unmet.push((view.text(g.name), view.text(*b), wanted_text, given_text)); }
+            if differs && !wanted_text.contains('$') && !given_text.contains('$') { unmet.push((view.text(g.name), view.text(*b), wanted_text, given_text)); }
         } } } }
     }
 }
@@ -139,7 +144,7 @@ pub(crate) fn impl_arguments(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
 pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
     for item in view.items.iter() {
         match &item.node {
-            Item::Impl { trait_name: written, target, trait_args, .. } => {
+            Item::Impl { trait_name: written, target, trait_args, generics, .. } => {
                 let written = *written;
                 let named = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if trait_args.is_empty() || view.text(named) != trait_name { continue; }
@@ -149,7 +154,7 @@ pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                     _ => continue,
                 };
                 if head_base != base { continue; }
-                let parameters: collections::BTreeSet<String> = impl_parameters(view.words, target, &collections::BTreeSet::new()).iter().cloned().collect();
+                let parameters: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &collections::BTreeSet::new()).iter().cloned().collect();
                 let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
                 bind(&head.parameterise(&parameters), held, &mut slots);
                 let mut out: Vec<Ty> = vec![];
@@ -164,13 +169,14 @@ pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 
 #[inline(always)]
 pub(crate) fn impl_arguments_written(written: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
-    let (trait_part, head_part) = match written.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let (own, key) = impl_key_brackets(written);
+    let (trait_part, head_part) = match key.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let head = typed(head_part, &collections::BTreeSet::new());
     let head_args = match head {
         Ty::Named { ref args, .. } => args.copy_owned(),
         _ => return None,
     };
-    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut parameters: collections::BTreeSet<String> = own.iter().cloned().collect();
     for a in head_args.iter() {
         match a {
             Ty::Named { name, args, .. } => { if args.is_empty() && !name.contains("::") && !is_offered(name) { parameters.insert(nikaia_std::block::Text::from(name.to_string())); } },

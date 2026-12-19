@@ -102,6 +102,7 @@ pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item
         Item::Fn { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Struct { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Trait { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
+        Item::Impl { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         _ => { },
     }
     out
@@ -112,6 +113,7 @@ pub(crate) fn bounds_of(names: &winnow_grammar::InternerContext, item: &Item, tr
         Item::Fn { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Struct { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Trait { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Impl { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         _ => { },
     }
 }

@@ -1259,10 +1259,16 @@ grammar! {
         // `impl Summarize for User` gives it a trait's. The trait name comes
         // first and the `for` is what tells the two apart, so the grammar reads
         // a name and only then finds out which form it was in.
+        //
+        // **An impl may declare its own parameters**
+        // ([ADR-rust-traits-v1](../../../../docs/specification/adr/adr-rust-traits-v1.md)
+        // D4): `impl[I: Stream] Parser[I] for Fixed`, with the reading a
+        // function's brackets have.
         rule impl_item -> Item =
-            KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
+            KW_IMPL generics:generic_list? first:impl_type rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
+                let generics = generics.unwrap_or_default();
                 // **The trait's arguments are the first type's**
                 // ([ADR-generic-traits-v1](../../../../docs/specification/adr/adr-generic-traits-v1.md)
                 // D2): `impl Store[T] for Shelf[T]` names `Store` with `[T]`.
@@ -1270,7 +1276,7 @@ grammar! {
                     Some(t) => (Some(first.0.name), first.0.generics, t),
                     None => (None, Vec::new(), first),
                 };
-                Item::Impl { trait_name, target, methods, words, bounds, trait_args }
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics }
             }
 
         rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }

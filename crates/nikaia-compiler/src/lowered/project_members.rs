@@ -651,6 +651,7 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
         }
     }
     for (name, _) in ledger.types.iter() { own.described.insert(nikaia_std::block::Text::from(name.to_string())); }
+    for (name, _) in ledger.traits.iter() { own.described.insert(nikaia_std::block::Text::from(name.to_string())); }
     let from = nikaia_std::index::or(nikaia_std::fs::path::parent(&(hand)), || nikaia_std::fs::path::clone(&(root)).into());
     for (file, recorded) in ledger.sources.iter() {
         let bytes = match fs::read(&nikaia_std::fs::path::join(&(from), std::path::Path::new(&(file))), &fs::Root::Anywhere).await {

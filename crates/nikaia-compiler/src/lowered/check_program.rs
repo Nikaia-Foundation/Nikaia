@@ -40,9 +40,12 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
-    let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for name in host.impl_parameters(target) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
+    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    for name in host.impl_parameters(target) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
+    let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    for name in names.into_iter() {
         let mut traits: Vec<String> = vec![];
         for written in bounds.iter() {
             if world.words.resolve(written.name) == name {
@@ -91,7 +94,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                 state.an_extern_struct(world, &item.node, &item.span);
             },
             Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
-            Item::Impl { target, methods, trait_name, bounds, .. } => {
+            Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
                 if trait_name.is_some() {
@@ -107,7 +110,8 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                     state.a_trait_nothing_declares(&world.here, world, &written, &item.span);
                 }
                 let inherent = trait_name.is_none() && target.generics.is_empty();
-                check_program_impl(state, world, host, target, methods, bounds, inherent);
+                let head = impl_head_bounds(generics, bounds);
+                check_program_impl(state, world, host, generics, target, methods, &head, inherent);
                 state.inside_a_drop = false;
             },
             Item::Test { body, .. } => { check_program_body(state, world, host, body); },

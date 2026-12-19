@@ -186,9 +186,10 @@ impl CheckState {
         for item in world.here.items.iter() {
             match &item.node {
                 Item::Fn { .. } => { self.bounds_declared_by(world, &item.node, None, &vec![]); },
-                Item::Impl { target, methods, bounds, .. } => {
+                Item::Impl { target, methods, bounds, generics, .. } => {
                     let named = world.here.text(target.name);
-                    for method in methods.iter() { self.bounds_declared_by(world, &method.node, Some(&named), bounds); }
+                    let head = impl_head_bounds(generics, bounds);
+                    for method in methods.iter() { self.bounds_declared_by(world, &method.node, Some(&named), &head); }
                 },
                 _ => { },
             }

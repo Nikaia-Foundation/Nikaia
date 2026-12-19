@@ -124,6 +124,15 @@ fn item_names(
 	root_at: fn(ref String) -> i64 sync,
 	mut found: Walked,
 ) {
+	// **A trait named by a path is a reach into its crate too**
+	// (ADR-rust-traits-v1 D2): `impl shapes::Area for Square` needs the
+	// crate described as much as a call into it does.
+	for name in trait_paths(item, names) {
+		let unaliased_name = unaliased(name)
+		if unaliased_name.contains("::") {
+			found.seen.push(named_at(unaliased_name, span))
+		}
+	}
 	match item {
 		Item::Fn { args, ret_type, body, .. } => {
 			for arg in args {
@@ -144,6 +153,95 @@ fn item_names(
 		}
 		else => {}
 	}
+}
+
+/// **The traits an item names**, as written (ADR-rust-traits-v1 D2): the
+/// trait of an `impl`, and each bound its brackets or its slots write. A
+/// method's own brackets are the method's item, met when the walk reaches it.
+fn trait_paths(item: ref Item, names: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	match item {
+		Item::Fn { generics, .. } => bounds_into(generics, names, out),
+		Item::Trait { generics, .. } => bounds_into(generics, names, out),
+		Item::Impl { trait_name, bounds, generics, .. } => {
+			match trait_name {
+				null => {},
+				written => out.push(names.resolve(written).clone()),
+			}
+			bounds_into(generics, names, out)
+			bounds_into(bounds, names, out)
+		},
+		else => {},
+	}
+	return out
+}
+
+fn bounds_into(
+	generics: ref Vec[GenericParam],
+	names: ref winnow_grammar::InternerContext,
+	mut out: Vec[String],
+) {
+	for generic in generics {
+		for bound in generic.bounds {
+			out.push(names.resolve(bound).clone())
+		}
+	}
+}
+
+/// **A trait of a described crate that its description does not hold**
+/// (ADR-rust-traits-v1 D2): `impl shapes::Volume for Box` where
+/// `contracts/shapes.contracts` has no `[trait."shapes::Volume"]` is
+/// `NK2504`, once per trait, naming `nikaia describe`. A crate with no
+/// description at all is the crate's `NK2504`, once for the crate, and not
+/// repeated here; a head the manifest does not declare is not this
+/// refusal's business.
+pub fn foreign_traits_refused(
+	program: ref Program,
+	names: ref winnow_grammar::InternerContext,
+	declared: ref collections::BTreeSet[String],
+	described: ref collections::BTreeSet[String],
+	descriptions: ref Ledger,
+) -> Vec[CheckFinding] {
+	let mut out: Vec[CheckFinding] = []
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		let mut written: Vec[(String, Span)] = []
+		for name in trait_paths(item.node, names) {
+			written.push((name, item.span.clone()))
+		}
+		match item.node {
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					for name in trait_paths(method.node, names) {
+						written.push((name, method.span.clone()))
+					}
+				}
+			},
+			else => {},
+		}
+		for (name, span) in written {
+			let (head, _) = name.split_once("::") ?? continue
+			if !declared.contains(head) || !described.contains(head) || met.contains(name) {
+				continue
+			}
+			met.insert(name.clone())
+			if descriptions.traits.contains_key(name) {
+				continue
+			}
+			let notes: Vec[String] = [
+				f"`contracts/{head}.contracts` describes `{head}`, but holds no `[trait.\"{name}\"]` entry.",
+				"Nikaia needs a Rust trait's parameters, supertraits and methods, each method with its signature, before an `impl` or a bound can name it.",
+			]
+			out.push(check_refusal(
+				"NK2504",
+				span,
+				f"`{name}` is a trait of `{head}` that its description does not hold.",
+				notes,
+				f"Run `nikaia describe {head}`, and add the trait's entry to `contracts/{head}.contracts` where the draft lacks it.",
+			))
+		}
+	}
+	return out
 }
 
 // A written type may name a crate too - `hyper_shim::Handle` in a parameter is

@@ -1957,6 +1957,15 @@ pub struct FnContract {
 	/// twin's `twin_of`; never written into a ledger. Empty where it has
 	/// none.
 	pub twin: String,
+	/// **A described Rust trait method's Rust signature, as recorded**
+	/// (ADR-rust-traits-v1 D1): `rust = "fn area(&self) -> f64"` on
+	/// `shapes::Area::area`, which the emitter writes the Rust impl from
+	/// (D7). Empty for every other function.
+	pub rust_signature: String,
+	/// **The Rust trait gives this method a body** (ADR-rust-traits-v1 D1,
+	/// D3): `default = true`, so an impl may leave it out. `false` for every
+	/// other function.
+	pub default_body: bool,
 	/// What the entry claims about `sync` (Part II 12.1). `sync` is a word
 	/// this language reserves, so it cannot name the field.
 	pub sync_claim: Sync,
@@ -2147,6 +2156,8 @@ impl FnContract {
 			public: false,
 			twin_of: "",
 			twin: "",
+			rust_signature: "",
+			default_body: false,
 			sync_claim: Sync::No,
 			fails_with: [],
 			throws_from: [],
@@ -2358,6 +2369,11 @@ pub struct Ledger {
 	/// trait table's `params` (Part III 13.5); a consumer reads it to put a
 	/// bound's arguments in place of the trait's parameters (D7).
 	pub trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// **A described Rust trait's supertraits, as written**
+	/// (ADR-rust-traits-v1 D1): `supertraits = ["shapes::Named"]` of
+	/// `[trait."shapes::Area"]`. Absent for a trait that names none, and for
+	/// every Nikaia trait.
+	pub trait_supers: collections::BTreeMap[String, Vec[String]],
 	/// **An `impl` of a generic trait, keyed with its arguments as written**
 	/// (ADR-generic-traits-v1 D8): `Store[T] for Shelf[T]` under `Store for
 	/// Shelf`, the pair `implementations` holds. Absent for an `impl` of a
@@ -2381,6 +2397,7 @@ impl Ledger {
 			traits: collections::BTreeMap(),
 			implementations: collections::BTreeMap(),
 			trait_params: collections::BTreeMap(),
+			trait_supers: collections::BTreeMap(),
 			impl_keys: collections::BTreeMap(),
 		}
 	}

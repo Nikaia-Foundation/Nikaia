@@ -175,6 +175,7 @@ pub fn list(value: &str) -> Result<Vec<String>, nikaia_std::error::Thrown<Refuse
     Ok(list_at(value, "")?)
 }
 
+#[inline(always)]
 pub(crate) fn list_at(value: &str, at: &str) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     if value == "[]" { return Ok(vec![]); }
     let entries = match nikaia_std::grammar::parse(&*value, LedgerValue::parse_list()) {
@@ -286,7 +287,10 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "supertraits" {
+                    let supers = entries(value, n)?;
+                    if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
+                } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
             },
             LedgerLine::Unterminated => { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unterminated section header", n)), &"read")); },
             LedgerLine::Bad(text) => {
@@ -355,10 +359,18 @@ pub(crate) fn header(ledger: &mut Ledger, key: &str, value: &str, n: i64) -> Res
 }
 
 pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia_std::error::Thrown<Refused>> {
-    let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
+    let (_, rest) = impl_key_brackets(name);
+    let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl` entry is `A for T`: {}", n, name)), &"implemented")); }
     Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+}
+
+pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
+    if !written.starts_with('[') { return (vec![], nikaia_std::block::Text::from(written.to_string())); }
+    let (inside, rest) = match written.split_once("] ") { Some(__nikaia_value) => __nikaia_value, None => return (vec![], nikaia_std::block::Text::from(written.to_string())) };
+    let names: Vec<String> = nikaia_std::index::or(inside.strip_prefix('['), || std::convert::AsRef::<str>::as_ref(inside)).split(',').map(|one| { nikaia_std::block::Text::from(one.trim().to_string()) }).collect::<Vec<_>>();
+    (names, nikaia_std::block::Text::from(rest.to_string()))
 }
 
 pub(crate) fn without_arguments(written: String) -> String {
@@ -382,7 +394,11 @@ pub(crate) fn trait_params_of(value: &str, n: i64) -> Result<Vec<(String, Vec<St
 
 #[inline(always)]
 pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    if key == "pub" { entry.public = value == "true"; } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
+    if key == "pub" { entry.public = value == "true"; } else if key == "rust" { entry.rust_signature = unquoted(value, n)?; } else if key == "default" {
+        let said = value.trim();
+        if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `default` is `true` or `false`, not `{}`", n, said)), &"function_key")); }
+        entry.default_body = said == "true";
+    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {

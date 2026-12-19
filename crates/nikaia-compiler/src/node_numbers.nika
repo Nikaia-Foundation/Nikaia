@@ -236,7 +236,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				rules: rules2,
 			}
 		},
-		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
+		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics } => {
 			return Item::Impl {
 				trait_name: trait_name,
 				target: target,
@@ -244,6 +244,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				words: said,
 				bounds: bounds,
 				trait_args: trait_args,
+				generics: generics,
 			}
 		},
 		Item::Trait { name, methods, is_public, generics } => {

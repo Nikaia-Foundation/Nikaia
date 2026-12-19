@@ -370,9 +370,10 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 bounds_counted(world, view, generics, &item.span, &mut refused);
                 for method in methods.iter() { bounds_counted(world, view, &method.node.generics, &method.span, &mut refused); }
             },
-            Item::Impl { trait_name, target, trait_args, bounds, methods, .. } => {
+            Item::Impl { trait_name, target, trait_args, bounds, methods, generics, .. } => {
                 let trait_name = *trait_name;
-                bounds_counted(world, view, bounds, &item.span, &mut refused);
+                let head = impl_head_bounds(generics, bounds);
+                bounds_counted(world, view, &head, &item.span, &mut refused);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { generics, .. } => {
@@ -386,7 +387,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 arguments_counted(world, &view.text(symbol), trait_args.len() as i64, "`impl`'s head", &item.span, &mut refused);
                 if trait_args.is_empty() { continue; }
                 let trait_text = view.text(symbol);
-                let parameters: collections::BTreeSet<String> = impl_parameters(view.words, target, &collections::BTreeSet::new()).iter().cloned().collect();
+                let parameters: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &collections::BTreeSet::new()).iter().cloned().collect();
                 let mut args: Vec<Ty> = vec![];
                 args.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { args.push(written_ty(view.words, view.aliases, a).parameterise(&parameters)); }
                 let written = impl_written(view, &trait_text, trait_args, target);
@@ -399,7 +400,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 if first.is_some() { refused.push(implemented_twice(&written, nikaia_std::index::or(first.as_deref(), || ""), &item.span)); } else { seen.insert(short, nikaia_std::block::Text::from(written.to_string())); }
                 let mut slots: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
                 for p in parameters.iter() { slots.insert(nikaia_std::block::Text::from(p.to_string()), vec![]); }
-                for g in bounds.iter() {
+                for g in head.iter() {
                     let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                     slots.insert(view.text(g.name), named);
                 }
@@ -482,7 +483,10 @@ pub(crate) fn first_impl_elsewhere(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     } } } }
     for (key, written) in world.library.impl_keys.iter() {
         let (trait_part, type_part) = match key.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(type_last_segment(trait_part))), AsRef::<str>::as_ref(&(type_last_segment(type_part))), AsRef::<str>::as_ref(&(short)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + " for ".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" for ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) { return Some(format!("impl {}", written)); }
+        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(type_last_segment(trait_part))), AsRef::<str>::as_ref(&(type_last_segment(type_part))), AsRef::<str>::as_ref(&(short)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + " for ".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" for ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
+            if written.starts_with('[') { return Some(format!("impl{}", written)); }
+            return Some(format!("impl {}", written));
+        }
     }
     None
 }

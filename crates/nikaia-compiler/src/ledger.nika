@@ -199,8 +199,9 @@ enum Section {
 	/// its name, so a key inside one is a mistake and says so rather than
 	/// being filed under the table before it.
 	Nothing,
-	/// `[trait."X"]`, whose one key is a generic trait's `params`
-	/// (ADR-generic-traits-v1 D8).
+	/// `[trait."X"]`, whose keys are a generic trait's `params`
+	/// (ADR-generic-traits-v1 D8) and a described Rust trait's
+	/// `supertraits` (ADR-rust-traits-v1 D1).
 	Trait,
 }
 
@@ -295,6 +296,13 @@ pub fn read(written: ref String) -> Ledger throws {
 					type_key(a_type, key, value, n)
 				} else if section == Section::Trait && key == "params" {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Trait && key == "supertraits" {
+					// **A described Rust trait's supertraits** (ADR-rust-traits-v1
+					// D1), by their crate paths; none is no entry.
+					let supers = entries(value, n)
+					if supers.len() > 0 {
+						ledger.trait_supers.insert(current.clone(), supers)
+					}
 				} else {
 					throw Refused::Because(f"line {n}: a `trait` or an `impl` table has no keys, and this has `{key}`")
 				}
@@ -392,7 +400,8 @@ fn header(mut ledger: Ledger, key: ref String, value: ref String, n: i64) throws
 // `[impl."A for T"]`: the trait `A`, and `T`, which answers for it (ADR-295
 // D1).
 fn implemented(name: ref String, n: i64) -> (String, String) throws {
-	let c: Vec[scalar] = name.scalars.collect()
+	let (_, rest) = impl_key_brackets(name)
+	let c: Vec[scalar] = rest.scalars.collect()
 	let at = find_text(c, 0, " for ")
 	if at < 0 {
 		throw Refused::Because(f"line {n}: an `impl` entry is `A for T`: {name}")
@@ -401,6 +410,20 @@ fn implemented(name: ref String, n: i64) -> (String, String) throws {
 		without_arguments(trimmed(slice(c, 0, at))),
 		without_arguments(trimmed(slice(c, at + 5, c.len()))),
 	)
+}
+
+/// **An `impl` key's own brackets and the rest** (ADR-rust-traits-v1 D4):
+/// `[T] Store[T] for Shelf` is `(["T"], "Store[T] for Shelf")`; a key without
+/// them is no names and itself.
+pub fn impl_key_brackets(written: ref String) -> (Vec[String], String) {
+	if !written.starts_with("[") {
+		return ([], written.clone())
+	}
+	let (inside, rest) = written.split_once("] ") ?? return ([], written.clone())
+	let names: Vec[String] = (inside.strip_prefix("[") ?? inside).split(",").map(fn(one) {
+		one.trim().clone()
+	}).collect()
+	return (names, rest.clone())
 }
 
 // `Store` of `Store[T]`: a name with its arguments left out.
@@ -437,6 +460,16 @@ fn function_key(
 ) throws {
 	if key == "pub" {
 		entry.public = value == "true"
+	} else if key == "rust" {
+		// **A described Rust trait method's Rust signature** (ADR-rust-traits-v1 D1).
+		entry.rust_signature = unquoted(value, n)
+	} else if key == "default" {
+		// **The Rust trait gives the method a body** (ADR-rust-traits-v1 D1).
+		let said = value.trim()
+		if said != "true" && said != "false" {
+			throw Refused::Because(f"line {n}: `default` is `true` or `false`, not `{said}`")
+		}
+		entry.default_body = said == "true"
 	} else if key == "twin_of" {
 		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
