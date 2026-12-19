@@ -479,6 +479,11 @@ impl SvSat {
             }
             c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
         }
+        let mut d: i64 = 0;
+        while d < self.gauss.c_col0.len() as i64 {
+            if *(&self.gauss.c_dense[nikaia_std::index::at(d)]) { self.xor_take_assigned(d); }
+            d = unsafe { nikaia_std::proven::add::<i64>(d, 1) };
+        }
         let mut r: i64 = 0;
         while ((r) as usize) < self.gauss.kind.len() {
             self.xor_enqueue(u32::try_from(r).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
@@ -979,7 +984,6 @@ impl SvSat {
             let found = if kind == 1 { self.xor_check_dense(r as i64) } else { self.xor_check_plain(r as i64) };
             if found != -1 { return if found >= 0 { found } else { -1 }; }
         }
-        -1
     }
     pub(crate) fn xor_quiet(&self) -> bool { self.gauss.queue.is_empty() && self.gauss.head >= self.trail.len() as i64 }
     pub(crate) fn xor_check_dense(&mut self, r: i64) -> i64 {

@@ -199,19 +199,25 @@ fn lg_consistent_answer(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fo
 
 // --- The checker ---
 
-/// A Boolean term's value under `values`, where it has one.
-fn lg_bool_value(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64]) -> bool? {
+/// A Boolean term's value under `values`, where it has one, with the
+/// values of the terms already met in `known`: a shared term is evaluated
+/// once, where a walk of an XOR chain as a tree costs 2^n (ADR-solver-xor-v1 D7).
+fn lg_bool_known(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool? {
+    let met = known.get(id)
+    if met != null {
+        return met
+    }
     let node = arena.nodes[id]
-    return match node {
+    let value = match node {
         SolverTerm::Bool(x) => x,
         SolverTerm::Not(a) => {
-            let x = lg_bool_value(arena, a, values) ?? return null
+            let x = lg_bool_known(arena, a, values, known) ?? return null
             !x
         },
         SolverTerm::And(parts) => {
             let mut all = true
             for part in parts {
-                let x = lg_bool_value(arena, part, values) ?? return null
+                let x = lg_bool_known(arena, part, values, known) ?? return null
                 all = all && x
             }
             all
@@ -219,7 +225,7 @@ fn lg_bool_value(arena: ref TermArena, id: i64, values: ref collections::BTreeMa
         SolverTerm::Or(parts) => {
             let mut any = false
             for part in parts {
-                let x = lg_bool_value(arena, part, values) ?? return null
+                let x = lg_bool_known(arena, part, values, known) ?? return null
                 any = any || x
             }
             any
@@ -232,6 +238,10 @@ fn lg_bool_value(arena: ref TermArena, id: i64, values: ref collections::BTreeMa
         SolverTerm::Ne(a, b) => lg_compared(arena, a, b, 5, values),
         else => null,
     }
+    if value != null {
+        known.insert(id, value ?? false)
+    }
+    return value
 }
 
 fn lg_compared(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collections::BTreeMap[String, i64]) -> bool? {
@@ -257,13 +267,14 @@ fn lg_compared(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collec
 
 /// Whether `model` makes every fact of the query true and its goal false.
 pub fn lg_verify_model(arena: ref TermArena, facts: ref Vec[i64], goal: i64, model: ref LgModel) -> bool sync {
+    let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
     for fact in facts {
-        let held = lg_bool_value(arena, fact, model.values)
+        let held = lg_bool_known(arena, fact, model.values, known)
         if held == null || !(held ?? false) {
             return false
         }
     }
-    let goal_value = lg_bool_value(arena, goal, model.values)
+    let goal_value = lg_bool_known(arena, goal, model.values, known)
     return goal_value != null && !(goal_value ?? true)
 }
 
