@@ -1,0 +1,4 @@
+/home/user/Nikaia/docs/briefs/lowering/issue-2831.md 1390505 30 1319555 60630 10262
+/home/user/Nikaia/docs/briefs/lowering/issue-3091.md 4910294 64 4782549 98911 28708
+/home/user/Nikaia/docs/briefs/lowering/issue-3252.md 557693 9 547965 6058 3652
+/home/user/Nikaia/docs/briefs/lowering/issue-3399.md 6794289 105 6587793 162697 43599
