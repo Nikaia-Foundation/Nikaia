@@ -1,0 +1,16 @@
+1. **Most time:** the `walk-version` red in pre-push. It cost an unplanned `lower-std` cycle to raise `WALK_VERSION`, plus turns reading the rule and the history to find the precedent. Next came the three cold `lower-std` timing runs (about 4 minutes each). One of those was lost because my script called the binary by a relative path after a `cd`.
+2. **Looked up:** the pre-push `walk-version` rule and its precedent (94030ce9e raised `y` for a key-cost change), and `user_cache_dir` resolving `NIKAIA_CACHE_DIR`, which the key-compatibility probe needed. I also had to work out which package in the `NIKAIA_LOWER_TIMES` output is which, since each block names only files, not the package.
+3. **Checks:** the build, clippy, fmt, the unit tests of both modules, four kept-walk tests, the old/new/old timing runs, an md5 of the lowered output, the cache key-compatibility probe, and pre-push twice. Wasted: the first pre-push, which ran before the version raise, and the failed relative-path timing run. Neither red test came from my change: the `traced` and `a_copy_per_type` tests fail on the old binary too.
+4. **Change that would have saved the most:** a brief line saying that a change to `crates/nikaia/src/bounds.rs` raises `WALK_VERSION` `y` (7.0 → 7.1), with one `lower-std` cycle that changes `lowered/bounds_proven.rs` and `lowered.rs`.
+5. **What the issue lacked:**
+   - `rules-gap`: its limits ("no lowered file") clash with pre-push `walk-version`, and nothing asks an issue to check its limits against pre-push.
+   - `wrong I5`: it names the measured packages "solver" and "logic", but sv_* lives in `packages/logic`, and the second hot package in the output is `nikaia-compiler` (285 files).
+   - `knowledge: Measuring | lower-std's NIKAIA_LOWER_TIMES blocks name files, not packages; tell them apart by file names (sv_* = logic, 285 files = nikaia-compiler).`
+6. **Traps for the next builder:**
+   - `Fact: Prover | Any staged change to crates/nikaia/src/bounds.rs turns pre-push walk-version red until WALK_VERSION in bounds_proven.nika is raised; a key-cost-only change raises y, which keeps kept walks valid because the key reads only x, and costs one re-proving lower-std cycle.`
+   - `Fact: Core | A measuring script that cds before running a binary needs that binary's absolute path, or the run exits 127 in milliseconds.`
+7. **For the next builder in this area:**
+   - `Fact: Ledger and bounds proofs | The walk key is built in walk_key_asked (crates/nikaia/src/bounds.rs) from proofs::units_digests_here (crates/nikaia/src/proofs.rs), which hashes each file once per with_units and shares the digests with in_parallel's workers.`
+   - `Fact: Ledger and bounds proofs | Measure with NIKAIA_LOWER_TIMES=1 NIKAIA_LOWER_CACHE_SALT=<fresh> nikaia lower-std --sysroot X/crates on a git archive HEAD copy (crates, packages, Cargo.toml, Cargo.lock) and read the "ledger panics" lines.`
+   - `Fact: Ledger and bounds proofs | ledger panics, 2026-12-19, a203277ab vs 9c2465a5, 4 cores: nikaia-compiler 53.4/46.0 s → 36.9 s, packages/logic 34.2/36.6 s → 33.4 s, whole cold lower-std 230/220 s → 210 s.`
+   - `Fact: Ledger and bounds proofs | The next hot spot the issue named is asked_of/hashed_thrice, computed separately by found and proven_for_lowering; whether the two can share it is not yet checked.`
