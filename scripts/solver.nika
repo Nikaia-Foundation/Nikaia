@@ -1473,6 +1473,17 @@ fn solver_sources() -> Vec[SolverSource] {
 			commit: "b09a2011aabe656b4a4f22c3bf13c883563fa8e1",
 			paths: ["regressions/smtlib-sample/QF_LIA/*", "regressions/smtlib-sample/QF_LRA/*"],
 		},
+		// Pseudo-Boolean rows (#4018): SMT-LIB 2025's `pb2010` and
+		// `pidgeons` files, kept unchanged in vik's corpus.
+		SolverSource {
+			name: "vik",
+			url: "https://github.com/epfl-lara/vik",
+			commit: "27e1d9912668cfa37c1ec95e871a96712af00c74",
+			paths: [
+				"corpus/QF_LIA/smt-lib/pb2010__*",
+				"corpus/QF_LIA/smt-lib/pidgeons__*",
+			],
+		},
 	]
 }
 
