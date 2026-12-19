@@ -1,0 +1,751 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 31039
+RESUME 495f5347 from drive-backup/bugs: 0 commits, 1751 lane files
+BACKUP 226ec60a and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3785 bugs
+QUEUED-FLAG +#3518
+QUEUED-FLAG +#3519
+QUEUED-FLAG +#3521
+QUEUED-FLAG +#3529
+QUEUED-FLAG +#3536
+QUEUED-FLAG +#3538
+QUEUED-FLAG +#3540
+QUEUED-FLAG +#3543
+QUEUED-FLAG +#3576
+QUEUED-FLAG +#3578
+QUEUED-FLAG +#3588
+QUEUED-FLAG +#3599
+QUEUED-FLAG +#3601
+QUEUED-FLAG +#3603
+QUEUED-FLAG +#3607
+QUEUED-FLAG +#3611
+QUEUED-FLAG +#3619
+QUEUED-FLAG +#3620
+QUEUED-FLAG +#3621
+QUEUED-FLAG +#3622
+QUEUED-FLAG +#3623
+QUEUED-FLAG +#3624
+QUEUED-FLAG +#3628
+QUEUED-FLAG +#3630
+QUEUED-FLAG +#3640
+QUEUED-FLAG +#3642
+QUEUED-FLAG +#3644
+QUEUED-FLAG +#3647
+QUEUED-FLAG +#3649
+QUEUED-FLAG +#3654
+QUEUED-FLAG +#3655
+QUEUED-FLAG +#3662
+QUEUED-FLAG +#3664
+QUEUED-FLAG +#3665
+QUEUED-FLAG +#3676
+QUEUED-FLAG +#3679
+QUEUED-FLAG +#3680
+QUEUED-FLAG +#3687
+QUEUED-FLAG +#3701
+QUEUED-FLAG +#3712
+QUEUED-FLAG +#3716
+QUEUED-FLAG +#3717
+QUEUED-FLAG +#3719
+QUEUED-FLAG +#3718
+QUEUED-FLAG +#3720
+QUEUED-FLAG +#3721
+QUEUED-FLAG +#1828
+QUEUED-FLAG +#2605
+QUEUED-FLAG +#2606
+QUEUED-FLAG +#3341
+QUEUED-FLAG +#3443
+QUEUED-FLAG +#3446
+QUEUED-FLAG +#3485
+QUEUED-FLAG +#3489
+QUEUED-FLAG +#3520
+QUEUED-FLAG +#3523
+QUEUED-FLAG +#3577
+QUEUED-FLAG +#3598
+QUEUED-FLAG +#3600
+QUEUED-FLAG +#3612
+QUEUED-FLAG +#3626
+QUEUED-FLAG +#3629
+QUEUED-FLAG +#3643
+QUEUED-FLAG +#2428
+QUEUED-FLAG +#2659
+QUEUED-FLAG +#2665
+QUEUED-FLAG +#2670
+QUEUED-FLAG +#3500
+QUEUED-FLAG +#3677
+QUEUED-FLAG +#3678
+QUEUED-FLAG +#3702
+QUEUED-FLAG +#3723
+QUEUED-FLAG +#3724
+QUEUED-FLAG +#3740
+QUEUED-FLAG +#3741
+QUEUED-FLAG +#3742
+QUEUED-FLAG +#3745
+QUEUED-FLAG +#3761
+QUEUED-FLAG +#3762
+QUEUED-FLAG +#3767
+QUEUED-FLAG +#3770
+QUEUED-FLAG +#3771
+QUEUED-FLAG +#3773
+QUEUED-FLAG +#3772
+QUEUED-FLAG +#3774
+QUEUED-FLAG +#3776
+QUEUED-FLAG +#3784
+QUEUED-FLAG +#3786
+QUEUED-FLAG +#3785
+MERGE timing generated from theirs, badges 1s, total 1s
+MERGE db9242a4 took generated from theirs nothing changed
+MERGE db9242a4 pulled 3 commits
+BINS db9242a44799 made
+WATCH the driver 31039 runs: watched
+builder done 54f7f143 report /home/user/Nikaia/docs/briefs/bugs/issue-3518.md.report.md cost 3.5441306 turns 9
+BACKUP 54f7f143 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 1 briefs, 1 MB
+CLEANUP freed 0 MB, 52104 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+CLEANUP after the ledgers freed 2289 MB, 53036 MB free: target/ledger-target/fast/incremental 2603 MB, 0 stale sandboxes
+MERGE timing build 266s, round 1 build 0s, lower-std 280s, badges 1s, ledgers 229s, total 778s
+MERGE 18dbc0fb re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 18dbc0fb pulled 3 commits
+CLEANUP after the ledgers freed 1089 MB, 52998 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE 18dbc0fb short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item drive_watch
+KNOWN timing 8 s
+SUITE 18dbc0fb short checks green, develop green at 798c6043: pushed
+QUEUED 18dbc0fb on queue/bugs, 1 reports
+RELEASE ROWS none
+SUITE 18dbc0fb queued for the integration
+BACKUP 18dbc0fb and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3516 closed
+SKIPPED #1778 fixed on develop
+QUEUED #3790 bugs
+QUEUED-FLAG +#3790
+BINS 18dbc0fb50a8 made
+builder done 5467ff54 report /home/user/Nikaia/docs/briefs/bugs/issue-3519.md.report.md cost 1.4994283999999998 turns 9
+BACKUP 5467ff54 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 5467ff54 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3794 bugs
+QUEUED-FLAG +#3794
+MERGE 18743fc8 pulled 2 commits
+BINS 18743fc8c4dc made
+WATCH the driver 31039 runs: watched
+builder done 078838c2 report /home/user/Nikaia/docs/briefs/bugs/issue-3521.md.report.md cost 1.2095485999999998 turns 8
+BACKUP 078838c2 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52193 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1089 MB, 51994 MB free: target/ledger-target/fast/incremental 1222 MB, 0 stale sandboxes
+MERGE 078838c2 short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out drive_watch open_collected_walk
+KNOWN timing 7 s
+CLEANUP after the ledgers freed 1089 MB, 52677 MB free: target/ledger-target/fast/incremental 1223 MB, 1 stale sandboxes
+MERGE timing build 299s, round 1 build 0s, lower-std 238s, badges 1s, ledgers 225s, total 765s
+MERGE db449eab re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE db449eab pulled 3 commits
+MERGE db449eab short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests let_mut_of_a_viewed_copy_holds_the_value
+SUITE db449eab short checks green, develop pending at 99e3bce8: pushed
+QUEUE failed for db449eab on queue/bugs: fatal: expected 'acknowledgments', received 'packfile'
+warning: push negotiation failed; proceeding anyway with push
+error: RPC failed; curl 18 transfer closed with outstanding read data remaining
+send-pack: unexpected disconnect while reading sideband packet
+fatal: the remote end hung up unexpectedly
+BACKUP push to drive-backup/bugs failed: error: RPC failed; curl 18 transfer closed with outstanding read data remaining / send-pack: unexpected disconnect while reading sideband packet / fatal: the remote end hung up unexpectedly
+SKIPPED #1778 fixed on develop
+QUEUED #3798 bugs
+QUEUED-FLAG +#3798
+CLEANUP after the ledgers freed 1089 MB, 52554 MB free: target/ledger-target/fast/incremental 1223 MB, 1 stale sandboxes
+MERGE db449eab short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out drive_watch open_collected_walk
+KNOWN timing 4 s
+MERGE efddd7d3 pulled 1 commits
+MERGE efddd7d3 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE efddd7d3 short checks green, develop pending at 83640ad4: pushed
+QUEUED efddd7d3 on queue/bugs, 3 reports
+RELEASE ROWS none
+SUITE efddd7d3 queued for the integration
+BACKUP efddd7d3 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+BINS efddd7d3a5d6 made
+builder done d8ae053b report /home/user/Nikaia/docs/briefs/bugs/issue-3529.md.report.md cost 2.9165424000000013 turns 13
+FOUND issue-3529: Found: `struct Lines { rest: String }` + `fn next(mut l: Lines) { let r = l.rest; let m = r.find("\n") ?? return; l.rest = r.after(m.end) }`...
+FOUND issue-3529: Found: `struct Lines { rest: String }` + `fn first(mut l: Lines) -> String? { let m = l.rest.find("\n") ?? return null; return l.rest.before...
+FILED #4061 issue-3529
+FILED #4062 issue-3529
+BACKUP d8ae053b and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP d8ae053b and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3797 bugs
+QUEUED-FLAG +#3797
+MERGE skipped before the next issue: develop red at 754825d1
+BINS d8ae053b614b made
+WATCH the driver 31039 runs: watched
+builder done f811019f report /home/user/Nikaia/docs/briefs/bugs/issue-3536.md.report.md cost 4.048865400000001 turns 6
+FOUND issue-3536: Found: a correct program left checked: an inner `while j < calls.len() { let c = calls[j]; j += 1; queue.push(c); ways.push(s); break }` ins...
+FILED #4067 issue-3536
+BACKUP f811019f and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49859 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 2058 MB, 49486 MB free: target/ledger-target/fast/incremental 2461 MB, 0 stale sandboxes
+MERGE timing build 283s, round 1 build 0s, lower-std 276s, round 2 build 52s, lower-std 226s, badges 1s, ledgers 211s, total 1051s
+MERGE 4e0fe687 re-lowered crates/nikaia-compiler/src/lowered.rs packages/logic/nikaia.derived
+MERGE 4e0fe687 pulled 14 commits
+CLEANUP after the ledgers freed 1093 MB, 49362 MB free: target/ledger-target/fast/incremental 1227 MB, 0 stale sandboxes
+MERGE 4e0fe687 short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_shared_field_handed_to_a_lent_number_is_copied_out a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut drive_watch open_collected_walk two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 9 s
+MERGE 2caa59a2 pulled 2 commits
+MERGE 2caa59a2 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 2caa59a2 short checks green, develop pending at d386cb88: pushed
+QUEUED 2caa59a2 on queue/bugs, 5 reports
+RELEASE ROWS none
+SUITE 2caa59a2 queued for the integration
+BACKUP 2caa59a2 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3799 bugs
+QUEUED-FLAG +#3799
+BINS 2caa59a2f517 made
+builder done f5836780 report /home/user/Nikaia/docs/briefs/bugs/issue-3538.md.report.md cost 1.4967568 turns 43
+FOUND issue-3538: Found: every `async(detached) fn` binding warns "Unreachable expression" though the program runs right: `fn main() throws { let w = async(de...
+FILED #4072 issue-3538
+BACKUP f5836780 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP f5836780 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3809 bugs
+QUEUED-FLAG +#3809
+CLEANUP after the ledgers freed 1093 MB, 49489 MB free: target/ledger-target/fast/incremental 1228 MB, 2 stale sandboxes
+MERGE timing build 260s, round 1 build 0s, lower-std 213s, badges 0s, ledgers 199s, total 674s
+MERGE 15fd7b45 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 15fd7b45 pulled 5 commits
+BINS 15fd7b453181 made
+builder done 755456b9 report /home/user/Nikaia/docs/briefs/bugs/issue-3540.md.report.md cost 0.8252124000000001 turns 5
+BACKUP 755456b9 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49238 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at db0e9076
+WATCH the driver 31039 ended with the container (uptime 26 s, its pid file 22665 s old): started again
+STARTED 690
+RESUME 755456b9 from drive-backup/bugs: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48396 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 408 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1498 MB, 49030 MB free: target/ledger-target/fast/incremental 1719 MB, 0 stale sandboxes
+MERGE timing build 63s, old lower-std 239s, round 1 build 245s, lower-std 211s, badges 1s, ledgers 193s, total 954s
+MERGE d299ca70 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_facts.rs
+MERGE d299ca70 pulled 5 commits
+CLEANUP after the ledgers freed 1101 MB, 48809 MB free: target/ledger-target/fast/incremental 1236 MB, 0 stale sandboxes
+MERGE d299ca70 short checks
+LOCAL tests drive
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_for_over_a_receiver_walks_what_the_channel_sends a_list_widened_only_inside_is_refused a_list_written_out_for_nullables_wraps_each_item a_return_in_a_detached_task_draws_no_warning a_shared_field_handed_to_a_lent_number_is_copied_out a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut drive_watch open_collected_walk two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 6 s
+CLEANUP after the ledgers freed 1102 MB, 48021 MB free: target/ledger-target/fast/incremental 1236 MB, 1 stale sandboxes
+MERGE timing build 248s, round 1 build 0s, lower-std 225s, badges 1s, ledgers 205s, total 680s
+MERGE 4aa6d01b re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 4aa6d01b pulled 5 commits
+MERGE 4aa6d01b short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 4aa6d01b short checks green, develop pending at b9deef44: pushed
+QUEUED 4aa6d01b on queue/bugs, 7 reports
+RELEASE ROWS none
+SUITE 4aa6d01b queued for the integration
+BACKUP 4aa6d01b and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3810 bugs
+QUEUED-FLAG +#3810
+BINS 4aa6d01b1793 made
+builder done 3a8175ff report /home/user/Nikaia/docs/briefs/bugs/issue-3543.md.report.md cost 4.3008114 turns 6
+FOUND issue-3543: Found: `fn width(name: String) -> i64? { return name.len() as i64? }` with `fn main() throws { println(width("abc") ?? 0) }`, `nikaia run c....
+FILED #4083 issue-3543
+BACKUP 3a8175ff and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 3a8175ff and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3815 bugs
+QUEUED-FLAG +#3815
+ESCALATE drive: merging origin/develop before the next issue, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the next issue, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WATCH the driver 690 has ended: started again
+STARTED 17173
+RESUME 3a8175ff from drive-backup/bugs: 0 commits, 0 lane files
+BACKUP 9db72707 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+MERGE skipped before the next issue: develop red at 6f1d6763
+BINS 9db72707a3f1 made
+builder done 526dc6f4 report /home/user/Nikaia/docs/briefs/bugs/issue-3576.md.report.md cost 1.7205963999999998 turns 7
+BACKUP 526dc6f4 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47424 MB free: target/debug, target/nikaia-example-tests, 5 stale sandboxes, target/nikaia-project-tests: 522 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6f1d6763
+CLEANUP after the ledgers freed 1199 MB, 47413 MB free: target/ledger-target/fast/incremental 1342 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE a6199746 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_for_over_a_receiver_walks_what_the_channel_sends a_function_handing_back_the_empty_text_proves_no_start a_method_of_a_file_beside_changes_only_what_it_takes_mut a_return_in_a_detached_task_draws_no_warning a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 3 s
+CLEANUP after the ledgers freed 1106 MB, 47665 MB free: target/ledger-target/fast/incremental 1242 MB, 1 stale sandboxes
+MERGE timing build 231s, round 1 build 0s, lower-std 209s, badges 1s, ledgers 209s, total 652s
+MERGE c9482f99 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs
+MERGE c9482f99 pulled 4 commits
+MERGE c9482f99 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE c9482f99 short checks green, develop pending at a657958d: pushed
+QUEUED c9482f99 on queue/bugs, 6 reports
+RELEASE ROWS none
+SUITE c9482f99 queued for the integration
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3816 bugs
+QUEUED-FLAG +#3816
+BINS c9482f99fe17 made
+builder done c9482f99 report /home/user/Nikaia/docs/briefs/bugs/issue-3578.md.report.md cost 0.3479972 turns 6
+COMMENT #3578 issue-3578
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3829 bugs
+QUEUED-FLAG +#3829
+ESCALATE OWNER issue-3578.md: may a builder push a claude/* branch to keywan-ghadami/winnow-grammar for the supervisor to open its pull request, given the rule that no... (drive.nika 226ec60a5)
+WAKE OWNER read=docs/briefs/bugs/issue-3578.md.report.md do=tell the owner the question, then restart the driver: ESCALATE OWNER issue-3578.md: may a builder push a claude/* branch to keywan-ghadami/winnow-grammar for the supervisor to open its pull request, given the rule that no... (drive.nika 226ec60a5)
+WATCH the driver 17173 has ended: started again
+STARTED 5381
+RESUME c9482f99 from drive-backup/bugs: 0 commits, 0 lane files
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+ESCALATE OWNER second: issue-3578.md: may a builder push a claude/* branch to keywan-ghadami/winnow-grammar for the supervisor to open its pull request, given the rule... (drive.nika 226ec60a5)
+WAKE OWNER read=docs/briefs/bugs/issue-3578.md.report.md do=tell the owner the question, then restart the driver: ESCALATE OWNER second: issue-3578.md: may a builder push a claude/* branch to keywan-ghadami/winnow-grammar for the supervisor to open its pull request, given the rule... (drive.nika 226ec60a5)
+WATCH the driver 5381 has ended: started again
+STARTED 7050
+RESUME c9482f99 from drive-backup/bugs: 0 commits, 2 lane files
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+MERGE skipped before the next issue: develop red at a657958d
+builder done c9482f99 report /home/user/Nikaia/docs/briefs/bugs/issue-3588.md.report.md cost 0.8420130000000001 turns 21
+FOUND issue-3588: Found: A struct of views made in a loop body whose borrowing result escapes into a keeper outside the loop draws NK1343, in both forms, on H...
+FILED #4087 issue-3588
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47523 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 510 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at a657958d
+BACKUP c9482f99 and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3588 waits for #4087
+SKIPPED #1778 fixed on develop
+QUEUED #3836 bugs
+QUEUED-FLAG +#3836
+MERGE skipped before the next issue: develop red at a657958d
+builder done d18fbd65 report /home/user/Nikaia/docs/briefs/bugs/issue-3599.md.report.md cost 2.0566990000000005 turns 58
+BACKUP d18fbd65 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP d18fbd65 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3835 bugs
+QUEUED-FLAG +#3835
+CLEANUP after the ledgers freed 1200 MB, 46859 MB free: target/ledger-target/fast/incremental 1342 MB, 0 stale sandboxes
+MERGE timing build 235s, round 1 build 0s, lower-std 209s, badges 1s, ledgers 190s, total 637s
+MERGE 96571ad8 regenerated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_derived.rs crates/nikaia-compiler/src/lowered/bounds_frame.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs crates/nikaia-compiler/src/lowered/bounds_report.rs crates/nikaia-compiler/src/lowered/bounds_rules.rs crates/nikaia-compiler/src/lowered/bounds_shape.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/build_eval.rs crates/nikaia-compiler/src/lowered/check_arguments.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_core_method.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_expect.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/check_flow.rs crates/nikaia-compiler/src/lowered/check_numbers4.rs crates/nikaia-compiler/src/lowered/check_overflow.rs crates/nikaia-compiler/src/lowered/check_references.rs crates/nikaia-compiler/src/lowered/check_takes.rs crates/nikaia-compiler/src/lowered/comptime_bundle.rs crates/nikaia-compiler/src/lowered/copy_run.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_core_leaves.rs crates/nikaia-compiler/src/lowered/emit_core_reads.rs crates/nikaia-compiler/src/lowered/emit_expr.rs crates/nikaia-compiler/src/lowered/emit_function.rs crates/nikaia-compiler/src/lowered/emit_state.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/lowered/keeps.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_ask.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_check.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_cnf.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_dimacs.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_elim.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_encode.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_fast.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_hermite.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_proof.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_rod_line.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_sat.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_simplex.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_smt.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_theory.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_trim.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_xor.rs crates/nikaia-compiler/src/lowered/named_steps.rs crates/nikaia-compiler/src/lowered/one_variant.rs crates/nikaia-compiler/src/lowered/parse_errors.rs crates/nikaia-compiler/src/lowered/project_drive.rs crates/nikaia-compiler/src/lowered/proofs_answers.rs crates/nikaia-compiler/src/lowered/prove_run.rs crates/nikaia-compiler/src/lowered/prover_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered/ty.rs crates/nikaia-compiler/src/lowered/type_rules.rs crates/nikaia-compiler/src/lowered/view_changes.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/env.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE 96571ad8 pulled 4 commits
+RESTART drive: the merge brought scripts/solver.nika
+RESUME d18fbd65 from drive-backup/bugs: 0 commits, 0 lane files
+BACKUP 96571ad8 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+BINS 96571ad8ea25 made
+builder done 96571ad8 report /home/user/Nikaia/docs/briefs/bugs/issue-3601.md.report.md cost 0.37009640000000005 turns 9
+COMMENT #3601 issue-3601
+BACKUP 96571ad8 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46882 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 510 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 0 MB, 46882 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 96571ad8 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_for_over_a_receiver_walks_what_the_channel_sends a_function_handing_back_the_empty_text_proves_no_start a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter a_return_in_a_detached_task_draws_no_warning a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 3 s
+BLAME develop red at 6bf401da run 50434173892 by (no commit of develop missing here)
+SUITE 96571ad8 short checks green, develop red at 6bf401da: pushed
+QUEUED 96571ad8 on queue/bugs, 8 reports
+RELEASE ROWS none
+SUITE 96571ad8 queued for the integration
+BACKUP 96571ad8 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47382 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6bf401da
+ESCALATE RED 6bf401da  -> SUPERVISOR: develop is red, the red lane's to file and repair; restart once it is green (drive.nika 226ec60a5)
+WAKE RED read=- do=nothing to repair: a red develop is the red lane's (docs/supervisor.md, Watching CI); the red lane files and repairs it, another lane comments on its issue only when its own push turned develop red and it knows the cause; restart the driver once develop is green: ESCALATE RED 6bf401da  -> SUPERVISOR: develop is red, the red lane's to file and repair; restart once it is green (drive.nika 226ec60a5)
+WATCH the driver 7050 has ended: started again
+STARTED 30931
+RESUME 96571ad8 from drive-backup/bugs: 0 commits, 0 lane files
+BACKUP 96571ad8 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47324 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6753136d
+ESCALATE CUT issue-3601.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+WAKE CUT read=docs/briefs/bugs/issue-3601.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3601.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+WATCH the driver 30931 has ended: started again
+STARTED 32643
+RESUME 96571ad8 from drive-backup/bugs: 0 commits, 0 lane files
+BACKUP 96571ad8 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3837 bugs
+QUEUED-FLAG +#3837
+MERGE skipped before the next issue: develop red at 6753136d
+builder done d1562400 report /home/user/Nikaia/docs/briefs/bugs/issue-3603.md.report.md cost 1.8899554000000005 turns 7
+BACKUP d1562400 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP d1562400 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3845 bugs
+QUEUED-FLAG +#3845
+MERGE skipped before the next issue: develop red at 6753136d
+BINS d15624003305 made
+builder done d1562400 report /home/user/Nikaia/docs/briefs/bugs/issue-3602.md.report.md cost 1.1244132000000002 turns 27
+FOUND issue-3602: Found: A struct made by a call whose text field is mixed (owned or a view of the argument) cannot go into the keep, so a view of that field ...
+FILED #4091 issue-3602
+COMMENT #3602 issue-3602
+BACKUP d1562400 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46388 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6753136d
+CLEANUP after the ledgers freed 1106 MB, 46379 MB free: target/ledger-target/fast/incremental 1242 MB, 0 stale sandboxes
+MERGE d1562400 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_for_over_a_receiver_walks_what_the_channel_sends a_function_handing_back_the_empty_text_proves_no_start a_let_over_a_held_text_field_is_kept_with_its_struct a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter a_return_in_a_detached_task_draws_no_warning a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+KNOWN timing 2 s
+BLAME develop red at 6753136d run 50440070539 by Claude https://claude.ai/code/session_01EPffhfDULz92b3pCHuS9ox https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhh5STUvMhR6eYrPtmJ https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH
+ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WATCH the driver 32643 has ended: started again
+STARTED 25151
+RESUME d1562400 from drive-backup/bugs: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46531 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WATCH the driver 25151 has ended: started again
+STARTED 30183
+RESUME d1562400 from drive-backup/bugs: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46406 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at d9058a85
+LEDGERS failed
+1 description of a crate that has moved
+
+refreshed packages/logic/nikaia.proofs
+benches/lowering: built in 30 s
+examples/access-log: built in 17 s
+examples/c-library: built in 17 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 13 s
+examples/hello-http: built in 17 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 0 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 60 s
+packages/logic/rod: built in 11 s
+packages/yaml: built in 1 s
+tests/build-time: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 2 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1223 MB, 46387 MB free: target/ledger-target/fast/incremental 1367 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE bcaddb8d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_function_handing_back_the_empty_text_proves_no_start a_let_over_a_held_text_field_is_kept_with_its_struct a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter
+KNOWN timing 2 s
+LEDGERS failed
+    = help: Run `nikaia describe low_bits` and review the diff before committing it.
+1 description of a crate that has moved
+
+benches/lowering: built in 30 s
+examples/access-log: built in 17 s
+examples/c-library: built in 17 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 13 s
+examples/hello-http: built in 18 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 0 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 27 s
+packages/logic/rod: built in 11 s
+packages/yaml: built in 1 s
+tests/build-time: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1203 MB, 46886 MB free: target/ledger-target/fast/incremental 1346 MB, 1 stale sandboxes
+MERGE timing build 243s, round 1 build 0s, lower-std 231s, badges 1s, ledgers 177s, total 654s
+MERGE d5f9c23f regenerated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/ast.rs crates/nikaia-compiler/src/lowered/bounds_body.rs crates/nikaia-compiler/src/lowered/bounds_derived.rs crates/nikaia-compiler/src/lowered/bounds_frame.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs crates/nikaia-compiler/src/lowered/bounds_report.rs crates/nikaia-compiler/src/lowered/bounds_rules.rs crates/nikaia-compiler/src/lowered/bounds_shape.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/lowered/build_eval.rs crates/nikaia-compiler/src/lowered/check_arguments.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_comptime.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_core_method.rs crates/nikaia-compiler/src/lowered/check_core_places.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_expect.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/check_fallible.rs crates/nikaia-compiler/src/lowered/check_flow.rs crates/nikaia-compiler/src/lowered/check_numbers4.rs crates/nikaia-compiler/src/lowered/check_overflow.rs crates/nikaia-compiler/src/lowered/check_references.rs crates/nikaia-compiler/src/lowered/check_state.rs crates/nikaia-compiler/src/lowered/check_takes.rs crates/nikaia-compiler/src/lowered/check_walked.rs crates/nikaia-compiler/src/lowered/comptime_bundle.rs crates/nikaia-compiler/src/lowered/copy_run.rs crates/nikaia-compiler/src/lowered/emit_contracts.rs crates/nikaia-compiler/src/lowered/emit_core_args.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_core_leaves.rs crates/nikaia-compiler/src/lowered/emit_core_reads.rs crates/nikaia-compiler/src/lowered/emit_expr.rs crates/nikaia-compiler/src/lowered/emit_function.rs crates/nikaia-compiler/src/lowered/emit_misc.rs crates/nikaia-compiler/src/lowered/emit_program.rs crates/nikaia-compiler/src/lowered/emit_state.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/lowered/emit_walk.rs crates/nikaia-compiler/src/lowered/keeps.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_ask.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_check.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_cnf.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_dimacs.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_elim.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_encode.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_fast.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_hermite.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_proof.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_rod_line.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_sat.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_simplex.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_smt.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_theory.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_trim.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_xor.rs crates/nikaia-compiler/src/lowered/modules.rs crates/nikaia-compiler/src/lowered/named_steps.rs crates/nikaia-compiler/src/lowered/node_numbers.rs crates/nikaia-compiler/src/lowered/one_variant.rs crates/nikaia-compiler/src/lowered/parse_errors.rs crates/nikaia-compiler/src/lowered/project_drive.rs crates/nikaia-compiler/src/lowered/project_settings.rs crates/nikaia-compiler/src/lowered/proofs_answers.rs crates/nikaia-compiler/src/lowered/prove_run.rs crates/nikaia-compiler/src/lowered/prover_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs crates/nikaia-compiler/src/lowered/tether.rs crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered/ty.rs crates/nikaia-compiler/src/lowered/type_rules.rs crates/nikaia-compiler/src/lowered/view_changes.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/env.rs crates/nikaia-std/src/runtime/nikaia.proofs
+MERGE d5f9c23f pulled 1 commits
+MERGE d5f9c23f short checks
+LOCAL tests check
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1267 MB, 45289 MB free: target/release/incremental 1410 MB, 1 stale sandboxes
+LOCAL tests regex_a_bad_pattern_is_a_regex_error regex_a_literal_pattern_is_dynamic regex_captures regex_captures_from_a_position regex_find regex_find_all regex_find_from_a_position regex_is_match regex_named regex_replace_all regex_split
+SUITE d5f9c23f short checks green, develop pending at 23a4031c: pushed
+QUEUED d5f9c23f on queue/bugs, 6 reports
+RELEASE ROWS none
+SUITE d5f9c23f queued for the integration
+BACKUP d5f9c23f and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3602 waits for #4091
+SKIPPED #1778 fixed on develop
+QUEUED #3846 bugs
+QUEUED-FLAG +#3846
+LEDGERS failed
+refreshed packages/logic/nikaia.proofs
+refreshed packages/logic/rod/nikaia.contracts
+refreshed packages/logic/rod/nikaia.lock
+benches/lowering: built in 30 s
+examples/access-log: built in 16 s
+examples/c-library: built in 17 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 13 s
+examples/hello-http: built in 17 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 0 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 60 s
+packages/logic/rod: built in 11 s
+packages/yaml: built in 1 s
+tests/build-time: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 2 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1110 MB, 45473 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE timing build 246s, round 1 build 0s, lower-std 224s, badges 1s, ledgers 209s, total 681s
+MERGE 989bbc69 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs
+MERGE 989bbc69 pulled 5 commits
+BINS 989bbc694edb made
+builder done 989bbc69 report /home/user/Nikaia/docs/briefs/bugs/issue-3607.md.report.md cost 0.19004680000000004 turns 3
+BACKUP 989bbc69 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 989bbc69 and docs/briefs/bugs pushed to drive-backup/bugs
+DROPPED #3607 waits for #3689
+SKIPPED #1778 fixed on develop
+MERGE skipped before the next issue: develop red at c0697fdc
+builder done 8195f4a8 report /home/user/Nikaia/docs/briefs/bugs/issue-3611.md.report.md cost 2.2678084000000003 turns 6
+FOUND issue-3611: Found: A write through `ref self` passes the checker and stops in rustc as NK1343, where a plain `ref` parameter draws NK1138: `struct C {\n...
+FILED #4103 issue-3611
+BACKUP 8195f4a8 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 45666 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 527 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 2fe19ad0
+LEDGERS failed
+    = help: Run `nikaia describe low_bits` and review the diff before committing it.
+1 description of a crate that has moved
+
+benches/lowering: built in 30 s
+examples/access-log: built in 17 s
+examples/c-library: built in 17 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 13 s
+examples/hello-http: built in 18 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 0 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 29 s
+packages/logic/rod: built in 12 s
+packages/yaml: built in 1 s
+tests/build-time: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 2 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1111 MB, 45657 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE 8195f4a8 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_function_handing_back_the_empty_text_proves_no_start a_let_over_a_held_text_field_is_kept_with_its_struct a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter a_while_body_never_reached_is_not_refuted
+KNOWN timing 3 s
+BLAME develop red at 2fe19ad0 run 50455405573 by https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ
+CLEANUP after the ledgers freed 1110 MB, 46322 MB free: target/ledger-target/fast/incremental 1247 MB, 1 stale sandboxes
+MERGE timing build 256s, round 1 build 1s, lower-std 238s, badges 1s, ledgers 207s, total 704s
+MERGE a33772f6 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE a33772f6 pulled 4 commits
+MERGE a33772f6 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_fold_step_named_by_a_function_that_hands_back_nothing_is_refused
+SUITE a33772f6 short checks green, develop red at 2fe19ad0: pushed
+QUEUED a33772f6 on queue/bugs, 9 reports
+RELEASE ROWS none
+SUITE a33772f6 queued for the integration
+BACKUP a33772f6 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3849 bugs
+QUEUED-FLAG +#3849
+CLEANUP after the ledgers freed 2101 MB, 46072 MB free: target/ledger-target/fast/incremental 2489 MB, 1 stale sandboxes
+MERGE timing build 253s, round 1 build 0s, lower-std 225s, round 2 build 58s, lower-std 231s, badges 1s, ledgers 238s, total 1009s
+MERGE 730388df re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs
+MERGE 730388df pulled 5 commits
+WATCH the driver 30183 runs: watched
+BINS 730388dfa413 made
+builder done 3820146e report /home/user/Nikaia/docs/briefs/bugs/issue-3619.md.report.md cost 2.644192000000001 turns 6
+FOUND issue-3619: Found: A list of text literals in a generic struct's `Vec[K]` field is refused even with the type written out, no bound involved: `struct W[...
+FILED #4116 issue-3619
+BACKUP 3820146e and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 3820146e and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3873 bugs
+QUEUED #3876 bugs
+QUEUED #3877 bugs
+QUEUED #3883 bugs
+QUEUED-FLAG +#3873
+QUEUED-FLAG +#3876
+QUEUED-FLAG +#3877
+QUEUED-FLAG +#3883
+CLEANUP after the ledgers freed 1111 MB, 45607 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE timing build 231s, round 1 build 0s, lower-std 217s, badges 1s, ledgers 199s, total 649s
+MERGE 10cfffb2 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs packages/logic/rod/nikaia.lock
+MERGE 10cfffb2 pulled 5 commits
+BINS 10cfffb210f0 made
+builder done f7c10340 report /home/user/Nikaia/docs/briefs/bugs/issue-3620.md.report.md cost 0.3409440000000001 turns 11
+BACKUP f7c10340 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 45572 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1111 MB, 45572 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE f7c10340 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_function_handing_back_the_empty_text_proves_no_start a_key_from_enumerate_looks_up_a_map a_let_over_a_held_text_field_is_kept_with_its_struct a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter a_text_literal_meets_a_bound_of_string a_while_body_never_reached_is_not_refuted
+KNOWN timing 3 s
+SUITE f7c10340 short checks green, develop green at 8e6b78bb: pushed
+QUEUED f7c10340 on queue/bugs, 11 reports
+RELEASE ROWS none
+SUITE f7c10340 queued for the integration
+BACKUP f7c10340 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3889 bugs
+QUEUED-FLAG +#3889
+BINS f7c1034060a3 made
+builder done 80893312 report /home/user/Nikaia/docs/briefs/bugs/issue-3621.md.report.md cost 1.2609645999999999 turns 16
+FOUND issue-3621: Found: A program's own method named `len` gets ` as i64` appended: `struct Bag { items: Vec[i64] }` / `impl Bag { fn len(mut self) -> Vec[i6...
+FOUND issue-3621: Found: A program's own method named `clone` with another result loses to Rust's derived `Clone`: the same `Bag` with `fn clone(mut self) -> ...
+FILED #4123 issue-3621
+FILED #4124 issue-3621
+BACKUP 80893312 and docs/briefs/bugs pushed to drive-backup/bugs
+BACKUP 80893312 and docs/briefs/bugs pushed to drive-backup/bugs
+SKIPPED #1778 fixed on develop
+QUEUED #3891 bugs
+QUEUED-FLAG +#3891
+BINS 80893312facc made
+builder done 3e3e8fd8 report /home/user/Nikaia/docs/briefs/bugs/issue-3622.md.report.md cost 1.3785458 turns 9
+BACKUP 3e3e8fd8 and docs/briefs/bugs pushed to drive-backup/bugs
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 45306 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 519 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1111 MB, 45098 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE 3e3e8fd8 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_function_handing_back_the_empty_text_proves_no_start a_key_from_enumerate_looks_up_a_map a_let_over_a_held_text_field_is_kept_with_its_struct a_method_of_a_file_beside_changes_only_what_it_takes_mut a_mixed_text_local_goes_into_a_nullable_text_parameter a_programs_own_drain_is_its_own a_raw_read_as_a_statement_drops_the_value a_text_literal_meets_a_bound_of_string a_type_argument_with_a_cleanup_is_held_as_its_value a_while_body_never_reached_is_not_refuted
+KNOWN timing 3 s
+SUITE 3e3e8fd8 short checks green, develop green at 8e6b78bb: pushed
+QUEUED 3e3e8fd8 on queue/bugs, 14 reports
+RELEASE ROWS none
+SUITE 3e3e8fd8 queued for the integration
