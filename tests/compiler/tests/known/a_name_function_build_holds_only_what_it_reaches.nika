@@ -1,0 +1,99 @@
+// Known defect: A build-time `members[S](..; name: f)` infers the whole package once per call, so `lower-std` of the compiler package does not finish (#3600)
+// The program that computes a `name:` function's answers holds only what
+// that function and its structs reach (ADR-321 D4). Three words of `wire_name`
+// name nothing of the package: `meta::Attribute` is std's, the `field` it is
+// placed on is a word of the attribute, and `.attribute(..)` is a method, which
+// no free item answers. So `Attribute`, the rule `field` and the function
+// `attribute` stay out of it, and an edit to `other`, which only they call,
+// finds the run's program built and starts no `rustc`. A wrapper `rustc` first
+// on `PATH` logs each start; the first check may ask, the second asks nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// How many times the wrapper ran during one check, and the log emptied.
+fn checked(nikaia: String, tmp: ref fs::Root, path: String) -> i64 throws {
+	let out = process::run(
+		"env",
+		["-u", "RUSTC", f"PATH={path}", nikaia, "check", "main.nika"]; dir: tmp.path().to_text(),
+	)
+	if out.code != 0 {
+		println(f"check failed: {out.stdout}{out.stderr}")
+	}
+	let log = process::run(
+		"sh",
+		["-c", "cat log 2>/dev/null; rm -f log"]; dir: tmp.path().to_text(),
+	).stdout
+	return log.lines().count()
+}
+
+/// The program, with `other` answering `answer` after this run's `stamp` (all of
+/// one width, so no offset moves, and new to the cache in each run).
+fn program(stamp: String, answer: i64) -> String {
+	let head = [
+		"@meta::Attribute(field)",
+		"pub struct Wire { value: String }",
+		"struct Point { x: i64, @Wire(\"why\") y: i64 = 0, }",
+		"struct Attribute { id: i64 }",
+		"impl Attribute {",
+		"\tfn more(self) -> i64 sync {",
+		"\t\treturn self.id + other()",
+		"\t}",
+		"}",
+		"fn attribute() -> i64 sync {",
+		"\treturn other()",
+		"}",
+		"grammar Other {",
+		"\tentry rule field -> i64 = \"a\" -> { other() }",
+		"}",
+		"fn wire_name(f: meta::Field) -> String? {",
+		"\treturn f.attribute(Wire)?.value ?? f.name",
+		"}",
+		"grammar J {",
+		"\tentry rule point -> Point = \"{\" => m:members[Point](Key, Value[_], \",\"; name: wire_name) \"}\" eof -> {",
+		"\t\tm",
+		"\t}",
+		"\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }",
+		"\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }",
+		"\trule Value[T] -> T = match T::kind {",
+		"\t\tI64 => d:dec[i64](digit+) -> { d }",
+		"\t}",
+		"}",
+		"fn main() throws {",
+		"\tlet p: Point = J::point(\"{\\\"x\\\":1,\\\"why\\\":2}\")",
+		"\tprintln(f\"{p.x} {p.y} {Attribute { id: 0 }.more()} {attribute()} {Other::field(\"a\")}\")",
+		"}",
+		"fn other() -> i64 sync {",
+		"\treturn ",
+	].join("\n")
+	return f"{head}1{stamp}{answer}\n}}\n"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let real = process::run("sh", ["-c", "command -v rustc"]).stdout.trim().clone()
+	let old_path = process::run("sh", ["-c", "printf %s \"$PATH\""]).stdout
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/bin"])
+	fs::write(
+		"bin/rustc",
+		tmp,
+		f"#!/bin/sh\necho \"$*\" >> {tmp.path().to_text()}/log\nexec {real} \"$@\"\n",
+	)
+	process::run("chmod", ["+x", f"{tmp.path().to_text()}/bin/rustc"])
+	let stamp = process::run("sh", ["-c", "date +%s%N | cut -c 6-17"]).stdout.trim().clone()
+	fs::write("main.nika", tmp, program(stamp, 1))
+	let path = f"{tmp.path().to_text()}/bin:{old_path}"
+	checked(nikaia.clone(), tmp, path)
+	fs::write("main.nika", tmp, program(stamp, 2))
+	println(f"after an edit the names do not reach, asked rustc: {checked(nikaia, tmp, path)}")
+}
