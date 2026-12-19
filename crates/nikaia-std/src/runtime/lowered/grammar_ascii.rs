@@ -193,7 +193,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     for input in inputs.iter() {
         let taken: String = input.chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
         let n = IDENT.run_or_wide(input, &mut |c| { c.is_alphanumeric() });
-        if !(n == taken.len() as i64) { nikaia_std::abort::assertion_failed("assert(n == taken.len(); message: f\"{input}: {n}\")", Some(&(format!("{}: {}", nikaia_std::text::escape_control(&format!("{}", input)), nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("taken.len()", (&&nikaia_std::abort::Operand(&(taken.len() as i64))).shown()), ]) };
+        if !(n == taken.as_bytes().len() as i64) { nikaia_std::abort::assertion_failed("assert(n == taken.bytes.len(); message: f\"{input}: {n}\")", Some(&(format!("{}: {}", nikaia_std::text::escape_control(&format!("{}", input)), nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("taken.bytes.len()", (&&nikaia_std::abort::Operand(&(taken.as_bytes().len() as i64))).shown()), ]) };
     }
     Ok(())
 }

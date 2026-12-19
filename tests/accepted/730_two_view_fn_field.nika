@@ -6,7 +6,7 @@ struct Picker {
 }
 
 fn longer(a: String, b: String) -> String sync {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b

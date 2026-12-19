@@ -4,7 +4,7 @@
 struct P { x: i64, y: i64 }
 
 fn take(s: String) -> i64 {
-	return s.len() as i64
+	return s.bytes.len() as i64
 }
 
 fn make() -> String {

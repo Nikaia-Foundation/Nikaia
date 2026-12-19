@@ -6,7 +6,7 @@ use std::io
 fn count() -> i64 {
     let mut n = 0
     for line in io::lines() {
-        n += line.len()
+        n += line.bytes.len()
     } catch {
         else => throw error
     }

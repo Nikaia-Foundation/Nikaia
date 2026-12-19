@@ -1,0 +1,41 @@
+// The linker flags of a package's system libraries (Part III 13.4, ADR-324
+// D4), as `crates/nikaia-compiler/src/libraries.nika` decides them: D4's list
+// over what `pkg-config --libs` printed takes `-L`, `-l` and `-pthread` in
+// order, and refuses a linker plugin with `NK1225` naming the word; the flags
+// are handed to `rustc` in its own words. The compiler's file runs here as a
+// program of its own, with a `main` after it (#4025, which moved the Rust
+// tests of `libraries.rs` here).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only).
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp; recursive: true)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"libraries_flags\"\nversion = \"0.1.0\"\n")
+	let source = process::run("cat", [f"{repo}/crates/nikaia-compiler/src/libraries.nika"]).stdout
+	let probe = "\nfn main() throws {\n\tlet flags = libraries_taken(\"p\", \"x\", \"-L/opt/x/lib -lx -pthread\\n\", false)\n\tprintln(flags.iter().join(\" \"))\n\tprintln(as_rustc_args(flags).iter().join(\" \"))\n\tlibraries_taken(\"p\", \"x\", \"-lx -Wl,-plugin,/x.so\", false) catch {\n\t\tprintln(error.message())\n\t\treturn\n\t}\n\tprintln(\"the plugin was taken\")\n}\n"
+	fs::write("src/main.nika", tmp, source + probe)
+	let ran = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	print(ran.stdout)
+	if !ran.ok {
+		println(ran.stderr)
+	}
+}

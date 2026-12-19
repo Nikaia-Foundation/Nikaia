@@ -119,6 +119,15 @@ fn bounds_around(
 		for (name, params) in other.constructors {
 			around.functions.insert(name.clone(), params.clone())
 		}
+		// **A method of a file beside changes what it takes `mut`**, and only
+		// that (#3543): its receiver, its `mut` parameters.
+		for name in other.changing_receivers {
+			around.changing_receivers.insert(name.clone())
+		}
+		for (name, params) in other.changing_params {
+			around.changing_methods.insert(name.clone())
+			changing_params_join(around.changing_params, name.clone(), params.clone())
+		}
 	}
 	let mut context = frame_context(around, std_receivers, simd_loads)
 	// The search starts from every function writing nothing: a call to one
@@ -127,10 +136,12 @@ fn bounds_around(
 	for (key, _) in frames_round(program, context, words) {
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
+	frames_beside(context.around.frames, beside)
 	let mut round = 0
 	let mut settled = false
 	while round < frame_rounds() {
-		let next = frames_round(program, context, words)
+		let mut next = frames_round(program, context, words)
+		frames_beside(next, beside)
 		if next == context.around.frames {
 			settled = true
 			break
@@ -693,6 +704,87 @@ pub struct BoundsBeside {
 	/// another file names by a path through a type declared here
 	/// (`Holder.others[].rows`) is named with its type (#1924).
 	pub field_types: collections::BTreeMap[String, String],
+	/// Each method's frame, as `Type::method` (ADR-prover-found-facts-v1
+	/// D12, #3543): what it takes `mut`, its receiver and its parameters,
+	/// written whole; one that takes nothing `mut` writes nothing.
+	pub frames: collections::BTreeMap[String, BoundsChanged],
+	/// The methods that take their receiver `mut` under a name
+	/// `keeps_length` keeps (ADR-prover-walk-v1 D3, #3543): a call of one
+	/// whose type the checker left unnamed forgets its receiver's parts.
+	pub changing_receivers: collections::BTreeSet[String],
+	/// The methods that take a parameter `mut`, `true` for each such one
+	/// (#3543).
+	pub changing_params: collections::BTreeMap[String, Vec[bool]],
+}
+
+/// **What `program`'s methods may write**, for [`BoundsBeside`]: each
+/// one's frame into `frames` as `Type::method`, what it takes `mut` written
+/// whole; those that take their receiver `mut` under a name `keeps_length`
+/// keeps into `receivers`, those that take a parameter `mut` into `params`
+/// (#3543).
+fn beside_methods(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	mut receivers: collections::BTreeSet[String],
+	mut params: collections::BTreeMap[String, Vec[bool]],
+) {
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = words.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, receiver, .. } => {
+							let written = name ?? continue
+							let method_name = words.resolve(written).clone()
+							let changes_receiver = receiver?.is_mut ?? false
+							let changes_args = args.iter().any(fn(a) { a.mutable })
+							if changes_args {
+								changing_params_join(
+									params,
+									method_name.clone(),
+									args.iter().map(fn(a) { a.mutable }).collect(),
+								)
+							}
+							let mut frame = nothing_changed()
+							if changes_receiver {
+								frame.values.insert("#self")
+								if keeps_length(method_name) {
+									receivers.insert(method_name.clone())
+								}
+							}
+							for (at, arg) in args.iter().enumerate() {
+								if arg.mutable {
+									frame.values.insert(f"#{at}")
+								}
+							}
+							frame_join(frames, f"{owner}::{method_name}", frame)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The frames of the methods of the files beside** (#3543): a call of
+/// one in this file forgets only what it takes `mut`, found by its type, so
+/// a method of the same name on another type is not taken for it. One of
+/// this file's own frames under the same key is kept.
+fn frames_beside(
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	beside: ref Vec[ref BoundsBeside],
+) {
+	for other in beside {
+		for (key, frame) in other.frames {
+			if !frames.contains_key(key) {
+				frames.insert(key.clone(), frame.clone())
+			}
+		}
+	}
 }
 
 /// **The constructors of `program`'s enums**, as [`Around`]'s functions
@@ -792,6 +884,10 @@ pub fn bounds_beside(
 	}
 	let mut constructors: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
 	bounds_constructors(program, words, constructors)
+	let mut frames: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	let mut changing_receivers: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut changing_params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	beside_methods(program, words, frames, changing_receivers, changing_params)
 	return BoundsBeside {
 		names,
 		called,
@@ -803,6 +899,9 @@ pub fn bounds_beside(
 		returns: fields_returns(program, words),
 		constructors,
 		field_types: scan.field_types,
+		frames,
+		changing_receivers,
+		changing_params,
 	}
 }
 
@@ -864,8 +963,8 @@ fn fields_item_type(ty: ref Type, words: ref winnow_grammar::InternerContext) ->
 		|| ty.is_nullable
 		|| ty.is_tuple
 		|| (list != "Vec" && list != "List") {
-			return ""
-		}
+		return ""
+	}
 	return fields_plain(ty.generics[0], words)
 }
 

@@ -2114,7 +2114,7 @@ fn grammar_always_matches(
 	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
 	return match pattern {
-		Pattern::Literal(text) => text.len() == 0,
+		Pattern::Literal(text) => text.is_empty(),
 		Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
 		Pattern::Cut => true,
 		Pattern::Ref { name, generics, args } => {
@@ -2421,7 +2421,7 @@ fn grammar_never_tried_in(
 				continue
 			}
 			let how = grammar_hides(world, alts[i].node, alts[j].node, rules)
-			if how.len() == 0 {
+			if how.is_empty() {
 				continue
 			}
 			let hiding = grammar_written(world, alts[i].node)

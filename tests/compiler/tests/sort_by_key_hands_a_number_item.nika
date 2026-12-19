@@ -28,7 +28,7 @@ fn main() throws {
         println(b)
     }
     let mut ss: Vec[String] = ["ccc", "a", "bb"]
-    ss.sort_by_key(fn(s) { s.len() })
+    ss.sort_by_key(fn(s) { s.bytes.len() })
     for s in ss {
         println(s)
     }

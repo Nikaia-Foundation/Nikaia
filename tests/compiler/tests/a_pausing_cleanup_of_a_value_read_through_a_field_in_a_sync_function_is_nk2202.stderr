@@ -1,8 +1,8 @@
 error[NK2202]: `field` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
    --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:38:5
     |
- 38 |     let _n = Res { name: "b" }.name.len()
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 38 |     let _n = Res { name: "b" }.name.bytes.len()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: A `sync` function promises never to pause or do I/O.
     = note: `Res` is cleaned up where it dies in `field`, and `Res::cleanup` doesn't say `sync`.
@@ -10,8 +10,8 @@ error[NK2202]: `field` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can 
 error[NK2202]: `called_field` is `sync`, but the cleanup of `Res`, `Res::cleanup`, can pause.
    --> tests/a_pausing_cleanup_of_a_value_read_through_a_field_in_a_sync_function_is_nk2202.nika:42:5
     |
- 42 |     let _n = res().name.len()
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+ 42 |     let _n = res().name.bytes.len()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: A `sync` function promises never to pause or do I/O.
     = note: `Res` is cleaned up where it dies in `called_field`, and `Res::cleanup` doesn't say `sync`.

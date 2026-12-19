@@ -43,22 +43,22 @@ fn main() throws {
     // of the input.
     for line in io::lines() {
         lines += 1
-        if line.len() == 0 {
+        if line.is_empty() {
             blank += 1
         }
-        if line.len() > longest.len() {
+        if line.scalars.count() > longest.scalars.count() {
             longest = line
         }
     }
 
     println(f"{lines} lines, {blank} blank")
-    println(f"longest: {longest.len()} characters")
+    println(f"longest: {longest.scalars.count()} characters")
     println(f"{longest}")
 
     // A run log, if a file was named. `append: true` is an option set at the
     // call; without it `fs::write` replaces the file.
     let log = cli::args().nth(1) ?? ""
-    if log.len() > 0 {
+    if !log.is_empty() {
         let row = summary(lines, blank; separator: "\t")
         fs::write(log, fs::Root::Anywhere, f"{row}\n"; append: true) catch {
             eprintln(f"cannot append to {log}: {error}")

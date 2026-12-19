@@ -13,7 +13,7 @@ fn make() -> String {
 }
 
 fn size(p: (i64, ref String)) -> i64 {
-	return p.1.len()
+	return p.1.bytes.len()
 }
 
 fn main() throws {

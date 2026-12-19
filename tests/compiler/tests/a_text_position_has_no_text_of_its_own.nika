@@ -5,7 +5,7 @@
 use std::text
 
 grammar H {
-	entry rule top -> i64 = p:here b:text("ab"+) -> { println(f"{p}") catch {}; b.len() as i64 }
+	entry rule top -> i64 = p:here b:text("ab"+) -> { println(f"{p}") catch {}; b.bytes.len() as i64 }
 }
 
 fn main() throws {

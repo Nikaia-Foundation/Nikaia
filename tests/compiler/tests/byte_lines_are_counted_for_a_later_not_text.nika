@@ -7,7 +7,7 @@ use std::io
 fn main() throws {
     let mut n = 0
     for raw in io::byte_lines() {
-        println(f"bytes: {raw.text()}")
+        println(f"bytes: {raw.bytes.text()}")
         n += 1
         if n == 2 {
             break

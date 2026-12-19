@@ -39,7 +39,7 @@ fn code_lines(text: String) -> i64 {
 			}
 			continue
 		}
-		if stripped.len() == 0 || stripped.starts_with("//") {
+		if stripped.is_empty() || stripped.starts_with("//") {
 			continue
 		}
 		if stripped.starts_with("/*") {

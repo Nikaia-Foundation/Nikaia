@@ -7,19 +7,19 @@
 
 fn core_suffix(s: ref String, p: String) -> String? sync {
 	let mut full = s
-	if p.len() > 0 {
+	if p.bytes.len() > 0 {
 		full = f"{p}{full}"
 	}
 	return full.strip_prefix("!!")
 }
 
 fn length(s: ref String) -> i64 sync {
-	return s.len()
+	return s.bytes.len()
 }
 
 fn named_kind(s: String) -> i64 sync {
 	let r = core_suffix(s, "") ?? ""
-	return r.len() + length(s)
+	return r.bytes.len() + length(s)
 }
 
 fn tag_kind(t: String?) -> i64 sync {

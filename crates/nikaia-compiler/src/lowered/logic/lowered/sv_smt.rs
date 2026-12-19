@@ -179,7 +179,7 @@ pub(crate) fn sv_smt_sync<T: SvTh>(s: &mut SvSmt<T>) {
 pub(crate) fn sv_smt_assert<T: SvTh>(s: &mut SvSmt<T>) -> SvChecked {
     while s.head < s.sat.trail_len() {
         let l = s.sat.trail_at(s.head);
-        s.head += 1;
+        s.head = unsafe { nikaia_std::proven::add::<i64>(s.head, 1) };
         while s.th.level() < s.sat.level_of(l) { s.th.push_level(); }
         if !*(&s.theory_atom[nikaia_std::index::at((l / 2u32) as i64)]) { continue; }
         s.fresh = true;

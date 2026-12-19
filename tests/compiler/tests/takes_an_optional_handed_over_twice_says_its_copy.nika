@@ -8,7 +8,7 @@ fn keep(t: Node?) -> i64 {
 	let held = Held { node: t }
 	return match held.node {
 		null => 0
-		v => v.name.len()
+		v => v.name.bytes.len()
 	}
 }
 

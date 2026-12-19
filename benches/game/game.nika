@@ -418,7 +418,7 @@ fn root() -> String throws {
 
 fn toolchain(repo: String) -> String throws {
 	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	must(
 		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
 		"the compiler's release build",
@@ -461,7 +461,7 @@ fn build_rust(repo: String, work: String, game: Game, entry: Entry) -> Program t
 		f"cargo build of {entry.bin}",
 	)
 	let mut env = String()
-	if entry.env.len() > 0 {
+	if !entry.env.is_empty() {
 		env.push_str(f"{entry.env} ")
 	}
 	return Program {
@@ -487,7 +487,7 @@ fn build_native(repo: String, work: String, game: Game, entry: Entry) -> Program
 		f"the build of {entry.source} (log in {bin}.log)",
 	)
 	let mut env = String()
-	if entry.env.len() > 0 {
+	if !entry.env.is_empty() {
 		env.push_str(f"{entry.env} ")
 	}
 	return Program { bin: bin, env: env, source: entry.source.clone() }
@@ -498,7 +498,7 @@ fn build_native(repo: String, work: String, game: Game, entry: Entry) -> Program
 // Nikaia program it names, is built and run, and its output written to
 // `{work}/out/{name}.input`.
 fn run_args(nikaia: String, repo: String, work: String, game: Game) -> String throws {
-	if game.input.len() == 0 { return game.args.clone() }
+	if game.input.is_empty() { return game.args.clone() }
 	let words: Vec[String] = game.input.split_whitespace().collect()
 	let file = f"{work}/out/{game.name}.input"
 	if words[0].ends_with(".nika") {
@@ -569,7 +569,7 @@ stdin = true
 
 // The manifest's table of the package `game` takes in, else nothing.
 fn uses(repo: String, game: Game) -> String {
-	if game.package.len() == 0 { return String() }
+	if game.package.is_empty() { return String() }
 	return f"\n[dependencies]\n{game.package} = {{ path = \"{repo}/packages/{game.package}\" }}\n"
 }
 
@@ -626,12 +626,12 @@ fn per(n: i64, units: i64, places: i64) -> String {
 	let scaled = (n * scale + units / 2) / units
 	let fraction = f"{scaled % scale}"
 	if places == 0 { return f"{scaled}" }
-	return f"{scaled / scale}.{"0".repeat(places - fraction.len())}{fraction}"
+	return f"{scaled / scale}.{"0".repeat(places - fraction.bytes.len())}{fraction}"
 }
 
 // The length of `source` in tokens (`scripts/tokens.nika`).
 fn tokens(repo: String, nikaia: String, source: String) -> String throws {
-	if source.len() == 0 { return "" }
+	if source.is_empty() { return "" }
 	let r = process::run(
 		nikaia,
 		["run", "scripts/tokens.nika", "--", source]; dir: repo,
@@ -668,7 +668,7 @@ fn table_row(
 	r: Count,
 ) -> String throws {
 	let mut out = f"| {game.name} | {row} | {nikaia_name} | {tokens(repo, nikaia, nikaia_source.clone())} | {unsafe_blocks(repo, nikaia_source)} | {per(n.instructions, units, 1)} | {per(n.mispredicted, units, 3)} "
-	if rust_source.len() == 0 {
+	if rust_source.is_empty() {
 		out.push_str(f"| {rust_name} | | | | | none |\n")
 		return out
 	}
@@ -694,7 +694,7 @@ fn measure(
 	let mut fast = safe.clone()
 	let mut fast_name = f"`{file_name(game.speed)}`, no unsafe needed"
 	let mut fast_source = game.speed.clone()
-	if game.speed_unsafe.len() > 0 {
+	if !game.speed_unsafe.is_empty() {
 		fast_source = game.speed_unsafe.clone()
 		fast = build_nikaia(nikaia, repo, work, game, game.speed_unsafe, "-unsafe", "x86-64-v3")
 		fast_name = f"`{file_name(game.speed_unsafe)}`"
@@ -705,26 +705,26 @@ fn measure(
 	let mut rust_safe = rust.clone()
 	let mut safe_label = game.rust.label.clone()
 	let mut safe_source = game.rust.source.clone()
-	if game.no_safe.len() > 0 {
+	if !game.no_safe.is_empty() {
 		safe_source = String()
 		rust_safe = Program { bin: String(), env: String(), source: String() }
 		safe_label = f"none: {game.no_safe}"
-	} else if game.rust_safe.source.len() > 0 {
+	} else if !game.rust_safe.source.is_empty() {
 		rust_safe = build_rust(repo, work, game, game.rust_safe)
 		safe_label = game.rust_safe.label.clone()
 		safe_source = game.rust_safe.source.clone()
 		programs.push(rust_safe.clone())
 	}
 	for entry in [game.c.clone(), game.cpp.clone()] {
-		if entry.source.len() > 0 {
+		if !entry.source.is_empty() {
 			programs.push(build_native(repo, work, game, entry))
 		}
 	}
 	same_output(work, programs, args)
 	let n_safe = count(work, safe, args)
-	let n_fast = if game.speed_unsafe.len() > 0 { count(work, fast, args) } else { n_safe }
+	let n_fast = if !game.speed_unsafe.is_empty() { count(work, fast, args) } else { n_safe }
 	let n_rust = count(work, rust, args)
-	let n_rust_safe = if game.rust_safe.source.len() > 0 && game.no_safe.len() == 0 {
+	let n_rust_safe = if !game.rust_safe.source.is_empty() && game.no_safe.is_empty() {
 		count(work, rust_safe, args)
 	} else {
 		n_rust
@@ -802,7 +802,7 @@ fn measure_tsv(
 	let mut programs: Vec[Program] = []
 	let mut sources: Vec[(String, String)] = [("rust", game.rust.source.clone())]
 	let taken = rust_row(rows, game.name, "rust")
-	if taken.len() > 0 {
+	if !taken.is_empty() {
 		out.push_str(taken)
 	} else {
 		variants.push("rust")
@@ -810,11 +810,11 @@ fn measure_tsv(
 			programs.push(build_rust(repo, work, game, game.rust))
 		}
 	}
-	let separate = game.no_safe.len() == 0 && game.rust_safe.source.len() > 0
+	let separate = game.no_safe.is_empty() && !game.rust_safe.source.is_empty()
 	if separate {
 		sources.push(("rust-safe", game.rust_safe.source.clone()))
 		let taken_safe = rust_row(rows, game.name, "rust-safe")
-		if taken_safe.len() > 0 {
+		if !taken_safe.is_empty() {
 			out.push_str(taken_safe)
 		} else {
 			variants.push("rust-safe")
@@ -822,14 +822,14 @@ fn measure_tsv(
 				programs.push(build_rust(repo, work, game, game.rust_safe))
 			}
 		}
-	} else if game.no_safe.len() == 0 {
+	} else if game.no_safe.is_empty() {
 		sources.push(("rust-safe", game.rust.source.clone()))
 	}
 	for (variant, entry) in [("c", game.c.clone()), ("cpp", game.cpp.clone())] {
-		if entry.source.len() == 0 { continue }
+		if entry.source.is_empty() { continue }
 		sources.push((variant.clone(), entry.source.clone()))
 		let taken_native = rust_row(rows, game.name, variant)
-		if taken_native.len() > 0 {
+		if !taken_native.is_empty() {
 			out.push_str(taken_native)
 		} else {
 			variants.push(variant.clone())
@@ -843,7 +843,7 @@ fn measure_tsv(
 	if !dry {
 		programs.push(build_nikaia(nikaia, repo, work, game, game.speed, "-safe", "x86-64-v3"))
 	}
-	if game.speed_unsafe.len() > 0 {
+	if !game.speed_unsafe.is_empty() {
 		variants.push("speed-unsafe")
 		sources.push(("speed-unsafe", game.speed_unsafe.clone()))
 		if !dry {
@@ -873,7 +873,7 @@ fn measure_tsv(
 			out.push_str(tsv_row(game.name, variants[i], count(work, programs[i], args)))
 		}
 	}
-	if game.no_safe.len() == 0 && !separate {
+	if game.no_safe.is_empty() && !separate {
 		let fastest = rust_row(out, game.name, "rust")
 		out.push_str(fastest.replace(f"\t{game.name}\trust\t", f"\t{game.name}\trust-safe\t"))
 	}
@@ -1342,7 +1342,7 @@ fn time_tsv(
 		wanted = chosen(full, game.name)
 	}
 	let mut entries: Vec[(String, Entry)] = [("rust", game.rust.clone())]
-	if game.no_safe.len() == 0 && game.rust_safe.source.len() > 0 {
+	if game.no_safe.is_empty() && !game.rust_safe.source.is_empty() {
 		entries.push(("rust-safe", game.rust_safe.clone()))
 	}
 	entries.push(("c", game.c.clone()))
@@ -1352,10 +1352,10 @@ fn time_tsv(
 	}
 	let mut timed: Vec[Timed] = []
 	for (variant, entry) in entries {
-		if entry.source.len() == 0 { continue }
+		if entry.source.is_empty() { continue }
 		if wanted.len() > 0 && !wanted.contains(variant) { continue }
 		let tool = tool_of(variant)
-		if !dry && tool.len() > 0 && sh(f"command -v {tool} >/dev/null").code != 0 {
+		if !dry && !tool.is_empty() && sh(f"command -v {tool} >/dev/null").code != 0 {
 			eprintln(f"# {game.name}: {variant} left out, no {tool} on the path")
 			continue
 		}
@@ -1376,7 +1376,7 @@ fn time_tsv(
 		timed.push(Timed { variant: variant.clone(), program: program })
 	}
 	let mut ours: Vec[(String, String, String)] = [("speed", game.speed.clone(), "-safe")]
-	if game.speed_unsafe.len() > 0 {
+	if !game.speed_unsafe.is_empty() {
 		ours.push(("speed-unsafe", game.speed_unsafe.clone(), "-unsafe"))
 	}
 	for (variant, source, kind) in ours {
@@ -1548,16 +1548,16 @@ fn main() throws {
 		i += 1
 	}
 	let mut rows = String()
-	if rust_from.len() > 0 {
+	if !rust_from.is_empty() {
 		rows = fs::read_to_string(rust_from, fs::Root::Dir("."))
 	}
 	let work = f"{repo}/target/game-bench"
 	if due {
 		let mut recorded = String()
-		if last.len() > 0 && fs::exists(last, fs::Root::Dir(".")) {
+		if !last.is_empty() && fs::exists(last, fs::Root::Dir(".")) {
 			recorded = fs::read_to_string(last, fs::Root::Dir("."))
 		}
-		if now.len() == 0 {
+		if now.is_empty() {
 			now = versions()
 		}
 		println(full_due(date, recorded, now, asked))
@@ -1565,11 +1565,11 @@ fn main() throws {
 	}
 	if timed {
 		let mut full = String()
-		if scope.len() > 0 && fs::exists(scope, fs::Root::Dir(".")) {
+		if !scope.is_empty() && fs::exists(scope, fs::Root::Dir(".")) {
 			full = fs::read_to_string(scope, fs::Root::Dir("."))
 		}
 		let mut given = String()
-		if timings.len() > 0 {
+		if !timings.is_empty() {
 			given = fs::read_to_string(timings, fs::Root::Dir("."))
 		}
 		if seed <= 0 || seed >= 2147483647 {
@@ -1582,7 +1582,7 @@ fn main() throws {
 			must(f"mkdir -p {work}/bin {work}/out", "mkdir")
 		}
 		for game in games() {
-			if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
 				continue
 			}
 			print(time_tsv(nikaia, repo, work, game, full, is_full, runs, seed, given, dry))
@@ -1591,7 +1591,7 @@ fn main() throws {
 	}
 	if tsv && dry {
 		for game in games() {
-			if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
 				continue
 			}
 			print(measure_tsv("", repo, work, game, rows, true))
@@ -1603,7 +1603,7 @@ fn main() throws {
 	must("command -v valgrind", "game.nika needs valgrind (callgrind):")
 	if tsv {
 		for game in games() {
-			if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
 				continue
 			}
 			print(measure_tsv(nikaia, repo, work, game, rows, false))
@@ -1614,7 +1614,7 @@ fn main() throws {
 	let mut table = String()
 	let mut said = String()
 	for game in games() {
-		if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+		if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
 			continue
 		}
 		let args = run_args(nikaia, repo, work, game)
@@ -1625,13 +1625,13 @@ fn main() throws {
 		table.push_str(measure(nikaia, repo, work, game, args, units))
 		let mut run = f"NIKAIA_RUNTIME_CONFIG={work}/{game.name}-safe/runtime.toml {work}/bin/{game.name}-safe.x86-64-v3 {args}"
 		let mut what = "output"
-		if game.shown.len() > 0 {
+		if !game.shown.is_empty() {
 			run = f"{run} | {game.shown}"
 			what = f"output through `{game.shown}`"
 		}
 		let call: String = f"{game.name} {game.args}"
 		let mut how = f"`{call.trim()}`"
-		if game.input.len() > 0 {
+		if !game.input.is_empty() {
 			how = f"`{call.trim()}` on standard input from `{game.input}`"
 		}
 		said.push_str(f"{game.name}: per {game.unit}, {how}, {what} `{sh(run).stdout.trim().replace("\n", " ")}`\n")

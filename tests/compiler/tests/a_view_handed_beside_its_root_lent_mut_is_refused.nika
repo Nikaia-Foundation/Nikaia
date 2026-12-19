@@ -8,7 +8,7 @@ struct W {
 }
 
 fn bump(mut w: W, e: String) {
-	w.n += e.len()
+	w.n += e.bytes.len()
 }
 
 fn make() -> String {

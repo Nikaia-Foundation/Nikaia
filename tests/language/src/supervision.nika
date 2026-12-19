@@ -57,7 +57,7 @@ test "a temporary child is not restarted" {
 }
 
 fn supervision_greets(name: String, greeted: SharedMut[i64]) throws {
-    greeted.update fn(mut v) { v += name.len() }
+    greeted.update fn(mut v) { v += name.bytes.len() }
 }
 
 // **A child takes the text it captures, and every restart is lent it** (ADR-328

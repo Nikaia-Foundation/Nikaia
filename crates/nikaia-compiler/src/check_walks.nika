@@ -2028,7 +2028,7 @@ impl CheckState {
 
 	fn a_claim_reads(ref self, world: ref CheckWorld, expr: ref Expr, mut found: Vec[String]) sync {
 		let form = check_walks_form(expr)
-		if form.len() > 0 {
+		if !form.is_empty() {
 			found.push(f"the condition {form}")
 		}
 		match expr {

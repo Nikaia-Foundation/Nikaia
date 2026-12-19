@@ -1253,7 +1253,7 @@ fn declared_here(
 			}
 			Item::Fn { name, .. } => {
 				let own = a_symbols_text(names, name)
-				if own.len() > 0 {
+				if !own.is_empty() {
 					out.insert(own)
 				}
 			}
@@ -1261,7 +1261,7 @@ fn declared_here(
 				let owner = names.resolve(target.name).clone()
 				for method in methods {
 					let own = method_name(names, method.node)
-					if own.len() > 0 {
+					if !own.is_empty() {
 						out.insert(f"{owner}::{own}")
 					}
 				}

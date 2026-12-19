@@ -49,7 +49,7 @@ impl CheckState {
             Expr::Path(segments, _) => check_core_call_joined(world, segments),
             _ => return,
         };
-        self.facts.declared_at.insert(node, Span { start: at.start, end: at.start + u32::try_from(written.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) });
+        self.facts.declared_at.insert(node, Span { start: at.start, end: at.start + u32::try_from(written.as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -95,8 +95,8 @@ pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], here_
             Some((here_at, at.0.clone(), nikaia_std::block::Text::from(at.1.to_string())))
         },
         CheckDeclared::Function(ref key) => {
-            let __keep_5096 = nikaia_std::tether::Keep::new();
-            let (owner, parts) = site_split(units, &package, key, &__keep_5096);
+            let __keep_5102 = nikaia_std::tether::Keep::new();
+            let (owner, parts) = site_split(units, &package, key, &__keep_5102);
             let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
             let place: Option<(i64, Span)> = if parts.len() == 1 { site_function(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) } else if parts.len() == 2 { site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 0) } else { None };
             site_named(place, (&parts[nikaia_std::index::at(last)]))
@@ -135,8 +135,8 @@ pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
 }
 
 pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let __keep_7120 = nikaia_std::tether::Keep::new();
-    let (owner, parts) = site_split(units, package, ty, &__keep_7120);
+    let __keep_7126 = nikaia_std::tether::Keep::new();
+    let (owner, parts) = site_split(units, package, ty, &__keep_7126);
     if parts.len() != 1 { return None; }
     site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, member, what)
 }

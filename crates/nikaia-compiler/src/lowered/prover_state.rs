@@ -130,10 +130,29 @@ impl ProverState {
         }
     }
     pub(crate) fn through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, claim: i64, base: Vec<i64>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<String> {
+        let mut texts: Vec<String> = vec![];
+        let facts = self.known_through_loops(arena, scope, base, &mut texts, &mut *ask);
+        if texts.is_empty() { return None; }
+        self.loop_claims += 1;
+        self.loop_queries += 1;
+        match ask(&arena, &facts, claim) {
+            SolverAnswer::Proved => Some(nikaia_std::block::Text::from(texts.join("; "))),
+            _ => None,
+        }
+    }
+    pub(crate) fn refuted_through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, base: &[i64], claim: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Option<collections::BTreeMap<String, i64>> {
+        let first = match refuting_values(arena, base, claim, &mut *ask, &mut *model) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if scope.loops.is_empty() && scope.around.is_empty() { return Some(first); }
+        let mut texts: Vec<String> = vec![];
+        let facts = self.known_through_loops(arena, scope, base.copy_owned(), &mut texts, &mut *ask);
+        if texts.is_empty() { return Some(first); }
+        refuting_values(arena, &facts, claim, &mut *ask, &mut *model)
+    }
+    #[inline(always)]
+    pub(crate) fn known_through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, base: Vec<i64>, texts: &mut Vec<String>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Vec<i64> {
         let mut facts = base;
-        let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut pasted = false;
-        texts.reserve_in(scope.loops.iter().size_hint().0, nikaia_std::block::place::Block); for record in scope.loops.iter() {
+        texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut past = loop_facts(arena, record, &held);
             if !record.past.is_empty() {
@@ -153,24 +172,18 @@ impl ProverState {
                 let all = arena.and(past);
                 facts.push(arena.or(vec![off, all]));
             }
-            texts.push_in(loop_found_text(arena, record, &held), nikaia_std::block::place::Block);
+            texts.push(loop_found_text(arena, record, &held));
         }
         if pasted && scope.around.is_empty() { facts.extend(scope.history.iter().cloned()); }
         if !scope.around.is_empty() {
             facts.extend(scope.history.iter().cloned());
-            texts.reserve_in(scope.around.iter().size_hint().0, nikaia_std::block::place::Block); for record in scope.around.iter() {
+            texts.reserve(scope.around.iter().size_hint().0); for record in scope.around.iter() {
                 let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 facts.extend(loop_turn_facts(arena, record, &held));
-                texts.push_in(loop_said(arena, record, &held, "inside"), nikaia_std::block::place::Block);
+                texts.push(loop_said(arena, record, &held, "inside"));
             }
         }
-        if texts.is_empty() { return None; }
-        self.loop_claims += 1;
-        self.loop_queries += 1;
-        match ask(&arena, &facts, claim) {
-            SolverAnswer::Proved => Some(nikaia_std::block::Text::from(texts.join("; "))),
-            _ => None,
-        }
+        facts
     }
     #[inline(always)]
     pub(crate) fn loop_invariant(&mut self, arena: &mut logic::TermArena, record: &LoopRecord, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<LoopFound> {
@@ -279,8 +292,8 @@ impl ProverState {
         if claim.is_some() && !tainted_claim {
             if with_history.is_some() {
                 let all = nikaia_std::index::or(copied_path(Option::as_ref(&with_history)), || vec![].into());
-                refuted = refuting_values(arena, &all, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model);
-            } else { refuted = refuting_values(arena, &scope.facts, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model); }
+                refuted = self.refuted_through_loops(arena, &scope, &all, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model);
+            } else { refuted = self.refuted_through_loops(arena, &scope, &scope.facts, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model); }
         }
         let mut is_refuted = refuted.is_some();
         #[allow(unused_mut)] let mut through_summaries: Vec<String> = vec![];
@@ -445,7 +458,7 @@ impl ProverState {
             }
             let told = outcome.findings.len() as i64;
             let mut always: Option<collections::BTreeMap<String, i64>> = None;
-            if goal.is_some() { always = refuting_values(arena, &scope.facts, nikaia_std::index::or(goal, || 0), &mut *ask, &mut *model); }
+            if goal.is_some() { always = self.refuted_through_loops(arena, scope, &scope.facts, nikaia_std::index::or(goal, || 0), &mut *ask, &mut *model); }
             let broken_always = always.is_some();
             if broken_always {
                 let values = nikaia_std::index::or(always, || collections::BTreeMap::new().into());
@@ -513,7 +526,7 @@ impl ProverState {
         GoalAtCall { goal, given_by, read }
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn unwritten_call(&self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
+    pub(crate) fn unwritten_call(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
         let mut findings: Vec<Finding> = vec![];
         findings.reserve(checks.iter().size_hint().0); for check in checks.iter() {
             let at_call = self.goal_at_call(arena, words, params, check.term, args, scope);
@@ -538,7 +551,7 @@ impl ProverState {
                 holds = arena.text(check.term);
             }
             let help = format!("Pass `{}` arguments for which `{}` holds, or check them with a guard before the call.", callee, holds);
-            let always = refuting_values(arena, &scope.facts, goal, &mut *ask, &mut *model);
+            let always = self.refuted_through_loops(arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
             if always.is_some() {
                 let given = values_given(&arena, &at_call.given_by, &at_call.read, &nikaia_std::index::or(always, || collections::BTreeMap::new().into()));
                 findings.push(Finding { code: String::from("NK1207"), span, message: format!("At this call, {} {} every time it is reached.", stands, check.fails), notes: vec![format!("Here {}.", shown(&given))], help: Some(help), warning: false, labels: vec![] });

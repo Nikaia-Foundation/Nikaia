@@ -261,6 +261,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// removes. Without the switch nothing is copied.
 	let mut kani: EmitContractsProven? = null
 	let mut kani_weaken = String()
+	let mut kani_ensures: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	if build.kani {
 		kani = EmitContractsProven {
 			indices: proven.indices.clone(),
@@ -276,6 +277,12 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// of each loop invariant in the function `f`, so `cargo kani` shows
 		// it refusing one the prover did not find.
 		kani_weaken = env::var("NIKAIA_KANI_WEAKEN") ?? ""
+		// **The ensures the prover published** (#2725): the program's own
+		// ledger gets them only after it is lowered.
+		for (name, function) in published_contracts.functions.iter() {
+			let ensures = function.ensures?.clone() ?? []
+			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures) }
+		}
 	}
 	let mut state = EmitState {
 		described: described.clone(),
@@ -329,6 +336,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		environment_untrusted: build.environment_untrusted,
 		kani: kani,
 		kani_weaken: kani_weaken,
+		kani_ensures: kani_ensures,
 		raw_path_checks: collections::BTreeMap(),
 		fails: tables.fails,
 		trusted_input: build.trusted,

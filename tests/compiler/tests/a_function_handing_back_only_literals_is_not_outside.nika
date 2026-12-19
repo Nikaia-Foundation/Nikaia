@@ -16,7 +16,7 @@ fn chosen(source: String) -> String {
 }
 
 fn arm(source: String) -> String {
-    return match source.len() {
+    return match source.bytes.len() {
         0 => "none",
         else => "some",
     }

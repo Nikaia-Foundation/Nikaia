@@ -60,7 +60,7 @@ pub fn task_wait_kind(call: String) -> String sync {
 fn task_span(ms: int) -> String sync {
 	let rest = ms % 1000
 	let mut part = f"{rest}"
-	while part.len() < 3 {
+	while part.bytes.len() < 3 {
 		part = f"0{part}"
 	}
 	return f"{ms / 1000}.{part} s"

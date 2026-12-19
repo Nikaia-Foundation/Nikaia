@@ -1,0 +1,13 @@
+error[NK1244]: The pattern handed to `regex::compile` doesn't compile while the program is built.
+  --> tests/regex_compile_a_bad_known_pattern_is_refused.nika:6:26
+   |
+ 6 | 	let re = regex::compile("(")
+   |                          ^^^
+   |
+   = note: The engine says:
+    regex parse error:
+        (
+        ^
+    error: unclosed group
+   = help: Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.
+1 type error

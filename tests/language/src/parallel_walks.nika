@@ -26,7 +26,7 @@ test "a parallel walk means the same at both settings" {
         taken.push(y)
     }
     let words: Vec[String] = [f"a", f"bb"]
-    let joined = words.par_iter().map(fn(w) { w.len() }).join(",")
+    let joined = words.par_iter().map(fn(w) { w.bytes.len() }).join(",")
     let n = taken.len()
     let t0 = taken[0]
     let t1 = taken[1]

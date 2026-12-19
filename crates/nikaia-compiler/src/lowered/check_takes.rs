@@ -1184,7 +1184,7 @@ impl CheckState {
                 let id: Option<i64> = Some(item.id);
                 if taken.binding == id && self.takes_away(world, &item.ty) { return true; }
             }
-            at = at + 1;
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         false
     }
@@ -1250,8 +1250,8 @@ impl CheckState {
         let mut at: i64 = 0;
         while at < self.flow.place_clones.len() as i64 {
             let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.flow.place_clones, (at) as usize) }.name.to_string());
-            if named.contains(nikaia_std::index::as_text(&name)) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == (&self.flow.place_clones[(at) as usize]).binding { self.flow.place_clones[nikaia_std::index::at(at)].escaped = true; }
-            at += 1;
+            if named.contains(nikaia_std::index::as_text(&name)) && self.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id) == unsafe { nikaia_std::proven::read(&self.flow.place_clones, (at) as usize) }.binding { (*unsafe { nikaia_std::proven::slot(&mut self.flow.place_clones, (at) as usize) }).escaped = true; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

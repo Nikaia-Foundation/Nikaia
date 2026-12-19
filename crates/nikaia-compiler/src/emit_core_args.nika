@@ -1030,7 +1030,7 @@ impl EmitState {
 			out.push("))")
 			return
 		}
-		let arg_start = out.buf.len()
+		let arg_start = out.buf.bytes.len()
 		if i < part_counts.len() {
 			walk.hull_count = part_counts[i]
 		} else {
@@ -1478,7 +1478,7 @@ impl EmitState {
 		// `&(*…)`, a view of the one kept value (#2596).
 		let shared = emit_arg_a_shared_read(world, walk, arg)
 		if shared != ""
-			&& out.buf.len() == arg_start
+			&& out.buf.bytes.len() == arg_start
 			&& in_place == 0
 			&& !future
 			&& !self.facts.lent_reads.contains(node) {
@@ -2701,7 +2701,8 @@ impl EmitState {
 		// (ADR-286 D3), and a qualified name is one of them.
 		let callee = self.emit_call_callee(world, func)
 		if value_copy != null {
-			walk.comptime_skipped = emit_value_slots_of(world, callee)
+			let suffix = value_copy ?? ""
+			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, suffix)
 		}
 		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		// **The buffer it reads into, after the path and the root**, as
@@ -5107,7 +5108,10 @@ impl EmitState {
 			}
 			for part in parts {
 				match part {
-					Expr::Variable(name, _) => types.push(emit_text(world, name).clone()),
+					Expr::Variable(name, _) => types.push(self.type_argument_named(
+						emit_text(world, name).clone(),
+						host.overlaps_user_code(),
+					)),
 					// A type of a module by its path, `f[raw::Block](…)`.
 					Expr::Path(named, _) => types.push(unaliased_in(
 						world.aliases,
@@ -5193,7 +5197,10 @@ impl EmitState {
 		let mut types: Vec[String] = []
 		for part in parts {
 			match part {
-				Expr::Variable(name, _) => types.push(emit_text(world, name).clone()),
+				Expr::Variable(name, _) => types.push(self.type_argument_named(
+					emit_text(world, name).clone(),
+					host.overlaps_user_code(),
+				)),
 				Expr::Path(named, _) => types.push(unaliased_in(
 					world.aliases,
 					emit_arg_joined(world, named),
@@ -5210,6 +5217,17 @@ impl EmitState {
 			}
 		}
 		return f"::<{types.join(", ")}>"
+	}
+
+	/// **A type argument written as a bare name** (`f[Res](…)`,
+	/// `raw::alloc[Res](n)`): a type with a cleanup is its value in a
+	/// `Cleaned`, as `emit_core_ty` writes it everywhere else (ADR-297 D1),
+	/// so `raw::alloc[Res]` and a `raw::PointerMut[Res]` agree.
+	fn type_argument_named(ref self, name: String, overlaps: bool) -> String {
+		if self.cleaned_types.contains(name) {
+			return f"{emit_cleaned(overlaps)}<{name}>"
+		}
+		return name
 	}
 
 	fn emit_call_walks(ref self, world: ref EmitWorld, func: ref Expr, copy: ref String) -> bool {

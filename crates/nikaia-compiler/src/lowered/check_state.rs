@@ -470,6 +470,7 @@ pub struct CheckState {
     pub expected: Option<Ty>,
     pub type_parameters: collections::BTreeMap<String, Vec<String>>,
     pub bound_arguments: collections::BTreeMap<String, Vec<Ty>>,
+    pub projection_fixes: collections::BTreeMap<String, Ty>,
     pub struct_parameters: collections::BTreeMap<String, Vec<String>>,
     pub borrowing_self: bool,
     pub changing_self: bool,

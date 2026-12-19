@@ -579,6 +579,21 @@ impl EmitState {
 					out.push(f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n            {from}::io_IoError(e) => e.into(),\n            {from}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 				}
 			}
+			// **A step of `io::byte_lines()` fails one of two ways, and one of
+			// `io::byte_lines(within:)` one of three** (ADR-byte-lines-v1 D3,
+			// D4): a sum holding them takes the step's failure apart.
+			let mut too_long = false
+			for member in members {
+				if member == "io::LineTooLong" {
+					too_long = true
+				}
+			}
+			if io_failed && too_long {
+				out.push(f"impl{decl} From<nikaia_std::io::LineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+				if timed_out {
+					out.push(f"impl{decl} From<nikaia_std::io::TimedLineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+				}
+			}
 			if crashed && timed_out {
 				out.push(f"impl{decl} From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
@@ -772,7 +787,7 @@ impl EmitState {
 						fatal_arms = f"{fatal_arms}            {name}::{variant}(e) => nikaia_std::process::Ending::fatal_code(e),\n"
 					}
 			}
-			if arms.len() > 0 {
+			if !arms.is_empty() {
 				out.push(f"impl{decl} nikaia_std::process::Ending for {name}{params} {{\n    fn exit_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n    fn fatal_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{fatal_arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n}}\n\n")
 			}
 		}

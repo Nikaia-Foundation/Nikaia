@@ -18,11 +18,11 @@ impl Cleanup for Res {
 
 impl Res {
     fn size(ref self) -> i64 sync {
-        self.name.len()
+        self.name.bytes.len()
     }
 
     fn count(self) -> i64 sync {
-        self.name.len()
+        self.name.bytes.len()
     }
 
     fn renamed(keep self) -> Res sync {
@@ -35,11 +35,11 @@ fn res() -> Res sync {
 }
 
 fn field() sync throws {
-    let _n = Res { name: "b" }.name.len()
+    let _n = Res { name: "b" }.name.bytes.len()
 }
 
 fn called_field() sync throws {
-    let _n = res().name.len()
+    let _n = res().name.bytes.len()
 }
 
 fn sized() sync throws {

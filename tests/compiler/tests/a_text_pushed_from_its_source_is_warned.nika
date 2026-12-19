@@ -22,7 +22,7 @@ fn kept(s: String) -> String {
 
 fn cut(s: String) -> String throws {
     let mut out = String()
-    for i in 0..<s.len() {
+    for i in 0..<s.bytes.len() {
         if i % 2 == 0 {
             out.push_str(s.bytes[i..<(i + 1)].text())
         }

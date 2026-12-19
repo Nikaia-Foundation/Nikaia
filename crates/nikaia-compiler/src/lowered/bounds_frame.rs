@@ -38,13 +38,20 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     for other in beside.iter() {
         let other = *other;
         for (name, params) in other.constructors.iter() { around.functions.insert(nikaia_std::block::Text::from(name.to_string()), params.copy_owned()); }
+        for name in other.changing_receivers.iter() { around.changing_receivers.insert(nikaia_std::block::Text::from(name.to_string())); }
+        for (name, params) in other.changing_params.iter() {
+            around.changing_methods.insert(nikaia_std::block::Text::from(name.to_string()));
+            changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned());
+        }
     }
     let mut context = frame_context(around, std_receivers, simd_loads);
     for (key, _) in frames_round(program, &context, words) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
+    frames_beside(&mut context.around.frames, beside);
     let mut round: i64 = 0;
     let mut settled = false;
     while round < frame_rounds() {
-        let next = frames_round(program, &context, words);
+        let mut next = frames_round(program, &context, words);
+        frames_beside(&mut next, beside);
         if next == context.around.frames {
             settled = true;
             break;
@@ -332,6 +339,50 @@ pub struct BoundsBeside {
     pub returns: collections::BTreeMap<String, String>,
     pub constructors: collections::BTreeMap<String, Vec<bool>>,
     pub field_types: collections::BTreeMap<String, String>,
+    pub frames: collections::BTreeMap<String, BoundsChanged>,
+    pub changing_receivers: collections::BTreeSet<String>,
+    pub changing_params: collections::BTreeMap<String, Vec<bool>>,
+}
+
+pub(crate) fn beside_methods(program: &Program, words: &winnow_grammar::InternerContext, frames: &mut collections::BTreeMap<String, BoundsChanged>, receivers: &mut collections::BTreeSet<String>, params: &mut collections::BTreeMap<String, Vec<bool>>) {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { target, methods, .. } => {
+                let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, args, receiver, .. } => {
+                            let name = *name;
+                            let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let method_name = nikaia_std::block::Text::from(words.resolve(written).to_string());
+                            let changes_receiver = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
+                            let changes_args = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                            if changes_args { changing_params_join(params, nikaia_std::block::Text::from(method_name.to_string()), &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { a.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
+                            let mut frame = nothing_changed();
+                            if changes_receiver {
+                                frame.values.insert(String::from("#self"));
+                                if keeps_length(&method_name) { receivers.insert(nikaia_std::block::Text::from(method_name.to_string())); }
+                            }
+                            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+                                if arg.mutable { frame.values.insert(format!("#{}", at)); }
+                            } } } }
+                            frame_join(frames, format!("{}::{}", owner, method_name), &frame);
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn frames_beside(frames: &mut collections::BTreeMap<String, BoundsChanged>, beside: &[&BoundsBeside]) {
+    for other in beside.iter() {
+        let other = *other;
+        for (key, frame) in other.frames.iter() { if !frames.contains_key(nikaia_std::index::as_text(&key)) { frames.insert(nikaia_std::block::Text::from(key.to_string()), frame.clone()); } }
+    }
 }
 
 pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<bool>>) {
@@ -386,7 +437,11 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for item in program.set_aside.iter() { fields_item(item, words, &mut scan, &mut ignored); }
     let mut constructors: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     bounds_constructors(program, words, &mut constructors);
-    BoundsBeside { names, called, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
+    let mut frames: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
+    let mut changing_receivers: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut changing_params: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    beside_methods(program, words, &mut frames, &mut changing_receivers, &mut changing_params);
+    BoundsBeside { names, called, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types, frames, changing_receivers, changing_params }
 }
 
 pub fn bounds_tests_changed(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {

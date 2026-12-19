@@ -122,12 +122,41 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_item_bounded<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, param: &GenericParam) -> String {
         let mut spelled: Vec<String> = vec![];
-        spelled.reserve(param.bound_args.iter().size_hint().0); for written in param.bound_args.iter() {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match param.bound_args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, written) = __nikaia_item; 
             let mut parts: Vec<String> = vec![];
             parts.reserve(written.iter().size_hint().0); for t in written.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); }
+            if at < param.fixes.len() as i64 {
+                parts.reserve((*(&param.fixes[nikaia_std::index::at(at)])).iter().size_hint().0); for f in (*(&param.fixes[nikaia_std::index::at(at)])).iter() {
+                    let fixed = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Elided);
+                    parts.push(format!("{} = {}", emit_text(world, f.name), fixed));
+                }
+            }
             spelled.push(emit_angled(&parts));
-        }
+        } } } }
         emit_bounded_with(world, param, &spelled)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_item_projections<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, generics: &[GenericParam]) -> collections::BTreeMap<String, String> {
+        let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        for g in generics.iter() {
+            let name = emit_text(world, g.name);
+            if name.contains('.') { continue; }
+            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+                let trait_text = emit_text(world, *b);
+                let members = match emit_item_trait_types(world, &trait_text) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                #[allow(unused_mut)] let mut parts: Vec<String> = vec![];
+                if at < g.bound_args.len() as i64 { parts.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } }
+                let written = escaped_name(&trait_text); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+                for member in members.iter() {
+                    let key = format!("{}.{}", name, member);
+                    if !out.contains_key(nikaia_std::index::as_text(&key)) { out.insert(key, format!("<{} as {}{}>::{}", name, written, emit_angled(&parts), member)); }
+                }
+            } } } }
+        }
+        out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -325,16 +354,17 @@ impl EmitState {
                 let carries = self.emit_item_carries(i64::from(at));
                 self.emit_function(world, walk, out, host, written, 0, EmitLifetimes::Elided, &carries, None, None, None)?;
             },
-            Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
+            Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types } => {
                 let trait_name = *trait_name;
-                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, bounds, trait_args)?;
+                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, &impl_head_bounds(generics, bounds), trait_args, generics, types)?;
             },
-            Item::Trait { name, methods, is_public, generics } => {
+            Item::Trait { name, methods, is_public, generics, types } => {
                 let is_public = *is_public; let name = *name;
                 let vis = if is_public || self.every_item_public { "pub " } else { "" };
                 let mut declared: Vec<String> = vec![];
                 declared.reserve(generics.iter().size_hint().0); for g in generics.iter() { declared.push(self.emit_item_bounded(world, walk, host, g)); }
                 out.push(&format!("{}trait {}{} {{\n", vis, escaped_name(&emit_text(world, name)), emit_angled(&declared)));
+                for t in types.iter() { out.push(&format!("    type {};\n", self.emit_item_bounded(world, walk, host, t))); }
                 for method in methods.iter() {
                     let st = out.mark();
                     out.push("    ");
@@ -394,7 +424,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type], generics: &[GenericParam], types: &[FixedType]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
@@ -415,10 +445,10 @@ impl EmitState {
             return Ok(());
         }
         let declared = types_declared_in(world.items, world.words);
-        let generics = impl_parameters(world.words, target, &declared);
+        let declares_names = impl_declared_parameters(world.words, generics, target, &declared);
         #[allow(unused_mut)] let mut head_parts: Vec<String> = vec![];
         if borrows { head_parts.push(String::from("'a")); }
-        head_parts.reserve(generics.iter().size_hint().0); for g in generics.iter() {
+        head_parts.reserve(declares_names.iter().size_hint().0); for g in declares_names.iter() {
             let mut slot = nikaia_std::block::Text::from(g.to_string());
             for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = self.emit_item_bounded(world, walk, host, written); } }
             head_parts.push(slot);
@@ -532,6 +562,10 @@ impl EmitState {
             let mut given: Vec<String> = vec![];
             given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
             out.push(&format!("impl{} {}{} for {}{} {{\n", declares, trait_text, emit_angled(&given), target_name, applied));
+            for fixed in types.iter() {
+                let ty = self.emit_item_ty(world, walk, host, &fixed.ty, &EmitLifetimes::Elided);
+                out.push(&format!("    type {} = {};\n", escaped_name(&emit_text(world, fixed.name)), ty));
+            }
         } else { out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied)); }
         let mut i: i64 = 0;
         for method in methods.iter() {
@@ -833,5 +867,19 @@ pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied]) -> String {
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push_in(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable), nikaia_std::block::place::Block); } }
     nikaia_std::block::Text::from(out.join("\n"))
+}
+
+#[inline(always)]
+pub(crate) fn emit_item_trait_types(world: &EmitWorld<'_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<String>> {
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Trait { name, types, .. } => {
+                let name = *name;
+                if world.words.resolve(name) == trait_text { return Some(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { nikaia_std::block::Text::from(world.words.resolve(t.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
+            },
+            _ => { },
+        }
+    }
+    None
 }
 

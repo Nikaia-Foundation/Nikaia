@@ -468,6 +468,124 @@ impl CheckState {
 		self.findings.push(refused)
 	}
 
+	/// **`NK1383`: `len()` on text** (ADR-320 D3, #1608): text is read
+	/// through a view that names its unit, and `len()` names none. It counts
+	/// the bytes, so the edit writes `.bytes.len()`, the same constant-time
+	/// count; `o?.len()` becomes `o?.bytes?.len()` (`o?.bytes.len()` is
+	/// `NK1125`'s). A comparison with 0 turns the edit into `.is_empty()`
+	/// (`a_text_length_compared`).
+	fn a_text_length(
+		ref mut self,
+		world: ref CheckWorld,
+		call: ref Expr,
+		receiver: ref Expr,
+		safe: bool,
+		span: ref Span,
+	) sync {
+		// A call the parser wrote has no span of its own: `t[a..]` reaches
+		// the checker as `t[a..<t.len()]`, and that `len()` is no one's.
+		if world.here.spans.get(id_of(call)) == null {
+			return
+		}
+		let at = check_span_at(world, call, span)
+		for said in self.findings {
+			if said.code == "NK1383" && said.span.start == at.start {
+				return
+			}
+		}
+		let mut warned = check_refusal(
+			"NK1383",
+			at,
+			"`len()` on text does not say what it counts.",
+			["Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none."],
+			"Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.",
+		)
+		warned.severity = CheckSeverity::Warning
+		let written = if safe { "?.bytes?.len()" } else { ".bytes.len()" }
+		warned.edit = text_length_renamed(world, call, receiver, safe, written)
+		self.findings.push(warned)
+	}
+
+	/// **`s.len() == 0` is `s.is_empty()`** (#1608, owner 2026-12-07): the
+	/// edit of the `NK1383` at a length compared with 0 (`== 0`, `!= 0`,
+	/// `> 0` and the mirrored `0 == s.len()`, `0 != s.len()`, `0 < s.len()`)
+	/// is made `.is_empty()`, or `!` before it, and the comparison dropped.
+	/// Not on `o?.len()`, whose `o?.is_empty()` is an option and no `bool`:
+	/// it keeps `o?.bytes?.len()`.
+	fn a_text_length_compared(
+		ref mut self,
+		world: ref CheckWorld,
+		op: ref BinaryOp,
+		lhs: ref Expr,
+		rhs: ref Expr,
+		tail: ref Span,
+	) sync {
+		let mirrored = text_length_zero(lhs)
+		if !mirrored && !text_length_zero(rhs) {
+			return
+		}
+		let call = if mirrored { rhs } else { lhs }
+		let receiver = match call {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if args.len() != 0 || world.words.resolve(method) != "len" {
+					return
+				}
+				receiver
+			},
+			else => return,
+		}
+		let empty = op == BinaryOp::Eq
+		let full = op == BinaryOp::Ne
+			|| (!mirrored && op == BinaryOp::Gt)
+			|| (mirrored && op == BinaryOp::Lt)
+		if !empty && !full {
+			return
+		}
+		let whole = world.here.spans.get(id_of(call)) ?? return
+		let mut at = 0
+		while at < self.findings.len() as i64 {
+			if self.findings[at].code == "NK1383" && self.findings[at].span.start == whole.start {
+				break
+			}
+			at += 1
+		}
+		if at >= self.findings.len() as i64 {
+			return
+		}
+		let mut edit = text_length_renamed(world, call, receiver, false, ".is_empty()") ?? return
+		let not = if full { "!" } else { "" }
+		if mirrored {
+			let zero = world.here.spans.get(id_of(lhs)) ?? return
+			if zero.end > whole.start {
+				return
+			}
+			edit.also.push(CheckEditPart {
+				span: Span { start: zero.start, end: whole.start },
+				text: not.clone(),
+				line: -1,
+			})
+		} else {
+			// To the `0`'s end: the blank after it stays.
+			let zero = world.here.spans.get(id_of(rhs)) ?? return
+			if zero.end <= whole.end || zero.end > tail.end {
+				return
+			}
+			edit.also.push(CheckEditPart {
+				span: Span { start: whole.end, end: zero.end },
+				text: "",
+				line: -1,
+			})
+			if full {
+				edit.also.push(CheckEditPart {
+					span: Span { start: whole.start, end: whole.start },
+					text: not.clone(),
+					line: -1,
+				})
+			}
+		}
+		self.findings[at].edit = edit
+	}
+
 	/// **`NK2106`: a part of something lent, handed to what keeps it**
 	/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D42).
 	///
@@ -581,6 +699,39 @@ fn chars_renamed(world: ref CheckWorld, call: ref Expr, receiver: ref Expr) -> C
 		}
 	}
 	return null
+}
+
+// **The edit `NK1383` suggests** (#1608): `.len()` (or `?.len()`) after its
+// receiver replaced by `written`, found as `chars_renamed` finds `.chars()`.
+fn text_length_renamed(
+	world: ref CheckWorld,
+	call: ref Expr,
+	receiver: ref Expr,
+	safe: bool,
+	written: ref String,
+) -> CheckEdit? sync {
+	let whole = world.here.spans.get(id_of(call)) ?? return null
+	let of = world.here.spans.get(id_of(receiver)) ?? return null
+	if of.start == whole.start && of.end < whole.end {
+		return CheckEdit { span: Span { start: of.end, end: whole.end }, text: written.clone(), also: [] }
+	}
+	let size = if safe { "?.len()".bytes.len() as u32 } else { ".len()".bytes.len() as u32 }
+	if of.start > whole.start && of.end + size < whole.end {
+		return CheckEdit {
+			span: Span { start: whole.end - size, end: whole.end },
+			text: written.clone(),
+			also: [],
+		}
+	}
+	return null
+}
+
+// A `0` written out, the other side of `s.len() == 0`.
+fn text_length_zero(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => value == 0 && !negative,
+		else => false,
+	}
 }
 
 /// The value a kept view points into: an option's content, any other type

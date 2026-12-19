@@ -103,7 +103,7 @@ fn lsp_read_message() -> String? throws {
 /// answer before this waits for the next question.
 fn lsp_write_message(body: ref json::Value) throws {
 	let text = json::to_string(body)
-	print(f"Content-Length: {text.len()}\r\n\r\n{text}")
+	print(f"Content-Length: {text.bytes.len()}\r\n\r\n{text}")
 }
 
 /// An object, its members in the order given.
@@ -584,8 +584,8 @@ fn lsp_range(source: ref String, span: ref Span, word: ref String) -> json::Valu
 	let end = span.end as i64
 	let mut line = 0
 	let mut start = 0
-	while line + 1 < lines.len() as i64 && start + lines[line].len() as i64 < at {
-		start += lines[line].len() as i64 + 1
+	while line + 1 < lines.len() as i64 && start + lines[line].bytes.len() as i64 < at {
+		start += lines[line].bytes.len() as i64 + 1
 		line += 1
 	}
 	let text = lines[line]

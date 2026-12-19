@@ -283,6 +283,12 @@ pub fn derived(
 /// the facts of a check the caller ran. What the checker refuses does not
 /// depend on an optimization (ADR-prover-loops-v1 D10), so the walk does not prove
 /// through loops here.
+///
+/// **The sites a proof would rest on another package's writes**
+/// (ADR-prover-found-facts-v1 D3, `NK1316`, #4009): where an index stayed
+/// unproved, a second walk with the `pub` fields of `pub` types opened
+/// (`proven_opened`) names them; a warning unless `refuses`, and only those
+/// sites are reported then.
 pub fn unproved(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -290,16 +296,29 @@ pub fn unproved(
     facts: &crate::check::CheckFacts,
     own: &Ledger,
     library: &Ledger,
+    refuses: bool,
 ) -> Vec<crate::check::Finding> {
     let published = crate::prove::with_published(own, &facts.published);
+    let ledgers = [&published, library];
     let proven = crate::bounds::proven(
         parsed,
         beside,
         facts,
-        &[&published, library],
+        &ledgers,
         &std::collections::BTreeSet::new(),
         false,
     );
+    let open = facts
+        .list_indices
+        .iter()
+        .any(|at| !proven.indices.contains(at));
+    let opened = match open {
+        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers, false)
+            .into_iter()
+            .filter(|(at, _)| !proven.indices.contains(at))
+            .collect(),
+        false => std::collections::BTreeMap::new(),
+    };
     let facts = BoundsReportFacts {
         lists: facts.list_indices.clone(),
         arithmetic: facts.arithmetic.clone(),
@@ -313,7 +332,7 @@ pub fn unproved(
         gates: proven.gates,
         outside: facts.outside_indices.clone(),
         unproved_warn: false,
-        opened: std::collections::BTreeMap::new(),
+        opened,
     };
     nikaia_compiler::bounds_report::bounds_report_unproved(
         &parsed.program,
@@ -321,5 +340,6 @@ pub fn unproved(
         source,
         &facts,
         &mut |e: &crate::ast::Expr| crate::emit::literal_expressions(parsed, e),
+        refuses,
     )
 }

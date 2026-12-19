@@ -436,7 +436,7 @@ fn select_rewritten(
 		line: 0,
 	})
 	return CheckEdit {
-		span: Span { start: at.start, end: at.start + "select".len() as u32 },
+		span: Span { start: at.start, end: at.start + "select".bytes.len() as u32 },
 		text: "async(race)",
 		also: also,
 	}

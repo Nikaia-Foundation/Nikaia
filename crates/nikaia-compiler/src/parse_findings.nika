@@ -39,7 +39,7 @@ pub fn parse_findings_char_of(source: String, byte: i64) -> i64 {
 /// before the first, is the end.
 fn parse_findings_byte_of(source: String, at: i64) -> i64 {
 	if at < 0 {
-		return source.len()
+		return source.bytes.len()
 	}
 	return source.scalars.take(at).map(fn(c) { utf8_width(c) }).sum()
 }

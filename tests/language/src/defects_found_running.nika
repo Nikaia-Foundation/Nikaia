@@ -515,7 +515,7 @@ fn defects_keep_long(names: ref Vec[String], mut short: Vec[String]) -> i64 {
     let mut kept: Vec[String] = []
     for one in names {
         let name = one.clone()
-        if name.len() > 3 {
+        if name.bytes.len() > 3 {
             kept.push(name)
             continue
         }
@@ -693,7 +693,7 @@ fn defects_fallback_block(known: i64?, mut s: collections::BTreeSet[String]) -> 
         s.insert(name)
         return 0
     }
-    return n + name.len()
+    return n + name.bytes.len()
 }
 
 test "a fallback block that returns takes its takings with it" {

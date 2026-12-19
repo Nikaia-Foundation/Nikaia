@@ -144,7 +144,7 @@ fn solver_rod_cases() -> i64 {
 // and reach `process::run` (ADR-raw-sinks-1, #2364).
 fn solver_toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		// `$NIKAIA` first: a copy of the repository (a `git archive` tree for
 		// an instrumented solver) has no build of its own (#2006).
 		let named = env::var("NIKAIA") ?? ""
@@ -1886,7 +1886,7 @@ fn solver_recorded(body: String) -> Vec[SolverRecorded] throws {
 	let mut out: Vec[SolverRecorded] = []
 	for raw in body.lines() {
 		let line = raw.trim_end()
-		if line.len() == 0 || line.starts_with("#") { continue }
+		if line.is_empty() || line.starts_with("#") { continue }
 		let f: Vec[String] = line.split("\t").collect()
 		if f.len() != 6 {
 			eprintln(f"solver.nika: not a recorded run: {line}")
@@ -1921,7 +1921,7 @@ fn solver_logic(group: String) -> String {
 	for part in group.split("/") {
 		if part.contains("_") { continue }
 		let rest = part.strip_prefix("qf") ?? continue
-		if rest.len() > 0 { return f"QF_{rest.to_uppercase()}" }
+		if !rest.is_empty() { return f"QF_{rest.to_uppercase()}" }
 	}
 	return f"{group}"
 }
@@ -2227,7 +2227,7 @@ fn solver_sat_sources(source: String) -> Vec[SolverSatSource] {
 
 // Whether `s` is `n` lowercase hexadecimal digits.
 fn solver_hex(s: String, n: i64) -> bool {
-	if s.len() != n { return false }
+	if s.bytes.len() != n { return false }
 	for c in s.scalars {
 		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
 	}

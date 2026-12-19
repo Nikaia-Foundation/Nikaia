@@ -512,8 +512,11 @@ pub trait ProjectCheckHost {
 	fn foreign_check(ref self) -> Vec[CheckFinding] sync
 	/// **Each index, overflow and division the walk does not prove**, as
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
-	/// `check_against` kept; asked only at `unproved-checks = "error"`.
-	fn unproved_checks(ref self, source: ref String) -> Vec[CheckFinding] sync
+	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
+	/// each index a rule over a `pub` field another package may write would
+	/// prove, as `NK1316` (ADR-prover-found-facts-v1 D3), a warning unless
+	/// `refuses`. Asked only at `unproved-checks = "warn"` or `"error"`.
+	fn unproved_checks(ref self, source: ref String, refuses: bool) -> Vec[CheckFinding] sync
 	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D10),
 	/// in source order, as an `NK1309`, over the facts `check_against` kept.
 	fn pointer_operations(ref self) -> Vec[CheckFinding] sync
@@ -555,8 +558,10 @@ pub struct ProjectCheckSaid {
 /// where the crossing does not happen.
 ///
 /// `unproved_checks` is the package's `unproved-checks`: at `error` each
-/// check the walk does not prove is refused (ADR-prover-refusals-v1 D5); a dependency is
-/// checked at `allow`.
+/// check the walk does not prove is refused (ADR-prover-refusals-v1 D5); at
+/// `warn` each one a rule over a `pub` field another package may write would
+/// prove is a warning (`NK1316`, ADR-prover-found-facts-v1 D3); a dependency
+/// is checked at `allow`.
 pub fn project_check_check[H: ProjectCheckHost](
 	host: ref H,
 	path: String,
@@ -582,8 +587,8 @@ pub fn project_check_check[H: ProjectCheckHost](
 	// type, and it needs the manifest rather than a ledger.
 	all.extend(host.foreign_check())
 	all.extend(project_check_pointers_admitted(host.pointer_operations(), allow, package))
-	if unproved_checks == "error" {
-		all.extend(host.unproved_checks(source))
+	if unproved_checks == "error" || unproved_checks == "warn" {
+		all.extend(host.unproved_checks(source, unproved_checks == "error"))
 	}
 	all.sort_by_key(fn(finding) { finding.span.start })
 	project_check_let_refuted_claims_through(all, refuted_claims)
@@ -795,8 +800,8 @@ pub fn project_check_races(rows: ref String, asked: ref String) -> String {
 		if !resource.is_empty()
 			&& fields[1] != resource
 			&& !fields[1].starts_with(f"{resource} (") {
-				continue
-			}
+			continue
+		}
 		if !status.is_empty() && fields[5] != status && !fields[5].ends_with(f": {status}") {
 			continue
 		}

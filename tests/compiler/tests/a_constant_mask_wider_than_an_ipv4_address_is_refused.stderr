@@ -1,0 +1,25 @@
+error[NK1401]: `mask(33)` keeps more bits than an IPv4 address has.
+  --> tests/a_constant_mask_wider_than_an_ipv4_address_is_refused.nika:8:2
+   |
+ 8 | 	println(f"{net::IpAddr::V4(o).mask(33)}")
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one (ADR-ip-address-v1 D2).
+   = help: Write a width from 0 to 32.
+error[NK1401]: `mask(129)` keeps more bits than an IPv6 address has.
+   --> tests/a_constant_mask_wider_than_an_ipv4_address_is_refused.nika:10:2
+    |
+ 10 | 	println(f"{a.mask(129)} {a.mask(-1)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one, so no address takes this width (ADR-ip-address-v1 D2).
+    = help: Write a width from 0 to 128.
+error[NK1401]: `mask(-1)` keeps fewer bits than none.
+   --> tests/a_constant_mask_wider_than_an_ipv4_address_is_refused.nika:10:2
+    |
+ 10 | 	println(f"{a.mask(129)} {a.mask(-1)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mask(bits)` keeps the first `bits` bits of the address: 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one, so no address takes this width (ADR-ip-address-v1 D2).
+    = help: Write a width from 0 to 128.
+3 type errors

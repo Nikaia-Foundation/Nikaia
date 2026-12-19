@@ -65,7 +65,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &SvSteps) -> Option<SvTrimScan>
             end = at;
             break;
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if end < 0 { return None; }
     Some(SvTrimScan { first, first_atom, entries, atoms, columns, end })

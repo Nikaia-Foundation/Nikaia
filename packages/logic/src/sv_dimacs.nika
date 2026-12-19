@@ -38,13 +38,13 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 	for raw in source.lines() {
 		line_no += 1
 		let line = raw.replace("\t", " ").trim().clone()
-		if line.len() == 0 || line.starts_with("c") || line.starts_with("%") {
+		if line.is_empty() || line.starts_with("c") || line.starts_with("%") {
 			continue
 		}
 		if line.starts_with("p") {
 			let mut fields: Vec[String] = []
 			for f in line.split(" ") {
-				if f.len() > 0 {
+				if !f.is_empty() {
 					fields.push(f.clone())
 				}
 			}
@@ -60,7 +60,7 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 		let mut lits: Vec[u32] = []
 		let mut ended = false
 		for word in body.split(" ") {
-			if word.len() == 0 {
+			if word.is_empty() {
 				continue
 			}
 			let n = text::parse_i64(word)

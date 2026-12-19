@@ -620,6 +620,8 @@ impl EmitState {
 		match written.node {
 			Item::Fn { name, generics, receiver, args: written_args, config, spread, ret_type, body, is_sync, is_public, can_throw, .. } => {
 				let throws_ = can_throw
+				let projections = self.emit_item_projections(world, walk, host, generics)
+				walk.projections = projections
 				// **A type in the parameter list is no parameter of a copy**
 				// (ADR-type-kinds-v1 D1): the call names the copy, and hands the rest.
 				let mut args: Vec[FnArg] = []
@@ -1276,7 +1278,9 @@ impl EmitState {
 						continue
 					}
 					// **Nor is a `comptime` value** (ADR-333 D3): the copy binds it.
-					if emit_a_value_parameter(world, each) {
+					// Nor a `comptime?` one the copy binds (ADR-specialization-1 D1).
+					if emit_a_value_parameter(world, each)
+						|| walk.value_bound.contains(emit_text(world, each.name)) {
 						k += 1
 						continue
 					}
@@ -1561,6 +1565,7 @@ impl EmitState {
 				// copy has no type parameter left (ADR-304 D6), and a length a
 				// parameter left open is a `const` parameter (ADR-184 D3).
 				let mut declared: Vec[String] = []
+				let mut projected_bounds: Vec[String] = []
 				if walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
 					if has_dsl {
@@ -1572,6 +1577,19 @@ impl EmitState {
 				} else {
 					for each in generics {
 						let mut bounded = self.emit_item_bounded(world, walk, host, each)
+						// **A bounded projection stands in the `where` clause**
+						// (ADR-associated-types-v1 D7): `[I: Stream, I.Token:
+						// AsChar]` is `<I: Stream> … where <I as Stream>::Token: AsChar`.
+						let parameter = emit_text(world, each.name)
+						if parameter.contains(".") {
+							let projected = walk.projections[parameter]?.clone()
+								?? parameter.replace(".", "::")
+							let rest = bounded.strip_prefix(parameter) ?? ""
+							if rest != "" {
+								projected_bounds.push(f"{projected}{rest}")
+							}
+							continue
+						}
 						// A copy that makes `T()` asks for `T`'s empty value
 						// (ADR-grammar-typed-read-v2 D14).
 						if walk.specialising != null
@@ -1851,11 +1869,13 @@ impl EmitState {
 				let a_copy = walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
-				if !a_copy && !weighed.is_empty() {
-					let mut clauses: Vec[String] = []
+				let mut clauses: Vec[String] = projected_bounds.clone()
+				if !a_copy {
 					for each in weighed {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
+				}
+				if !clauses.is_empty() {
 					let joined = clauses.join(", ")
 					ret = f"{ret} where {joined}"
 				}
@@ -2042,10 +2062,11 @@ impl EmitState {
 				}
 				// **The harness `cargo kani` checks** (#2721): with `--kani`, a
 				// free function whose every index and operation is proved gets
-				// a harness that runs it on any arguments. One a caller's
-				// precondition proves waits for its contract (#2725), and so
-				// does one whose sites its callers' bounds may prove: a line
-				// says so in its place (#4038).
+				// a harness that runs it on any arguments. Its preconditions,
+				// its own and those the prover derived from its callers, and
+				// its proved results are its contract, which the harness
+				// checks and every other harness takes it by (#2725,
+				// ADR-proof-kani-v1 D3).
 				let mut harness: String? = null
 				if self.kani != null
 					&& depth == 0
@@ -2056,12 +2077,26 @@ impl EmitState {
 					&& emitted == escaped_name(own_name)
 					&& pausing == ""
 					&& !only_in_tests
-					&& checks.is_empty()
 					&& params.len() == args.len()
-					&& self.kani_all_proved(written, body) {
-					harness = match self.kani_from_callers(own_name) {
-						why => f"// no harness: {emitted}: {why}\n",
-						null => emit_kani_harness(world, emitted, params, args),
+					&& self.kani_all_proved(world, host, written, body) {
+					let contract = self.kani_contract(
+						world,
+						key,
+						emitted,
+						checks,
+						params,
+						args,
+						ret,
+					)
+					if contract.2 {
+						out.push(contract.0)
+						let made = emit_kani_harness(world, emitted, params, args, contract.1)
+						if contract.1 && made.starts_with("#[cfg(kani)]") {
+							walk.kani_contracted.insert(emitted.clone())
+						}
+						harness = made
+					} else {
+						harness = contract.0
 					}
 				}
 				// The loops of its body Kani unwinds, reported by its harness
@@ -3371,18 +3406,43 @@ fn emit_fn_a_match_by_value(world: ref EmitWorld, ty: ref Type) -> bool {
 
 impl EmitState {
 	/// **Whether every check of this function is proved** (#2721): each
-	/// index, operation and negation `--bounds` lists in it, at least one.
+	/// index, operation, negation and call with a precondition `--bounds`
+	/// lists in it, at least one.
 	/// A shift or a division keeps its check here, so the function is not
 	/// harnessed. Read only under `--kani`.
-	fn kani_all_proved(ref self, written: ref Spanned[Item], body: ref Block) -> bool sync {
+	fn kani_all_proved[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		written: ref Spanned[Item],
+		body: ref Block,
+	) -> bool sync {
 		let proven = self.kani ?? return false
 		let mut nodes: collections::BTreeSet[i64] = collections::BTreeSet()
+		let mut sites = 0
 		for expr in visited_in_block(body) {
 			nodes.insert(node_key(expr))
+			// **A call whose callee's precondition is proved where it
+			// stands** is a site too (#2725): its harness takes the callee
+			// by its contract. One that checks it is not harnessed.
+			match expr {
+				Expr::Call { func, args, .. } => {
+					let callee = self.emit_call_checked_callee(world, func) ?? continue
+					let mut handed: Vec[String] = []
+					for arg in args {
+						handed.push(host.written(arg))
+					}
+					let reach = self.facts.reaches.get((callee, handed.join(", "))) ?? return false
+					match reach {
+						CallReach::Proved => { sites += 1 },
+						else => return false,
+					}
+				},
+				else => {},
+			}
 		}
 		let start = written.span.start as i64
 		let end = written.span.end as i64
-		let mut sites = 0
 		for at in self.facts.list_indices {
 			if nodes.contains(at) {
 				if !proven.indices.contains(at) {
@@ -3420,42 +3480,119 @@ impl EmitState {
 		return sites > 0
 	}
 
-	/// **Why a function's sites may be proved from its callers** (#4038):
-	/// the prover derived a precondition for it from every call
-	/// (ADR-prover-found-facts-v1 D11), and a harness on any arguments does
-	/// not hold it. `proved from the caller's room` where a claim is a
-	/// list's room (ADR-prover-checks-v2 D13), `proved from its callers`
-	/// otherwise; `null` where nothing was derived. Read only under
-	/// `--kani`; the precondition turns into its contract with #2725.
-	fn kani_from_callers(ref self, name: ref String) -> String? sync {
-		let proven = self.kani ?? return null
-		for row in proven.derived {
-			if (row.split("\t").nth(0) ?? "") != name {
-				continue
+	/// **The contract `cargo kani` checks a function by** (#2725,
+	/// ADR-proof-kani-v1 D3): each precondition the checker asks of its
+	/// callers, in the Rust its check is written in, then each one the
+	/// prover derived from its calls (ADR-prover-found-facts-v1 D11), as
+	/// `kani::requires`; each proved result as `kani::ensures`. A clause
+	/// with no Rust spelling here is left out, and a line says so; the
+	/// function is harnessed without it. With `NIKAIA_KANI_WEAKEN` naming
+	/// the function, its `requires` are left out, so that its harness fails
+	/// (the test hook). The lines, whether it has a contract, and whether
+	/// it is harnessed: one that writes through a parameter is not, its
+	/// contract waits for its frame. Read only under `--kani`.
+	fn kani_contract(
+		ref self,
+		world: ref EmitWorld,
+		key: ref String,
+		emitted: ref String,
+		checks: ref Vec[PreconditionCheck],
+		params: ref Vec[String],
+		args: ref Vec[FnArg],
+		ret: ref String,
+	) -> (String, bool, bool) sync {
+		let proven = self.kani ?? return ("", false, true)
+		let mut wholes: Vec[String] = []
+		let mut lists: Vec[String] = []
+		let mut writes = false
+		for at in 0..<params.len() {
+			let spelled = params[at].split(": ").nth(1) ?? continue
+			if spelled.starts_with("&mut ") {
+				writes = true
 			}
-			let claims = row.split("\t").nth(1) ?? ""
-			if claims == "" {
-				continue
+			let name = world.words.resolve(args[at].name).clone()
+			if emit_kani_whole(spelled) {
+				wholes.push(name)
+			} else if emit_kani_argument(spelled) != null {
+				lists.push(name)
 			}
-			if claims.contains(".capacity()") {
-				return "proved from the caller's room"
-			}
-			return "proved from its callers"
 		}
-		return null
+		let mut lines: String = ""
+		let mut requires: Vec[String] = []
+		for each in checks {
+			if !requires.contains(each.rust) {
+				requires.push(each.rust.clone())
+			}
+		}
+		for row in proven.derived {
+			if (row.split("\t").nth(0) ?? "") != key {
+				continue
+			}
+			for claim in (row.split("\t").nth(1) ?? "").split(", ") {
+				if claim == "" {
+					continue
+				}
+				match emit_kani_claim(claim, wholes, lists, false) {
+					rust => {
+						if !requires.contains(rust) {
+							requires.push(rust)
+						}
+					},
+					null => lines.push_str(f"// no contract: {emitted}: requires {claim}\n"),
+				}
+			}
+		}
+		let returns_whole = emit_kani_whole(ret.strip_prefix(" -> ") ?? "")
+		let mut ensures: Vec[String] = []
+		for claim in self.kani_ensures.get(key)?.clone() ?? [] {
+			match emit_kani_claim(claim, wholes, lists, returns_whole) {
+				rust => ensures.push(rust),
+				null => lines.push_str(f"// no contract: {emitted}: ensures {claim}\n"),
+			}
+		}
+		// **A deliberately weakened contract** (#2725, the test hook of
+		// `NIKAIA_KANI_WEAKEN`): the function's `requires` are all left out
+		// for one that asks nothing (a derived claim repeats the check it
+		// would drop alone), and its harness still checks the contract, which
+		// `cargo kani` refuses.
+		let contracted = !requires.is_empty() || !ensures.is_empty()
+		// **A contract on a function that writes through a parameter waits
+		// for its frame** (`kani::modifies`, #2725): checked without one,
+		// Kani refuses the write, and Kani 0.68 stops on the frame of a
+		// `&mut Vec`. A line says so in its harness's place.
+		if contracted && writes {
+			return (f"// no harness: {emitted}: its contract waits for its frame\n", false, false)
+		}
+		let weakened = self.kani_weaken == emitted
+		let mut written: String = ""
+		if weakened && contracted {
+			written.push_str("#[cfg_attr(kani, kani::requires(true))]\n")
+		}
+		for each in requires {
+			if !weakened {
+				written.push_str(f"#[cfg_attr(kani, kani::requires({each}))]\n")
+			}
+		}
+		for each in ensures {
+			written.push_str(f"#[cfg_attr(kani, kani::ensures(|result| {each}))]\n")
+		}
+		return (f"{lines}{written}", contracted, true)
 	}
 }
 
 /// **The harness of a function `cargo kani` checks** (#2721), after the
 /// function, read from the parameters as its Rust spells them; or the line
 /// that says which argument Kani has no `kani::Arbitrary` for, by its Nikaia
-/// type. A plain `kani::proof`: `proof_for_contract` asks a contract on the
-/// function, and with a list of eight its check ran CBMC out of memory.
+/// type. `kani::proof_for_contract` where the function has a contract
+/// (#2725), a plain `kani::proof` otherwise. The line `EMIT_KANI_STUBS`
+/// stands where the unit's contracted functions go, once it is written
+/// (`EmitOut::kani_stubs`).
 fn emit_kani_harness(
 	world: ref EmitWorld,
 	name: ref String,
 	params: ref Vec[String],
 	args: ref Vec[FnArg],
+	contracted: bool,
 ) -> String sync {
 	let mut lets: String = ""
 	let mut handed: Vec[String] = []
@@ -3474,7 +3611,137 @@ fn emit_kani_harness(
 		}
 	}
 	let call = handed.join(", ")
-	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+	let proof = if contracted { f"kani::proof_for_contract({name})" } else { "kani::proof" }
+	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+}
+
+/// **Where a harness takes the unit's contracted functions by their
+/// contract** (#2725): the line `EmitOut::kani_stubs` writes them in, after
+/// it the harness's own function, which it does not take so.
+pub comptime EMIT_KANI_STUBS: ref String = "// nikaia-kani-stubs: "
+
+/// **Whether Kani's `kani::Arbitrary` value is a whole number**, by the
+/// type's Rust spelling: what a contract's arithmetic reads (#2725).
+fn emit_kani_whole(spelled: ref String) -> bool sync {
+	return match spelled {
+		"i8" | "i16" | "i32" | "i64" | "i128" | "isize" => true,
+		"u8" | "u16" | "u32" | "u64" | "u128" | "usize" => true,
+		else => false,
+	}
+}
+
+/// **A claim of the language as Kani's contract spells it** (#2725): over
+/// the whole-number parameters `wholes`, the lengths and room of the lists
+/// `lists` (`xs.len()`, `xs.capacity()`), `result` where `result` is a
+/// whole number, numbers, `+ - *`, comparisons, `&& || !` and brackets,
+/// each value in `i128`, as the checks are (ADR-269 D20), so that the
+/// claim itself cannot overflow. `null` for anything else.
+fn emit_kani_claim(
+	text: ref String,
+	wholes: ref Vec[String],
+	lists: ref Vec[String],
+	result: bool,
+) -> String? sync {
+	let mut parts: Vec[String] = []
+	let tokens = emit_kani_tokens(text) ?? return null
+	for token in tokens {
+		let byte = token.bytes().next() ?? return null
+		let first = byte as i64
+		let is_word = (first >= 48 && first <= 57)
+			|| (first >= 65 && first <= 90)
+			|| (first >= 97 && first <= 122)
+			|| first == 95
+		if !is_word {
+			match token {
+				"(" | ")" | "+" | "-" | "*" | "<" | "<=" | ">" | ">=" | "==" | "!=" | "&&" | "||" | "!" => parts.push(token.clone()),
+				else => return null,
+			}
+			continue
+		}
+		if first >= 48 && first <= 57 {
+			if token.bytes().any(fn(b) { (b as i64) < 48 || (b as i64) > 57 }) {
+				return null
+			}
+			parts.push(f"{token}i128")
+		} else if token == "and" {
+			parts.push("&&")
+		} else if token == "or" {
+			parts.push("||")
+		} else if token == "true" || token == "false" {
+			parts.push(token.clone())
+		} else if token == "result" && result {
+			parts.push("(*result as i128)")
+		} else if wholes.contains(token) {
+			parts.push(f"({token} as i128)")
+		} else {
+			let list = token.strip_suffix(".len()")
+				?? token.strip_suffix(".capacity()")
+				?? return null
+			if !lists.contains(list) {
+				return null
+			}
+			parts.push(f"({token} as i128)")
+		}
+	}
+	if parts.is_empty() {
+		return null
+	}
+	return f"({parts.join(" ")})"
+}
+
+/// **The words, numbers, operators and brackets of a claim** (#2725): a
+/// word runs over letters, digits, `_` and `.`, and takes the `()` of a
+/// method call it ends in; an operator over `<>=!&|+-*`. `null` where
+/// another character stands.
+fn emit_kani_tokens(text: ref String) -> Vec[String]? sync {
+	let mut tokens: Vec[String] = []
+	let mut start = 0
+	let mut kind = 0
+	let mut at = 0
+	for b in text.bytes() {
+		let c = b as i64
+		let word = (c >= 48 && c <= 57)
+			|| (c >= 65 && c <= 90)
+			|| (c >= 97 && c <= 122)
+			|| c == 95
+			|| c == 46
+		let operator = c == 60
+			|| c == 62
+			|| c == 61
+			|| c == 33
+			|| c == 38
+			|| c == 124
+			|| c == 43
+			|| c == 45
+			|| c == 42
+		// A word's `()`: a call of a method with no arguments.
+		let call = kind == 1
+			&& (c == 40 || (c == 41 && at > 0 && (text.bytes[at - 1] as i64) == 40))
+		let now = if word || call { 1 } else if operator { 2 } else { 0 }
+		if now != kind || kind == 0 {
+			if kind != 0 {
+				let piece: String = text.bytes[start..<at].text() catch { return null }
+				tokens.push(f"{piece}")
+			}
+			start = at
+			kind = now
+			if now == 0 {
+				if c == 40 {
+					tokens.push("(")
+				} else if c == 41 {
+					tokens.push(")")
+				} else if c != 32 {
+					return null
+				}
+			}
+		}
+		at += 1
+	}
+	if kind != 0 {
+		let piece: String = text.bytes[start..<at].text() catch { return null }
+		tokens.push(f"{piece}")
+	}
+	return tokens
 }
 
 /// **The parameters that are lists of scalars**, by their Rust spelling
