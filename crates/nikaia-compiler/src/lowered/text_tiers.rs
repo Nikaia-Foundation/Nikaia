@@ -7928,6 +7928,13 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
     match item {
         Item::Fn { name, receiver, args, ret_type, body, is_extern, ret_from, .. } => {
             let is_extern = *is_extern; let name = *name;
+            if !is_extern && hb_a_plain_tuple((ret_type).as_ref()) {
+                let (parts, roots) = hb_tuple_views((ret_type).as_ref(), body, &args, hb_plain_self((receiver).as_ref()), words, plain);
+                if parts.is_empty() { return; }
+                for arg in args.iter_mut() { if roots.contains(nikaia_std::index::as_text(&(words.resolve((*arg).name)))) { hb_set(&mut (*arg).ty); } }
+                hb_set_parts(&mut *ret_type, &parts);
+                return;
+            }
             let nullable = hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain);
             if is_extern || !nullable && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) { return; }
             let mut sources: Vec<i64> = vec![];
@@ -8377,6 +8384,70 @@ pub(crate) fn hb_nullable_may_be_a_view(ty: Option<&Type>, words: &winnow_gramma
     hb_type_may_be_a_view(&held, words, plain)
 }
 
+pub(crate) fn hb_a_plain_tuple(ty: Option<&Type>) -> bool {
+    let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+    t.is_tuple && !t.is_view && !t.is_nullable && !t.is_slice && (*t.code).is_none()
+}
+
+#[inline(always)]
+pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>) -> (collections::BTreeSet<i64>, collections::BTreeSet<String>) {
+    let mut parts: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return (parts, roots) };
+    let ways = hb_ways_out(body);
+    if ways.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ways.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |way| { hb_tuple_item(way, 0, t.generics.len() as i64).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (parts, roots); }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match t.generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+        if part.is_view || !hb_type_may_be_a_view(part, words, plain) { continue; }
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut every = true;
+        for way in ways.iter() {
+            let way = *way;
+            let root = match hb_tuple_item(way, at, t.generics.len() as i64) {
+                None => None,
+                Some(item) => if hb_whole_name(item, body, words, 0) { None } else { hb_root(item, body, args, plain_self, words) },
+            };
+            match root {
+                None => { every = false; },
+                Some(found) => { seen.insert(found); },
+            }
+        }
+        if every {
+            parts.insert(at as i64);
+            roots.extend(seen);
+        }
+    } } } }
+    (parts, roots)
+}
+
+pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
+    let __keep_447493 = nikaia_std::tether::Keep::new();
+    match item {
+        Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
+            None => true,
+            Some(value) => depth < 8 && hb_whole_name(value, body, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }),
+        } },
+        _ => false,
+    }
+}
+
+pub(crate) fn hb_tuple_item(way: &Expr, at: i64, width: i64) -> Option<&Expr> {
+    match way {
+        Expr::Tuple(items, _) => if (items.len() as i64) == width && at < width { Some((&items[nikaia_std::index::at(at)])) } else { None },
+        _ => None,
+    }
+}
+
+pub(crate) fn hb_set_parts(ty: &mut Option<Type>, parts: &collections::BTreeSet<i64>) { if ty.is_some() { hb_set_parts_of(ty.as_mut().unwrap(), parts); } }
+
+pub(crate) fn hb_set_parts_of(ty: &mut Type, parts: &collections::BTreeSet<i64>) {
+    let mut at: i64 = 0;
+    for part in ty.generics.iter_mut() {
+        if parts.contains(&at) { hb_set(&mut *part); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
 pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>) -> bool {
     if t.is_nullable || t.is_tuple || t.is_slice || t.is_mut || (*t.code).is_some() || t.count.is_some() || t.either || t.lasting { return false; }
     let name = words.resolve(t.name);
@@ -8408,8 +8479,15 @@ pub(crate) fn hb_roots(body: &Block, args: &[FnArg], plain_self: bool, words: &w
 
 pub(crate) fn hb_a_null(way: &Expr) -> bool { matches!(way, Expr::LitNull(_)) }
 
-pub(crate) fn hb_root(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn hb_root(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext) -> Option<String> { hb_root_within(way, body, args, plain_self, words, 0) }
+
+pub(crate) fn hb_root_within(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, depth: i64) -> Option<String> {
     let root = match hb_place_root(way, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if root != "self" && depth < 8 && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        let value = match hb_let_value(body, &root, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if hb_place_root(value, words).is_none() { return None; }
+        return hb_root_within(value, body, args, plain_self, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) });
+    }
     if root == "self" {
         if !plain_self || hb_a_name(way) || rebinds(body, &root, words) { return None; }
         return Some(root);
@@ -8417,6 +8495,28 @@ pub(crate) fn hb_root(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root && !arg.keep && !arg.mutable && !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     if rebinds(body, &root, words) { return None; }
     Some(root)
+}
+
+#[inline(always)]
+pub(crate) fn hb_let_value<'r>(body: &'r Block, name: &str, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    let mut found: Option<&Expr> = None;
+    let mut lets = 0;
+    for stmt in body.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, mutable, ty, value, .. } => {
+                let mutable = *mutable;
+                if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name {
+                    lets += 1;
+                    if !mutable && ty.is_none() { found = Some(value); }
+                    continue;
+                }
+            },
+            _ => { },
+        }
+        if rebinds_in_statement(&stmt.node, name, words) { return None; }
+    }
+    if lets != 1 { return None; }
+    found
 }
 
 pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>) -> Option<Vec<&'r Expr>> {
