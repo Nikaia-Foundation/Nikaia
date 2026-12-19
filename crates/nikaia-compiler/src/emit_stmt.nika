@@ -884,6 +884,14 @@ impl EmitState {
 					let field = walk.at_field?.second?.clone() ?? ""
 					found = self.facts.turn_comptime_values.get(f"{at}:{on}:{field}")
 				}
+				// **Once per copy** where it reads a `comptime` parameter (#4105).
+				if walk.value_copy != null {
+					let suffix = (walk.value_copy?.first ?? "").clone()
+					let copied = self.facts.turn_comptime_values.get(f"{at}:{suffix}")
+					if copied != null {
+						found = copied
+					}
+				}
 				if found == null {
 					throw EmitRefused {
 						message: f"`{bound}` has no value computed at build time. This is a compiler bug: the check should have reported it first.",

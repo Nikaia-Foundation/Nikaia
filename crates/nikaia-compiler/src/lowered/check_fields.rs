@@ -292,7 +292,14 @@ impl CheckState {
                 let digits = integer_text(&value);
                 let mut written = format!("{}{}", digits, ty);
                 if value.negative { written = format!("({}{})", digits, ty); }
-                self.facts.comptime_uses.insert(fact_key(expr), written);
+                let copy: Option<CheckValueCopy> = match self.flow.value_copy.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                if copy.is_some() {
+                    let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(copy.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()), || "").to_string());
+                    self.facts.copy_comptime_uses.insert(format!("{}:{}", fact_key(expr), suffix), written);
+                } else { self.facts.comptime_uses.insert(fact_key(expr), written); }
                 self.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
             },
             Expr::Binary { op, lhs, rhs, .. } => {

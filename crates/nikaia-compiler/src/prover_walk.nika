@@ -592,7 +592,13 @@ fn prover_function(
 				// precondition (ADR-269 D15), since every call hands its
 				// receiver in for `self`; not on a private field of a `pub`
 				// method, which its callers cannot see (D16).
-				let lent = receiver ?? Receiver { is_ref: true, is_mut: true, is_keep: false }
+				let lent = receiver
+					?? Receiver {
+						is_ref: true,
+						is_mut: true,
+						is_keep: false,
+						maybe_comptime: false,
+					}
 				if !lent.is_mut {
 					scope.fixed.insert("self")
 				}

@@ -796,6 +796,24 @@ impl CheckState {
 				}
 			}
 		}
+		// **And each build-time value of the frames inside** (#4105): a
+		// `comptime` of the function, a `comptime` parameter in its copy; the
+		// innermost of one name is the one read.
+		let mut frame = 1
+		while frame < self.scope.len() {
+			for local in self.scope[frame] {
+				let one: BuildValue? = host_known(local)
+				if one != null {
+					outermost.insert(local.name.clone(), one ?? continue)
+					typed.insert(local.name.clone(), local.ty.clone())
+				} else {
+					// A run-time value of the name hides the one outside.
+					outermost.remove(local.name)
+					typed.remove(local.name)
+				}
+			}
+			frame += 1
+		}
 		match host.compute_comptime(
 			rewritten,
 			found,
