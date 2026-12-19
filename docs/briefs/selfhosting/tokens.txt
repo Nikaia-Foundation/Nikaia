@@ -1,0 +1,7 @@
+/home/user/Nikaia/docs/briefs/selfhosting/issue-2044.md 1025800 17 1004334 14590 6844
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4023.md 6623306 66 6459469 125347 38362
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4025.md 4862295 65 4741239 92153 28777
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4026.md 12353588 177 12082938 198847 71465
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4027.md 4140811 57 4022916 88550 29231
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4031.md 399463 5 394860 2827 1766
+/home/user/Nikaia/docs/briefs/selfhosting/issue-3925.md 713194 11 699148 9054 4972
