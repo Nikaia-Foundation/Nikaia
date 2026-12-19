@@ -5107,7 +5107,10 @@ impl EmitState {
 			}
 			for part in parts {
 				match part {
-					Expr::Variable(name, _) => types.push(emit_text(world, name).clone()),
+					Expr::Variable(name, _) => types.push(self.type_argument_named(
+						emit_text(world, name).clone(),
+						host.overlaps_user_code(),
+					)),
 					// A type of a module by its path, `f[raw::Block](…)`.
 					Expr::Path(named, _) => types.push(unaliased_in(
 						world.aliases,
@@ -5193,7 +5196,10 @@ impl EmitState {
 		let mut types: Vec[String] = []
 		for part in parts {
 			match part {
-				Expr::Variable(name, _) => types.push(emit_text(world, name).clone()),
+				Expr::Variable(name, _) => types.push(self.type_argument_named(
+					emit_text(world, name).clone(),
+					host.overlaps_user_code(),
+				)),
 				Expr::Path(named, _) => types.push(unaliased_in(
 					world.aliases,
 					emit_arg_joined(world, named),
@@ -5210,6 +5216,17 @@ impl EmitState {
 			}
 		}
 		return f"::<{types.join(", ")}>"
+	}
+
+	/// **A type argument written as a bare name** (`f[Res](…)`,
+	/// `raw::alloc[Res](n)`): a type with a cleanup is its value in a
+	/// `Cleaned`, as `emit_core_ty` writes it everywhere else (ADR-297 D1),
+	/// so `raw::alloc[Res]` and a `raw::PointerMut[Res]` agree.
+	fn type_argument_named(ref self, name: String, overlaps: bool) -> String {
+		if self.cleaned_types.contains(name) {
+			return f"{emit_cleaned(overlaps)}<{name}>"
+		}
+		return name
 	}
 
 	fn emit_call_walks(ref self, world: ref EmitWorld, func: ref Expr, copy: ref String) -> bool {
