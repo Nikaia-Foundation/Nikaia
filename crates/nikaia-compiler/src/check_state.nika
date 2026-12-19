@@ -938,6 +938,10 @@ pub struct CheckState {
 	/// name has to be something `NK1117` counts as declared, and which rules
 	/// may stand after the dot is what says `Json.internal(x)` is not an entry.
 	pub grammars: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The functions of this file with a `comptime` parameter** (ADR-333
+	/// D3), and where each such parameter stands: a call to one is made for
+	/// the values it hands them.
+	pub comptime_params: collections::BTreeMap[String, Vec[i64]],
 	/// Names in scope, innermost frame last.
 	pub scope: Vec[Vec[CheckLocal]],
 	/// The `std` modules this file wrote a `use std::…` for
