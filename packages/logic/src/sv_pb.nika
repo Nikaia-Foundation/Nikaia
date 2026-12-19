@@ -46,6 +46,8 @@ pub struct SvPbStats {
 	/// `sv_pb_most()` or `sv_pb_steps()`.
 	pub clause_reasons: i64,
 	pub too_large: i64,
+	/// The learned cuts `pb_reduce` deleted.
+	pub deleted: i64,
 }
 
 /// A bound over the order literals: `Σ coefs[i]·lits[i] >= degree`.
@@ -78,6 +80,12 @@ pub struct SvPb {
 	sign: Vec[i64],
 	lits: Vec[u32],
 	coefs: Vec[i64],
+	/// Per constraint: whether it is a learned cut, its glue (the levels of
+	/// its false literals when learned) and whether analysis read it since
+	/// the last `pb_reduce`.
+	learned: Vec[bool],
+	glue: Vec[i64],
+	used: Vec[bool],
 	/// Per literal: the constraints it occurs in, and its coefficient.
 	occ: Vec[Vec[u32]],
 	occ_k: Vec[Vec[i64]],
@@ -117,6 +125,9 @@ fn sv_pb() -> SvPb {
 		sign: [],
 		lits: [],
 		coefs: [],
+		learned: [],
+		glue: [],
+		used: [],
 		occ: [],
 		occ_k: [],
 		nn_lit: [],
@@ -137,6 +148,7 @@ fn sv_pb() -> SvPb {
 			steps: 0,
 			clause_reasons: 0,
 			too_large: 0,
+			deleted: 0,
 		},
 	}
 }
@@ -284,6 +296,9 @@ impl SvSat {
 		self.pb.most.push(most)
 		self.pb.src.push(src)
 		self.pb.sign.push(sign)
+		self.pb.learned.push(false)
+		self.pb.glue.push(0)
+		self.pb.used.push(false)
 		self.pb.pending.push(k)
 		self.pb.stats.constraints += 1
 		return k
@@ -400,11 +415,143 @@ impl SvSat {
 		}
 	}
 
+	/// Halves the learned cuts of glue above two that analysis did not read
+	/// since the last call, the worst glue (then the oldest) first, as
+	/// `reduce` does the learned clauses: each one's bound entry leaves the
+	/// book and the log (`Delete`), and the constraints left are numbered
+	/// again. At level zero only, where each literal a constraint implied
+	/// has a reason clause (`pb_imply`).
+	fn pb_reduce(ref mut self) {
+		if self.decision_level() > 0 {
+			return
+		}
+		let n = self.pb.start.len()
+		let mut keys: Vec[i64] = []
+		let mut learned = 0
+		for k in 0..<n {
+			if !self.pb.learned[k] {
+				continue
+			}
+			learned += 1
+			if self.pb.used[k] {
+				self.pb.used[k] = false
+				continue
+			}
+			keys.push(self.pb.glue[k] * 4294967296 + (4294967295 - k))
+		}
+		keys.sort()
+		let mut gone: Vec[bool] = []
+		for _ in 0..<n {
+			gone.push(false)
+		}
+		let mut going = learned / 2
+		let mut deleted = 0
+		let mut at = keys.len() - 1
+		while at >= 0 && going > 0 {
+			let key = keys[at]
+			at -= 1
+			if key / 4294967296 <= 2 {
+				break
+			}
+			let k = 4294967295 - key % 4294967296
+			gone[k] = true
+			going -= 1
+			deleted += 1
+			match self.pb.src[k] {
+				SvSrc::Fact(id) => {
+					self.book.bounds.remove(id)
+					self.book.log.delete(id)
+				},
+				SvSrc::Lit(_) => {},
+			}
+		}
+		if deleted == 0 {
+			return
+		}
+		self.pb.stats.deleted += deleted
+		let mut number: Vec[i64] = []
+		let mut start: Vec[i64] = []
+		let mut size: Vec[i64] = []
+		let mut degree: Vec[i64] = []
+		let mut slack: Vec[i64] = []
+		let mut most: Vec[i64] = []
+		let mut src: Vec[SvSrc] = []
+		let mut sign: Vec[i64] = []
+		let mut lits: Vec[u32] = []
+		let mut coefs: Vec[i64] = []
+		let mut learned_kept: Vec[bool] = []
+		let mut glue: Vec[i64] = []
+		let mut used: Vec[bool] = []
+		for k in 0..<n {
+			if gone[k] {
+				number.push(-1)
+				continue
+			}
+			number.push(start.len())
+			let from = self.pb.start[k]
+			start.push(lits.len())
+			for j in 0..<self.pb.size[k] {
+				lits.push(self.pb.lits[from + j])
+				coefs.push(self.pb.coefs[from + j])
+			}
+			size.push(self.pb.size[k])
+			degree.push(self.pb.degree[k])
+			slack.push(self.pb.slack[k])
+			most.push(self.pb.most[k])
+			src.push(self.pb.src[k].clone())
+			sign.push(self.pb.sign[k])
+			learned_kept.push(self.pb.learned[k])
+			glue.push(self.pb.glue[k])
+			used.push(self.pb.used[k])
+		}
+		self.pb.start = start
+		self.pb.size = size
+		self.pb.degree = degree
+		self.pb.slack = slack
+		self.pb.most = most
+		self.pb.src = src
+		self.pb.sign = sign
+		self.pb.lits = lits
+		self.pb.coefs = coefs
+		self.pb.learned = learned_kept
+		self.pb.glue = glue
+		self.pb.used = used
+		for l in 0..<self.pb.occ.len() {
+			self.pb.occ[l].truncate(0)
+			self.pb.occ_k[l].truncate(0)
+		}
+		for k in 0..<self.pb.start.len() {
+			let from = self.pb.start[k]
+			for j in 0..<self.pb.size[k] {
+				let l = self.pb.lits[from + j] as i64
+				self.pb.occ[l].push(k as u32)
+				self.pb.occ_k[l].push(self.pb.coefs[from + j])
+			}
+		}
+		let mut pending: Vec[i64] = []
+		for k in self.pb.pending {
+			if number[k] >= 0 {
+				pending.push(number[k])
+			}
+		}
+		self.pb.pending = pending
+		self.pb.conflict = -1
+		for t in 0..<self.trail.len() {
+			let v = sv_sat_var(self.trail[t])
+			let r = self.reason[v]
+			if r <= sv_pb_reason() {
+				let m = number[sv_pb_reason() - r]
+				self.reason[v] = if m < 0 { -1 } else { sv_pb_reason() - m }
+			}
+		}
+	}
+
 	/// The clause of constraint `k` with literal `p` implied (or none,
 	/// `0xffffffff`, for its conflict) over the trail before place
 	/// `before`, as a Farkas lemma, put into the arena as an explanation;
 	/// its name, or `-1` where it is the empty clause (`refuted`).
 	fn pb_clause(ref mut self, k: i64, p: u32, before: i64) -> i64 {
+		self.pb.used[k] = true
 		let mut sources: Vec[SvSrc] = [self.pb.src[k].clone()]
 		let mut mults: Vec[i64] = [self.pb.sign[k]]
 		let at = self.pb.start[k]
@@ -619,8 +766,36 @@ impl SvSat {
 
 	/// Learns a cut from the conflict of constraint `k` (see the head),
 	/// jumps back and leaves the cut to assert; `false`, and the solver as
-	/// it was, where clause learning has to do it.
+	/// it was, where clause learning has to do it. The bound entries its
+	/// steps made, which nothing reads again, leave the book and the log
+	/// (`Delete`): only the cut's own stays.
 	fn pb_learn(ref mut self, k: i64) -> bool {
+		let first = self.book.log.entries
+		let cuts = self.pb.stats.cuts
+		let learned = self.pb_cut(k)
+		let mut keep: u32 = 4294967295
+		if self.pb.stats.cuts > cuts {
+			match self.pb.src[self.pb.src.len() - 1] {
+				SvSrc::Fact(id) => {
+					keep = id
+				},
+				SvSrc::Lit(_) => {},
+			}
+		}
+		let mut id = first
+		while id < self.book.log.entries {
+			if id != keep && self.book.bounds.contains_key(id) {
+				self.book.bounds.remove(id)
+				self.book.log.delete(id)
+			}
+			id += 1
+		}
+		return learned
+	}
+
+	/// `pb_learn` before its bound entries leave.
+	fn pb_cut(ref mut self, k: i64) -> bool {
+		self.pb.used[k] = true
 		let current = self.decision_level()
 		if current == 0 {
 			return false
@@ -693,6 +868,7 @@ impl SvSat {
 				continue
 			}
 			let r = sv_pb_reason() - self.reason[v]
+			self.pb.used[r] = true
 			let at = self.pb.start[r]
 			let mut c: i64 = 0
 			for j in 0..<self.pb.size[r] {
@@ -734,16 +910,24 @@ impl SvSat {
 			resolved = true
 		}
 		self.pb.stats.steps += steps
+		let mut levels: Vec[i64] = []
 		for l in form.lits {
 			let v = sv_sat_var(l)
 			if self.lit_value(l) < 0 && self.level[v] > 0 {
 				self.bump_var(v)
+				levels.push(self.level[v])
 			}
 		}
+		levels.sort()
+		levels.dedup()
 		self.backjump(jump)
 		if resolved {
 			self.pb.stats.cuts += 1
-			self.pb_add(SvSrc::Fact(id), 1, form)
+			let made = self.pb_add(SvSrc::Fact(id), 1, form)
+			if made >= 0 {
+				self.pb.learned[made] = true
+				self.pb.glue[made] = levels.len()
+			}
 		} else {
 			self.pb.pending.push(k)
 		}

@@ -1,0 +1,4 @@
+reduced: proved 4/pre:l720f0+enc:o360a360c0p960
+stats: conflicts 304, theory conflicts 0, lemmas 0 (repeated 0), decisions 372, restarts 2, pseudo-Boolean 1263 (conflicts 304, cuts 303 (11 deleted), fallbacks 0: 0 at a clause's literal, 0 too large)
+default: proved 4/pre:l720f0+enc:o360a360c0p960
+stats: conflicts 293, theory conflicts 0, lemmas 0 (repeated 0), decisions 353, restarts 2, pseudo-Boolean 1252 (conflicts 293, cuts 292 (0 deleted), fallbacks 0: 0 at a clause's literal, 0 too large)

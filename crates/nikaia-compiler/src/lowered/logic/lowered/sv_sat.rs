@@ -643,6 +643,7 @@ impl SvSat {
             self.stats.deleted += 1;
             going = unsafe { nikaia_std::proven::sub::<i64>(going, 1) };
         }
+        if self.pb.cuts { self.pb_reduce(); }
         if self.wasted * 2 > self.arena.len() as i64 { self.compact(); } else {
             let mut kept: Vec<u32> = vec![];
             for c in self.learnts.iter() {

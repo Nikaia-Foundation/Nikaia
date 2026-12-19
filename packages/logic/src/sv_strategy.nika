@@ -119,6 +119,9 @@ pub struct SvParams {
 	/// always reaches first, so only that limit stops ours (ADR-270 D17,
 	/// #2090). The walk first still gets its share of at most `lg_budget()`.
 	cases: i64,
+	/// The conflicts before the core first deletes learned clauses and
+	/// cuts, `0` for its own (`SvSat.reduce_first`).
+	reduce_first: i64,
 }
 
 /// The set's defaults.
@@ -152,6 +155,7 @@ fn sv_params() -> SvParams {
 		dense_share: 100,
 		steps: 0,
 		cases: 0,
+		reduce_first: 0,
 	}
 }
 
@@ -267,6 +271,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.steps = n
 	} else if name == "cases" {
 		p.cases = n
+	} else if name == "reduce_first" {
+		p.reduce_first = n
 	} else {
 		return false
 	}
