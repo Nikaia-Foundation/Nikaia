@@ -715,7 +715,7 @@ fn text_length_renamed(
 		return CheckEdit { span: Span { start: of.end, end: whole.end }, text: written.clone(), also: [] }
 	}
 	let size = if safe { "?.len()".bytes.len() as u32 } else { ".len()".bytes.len() as u32 }
-	if of.start > whole.start && of.end + size < whole.end {
+	if of.start > whole.start && whole.end > size && of.end < whole.end - size {
 		return CheckEdit {
 			span: Span { start: whole.end - size, end: whole.end },
 			text: written.clone(),

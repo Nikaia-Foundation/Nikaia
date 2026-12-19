@@ -116,35 +116,42 @@ impl EmitOut {
     pub fn kani_stubs(&mut self, contracted: &collections::BTreeSet<String>) {
         let mut from: i64 = 0;
         loop {
-            let rest: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(from..))) {
+            if from < 0 || from > self.buf.as_bytes().len() as i64 { return; }
+            let rest: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, unsafe { nikaia_std::proven::cut(&self.buf.as_bytes(), (from) as usize, (self.buf.as_bytes().len() as i64) as usize) }) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
             let found = match nikaia_std::text::find_first(&rest, &EMIT_KANI_STUBS) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let at = from + found.start.bytes();
-            let tail: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(at..))) {
+            let offset = found.start.bytes();
+            if offset < 0 || offset > rest.as_bytes().len() as i64 { return; }
+            let at = unsafe { nikaia_std::proven::add::<i64>(from, offset) };
+            if at < 0 || at > self.buf.as_bytes().len() as i64 { return; }
+            let tail: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, unsafe { nikaia_std::proven::cut(&self.buf.as_bytes(), (at) as usize, (self.buf.as_bytes().len() as i64) as usize) }) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
             let ended = match nikaia_std::text::find_first(&tail, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return };
             let line = ended.start.bytes();
-            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(EMIT_KANI_STUBS.as_bytes().len() as i64..line))) {
+            if line < EMIT_KANI_STUBS.as_bytes().len() as i64 || line >= tail.as_bytes().len() as i64 { return; }
+            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, unsafe { nikaia_std::proven::cut(&tail.as_bytes(), (EMIT_KANI_STUBS.as_bytes().len() as i64) as usize, (line) as usize) }) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
             let mut stubs: String = String::from("");
             for each in contracted.iter() { if each != own { { use ::core::fmt::Write as _; let _ = stubs.write_fmt(format_args!("#[kani::stub_verified({})]\n", each)); }; } }
-            let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..at))) {
+            let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, unsafe { nikaia_std::proven::cut(&self.buf.as_bytes(), (0) as usize, (at) as usize) }) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
-            let after: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(line + 1..))) {
+            let after: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, unsafe { nikaia_std::proven::cut(&tail.as_bytes(), (nikaia_std::proven::add::<i64>(line, 1)) as usize, (tail.as_bytes().len() as i64) as usize) }) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
+            let cut = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, line), 1) };
+            let next = unsafe { nikaia_std::proven::add::<i64>(at, stubs.as_bytes().len() as i64) };
             self.buf = format!("{}{}{}", head, stubs, after);
-            self.shift_entries(at + line + 1, stubs.as_bytes().len() as i64 - line - 1);
-            from = at + stubs.as_bytes().len() as i64;
+            self.shift_entries(cut, unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(stubs.as_bytes().len() as i64, line), 1) });
+            from = next;
         }
     }
     pub(crate) fn shift_entries(&mut self, at: i64, by: i64) {

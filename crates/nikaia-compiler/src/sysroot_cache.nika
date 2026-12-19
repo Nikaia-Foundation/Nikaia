@@ -1067,10 +1067,13 @@ impl SysrootPhases {
 	}
 
 	fn add(mut self, phase: String, spent: time::Duration) {
-		match self.totals.iter().position(fn(total) { total.0 == phase }) {
-			null => self.totals.push((phase, spent)),
-			at => self.totals[at].1 = self.totals[at].1 + spent,
+		for mut total in self.totals {
+			if total.0 == phase {
+				total.1 = total.1 + spent
+				return
+			}
 		}
+		self.totals.push((phase, spent))
 	}
 
 	/// The end of `phase`: its time added to its total, and said at once.

@@ -331,7 +331,7 @@ fn arith_library_entry_result(
 	let contract = world.library.types.get(name) ?? return null
 	for entry in contract.operators {
 		let parts: Vec[ref String] = entry.split(" ").collect()
-		if parts.len() != 2 && !library_operator_resulting(parts) {
+		if parts.len() < 2 || (parts.len() != 2 && !library_operator_resulting(parts)) {
 			continue
 		}
 		let takes = if first {
@@ -370,7 +370,7 @@ fn arith_library_listed(world: ref CheckWorld, name: ref String) -> String {
 	let mut said: Vec[String] = []
 	for entry in contract.operators {
 		let parts: Vec[ref String] = entry.split(" ").collect()
-		if library_operator_resulting(parts) {
+		if parts.len() == 4 && library_operator_resulting(parts) {
 			let giving = f"giving {an_or_a_named(parts[3])} `{parts[3]}`"
 			said.push(f"`{parts[0]}` with {an_or_a_named(parts[1])} `{parts[1]}`, {giving}")
 		} else if parts.len() == 2 && a_number_name(parts[0]) {
