@@ -1,0 +1,225 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+-     15  args[0] + args[1]                     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+-     15  args[0]                               proved
+-     15  args[1]                               checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+-     16  first.len() + second.len()            proved
+-     28  names[0]                              proved
+-     29  names[1]                              checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+-     30  first.len() + second.len() + args[0]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+-     30  first.len() + second.len()            proved
+-     30  args[0]                               proved
+-     46  depth - 1                             proved
+    derived  block: 0 <= depth, proved at the calls on lines 53
+    derived  division: 0 < names.len(), 0 < args.len(), proved at the calls on lines 23
+warning: Variant `Other` is never constructed.
+  --> tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition.nika:7:1
+   |
+ 7 | enum E {
+   | ^^^^^^^^
+   |
+   = note: `E` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis.
+
+--- program "a_range_over_a_for_elements_field_proves_its_index_on_outside_data" (tests/a_range_over_a_for_elements_field_proves_its_index_on_outside_data.nika)
+6
+6
+tests/a_range_over_a_for_elements_field_proves_its_index_on_outside_data.bounds (- expected, + reported):
+  bounds in tests/a_range_over_a_for_elements_field_proves_its_index_on_outside_data.nika: 2 indexes, 2 proved; 2 operations, 0 proved
++     14  n += f.lines[i].bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     14  f.lines[i]                   proved
++     24  n += f.lines[i].bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     24  f.lines[i]                   proved
+-     14  n += f.lines[i].len()  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     14  f.lines[i]             proved
+-     24  n += f.lines[i].len()  checked: a counter the loop on line 23 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     24  f.lines[i]             proved
+    outside  14  `f.lines[i]`, `i` from `i`: proved
++   outside  14  `n + f.lines[i].bytes.len()`, `f.lines[i].bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+-   outside  14  `n + f.lines[i].len()`, `f.lines[i].len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+    outside  24  `f.lines[i]`, `i` from `i`: proved
++   outside  24  `n + f.lines[i].bytes.len()`, `f.lines[i].bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+-   outside  24  `n + f.lines[i].len()`, `f.lines[i].len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+
+--- program "a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent" (tests/a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent.nika)
+7
+7
+3
+9
+7
+5
+tests/a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent.bounds (- expected, + reported):
+  bounds in tests/a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent.nika: 0 indexes, 0 proved; 8 operations, 0 proved
++     13  n += k.bytes.len() + x            checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
++     13  k.bytes.len() + x                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
++     23  n += k.bytes.len() + x            checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
++     23  k.bytes.len() + x                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
++     31  n += (key ?? "").bytes.len() + x  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     31  (key ?? "").bytes.len() + x       checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     41  n += measure(k) + x               checked: a call's result, which the walk knows nothing of (#382)
++     41  measure(k) + x                    checked: a call's result, which the walk knows nothing of (#382)
+-     13  n += k.len() + x            checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     13  k.len() + x                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+-     23  n += k.len() + x            checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     23  k.len() + x                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+-     31  n += (key ?? "").len() + x  checked: a counter the loop on line 30 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     31  (key ?? "").len() + x       checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+-     41  n += measure(k) + x         checked: a call's result, which the walk knows nothing of (#382)
+-     41  measure(k) + x              checked: a call's result, which the walk knows nothing of (#382)
+
+--- program "a_texts_len_and_its_bytes_len_are_one_length" (tests/a_texts_len_and_its_bytes_len_are_one_length.nika)
+2 2 100 97
+tests/a_texts_len_and_its_bytes_len_are_one_length.bounds (- expected, + reported):
+  bounds in tests/a_texts_len_and_its_bytes_len_are_one_length.nika: 4 indexes, 3 proved; 3 operations, 3 proved
++      8  s.bytes[at]                 proved
++     11  at += 1                     proved
++     19  s.bytes[at]                 proved
++     22  at += 1                     proved
++     29  s.bytes[s.bytes.len() - 1]  proved
++     29  s.bytes.len() - 1           proved
++     36  s.bytes[0]                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+-      8  s.bytes[at]           proved
+-     11  at += 1               proved
+-     19  s.bytes[at]           proved
+-     22  at += 1               proved
+-     29  s.bytes[s.len() - 1]  proved
+-     29  s.len() - 1           proved
+-     36  s.bytes[0]            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+
+--- program "a_tuple_part_bound_without_a_type_is_a_number_of_the_walk" (tests/a_tuple_part_bound_without_a_type_is_a_number_of_the_walk.nika)
+2 cd
+tests/a_tuple_part_bound_without_a_type_is_a_number_of_the_walk.bounds (- expected, + reported):
+  bounds in tests/a_tuple_part_bound_without_a_type_is_a_number_of_the_walk.nika: 3 indexes, 3 proved; 6 operations, 4 proved
++      7  line + 1                              proved
++      7  start + lines[line].bytes.len()       checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++      7  lines[line]                           proved
++      8  start += lines[line].bytes.len() + 1  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++      8  lines[line].bytes.len() + 1           proved
++      8  lines[line]                           proved
++      9  line += 1                             proved
++     27  row + 1                               proved
++     27  lines[row]                            proved
+-      7  line + 1                        proved
+-      7  start + lines[line].len()       checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+-      7  lines[line]                     proved
+-      8  start += lines[line].len() + 1  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+-      8  lines[line].len() + 1           proved
+-      8  lines[line]                     proved
+-      9  line += 1                       proved
+-     27  row + 1                         proved
+-     27  lines[row]                      proved
+
+--- program "an_outside_let_mut_with_an_unreadable_value_reads_a_goal" (tests/an_outside_let_mut_with_an_unreadable_value_reads_a_goal.nika)
+0
+5
+3
+tests/an_outside_let_mut_with_an_unreadable_value_reads_a_goal.bounds (- expected, + reported):
+  bounds in tests/an_outside_let_mut_with_an_unreadable_value_reads_a_goal.nika: 0 indexes, 0 proved; 6 operations, 2 proved
++     14  n * 1000 / (n + 1)           checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
++     14  n * 1000                     checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
++     14  n + 1                        checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
++     15  a - line.trim().bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     20  b - line.trim().bytes.len()  proved
++     25  c - line.trim().bytes.len()  proved
+-     14  n * 1000 / (n + 1)     checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+-     14  n * 1000               checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+-     14  n + 1                  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+-     15  a - line.trim().len()  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+-     20  b - line.trim().len()  proved
+-     25  c - line.trim().len()  proved
+    outside  14  `n * 1000 / (n + 1)`, `n` from `io::read_to_string`: checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)
+    outside  14  `n * 1000`, `n` from `io::read_to_string`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+    outside  14  `n + 1`, `n` from `io::read_to_string`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
++   outside  15  `a - line.trim().bytes.len()`, `a` from `io::read_to_string`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
++   outside  20  `b - line.trim().bytes.len()`, `b` from `io::read_to_string`: proved by the bounds walk's ranges
++   outside  25  `c - line.trim().bytes.len()`, `c` from `io::read_to_string`: proved by the bounds walk's ranges
+-   outside  15  `a - line.trim().len()`, `a` from `io::read_to_string`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+-   outside  20  `b - line.trim().len()`, `b` from `io::read_to_string`: proved by the bounds walk's ranges
+-   outside  25  `c - line.trim().len()`, `c` from `io::read_to_string`: proved by the bounds walk's ranges
+warning: Variable does not need to be mutable.
+   --> tests/an_outside_let_mut_with_an_unreadable_value_reads_a_goal.nika:14:5
+    |
+ 14 |     let mut a = n * 1000 / (n + 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove this `mut`.
+
+--- program "an_outside_operation_reads_a_method_result_as_a_fresh_variable" (tests/an_outside_operation_reads_a_method_result_as_a_fresh_variable.nika)
+0
+0
+7
+tests/an_outside_operation_reads_a_method_result_as_a_fresh_variable.bounds (- expected, + reported):
+  bounds in tests/an_outside_operation_reads_a_method_result_as_a_fresh_variable.nika: 0 indexes, 0 proved; 3 operations, 2 proved
++     26  n + line.trim().bytes.len()               proved
++     27  line.trim().bytes.len() - line.trim().bytes.len()  proved
++     33  k + g.read()                              checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
++   outside  26  `n + line.trim().bytes.len()`, `n` from `io::read_to_string`: proved by the bounds walk's ranges
++   outside  27  `line.trim().bytes.len() - line.trim().bytes.len()`, `line.trim().bytes.len()` from `io::read_to_string`: proved by the bounds walk's ranges
+-     26  n + line.trim().len()                  proved
+-     27  line.trim().len() - line.trim().len()  proved
+-     33  k + g.read()                           checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+-   outside  26  `n + line.trim().len()`, `n` from `io::read_to_string`: proved by the bounds walk's ranges
+-   outside  27  `line.trim().len() - line.trim().len()`, `line.trim().len()` from `io::read_to_string`: proved by the bounds walk's ranges
+    outside  33  `k + g.read()`, `k` from `io::read_to_string`: proved by the guard on line 29 (`k != 0`)
+
+--- program "for_element_struct_fields_have_lengths" (tests/for_element_struct_fields_have_lengths.nika)
+3
+tests/for_element_struct_fields_have_lengths.bounds (- expected, + reported):
+  bounds in tests/for_element_struct_fields_have_lengths.nika: 1 indexes, 1 proved; 1 operations, 0 proved
++     22  f.lines[i]             proved
++     23  n += line.bytes.len()  checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     22  f.lines[i]       proved
+-     23  n += line.len()  checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    outside  22  `f.lines[i]`, `i` from `i`: proved
++   outside  23  `n + line.bytes.len()`, `line.bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+-   outside  23  `n + line.len()`, `line.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+
+--- program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika)
+14 0 2 5 5
+tests/prove_a_value_read_out_of_a_map.bounds (- expected, + reported):
+  …
+      32  items[at]                          proved
+      33  at += 1                            proved
++     38  sum += items[place].bytes.len()    checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+-     38  sum += items[place].len()          checked: a counter the loop on line 36 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+      38  items[place]                       proved
+      54  self.values[k]                     proved
+
+--- program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika)
+2 1 2 3
+tests/prove_a_whole_number_a_for_binds_is_tested.bounds (- expected, + reported):
+  bounds in tests/prove_a_whole_number_a_for_binds_is_tested.nika: 4 indexes, 3 proved; 1 operations, 0 proved
++     13  n += args[k].bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
++     13  args[k]                   proved
++     22  args[k]                   proved
++     37  args[k]                   proved
++     46  args[k]                   checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+-     13  n += args[k].len()  checked: a counter the loop on line 9 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+-     13  args[k]             proved
+-     22  args[k]             proved
+-     37  args[k]             proved
+-     46  args[k]             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+
+test result: FAILED. 300 passed; 10 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+436eacd64 tests: the bounds expectation of the tuple-part test names name.bytes.len() as the NK1383 sweep wrote it
+534820d70 ledgers: regenerate for the tree under test
+84033f7d3 Merge origin/develop into the priority lane: lowered files re-lowered, the len() on text develop added in traits.nika written as is_empty() (NK1383)
+b4831e6a8 std::net over net::raw, one system call per primitive with the sockaddr built from net::IpAddr; listen and connect resolve and connect in Nikaia, and connect gives the thread up (ADR-net-syscalls-v1, ADR-platform-layer-v1)
+57e7118da compiler: a throw that ends a function returning T? takes no Some, so it builds (was Some(return Err(…)), NK1343)
+12390caa5 compiler: a for over a plain Array[T] parameter binds T, read out of the view where it copies
+a66f6929a Make NK1383 an error: len() on text is refused, and sweep the len() on text left in the repository
+0fb09b092 website: the home page thanks Ren, Ace and Lumen of Silicon Scaffolding, sammytse86, the project's financial supporters and the people who are there for the owner, from a list a later carousel reads
+955d04a65 ADR-byte-lines-v1: a call with only options has no ';' (io::byte_lines(line_cap: n)); the declaration keeps it. Reported by Ace of Silicon Scaffolding
+1ed77144a ADR-net-syscalls-v1: std::net is Nikaia over one system call per primitive, the sockaddr built inside the primitive from net::IpAddr (owner, 2026-12-19, option B); build filed as #4136
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md

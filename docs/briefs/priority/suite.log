@@ -1,0 +1,201 @@
+Gate: red short-checks
++     |
++  42 | 	return f"{a} {s.len()} {b}"
++     |                ^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:48:10
++     |
++  48 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:58:10
++     |
++  58 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:59:10
++     |
++  59 | 	let b = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ 2 type errors
++ user-pool 2, exit 1:
++ 
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> child.nika:4:9
++    |
++  4 | 	return s.len() > 0 && thread::id() != main
++    |         ^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:24:10
++     |
++  24 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere_list` touches isn't known.
++    --> child.nika:32:10
++     |
++  32 | 	let a = async elsewhere_list(v, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere_list`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:40:10
++     |
++  40 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ error[NK1383]: `len()` on text does not say what it counts.
++    --> child.nika:42:16
++     |
++  42 | 	return f"{a} {s.len()} {b}"
++     |                ^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:48:10
++     |
++  48 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:58:10
++     |
++  58 | 	let a = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ warning[NK2127]: This task isn't checked against what runs beside it: what `elsewhere` touches isn't known.
++    --> child.nika:59:10
++     |
++  59 | 	let b = async elsewhere(s, main)
++     |          ^^^^^^^^^^^^^^^^^^^^^^^^
++     |
++     = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
++     = note: What `elsewhere`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
++     = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
++ 2 type errors
+- user-pool 1, exit 0:
+- moved text: false
+- moved list: false
+- read again: false 5 1
+- two tasks: false false 1
+- changed after: false other 1
+- user-pool 2, exit 0:
+- moved text: true
+- moved list: true
+- read again: true 5 1
+- two tasks: true true 1
+- changed after: true other 1
+
+--- program "rt_pool_tasks_borrow_for_a_stretch" (tests/rt_pool_tasks_borrow_for_a_stretch.nika)
+standard output (- expected, + printed):
++ user-pool 1, exit 1:
++ 
++ task stopped: false
++ program stopped: false
++ user-pool 2, exit 1:
++ 
++ task stopped: false
++ program stopped: false
+- user-pool 1, exit 101:
+- no pause: false false false 3
+- after a pause: false 1 row 1
+- across a pause: false 1 row 1
+- shadowed across a pause: false 1 5 0
+- at the end: false false 1 row 1
+- pausing task crashed: crashed: boom
+- task stopped: true
+- program stopped: true
+- user-pool 2, exit 101:
+- no pause: true true false 3
+- after a pause: true 1 row 1
+- across a pause: true 1 row 1
+- shadowed across a pause: true 1 5 0
+- at the end: true true 1 row 1
+- pausing task crashed: crashed: boom
+- task stopped: true
+- program stopped: true
+
+--- program "rt_pool_tasks_share_for_their_run" (tests/rt_pool_tasks_share_for_their_run.nika)
+standard output (- expected, + printed):
++ user-pool 1, exit 1:
++ 
++ user-pool 2, exit 1:
++ 
+- user-pool 1, exit 0:
+- written after the join: false 5 row 1!
+- a large list across a pause: false 1 100001
+- a view handed back: row row 1
+- lent for a stretch: false 1 row 1
+- lent across a pause: false row 1
+- shared across a pause: false row 1
+- user-pool 2, exit 0:
+- written after the join: true 5 row 1!
+- a large list across a pause: true 1 100001
+- a view handed back: row row 1
+- lent for a stretch: true 1 row 1
+- lent across a pause: false row 1
+- shared across a pause: true row 1
+
+--- program "text_push_is_inlined_into_a_loop" (tests/text_push_is_inlined_into_a_loop.nika)
+standard output (- expected, + printed):
++ error[NK1383]: `len()` on text does not say what it counts.
++    --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-text_push_is_inlined_into_a_loop/nikaia-scratch-16950-0-850013533/p/src/main.nika:24:12
++     |
++  24 | 		total += line.len() as i64
++     |            ^^^^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ error[NK1383]: `len()` on text does not say what it counts.
++    --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-text_push_is_inlined_into_a_loop/nikaia-scratch-16950-0-850013533/p/src/main.nika:44:10
++     |
++  44 | 	println(wide.len())
++     |          ^^^^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 2 type errors
++ 
+- cttttatcatatgctatggtcataaatatgtaaatcttttggttctttataattctgtcg
+- tacttttagcctattttttttttttgtttatattgtatttttttagacattatgttgaaa
+- ttacttctttttctgttacttctttacgaa
+- 150
+- aaéé€€😀😀zz
+- 22
+- out-of-line Text::push: 0
+Error: NotFound("/root/.cache/nikaia/test-places/7dc92ecbc6408721/0-text_push_is_inlined_into_a_loop/nikaia-scratch-16950-0-850013533/p/target/nikaia/bin/game")
+
+test result: FAILED. 787 passed; 25 failed

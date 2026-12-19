@@ -1,0 +1,14 @@
+/home/user/Nikaia/docs/briefs/priority/issue-4051.md 494903 8 481504 9500 3883
+/home/user/Nikaia/docs/briefs/priority/issue-4052.md 2417169 46 2340316 58337 18426
+/home/user/Nikaia/docs/briefs/priority/issue-4050.md 2438324 48 2363285 56192 18753
+/home/user/Nikaia/docs/briefs/priority/issue-1608.md 270713 7 240955 27485 2259
+/home/user/Nikaia/docs/briefs/priority/issue-4060.md 10053394 100 9857687 146011 49512
+/home/user/Nikaia/docs/briefs/priority/issue-4059.md 12813966 105 12553377 177163 83218
+/home/user/Nikaia/docs/briefs/priority/issue-4090.md 4816875 64 4681321 113855 21579
+/home/user/Nikaia/docs/briefs/priority/issue-4068.md 1209471 7 1195640 8700 5117
+/home/user/Nikaia/docs/briefs/priority/qa/qa-task.md 313231 9 272125 39298 1790
+/home/user/Nikaia/docs/briefs/priority/qa/qa-task.md 231805 7 221067 9280 1444
+/home/user/Nikaia/docs/briefs/priority/issue-4097.md 32516225 201 32170109 248873 96843
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md 30737008 190 30356652 252905 127083
+/home/user/Nikaia/docs/briefs/priority/qa/qa-task.md 275343 8 235440 38292 1595
+/home/user/Nikaia/docs/briefs/priority/qa/qa-task.md 304555 9 291746 10604 2187
