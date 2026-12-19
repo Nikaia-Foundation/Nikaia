@@ -1,0 +1,14 @@
+1. **Most turns:** working out that the ledger's `keeps` list does two jobs. It is the views-3 "kept" judgment, and through `lends_with` it also decides the Rust representation. That ruled out the fix the supervisor's comment pointed at (stop the `StructLit` rule from keeping). Reading `classify`, `reached_of`, `keeps_viewed_of`, `lends_with` and `check_keep_marks` took about 15 turns. Second cost: `nikaia fmt` rewrote lines that weren't mine, and I reverted them by hand three times.
+2. **Looked up:** the exact wording of ADR-views-v5 D5; that NK2302 is raised in `check_keep_marks.nika` from `contract.keeps`; and the existing #1225 view-field mechanism (`keeps_lent_into_views`) that I reused.
+3. **Checks run:** the issue's probe and 8 neighbour probes on the old and new binaries; two `lower-std` and build cycles; the 19 NK2302/NK1334 programs; the migration programs; `it keeps:: tether_keep::`; clippy on nikaia-compiler; pre-push; the fails-before runs. One check was wasted: my first `pgrep`/`tail` wait loop, before the background run's notification arrived.
+4. **One change:** the facts should say that a by-value parameter's entry in `contract.keeps` also makes the Rust take it whole (`lends_with`). So a keeps-rule change is a representation change, and a judgment-only fix belongs in the check, not the inference.
+5. **What the issue lacked:**
+   - `wrong I7: the supervisor comment's suggested fix site (keeps.nika StructLit) would change lends_with's representation; the fix had to go into the NK2302 judgment (check_keep_marks) with a second walk`.
+   - `rules-gap: the issue named no neighbour shapes (transitive caller, Vec field, list literal); I found them myself`.
+   - `knowledge: Checker and views | NK2302 reads the ledger's keeps, which also fixes the Rust ownership through lends_with`.
+6. Fact: Core | `nikaia fmt` on `migrate_views3.nika` and `check_keep_marks.nika` rewrites other people's multi-line `if` bodies (HEAD isn't in fmt's style there), so revert those hunks or commit the reformat on its own.
+   Fact: Checker and views | The keep marks are judged with `keeps_uses_lending` (`KeepsBody.literals_lend`), while the ledger column uses `keeps_uses_of`; a new "lends but owned in Rust" rule goes into that mode only.
+   Fact: Checker and views | A text parameter returned inside a struct (`let r = R{t: text}; return r`) draws no NK2302 even on the old binary: the returned struct views the text, so a test of a struct that leaves must push it or store it instead.
+7. Fact: Checker and views | The NK2302 judgment is `keep_marks_of_body` → `keep_marks_body_keeps` → `keep_marks_prefix_keeps_from` → `keep_marks_callee_keeps` (walks callees in the same file again, with a visited set), in `check_keep_marks.nika`, as of 86e38724 (2026-12-15).
+
+I also did not post the brief's I13 progress comment on #3930 (no GitHub access), and my report file has about 20 lines against the brief's limit of 15.
