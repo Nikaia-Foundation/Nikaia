@@ -60,10 +60,7 @@ pub struct Shape {
 impl Shape {
     pub fn none() -> Shape { Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } }
     pub fn meets(self, wanted: &Shape) -> bool { self.missing(wanted).is_empty() }
-    pub fn missing(self, wanted: &Shape) -> Vec<String> { Self::missing__lent(&self, wanted) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn missing__lent(&self, wanted: &Shape) -> Vec<String> {
+    pub fn missing(self, wanted: &Shape) -> Vec<String> {
         let mut words: Vec<String> = vec![];
         if wanted.ends && !self.ends { words.push(nikaia_std::block::Text::from(ENDS.to_string())); }
         if wanted.sized && !self.sized { words.push(nikaia_std::block::Text::from(SIZED.to_string())); }
@@ -804,10 +801,7 @@ impl Provenance {
         if self == Provenance::Untrusted || *other == Provenance::Untrusted { return Provenance::Untrusted; }
         Provenance::Trusted
     }
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             Provenance::Trusted => String::from("trusted"),
             Provenance::Untrusted => String::from("untrusted"),
@@ -919,10 +913,7 @@ pub enum State {
 }
 
 impl State {
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             State::Borrowed => String::from("borrowed"),
             State::Tethered => String::from("tethered"),
@@ -970,10 +961,7 @@ impl Count {
             Count::Atomic => 2,
         }
     }
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             Count::Plain => String::from("plain"),
             Count::Word => String::from("word"),

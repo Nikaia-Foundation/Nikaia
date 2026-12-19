@@ -773,8 +773,10 @@ fn comptime_piece(
 		},
 		Item::Enum { name, variants, .. } => {
 			names.push(words.resolve(name).clone())
+			// A variant's name reaches no enum: a run holds a value of the enum
+			// only where what it reaches names its type, and a bare `Struct` is
+			// the kind of `T: Struct`, never `Item::Struct` (#3600).
 			for variant in variants {
-				names.push(words.resolve(variant.name).clone())
 				comptime_reach_attributes(words, variant.attributes, reads)
 				match variant.fields {
 					VariantFields::Unit => {},
@@ -849,27 +851,45 @@ fn comptime_piece(
 			comptime_reach_expr(words, value, reads)
 			comptime_reach_options(words, bounds, reads)
 		},
+		// An import from `std` or `meta` names nothing of the package: kept
+		// always, its `use std::text` would keep every item called `text`
+		// (#3600).
 		Item::Import { path, alias } => {
-			for segment in path {
-				comptime_reach_symbol(words, segment, reads)
+			let from_std = match path.first() {
+				null => false,
+				head => comptime_reach_std(words.resolve(head)),
 			}
-			comptime_reach_maybe(words, alias, reads)
+			if !from_std {
+				for segment in path {
+					comptime_reach_symbol(words, segment, reads)
+				}
+				comptime_reach_maybe(words, alias, reads)
+			}
 		},
 	}
 	return ComptimePiece { names: names, owner: owner, reads: reads }
 }
 
-// A name's text into `out`: itself, and each segment of a path.
+// A name's text into `out`: itself, and each segment of a path. A path into
+// `std` or `meta` names nothing of the package, so its segments stay out:
+// `meta::Attribute` keeps no item called `Attribute` (#3600).
 fn comptime_reach_word(text: String, mut out: collections::BTreeSet[String]) {
 	if text.is_empty() {
 		return
 	}
-	if text.contains("::") {
+	if text.contains("::") && !comptime_reach_std(text) {
 		for part in text.split("::") {
 			out.insert(part.clone())
 		}
 	}
 	out.insert(text)
+}
+
+// Whether a path's first segment is `std` or `meta`, whose items are none of
+// the package's.
+fn comptime_reach_std(text: ref String) -> bool {
+	let head = text.split("::").next() ?? ""
+	return head == "std" || head == "meta"
 }
 
 fn comptime_reach_symbol(
@@ -935,6 +955,11 @@ fn comptime_reach_attributes(
 	mut out: collections::BTreeSet[String],
 ) {
 	for attribute in attributes {
+		// A `meta::` attribute's arguments are the places it goes on
+		// (`field`, `struct`), words of the attribute, no names (#3600).
+		if comptime_reach_std(words.resolve(attribute.name)) {
+			continue
+		}
 		comptime_reach_symbol(words, attribute.name, out)
 		for arg in attribute.args {
 			comptime_reach_expr(words, arg, out)
@@ -1142,8 +1167,14 @@ fn comptime_reach_expr(
 		},
 		Expr::Variable(name, _) => comptime_reach_symbol(words, name, out),
 		Expr::Path(segments, _) => {
-			for segment in segments {
-				comptime_reach_symbol(words, segment, out)
+			let into_std = match segments.first() {
+				null => false,
+				head => comptime_reach_std(words.resolve(head)),
+			}
+			if !into_std {
+				for segment in segments {
+					comptime_reach_symbol(words, segment, out)
+				}
 			}
 		},
 		Expr::Block(block, _) => comptime_reach_block(words, block, out),
@@ -1192,18 +1223,19 @@ fn comptime_reach_expr(
 			comptime_reach_maybe(words, context, out)
 			comptime_reach_text(content, out)
 		},
-		Expr::MethodCall { receiver, method, types, args, config, .. } => {
+		// A method's name reaches no item: only an `impl` or a trait answers
+		// it, kept with its type or its bound, never a free function or a
+		// rule of the same name (`n.twice()` draws NK1210, #3600).
+		Expr::MethodCall { receiver, types, args, config, .. } => {
 			comptime_reach_expr(words, receiver, out)
-			comptime_reach_symbol(words, method, out)
 			for ty in types {
 				comptime_reach_type(words, ty, out)
 			}
 			comptime_reach_exprs(words, args, out)
 			comptime_reach_options(words, config, out)
 		},
-		Expr::SafeMethod { receiver, method, args, config, .. } => {
+		Expr::SafeMethod { receiver, args, config, .. } => {
 			comptime_reach_expr(words, receiver, out)
-			comptime_reach_symbol(words, method, out)
 			comptime_reach_exprs(words, args, out)
 			comptime_reach_options(words, config, out)
 		},
