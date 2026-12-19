@@ -79,6 +79,14 @@ pub struct SvSmtStats {
 	xors: i64,
 	xor_propagations: i64,
 	xor_conflicts: i64,
+	/// The pseudo-Boolean constraints, their conflicts, the cuts learned
+	/// from them and the conflicts left to clause learning (#4075).
+	pb: i64,
+	pb_conflicts: i64,
+	cuts: i64,
+	fallbacks: i64,
+	clause_reasons: i64,
+	too_large: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -94,6 +102,12 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		xors: 0,
 		xor_propagations: 0,
 		xor_conflicts: 0,
+		pb: 0,
+		pb_conflicts: 0,
+		cuts: 0,
+		fallbacks: 0,
+		clause_reasons: 0,
+		too_large: 0,
 	}
 }
 
@@ -108,6 +122,9 @@ fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
 	}
 	if st.xors > 0 {
 		text = f"{text}, xors {st.xors} (propagations {st.xor_propagations}, conflicts {st.xor_conflicts})"
+	}
+	if st.pb > 0 {
+		text = f"{text}, pseudo-Boolean {st.pb} (conflicts {st.pb_conflicts}, cuts {st.cuts}, fallbacks {st.fallbacks}: {st.clause_reasons} at a clause's literal, {st.too_large} too large)"
 	}
 	return text
 }
@@ -293,6 +310,11 @@ pub struct SvSmt[T: SvTh] {
 	seen: collections::BTreeSet[Vec[u32]],
 	/// Whether a literal went to the theory since its last check.
 	fresh: bool,
+	/// Where the pseudo-Boolean constraints are the whole query (#4075):
+	/// the conflicts since the last restart, and the restarts, on the SAT
+	/// core's Luby schedule.
+	since: i64,
+	restarts: i64,
 }
 
 /// How the search ended.
@@ -409,6 +431,13 @@ fn sv_cases_per_pivot() -> i64 {
 	return 2
 }
 
+/// What a case of the budget buys in conflicts where the search leaves out
+/// its partial checks (`SvPb.whole`, #4075): 1024 cases are 65 536
+/// conflicts.
+fn sv_conflicts_per_case() -> i64 {
+	return 64
+}
+
 /// One theory check, partial or final, and its work added to `spent`.
 fn sv_smt_check[T: SvTh](mut s: SvSmt[T], final: bool) -> SvChecked {
 	let before = s.th.pivots()
@@ -431,13 +460,35 @@ fn sv_smt_search[T: SvTh](mut s: SvSmt[T]) -> SvSmtEnd {
 		let conflict = s.sat.propagate()
 		if conflict >= 0 {
 			s.sat.stats.conflicts += 1
+			// Without partial checks the conflicts are the search's work.
+			if s.sat.pb.whole && s.sat.stats.conflicts % sv_conflicts_per_case() == 0 {
+				s.spent += 1
+			}
 			if s.sat.decision_level() == 0 {
 				s.sat.refute(conflict)
 				return SvSmtEnd::Unsat
 			}
 			s.sat.learn_conflict(conflict)
+			if s.sat.pb.whole {
+				s.since += 1
+				if s.since >= sv_luby(s.restarts) * s.sat.restart_unit {
+					s.since = 0
+					s.restarts += 1
+					s.sat.pb_restart()
+				}
+			}
 			sv_smt_sync(s)
 			continue
+		}
+		// The pseudo-Boolean constraints the whole query (#4075): the
+		// theory gets the trail only once every atom has a value, for the
+		// final check, not at each decision.
+		if s.sat.pb.whole {
+			let next = s.sat.pick()
+			if next != null {
+				s.sat.decide(next ?? 0)
+				continue
+			}
 		}
 		let asserted = sv_smt_assert(s)
 		match asserted {
@@ -460,20 +511,25 @@ fn sv_smt_search[T: SvTh](mut s: SvSmt[T]) -> SvSmtEnd {
 			}
 		}
 		s.fresh = false
-		let partial = sv_smt_check(s, false)
-		match partial {
-			SvChecked::Conflict(_) => {
-				let end = sv_smt_answer(s, partial)
-				if end != null {
-					return end ?? SvSmtEnd::Sat
-				}
+		// Where the SAT core's pseudo-Boolean constraints are the whole
+		// query (#4075), it propagates every row itself: a partial check
+		// finds nothing it does not, and only the final one is asked.
+		if !s.sat.pb.whole {
+			let partial = sv_smt_check(s, false)
+			match partial {
+				SvChecked::Conflict(_) => {
+					let end = sv_smt_answer(s, partial)
+					if end != null {
+						return end ?? SvSmtEnd::Sat
+					}
+					continue
+				},
+				// Unknown before the last check: the final one decides.
+				else => {},
+			}
+			if s.propagating && sv_smt_propagate(s) {
 				continue
-			},
-			// Unknown before the last check: the final one decides.
-			else => {},
-		}
-		if s.propagating && sv_smt_propagate(s) {
-			continue
+			}
 		}
 		let next = s.sat.pick()
 		if next == null {
@@ -788,10 +844,10 @@ fn sv_smt_search_cnf(
 	// The order encoding (`sv_encode.nika`, #4018): its atoms are made
 	// before the SAT core counts its variables, its clauses go in below.
 	let encoded = if p.encode {
-		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total)
+		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off")
 			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	} else {
-		SvEncoded { clauses: [], literals: 0, axioms: 0, covers: 0 }
+		sv_encoded_none()
 	}
 	let vars = book.atoms.len().checked_u32() ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	let mut theory_atom: Vec[bool] = []
@@ -817,6 +873,7 @@ fn sv_smt_search_cnf(
 	for clause in encoded.clauses {
 		sat.add_input(clause.lits, clause.id)
 	}
+	sat.pb_setup(encoded, p.pb == "cuts")
 	// The XORs the clauses spell out - `=` and `xor` over formulas, as the
 	// encoding writes them - join the search as rows of Gauss-Jordan
 	// elimination (ADR-solver-xor-v1 D7). With no restart to wait for, the
@@ -945,6 +1002,8 @@ fn sv_smt_run[T: SvTh](
 		repeated: 0,
 		seen: collections::BTreeSet(),
 		fresh: true,
+		since: 0,
+		restarts: 0,
 	}
 	for f in known {
 		match s.th.fact(f, s.sat.book) {
@@ -967,6 +1026,12 @@ fn sv_smt_run[T: SvTh](
 		xors: s.sat.gauss.stats.gathered,
 		xor_propagations: s.sat.gauss.stats.propagations,
 		xor_conflicts: s.sat.gauss.stats.conflicts,
+		pb: s.sat.pb.stats.constraints,
+		pb_conflicts: s.sat.pb.stats.conflicts,
+		cuts: s.sat.pb.stats.cuts,
+		fallbacks: s.sat.pb.stats.fallbacks,
+		clause_reasons: s.sat.pb.stats.clause_reasons,
+		too_large: s.sat.pb.stats.too_large,
 	}
 	return match end {
 		SvSmtEnd::Unsat => SvEngineRun {
@@ -1288,7 +1353,10 @@ fn sv_smt_test_chains(n: i64, same: bool) -> String {
 }
 
 test "xor chains over formulas are summed by Gauss-Jordan elimination in the search" {
-	let files = [("chains-200", sv_smt_test_chains(200, false)), ("chains-200-sat", sv_smt_test_chains(200, true))]
+	let files = [
+		("chains-200", sv_smt_test_chains(200, false)),
+		("chains-200-sat", sv_smt_test_chains(200, true)),
+	]
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"chains-200.smt2: simplex proved 185/pre:l400f0; fm proved 185/pre:l400f0; both proved 185/pre:l400f0",

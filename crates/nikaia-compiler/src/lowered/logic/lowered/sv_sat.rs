@@ -57,6 +57,7 @@ pub struct SvSat {
     pub(crate) seen: Vec<bool>,
     pub(crate) next_reduce: i64,
     pub gauss: SvGauss,
+    pub pb: SvPb,
 }
 
 pub(crate) fn sv_sat_var(l: u32) -> i64 { (l >> 1) as i64 }
@@ -88,7 +89,7 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![] }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
-    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, arena: vec![], wasted: 0, learnts: vec![], watch_clause: vec![], watch_blocker: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], seen: vec![], next_reduce: 2000, gauss: sv_gauss() };
+    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, arena: vec![], wasted: 0, learnts: vec![], watch_clause: vec![], watch_blocker: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], seen: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
     let mut v: u32 = 0u32;
     while v < vars {
         s.watch_clause.push(vec![]);
@@ -103,6 +104,7 @@ pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
         s.place.push(-1);
         s.phase.push(false);
         s.seen.push(false);
+        s.pb.pos.push(0);
         s.heap_insert(v);
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
     }
@@ -214,6 +216,7 @@ impl SvSat {
         { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; (self.value)[nikaia_std::index::at(v)] = __nikaia_stored; }
         { let __nikaia_stored = self.decision_level(); (self.level)[nikaia_std::index::at(v)] = __nikaia_stored; }
         { let __nikaia_stored = reason; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        { let __nikaia_stored = self.trail.len() as i64; (self.pb.pos)[nikaia_std::index::at(v)] = __nikaia_stored; }
         self.trail.push(l);
         if self.decision_level() == 0 && reason >= 0 {
             let mut hints: Vec<u32> = vec![];
@@ -244,13 +247,20 @@ impl SvSat {
     }
     #[inline(always)]
     pub(crate) fn propagate(&mut self) -> i64 {
-        if self.gauss.kind.is_empty() { return self.propagate_clauses(); }
+        if self.gauss.kind.is_empty() && !self.pb.on { return self.propagate_clauses(); }
+        self.pb.conflict = -1;
         loop {
             let conflict = self.propagate_clauses();
             if conflict >= 0 { return conflict; }
+            if self.pb.on {
+                let found = self.pb_propagate();
+                if found >= 0 || self.refuted { return found; }
+                if self.head < self.trail.len() as i64 { continue; }
+                if self.gauss.kind.is_empty() { return -1; }
+            }
             let found = self.xor_propagate();
             if found >= 0 || self.refuted { return found; }
-            if self.head >= self.trail.len() as i64 && self.xor_quiet() { return -1; }
+            if self.head >= self.trail.len() as i64 && self.xor_quiet() && (!self.pb.on || self.pb.head >= self.trail.len() as i64) { return -1; }
         }
         -1
     }
@@ -355,7 +365,7 @@ impl SvSat {
             let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
             let mut k: i64 = 0;
             while k < size {
-                let q = *(&self.arena[nikaia_std::index::at(c + 3 + k)]);
+                let q = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) })]);
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 if resolving && q == p { continue; }
                 let v = sv_sat_var(q);
@@ -376,7 +386,7 @@ impl SvSat {
             path -= 1;
             if path == 0 { break; }
             c = *(&self.reason[nikaia_std::index::at(v)]);
-            if c < -1 { c = self.xor_reason(v); }
+            if c <= sv_pb_reason() { c = self.pb_reason(v); } else if c < -1 { c = self.xor_reason(v); }
             chain.push_in(self.clause_id(c), nikaia_std::block::place::Block);
             resolving = true;
         }
@@ -414,6 +424,7 @@ impl SvSat {
         if self.decision_level() <= target { return; }
         let start = *(&self.limits[nikaia_std::index::at(target)]);
         if !self.gauss.kind.is_empty() { self.xor_backjump(start, target); }
+        if self.pb.on { self.pb_backjump(start); }
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         while at >= start {
             let l = *unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) };
@@ -432,10 +443,10 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn refute(&mut self, c: i64) {
         let mut hints: Vec<u32> = vec![];
-        let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+        let size = *(&self.arena[(c) as usize]) as i64;
         let mut k: i64 = 0;
         while k < size {
-            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[(c + 3 + k) as usize])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hints.push(self.clause_id(c));
@@ -495,7 +506,19 @@ impl SvSat {
             self.assign(next, -1);
         }
     }
-    pub(crate) fn learn_conflict(&mut self, conflict: i64) {
+    pub(crate) fn learn_conflict(&mut self, found: i64) {
+        let mut conflict = found;
+        if self.pb.cuts && self.pb.conflict >= 0 {
+            let k = self.pb.conflict;
+            self.pb.conflict = -1;
+            if self.pb_learn(k) {
+                self.bump = self.bump + self.bump / 19;
+                if self.bump > 1152921504606846976i64 { self.rescale(); }
+                return;
+            }
+            self.pb.stats.fallbacks += 1;
+            if conflict == sv_pb_lazy() { conflict = self.pb_clause(k, 4294967295u32, self.trail.len() as i64); }
+        }
         let learned = self.analyze(conflict);
         self.backjump(learned.level);
         let id = self.book.log.learn(learned.lits.copy_owned(), learned.hints);
@@ -674,10 +697,9 @@ impl SvSat {
     }
     pub(crate) fn bump_var(&mut self, v: i64) {
         self.activity[nikaia_std::index::at(v)] += self.bump;
-        if *(&self.activity[(v) as usize]) > 1152921504606846976i64 { self.rescale(); }
-        if *(&self.place[(v) as usize]) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
+        if *(&self.activity[nikaia_std::index::at(v)]) > 1152921504606846976i64 { self.rescale(); }
+        if *(&self.place[nikaia_std::index::at(v)]) >= 0 { self.heap_up(*unsafe { nikaia_std::proven::read(&self.place, (v) as usize) }); }
     }
-    #[inline(always)]
     pub(crate) fn rescale(&mut self) {
         let mut v: i64 = 0;
         while ((v) as usize) < self.activity.len() {

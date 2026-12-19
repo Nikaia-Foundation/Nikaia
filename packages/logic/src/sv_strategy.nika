@@ -89,6 +89,13 @@ pub struct SvParams {
 	/// literals, `encode_per_row` the most covers of one row (more leave
 	/// the row to the simplex), `encode_total` the most cover clauses.
 	encode: bool,
+	/// With `encode`, what becomes of the rows of unit clauses over
+	/// two-valued columns (`sv_pb.nika`, #4075): `"off"` encodes them as
+	/// cover clauses, `"clauses"` keeps them as pseudo-Boolean constraints
+	/// of the SAT core with clause learning, `"cuts"` as constraints that
+	/// learn cuts from their conflicts (RoundingSat), with clause learning
+	/// where a cut does not assert. The pick sets `"cuts"` with `encode`.
+	pb: String,
 	encode_width: i64,
 	encode_per_row: i64,
 	encode_total: i64,
@@ -112,7 +119,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-5",
+		version: "sv-params-6",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -132,6 +139,7 @@ fn sv_params() -> SvParams {
 		lineality: "both",
 		lineality_cases: 1048576,
 		encode: false,
+		pb: "off",
 		encode_width: 16,
 		encode_per_row: 512,
 		encode_total: 50000,
@@ -171,6 +179,13 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			return false
 		}
 		p.cut_family = value.clone()
+		return true
+	}
+	if name == "pb" {
+		if value != "off" && value != "clauses" && value != "cuts" {
+			return false
+		}
+		p.pb = value.clone()
 		return true
 	}
 	if name == "lineality" {
@@ -392,6 +407,7 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	}
 	if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
 		p.encode = true
+		p.pb = "cuts"
 	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
@@ -1157,7 +1173,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-5",
+		"parameters sv-params-6",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
