@@ -115,6 +115,9 @@ pub struct EmitState {
 	/// **The function whose loop invariants are written weakened**
 	/// (`NIKAIA_KANI_WEAKEN`, #3869), empty for none; read only under `--kani`.
 	pub kani_weaken: String,
+	/// **What the prover published each function ensures** (#2725), by its
+	/// key: `--kani` writes them as `kani::ensures`; empty without the switch.
+	pub kani_ensures: collections::BTreeMap[String, Vec[String]],
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
@@ -276,6 +279,10 @@ pub struct EmitWalk {
 	/// (`KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`), and these are
 	/// the walked lists whose element the emitter knows to be one.
 	pub kani_scalar_lists: Vec[String],
+	/// **The functions of this unit whose harness checks their contract**
+	/// (#2725, ADR-proof-kani-v1 D3): each other harness takes them by
+	/// their contract, `kani::stub_verified`, once the unit is written.
+	pub kani_contracted: collections::BTreeSet[String],
 	/// The receiver of the `map` in `fused` being written now, which the
 	/// call's arm hands its body (keyed by the receiver). `-1` for none.
 	pub stepping_receiver: i64,
@@ -649,6 +656,7 @@ impl EmitWalk {
 			kani_unwound: [],
 			kani_function: "",
 			kani_scalar_lists: [],
+			kani_contracted: collections::BTreeSet(),
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],

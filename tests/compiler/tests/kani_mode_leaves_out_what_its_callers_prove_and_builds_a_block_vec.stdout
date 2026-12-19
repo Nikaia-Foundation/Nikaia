@@ -1,7 +1,14 @@
-// no harness: pairs: proved from the caller's room
-// no harness: inc: proved from its callers
+// no harness: pairs: its contract waits for its frame
+#[cfg(kani)]
+#[kani::proof_for_contract(inc)]
+#[kani::unwind(9)]
+fn __nikaia_kani_inc() {
+    let a0 = kani::any::<i64>();
+    let _ = inc(a0);
+}
 #[cfg(kani)]
 #[kani::proof]
+#[kani::stub_verified(inc)]
 #[kani::unwind(9)]
 fn __nikaia_kani_bump() {
     let mut a0 = Vec::<u8>::from(kani::vec::any_vec::<u8, 8>());

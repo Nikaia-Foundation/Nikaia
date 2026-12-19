@@ -113,6 +113,40 @@ impl EmitOut {
         let end = self.buf.len() as i64;
         self.entries.push(EmitMapEntry { start, end, source: Span { start: span.start, end: span.end }, unit: 0 });
     }
+    pub fn kani_stubs(&mut self, contracted: &collections::BTreeSet<String>) {
+        let mut from: i64 = 0;
+        loop {
+            let rest: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(from..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let found = match nikaia_std::text::find_first(&rest, &EMIT_KANI_STUBS) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let at = from + found.start.bytes();
+            let tail: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(at..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let ended = match nikaia_std::text::find_first(&tail, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return };
+            let line = ended.start.bytes();
+            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(EMIT_KANI_STUBS.len() as i64..line))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let mut stubs: String = String::from("");
+            for each in contracted.iter() { if each != own { { use ::core::fmt::Write as _; let _ = stubs.write_fmt(format_args!("#[kani::stub_verified({})]\n", each)); }; } }
+            let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..at))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            let after: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(line + 1..))) {
+                Ok(value) => value,
+                Err(_error) => { return; },
+            };
+            self.buf = format!("{}{}{}", head, stubs, after);
+            self.shift_entries(at + line + 1, stubs.len() as i64 - line - 1);
+            from = at + stubs.len() as i64;
+        }
+    }
     pub(crate) fn shift_entries(&mut self, at: i64, by: i64) {
         for entry in self.entries.iter_mut() {
             if (*entry).start >= at { (*entry).start += by; }

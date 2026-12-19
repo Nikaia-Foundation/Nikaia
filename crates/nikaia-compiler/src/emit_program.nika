@@ -107,6 +107,9 @@ impl EmitState {
 			}
 			walk.copied = []
 		}
+		if self.kani != null {
+			out.kani_stubs(walk.kani_contracted)
+		}
 		self.emit_program_tether_wrappers(world, walk, out)
 		self.emit_program_entry_point(world, out, host)
 		if whole && self.user_main(world) != null {

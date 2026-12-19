@@ -1393,8 +1393,9 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 		&& cargo.env.iter().any(fn(pair) { pair.0 == "NIKAIA_KANI" })
 }
 
-/// **`cargo kani -Z function-contracts -Z loop-contracts`** on the crate
-/// just built (ADR-proof-kani-v1 D7), with this compiler as the wrapper and
+/// **`cargo kani -Z function-contracts -Z loop-contracts -Z stubbing`** on
+/// the crate just built (ADR-proof-kani-v1 D7; `stubbing` for the
+/// harnesses that take a callee by its contract, #2725), with this compiler as the wrapper and
 /// the build's environment, in a `kani-target` beside `manifest`: never the
 /// shared tree, where Kani's `kani/` holds one `program_test` for every
 /// test program, which two places checked at once overwrite: its exit code, and
@@ -1419,6 +1420,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"function-contracts",
 		"-Z",
 		"loop-contracts",
+		"-Z",
+		"stubbing",
 	]
 	let more: Vec[(String, String)] = []
 	let ran = process::run(

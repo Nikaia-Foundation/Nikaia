@@ -3582,7 +3582,7 @@ pub mod emit_exprs {}
 pub mod emit_fold {}
 pub mod emit_function {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig};
+    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS};
 }
 pub mod emit_function_body {}
 pub mod emit_grammar {}
@@ -4124,4 +4124,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "87f633334929d7b4c783cd295ed5504f22be06736c92cb9f9835377f28e811e6";
+pub const LOWERED_DIGEST: &str = "8a25ae207baf3aae1dcea8df8ec070cdc91cb595ae353a7e14b3cf03a7184789";
