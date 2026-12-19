@@ -104,7 +104,7 @@ pub struct Cli {
 
     /// What an index, an overflow or a division the compiler does not prove
     /// is ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md) D5):
-    /// `allow`, the default, builds it with its check; `warn` does too and
+    /// `allow` builds it with its check; `warn`, the default, does too and
     /// warns where the proof would rest on a `pub` field another package may
     /// write (`NK1316`); `error` refuses the program (`NK1313`, `NK1316`).
     ///
