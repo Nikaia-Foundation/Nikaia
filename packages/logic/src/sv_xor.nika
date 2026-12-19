@@ -283,9 +283,10 @@ fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[boo
 }
 
 /// The most bits a component's matrix and its row combinations may take
-/// (128 MiB) to be eliminated whole when blocks would not cut it.
+/// (2 GiB; a 75 000-variable expander takes about 1.2 GiB) to be eliminated
+/// whole when blocks would not cut it.
 fn sv_xor_whole_bits() -> i64 {
-	return 1073741824
+	return 17179869184
 }
 
 /// The root of `v` in the union-find `parent`, the path halved.
@@ -307,13 +308,24 @@ fn sv_xor_table_row(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], 
 	}
 }
 
-/// `dst[at + x] ^= table[from + x]` for `x` in `lo..<hi`.
-fn sv_xor_add_words(mut dst: Vec[u64], at: i64, table: ref Vec[u64], from: i64, lo: i64, hi: i64) {
+/// `dst[at + x] ^= table[a + x] ^ table[b + x] ^ table[c + x] ^ table[d + x]`
+/// for `x` in `lo..<hi`: one read and write of `dst` for four tabled sums.
+fn sv_xor_add_words4(mut dst: Vec[u64], at: i64, table: ref Vec[u64], f: ref Vec[i64], lo: i64, hi: i64) {
+	let a = f[0]
+	let b = f[1]
+	let c = f[2]
+	let d = f[3]
 	let mut x = lo
 	while x < hi {
-		dst[at + x] = dst[at + x] ^ table[from + x]
+		dst[at + x] = dst[at + x] ^ table[a + x] ^ table[b + x] ^ table[c + x] ^ table[d + x]
 		x += 1
 	}
+}
+
+/// The pivots `xor_eliminate_table` takes in one pass over a component's
+/// rows: four tables of eight.
+fn sv_xor_table_pivots() -> i64 {
+	return 32
 }
 
 /// The rows from which `xor_eliminate` tables eight pivots at a time:
@@ -985,24 +997,24 @@ impl SvSat {
 	}
 
 	/// `xor_eliminate`'s first pass for a large component, with the same
-	/// result: the rows are taken eight pivots at a time, each new pivot
-	/// row cleared of the block's earlier pivots and they of it; then the
-	/// 256 sums of the block's rows are tabled and every other live row
-	/// adds the one its bits in the eight pivot columns select. A row is
-	/// read and written once a block, not once a pivot it holds, which
-	/// takes the elimination of a randomly coupled matrix of 12 000 rows
-	/// from about 6 s to about 1.5 s.
+	/// result: the rows are taken 32 pivots at a time, each new pivot row
+	/// cleared of the block's earlier pivots and they of it; then the 256
+	/// sums of each eight of the block's rows are tabled and every other
+	/// live row adds, in one pass over its words, the four sums its bits in
+	/// the pivot columns select. A row is read and written once a block, not
+	/// once a pivot it holds, which takes the elimination of a randomly
+	/// coupled matrix of 12 000 rows from about 6 s to about 1.5 s.
 	fn xor_eliminate_table(ref mut self, c: i64) {
 		let row0 = self.gauss.c_row0[c]
 		let end = row0 + self.gauss.c_rows[c]
 		let words = self.gauss.c_words[c]
 		let cwords = self.gauss.c_cwords[c]
 		let mut table: Vec[u64] = []
-		for _ in 0..<(256 * (words + cwords)) {
+		for _ in 0..<(4 * 256 * (words + cwords)) {
 			table.push(0)
 		}
 		let mut tpar: Vec[bool] = []
-		for _ in 0..<256 {
+		for _ in 0..<(4 * 256) {
 			tpar.push(false)
 		}
 		let mut r = row0
@@ -1018,14 +1030,14 @@ impl SvSat {
 		}
 	}
 
-	/// The next block of `xor_eliminate_table`: from row `r` on, up to eight
-	/// rows of component `c` reduced to pivot rows of one another, their rows
+	/// The next block of `xor_eliminate_table`: from row `r` on, up to
+	/// `sv_xor_table_pivots()` rows of component `c` reduced to pivot rows of one another, their rows
 	/// in `prow` and pivot columns in `pcol`; a row left empty is dropped (and
 	/// refutes where it is odd). Hands back the row after the block.
 	fn xor_block_pivots(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64 {
 		let end = self.gauss.c_row0[c] + self.gauss.c_rows[c]
 		let mut r = r0
-		while r < end && prow.len() < 8 {
+		while r < end && prow.len() < sv_xor_table_pivots() {
 			self.xor_block_clear_new(c, r, prow, pcol)
 			let pivot = self.xor_row_pivot(c, r)
 			if pivot < 0 {
@@ -1090,22 +1102,30 @@ impl SvSat {
 		}
 	}
 
-	/// Tables the 2^k sums of the block's rows `prow` in `table` (row bits,
-	/// then combination) and their parities in `tpar`, over the words they
-	/// span; hands back that span: `[lo, hi, clo, chi]`.
+	/// Tables the sums of each eight of the block's rows `prow`, the `g`-th
+	/// eight's from entry `256 * g` on, in `table` (row bits, then
+	/// combination) and their parities in `tpar`, over the words they span;
+	/// hands back that span: `[lo, hi, clo, chi]`. Entry `256 * g` is never
+	/// written and stays the empty sum.
 	fn xor_block_table(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64] {
 		let words = self.gauss.c_words[c]
 		let tw = words + self.gauss.c_cwords[c]
 		let span = self.xor_block_span(c, prow)
-		let size: i64 = 1 << prow.len()
-		let mut i = 1
-		while i < size {
-			let prev = i & (i - 1)
-			let q = prow[i.trailing_zeros() as i64]
-			sv_xor_table_row(table, i * tw, prev * tw, self.gauss.bits, self.gauss.bits_at[q], span[0], span[1])
-			sv_xor_table_row(table, i * tw + words, prev * tw + words, self.gauss.comb, self.gauss.comb_at[q], span[2], span[3])
-			tpar[i] = tpar[prev] != self.gauss.odd[q]
-			i += 1
+		let mut g = 0
+		while 8 * g < prow.len() {
+			let size: i64 = 1 << (prow.len() - 8 * g).min(8)
+			let base = 256 * g
+			let mut i = 1
+			while i < size {
+				let prev = base + (i & (i - 1))
+				let q = prow[8 * g + i.trailing_zeros() as i64]
+				let to = base + i
+				sv_xor_table_row(table, to * tw, prev * tw, self.gauss.bits, self.gauss.bits_at[q], span[0], span[1])
+				sv_xor_table_row(table, to * tw + words, prev * tw + words, self.gauss.comb, self.gauss.comb_at[q], span[2], span[3])
+				tpar[to] = tpar[prev] != self.gauss.odd[q]
+				i += 1
+			}
+			g += 1
 		}
 		return span
 	}
@@ -1128,8 +1148,8 @@ impl SvSat {
 	}
 
 	/// Adds to every live row of component `c` outside the block's rows
-	/// `[first, after)` the tabled sum its bits in the pivot columns `pcol`
-	/// select.
+	/// `[first, after)` the tabled sums its bits in the pivot columns `pcol`
+	/// select, one of each eight.
 	fn xor_block_apply(
 		ref mut self,
 		c: i64,
@@ -1147,12 +1167,22 @@ impl SvSat {
 		while s < row0 + self.gauss.c_rows[c] {
 			if (s < first || s >= after) && self.gauss.kind[s] == 1 {
 				let idx = self.xor_block_index(s, pcol)
-				if idx != 0 {
-					sv_xor_add_words(self.gauss.bits, self.gauss.bits_at[s], table, idx * tw, span[0], span[1])
-					sv_xor_add_words(self.gauss.comb, self.gauss.comb_at[s], table, idx * tw + words, span[2], span[3])
-					if tpar[idx] {
-						self.gauss.odd[s] = !self.gauss.odd[s]
+				if idx[0] + idx[1] + idx[2] + idx[3] != 0 {
+					let mut f = [0, 0, 0, 0]
+					let mut g = 0
+					while g < 4 {
+						let e = if idx[g] == 0 { 0 } else { 256 * g + idx[g] }
+						f[g] = e * tw
+						if tpar[e] {
+							self.gauss.odd[s] = !self.gauss.odd[s]
+						}
+						g += 1
 					}
+					sv_xor_add_words4(self.gauss.bits, self.gauss.bits_at[s], table, f, span[0], span[1])
+					for g in 0..<4 {
+						f[g] = f[g] + words
+					}
+					sv_xor_add_words4(self.gauss.comb, self.gauss.comb_at[s], table, f, span[2], span[3])
 					self.gauss.entry[s] = -1
 					self.gauss.full_level[s] = -1
 					self.gauss.stats.row_ops += 1
@@ -1163,15 +1193,15 @@ impl SvSat {
 		}
 	}
 
-	/// Which of the block's pivot columns `pcol` row `s` holds, bit `j` for
-	/// `pcol[j]`.
-	fn xor_block_index(ref self, s: i64, pcol: ref Vec[i64]) -> i64 {
+	/// Which of the block's pivot columns `pcol` row `s` holds, of each
+	/// eight: bit `j % 8` of entry `j / 8` for `pcol[j]`.
+	fn xor_block_index(ref self, s: i64, pcol: ref Vec[i64]) -> Vec[i64] {
 		let sat = self.gauss.bits_at[s]
-		let mut idx = 0
+		let mut idx = [0, 0, 0, 0]
 		let mut j = 0
 		while j < pcol.len() {
 			if (self.gauss.bits[sat + pcol[j] / 64] & sv_xor_bit(pcol[j])) != 0 {
-				idx += 1 << j
+				idx[j / 8] = idx[j / 8] + (1 << (j % 8))
 			}
 			j += 1
 		}
