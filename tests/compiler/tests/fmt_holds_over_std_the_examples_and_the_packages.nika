@@ -2,7 +2,14 @@ use compiler_tests
 
 // The formatter's guard holds over std (without the compiler), the
 // examples, the benchmarks, the Rust tests' programs and the packages
-// (`compiler_tests::fmt_holds`, `src/fmt_holds_beside.nika`).
+// (`compiler_tests::fmt_holds`, `src/fmt_holds_beside.nika`). The vendored
+// nikaia-vcf (`benches/vcf/nikaia-vcf`, #4145) is left in its authors'
+// shape, byte for byte the commit it names.
 fn main() throws {
-	compiler_tests::fmt_holds(["examples", "benches", "crates/nikaia-std/src", "crates/nikaia/tests", "packages"], ["crates/nikaia-compiler/src/"], 0, 1)
+	compiler_tests::fmt_holds(
+		["examples", "benches", "crates/nikaia-std/src", "crates/nikaia/tests", "packages"],
+		["crates/nikaia-compiler/src/", "benches/vcf/nikaia-vcf/"],
+		0,
+		1,
+	)
 }
