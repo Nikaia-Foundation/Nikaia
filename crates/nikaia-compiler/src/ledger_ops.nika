@@ -360,6 +360,12 @@ pub fn described_into(mut library: Ledger, descriptions: ref Ledger) {
 			library.impl_types.insert(key.clone(), fixed.clone())
 		}
 	}
+	// **A recorded Rust impl answers for its trait** (ADR-rust-traits-v1 D5):
+	// `[impl."shapes::Area for shapes::Circle"]` makes `shapes::Circle` meet
+	// a bound `[T: shapes::Area]`.
+	for (name, types) in descriptions.implementations {
+		widen(library, name.clone(), types)
+	}
 }
 
 fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[String]) {

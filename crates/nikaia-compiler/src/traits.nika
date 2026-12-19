@@ -145,7 +145,7 @@ pub fn check_impls(
 
 /// **A trait a crate description describes** (ADR-rust-traits-v1 D1): the
 /// library holds it, and its methods carry the Rust signature recorded.
-fn described_trait(library: ref Ledger, named: ref String) -> bool {
+pub fn described_trait(library: ref Ledger, named: ref String) -> bool sync {
 	let methods = library.traits[named] ?? return false
 	for method in methods {
 		let contract = library.functions[f"{named}::{method}"] ?? continue
@@ -154,6 +154,14 @@ fn described_trait(library: ref Ledger, named: ref String) -> bool {
 		}
 	}
 	return false
+}
+
+/// **A Rust impl the description records** (ADR-rust-traits-v1 D5):
+/// `[impl."shapes::Area for shapes::Circle"]` is `shapes::Circle` meeting
+/// `[T: shapes::Area]`.
+pub fn recorded_rust_impl(library: ref Ledger, named: ref String, ty: ref String) -> bool sync {
+	let types = library.implementations[named] ?? return false
+	return types.contains(ty)
 }
 
 /// **What an `impl` of a described Rust trait owes it** (ADR-rust-traits-v1
@@ -1293,6 +1301,15 @@ fn bound_met(
 	let base = match ty {
 		Ty::Named { name, .. } => name.clone(),
 		else => return true,
+	}
+	// **A described Rust trait fails closed** (ADR-rust-traits-v1 D5): met by
+	// this package's `impl` of it or a Rust impl its description records.
+	if !world.own.traits.contains_key(b) && described_trait(world.library, b) {
+		if recorded_rust_impl(world.library, b, base) {
+			return true
+		}
+		let own = world.own.implementations[b] ?? return false
+		return own.contains(base)
 	}
 	let types = world.own.implementations[b]
 		?? world.library.implementations[b]

@@ -170,6 +170,7 @@ pub fn described_into(library: &mut Ledger, descriptions: &Ledger) {
     for (name, types) in descriptions.trait_types.iter() { if !library.trait_types.contains_key(nikaia_std::index::as_text(&name)) { library.trait_types.insert(nikaia_std::block::Text::from(name.to_string()), types.copy_owned()); } }
     for (name, bounds) in descriptions.trait_rust_types.iter() { if !library.trait_rust_types.contains_key(nikaia_std::index::as_text(&name)) { library.trait_rust_types.insert(nikaia_std::block::Text::from(name.to_string()), bounds.copy_owned()); } }
     for (key, fixed) in descriptions.impl_types.iter() { if !library.impl_types.contains_key(nikaia_std::index::as_text(&key)) { library.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); } }
+    for (name, types) in descriptions.implementations.iter() { widen(library, nikaia_std::block::Text::from(name.to_string()), types); }
 }
 
 pub(crate) fn widen(ledger: &mut Ledger, name: String, types: &collections::BTreeSet<String>) {

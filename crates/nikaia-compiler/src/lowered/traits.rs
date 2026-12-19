@@ -68,14 +68,22 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     found
 }
 
-#[inline(always)]
-pub(crate) fn described_trait(library: &Ledger, named: &str) -> bool {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn described_trait(library: &Ledger, named: &str) -> bool {
     let methods = match *nikaia_std::index::get(&library.traits, named) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for method in methods.iter() {
         let contract = match *nikaia_std::index::get(&library.functions, &(format!("{}::{}", named, method))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !contract.rust_signature.is_empty() { return true; }
     }
     false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn recorded_rust_impl(library: &Ledger, named: &str, ty: &str) -> bool {
+    let types = match *nikaia_std::index::get(&library.implementations, named) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    types.contains(nikaia_std::index::as_text(&ty))
 }
 
 pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, named: &str, target_name: &str, methods: &[Spanned<Item>], span: Span) -> Vec<Finding> {
@@ -717,6 +725,11 @@ pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, wo
         Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
         _ => return true,
     };
+    if !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) && described_trait(world.library, b) {
+        if recorded_rust_impl(world.library, b, &base) { return true; }
+        let own = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return own.contains(nikaia_std::index::as_text(&base));
+    }
     let types = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) } };
     types.contains(nikaia_std::index::as_text(&base)) || types.contains(nikaia_std::index::as_text(&(type_last_segment(&base))))
 }
