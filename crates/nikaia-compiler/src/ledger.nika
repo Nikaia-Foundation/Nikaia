@@ -400,7 +400,8 @@ fn header(mut ledger: Ledger, key: ref String, value: ref String, n: i64) throws
 // `[impl."A for T"]`: the trait `A`, and `T`, which answers for it (ADR-295
 // D1).
 fn implemented(name: ref String, n: i64) -> (String, String) throws {
-	let c: Vec[scalar] = name.scalars.collect()
+	let (_, rest) = impl_key_brackets(name)
+	let c: Vec[scalar] = rest.scalars.collect()
 	let at = find_text(c, 0, " for ")
 	if at < 0 {
 		throw Refused::Because(f"line {n}: an `impl` entry is `A for T`: {name}")
@@ -409,6 +410,20 @@ fn implemented(name: ref String, n: i64) -> (String, String) throws {
 		without_arguments(trimmed(slice(c, 0, at))),
 		without_arguments(trimmed(slice(c, at + 5, c.len()))),
 	)
+}
+
+/// **An `impl` key's own brackets and the rest** (ADR-rust-traits-v1 D4):
+/// `[T] Store[T] for Shelf` is `(["T"], "Store[T] for Shelf")`; a key without
+/// them is no names and itself.
+pub fn impl_key_brackets(written: ref String) -> (Vec[String], String) {
+	if !written.starts_with("[") {
+		return ([], written.clone())
+	}
+	let (inside, rest) = written.split_once("] ") ?? return ([], written.clone())
+	let names: Vec[String] = (inside.strip_prefix("[") ?? inside).split(",").map(fn(one) {
+		one.trim().clone()
+	}).collect()
+	return (names, rest.clone())
 }
 
 // `Store` of `Store[T]`: a name with its arguments left out.

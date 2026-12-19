@@ -163,11 +163,12 @@ fn trait_paths(item: ref Item, names: ref winnow_grammar::InternerContext) -> Ve
 	match item {
 		Item::Fn { generics, .. } => bounds_into(generics, names, out),
 		Item::Trait { generics, .. } => bounds_into(generics, names, out),
-		Item::Impl { trait_name, bounds, .. } => {
+		Item::Impl { trait_name, bounds, generics, .. } => {
 			match trait_name {
 				null => {},
 				written => out.push(names.resolve(written).clone()),
 			}
+			bounds_into(generics, names, out)
 			bounds_into(bounds, names, out)
 		},
 		else => {},

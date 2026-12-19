@@ -59,12 +59,13 @@ pub(crate) fn trait_paths(item: &Item, names: &winnow_grammar::InternerContext) 
     match item {
         Item::Fn { generics, .. } => { bounds_into(generics, names, &mut out); },
         Item::Trait { generics, .. } => { bounds_into(generics, names, &mut out); },
-        Item::Impl { trait_name, bounds, .. } => {
+        Item::Impl { trait_name, bounds, generics, .. } => {
             let trait_name = *trait_name;
             match trait_name {
                 None => { },
                 Some(written) => { out.push(nikaia_std::block::Text::from(names.resolve(written).to_string())); },
             }
+            bounds_into(generics, names, &mut out);
             bounds_into(bounds, names, &mut out);
         },
         _ => { },

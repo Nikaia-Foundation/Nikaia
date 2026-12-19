@@ -196,6 +196,10 @@ pub enum Item {
 		/// `[T]` of `impl Store[T] for Shelf[T]`. Empty for an inherent `impl`
 		/// and a trait named without brackets.
 		trait_args: Vec[Type],
+		/// **The impl's own parameters** (ADR-rust-traits-v1 D4): `[I: Stream]`
+		/// of `impl[I: Stream] Parser[I] for Fixed`, each with its bounds, in
+		/// source order. Empty where the `impl` writes no brackets.
+		generics: Vec[GenericParam],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }

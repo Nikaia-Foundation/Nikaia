@@ -3723,7 +3723,7 @@ pub mod keeps {
 pub mod leaves {}
 pub mod ledger {
     #[allow(unused_imports)]
-    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
+    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
 }
 pub mod ledger_defaults {
     #[allow(unused_imports)]
@@ -3731,7 +3731,7 @@ pub mod ledger_defaults {
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
-    pub use super::{types_this_file_declares, impl_parameters, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
+    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
@@ -4125,4 +4125,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b956b7c2ba790d1539f3ccbd8a87cbb6c8f7cb2457583d8ced20d5a494e29fa0";
+pub const LOWERED_DIGEST: &str = "805c793806cd80634635e05173d31db64377e9cef3787304b2797498927ce4ed";

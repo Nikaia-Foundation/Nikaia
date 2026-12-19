@@ -359,10 +359,18 @@ pub(crate) fn header(ledger: &mut Ledger, key: &str, value: &str, n: i64) -> Res
 }
 
 pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia_std::error::Thrown<Refused>> {
-    let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
+    let (_, rest) = impl_key_brackets(name);
+    let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl` entry is `A for T`: {}", n, name)), &"implemented")); }
     Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+}
+
+pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
+    if !written.starts_with('[') { return (vec![], nikaia_std::block::Text::from(written.to_string())); }
+    let (inside, rest) = match written.split_once("] ") { Some(__nikaia_value) => __nikaia_value, None => return (vec![], nikaia_std::block::Text::from(written.to_string())) };
+    let names: Vec<String> = nikaia_std::index::or(inside.strip_prefix('['), || std::convert::AsRef::<str>::as_ref(inside)).split(',').map(|one| { nikaia_std::block::Text::from(one.trim().to_string()) }).collect::<Vec<_>>();
+    (names, nikaia_std::block::Text::from(rest.to_string()))
 }
 
 pub(crate) fn without_arguments(written: String) -> String {

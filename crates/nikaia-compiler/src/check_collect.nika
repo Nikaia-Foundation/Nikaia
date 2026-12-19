@@ -317,10 +317,11 @@ impl CheckState {
 		for item in world.here.items {
 			match item.node {
 				Item::Fn { .. } => self.bounds_declared_by(world, item.node, null, []),
-				Item::Impl { target, methods, bounds, .. } => {
+				Item::Impl { target, methods, bounds, generics, .. } => {
 					let named = world.here.text(target.name)
+					let head = impl_head_bounds(generics, bounds)
 					for method in methods {
-						self.bounds_declared_by(world, method.node, named, bounds)
+						self.bounds_declared_by(world, method.node, named, head)
 					}
 				},
 				else => {},

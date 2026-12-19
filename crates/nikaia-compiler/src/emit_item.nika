@@ -586,7 +586,7 @@ impl EmitState {
 					null,
 				)
 			},
-			Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
+			Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics } => {
 				self.emit_item_impl(
 					world,
 					walk,
@@ -596,8 +596,9 @@ impl EmitState {
 					target,
 					methods,
 					words,
-					bounds,
+					impl_head_bounds(generics, bounds),
 					trait_args,
+					generics,
 				)
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
@@ -724,6 +725,7 @@ impl EmitState {
 		words: ref Vec[String],
 		bounds: ref Vec[GenericParam],
 		trait_args: ref Vec[Type],
+		generics: ref Vec[GenericParam],
 	) sync throws {
 		// A type that holds a view carries the input lifetime, and the impl
 		// has to declare the lifetime its methods are written with.
@@ -765,14 +767,16 @@ impl EmitState {
 		// `impl Stack[T]` declares `T` and writes `Stack<T>`; the lifetime
 		// stands in front of it (ADR-295 D4).
 		let declared = types_declared_in(world.items, world.words)
-		let generics = impl_parameters(world.words, target, declared)
+		// The impl's own brackets first (ADR-rust-traits-v1 D4): `impl[T]
+		// Store[T] for Shelf` is `impl<T> Store<T> for Shelf`.
+		let declares_names = impl_declared_parameters(world.words, generics, target, declared)
 		let mut head_parts: Vec[String] = []
 		if borrows {
 			head_parts.push("'a")
 		}
 		// **A bounded slot declares its bounds** (ADR-295 D20):
 		// `impl Table[K: Hash, V]` is `impl<K: Hash + Eq, V> Table<K, V>`.
-		for g in generics {
+		for g in declares_names {
 			let mut slot = g.clone()
 			for written in bounds {
 				if world.words.resolve(written.name) == g {

@@ -325,9 +325,9 @@ impl EmitState {
                 let carries = self.emit_item_carries(i64::from(at));
                 self.emit_function(world, walk, out, host, written, 0, EmitLifetimes::Elided, &carries, None, None, None)?;
             },
-            Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
+            Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics } => {
                 let trait_name = *trait_name;
-                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, bounds, trait_args)?;
+                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, &impl_head_bounds(generics, bounds), trait_args, generics)?;
             },
             Item::Trait { name, methods, is_public, generics } => {
                 let is_public = *is_public; let name = *name;
@@ -394,7 +394,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type], generics: &[GenericParam]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
@@ -415,10 +415,10 @@ impl EmitState {
             return Ok(());
         }
         let declared = types_declared_in(world.items, world.words);
-        let generics = impl_parameters(world.words, target, &declared);
+        let declares_names = impl_declared_parameters(world.words, generics, target, &declared);
         #[allow(unused_mut)] let mut head_parts: Vec<String> = vec![];
         if borrows { head_parts.push(String::from("'a")); }
-        head_parts.reserve(generics.iter().size_hint().0); for g in generics.iter() {
+        head_parts.reserve(declares_names.iter().size_hint().0); for g in declares_names.iter() {
             let mut slot = nikaia_std::block::Text::from(g.to_string());
             for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = self.emit_item_bounded(world, walk, host, written); } }
             head_parts.push(slot);

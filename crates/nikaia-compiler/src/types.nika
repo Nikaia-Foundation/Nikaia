@@ -257,6 +257,13 @@ fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 				out.push(names.resolve(parameter.name).clone())
 			}
 		}
+		// **An impl's own brackets declare its parameters**
+		// (ADR-rust-traits-v1 D4): `[T]` of `impl[T] Store[T] for Shelf`.
+		Item::Impl { generics, .. } => {
+			for parameter in generics {
+				out.push(names.resolve(parameter.name).clone())
+			}
+		}
 		else => {}
 	}
 	return out
@@ -274,6 +281,7 @@ fn bounds_of(
 		Item::Fn { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Struct { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Trait { generics, .. } => bounds_in(names, generics, traits, span, out),
+		Item::Impl { generics, .. } => bounds_in(names, generics, traits, span, out),
 		else => {},
 	}
 }

@@ -655,8 +655,9 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 					bounds_counted(world, view, method.node.generics, method.span, refused)
 				}
 			},
-			Item::Impl { trait_name, target, trait_args, bounds, methods, .. } => {
-				bounds_counted(world, view, bounds, item.span, refused)
+			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, .. } => {
+				let head = impl_head_bounds(generics, bounds)
+				bounds_counted(world, view, head, item.span, refused)
 				for method in methods {
 					match method.node {
 						Item::Fn { generics, .. } => {
@@ -679,8 +680,9 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 					continue
 				}
 				let trait_text = view.text(symbol)
-				let parameters: collections::BTreeSet[String] = impl_parameters(
+				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
 					view.words,
+					generics,
 					target,
 					collections::BTreeSet(),
 				).iter().cloned().collect()
@@ -704,7 +706,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				for p in parameters {
 					slots.insert(p.clone(), [])
 				}
-				for g in bounds {
+				for g in head {
 					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
 					slots.insert(view.text(g.name), named)
 				}
@@ -863,6 +865,11 @@ fn first_impl_elsewhere(world: ref CheckWorld, short: ref String) -> String? {
 	for (key, written) in world.library.impl_keys {
 		let (trait_part, type_part) = key.split_once(" for ") ?? continue
 		if f"{type_last_segment(trait_part)} for {type_last_segment(type_part)}" == short {
+			// `impl[T] Store[T] for Shelf` where the key starts with the
+			// impl's own brackets (ADR-rust-traits-v1 D4).
+			if written.starts_with("[") {
+				return f"impl{written}"
+			}
 			return f"impl {written}"
 		}
 	}
