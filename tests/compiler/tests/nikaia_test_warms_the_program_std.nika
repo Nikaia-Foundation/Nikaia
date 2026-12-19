@@ -74,7 +74,7 @@ fn main() throws {
 	project(
 		tmp.clone(),
 		"starts",
-		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::run(\"ls\", [f\"{cache}/rlib\"]).stdout.trim().len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
+		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::run(\"ls\", [f\"{cache}/rlib\"]).stdout.trim().bytes.len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
 		"rlib tree: true\nwarmed up: true\n",
 	)
 	project(
