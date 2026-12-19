@@ -2266,6 +2266,286 @@ fn drive_pull_or_restart(exe: String, when: String) throws {
 	drive_restart(f"RESTART drive: the merge brought {scripts}")
 }
 
+// The pin of lane DIR (#4192; owner, 2026-12-19, docs/supervisor.md, "The
+// solver lane works against a pinned compiler"): DIR/pin.txt, with the lines
+// `binary: PATH` (the compiler held fixed, `target/pin/<lane>/nikaia` when
+// the line is missing), `commit: SHA` (the commit it was built from) and
+// `package: PATH` (the package the lane works in, `packages/logic` when
+// missing). A lane without it is not pinned and does as before.
+fn drive_pin_file(dir: String) -> String {
+	return f"{dir}/pin.txt"
+}
+
+// Whether lane DIR is pinned (drive_pin_file).
+fn drive_pinned(dir: String) -> bool throws {
+	return fs::exists(drive_pin_file(dir), drive_here())
+}
+
+// The value of KEY in lane DIR's pin, FALLBACK where it has none.
+fn drive_pin_value(dir: String, key: String, fallback: String) -> String throws {
+	let v = drive_field(drive_read(drive_pin_file(dir)), key)
+	if v == "" { return fallback }
+	return v
+}
+
+// The pinned compiler of lane DIR, a path below the checkout.
+fn drive_pin_binary(dir: String) -> String throws {
+	let lane = drive_queue_lane(dir.clone())
+	return drive_pin_value(dir, "binary", f"target/pin/{lane}/nikaia")
+}
+
+// The package pinned lane DIR works in, without a trailing `/`.
+fn drive_pin_package(dir: String) -> String throws {
+	return drive_pin_value(dir, "package", "packages/logic").trim_end_matches("/").clone()
+}
+
+// The commit lane DIR's pinned compiler was built from.
+fn drive_pin_commit(dir: String) -> String throws {
+	return drive_pin_value(dir, "commit", "unknown")
+}
+
+// `PIN <sha8> kept` for a pinned lane DIR, "" for one without a pin.
+fn drive_pin_kept(dir: String) -> String throws {
+	if !drive_pinned(dir.clone()) { return "" }
+	return f"PIN {drive_short(drive_pin_commit(dir))} kept"
+}
+
+// Before an issue or a suite of lane DIR: drive_pull_or_restart, except in a
+// pinned lane (#4192), which merges `origin/develop` only on demand
+// (`--repin`) and logs `PIN <sha8> kept WHEN` instead.
+fn drive_pull_unless_pinned(exe: String, dir: String, when: String) throws {
+	let kept = drive_pin_kept(dir)
+	if kept != "" {
+		drive_log(f"{kept} {when}")
+		return
+	}
+	drive_pull_or_restart(exe, when)
+}
+
+// The dry run's line of a pinned lane DIR (#4192); none for a lane without
+// a pin, whose steps read as before.
+fn drive_pin_say(dry: bool, dir: String) throws {
+	if !dry { return }
+	let kept = drive_pin_kept(dir.clone())
+	if kept == "" { return }
+	let package = drive_pin_package(dir.clone())
+	let bin = drive_pin_binary(dir.clone())
+	drive_say(
+		dry,
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a change only in {package}/ and documentation is short-checked by nikaia test in {package} with {bin} alone (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs solver_ and prover_ before the integration",
+	)
+}
+
+// True when every path lies in PACKAGE or is documentation
+// (drive_docs_path), and at least one lies in PACKAGE.
+fn drive_package_only(package: String, paths: Vec[String]) -> bool {
+	let mut any = false
+	for p in paths {
+		if p == "" { continue }
+		if p.starts_with(package + "/") {
+			any = true
+		} else if !drive_docs_path(p) {
+			return false
+		}
+	}
+	return any
+}
+
+// The short checks the unpushed PATHS of lane DIR need (drive_launch):
+// `docs` (documentation alone), `pinned` (a pinned lane whose change lies in
+// its package and documentation alone: the package's tests with the pin,
+// #4192), `scripts` (helper scripts alone, drive_scripts_only) or `full`.
+fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
+	if drive_docs_only(paths) { return "docs" }
+	if drive_pinned(dir.clone()) && drive_package_only(drive_pin_package(dir), paths) { return "pinned" }
+	if drive_scripts_only(paths) { return "scripts" }
+	return "full"
+}
+
+// The count before `passed` on the `test result:` line of a `nikaia test`
+// output, `?` without one.
+fn drive_passed(out: String) -> String {
+	for line in out.lines() {
+		if !line.contains("test result:") { continue }
+		let words: Vec[String] = line.split_whitespace().collect()
+		let mut i = 1
+		while i < words.len() {
+			if words[i].starts_with("passed") { return words[i - 1].clone() }
+			i += 1
+		}
+	}
+	return "?"
+}
+
+// `nikaia test` inside PACKAGE with the compiler EXE (an absolute path):
+// "" and the passed count, or the output when red.
+fn drive_package_tests(exe: String, package: String) -> (String, String) throws {
+	let ran = process::run(exe, ["test"]; dir: package, env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	let out = ran.stdout + ran.stderr
+	if !ran.ok {
+		if out.trim() == "" { return (f"nikaia test in {package} exited with code {ran.code}", "") }
+		return (out, "")
+	}
+	return ("", drive_passed(out))
+}
+
+// The short checks of a pinned lane DIR whose change lies in its package
+// (#4192): `nikaia test` inside the package with the pinned compiler, nothing
+// else, logged `SUITE <sha8> pinned: N passed` for SHA. Red: the output,
+// else "".
+fn drive_pin_tests(dir: String, sha: String) -> String throws {
+	let bin = drive_pin_binary(dir.clone())
+	if !process::run("test", ["-x", bin.clone()]).ok {
+		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
+	}
+	let (failed, passed) = drive_package_tests(drive_abs(bin), drive_pin_package(dir))
+	if failed != "" { return failed }
+	drive_log(f"SUITE {drive_short(sha)} pinned: {passed} passed")
+	return ""
+}
+
+// The PATH of an agent of lane DIR: a pinned lane's pin directory first
+// (#4192), so `nikaia` is the pinned compiler; else PATH as it is.
+fn drive_agent_path(dir: String) -> String throws {
+	let path = env::var("PATH") ?? ""
+	if !drive_pinned(dir.clone()) { return path }
+	return drive_abs(drive_parent(drive_pin_binary(dir))) + ":" + path
+}
+
+// The section a builder's BRIEF of pinned lane DIR gets once (#4192): how to
+// test under the pin.
+fn drive_pin_brief(dir: String, brief: String) throws {
+	if !drive_pinned(dir.clone()) { return }
+	let text = drive_read(brief.clone())
+	if text == "" || text.contains("## Pinned compiler") { return }
+	let package = drive_pin_package(dir.clone())
+	let bin = drive_pin_binary(dir.clone())
+	let sha = drive_short(drive_pin_commit(dir.clone()))
+	let note = "## Pinned compiler (#4192)\n\n"
+		+ f"This lane works against a pinned compiler: `nikaia` on your PATH is `{bin}`, built from {sha} "
+		+ f"(`{dir}/pin.txt`). While your change lies only in `{package}/` (and documentation), test inside "
+		+ f"`{package}` with `nikaia test --filter NAME`, the whole package once before the commit, and build "
+		+ "no compiler and run no `lower-std`: the driver's short checks are then the package's `nikaia test` "
+		+ f"with the pin, and it merges no `develop`. A change outside `{package}/` takes the usual cycle.\n"
+	fs::write(brief, drive_here(), text.trim_end() + "\n\n" + note)
+}
+
+// A line of `--repin` or `--handover` for lane DIR: printed, and appended
+// to DIR/drive.log.
+fn drive_pin_log(dir: String, line: String) throws {
+	println(line)
+	fs::write(f"{dir}/drive.log", drive_here(), line + "\n"; append: true)
+}
+
+// `--repin DIR` (#4192): lane DIR takes a new pin on demand, under the merge
+// lock. `origin/develop` is merged into HEAD (drive_pull, regenerated as
+// before an issue), the compiler of HEAD's committed tree is built in the
+// tree worktree (drive_tree_exe: the checkout holds the other agents'
+// uncommitted sources), copied beside the pin as `new/nikaia`, and the
+// package's tests run with it. Green: it is moved onto the pin (`mv`, so a
+// run of the old one keeps its file), pin.txt is written anew through a temp
+// name, `PIN <sha8> renewed: N passed`. Red (the build or a test): the old
+// pin stays, `PIN repin red: <why>, kept <old sha8>`. True when renewed.
+fn drive_repin(dir: String) -> bool throws {
+	let old = drive_short(drive_pin_commit(dir.clone()))
+	let package = drive_pin_package(dir.clone())
+	let bin = drive_pin_binary(dir.clone())
+	drive_merge_lock("repinning")
+	drive_pull("merging origin/develop for a new pin", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
+	let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	let tree = drive_operand(process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone())
+	let built = drive_tree_exe(tree)
+	drive_merge_unlock()
+	if built == "" {
+		drive_pin_log(dir, f"PIN repin red: the compiler of {drive_short(head)} did not build, kept {old}")
+		return false
+	}
+	let parent = drive_parent(bin.clone())
+	let fresh_dir = parent + "/new"
+	let fresh = fresh_dir.clone() + "/nikaia"
+	process::run("mkdir", ["-p", fresh_dir.clone()])
+	if !process::run("cp", [built, fresh.clone()]).ok {
+		drive_pin_log(dir, f"PIN repin red: copying the compiler to {fresh} failed, kept {old}")
+		return false
+	}
+	let (failed, passed) = drive_package_tests(drive_abs(fresh.clone()), package.clone())
+	if failed != "" {
+		process::run("rm", ["-rf", fresh_dir])
+		drive_pin_log(dir, f"PIN repin red: the tests of {package} failed with {drive_short(head)}, kept {old}\n{drive_failures(failed, 40)}")
+		return false
+	}
+	process::run("mv", [fresh, bin.clone()])
+	process::run("rm", ["-rf", fresh_dir])
+	let pin = drive_pin_file(dir.clone())
+	fs::write(pin.clone() + ".new", drive_here(), f"binary: {bin}\ncommit: {head}\npackage: {package}\n")
+	process::run("mv", [pin.clone() + ".new", pin])
+	drive_pin_log(dir, f"PIN {drive_short(head)} renewed: {passed} passed")
+	return true
+}
+
+// `--handover DIR` (#4192): before lane DIR's ref is offered for the
+// integration, under the merge lock, HEAD's committed tree is built in the
+// tree worktree (drive_tree_exe), std lowered there until the lowered files
+// settle (each round a build and a `lower-std`, at most three), and the
+// compiler's `solver_` and `prover_` tests run there with it: the prover
+// tests see a solver change only at integration. Logs `HANDOVER <sha8>
+// green` or `HANDOVER <sha8> red: <why>` with the failing tests. True when
+// green.
+fn drive_handover(dir: String) -> bool throws {
+	let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	let short = drive_short(head.clone())
+	let tree = drive_operand(process::run("git", ["rev-parse", f"HEAD^{{tree}}"]).stdout.trim().clone())
+	drive_merge_lock("handing over")
+	let exe = drive_tree_exe(tree)
+	if exe == "" {
+		drive_merge_unlock()
+		drive_pin_log(dir, f"HANDOVER {short} red: the compiler of HEAD did not build")
+		return false
+	}
+	let wt = drive_abs(drive_tree_dir())
+	let build = drive_merge_build()
+	let mut why: String = ""
+	let mut settled = false
+	let mut rounds = 0
+	while why == "" && !settled {
+		if rounds == 3 {
+			why = "lower-std did not settle after 3 rounds"
+			break
+		}
+		rounds += 1
+		let old = drive_lowered_print(wt)
+		let lowered = process::run("sh", ["-c", f"cd '{wt}' && '{exe}' lower-std 2>&1"])
+		if !lowered.ok {
+			why = "lower-std\n" + drive_tail(lowered.stdout + lowered.stderr, 30)
+			break
+		}
+		settled = drive_lowered_print(wt) == old
+		if settled { break }
+		let built = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
+		if !built.ok { why = "the build of the lowered files\n" + drive_tail(built.stdout + built.stderr, 30) }
+	}
+	if why == "" {
+		let ran = process::run(
+			"sh",
+			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ 2>&1"],
+		)
+		if !ran.ok {
+			let mut names: Vec[String] = []
+			for line in ran.stdout.lines() {
+				if line.contains("FAILED") { names.push(line.trim().clone()) }
+			}
+			why = if names.len() == 0 { "the tests\n" + drive_tail(ran.stdout + ran.stderr, 30) } else { names.join("\n") }
+		}
+	}
+	drive_merge_unlock()
+	if why != "" {
+		drive_pin_log(dir, f"HANDOVER {short} red: {why}")
+		return false
+	}
+	drive_pin_log(dir, f"HANDOVER {short} green")
+	return true
+}
+
 // The BUILD of a merge's regeneration, run in the tree worktree
 // (drive_merge_regenerate): the compiler of the merged tree, in the tree
 // target directory, never the checkout's `target/fast` a builder rebuilds.
@@ -3277,7 +3557,8 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	drive_red_blame(dir, state, sha)
 	let mut push = sha.clone()
 	let head = drive_operand(state.split(" ").collect()[1].clone())
-	if !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
+	// A pinned lane merges `origin/develop` only on demand (#4192, --repin).
+	if !drive_pinned(dir.clone()) && !process::run("git", ["merge-base", "--is-ancestor", head, sha.clone()]).ok {
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
 		// After drive_push_cheap_after rejected pushes in a row, pushed
@@ -3705,9 +3986,10 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 // `origin/develop` (drive_merge_check). Red: drive_short_red.
 fn drive_launch(dir: String) throws {
 	let paths = drive_unpushed_paths()
-	let docs = drive_docs_only(paths)
-	// A helper-scripts batch changes neither the badge's share nor a ledger.
-	let quick = docs || drive_scripts_only(paths)
+	let kind = drive_short_kind(dir.clone(), paths)
+	// Documentation, a pinned lane's package or helper scripts alone change
+	// neither the badge's share nor a ledger.
+	let quick = kind != "full"
 	if !quick {
 		drive_badges()
 		drive_ledgers("cargo build -q --profile fast -p nikaia")
@@ -3719,8 +4001,10 @@ fn drive_launch(dir: String) throws {
 		if l.trim() != "" { covered += 1 }
 	}
 	let mut failed: String = ""
-	if docs {
+	if kind == "docs" {
 		drive_log(f"SUITE {drive_short(sha)} docs-only, no short checks")
+	} else if kind == "pinned" {
+		failed = drive_pin_tests(dir.clone(), sha.clone())
 	} else if quick {
 		failed = drive_local_tests(paths)
 	} else {
@@ -4549,9 +4833,10 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 		dry,
 		f"red short checks: write {dir}/qa-input.txt, mkdir -p {dir}/qa, copy {drive_qa_template()} to {qa} (its report path made {qa}.report.md), rm -f {qa}.report.md, {exe} run scripts/agent.nika -- {qa} --dir {dir}, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released",
 	)
+	drive_pin_say(dry, dir.clone())
 	if dry { return }
 	drive_settle(exe, dir)
-	drive_pull_or_restart(exe, "before the suite")
+	drive_pull_unless_pinned(exe, dir.clone(), "before the suite")
 	process::run("git", ["fetch", "--quiet", "origin", "develop"])
 	if drive_unlanded(dir) == "0" {
 		fs::write(f"{dir}/unpushed.txt", drive_here(), "")
@@ -4814,7 +5099,7 @@ fn drive_agent(exe: String, dry: bool, dir: String, brief: String, role: String)
 	let cost_from = drive_line_count(drive_read(f"{dir}/cost.txt"))
 	let out = process::run(
 		exe,
-		["run", "scripts/agent.nika", "--", brief.clone(), "--dir", dir.clone()],
+		["run", "scripts/agent.nika", "--", brief.clone(), "--dir", dir.clone()]; env: [("PATH", drive_agent_path(dir.clone()))],
 	)
 	let mut done: String = ""
 	let mut first: String = ""
@@ -5180,7 +5465,8 @@ fn drive_builder(exe: String, dry: bool, dir: String, brief: String) throws {
 		dry,
 		"git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>",
 	)
-	if !dry { drive_pull_or_restart(exe, "before the next issue") }
+	drive_pin_say(dry, dir.clone())
+	if !dry { drive_pull_unless_pinned(exe, dir.clone(), "before the next issue") }
 	// The merge may have taken minutes: the builder must still fit (#2022).
 	if !dry {
 		let why = drive_time_check(dir)
@@ -5188,6 +5474,7 @@ fn drive_builder(exe: String, dry: bool, dir: String, brief: String) throws {
 	}
 	drive_disk(exe, dry, dir)
 	drive_post_brief(dry, brief)
+	if !dry { drive_pin_brief(dir.clone(), brief.clone()) }
 	drive_wip_start(dry, brief)
 	drive_say(dry, f"write {brief}.running (the run's start, removed when its follow-up is done)")
 	if !dry {
@@ -8224,6 +8511,40 @@ fn main() throws {
 			paths.push(p)
 		}
 		if drive_scripts_only(paths) { println("scripts-only") } else { println("suite") }
+		return
+	}
+	// The pin of a lane (#4192): `--repin DIR` renews it, `--handover DIR`
+	// runs the compiler's solver_ and prover_ tests on HEAD (exit 1 when red);
+	// for tests, `--pin-choice DIR` prints for the paths on standard input
+	// what the lane does before an issue (`PIN <sha8> kept` or `merge
+	// origin/develop`) and which short checks they get (drive_short_kind),
+	// and `--pin-tests DIR` runs the pinned short checks of HEAD.
+	if args.len() == 3 && (args[1] == "--repin" || args[1] == "--handover" || args[1] == "--pin-choice" || args[1] == "--pin-tests") {
+		let lane = args[2].trim_end_matches("/").clone()
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		if args[1] == "--repin" {
+			if !drive_repin(lane) { process::exit(1) }
+		} else if args[1] == "--handover" {
+			if !drive_handover(lane) { process::exit(1) }
+		} else if args[1] == "--pin-choice" {
+			let mut paths: Vec[String] = []
+			for line in drive_stdin().split("\n") {
+				if line.trim() != "" { paths.push(line.trim().clone()) }
+			}
+			let kept = drive_pin_kept(lane.clone())
+			println(if kept == "" { "before an issue: merge origin/develop" } else { f"before an issue: {kept}" })
+			println(f"short checks: {drive_short_kind(lane, paths)}")
+		} else {
+			let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+			let failed = drive_pin_tests(lane, head)
+			if failed != "" {
+				println("PIN tests red\n" + failed.trim())
+				process::exit(1)
+			}
+		}
 		return
 	}
 	if args.len() == 2 && args[1] == "--local-tests" {

@@ -1,0 +1,66 @@
+// scripts/drive.nika and the pin of a lane (#4192): a lane with `DIR/pin.txt`
+// keeps its compiler before an issue (no merge of origin/develop) and
+// short-checks a change that lies only in its package with `nikaia test`
+// inside the package, run by the pinned compiler alone (no compiler build);
+// a lane without pin.txt, or a change outside the package, gets the checks
+// of today. The pinned compiler here is a stub script in a temp repo.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// What the driver chooses for lane `lane` with PINNED and the changed PATHS.
+fn choice(nikaia: String, repo: String, name: String, pinned: bool, paths: String) throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    process::run("mkdir", ["-p", f"{at}/lane"])
+    if pinned { fs::write("lane/pin.txt", tmp, "binary: target/pin/lane/nikaia\ncommit: 0123456789abcdef\npackage: packages/logic\n") }
+    process::run("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]; dir: at.clone())
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-choice", "lane"]; dir: at, stdin: process::Input::Text(paths))
+    println(f"== {name}")
+    println(out.stdout.trim())
+}
+
+// The pinned short checks of HEAD; MODE `red` fails a package test.
+fn tests(nikaia: String, repo: String, name: String, mode: String) throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    process::run("mkdir", ["-p", f"{at}/lane", f"{at}/target/pin/lane", f"{at}/packages/logic"])
+    fs::write("lane/pin.txt", tmp, "binary: target/pin/lane/nikaia\ncommit: 0123456789abcdef\npackage: packages/logic\n")
+    let stub = "#!/bin/sh\n"
+        + f"echo \"$* in $(basename $(pwd))\" >> {at}/ran\n"
+        + f"if [ {mode} = red ]; then echo 'program \"logic_x\" ... FAILED'; echo 'test result: FAILED. 2 passed; 1 failed'; exit 1; fi\n"
+        + "echo 'test result: ok. 3 passed; 0 failed'\n"
+    fs::write("target/pin/lane/nikaia", tmp, stub)
+    process::run("chmod", ["+x", f"{at}/target/pin/lane/nikaia"])
+    process::run("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]; dir: at.clone())
+    let sha = process::run("git", ["rev-parse", "--short=8", "HEAD"]; dir: at.clone()).stdout.trim().clone()
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-tests", "lane"]; dir: at.clone())
+    println(f"== {name}")
+    println(out.stdout.trim().replace(sha, "<sha8>"))
+    let ran = process::run("sh", ["-c", f"cat {at}/ran | tr '\\n' ' '"]).stdout.trim().clone()
+    println(f"compiler runs: {ran}")
+    let built = process::run("sh", ["-c", f"ls -d {at}/target/fast {at}/target/release 2>/dev/null | wc -l"]).stdout.trim().clone()
+    println(f"compilers built: {built}")
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    choice(nikaia.clone(), repo.clone(), "pinned, package only", true, "packages/logic/src/solve.nika\ndocs/solver.md\n")
+    choice(nikaia.clone(), repo.clone(), "pinned, compiler too", true, "packages/logic/src/solve.nika\ncrates/nikaia-compiler/src/x.nika\n")
+    choice(nikaia.clone(), repo.clone(), "pinned, documentation only", true, "docs/solver.md\n")
+    choice(nikaia.clone(), repo.clone(), "unpinned, package only", false, "packages/logic/src/solve.nika\n")
+    choice(nikaia.clone(), repo.clone(), "unpinned, documentation only", false, "docs/solver.md\n")
+    tests(nikaia.clone(), repo.clone(), "pinned tests green", "green")
+    tests(nikaia.clone(), repo.clone(), "pinned tests red", "red")
+}
