@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** October 28, 2026
 **Answers:** how a library writes code that is shaped by a value known while the program is built - a pattern, a table, a layout - without a macro system and without a special case in the compiler ([#906](https://github.com/Nikaia-Foundation/Nikaia/issues/906))
-**Supersedes / Related:** [ADR-304](adr-304.md) (a loop over `T::fields` is unrolled once per type; D5 rejected a second loop word for it; D7-D10 per-turn checking, messages and the report), [ADR-333](adr-333.md) D1, D3-D4 (value parameters of a type; a `comptime` parameter of a function, emitted once per value; a result type may name a bracket parameter), [ADR-370](adr-370.md) (`@inline` asks for a different emission and changes no meaning), [ADR-331](adr-331.md) (attributes and where they stand), [ADR-321](adr-321.md) D7 (the budget of build-time work, `NK1152`), [ADR-311](adr-311.md) (a build-time value crosses in its view form), [ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the lowering never guesses), [ADR-298](adr-298.md) (reserved words), [ADR-regex-1](adr-regex-1.md) (the first user)
+**Supersedes / Related:** [ADR-304](adr-304.md) (a loop over `T::fields` is unrolled once per type; D5 rejected a second loop word for it; D7-D10 per-turn checking, messages and the report), [ADR-333](adr-333.md) D1, D3-D4 (value parameters of a type; a `comptime` parameter of a function, emitted once per value; a result type may name a bracket parameter), [ADR-370](adr-370.md) (`@inline` asks for a different emission and changes no meaning), [ADR-331](adr-331.md) (attributes and where they stand), [ADR-321](adr-321.md) D7 (the budget of build-time work, `NK1152`), [ADR-311](adr-311.md) (a build-time value crosses in its view form), [ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the lowering never guesses), [ADR-298](adr-298.md) (reserved words), [ADR-regex-v2](adr-regex-v2.md) (the first user)
 
 ## 1. Question
 
@@ -185,7 +185,7 @@ function). The branches D4 decided. The types D7 computed.
 ## 5. Consequences
 
 * A library written in Nikaia can emit code shaped by a value - `std::regex`
-  first (ADR-regex-1 D6) - with no case for it in the compiler.
+  first (ADR-regex-v2 D6: its skips and straight-line engines) - with no case for it in the compiler.
 * ADR-333 D3 has to be built first: evaluating a value per copy while building
   is the part both need.
 * Two new codes: `NK1304` (`@unroll` over a list that is not known while
