@@ -1004,6 +1004,14 @@ see is refused a lock and a `Shared` here too.
 generated `.js` and `.d.ts` stand where the header would, the host obtains its
 buffers from `<package>_alloc`, and a function that may pause is a Promise
 driven from the host's event loop. There is no `extern "wasm"`.
+A panic in an entry point traps the module, since this target's `std` aborts
+and cannot unwind; the `.js` turns the trap into an `Error` with the code
+`<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote
+into the last-error buffer, marks the instance poisoned so every later call
+throws the same without entering the module, and on `shutdown` then `init`
+instantiates the compiled module again with fresh memory, so no call runs on a
+heap the trap interrupted; a handle made before the reset is dead
+([ADR-284](adr/adr-284.md) D35).
 
 **JavaScript Interoperability (`dsl js`)**
 Nikaia does not map the DOM to Nikaia structs. A program embeds JavaScript with the `dsl` keyword (Part II, 10.5).
@@ -2075,7 +2083,7 @@ A panic depends on where it happens and on the `target`:
 **One end that is not a panic and is not success either.** A `cleanup-deadline` that expires ends the program with **exit status 70** (`EX_SOFTWARE`) and a message naming every resource whose cleanup was cut off, delivered on the panic path: standard error and the panic hook. No build option and no runtime configuration turns that into a `0`. `cleanup-deadline = "0"` does not drain and therefore never expires.
 
 The `target` decides independently: on `wasm32-unknown` a panic is a **trap** and the
-module is done, whatever `user-pool` says. A build with `artifact = "c-library"` unwinds instead (15.1): every entry point catches the panic and returns `E_PANICKED`, and the library is poisoned until `shutdown` and `init` have run.
+module is done, whatever `user-pool` says. A build with `artifact = "c-library"` unwinds instead (15.1): every entry point catches the panic and returns `E_PANICKED`, and the library is poisoned until `shutdown` and `init` have run. A library built for `wasm32-unknown` traps too, since that target's `std` aborts; its generated `.js` keeps the same contract over the trap (15.3, [ADR-284](adr/adr-284.md) D35): the panic hook has written the message and site into the library's last error, the call throws `E_PANICKED` with that text, every later call throws it too, and `shutdown` then `init` instantiate the module again with fresh memory.
 
 **The third build option changes nothing on this page.** `reentrancy-check` (13.3) decides whether a compiled program notices a lock taken while a lock is held. Taking one is refused at build time, so in a program the compiler accepted the check cannot fire; if it fires, the refusal has a hole. The re-entrancy panic Part II 12.2 describes for a `Local` lock is that check, so the table above has no row for it. 
 
