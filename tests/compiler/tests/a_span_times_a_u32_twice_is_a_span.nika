@@ -1,0 +1,11 @@
+// A span times a u32 chained twice stays a span: the outer `*` once took the right side's type (#3642)
+use std::time
+
+fn main() throws {
+	let a = 1.seconds()
+	let n: u32 = 2
+	let d = a * n * n
+	println(d.in_nanos())
+	let e: time::Duration = n * a * n
+	println(e.in_nanos())
+}
