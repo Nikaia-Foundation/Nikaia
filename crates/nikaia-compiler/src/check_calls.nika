@@ -167,6 +167,50 @@ fn read_off_bounds(
 			}
 		}
 	}
+	// **A projection is the type the `impl` fixes** (ADR-associated-types-v1
+	// D3): `S.Item` under `[S: Source]` is `i64` where `S`'s `impl Source`
+	// writes `type Item = i64`. A bound that fixes one by name (D4) is met
+	// only by an `impl` that fixes the same type.
+	for g in generics {
+		let own = view.text(g.name)
+		let held: Ty = (bound[own] ?? continue).clone()
+		for b in g.bounds {
+			let fixed = impl_fixed_types(world, view.text(b), held) ?? continue
+			for (name, ty) in fixed {
+				let projection = f"{own}.{name}"
+				if bound.get(projection) == null {
+					bound.insert(projection, ty.clone())
+				}
+			}
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.fixes.len() || g.fixes[at].is_empty() {
+				continue
+			}
+			let fixed = impl_fixed_types(world, view.text(b), held) ?? continue
+			let mut wanted: Vec[String] = []
+			let mut given: Vec[String] = []
+			let mut differs = false
+			for f in g.fixes[at] {
+				let name = view.text(f.name)
+				let one = substitute(
+					written_ty(view.words, view.aliases, f.ty).parameterise(parameters),
+					bound,
+				)
+				let written = fixed.iter().find(fn(p) { p.0 == name })?.1?.clone() ?? Ty::Unknown
+				if !written.is_unknown()
+					&& !one.is_unknown()
+					&& ty_shown(one) != ty_shown(written) {
+					differs = true
+				}
+				wanted.push(f"{name} = {ty_shown(one)}")
+				given.push(f"{name} = {ty_shown(written)}")
+			}
+			if differs {
+				unmet.push((own.clone(), view.text(b), wanted.join(", "), given.join(", ")))
+			}
+		}
+	}
 	for g in generics {
 		let held: Ty = (bound[view.text(g.name)] ?? continue).clone()
 		for (at, b) in g.bounds.iter().enumerate() {
@@ -227,6 +271,90 @@ fn impl_arguments(world: ref CheckWorld, trait_name: ref String, held: ref Ty) -
 	let short = f"{type_last_segment(trait_name)} for {type_last_segment(base)}"
 	let written = world.own.impl_keys[short] ?? world.library.impl_keys[short] ?? return null
 	return impl_arguments_written(written, base, held)
+}
+
+/// **The associated types the `impl` of `trait_name` for `held`'s type
+/// fixes** (ADR-associated-types-v1 D2, D3), by name, with the `impl`'s own
+/// parameters bound from `held` and `Self` as `held`: `[("Item", i64)]` for
+/// `Source` and `Digits` under `impl Source for Digits { type Item = i64 }`.
+/// Null where no such `impl` stands, in this program or a package's ledger.
+fn impl_fixed_types(
+	world: ref CheckWorld,
+	trait_name: ref String,
+	held: ref Ty,
+) -> Vec[(String, Ty)]? {
+	let base = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	let here = impl_fixed_types_in(world.here, trait_name, base, held)
+	if here != null {
+		return here
+	}
+	for view in world.beside {
+		let found = impl_fixed_types_in(view, trait_name, base, held)
+		if found != null {
+			return found
+		}
+	}
+	let short = f"{type_last_segment(trait_name)} for {type_last_segment(base)}"
+	let written = world.own.impl_types[short] ?? world.library.impl_types[short] ?? return null
+	let mut out: Vec[(String, Ty)] = []
+	for (name, text) in written {
+		let ty = if text == "Self" { held.clone() } else { typed(text, collections::BTreeSet()) }
+		out.push((name.clone(), ty))
+	}
+	return out
+}
+
+// The same, in one file's `impl`s.
+fn impl_fixed_types_in(
+	view: ref ParsedView,
+	trait_name: ref String,
+	base: ref String,
+	held: ref Ty,
+) -> Vec[(String, Ty)]? {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name: written, target, types, generics, .. } => {
+				let named = written ?? continue
+				if type_last_segment(view.text(named)) != type_last_segment(trait_name) {
+					continue
+				}
+				let head = written_ty(view.words, view.aliases, target)
+				let head_base = match head {
+					Ty::Named { name, .. } => name.clone(),
+					else => continue,
+				}
+				if head_base != base {
+					continue
+				}
+				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+					view.words,
+					generics,
+					target,
+					collections::BTreeSet(),
+				).iter().cloned().collect()
+				let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+				bind(head.parameterise(parameters), held, slots)
+				let mut out: Vec[(String, Ty)] = []
+				for t in types {
+					let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() {
+						held.clone()
+					} else {
+						substitute(
+							written_ty(view.words, view.aliases, t.ty).parameterise(parameters),
+							slots,
+						)
+					}
+					out.push((view.text(t.name), ty))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 // The same, in one file's `impl`s.

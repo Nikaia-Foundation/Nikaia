@@ -1,0 +1,17 @@
+error[NK1396]: `impl Source for Digits` fixes `Token`, which `Source` doesn't declare.
+   --> tests/an_impl_leaves_out_an_associated_type.nika:14:1
+    |
+ 14 | impl Source for Digits {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `impl` fixes the associated types its trait declares, and only those (ADR-associated-types-v1 D2).
+    = help: Remove `type Token = …`, or declare `type Token` in `Source`.
+error[NK1396]: `impl Source for Digits` leaves out the associated type `Item`.
+   --> tests/an_impl_leaves_out_an_associated_type.nika:14:1
+    |
+ 14 | impl Source for Digits {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Source` declares `type Item`, and each `impl` fixes each one (ADR-associated-types-v1 D2).
+    = help: Fix it in the `impl`'s body: `type Item = …`.
+2 type errors

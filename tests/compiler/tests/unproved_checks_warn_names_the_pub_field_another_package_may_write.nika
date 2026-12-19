@@ -2,8 +2,9 @@
 // built at `unproved-checks = "warn"`, an index a rule over a `pub` field of a
 // `pub` type would prove is a warning (`NK1316`) naming the field and the
 // three ways out; the other unproved checks say nothing at `warn`. At `error`
-// the same site is refused as `NK1316`; at `allow`, the default, nothing is
-// said. With the fields private, the rule proves the index.
+// the same site is refused as `NK1316`; at `allow` nothing is said. Without
+// the key the package builds at `warn`, the default (#4101). With the fields
+// private, the rule proves the index.
 use std::env
 use std::fs
 use std::process
@@ -51,12 +52,17 @@ fn main() throws {
 	let error = "\n[build]\nunproved-checks = \"error\"\n"
 	project(tmp, "warn", warn, shelf("pub "))
 	project(tmp, "error", error, shelf("pub "))
-	project(tmp, "allow", "", shelf("pub "))
+	let allow = "\n[build]\nunproved-checks = \"allow\"\n"
+	project(tmp, "allow", allow, shelf("pub "))
+	project(tmp, "default", "", shelf("pub "))
 	project(tmp, "private", warn, shelf(""))
-	project(tmp, "flag", "", shelf("pub "))
+	project(tmp, "flag", allow, shelf("pub "))
+	project(tmp, "flag_allow", "", shelf("pub "))
 	checked(tmp, "warn", [])
 	checked(tmp, "error", [])
 	checked(tmp, "allow", [])
+	checked(tmp, "default", [])
 	checked(tmp, "private", [])
 	checked(tmp, "flag", ["--unproved-checks=warn"])
+	checked(tmp, "flag_allow", ["--unproved-checks=allow"])
 }

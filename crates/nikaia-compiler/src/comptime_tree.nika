@@ -299,6 +299,7 @@ fn comptime_turn_function(
 		name: t,
 		bounds: [intern("Struct")],
 		bound_args: [],
+		fixes: [],
 	}]
 	return Item::Fn {
 		name: intern(named),
@@ -515,7 +516,7 @@ pub fn comptime_drop_readers(
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 				let mut left: Vec[Spanned[Item]] = []
 				for method in methods {
 					if comptime_reads_any(words, method.node, gone) {
@@ -532,6 +533,7 @@ pub fn comptime_drop_readers(
 					bounds: bounds,
 					trait_args: trait_args,
 					generics: generics,
+					types: types,
 				}
 				kept.push(Spanned {
 					node: node,
@@ -1623,9 +1625,9 @@ fn comptime_literal_of(
 		// **A `T?` as the program writes it** (#1087): `null`, or the value.
 		BuildValue::Variant { ty, variant, payload } if ty == "Option" => match variant == "Some"
 			&& payload.len() == 1 {
-				true => comptime_literal_of(payload[0], intern) ?? return null,
-				false => Expr::LitNull(fresh_id()),
-			},
+			true => comptime_literal_of(payload[0], intern) ?? return null,
+			false => Expr::LitNull(fresh_id()),
+		},
 		BuildValue::Variant { ty, variant, payload } => {
 			let segments: Vec[winnow_grammar::Symbol] = [intern(ty), intern(variant)]
 			let path = Expr::Path(segments, fresh_id())
@@ -1842,7 +1844,7 @@ pub fn comptime_without_foreign(
 	for item in items.drain() {
 		match item.node {
 			Item::Extern { .. } => {},
-			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
 				let mut left = methods
@@ -1861,6 +1863,7 @@ pub fn comptime_without_foreign(
 					bounds: bounds,
 					trait_args: trait_args,
 					generics: generics,
+					types: types,
 				}
 				kept.push(Spanned {
 					node: node,

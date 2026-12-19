@@ -59,19 +59,19 @@ pub fn check_impls(
 				// its own, and one that does not owes the one method each names.
 				if (named == "Eq" || named == "Ord" || named == "Hash")
 					&& !own.traits.contains_key(ref named) {
-						let target_text = names.resolve(target.name).clone()
-						for one in language_trait(
-							names,
-							own,
-							named,
-							target_text,
-							methods,
-							item.span.clone(),
-						) {
-							found.push(one)
-						}
-						continue
+					let target_text = names.resolve(target.name).clone()
+					for one in language_trait(
+						names,
+						own,
+						named,
+						target_text,
+						methods,
+						item.span.clone(),
+					) {
+						found.push(one)
 					}
+					continue
+				}
 				// A trait this unit does not declare is one nothing here can
 				// check against: `impl Error for ConfigError` names a trait the
 				// compiler reads rather than one a `.nika` file wrote (ADR-023
@@ -494,16 +494,16 @@ fn wanted_receiver(
 		|| (trait_name == "Eq" && method == "eq")
 		|| (trait_name == "Ord" && method == "compare")
 		|| (trait_name == "Hash" && method == "hash") {
-			return Wanted { known: true, receiver: shared }
-		}
+		return Wanted { known: true, receiver: shared }
+	}
 	if trait_name == "Iterator" && method == "len" {
 		return Wanted { known: true, receiver: shared }
 	}
 	if (trait_name == "Drop" && method == "drop")
 		|| (trait_name == "Cleanup" && method == "cleanup")
 		|| (trait_name == "Iterator" && (method == "next" || method == "next_back")) {
-			return Wanted { known: true, receiver: changed }
-		}
+		return Wanted { known: true, receiver: changed }
+	}
 	return Wanted { known: false, receiver: null }
 }
 
@@ -638,9 +638,10 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in view.items {
 		match item.node {
-			Item::Fn { generics, .. } => {
+			Item::Fn { generics, args, ret_type, .. } => {
 				bounds_counted(world, view, generics, item.span, refused)
 				bound_arguments_met(asking, world, view, generics, item.span, refused)
+				projections_declared(world, view, generics, args, ret_type, "", item.span, refused)
 			},
 			Item::Struct { generics, .. } => bounds_counted(
 				world,
@@ -649,25 +650,61 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				item.span,
 				refused,
 			),
-			Item::Trait { generics, methods, .. } => {
+			Item::Trait { name, generics, methods, .. } => {
 				bounds_counted(world, view, generics, item.span, refused)
 				for method in methods {
 					bounds_counted(world, view, method.node.generics, method.span, refused)
+					projections_declared(
+						world,
+						view,
+						method.node.generics,
+						method.node.args,
+						method.node.ret_type,
+						view.text(name),
+						method.span,
+						refused,
+					)
 				}
 			},
-			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, .. } => {
+			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, types, .. } => {
 				let head = impl_head_bounds(generics, bounds)
 				bounds_counted(world, view, head, item.span, refused)
+				let own_trait: String = match trait_name {
+					null => "",
+					named => view.text(named),
+				}
 				for method in methods {
 					match method.node {
-						Item::Fn { generics, .. } => {
+						Item::Fn { generics, args, ret_type, .. } => {
 							bounds_counted(world, view, generics, method.span, refused)
 							bound_arguments_met(asking, world, view, generics, method.span, refused)
+							projections_declared(
+								world,
+								view,
+								generics,
+								args,
+								ret_type,
+								own_trait,
+								method.span,
+								refused,
+							)
 						},
 						else => {},
 					}
 				}
 				let symbol = trait_name ?? continue
+				associated_types_fixed(
+					asking,
+					world,
+					view,
+					view.text(symbol),
+					types,
+					target,
+					generics,
+					head,
+					item.span,
+					refused,
+				)
 				arguments_counted(
 					world,
 					view.text(symbol),
@@ -1065,4 +1102,231 @@ fn bound_met(
 		?? world.library.implementations[b]
 		?? return !world.own.traits.contains_key(b)
 	return types.contains(base) || types.contains(type_last_segment(base))
+}
+
+/// **What an `impl` owes a trait's associated types** (ADR-associated-types-v1
+/// D2): each one the trait declares fixed once, no name the trait does not
+/// declare (`NK1396`), and each fixed type meeting the bounds the trait
+/// declares it with (`NK1164`). A trait neither this program nor a ledger
+/// declares (a described Rust trait) is not asked.
+fn associated_types_fixed(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	trait_text: ref String,
+	types: ref Vec[FixedType],
+	target: ref Type,
+	generics: ref Vec[GenericParam],
+	head: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let declared = trait_associated_types(world, trait_text) ?? return
+	let target_text = written_ty(view.words, view.aliases, target).shown()
+	let fixed: Vec[String] = types.iter().map(fn(t) { view.text(t.name) }).collect()
+	for name in fixed {
+		if !declared.iter().any(fn(d) { d.0 == name }) {
+			refused.push(check_refusal(
+				"NK1396",
+				span,
+				f"`impl {trait_text} for {target_text}` fixes `{name}`, which `{trait_text}` doesn't declare.",
+				[f"An `impl` fixes the associated types its trait declares, and only those (ADR-associated-types-v1 D2)."],
+				f"Remove `type {name} = …`, or declare `type {name}` in `{trait_text}`.",
+			))
+		}
+	}
+	for (name, _) in declared {
+		if !fixed.contains(name) {
+			refused.push(check_refusal(
+				"NK1396",
+				span,
+				f"`impl {trait_text} for {target_text}` leaves out the associated type `{name}`.",
+				[f"`{trait_text}` declares `type {name}`, and each `impl` fixes each one (ADR-associated-types-v1 D2)."],
+				f"Fix it in the `impl`'s body: `type {name} = …`.",
+			))
+		}
+	}
+	let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+		view.words,
+		generics,
+		target,
+		collections::BTreeSet(),
+	).iter().cloned().collect()
+	let mut scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for p in parameters {
+		scope.insert(p.clone(), [])
+	}
+	for g in head {
+		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+		scope.insert(view.text(g.name), named)
+	}
+	for t in types {
+		let name = view.text(t.name)
+		let wanted: Vec[String] = declared.iter().find(fn(d) { d.0 == name })?.1?.clone() ?? []
+		let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() {
+			written_ty(view.words, view.aliases, target).parameterise(parameters)
+		} else {
+			written_ty(view.words, view.aliases, t.ty).parameterise(parameters)
+		}
+		for b in wanted {
+			if bound_met(asking, world, scope, ty, b) {
+				continue
+			}
+			refused.push(check_refusal(
+				"NK1164",
+				span,
+				f"`{trait_text}` needs its `{name}` to be a `{b}`, but `{ty.shown()}` isn't one.",
+				[f"`{trait_text}` declares `type {name}: {b}`, so every type an `impl` fixes for `{name}` has to be one (ADR-associated-types-v1 D2)."],
+				f"Fix `{name}` to a type that is a `{b}`, or implement `{b}` for `{ty.shown()}`.",
+			))
+		}
+	}
+}
+
+/// **The associated types a trait declares, each with its bounds**
+/// (ADR-associated-types-v1 D1, D5): from the program's files first, then
+/// the ledgers. Null for a trait none of them declares.
+fn trait_associated_types(
+	world: ref CheckWorld,
+	trait_text: ref String,
+) -> Vec[(String, Vec[String])]? {
+	let here = trait_associated_types_in(world.here, trait_text)
+	if here != null {
+		return here
+	}
+	for other in world.beside {
+		let found = trait_associated_types_in(other, trait_text)
+		if found != null {
+			return found
+		}
+	}
+	let written: Vec[(String, Vec[String])] = world.own.trait_types[trait_text]?.clone()
+		?? world.library.trait_types[trait_text]?.clone()
+		?? []
+	if written.len() > 0
+		|| world.own.traits.contains_key(trait_text)
+		|| world.library.traits.contains_key(trait_text) {
+		return written
+	}
+	return null
+}
+
+// The same, where one file declares the trait.
+fn trait_associated_types_in(
+	view: ref ParsedView,
+	trait_text: ref String,
+) -> Vec[(String, Vec[String])]? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, types, .. } => {
+				if view.text(name) != trait_text {
+					continue
+				}
+				let mut out: Vec[(String, Vec[String])] = []
+				for t in types {
+					let named: Vec[String] = t.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					out.push((view.text(t.name), named))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// **A projection names one associated type** (ADR-associated-types-v1 D3):
+/// `S.Item` in a signature, or `S.Item: Eq` in its brackets (D4), where
+/// exactly one bound of the parameter `S` declares `Item`, and `Self.Item`
+/// where the trait being declared or implemented (`own_trait`) does. None or
+/// two is `NK1402`. A projection of anything else is not asked here.
+fn projections_declared(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+	own_trait: ref String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let mut named: Vec[String] = []
+	for g in generics {
+		let text = view.text(g.name)
+		if text.contains(".") {
+			named.push(text)
+		}
+	}
+	for a in args {
+		projections_in(view, a.ty, named)
+	}
+	match ret_type {
+		null => {},
+		ty => projections_in(view, ty, named),
+	}
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	for projection in named {
+		if said.contains(projection) {
+			continue
+		}
+		said.insert(projection.clone())
+		let (prefix, member) = projection.split_once(".") ?? continue
+		let mut traits: Vec[String] = []
+		if prefix == "Self" {
+			if own_trait == "" {
+				continue
+			}
+			traits.push(own_trait.clone())
+		} else {
+			let parameter = generics.iter().find(fn(g) { view.text(g.name) == prefix }) ?? continue
+			for b in parameter.bounds {
+				traits.push(view.text(b))
+			}
+		}
+		let mut declaring: Vec[String] = []
+		for t in traits {
+			let declared = trait_associated_types(world, t) ?? continue
+			if declared.iter().any(fn(d) { d.0 == member }) {
+				declaring.push(t.clone())
+			}
+		}
+		if declaring.len() == 1 {
+			continue
+		}
+		if declaring.is_empty() {
+			let mut help = f"Bound `{prefix}` by a trait that declares `type {member}`, or write the type itself."
+			if prefix == "Self" {
+				help = f"Declare `type {member}` in `{own_trait}`, or write the type itself."
+			}
+			refused.push(check_refusal(
+				"NK1402",
+				span,
+				f"`{projection}` names no associated type: no bound of `{prefix}` declares `{member}`.",
+				[f"A signature names an associated type through a parameter one of whose bounds declares it (ADR-associated-types-v1 D3)."],
+				help,
+			))
+		} else {
+			let first = declaring[0].clone()
+			let second = declaring[1].clone()
+			refused.push(check_refusal(
+				"NK1402",
+				span,
+				f"`{projection}` is ambiguous: `{first}` and `{second}` both declare `{member}`, and `{prefix}` is bound by both.",
+				[f"A projection names one associated type; a qualified form for a name two bounds declare is not decided (ADR-associated-types-v1 D3, §6)."],
+				f"Bound `{prefix}` by only one of `{first}` and `{second}`, or rename `{member}` in one of the two traits.",
+			))
+		}
+	}
+}
+
+// Each projection a written type names, its arguments included: `S.Item` of
+// `Vec[S.Item]`.
+fn projections_in(view: ref ParsedView, ty: ref Type, mut named: Vec[String]) {
+	let text = view.text(ty.name)
+	if text.contains(".") {
+		named.push(text)
+	}
+	for inner in ty.generics {
+		projections_in(view, inner, named)
+	}
 }
