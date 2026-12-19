@@ -3026,6 +3026,17 @@ mod text_tiers_lowered {
 pub use text_tiers_lowered::*;
 
 #[allow(unsafe_code)]
+mod text_tiers_write_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/text_tiers_write.rs");
+}
+#[allow(unused_imports)]
+pub use text_tiers_write_lowered::*;
+
+#[allow(unsafe_code)]
 mod threads_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3192,7 +3203,7 @@ pub use written_lowered::*;
 
 pub mod assets {
     #[allow(unused_imports)]
-    pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries};
+    pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
 }
 pub mod ast {
     #[allow(unused_imports)]
@@ -4012,6 +4023,10 @@ pub mod text_tiers {
     #[allow(unused_imports)]
     pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
+pub mod text_tiers_write {
+    #[allow(unused_imports)]
+    pub use super::{TierBeside, tier_beside, tier_alone, TierRefined, tier_refine, tier_wrap_hole, tier_hole_wrapped};
+}
 pub mod threads {
     #[allow(unused_imports)]
     pub use super::{Going, Refusal, Crossing, crossing, Walking, held_across_a_pause};
@@ -4142,4 +4157,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "cbff962a5eafa00cee9c3e5e1fe3096017809f678001910aefb7f47884857480";
+pub const LOWERED_DIGEST: &str = "31b8cf627dca9a8acfc4c60303e8f7296e4a131e5b892e9a272b8f1ba1a7ee07";

@@ -388,7 +388,7 @@ pub struct Parsed {
     /// and each reader takes a copy of one, so the wrap is applied where the
     /// copy is taken - [`crate::emit::literal_expressions`] - and every reader
     /// sees it.
-    pub hole_wraps: std::collections::BTreeMap<u32, Vec<(usize, winnow_grammar::Symbol)>>,
+    pub hole_wraps: std::collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
     /// **The arms [`crate::text_tiers`] took as a view of the name they are**:
     /// a name still read after its choice, or in a later turn of a loop, by
     /// their nodes ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D13,

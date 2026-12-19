@@ -1044,12 +1044,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         self.parsed
             .hole_wraps
             .iter()
-            .map(|(at, wraps)| {
-                (
-                    *at as i64,
-                    wraps.iter().map(|(n, s)| (*n as i64, *s)).collect(),
-                )
-            })
+            .map(|(at, wraps)| (*at as i64, wraps.clone()))
             .collect()
     }
 }
@@ -1163,9 +1158,9 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
 
     fn wrapped_hole(&self, at: u32, hole: &Expr) -> Option<Expr> {
         let wraps = self.hole_wraps.get(&at)?;
-        let mut wrapped = hole.clone();
-        crate::text_tiers::wrap_hole(&mut wrapped, wraps);
-        Some(wrapped)
+        Some(nikaia_compiler::text_tiers_write::tier_hole_wrapped(
+            hole, wraps,
+        ))
     }
 
     fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {
