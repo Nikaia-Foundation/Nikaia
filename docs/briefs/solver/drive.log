@@ -1,0 +1,27 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 4761
+RESUME 8a817d70 from drive-backup/solver: 0 commits, 379 lane files
+BACKUP e67194ba and docs/briefs/solver pushed to drive-backup/solver
+QUEUED-FLAG +#4075
+QUEUED-FLAG +#4065
+QUEUED-FLAG +#4089
+QUEUED-FLAG +#4057
+QUEUED-FLAG +#4019
+QUEUED-FLAG +#4021
+QUEUED-FLAG +#4020
+BINS e67194bafc72 made
+WATCH the driver 4761 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 226ec60a5)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 226ec60a5)
+WATCH the driver 4761 has ended: started again
+STARTED 26418
+RESUME e67194ba from drive-backup/solver: 0 commits, 0 lane files
+BACKUP e67194ba and docs/briefs/solver pushed to drive-backup/solver
+QUEUED-FLAG +#4065
+QUEUED-FLAG +#4089
+QUEUED-FLAG +#4057
+MERGE skipped before the next issue: develop red at 689c4291
+builder done 6d06579d report /home/user/Nikaia/docs/briefs/solver/issue-4075-r3.md.report.md cost 3.3253491999999993 turns 17
+COMMENT #4075 issue-4075-r3
