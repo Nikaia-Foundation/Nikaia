@@ -18,6 +18,32 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RustMethod {
+    pub name: String,
+    pub function: Function,
+    pub receiver: String,
+    pub rust: String,
+    pub default: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RustTrait {
+    pub generics: String,
+    pub supers: Vec<String>,
+    pub methods: Vec<RustMethod>,
+    pub associated: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RustImpl {
+    pub trait_path: String,
+    pub trait_args: String,
+    pub type_path: String,
+    pub type_args: String,
+    pub generics: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Surface {
     pub functions: collections::BTreeMap<String, Function>,
     pub offers: collections::BTreeSet<String>,
@@ -29,9 +55,11 @@ pub struct Surface {
     pub reachable: collections::BTreeMap<String, String>,
     pub exports: Vec<Export>,
     pub promises: Vec<String>,
+    pub traits: collections::BTreeMap<String, RustTrait>,
+    pub impls: Vec<RustImpl>,
 }
 
-pub fn empty() -> Surface { Surface { functions: collections::BTreeMap::new(), offers: collections::BTreeSet::new(), within: collections::BTreeSet::new(), fields: collections::BTreeMap::new(), types: collections::BTreeSet::new(), derives: collections::BTreeMap::new(), modules: collections::BTreeMap::new(), reachable: collections::BTreeMap::new(), exports: vec![], promises: vec![] } }
+pub fn empty() -> Surface { Surface { functions: collections::BTreeMap::new(), offers: collections::BTreeSet::new(), within: collections::BTreeSet::new(), fields: collections::BTreeMap::new(), types: collections::BTreeSet::new(), derives: collections::BTreeMap::new(), modules: collections::BTreeMap::new(), reachable: collections::BTreeMap::new(), exports: vec![], promises: vec![], traits: collections::BTreeMap::new(), impls: vec![] } }
 
 pub fn read_items(surface: &mut Surface, relative: &str, items: &[RustItem<'_>]) {
     let found = module_of(relative);
@@ -46,6 +74,7 @@ pub fn resolve(surface: &mut Surface) {
     let mut direct: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for path in surface.offers.iter() { if offered(&surface, path) { direct.push_in(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::place::Block); } }
     for path in surface.types.iter() { if offered(&surface, path) { direct.push_in(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::place::Block); } }
+    for (path, _) in surface.traits.iter() { if offered(&surface, path) { direct.push_in(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::place::Block); } }
     for path in direct.iter() { surface.reachable.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(path.to_string())); }
     let mut exports: Vec<Export> = vec![];
     for export in surface.exports.iter() { if offered(&surface, &joined(&export.at, "x")) { exports.push(export.clone()); } }
@@ -59,7 +88,7 @@ pub fn resolve(surface: &mut Surface) {
                 }, || Named { name: String::from(""), alias: String::from("") });
                 let offered_as = joined(&export.at, &named.alias);
                 for candidate in candidates(export, &named.name) {
-                    if surface.functions.contains_key(nikaia_std::index::as_text(&(&candidate))) || surface.types.contains(nikaia_std::index::as_text(&(&candidate))) {
+                    if surface.functions.contains_key(nikaia_std::index::as_text(&(&candidate))) || surface.types.contains(nikaia_std::index::as_text(&(&candidate))) || surface.traits.contains_key(nikaia_std::index::as_text(&(&candidate))) {
                         if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
                             surface.reachable.insert(nikaia_std::block::Text::from(offered_as.to_string()), nikaia_std::block::Text::from(candidate.to_string()));
                             added = true;
@@ -77,6 +106,10 @@ pub fn resolve(surface: &mut Surface) {
                         if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Block); }
                     }
                     for path in surface.types.iter() {
+                        let rest = directly_under(path, &under);
+                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Block); }
+                    }
+                    for (path, _) in surface.traits.iter() {
                         let rest = directly_under(path, &under);
                         if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Block); }
                     }
@@ -174,7 +207,10 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
                 for one in exported(at, text) { surface.exports.push(one); }
             },
             RustItem::Used(_) => { },
+            RustItem::Assoc(_) => { },
             RustItem::Group(g) => {
+                if g.what == "trait" { surface.traits.insert(joined(at, g.name), trait_of(g, at, imports)); }
+                if g.what == "impl" && !g.via.is_empty() { surface.impls.push(RustImpl { trait_path: crate_path_of(&before_generics(g.via), at, imports), trait_args: angled_text(g.via), type_path: crate_path_of(&before_generics(g.name), at, imports), type_args: angled_text(g.name), generics: nikaia_std::block::Text::from(g.generics.to_string()) }); }
                 if g.what == "mod" {
                     let path = joined(at, g.name);
                     surface.modules.insert(nikaia_std::block::Text::from(path.to_string()), g.visible);
@@ -189,6 +225,72 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
             },
         }
     }
+}
+
+pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_, '_>, at: &str, imports: &collections::BTreeMap<String, String>) -> RustTrait {
+    #[allow(unused_mut)] let mut supers: Vec<String> = vec![];
+    for written in split_bounds(g.supers) { supers.push(crate_path_of(&written, at, imports)); }
+    let mut methods: Vec<RustMethod> = vec![];
+    let mut associated: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut supers = supers;
+    for item in g.items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        match item {
+            RustItem::Fun(f) => {
+                let mut receiver: String = String::from("");
+                let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                for part in f.parts.iter() {
+                    if part.name == "self" {
+                        receiver = nikaia_std::block::Text::from(part.ty.to_string());
+                        written.push_in(nikaia_std::block::Text::from(part.ty.to_string()), nikaia_std::block::place::Block);
+                    } else { written.push_in(format!("{}: {}", part.name, part.ty), nikaia_std::block::place::Block); }
+                }
+                let generics = if f.generics.is_empty() { String::from("") } else { format!("<{}>", f.generics) };
+                let result = if f.result.is_empty() { String::from("") } else { format!(" -> {}", f.result) };
+                let wheres = if f.wheres.is_empty() { String::from("") } else { format!(" where {}", f.wheres) };
+                let shown = nikaia_std::block::Text::from(written.join(", "));
+                methods.push(RustMethod { name: nikaia_std::block::Text::from(f.name.to_string()), function: function_of(f, imports), receiver, rust: format!("fn {}{}({}){}{}", f.name, generics, shown, result, wheres), default: f.body });
+            },
+            RustItem::Assoc(text) => { let text = *text; associated.push(nikaia_std::block::Text::from(text.to_string())); },
+            _ => { },
+        }
+    }
+    RustTrait { generics: nikaia_std::block::Text::from(g.generics.to_string()), supers, methods, associated }
+}
+
+#[inline(always)]
+pub(crate) fn split_bounds(written: &str) -> Vec<String> {
+    #[allow(unused_mut)] let mut out: Vec<String> = vec![];
+    let mut depth = 0;
+    let mut one: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    for c in written.chars() {
+        if c == '<' || c == '(' { depth += 1; } else if c == '>' || c == ')' { depth -= 1; }
+        if c == '+' && depth == 0 {
+            if !one.trim().is_empty() { out.push(nikaia_std::block::Text::from(one.trim().to_string())); }
+            one = String::from("");
+        } else { one.push(c); }
+    }
+    if !one.trim().is_empty() { out.push(nikaia_std::block::Text::from(one.trim().to_string())); }
+    out
+}
+
+pub(crate) fn crate_path_of(written: &str, at: &str, imports: &collections::BTreeMap<String, String>) -> String {
+    let name = written.trim();
+    let head = nikaia_std::block::Text::from(nikaia_std::index::or(name.split("::").next(), || std::convert::AsRef::<str>::as_ref(name)).to_string());
+    let mut path = nikaia_std::block::Text::from(name.to_string());
+    let imported_as = imports.get(nikaia_std::index::as_text(&head));
+    if imported_as.is_some() {
+        let rest = nikaia_std::index::or(name.strip_prefix(&*head), || "");
+        let full = nikaia_std::index::or(imported_as, || "");
+        path = format!("{}{}", full, rest);
+    } else if !name.contains("::") { return joined(at, name); }
+    if path.starts_with("crate::") { return nikaia_std::block::Text::from(nikaia_std::index::or(path.strip_prefix("crate::"), || "").to_string()); }
+    if path.starts_with("self::") { return joined(at, nikaia_std::index::or(path.strip_prefix("self::"), || "")); }
+    path
+}
+
+pub(crate) fn angled_text(written: &str) -> String {
+    let (_, rest) = match written.split_once('<') { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    nikaia_std::block::Text::from(nikaia_std::index::or(rest.strip_suffix('>'), || std::convert::AsRef::<str>::as_ref(rest)).trim().to_string())
 }
 
 pub(crate) fn function_of(f: &Fun<'_, '_, '_, '_, '_, '_>, imports: &collections::BTreeMap<String, String>) -> Function {
@@ -227,7 +329,6 @@ pub(crate) fn before_colon(written: &str) -> String {
     nikaia_std::block::Text::from(head.trim().to_string())
 }
 
-#[inline(always)]
 pub(crate) fn before_generics(written: &str) -> String {
     let mut out: String = String::from("");
     for c in written.chars() {

@@ -92,7 +92,7 @@ pub fn description_text(
 }
 
 fn no_notes() -> Notes {
-	return Notes { about_the_crate: [], about_a_function: collections::BTreeMap() }
+	return Notes::empty()
 }
 
 /// The `throws` list exactly as the ledger writes it: a diagnostic quoting
@@ -137,13 +137,28 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		for line in about {
 			out.push_str(f"# {line}\n")
 		}
+		let left: Vec[String] = notes.about_a_trait[name]?.clone() ?? []
+		for line in left {
+			out.push_str(f"# {line}\n")
+		}
 		out.push_str(f"[fn.\"{name}\"]\n")
 		out.push_str(function_text(name, contract))
 	}
 	// **A trait a package publishes** (ADR-295 D3): the one word a checker
 	// needs - *this name is a trait*. Its methods are the `fn` entries above.
 	for (name, _) in ledger.traits {
-		out.push_str(f"\n[trait.\"{name}\"]\n")
+		// **What the describer left out of it** (ADR-rust-traits-v1 D8): an
+		// associated type, a generic method, a generic `impl`.
+		let left: Vec[String] = notes.about_a_trait[name]?.clone() ?? []
+		if left.len() > 0 {
+			out.push('\n')
+			for line in left {
+				out.push_str(f"# {line}\n")
+			}
+			out.push_str(f"[trait.\"{name}\"]\n")
+		} else {
+			out.push_str(f"\n[trait.\"{name}\"]\n")
+		}
 		// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1).
 		let supers: Vec[String] = ledger.trait_supers[name]?.clone() ?? []
 		if supers.len() > 0 {

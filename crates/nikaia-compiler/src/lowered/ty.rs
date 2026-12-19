@@ -1227,10 +1227,11 @@ impl Ledger {
 pub struct Notes {
     pub about_the_crate: Vec<String>,
     pub about_a_function: collections::BTreeMap<String, Vec<String>>,
+    pub about_a_trait: collections::BTreeMap<String, Vec<String>>,
 }
 
 impl Notes {
-    pub fn empty() -> Notes { Notes { about_the_crate: vec![], about_a_function: collections::BTreeMap::new() } }
+    pub fn empty() -> Notes { Notes { about_the_crate: vec![], about_a_function: collections::BTreeMap::new(), about_a_trait: collections::BTreeMap::new() } }
 }
 
 pub const SEEN: &str = "Seen";
