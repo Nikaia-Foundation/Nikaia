@@ -3678,7 +3678,7 @@ pub mod fixed {
 }
 pub mod fmt {
     #[allow(unused_imports)]
-    pub use super::{fmt_source};
+    pub use super::{fmt_source, FmtRefusal, FmtHost, fmt_run, fmt_sources_under};
 }
 pub mod fold {
     #[allow(unused_imports)]
@@ -4125,4 +4125,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6da3a71ef02e5587154d49da551095daac70145849d16e2fb5ca1ef2ee2567a5";
+pub const LOWERED_DIGEST: &str = "f397fed41859752e8d241d629027c690cd19c59d35d9a43865402fa135c841c9";

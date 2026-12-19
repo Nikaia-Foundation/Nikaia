@@ -1434,7 +1434,13 @@ fn run() -> Result<()> {
         }
         Command::Fmt { files, check } => {
             let start = std::env::current_dir().context("finding the working directory")?;
-            let code = nikaia::fmt::run(&start, files, *check)?;
+            let code = nikaia_std::rt::exec::block_on(nikaia_compiler::fmt::fmt_run(
+                &nikaia::fmt::Host,
+                &start,
+                files,
+                *check,
+            ))
+            .map_err(nikaia::fmt::thrown)?;
             std::process::exit(code);
         }
         Command::Migrate { edition, files } => {
