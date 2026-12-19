@@ -3735,7 +3735,7 @@ pub mod ledger_items {
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
-    pub use super::{published_entries, stale_units, absorb_into};
+    pub use super::{published_entries, stale_units, absorb_into, described_into};
 }
 pub mod ledger_text {
     #[allow(unused_imports)]
@@ -4125,4 +4125,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8db36d12137b75df437ee38843ab5e4e529ccc007f6fb9067c5a9b84b1d066da";
+pub const LOWERED_DIGEST: &str = "aace9bb1379116800db5f980f796615f66c468ba69ed32c26e7a612efdd38629";

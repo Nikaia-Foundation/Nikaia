@@ -146,10 +146,18 @@ impl EmitState {
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
                 let trait_text = emit_text(world, *b);
-                let members = match emit_item_trait_types(world, &trait_text) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut members: Vec<String> = nikaia_std::index::or(emit_item_trait_types(world, &trait_text), || vec![].into());
+                if members.is_empty() {
+                    let declared: Vec<(String, Vec<String>)> = nikaia_std::index::or(match *nikaia_std::index::get(&self.described.trait_types, &trait_text) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    members.reserve(declared.iter().size_hint().0); for (member, _) in declared.iter() { members.push(nikaia_std::block::Text::from(member.to_string())); }
+                }
+                if members.is_empty() { continue; }
                 #[allow(unused_mut)] let mut parts: Vec<String> = vec![];
                 if at < g.bound_args.len() as i64 { parts.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } }
-                let written = escaped_name(&trait_text); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+                let written = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { escaped_name(&trait_text) }; #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
                 for member in members.iter() {
                     let key = format!("{}.{}", name, member);
                     if !out.contains_key(nikaia_std::index::as_text(&key)) { out.insert(key, format!("<{} as {}{}>::{}", name, written, emit_angled(&parts), member)); }

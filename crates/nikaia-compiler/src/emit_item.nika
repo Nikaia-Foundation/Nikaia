@@ -242,14 +242,30 @@ impl EmitState {
 			}
 			for (at, b) in g.bounds.iter().enumerate() {
 				let trait_text = emit_text(world, b)
-				let members = emit_item_trait_types(world, trait_text) ?? continue
+				// A described Rust trait's are its description's
+				// (ADR-associated-types-v1 D6), named by its crate path.
+				let mut members: Vec[String] = emit_item_trait_types(world, trait_text) ?? []
+				if members.is_empty() {
+					let declared: Vec[(String, Vec[String])] = self.described.trait_types[trait_text]?.clone()
+						?? []
+					for (member, _) in declared {
+						members.push(member.clone())
+					}
+				}
+				if members.is_empty() {
+					continue
+				}
 				let mut parts: Vec[String] = []
 				if at < g.bound_args.len() {
 					for t in g.bound_args[at] {
 						parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
 					}
 				}
-				let written = escaped_name(trait_text)
+				let written = if self.described.traits.contains_key(trait_text) {
+					f"::{trait_text}"
+				} else {
+					escaped_name(trait_text)
+				}
 				for member in members {
 					let key = f"{name}.{member}"
 					if !out.contains_key(key) {

@@ -303,6 +303,18 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
 				} else if section == Section::Trait && key == "types" {
 					ledger.trait_types.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Trait && key == "rust_types" {
+					// **A described Rust trait's Rust bounds of its associated
+					// types** (ADR-associated-types-v1 D6): `rust_types =
+					// ["Checkpoint: Clone + Debug"]`, the name before the first
+					// colon, as Rust declares it.
+					let mut bounds: Vec[(String, String)] = []
+					for one in entries(value, n) {
+						let (name, bound) = one.split_once(":")
+							?? throw Refused::Because(f"line {n}: a `rust_types` entry is `Name: Rust bound`, not `{one}`")
+						bounds.push((name.trim().clone(), bound.trim().clone()))
+					}
+					ledger.trait_rust_types.insert(current.clone(), bounds)
 				} else if section == Section::Impl && key == "types" {
 					// `types = ["Item = i64"]` (ADR-associated-types-v1 D5).
 					let mut fixed: Vec[(String, String)] = []
@@ -1926,6 +1938,11 @@ fn variables(text: ref String) -> Vec[String] {
 				end += 1
 			}
 			let name = slice(c, at + 1, end)
+			// `Self.Item`, a projection on `Self` (ADR-associated-types-v1
+			// D3), declares no variable: `Self` is the trait's own.
+			if name == "Self" && end < c.len() && c[end] == '.' {
+				continue
+			}
 			if name.len() > 0 && !out.contains(name) {
 				out.push(name)
 			}
