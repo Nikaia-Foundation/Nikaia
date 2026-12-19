@@ -1,0 +1,232 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+     |   ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/a_function_with_a_precondition_is_emitted_once.nika:106:3
+     |
+ 106 | \t\tnikaia.clone(),
+     |   ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/a_function_with_a_precondition_is_emitted_once.nika:118:4
+     |
+ 118 | \t\t\tnikaia.clone(),
+     |    ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+
+--- program "a_number_field_written_in_a_list_sheds_nothing" (tests/a_number_field_written_in_a_list_sheds_nothing.nika)
+standard output (- expected, + printed):
+  main (keeps):
+      `text` lives in a keep of this function until it returns, because something outside the loop or block keeps views of it
++ exit 1 1
+- 8 76608 w3 395
+- exit 0 0
+
+--- program "a_rejected_loop_guess_leaves_no_entry" (tests/a_rejected_loop_guess_leaves_no_entry.nika)
+standard output (- expected, + printed):
+  …
+  lines by a place: 0
+  the first build asked more than the book keeps: yes
++ second build: 0, asked only what the book keeps: false
+- second build: 0, asked only what the book keeps: true
+  --locked: 0
+  --locked without an entry: 1, refused: true
+
+--- program "a_sync_tool_that_calls_a_pausing_read_is_refused" (tests/a_sync_tool_that_calls_a_pausing_read_is_refused.nika)
+standard output (- expected, + printed):
+  -- a program
++ error[NK1383]: `len()` on text does not say what it counts.
+  error[NK2202]: `size` is `sync`, but it calls `fs::read_to_string`, which can pause.
+  error[NK2202]: `count` is `sync`, but it calls `fs::walk`, which can pause.
+  -- a tools file
++ error[NK1383]: `len()` on text does not say what it counts.
+- error[NK2202]: `size` is `sync`, but it calls `fs::read_to_string`, which can pause.
+  error[NK2202]: `count` is `sync`, but it calls `fs::walk`, which can pause.
+
+--- program "kind_test_is_written_once" (tests/kind_test_is_written_once.nika)
+standard output (- expected, + printed):
++ exit 1
+- exit 0
+- 1 function, 1 generic
+Error: no such file or directory: size.rs
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "kind_test_taking_ref_is_unsized" (tests/kind_test_taking_ref_is_unsized.nika)
+standard output (- expected, + printed):
++ exit 1
+- exit 0
+- size: unsized
+- true
+- twice: true
+- plain: true
+Error: no such file or directory: kinds.rs
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "nikaia_test_warms_the_program_std" (tests/nikaia_test_warms_the_program_std.nika)
+standard output (- expected, + printed):
++ starts: exit 1
++ program "starts" (tests/starts.nika) ... FAILED
++ test result: FAILED. 0 passed; 1 failed
+- starts: exit 0
+- program "starts" (tests/starts.nika) ... ok
+- test result: ok. 1 passed; 0 failed
+  stays: exit 0
+  program "stays" (tests/stays.nika) ... ok
+warning[NK1350]: `tmp` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/nikaia_test_warms_the_program_std.nika:75:3
+    |
+ 75 | \t\ttmp.clone(),
+    |   ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `base` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/nikaia_test_warms_the_program_std.nika:86:9
+    |
+ 86 | \ttested(base.clone(), "starts")
+    |         ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+
+--- program "one_std_build_for_programs_with_and_without_tasks" (tests/one_std_build_for_programs_with_and_without_tasks.nika)
+standard output (- expected, + printed):
++ no task, check: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ no task, build: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ no task, run: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ no task, test: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ two tasks, check: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ two tasks, build: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ two tasks, run: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ two tasks, test: 1
++ error[NK1383]: `len()` on text does not say what it counts.
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-one_std_build_for_programs_with_and_without_tasks/nikaia-scratch-1422-0-921889104/p/src/main.nika:4:9
++    |
++  4 | 	return fs::read_to_string(path, fs::Root::Anywhere).len() as i64
++    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++    |
++    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
++ 1 type error
++ 
++ nikaia-std compiled: 
+- no task, check: 0
+- no task, build: 0
+- no task, run: 0
+- no task, test: 0
+- two tasks, check: 0
+- two tasks, build: 0
+- two tasks, run: 0
+- two tasks, test: 0
+- nikaia-std compiled: 1
+
+test result: FAILED. 802 passed; 10 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+b64d445e0 tests: the programs fifteen tests write into a scratch project name x.bytes.len() for text, as the NK1383 error asks
+7e4794f54 tests: the bounds expectation of the recursion-cycle callee test names first.bytes.len() as the NK1383 sweep wrote it
+fb9727479 tests: nine bounds expectations name x.bytes.len() as the NK1383 sweep wrote it
+436eacd64 tests: the bounds expectation of the tuple-part test names name.bytes.len() as the NK1383 sweep wrote it
+534820d70 ledgers: regenerate for the tree under test
+84033f7d3 Merge origin/develop into the priority lane: lowered files re-lowered, the len() on text develop added in traits.nika written as is_empty() (NK1383)
+b4831e6a8 std::net over net::raw, one system call per primitive with the sockaddr built from net::IpAddr; listen and connect resolve and connect in Nikaia, and connect gives the thread up (ADR-net-syscalls-v1, ADR-platform-layer-v1)
+57e7118da compiler: a throw that ends a function returning T? takes no Some, so it builds (was Some(return Err(…)), NK1343)
+12390caa5 compiler: a for over a plain Array[T] parameter binds T, read out of the view where it copies
+a66f6929a Make NK1383 an error: len() on text is refused, and sweep the len() on text left in the repository
+0fb09b092 website: the home page thanks Ren, Ace and Lumen of Silicon Scaffolding, sammytse86, the project's financial supporters and the people who are there for the owner, from a list a later carousel reads
+955d04a65 ADR-byte-lines-v1: a call with only options has no ';' (io::byte_lines(line_cap: n)); the declaration keeps it. Reported by Ace of Silicon Scaffolding
+1ed77144a ADR-net-syscalls-v1: std::net is Nikaia over one system call per primitive, the sockaddr built inside the primitive from net::IpAddr (owner, 2026-12-19, option B); build filed as #4136
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
