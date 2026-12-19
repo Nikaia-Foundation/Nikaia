@@ -1012,6 +1012,16 @@ throws the same without entering the module, and on `shutdown` then `init`
 instantiates the compiled module again with fresh memory, so no call runs on a
 heap the trap interrupted; a handle made before the reset is dead
 ([ADR-284](adr/adr-284.md) D35).
+Until 17.2 has its `wasm32` rows and the Promise bridge is built, such a
+library builds only the entry points that touch nothing outside memory: one
+whose ledger entry (13.5) is `sync` and whose `touches` names no `file(path)`,
+`stdin`, `stdout`, `stderr`, `args`, `socket`, `clock`, `env` or `process(p)`
+(`lock`, `handle(p)` and `channel(p)` are memory). Any other entry point is
+refused at its declaration with `NK1404`, which names the target, the resource
+and the call that reaches it, and says that the rows of 17.2 are not built for
+this target; a pausing one is refused with the same code, naming the Promise
+bridge. Each row, once built, takes its resource out of the refusal
+([ADR-284](adr/adr-284.md) D36).
 
 **JavaScript Interoperability (`dsl js`)**
 Nikaia does not map the DOM to Nikaia structs. A program embeds JavaScript with the `dsl` keyword (Part II, 10.5).
@@ -1738,6 +1748,8 @@ Every value of every build option has the same `std::fs` surface; only the targe
 
 `std::thread` (17.2) and `fs::map` are barred only by the **target**.
 
+The `wasm32-*` column is the decision, not yet the build: until the OPFS `fs` is built, a library entry point on `wasm32-unknown` that reaches a file is refused with `NK1404` (15.3, [ADR-284](adr/adr-284.md) D36).
+
 **`std::collections` — and where keys come from**
 
 **The ordered and the hashed collections offer the same entries**
@@ -1882,6 +1894,8 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 
 ### 17.2. Availability by Target
 Some modules are available, or behave restrictively, depending on the target. *Note (2026-12-01): this section also depended on the build option `user_parallelism`, removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
+
+**`wasm32-unknown` has rows only for `std::fs` and `std::thread` so far.** Standard input and output, `net`, `process`, `env` and the clock have none yet. Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource, and every pausing entry point while the Promise bridge is missing; an entry point that is `sync` and touches only memory builds ([ADR-284](adr/adr-284.md) D36).
 
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 
