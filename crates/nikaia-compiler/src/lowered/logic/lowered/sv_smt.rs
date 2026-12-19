@@ -3,7 +3,7 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SvDriven {
-    Proved(SvQuery, Vec<SvStep>),
+    Proved(SvQuery, SvSteps),
     Answer(LgAnswer),
     RealModel(collections::BTreeMap<String, SvRat>),
 }
@@ -446,13 +446,13 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     }
     let fast = if p.fast { sv_fast(&mut book, cnf, &ids) } else { sv_fast_skip() };
     match fast.end {
-        SvFastEnd::Unsat => { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.copy_owned()), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none() }; },
+        SvFastEnd::Unsat => { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none() }; },
         SvFastEnd::Sat(ref values) => { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none() }; },
         SvFastEnd::Skip => { },
     }
     let pre = if p.pre { sv_pre(&mut book, cnf, &ids) } else { sv_pre_none() };
     if book.log.over() { return sv_engine_unknown(LgUnknown::TooManySteps, 0); }
-    if pre.unsat { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.copy_owned()), work: 0, path: String::from("pre"), carried: vec![], stats: sv_smt_stats_none() }; }
+    if pre.unsat { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: 0, path: String::from("pre"), carried: vec![], stats: sv_smt_stats_none() }; }
     let shown = sv_smt_pre_shown(&pre);
     let mut units: Vec<u32> = vec![];
     let mut unit_ids: Vec<u32> = vec![];
@@ -537,7 +537,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, kno
     let end = sv_smt_search(&mut s);
     let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts };
     match end {
-        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.copy_owned()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() },
+        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() },
         SvSmtEnd::Sat => {
             if cnf.query.reals.is_empty() { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &s.th.model())), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() }; }
             let values = s.th.real_values();

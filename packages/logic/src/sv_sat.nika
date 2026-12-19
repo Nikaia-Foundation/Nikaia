@@ -639,7 +639,9 @@ impl SvSat {
 		self.refuted = true
 	}
 
-	/// Searches for at most `budget` conflicts in all.
+	/// Searches for at most `budget` conflicts in all, and while the proof
+	/// log holds no more steps than its `limit` allows (#4085): `Unknown`
+	/// where either runs out.
 	pub fn solve(ref mut self, budget: i64) -> SvSatAnswer sync {
 		let mut restart: i64 = 0
 		if self.stats.reductions == 0 {
@@ -659,7 +661,7 @@ impl SvSat {
 				},
 				else => return answer,
 			}
-			if self.stats.conflicts >= budget {
+			if self.stats.conflicts >= budget || self.book.log.over() {
 				return SvSatAnswer::Unknown
 			}
 			self.backjump(0)
@@ -681,7 +683,7 @@ impl SvSat {
 	}
 
 	/// Searches until `limit` more conflicts (`Unknown`: restart), the
-	/// budget, or an answer.
+	/// budget, the log's step limit, or an answer.
 	fn search(ref mut self, limit: i64, budget: i64) -> SvSatAnswer {
 		let mut met: i64 = 0
 		while true {
@@ -698,7 +700,7 @@ impl SvSat {
 				}
 				self.learn_conflict(conflict)
 				if met >= limit || self.stats.conflicts >= self.next_reduce
-					|| self.stats.conflicts >= budget
+					|| self.stats.conflicts >= budget || self.book.log.over()
 				{
 					return SvSatAnswer::Unknown
 				}
@@ -1163,7 +1165,7 @@ fn sv_sat_test_work(s: ref SvSatStats) -> String {
 	return f"  work: decisions {s.decisions}, propagations {s.propagations}, conflicts {s.conflicts}, learned {s.learned}, deleted {s.deleted}, restarts {s.restarts}, reductions {s.reductions}, compactions {s.compactions}"
 }
 
-fn sv_sat_test_verdict(q: ref SvQuery, steps: ref Vec[SvStep]) -> String {
+fn sv_sat_test_verdict(q: ref SvQuery, steps: ref SvSteps) -> String {
 	let v = sv_check(q, steps)
 	return if v.ok { f"accepted ({v.step} steps)" } else { f"rejected at step {v.step}: {v.reason}" }
 }
@@ -1201,7 +1203,7 @@ fn sv_sat_test_run(name: String, q: ref SvQuery, mut s: SvSat, budget: i64) -> S
 	let mut out: String = f"{name}: {sv_sat_test_answer_text(answer)}\n"
 	out = out + sv_sat_test_work(s.stats) + "\n"
 	let mut longest = 0
-	for step in s.book.log.steps {
+	for step in s.book.log.steps.list() {
 		match step {
 			SvStep::Learn(_, hints) => {
 				if hints.len() > longest {
@@ -1257,7 +1259,7 @@ test "a unit learned through a hint chain four clauses long is replayed" {
 	let mut s = made ?? return
 	let answer = s.solve(100)
 	let mut out: String = f"chain: {sv_sat_test_answer_text(answer)}\n"
-	for step in s.book.log.steps {
+	for step in s.book.log.steps.list() {
 		match step {
 			SvStep::Learn(lits, hints) => {
 				let text = hints.iter().join(" ")
@@ -1319,7 +1321,7 @@ test "a log with one learned clause's hints cut to one is rejected" {
 	assert(answer == SvSatAnswer::Unsat)
 	let mut cut: Vec[SvStep] = []
 	let mut done = false
-	for step in broken.book.log.steps {
+	for step in broken.book.log.steps.list() {
 		let taken = match step {
 			SvStep::Learn(lits, hints) => {
 				if !done && hints.len() > 1 {
@@ -1333,7 +1335,7 @@ test "a log with one learned clause's hints cut to one is rejected" {
 		}
 		cut.push(taken)
 	}
-	let out = f"pigeonhole 4-into-3, one learned clause's hints cut to one: {sv_sat_test_verdict(hole, cut)}\n"
+	let out = f"pigeonhole 4-into-3, one learned clause's hints cut to one: {sv_sat_test_verdict(hole, sv_steps_of(cut))}\n"
 	let expected = [
 		"pigeonhole 4-into-3, one learned clause's hints cut to one: rejected at step 22: learn: the hints end without a conflict",
 	]

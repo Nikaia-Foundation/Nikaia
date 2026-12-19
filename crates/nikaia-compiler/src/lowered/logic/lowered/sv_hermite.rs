@@ -212,9 +212,9 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
     book.log.learn(vec![], hints);
     let mut steps: Vec<SvStep> = vec![];
     let mut changed = !broken;
-    for step in book.log.steps.iter() {
+    for step in book.log.steps.list() {
         match step {
-            SvStep::Split(le, ge) => {
+            SvStep::Split(ref le, ref ge) => {
                 if !changed {
                     let mut wider = ge.clone();
                     wider.constant = wider.constant + 1;
@@ -225,7 +225,7 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
             _ => { steps.push(step.clone()); },
         }
     }
-    let v = sv_check(&query, &steps);
+    let v = sv_check(&query, &sv_steps_of(&steps));
     let verdict = if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) };
     format!("{}, {}, {}", said, counted, verdict)
 }

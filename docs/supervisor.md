@@ -749,6 +749,12 @@ meanwhile.
   that wins the figure back, anywhere in the compiler or the measured code,
   not only in the change that tipped it (owner, 2026-12-02). A raise that
   seems needed goes to the owner as a `decision` issue with its measurement.
+  The red lane may raise a baseline itself where it is sensible (owner,
+  2026-12-19): the work grew with an intended feature (a lane's new solver
+  code, not a slower path for the same work), no optimization in reach wins
+  it back, and the commit raises only the rows that grew, to the figures CI
+  measured, and names the feature and the measurement; never a `--bless` of
+  the whole file. A regression is still fixed in the code.
   Lowering is always allowed and the supervisor's own decision (owner,
   2026-12-05): a row the gate names `stale` (more than 10 % under its
   baseline) is lowered to its measured count at once, in a commit of its

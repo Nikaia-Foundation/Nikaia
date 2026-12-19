@@ -201,9 +201,63 @@ pub(crate) fn lg_compared(arena: &TermArena, a: i64, b: i64, op: i64, values: &c
     Some(x != y)
 }
 
+pub(crate) fn lg_bool_tree(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, i64>, visits: &mut i64) -> i64 {
+    *visits += 1;
+    if *visits > 512 { return 3; }
+    let node = (&arena.nodes[nikaia_std::index::at(id)]);
+    match node {
+        SolverTerm::Bool(x) => { let x = *x; if x { 1 } else { 0 } },
+        SolverTerm::Not(a) => {
+            let a = *a;
+            let x = lg_bool_tree(arena, a, values, visits);
+            if x < 2 { 1 - x } else { x }
+        },
+        SolverTerm::And(parts) => lg_parts_tree(arena, parts, values, visits, 1),
+        SolverTerm::Or(parts) => lg_parts_tree(arena, parts, values, visits, 0),
+        SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 1, values)) },
+        SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 0, values)) },
+        SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 3, values)) },
+        SolverTerm::Gt(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 2, values)) },
+        SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 4, values)) },
+        SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_code(lg_compared(arena, a, b, 5, values)) },
+        _ => 2,
+    }
+}
+
+pub(crate) fn lg_parts_tree(arena: &TermArena, parts: &[i64], values: &collections::BTreeMap<String, i64>, visits: &mut i64, unit: i64) -> i64 {
+    let mut result = unit;
+    for part in parts.iter() {
+        let part = *part;
+        let x = lg_bool_tree(arena, part, values, visits);
+        if x >= 2 { return x; }
+        if x != unit { result = x; }
+    }
+    result
+}
+
+pub(crate) fn lg_code(value: Option<bool>) -> i64 {
+    let x = match value { Some(__nikaia_value) => __nikaia_value, None => return 2 };
+    if x { 1 } else { 0 }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn lg_verify_model(arena: &TermArena, facts: &[i64], goal: i64, model: &LgModel) -> bool {
+    let mut visits: i64 = 0;
+    let mut walked = true;
+    for fact in facts.iter() {
+        let fact = *fact;
+        let held = lg_bool_tree(arena, fact, &model.values, &mut visits);
+        if held == 3 {
+            walked = false;
+            break;
+        }
+        if held != 1 { return false; }
+    }
+    if walked {
+        let goal_code = lg_bool_tree(arena, goal, &model.values, &mut visits);
+        if goal_code != 3 { return goal_code == 0; }
+    }
     let mut known: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
     for fact in facts.iter() {
         let fact = *fact;

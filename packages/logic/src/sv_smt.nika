@@ -36,7 +36,7 @@ use std::collections
 /// How the new engine answered a query.
 pub enum SvDriven {
 	/// The query and the log that refutes it.
-	Proved(SvQuery, Vec[SvStep]),
+	Proved(SvQuery, SvSteps),
 	/// A model or an unknown, as `lg_check` gives them.
 	Answer(LgAnswer),
 	/// A model of a query with a real column, by name, rationals,

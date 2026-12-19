@@ -96,8 +96,8 @@ whatever the order of the input, and a chain is cut into pieces of itself.
 Blocks cut only where they share few variables: when the variables of the
 blocks, each counted once per block, exceed the component's by more than half
 of them (an expander, as random XORs couple), the component stays one matrix,
-as long as its rows times its columns plus rows stay within 2^30 bits (128
-MiB). A chain's blocks share about a fifth of its variables (Trivium-like
+as long as its rows times its columns plus rows stay within 2^34 bits (2
+GiB). A chain's blocks share about a fifth of its variables (Trivium-like
 instances of 2 000 to 75 000 variables: 0.18 to 0.22), random XORs of three
 over 12 000 variables 1.35; cut into blocks of 300 none of six such instances
 was solved in the measured runs (2026-12-18), kept whole each was in 5 to 20 s.
@@ -112,6 +112,14 @@ one conflict, in 0.11 s and 23 550 row additions, where the whole matrix took
 in 12.6 s instead of 16.0 s, and the systems of D5 with no clauses or few lost
 0.2-0.4 s for the hundred conflicts before the first restart (2026-12-19, the
 measuring rod).
+The bound was 2^30 bits (128 MiB) until 2026-12-19. Generated CNF-XOR
+instances of n atoms, 0.96 n random XORs of three and 0.56 n clauses of three
+crossed it at about 15 000 atoms: cs15000 was answered in 4 s, cs30000 and
+cs45000, whose expander was then cut into blocks, passed 280 s. With 2^34 bits
+cs30000 was answered in 46 s and c75x (75 000 atoms, 72 000 XORs, 42 000
+clauses) in 596 s, where the blocks passed 900 s; its matrix of 130 389 rows
+took about 1.2 GiB and nearly all of the time went into its elimination at
+the first restart, with eight pivots a pass (below).
 Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
@@ -121,14 +129,18 @@ matrix implies every literal and finds every conflict that its XORs imply
 under the assignment (Han and Jiang 2012). `max_rows = 0` keeps every XOR as a
 plain row with two watched variables.
 
-A matrix of 256 rows or more is brought into that form eight pivots at a
-time (the method of the four Russians): the eight pivot rows are reduced
-against each other, their 256 sums are tabled in Gray-code order over the
-columns they span, and every other row adds the one sum its eight pivot
-columns select, so one row addition does the work of up to eight. On the
-random systems of D5 (12 000 atoms, kept whole) the setup elimination fell
-from 18.1 to 6.3 million row additions and the answers from 5.3-5.6 s to
-2.9-3.1 s (2026-12-19, the measuring rod, same answers and conflicts).
+A matrix of 256 rows or more is brought into that form 32 pivots at a
+time (the method of the four Russians): the 32 pivot rows are reduced
+against each other, and the sums of each eight of them, 256 per group, are
+tabled over the columns they span; every other row adds in one pass the four
+sums its pivot columns select, so one row addition does the work of up to 32
+and the row is read and written once for them. With one table of eight the
+random systems of D5 (12 000 atoms, kept whole) fell from 18.1 to 6.3 million
+row additions and from 5.3-5.6 s to 2.9-3.1 s; a matrix too large for the
+cache is limited by memory traffic, which four tables cut by four once more:
+cs30000 fell from 32.3 to 9.8 million row additions and from 46 s to 26 s,
+c75x from 195 to 57 million and from 596 s to 353 s (2026-12-19, the measuring rod, same answers
+and conflicts).
 
 ### D4 — Explanations feed the conflict analysis as clauses, written lazily.
 
@@ -273,20 +285,33 @@ now reads the asserted bounds once per call: 1.0 s at 200, the same answers.
 * The log grows by one `XorClause` per explanation used and one `XorSum` per
   changed row used. The cost is accepted: it buys the certificate.
 * A query without XORs pays one length test per propagation call.
+* A dense matrix is never switched off (decided 2026-12-19). A rule tried
+  on 2026-12-18 turned a matrix into plain rows at the next restart when
+  fewer than 1 in 100 of at least 20 000 checks found an implication or a
+  conflict. It cost the most where it struck: on a 1 200-row instance the
+  conflicts rose from 1 690 to 47 912 (1.4 s to 29.9 s), and it saved
+  nothing measurable elsewhere. A matrix that rarely implies can still be
+  the one that implies what matters. Against plain rows (`xor:rows=0`) on
+  the measuring set the matrix lost only where it implied nothing:
+  `p_0.2`, 0.14 s against 0.09 s (23 550 row additions, no implication).
+  It won on every instance whose XORs carry the answer: `r_120` took
+  0.02 s against 7.4 s, `t100` 1.6 s against 19.3 s, and `r_180`,
+  `r_240`, `t500`-`t1500`, `k10`, `k10u`, `p_0`, `pu_0` and `pu_0.05`
+  took 0.01-3.4 s where plain rows passed their 120-300 s limit. The
+  worst loss is a fraction of a second; the gains are orders of magnitude.
 
 ## 6. What this does not decide
+
+* Faster elimination of matrices far beyond the cache. c75x still spends
+  nearly all of its 353 s eliminating its whole matrix once, limited by
+  memory traffic; blocking the columns for the cache, or rows the lowering
+  can vectorize, is not decided. The generated instance s75, whose clauses
+  are random 3-SAT at a ratio of 5.17, passed 900 s, but its clauses, not its
+  XORs, made it hard.
 
 * Recovering XORs cut by variables that clauses also name (D6 joins only
   those no clause names), and XORs a CNF spells out beyond D5's groups and
   their subsumed clauses.
-* Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
-  matrix whose checks found an implication or a conflict in fewer than 1 in
-  100 of at least 20 000 was turned into plain rows at the next restart. It
-  cost the most where it struck: on a 1 200-row instance the conflicts rose
-  from 1 690 to 47 912 (1.4 s to 29.9 s), on a shuffled 9 800-row one from
-  8 678 to 11 513, and it saved nothing measurable elsewhere. A matrix that
-  rarely implies can still be the one that implies what matters, so the
-  count of its implications is not the rule; a better one is open.
 * Native XORs from the bit-vector encoding (D7 gathers them from its
   clauses; handing them over directly waits for the bit-blasting of ADR-270
   D13).
