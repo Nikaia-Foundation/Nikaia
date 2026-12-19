@@ -420,7 +420,7 @@ pub mod prelude {
     // reason: a module reached through its prefix has to be in scope in the
     // generated file.
     pub use crate::process;
-    // **A pattern searched** (ADR-regex-1). Here for `net`'s reason: a module
+    // **A pattern searched** (ADR-regex-v2). Here for `net`'s reason: a module
     // reached through its prefix has to be in scope in the generated file.
     pub use crate::regex;
     // **What a parse fails with**

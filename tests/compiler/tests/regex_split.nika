@@ -1,4 +1,4 @@
-// `re.split(s)` (ADR-regex-1 D3): the pieces between the matches, each a view
+// `re.split(s)` (ADR-regex-v2 D3): the pieces between the matches, each a view
 // of `s`, in a text of several bytes a scalar; a match at either end leaves
 // an empty piece there.
 use std::regex
