@@ -84,55 +84,78 @@ B.
 
 ## 4. Decision
 
-* **D1 — The trait entry.** A crate description (`contracts/<crate>.contracts`,
-  rust-boundary-1 D5) may hold a trait in the form the ledger already gives a
-  Nikaia trait (ADR-295 D12, generic-traits-v1 D8): `[trait."<crate path>"]`
-  with `params` (parameters and their bounds) and its supertraits, and each
-  method as the ordinary `fn` entry beside it, `[fn."<crate path>::<method>"]`,
-  with its Nikaia `signature` (in the Part III 15.2 translation), `sync`,
-  `throws`, `keeps` as for a function, the Rust signature as recorded
-  (`rust = "..."`), and `default = true` where the Rust trait gives the method
-  a body. The entry is reviewed and hashed like the rest of the description
-  (`NK2505`).
-* **D2 — Named by its crate path.** Nikaia names a described trait as it names
-  a described function: `winnow::error::ParserError[I]`, or by a `use`. A
-  trait no description holds is `NK2504`, with `nikaia describe` in the
-  message. A described trait is a generic trait in the sense of
-  generic-traits-v1: always named with its arguments (`NK1399`), implemented
-  once per type (`NK1398`), a bound met by an impl with equal arguments
-  (`NK1164`), its methods seen through the bound with the arguments
-  substituted.
-* **D3 — The impl.** `impl Trait[..] for T` with a Nikaia type `T` writes the
-  trait's methods without `default = true`, and may write those with it, which
-  then replace the Rust body. A missing method, an extra one, or a signature
-  that differs from the entry's Nikaia signature is refused with the code
-  generic traits use for the same mismatch. An impl for a type that is not the
-  package's own is refused as Rust's orphan rule refuses it, at the Nikaia
-  source, not in the Rust compiler's output.
-* **D4 — Brackets on an impl.** An impl may declare its own parameters,
-  `impl[I: Stream + Location] Trait[I] for T`, each used in the trait's
-  arguments or the target; a parameter used in neither is `NK1403` (Rust
-  cannot infer it: E0207). A function's own parameters are not touched by
-  this: `fn f[T](x: i64)` stays accepted. This holds for every trait, Nikaia's own as well;
-  it widens generic-traits-v1 D3 (an argument may now also be a parameter of
-  the impl's brackets). `impl Store[T] for T` without a slot or bracket that
-  declares `T` stays `NK1135`.
-* **D5 — A bound by a described trait.** `[E: winnow::error::ParserError[I]]`
-  is met by a Nikaia impl of D3, or by a Rust impl the description records for
-  a foreign type (`[impl."<trait> for <type>"]`, drafted by `describe`). A
-  Nikaia function may be called with such a bound and may hand the value to a
-  described Rust function asking for the trait.
-* **D6 — Names and types.** A method keeps its Rust name unless the row's
-  `name` column gives the Nikaia one. A Rust type in a signature that 15.2 does
-  not translate is opaque on the Nikaia side: the method receives it and may
-  pass it on or ignore it, not look inside (`NK2504` names the type when the
-  body tries).
-* **D7 — Lowered as the Rust impl.** The emitter writes
-  `impl<..> ::crate::path::Trait<..> for T` from the recorded Rust signatures,
-  so the Rust side sees an ordinary impl. The built-in mapping of `Eq`, `Ord`,
-  `Hash`, `Clone` stays the compiler's own.
-* **D8 — `describe` drafts the entry.** `nikaia describe` drafts trait entries
-  and the impls a crate gives for its traits, as it drafts functions.
+### D1 — The trait entry.
+
+A crate description (`contracts/<crate>.contracts`,
+rust-boundary-1 D5) may hold a trait in the form the ledger already gives a
+Nikaia trait (ADR-295 D12, generic-traits-v1 D8): `[trait."<crate path>"]`
+with `params` (parameters and their bounds) and its supertraits, and each
+method as the ordinary `fn` entry beside it, `[fn."<crate path>::<method>"]`,
+with its Nikaia `signature` (in the Part III 15.2 translation), `sync`,
+`throws`, `keeps` as for a function, the Rust signature as recorded
+(`rust = "..."`), and `default = true` where the Rust trait gives the method
+a body. The entry is reviewed and hashed like the rest of the description
+(`NK2505`).
+
+### D2 — Named by its crate path.
+
+Nikaia names a described trait as it names
+a described function: `winnow::error::ParserError[I]`, or by a `use`. A
+trait no description holds is `NK2504`, with `nikaia describe` in the
+message. A described trait is a generic trait in the sense of
+generic-traits-v1: always named with its arguments (`NK1399`), implemented
+once per type (`NK1398`), a bound met by an impl with equal arguments
+(`NK1164`), its methods seen through the bound with the arguments
+substituted.
+
+### D3 — The impl.
+
+`impl Trait[..] for T` with a Nikaia type `T` writes the
+trait's methods without `default = true`, and may write those with it, which
+then replace the Rust body. A missing method, an extra one, or a signature
+that differs from the entry's Nikaia signature is refused with the code
+generic traits use for the same mismatch. An impl for a type that is not the
+package's own is refused as Rust's orphan rule refuses it, at the Nikaia
+source, not in the Rust compiler's output.
+
+### D4 — Brackets on an impl.
+
+An impl may declare its own parameters,
+`impl[I: Stream + Location] Trait[I] for T`, each used in the trait's
+arguments or the target; a parameter used in neither is `NK1403` (Rust
+cannot infer it: E0207). A function's own parameters are not touched by
+this: `fn f[T](x: i64)` stays accepted. This holds for every trait, Nikaia's own as well;
+it widens generic-traits-v1 D3 (an argument may now also be a parameter of
+the impl's brackets). `impl Store[T] for T` without a slot or bracket that
+declares `T` stays `NK1135`.
+
+### D5 — A bound by a described trait.
+
+`[E: winnow::error::ParserError[I]]`
+is met by a Nikaia impl of D3, or by a Rust impl the description records for
+a foreign type (`[impl."<trait> for <type>"]`, drafted by `describe`). A
+Nikaia function may be called with such a bound and may hand the value to a
+described Rust function asking for the trait.
+
+### D6 — Names and types.
+
+A method keeps its Rust name unless the row's
+`name` column gives the Nikaia one. A Rust type in a signature that 15.2 does
+not translate is opaque on the Nikaia side: the method receives it and may
+pass it on or ignore it, not look inside (`NK2504` names the type when the
+body tries).
+
+### D7 — Lowered as the Rust impl.
+
+The emitter writes
+`impl<..> ::crate::path::Trait<..> for T` from the recorded Rust signatures,
+so the Rust side sees an ordinary impl. The built-in mapping of `Eq`, `Ord`,
+`Hash`, `Clone` stays the compiler's own.
+
+### D8 — `describe` drafts the entry.
+
+`nikaia describe` drafts trait entries
+and the impls a crate gives for its traits, as it drafts functions.
 
 ## 5. Consequences
 

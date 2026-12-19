@@ -75,38 +75,58 @@ description and the lowering carry no translation.
 
 ## 4. Decision
 
-* **D1 — A trait declares an associated type.** `type Name` in a trait's
-  body, optionally bounded: `type Slice: Eq`. A trait may hold several, beside
-  its methods; a name is declared once per trait. There is no default
-  (Rust's defaults of associated types are not stable either).
-* **D2 — An impl fixes each one.** `type Name = T` in the impl's body, where
-  `T` is a type, a parameter of the impl's brackets (rust-traits-v1 D4) or
-  `Self`. An impl that leaves one out, or fixes a name the trait does not
-  declare, is `NK1396`, naming the trait and the name. A fixed type that does
-  not meet the declared bound is `NK1164`, as for any unmet bound.
-* **D3 — A signature names one through a parameter or `Self`.** `I.Name`,
-  where `I` is a parameter whose bounds declare `Name`, and `Self.Name` inside
-  a trait or an impl. Because a type implements a trait once
-  (generic-traits-v1 D4), `I.Name` is one type. A name no bound of `I`
-  declares is `NK1402`; a name two bounds of `I` declare is `NK1402` too, its
-  help naming both traits (a qualified form is left open, §6). A projection
-  of a concrete type (`Shelf.Name`) is the type its impl fixes.
-* **D4 — A bound may fix one or bound one.** In a bound's brackets after the
-  arguments, by name: `I: Stream[Token = u8]`; an impl whose fixed type
-  differs does not meet it (`NK1164`). A projection may be bounded in the
-  brackets where its parameter is declared: `fn f[I: Stream, I.Token: AsChar]`.
-* **D5 — The ledger records them.** A trait's entry gains `types`, the names
-  with their bounds; an impl's entry gains the fixed types by name. A changed
-  associated type of a `pub` trait changes the package's interface like a
-  changed method.
-* **D6 — A described Rust trait holds them too.** The trait entry of a crate
-  description (rust-traits-v1 D1) holds `types` as in D5, the Rust bound
-  recorded beside it; an impl a description records (rust-traits-v1 D5) holds
-  its fixed types. `nikaia describe` drafts both.
-* **D7 — Lowered as Rust's.** `type Name: Bound;` in the trait,
-  `type Name = T;` in the impl, `<I as Trait>::Name` for `I.Name` (always the
-  qualified form, so a second trait in scope cannot change the meaning),
-  `Trait<Name = T>` for D4's fixing, a `where` clause for D4's bound.
+### D1 — A trait declares an associated type.
+
+`type Name` in a trait's
+body, optionally bounded: `type Slice: Eq`. A trait may hold several, beside
+its methods; a name is declared once per trait. There is no default
+(Rust's defaults of associated types are not stable either).
+
+### D2 — An impl fixes each one.
+
+`type Name = T` in the impl's body, where
+`T` is a type, a parameter of the impl's brackets (rust-traits-v1 D4) or
+`Self`. An impl that leaves one out, or fixes a name the trait does not
+declare, is `NK1396`, naming the trait and the name. A fixed type that does
+not meet the declared bound is `NK1164`, as for any unmet bound.
+
+### D3 — A signature names one through a parameter or `Self`.
+
+`I.Name`,
+where `I` is a parameter whose bounds declare `Name`, and `Self.Name` inside
+a trait or an impl. Because a type implements a trait once
+(generic-traits-v1 D4), `I.Name` is one type. A name no bound of `I`
+declares is `NK1402`; a name two bounds of `I` declare is `NK1402` too, its
+help naming both traits (a qualified form is left open, §6). A projection
+of a concrete type (`Shelf.Name`) is the type its impl fixes.
+
+### D4 — A bound may fix one or bound one.
+
+In a bound's brackets after the
+arguments, by name: `I: Stream[Token = u8]`; an impl whose fixed type
+differs does not meet it (`NK1164`). A projection may be bounded in the
+brackets where its parameter is declared: `fn f[I: Stream, I.Token: AsChar]`.
+
+### D5 — The ledger records them.
+
+A trait's entry gains `types`, the names
+with their bounds; an impl's entry gains the fixed types by name. A changed
+associated type of a `pub` trait changes the package's interface like a
+changed method.
+
+### D6 — A described Rust trait holds them too.
+
+The trait entry of a crate
+description (rust-traits-v1 D1) holds `types` as in D5, the Rust bound
+recorded beside it; an impl a description records (rust-traits-v1 D5) holds
+its fixed types. `nikaia describe` drafts both.
+
+### D7 — Lowered as Rust's.
+
+`type Name: Bound;` in the trait,
+`type Name = T;` in the impl, `<I as Trait>::Name` for `I.Name` (always the
+qualified form, so a second trait in scope cannot change the meaning),
+`Trait<Name = T>` for D4's fixing, a `where` clause for D4's bound.
 
 ## 5. Consequences
 
