@@ -3543,6 +3543,10 @@ pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &P
 
 pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String, depth: i64) -> bool {
     if written_of(expr) == "\"\"" { return true; }
+    match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); return walk.state.outside.empties.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(outside_source_named(func, words), || "".into())))); },
+        _ => { },
+    }
     let name = match raw_sink_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if walk.state.mut_empty.contains(nikaia_std::index::as_text(&name)) { return true; }
     if depth > 16 { return false; }

@@ -9376,8 +9376,9 @@ fn raw_sink_first_part_seen(
 	}
 }
 
-/// Whether `expr` is the empty text or a name that may hold it
-/// (`raw_sink_first_part_seen`); `depth` bounds a chain of names.
+/// Whether `expr` is the empty text, a name that may hold it or a call of a
+/// function of the package that may hand it back (`ProverOutside::empties`,
+/// #3576) (`raw_sink_first_part_seen`); `depth` bounds a chain of names.
 fn raw_sink_may_be_empty(
 	walk: ref ProverWalk,
 	expr: ref Expr,
@@ -9388,6 +9389,13 @@ fn raw_sink_may_be_empty(
 ) -> bool {
 	if written_of(expr) == "\"\"" {
 		return true
+	}
+	match expr {
+		Expr::Call { func, .. } => return walk.state.outside.empties.contains(outside_source_named(
+			func,
+			words,
+		) ?? ""),
+		else => {},
 	}
 	let name = raw_sink_name(expr, words) ?? return false
 	if walk.state.mut_empty.contains(name) {
