@@ -531,7 +531,7 @@ impl CheckWalkedPasses for Host<'_> {
     }
 
     fn trait_findings(&self) -> Vec<Finding> {
-        crate::traits::check(self.parsed, self.own)
+        crate::traits::check(self.parsed, self.own, self.library)
     }
 
     fn type_findings(&self) -> Vec<Finding> {

@@ -367,7 +367,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
         if check_core_ops_a_lent_copy(&right.unseen()) { let added = state.facts.compared_views.insert((here, String::from("rhs"))); }
     }
     let (same, named) = check_core_ops_same(&state, &op, lhs, left, rhs, right, at);
-    let found = if check_core_ops_arithmetic(&op) { unviewed_type(&same) } else { same };
+    let mut found = if check_core_ops_arithmetic(&op) { unviewed_type(&same) } else { same };
+    if check_core_ops_arithmetic(&op) { found = nikaia_std::index::or(arith_library_result(world, &op, left, right), || found.into()); }
     if *op == BinaryOp::Div || *op == BinaryOp::Rem {
         let divided = check_core_ops_division(lhs, left, rhs, right);
         if divided != "" { state.facts.divisions.insert(at.start as i64, nikaia_std::block::Text::from(divided.to_string())); }

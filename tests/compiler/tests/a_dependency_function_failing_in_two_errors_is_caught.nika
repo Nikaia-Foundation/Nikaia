@@ -9,7 +9,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
@@ -25,7 +25,7 @@ fn main() throws {
 	fs::write(
 		"lib/src/main.nika",
 		tmp,
-		"use std::fs\n\npub struct NotIdentifier {\n\tpub part: String,\n}\n\nimpl Error for NotIdentifier {\n\tfn message(ref self) -> String {\n\t\treturn f\"not an identifier: {self.part}\"\n\t}\n}\n\npub struct TooLong {\n\tpub size: i64,\n}\n\nimpl Error for TooLong {\n\tfn message(ref self) -> String {\n\t\treturn f\"too long: {self.size}\"\n\t}\n}\n\npub fn check(part: String) -> String throws {\n\tif part.contains(\" \") {\n\t\tthrow NotIdentifier { part: part.clone() }\n\t}\n\tif part.len() > 10 {\n\t\tthrow TooLong { size: part.len() as i64 }\n\t}\n\treturn part\n}\n\npub fn load(name: String) -> String throws {\n\tlet text = fs::read_to_string(name, fs::Root::Dir(\".\"))\n\treturn check(text.trim())\n}\n",
+		"use std::fs\n\npub struct NotIdentifier {\n\tpub part: String,\n}\n\nimpl Error for NotIdentifier {\n\tfn message(ref self) -> String {\n\t\treturn f\"not an identifier: {self.part}\"\n\t}\n}\n\npub struct TooLong {\n\tpub size: i64,\n}\n\nimpl Error for TooLong {\n\tfn message(ref self) -> String {\n\t\treturn f\"too long: {self.size}\"\n\t}\n}\n\npub fn check(part: String) -> String throws {\n\tif part.contains(\" \") {\n\t\tthrow NotIdentifier { part: part.clone() }\n\t}\n\tif part.bytes.len() > 10 {\n\t\tthrow TooLong { size: part.bytes.len() as i64 }\n\t}\n\treturn part\n}\n\npub fn load(name: String) -> String throws {\n\tlet text = fs::read_to_string(name, fs::Root::Dir(\".\"))\n\treturn check(text.trim())\n}\n",
 	)
 	fs::write(
 		"app/nikaia.toml",

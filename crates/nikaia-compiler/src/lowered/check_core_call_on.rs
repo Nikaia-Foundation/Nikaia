@@ -186,6 +186,12 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
                         if found.is_some() { return std::convert::identity(found); }
                     }
                 }
+                for (trait_name, types) in world.own.implementations.iter() {
+                    if types.contains(nikaia_std::index::as_text(&name)) && world.library.traits.contains_key(nikaia_std::index::as_text(&trait_name)) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+                        let key = format!("{}::{}", trait_name, entry);
+                        if world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return resolve_method(world, &key); }
+                    }
+                }
             }
         },
         _ => { },
@@ -1195,11 +1201,39 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
+    let own = match on {
+        Ty::Named { name, args: inner, .. } => name == "i64" && inner.is_empty(),
+        _ => false,
+    };
+    if !own { return; }
+    let numbers = state.open_numbers_in(world, receiver);
+    if numbers.is_empty() { return; }
+    let mut i: i64 = 0;
+    while ((i) as usize) < args.len() && ((i) as usize) < expected.len() && ((i) as usize) < found.len() {
+        let same = match unsafe { nikaia_std::proven::read(&expected, (i) as usize) } {
+            Ty::Named { name, args: inner, .. } => name == "i64" && inner.is_empty(),
+            _ => false,
+        };
+        if same {
+            state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span, true);
+            let mut both: Vec<i64> = numbers.copy_owned();
+            both.extend(state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+            state.open_numbers_joined(&both);
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
     let named_types: Vec<Ty> = state.flow.method_types.copy_owned();
     state.flow.method_types = vec![];
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
+    check_core_a_method_copy(state, world, key, on);
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
         let named = world.words.resolve(method);
@@ -1549,6 +1583,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
+    check_core_call_on_open_self_args(state, world, on, receiver, args, &found, &expected, span);
     state.a_sequence_that_cannot_do_this(world, on, method, contract, &found, span);
     state.counts_in_usize(key, args);
     if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(&node) { state.facts.path_methods.insert(node, false); }

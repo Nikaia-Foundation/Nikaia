@@ -876,7 +876,7 @@ impl EmitState {
                 let mut copy = false;
                 match walk.specialising {
                     Some(ref pair) => {
-                        emitted = check_specialised(&emitted, &pair.second);
+                        if !has_owner { emitted = check_specialised(&emitted, &pair.second); }
                         copy = true;
                     },
                     None => { },
@@ -968,6 +968,13 @@ impl EmitState {
                     out.push("#[allow(unused_braces)]\n");
                     out.push(&pad);
                 }
+                let mut signed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                for each in params.iter() {
+                    let named = nikaia_std::block::Text::from(nikaia_std::index::or(each.split(": ").next(), || "").to_string());
+                    let mut bare = nikaia_std::block::Text::from(named.to_string());
+                    if named.starts_with("mut ") { bare = nikaia_std::block::Text::from(nikaia_std::index::or(named.strip_prefix("mut "), || "").to_string()); }
+                    if copy && host.block_mentions(body, &bare) { signed.push(format!("#[allow(unused_variables)] {}", each)); } else { signed.push(nikaia_std::block::Text::from(each.to_string())); }
+                }
                 if lent_twin {
                     let mut taken = params.copy_owned();
                     { let __nikaia_stored = String::from("self"); unsafe { nikaia_std::proven::write(&mut taken, (0) as usize, __nikaia_stored) }; }
@@ -986,9 +993,9 @@ impl EmitState {
                     forwarded.push_in(String::from("__here"), nikaia_std::block::place::Block);
                     out.push("#[allow(dead_code)]\n");
                     out.push(&pad);
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
                     out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
-                    let mut handed = params.copy_owned();
+                    let mut handed = signed.copy_owned();
                     handed.push(String::from("__here: &nikaia_std::block::Block"));
                     if handed.len() > 7 {
                         out.push("#[allow(clippy::too_many_arguments)]\n");
@@ -997,7 +1004,7 @@ impl EmitState {
                     out.push(&emit_fn_signature("", &pausing, &format!("{}__here", emitted), &declared, &handed, &ret));
                     walk.here_block = true;
                 } else {
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
                     walk.here_block = false;
                 }
                 if !checks.is_empty() && copy || value_lets != "" {
@@ -1776,7 +1783,8 @@ impl EmitState {
         for at in 0..params.len() as i64 {
             let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if spelled.starts_with("&mut ") { writes = true; }
-            let name = nikaia_std::block::Text::from(world.words.resolve((&args[(at) as usize]).name).to_string());
+            let arg = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
             if emit_kani_whole(spelled) { wholes.push(name); } else if emit_kani_argument(spelled).is_some() { lists.push(name); }
         }
         let mut lines: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
@@ -1879,18 +1887,20 @@ pub(crate) fn emit_kani_claim(text: &str, wholes: &[String], lists: &[String], r
 #[inline(always)]
 pub(crate) fn emit_kani_tokens(text: &str) -> Option<Vec<String>> {
     let mut tokens: Vec<String> = vec![];
-    let mut start = 0;
+    let mut start: i64 = 0;
     let mut kind = 0;
-    let mut at = 0;
-    for b in text.bytes() {
-        let c = b as i64;
+    let n = text.as_bytes().len() as i64;
+    let mut at: i64 = 0;
+    while at < n {
+        let c = *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } as i64;
         let word = c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 || c == 46;
         let operator = c == 60 || c == 62 || c == 61 || c == 33 || c == 38 || c == 124 || c == 43 || c == 45 || c == 42;
-        let call = kind == 1 && (c == 40 || c == 41 && at > 0 && (*(&text.as_bytes()[nikaia_std::index::at(at - 1)]) as i64) == 40);
+        let call = kind == 1 && (c == 40 || c == 41 && at > 0 && (*unsafe { nikaia_std::proven::read(&text.as_bytes(), (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } as i64) == 40);
         let now = if word || call { 1 } else if operator { 2 } else { 0 };
         if now != kind || kind == 0 {
             if kind != 0 {
-                let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(start..at))) {
+                if start < 0 || start > at { return None; }
+                let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, unsafe { nikaia_std::proven::cut(&text.as_bytes(), (start) as usize, (at) as usize) }) {
                     Ok(value) => value,
                     Err(_error) => { return None; },
                 };
@@ -1900,10 +1910,11 @@ pub(crate) fn emit_kani_tokens(text: &str) -> Option<Vec<String>> {
             kind = now;
             if now == 0 { if c == 40 { tokens.push(String::from("(")); } else if c == 41 { tokens.push(String::from(")")); } else if c != 32 { return None; } }
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if kind != 0 {
-        let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(start..at))) {
+        if start < 0 || start > n { return None; }
+        let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, unsafe { nikaia_std::proven::cut(&text.as_bytes(), (start) as usize, (n) as usize) }) {
             Ok(value) => value,
             Err(_error) => { return None; },
         };

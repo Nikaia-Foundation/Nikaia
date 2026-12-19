@@ -57,7 +57,7 @@ pub fn description_text(ledger: &Ledger, crate_name: &str, version: &str, notes:
     out
 }
 
-pub(crate) fn no_notes() -> Notes { Notes { about_the_crate: vec![], about_a_function: collections::BTreeMap::new() } }
+pub(crate) fn no_notes() -> Notes { Notes::empty() }
 
 pub fn throws_text(errors: &[String]) -> String { format!("[{}]", quoted_all(errors)) }
 
@@ -81,11 +81,24 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
             None => None,
         }, || vec![].into());
         for line in about.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("# {}\n", line)); }; }
+        let left: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&notes.about_a_trait, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        for line in left.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("# {}\n", line)); }; }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[fn.\"{}\"]\n", name)); };
         out.push_str(&function_text(name, contract));
     }
     for (name, _) in ledger.traits.iter() {
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[trait.\"{}\"]\n", name)); };
+        let left: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&notes.about_a_trait, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !left.is_empty() {
+            out.push('\n');
+            for line in left.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("# {}\n", line)); }; }
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[trait.\"{}\"]\n", name)); };
+        } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[trait.\"{}\"]\n", name)); }; }
         let supers: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.trait_supers, name) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

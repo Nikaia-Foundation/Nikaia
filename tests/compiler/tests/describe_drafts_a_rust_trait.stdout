@@ -1,0 +1,51 @@
+--- describe: exit 0
+# The boundary of `shapes`, described before it is called
+# ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D2).
+#
+# Written by `nikaia describe shapes` from the crate's `pub` signatures,
+# translated by Part III 15.2's table. **Committed and reviewed like code**,
+# and a hand edit is expected: what a signature cannot say is written
+# fail-closed, and what it says wrongly is caught by the reviewer or by
+# nobody (D5).
+#
+# What the signatures do not say: no `touches` on any entry, which reads as
+# *touches everything*; no `locks`, which is that column's third answer.
+# Neither is something a Rust signature can tell anybody, and reading
+# silence as nothing at all is the polarity ADR-010 D1 forbids.
+#
+# crate: shapes 0.1.0
+version = 4
+
+[fn."shapes::Area::area"]
+pub = true
+rust = "fn area(&self) -> f64"
+sync = true
+signature = "(ref self) -> f64"
+
+[fn."shapes::Area::twice"]
+pub = true
+rust = "fn twice(&self) -> f64"
+default = true
+sync = true
+signature = "(ref self) -> f64"
+
+[fn."shapes::Named::name"]
+pub = true
+rust = "fn name(&self) -> String"
+sync = true
+signature = "(ref self) -> String"
+
+[trait."shapes::Area"]
+supertraits = ["shapes::Named"]
+
+[trait."shapes::Named"]
+
+[impl."shapes::Area for shapes::Circle"]
+
+[impl."shapes::Named for shapes::Circle"]
+
+[type."shapes::Circle"]
+pub = true
+crosses = true
+--- check: exit 0
+Checked src/main.nika
