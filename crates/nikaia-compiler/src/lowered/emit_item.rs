@@ -559,9 +559,10 @@ impl EmitState {
             out.push("}\n");
         }
         if has_trait {
-            let mut given: Vec<String> = vec![];
+            #[allow(unused_mut)] let mut given: Vec<String> = vec![];
             given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
-            out.push(&format!("impl{} {}{} for {}{} {{\n", declares, trait_text, emit_angled(&given), target_name, applied));
+            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+            out.push(&format!("impl{} {}{} for {}{} {{\n", declares, rust_trait, emit_angled(&given), target_name, applied));
             for fixed in types.iter() {
                 let ty = self.emit_item_ty(world, walk, host, &fixed.ty, &EmitLifetimes::Elided);
                 out.push(&format!("    type {} = {};\n", escaped_name(&emit_text(world, fixed.name)), ty));
