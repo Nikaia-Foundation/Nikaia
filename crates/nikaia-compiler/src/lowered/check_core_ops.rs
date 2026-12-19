@@ -424,7 +424,9 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
     state.an_operation_that_overflows(world, &op, lhs, rhs, (reach).as_deref(), span);
-    state.a_literal_beside_fits(world, &op, lhs, &left, rhs, &right, span);
+    let asked_left: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &left, &right, true), || left.clone().into());
+    let asked_right: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &right, &left, false), || right.clone().into());
+    state.a_literal_beside_fits(world, &op, lhs, &asked_left, rhs, &asked_right, span);
     let stamped = left.is_seen() || right.is_seen();
     if !check_core_ops_equality(&op) && !check_core_ops_logical(&op) {
         let before = state.findings.len() as i64;
@@ -442,12 +444,12 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     let ask_left = common.is_none();
     let ask_right = common.is_none();
     if !check_core_ops_logical(&op) {
-        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &right, false); }
-        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &left, true); }
+        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &asked_right, false); }
+        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &asked_left, true); }
     }
     if !check_core_ops_logical(&op) && !check_core_ops_shift(&op) {
-        if ask_left { state.number_asked(world, lhs, &right, at, true); }
-        if ask_right { state.number_asked(world, rhs, &left, at, true); }
+        if ask_left { state.number_asked(world, lhs, &asked_right, at, true); }
+        if ask_right { state.number_asked(world, rhs, &asked_left, at, true); }
         let mut both: Vec<i64> = state.open_numbers_in(world, lhs);
         let more: Vec<i64> = state.open_numbers_in(world, rhs);
         both.reserve(more.iter().size_hint().0); for n in more.iter() {

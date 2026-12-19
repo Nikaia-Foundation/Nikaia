@@ -3610,7 +3610,19 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.open_number_given(world, open ?? 0, value, span)
 			}
 		}
-		state.number_asked(world, value, into, span, true)
+		// **`span *= 4000000000` asks its literal for the ledger's `u32`**
+		// (#3644), as `span * 4000000000` does.
+		let mut asked: Ty = into.clone()
+		if op != null {
+			let o: ref BinaryOp = op ?? return check_core_stmt_unit()
+			let ledger = arith_library_number_asked(world, o.clone(), into, found, true)
+			if ledger != null {
+				asked = ledger ?? into.clone()
+				check_core_ops_literal_beside(state, o.clone(), value, asked, true)
+				state.a_literal_beside_fits(world, o.clone(), target, asked, value, found, span)
+			}
+		}
+		state.number_asked(world, value, asked, span, true)
 	}
 	// **`x <<= k` shifts `x` as `x << k` does** (Part I 2.2).
 	if check_core_stmt_a_shift(op) {
