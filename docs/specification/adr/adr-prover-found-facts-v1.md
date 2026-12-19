@@ -200,9 +200,11 @@ nothing more: a field without it is visible in every file of its package, and
   (`NK1316`); the author adds a guard or handles the case, or narrows the
   field's visibility. The setting is `unproved-checks`
   ([ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D5), not a key of its
-  own (supervisor, 2026-12-19, #4092): at `allow`, the default, nothing is
-  said and the build pays for no second walk; at `warn` each such site is a
-  warning; at `error`, where proofs are required, it is an error.
+  own (supervisor, 2026-12-19, #4092): at `allow` nothing is said and the
+  build pays for no second walk; at `warn`, the default (owner, 2026-12-19:
+  "if `error` is to become the default, `warn` should be on early"), each
+  such site is a warning; at `error`, where proofs are required, it is an
+  error.
 * **A field marked `pub` that no other package needs** is shown as such (a
   hint, since a library's later users are not known): narrowing it closes
   the set of its writers.

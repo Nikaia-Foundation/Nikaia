@@ -129,7 +129,8 @@ For the checks nobody writes it is not: [ADR-prover-checks-v2](adr-prover-checks
 not proved" side, and ADR-269 §6 left SPARK's *all checks proved* open until
 a package wants it. A package that wants it is now the case.
 
-* `[build] unproved-checks` is `allow`, the default, `warn` or `error`
+* `[build] unproved-checks` is `allow`, `warn`, the default (owner,
+  2026-12-19), or `error`
   (`warn` added by the supervisor, 2026-12-19, #4092: the build names, as a
   warning, each site that stays unproved because a `pub` field may be
   written outside the package, `NK1316`,
@@ -144,7 +145,10 @@ a package wants it. A package that wants it is now the case.
 * The setting is per package and part of the cache key. `std` and the
   toolchain are lowered at `allow` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12) until their own figure reaches every
   site.
-* The default stays `allow` for now: a bound not found costs speed, never a
+* The default is `warn` (owner, 2026-12-19), the step on the way to
+  `error`: it reports only the sites resting on a `pub` field another
+  package may write, and builds every other unproved check with its check.
+  Like `allow`, the default before it, `warn` refuses nothing: a bound not found costs speed, never a
   refusal ([ADR-prover-checks-v2](adr-prover-checks-v2.md) §5), because a program must build before the prover is complete.
 * **The goal is `error` as the default** (owner, 2026-11-09): "only a matter
   of time, once the figure is at every site, and that is the goal". That the
