@@ -1093,16 +1093,24 @@ signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 # read from, so the four can be mixed, and counts the lines it hands out in
 # their count, so a later `NotText` still says its line. The lines are owned,
 # for the reason `io::lines`'s are: a stream's bytes are gone once consumed.
-# A step fails with `io::IoError` only where the input cannot be read, never
-# on encoding: there is no `NotText` to resume after and no `numbered:`. The
+# A step fails with `io::IoError` where the input cannot be read, never on
+# encoding: there is no `NotText` to resume after and no `numbered:`. The
 # lines are **untrusted** unless `[trust]` says `stdin = true` (ADR-trust-v1).
+#
+# **Each step hands out an `io::ByteLine`** (ADR-byte-lines-v1 D1): the line
+# and whether a `\n` ended it. **A line longer than `line_cap` bytes** (1 MiB
+# unless the option says otherwise, D2) fails its step with `io::LineTooLong`
+# once the reader has read it to its end, holding only its first `line_cap`
+# bytes; the step resumes at the next line (D3). A `line_cap` below 1 stops
+# the program at the call; a constant one is refused, `NK1400`.
 [fn."io::byte_lines"]
 pub = true
-panics = false
+panics = true
 provenance = "untrusted"
-step_throws = ["io::IoError"]
+step_throws = ["io::IoError", "io::LineTooLong"]
+resumes = ["io::LineTooLong"]
 touches = ["stdin write"]
-signature = "() -> Seq[Bytes] pauses throws"
+signature = "(; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 # Standard input in chunks as they arrive (Part III 17.1, ADR-019 D1, #3457),
 # written in Nikaia over `io::Stream::stdin()` (`src/runtime/bytes.nika`) and
@@ -1142,12 +1150,12 @@ signature = "(within: time::Duration; numbered: bool = true) -> Seq[ref String] 
 
 [fn."io::byte_lines(within)"]
 pub = true
-panics = false
+panics = true
 provenance = "untrusted"
-step_throws = ["io::IoError", "task::TimedOut"]
-resumes = ["task::TimedOut"]
+step_throws = ["io::IoError", "task::TimedOut", "io::LineTooLong"]
+resumes = ["task::TimedOut", "io::LineTooLong"]
 touches = ["stdin write"]
-signature = "(within: time::Duration) -> Seq[Bytes] pauses throws"
+signature = "(within: time::Duration; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 [fn."io::bytes(within)"]
 pub = true
@@ -7092,6 +7100,36 @@ iterates = "throws"
 [type."io::ByteLines"]
 pub = true
 iterates = "throws"
+
+# A step of `io::byte_lines()` (ADR-byte-lines-v1 D1): `bytes` the line
+# without its `\n`, owned, and `ended` whether a `\n` ended it, `false` only
+# for a last line the input's end ended.
+[type."io::ByteLine"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub bytes: Bytes", "pub ended: bool"]
+
+# **A line of `io::byte_lines()` longer than its cap** (ADR-byte-lines-v1 D3):
+# an error of its own, not a variant of the closed `io::IoError` (ADR-023 D4).
+# Its step resumes, so a `catch` at the loop's end that handles it reads on
+# with the next line: `io::LineTooLong(t) => …` names its record.
+[type."io::LineTooLong"]
+pub = true
+crosses = true
+compares = true
+variants = ["Line(io::LongLine)"]
+
+# What `io::LineTooLong` carries (ADR-byte-lines-v1 D3): `head` the line's
+# first `line_cap` bytes, `length` its full length without its `\n`, `ended`
+# whether a `\n` ended it, and `line` its line, counted from 1 in the
+# reader's count (ADR-not-text-v1 D4; 0 once a program asked for none to be
+# counted).
+[type."io::LongLine"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub head: Bytes", "pub length: i64", "pub ended: bool", "pub line: i64"]
 
 # Standard input, a chunk at a time, as bytes (`io::bytes`). A step of it can
 # fail, because a step reads the pipe, so a `for` over it is a place the

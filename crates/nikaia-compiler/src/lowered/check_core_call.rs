@@ -949,6 +949,18 @@ pub(crate) fn check_core_a_static_run(state: &mut CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_line_cap(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, config: &[ConfigArg], span: &Span) {
+    for option in config.iter() {
+        if world.words.resolve(option.name) != "line_cap" { continue; }
+        let cap: i64 = match check_core_folded_count(&state, world, &option.value) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if cap >= 1 { continue; }
+        let written = written_expression(world.words, &option.value);
+        state.findings.push(check_refusal("NK1400", span, format!("`line_cap: {}` caps every line of standard input at {} bytes, and a line cap is at least 1.", written, cap), vec![String::from("A line longer than its cap fails its step with `io::LineTooLong`, so below 1 every line with a byte in it would fail.")], Some(String::from("Give a cap of at least 1, `io::byte_lines(line_cap: 65536)`, or leave the option out for the default of 1 MiB."))));
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<i64> {
     let known = match state.constant_of(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if known.beyond { return None; }
@@ -1001,6 +1013,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         return check_core_call_named_call(state, world, host, func, &format!("{}(within)", name), &given, &rest, span, filled);
     }
     check_core_call_names(state, world, func, name, args, span);
+    if name == "io::byte_lines" || name == "io::byte_lines(within)" { check_core_a_line_cap(state, world, config, span); }
     if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
     if name == "raw::alloc" || name == "raw::alloc_in" || name == "raw::free" {
         state.a_pointer_operation_outside_unsafe(name, span);
