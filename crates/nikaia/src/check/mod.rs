@@ -928,39 +928,6 @@ pub fn check_result_from(
     checked.findings.extend(found);
 }
 
-/// **`std` assumes nothing** (`NK1295`, ADR-376 D3): `tools/check_claims.nika`.
-pub fn refuse_assumes_in_std(checked: &mut Checked) {
-    let refused = nikaia_compiler::check_claims::check_claims_assumes_in_std(&checked.facts.claims);
-    checked.findings.extend(refused);
-    // **A `pub` generic of `std` is no shape walk** (`NK1389`,
-    // ADR-type-kinds-v1 D11): `tools/check_claims.nika`.
-    let walks = nikaia_compiler::check_claims::check_function_shape_walks_in_std(&checked.facts);
-    checked.findings.extend(walks);
-}
-
-/// **`std` reaches its own helpers** (`NK1110`, #1606):
-/// `tools/check_access.nika`; and its `NK1308` are warnings, the default
-/// `raw-sinks` (`project_check_raw_sinks_in_std`).
-pub fn allow_std_helpers_in_std(checked: &mut Checked) {
-    checked.findings = nikaia_compiler::check_access::check_access_inside_std(
-        &checked.findings,
-        &checked.facts.std_helpers_reached,
-    );
-    // Built at the default `raw-sinks = "warn"` (ADR-raw-sinks-1 D3).
-    checked.findings =
-        nikaia_compiler::project_check::project_check_raw_sinks_in_std(&checked.findings);
-}
-
-/// **A package's own test programs see its private names** (`NK1110`,
-/// ADR-403 D1): `tools/check_access.nika`.
-pub fn allow_privates_in_own_tests(checked: &mut Checked, tested: &BTreeSet<String>) {
-    checked.findings = nikaia_compiler::check_access::check_access_in_own_tests(
-        &checked.findings,
-        &checked.facts.privates_reached,
-        tested,
-    );
-}
-
 /// In Nikaia (`tools/written.nika`, ADR-294, #125).
 pub fn written(parsed: &Parsed, expr: &Expr) -> String {
     nikaia_compiler::written::written_expression(&parsed.interner, expr)
