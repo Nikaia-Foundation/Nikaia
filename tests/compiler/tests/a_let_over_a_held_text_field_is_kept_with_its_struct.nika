@@ -33,11 +33,20 @@ fn twice(w: String) -> String? {
 	return y
 }
 
+// The field moved out under a `let mut`, grown, then a view of it.
+fn grown(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	let mut x = d.tag
+	x.push_str("!")
+	return x.strip_prefix("<")
+}
+
 fn main() throws {
 	let all = ["!a", "!bbb"]
 	for w in all {
 		println(item(w) ?? "none")
 		println(maybe(w) ?? "none")
 		println(twice(w) ?? "none")
+		println(grown(w) ?? "none")
 	}
 }
