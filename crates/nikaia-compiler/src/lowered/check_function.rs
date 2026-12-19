@@ -953,7 +953,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
             if !lending && !tail_view && check_core_a_lent_value_last(state, world, value, expected, span) { return; }
             if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
-            if lending && nullable && tail_nullable && check_core_a_field(value) { state.facts.lent_option_results.insert(node_key(value)); } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
+            if lending && nullable && tail_nullable && check_core_a_part_read(&state, value) {
+                state.facts.lent_option_results.insert(node_key(value));
+                if check_core_an_element_read(&state, value) { state.facts.lent_reads.insert(id_of(value) as i64); }
+            } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
             if !lending {
                 if !tail_view { state.narrowed_reads_given_back(value); }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
