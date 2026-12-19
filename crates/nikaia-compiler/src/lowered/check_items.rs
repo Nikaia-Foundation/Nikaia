@@ -49,13 +49,15 @@ pub(crate) fn library_type_without(library: &Ledger, op: &str, ty: &Ty, other: &
     if !first && library_operand_named(other) == name { return None; }
     for entry in contract.operators.iter() {
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
-        if parts.len() == 1 { if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == op { return None; } } else if parts.len() == 2 {
+        if parts.len() == 1 { if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == op { return None; } } else if parts.len() == 2 || library_operator_resulting(&parts) {
             if first && *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == op && library_operand_fits(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, other) { return None; }
             if !first && *unsafe { nikaia_std::proven::read(&parts, (1) as usize) } == op && library_operand_fits(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, other) { return None; }
         }
     }
     Some(nikaia_std::block::Text::from(name.to_string()))
 }
+
+pub(crate) fn library_operator_resulting(parts: &[&str]) -> bool { parts.len() == 4 && *unsafe { nikaia_std::proven::read(&parts, (2) as usize) } == "->" }
 
 pub(crate) fn library_operand_named(ty: &Ty) -> String {
     match value_of_a_copy(&ty.unseen()) {

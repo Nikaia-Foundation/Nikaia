@@ -3395,7 +3395,8 @@ impl EmitState {
 			if spelled.starts_with("&mut ") {
 				writes = true
 			}
-			let name = world.words.resolve(args[at].name).clone()
+			let arg = args.get(at) ?? continue
+			let name = world.words.resolve(arg.name).clone()
 			if emit_kani_whole(spelled) {
 				wholes.push(name)
 			} else if emit_kani_argument(spelled) != null {
@@ -3582,9 +3583,10 @@ fn emit_kani_tokens(text: ref String) -> Vec[String]? sync {
 	let mut tokens: Vec[String] = []
 	let mut start = 0
 	let mut kind = 0
+	let n = text.bytes.len()
 	let mut at = 0
-	for b in text.bytes() {
-		let c = b as i64
+	while at < n {
+		let c = text.bytes[at] as i64
 		let word = (c >= 48 && c <= 57)
 			|| (c >= 65 && c <= 90)
 			|| (c >= 97 && c <= 122)
@@ -3605,6 +3607,10 @@ fn emit_kani_tokens(text: ref String) -> Vec[String]? sync {
 		let now = if word || call { 1 } else if operator { 2 } else { 0 }
 		if now != kind || kind == 0 {
 			if kind != 0 {
+				// A piece starts where its kind did, so never after `at`.
+				if start < 0 || start > at {
+					return null
+				}
 				let piece: String = text.bytes[start..<at].text() catch { return null }
 				tokens.push(f"{piece}")
 			}
@@ -3623,7 +3629,10 @@ fn emit_kani_tokens(text: ref String) -> Vec[String]? sync {
 		at += 1
 	}
 	if kind != 0 {
-		let piece: String = text.bytes[start..<at].text() catch { return null }
+		if start < 0 || start > n {
+			return null
+		}
+		let piece: String = text.bytes[start..<n].text() catch { return null }
 		tokens.push(f"{piece}")
 	}
 	return tokens

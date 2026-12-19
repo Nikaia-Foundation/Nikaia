@@ -17,6 +17,7 @@ pub fn check_impls(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	own: ref Ledger,
+	library: ref Ledger,
 ) -> Vec[Finding] {
 	let mut found: Vec[Finding] = []
 	for item in items {
@@ -79,6 +80,20 @@ pub fn check_impls(
 				// yet (ADR-295). Silence is the only correct answer about a
 				// declaration that is not here.
 				if !own.traits.contains_key(ref named) {
+					if described_trait(library, named) {
+						let target_name = names.resolve(target.name).clone()
+						for one in described_impl(
+							names,
+							own,
+							library,
+							named,
+							target_name,
+							methods,
+							item.span.clone(),
+						) {
+							found.push(one)
+						}
+					}
 					continue
 				}
 				let declared = own.traits[named]?.clone() ?? collections::BTreeSet()
@@ -126,6 +141,116 @@ pub fn check_impls(
 		}
 	}
 	return found
+}
+
+/// **A trait a crate description describes** (ADR-rust-traits-v1 D1): the
+/// library holds it, and its methods carry the Rust signature recorded.
+fn described_trait(library: ref Ledger, named: ref String) -> bool {
+	let methods = library.traits[named] ?? return false
+	for method in methods {
+		let contract = library.functions[f"{named}::{method}"] ?? continue
+		if contract.rust_signature.len() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+/// **What an `impl` of a described Rust trait owes it** (ADR-rust-traits-v1
+/// D3): each method the description does not mark `default = true`, no
+/// method the trait lacks (`NK1130`), `self` taken as the trait takes it
+/// (`NK1196`), no pause under a `sync` method (`NK1129`) and no failure
+/// under one without `throws` (`NK1140`); and the type is the package's own,
+/// since Rust's orphan rule refuses an impl of a foreign trait for a foreign
+/// type (`NK1398`), here at the Nikaia source.
+fn described_impl(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	named: ref String,
+	target_name: ref String,
+	methods: ref Vec[Spanned[Item]],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	if !own.types.contains_key(target_name) {
+		let notes: Vec[String] = [
+			f"`{named}` is a trait of a Rust crate and `{target_name}` is no type this package declares: Rust refuses an `impl` of a foreign trait for a foreign type (its orphan rule), so Nikaia refuses it here.",
+		]
+		found.push(refusal(
+			"NK1398",
+			span,
+			f"`impl {named} for {target_name}` implements a trait of another crate for a type that is not this package's.",
+			notes,
+			f"Declare a type of this package that holds a `{target_name}`, and implement `{named}` for that type.",
+		))
+		return found
+	}
+	let declared = library.traits[named]?.clone() ?? collections::BTreeSet()
+	let mut given: Vec[String] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, receiver, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				given.push(written.clone())
+				if !declared.contains(ref written) {
+					found.push(not_in_the_trait(named, target_name, written, method.span.clone()))
+					continue
+				}
+				let wanting = library.functions[f"{named}::{written}"]?.clone() ?? continue
+				let wanted = described_receiver(wanting)
+				if !same_receiver(wanted?.clone(), receiver?.clone()) {
+					let theirs = receiver_text(wanted?.clone())
+					let ours = receiver_text(receiver?.clone())
+					let notes: Vec[String] = ["The Rust trait declares how its method takes `self`, and Rust code calls it that way."]
+					found.push(refusal(
+						"NK1196",
+						method.span.clone(),
+						f"`{named}`'s `{written}` takes {theirs}, but this one takes {ours}.",
+						notes,
+						f"Take it as {theirs}, like `{named}` declares.",
+					))
+				}
+				for one in pausing_against(
+					own,
+					wanting,
+					named,
+					target_name,
+					written,
+					method.span.clone(),
+				) {
+					found.push(one)
+				}
+			}
+			else => {}
+		}
+	}
+	let mut missing: Vec[String] = []
+	for wanted in declared {
+		let contract = library.functions[f"{named}::{wanted}"]?.clone() ?? continue
+		if !contract.default_body && !given.contains(wanted.clone()) {
+			missing.push(wanted.clone())
+		}
+	}
+	if !missing.is_empty() {
+		found.push(incomplete(named, target_name, missing, span))
+	}
+	return found
+}
+
+// How a described method takes `self`, read off its Nikaia signature: null
+// where it takes none.
+fn described_receiver(contract: ref FnContract) -> Receiver? {
+	let signature = contract.signature?.clone() ?? return null
+	if signature.params.len() == 0 || signature.params[0].0 != "self" {
+		return null
+	}
+	let is_ref = match signature.params[0].1 {
+		Ty::Named { view, .. } => view,
+		else => false,
+	}
+	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false }
 }
 
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
@@ -546,14 +671,29 @@ fn pausing(
 	method: ref String,
 	span: Span,
 ) -> Vec[Finding] {
-	let mut found: Vec[Finding] = []
 	let implemented = f"{target}::{method}"
 	let declaring = f"{trait_name}::{method}"
 	if !own.functions.contains_key(ref implemented) || !own.functions.contains_key(ref declaring) {
-		return found
+		return []
 	}
-	let contract = own.functions[implemented]?.clone() ?? FnContract::empty()
 	let declared = own.functions[declaring]?.clone() ?? FnContract::empty()
+	return pausing_against(own, declared, trait_name, target, method, span)
+}
+
+// `pausing` asked against the declaring entry `declared`, wherever it is
+// written: this unit's trait, or a described Rust trait (ADR-rust-traits-v1
+// D3).
+fn pausing_against(
+	own: ref Ledger,
+	declared: ref FnContract,
+	trait_name: ref String,
+	target: ref String,
+	method: ref String,
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let implemented = f"{target}::{method}"
+	let contract = own.functions[implemented]?.clone() ?? return found
 	if declared.sync_claim.is_sync() && !contract.sync_claim.is_sync() {
 		let notes: Vec[String] = ["`sync` in a trait promises that every implementation never pauses. (The opposite is fine: a body that never pauses can implement a method that may.)"]
 		found.push(refusal(

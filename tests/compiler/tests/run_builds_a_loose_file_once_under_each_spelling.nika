@@ -9,7 +9,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -39,7 +39,7 @@ fn main() throws {
 	fs::write(
 		"stop.nika",
 		tmp,
-		"use std::env\n\nfn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = 7 - (env::var(\"NIKAIA_NO_SUCH_WORDS\") ?? \"\").len()\n\tprintln(f\"{xs[i]}\")\n}\n",
+		"use std::env\n\nfn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = 7 - (env::var(\"NIKAIA_NO_SUCH_WORDS\") ?? \"\").bytes.len()\n\tprintln(f\"{xs[i]}\")\n}\n",
 	)
 	run(nikaia.clone(), tmp, "stop.nika")
 	run(nikaia.clone(), tmp, "./stop.nika")

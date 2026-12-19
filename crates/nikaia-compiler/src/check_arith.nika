@@ -301,6 +301,54 @@ fn arith_library_refused(
 	return library_type_without(world.library, symbol, right, left, false)
 }
 
+/// **What `left op right` gives where a library type's ledger lists it**
+/// (#3640): the result its entry names, `"- time::Instant -> time::Duration"`,
+/// else the listing type, `time::Instant + time::Duration` an instant and
+/// `u32 * time::Duration` a span. `null` where no entry with an operand
+/// names it, which leaves the result to the sides being the same.
+fn arith_library_result(world: ref CheckWorld, op: BinaryOp, left: ref Ty, right: ref Ty) -> Ty? {
+	if left.is_unknown() || right.is_unknown() {
+		return null
+	}
+	let symbol = arith_symbol(op)
+	let named = library_operand_named(left)
+	let found = arith_library_entry_result(world, named, symbol, right, true)
+	if found != null {
+		return found
+	}
+	return arith_library_entry_result(world, library_operand_named(right), symbol, left, false)
+}
+
+/// The result of the entry of `name`'s ledger that takes `other` on the side
+/// `first` says, or `null`.
+fn arith_library_entry_result(
+	world: ref CheckWorld,
+	name: ref String,
+	symbol: ref String,
+	other: ref Ty,
+	first: bool,
+) -> Ty? {
+	let contract = world.library.types.get(name) ?? return null
+	for entry in contract.operators {
+		let parts: Vec[ref String] = entry.split(" ").collect()
+		if parts.len() < 2 || (parts.len() != 2 && !library_operator_resulting(parts)) {
+			continue
+		}
+		let takes = if first {
+			parts[0] == symbol && library_operand_fits(parts[1], other)
+		} else {
+			parts[1] == symbol && library_operand_fits(parts[0], other)
+		}
+		if takes && parts.len() == 4 {
+			return Ty::Named { name: parts[3].clone(), args: [], view: false }
+		}
+		if takes {
+			return Ty::Named { name: name.clone(), args: [], view: false }
+		}
+	}
+	return null
+}
+
 /// **Whether `left op right` is a span's arithmetic** (#2144): `+`, `-`,
 /// `*` or `/` with a `time::Duration` on either side, a span's own or an
 /// instant moved by one. The language below's operators stop the program
@@ -322,7 +370,10 @@ fn arith_library_listed(world: ref CheckWorld, name: ref String) -> String {
 	let mut said: Vec[String] = []
 	for entry in contract.operators {
 		let parts: Vec[ref String] = entry.split(" ").collect()
-		if parts.len() == 2 && a_number_name(parts[0]) {
+		if parts.len() == 4 && library_operator_resulting(parts) {
+			let giving = f"giving {an_or_a_named(parts[3])} `{parts[3]}`"
+			said.push(f"`{parts[0]}` with {an_or_a_named(parts[1])} `{parts[1]}`, {giving}")
+		} else if parts.len() == 2 && a_number_name(parts[0]) {
 			said.push(f"`{parts[1]}` after a `{parts[0]}`")
 		} else if parts.len() == 2 {
 			said.push(f"`{parts[0]}` with {an_or_a_named(parts[1])} `{parts[1]}`")

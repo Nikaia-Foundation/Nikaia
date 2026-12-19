@@ -212,11 +212,20 @@ impl EmitState {
 			}
 			// **A bound that fixes an associated type** (ADR-associated-types-v1
 			// D7): `Source<Item = i64>`, after the trait's arguments.
-			if at < param.fixes.len() {
-				for f in param.fixes[at] {
-					let fixed = self.emit_item_ty(world, walk, host, f.ty, EmitLifetimes::Elided)
-					parts.push(f"{emit_text(world, f.name)} = {fixed}")
-				}
+			match param.fixes.get(at) {
+				null => {},
+				fixes => {
+					for f in fixes {
+						let fixed = self.emit_item_ty(
+							world,
+							walk,
+							host,
+							f.ty,
+							EmitLifetimes::Elided,
+						)
+						parts.push(f"{emit_text(world, f.name)} = {fixed}")
+					}
+				},
 			}
 			spelled.push(emit_angled(parts))
 		}
@@ -244,10 +253,19 @@ impl EmitState {
 				let trait_text = emit_text(world, b)
 				let members = emit_item_trait_types(world, trait_text) ?? continue
 				let mut parts: Vec[String] = []
-				if at < g.bound_args.len() {
-					for t in g.bound_args[at] {
-						parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
-					}
+				match g.bound_args.get(at) {
+					null => {},
+					args => {
+						for t in args {
+							parts.push(self.emit_item_ty(
+								world,
+								walk,
+								host,
+								t,
+								EmitLifetimes::Elided,
+							))
+						}
+					},
 				}
 				let written = escaped_name(trait_text)
 				for member in members {
@@ -1057,7 +1075,14 @@ impl EmitState {
 			for a in trait_args {
 				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
 			}
-			out.push(f"impl{declares} {trait_text}{emit_angled(given)} for {target_name}{applied} {{\n")
+			// A described Rust trait is named by its crate path,
+			// `impl ::shapes::Area for Square` (ADR-rust-traits-v1 D7).
+			let rust_trait = if self.described.traits.contains_key(trait_text) {
+				f"::{trait_text}"
+			} else {
+				trait_text.clone()
+			}
+			out.push(f"impl{declares} {rust_trait}{emit_angled(given)} for {target_name}{applied} {{\n")
 			// `type Item = i64` is `type Item = i64;` (ADR-associated-types-v1 D7).
 			for fixed in types {
 				let ty = self.emit_item_ty(world, walk, host, fixed.ty, EmitLifetimes::Elided)

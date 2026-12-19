@@ -94,9 +94,10 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
             let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, t) = __nikaia_item; 
-                if n < given.len() as i64 && !(*(&given[nikaia_std::index::at(n)])).is_unknown() {
+                let one = match given.get(nikaia_std::count::of(n)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !one.is_unknown() {
                     let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
-                    bind(&pattern, (&given[nikaia_std::index::at(n)]), bound);
+                    bind(&pattern, &one, bound);
                 }
             } } } }
         } } } }
@@ -114,12 +115,13 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
         }
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.fixes.len() as i64 || (*(&g.fixes[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let fixes = match g.fixes.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if fixes.is_empty() { continue; }
             let fixed = match impl_fixed_types(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             #[allow(unused_mut)] let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let fixed = fixed;
             let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let fixed = fixed; #[allow(unused_mut, clippy::redundant_locals)] let mut wanted = wanted;
             let mut differs = false;
-            for f in (*(&g.fixes[nikaia_std::index::at(at)])).iter() {
+            for f in fixes.iter() {
                 let name = view.text(f.name);
                 let one = substitute(&written_ty(view.words, view.aliases, &f.ty).parameterise(&parameters), &bound);
                 let written = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |p| { p.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| &__nikaia_it.1) {
@@ -137,15 +139,19 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
         let held: Ty = match *nikaia_std::index::get(&bound, &(view.text(g.name))) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let bound_args = match g.bound_args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if bound_args.is_empty() { continue; }
             let given = match impl_arguments(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut wanted: Vec<Ty> = vec![];
             let mut differs = false;
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bound_args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, t) = __nikaia_item; 
                 let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
                 let one = substitute(&pattern, &bound);
-                if n >= given.len() as i64 { differs = true; } else if !(*(&given[nikaia_std::index::at(n)])).is_unknown() && ty_shown(&one) != ty_shown((&given[nikaia_std::index::at(n)])) { differs = true; }
+                match given.get(nikaia_std::count::of(n)) {
+                    None => { differs = true; },
+                    Some(had) => { if !had.is_unknown() && ty_shown(&one) != ty_shown(had) { differs = true; } },
+                }
                 wanted.push(one);
             } } } }
             if (wanted.len() as i64) != given.len() as i64 { differs = true; }

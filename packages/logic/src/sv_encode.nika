@@ -202,26 +202,64 @@ pub struct SvEncoded {
 	literals: i64,
 	axioms: i64,
 	covers: i64,
+	/// With `pb` (#4075): each unit literal whose row is left to the SAT
+	/// core as a pseudo-Boolean constraint (`sv_pb.nika`) in place of its
+	/// covers, with its side (`-1` only for an equality's `>=`).
+	pb_lits: Vec[u32],
+	pb_signs: Vec[i64],
+	/// Whether every row over two columns or more went to `pb_lits`: the
+	/// SAT core then propagates the whole query, and the search leaves out
+	/// its partial theory checks (`sv_smt_search`).
+	pb_all: bool,
+	/// Per column, its order atoms and its domain, for the constraints.
+	order: Vec[Vec[u32]],
+	domains: Vec[SvDomain],
+}
+
+/// An encoding that added nothing.
+fn sv_encoded_none() -> SvEncoded {
+	return SvEncoded {
+		clauses: [],
+		literals: 0,
+		axioms: 0,
+		covers: 0,
+		pb_lits: [],
+		pb_signs: [],
+		pb_all: false,
+		order: [],
+		domains: [],
+	}
 }
 
 /// The encoding's work, for the runner's path: `enc:` and its order
-/// literals (`o`), axioms (`a`) and cover clauses (`c`); `""` where it
-/// added nothing.
+/// literals (`o`), axioms (`a`), cover clauses (`c`) and pseudo-Boolean
+/// constraints (`p`, only where there are some); `""` where it added
+/// nothing.
 fn sv_encoded_shown(e: ref SvEncoded) -> String {
 	if e.literals == 0 && e.covers == 0 {
 		return ""
 	}
-	return f"enc:o{e.literals}a{e.axioms}c{e.covers}"
+	let pb = if e.pb_lits.len() > 0 { f"p{e.pb_lits.len()}" } else { "" }
+	return f"enc:o{e.literals}a{e.axioms}c{e.covers}{pb}"
 }
 
 /// The order encoding of `cnf` into `book` (see the file's head): the order
 /// literals of every column of at most `width` values a row mentions, and
 /// the cover clauses of every literal of the query's clauses whose atom is
 /// a pseudo-Boolean row, at most `per_row` per literal and `total` in all.
-/// `null` where a step leaves `i64`.
-fn sv_encode(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: i64) -> SvEncoded? {
+/// With `pb` (#4075), a unit literal whose row is over two-valued columns
+/// only gets no covers: it goes to `pb_lits`, for the SAT core's own
+/// constraints. `null` where a step leaves `i64`.
+fn sv_encode(
+	mut book: SvBook,
+	cnf: ref SvCnf,
+	width: i64,
+	per_row: i64,
+	total: i64,
+	pb: bool,
+) -> SvEncoded? {
 	let domains = sv_domains(cnf)
-	let mut out = SvEncoded { clauses: [], literals: 0, axioms: 0, covers: 0 }
+	let mut out = sv_encoded_none()
 	// The columns the rows mention.
 	let mut wanted: Vec[bool] = []
 	for _ in domains {
@@ -291,10 +329,20 @@ fn sv_encode(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: 
 	}
 	lits.sort()
 	lits.dedup()
-	for l in lits {
-		if out.covers >= total {
-			break
+	let mut pb_all = pb
+	// Per literal, whether it is a unit clause.
+	let mut unit: Vec[bool] = []
+	if pb {
+		for _ in 0..<2 * cnf.query.atoms.len() {
+			unit.push(false)
 		}
+		for clause in cnf.query.clauses {
+			if clause.len() == 1 && (clause[0] as i64) < unit.len() {
+				unit[clause[0] as i64] = true
+			}
+		}
+	}
+	for l in lits {
 		let at = (l / 2) as i64
 		if at < cnf.definition.len() && cnf.definition[at] {
 			continue
@@ -309,6 +357,17 @@ fn sv_encode(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: 
 			SvRel::Eq => [1, -1],
 			SvRel::Lt => [],
 		}
+		if pb && (l as i64) < unit.len() && unit[l as i64] && sv_encode_two_valued(b.row, order) {
+			for s in signs {
+				out.pb_lits.push(l)
+				out.pb_signs.push(s)
+			}
+			continue
+		}
+		pb_all = false
+		if out.covers >= total {
+			continue
+		}
 		for s in signs {
 			let room = total - out.covers
 			let cap = if per_row < room { per_row } else { room }
@@ -319,7 +378,20 @@ fn sv_encode(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: 
 			}
 		}
 	}
+	out.pb_all = pb_all && out.pb_lits.len() > 0
+	out.order = order
+	out.domains = domains
 	return out
+}
+
+/// Whether every column of `row` has one order atom: two values.
+fn sv_encode_two_valued(row: ref SvRow, order: ref Vec[Vec[u32]]) -> bool {
+	for x in row.cols {
+		if order[x as i64].len() != 1 {
+			return false
+		}
+	}
+	return true
 }
 
 /// The cover clauses of literal `l`, whose bound `s·row <= 0` (`s = -1`

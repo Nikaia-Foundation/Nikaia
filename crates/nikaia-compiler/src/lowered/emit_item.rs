@@ -126,11 +126,14 @@ impl EmitState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, written) = __nikaia_item; 
             let mut parts: Vec<String> = vec![];
             parts.reserve(written.iter().size_hint().0); for t in written.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); }
-            if at < param.fixes.len() as i64 {
-                parts.reserve((*(&param.fixes[nikaia_std::index::at(at)])).iter().size_hint().0); for f in (*(&param.fixes[nikaia_std::index::at(at)])).iter() {
-                    let fixed = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Elided);
-                    parts.push(format!("{} = {}", emit_text(world, f.name), fixed));
-                }
+            match param.fixes.get(nikaia_std::count::of(at)) {
+                None => { },
+                Some(fixes) => {
+                    parts.reserve(fixes.iter().size_hint().0); for f in fixes.iter() {
+                        let fixed = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Elided);
+                        parts.push(format!("{} = {}", emit_text(world, f.name), fixed));
+                    }
+                },
             }
             spelled.push(emit_angled(&parts));
         } } } }
@@ -148,7 +151,10 @@ impl EmitState {
                 let trait_text = emit_text(world, *b);
                 let members = match emit_item_trait_types(world, &trait_text) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 #[allow(unused_mut)] let mut parts: Vec<String> = vec![];
-                if at < g.bound_args.len() as i64 { parts.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } }
+                match g.bound_args.get(nikaia_std::count::of(at)) {
+                    None => { },
+                    Some(args) => { parts.reserve(args.iter().size_hint().0); for t in args.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } },
+                }
                 let written = escaped_name(&trait_text); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
                 for member in members.iter() {
                     let key = format!("{}.{}", name, member);
@@ -559,9 +565,10 @@ impl EmitState {
             out.push("}\n");
         }
         if has_trait {
-            let mut given: Vec<String> = vec![];
+            #[allow(unused_mut)] let mut given: Vec<String> = vec![];
             given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
-            out.push(&format!("impl{} {}{} for {}{} {{\n", declares, trait_text, emit_angled(&given), target_name, applied));
+            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+            out.push(&format!("impl{} {}{} for {}{} {{\n", declares, rust_trait, emit_angled(&given), target_name, applied));
             for fixed in types.iter() {
                 let ty = self.emit_item_ty(world, walk, host, &fixed.ty, &EmitLifetimes::Elided);
                 out.push(&format!("    type {} = {};\n", escaped_name(&emit_text(world, fixed.name)), ty));

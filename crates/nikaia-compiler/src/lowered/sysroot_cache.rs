@@ -723,10 +723,13 @@ impl SysrootPhases {
         Some(now.since(last))
     }
     pub(crate) fn add(&mut self, phase: String, spent: time::Duration) {
-        match self.totals.iter().position(|total| { total.0 == phase }).map(|at| at as i64) {
-            None => { self.totals.push((phase, spent)); },
-            Some(at) => { (*unsafe { nikaia_std::proven::slot(&mut self.totals, (at) as usize) }).1 = nikaia_std::time::SpanPlus::plus((&self.totals[nikaia_std::index::at(at)]).1, spent); },
+        for total in self.totals.iter_mut() {
+            if (*total).0 == phase {
+                (*total).1 = nikaia_std::time::SpanPlus::plus((*total).1, spent);
+                return;
+            }
         }
+        self.totals.push((phase, spent));
     }
     pub fn lap(&mut self, phase: &str) {
         let spent = match self.take() { Some(__nikaia_value) => __nikaia_value, None => return };
