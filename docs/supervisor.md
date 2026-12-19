@@ -821,6 +821,12 @@ own driver run:
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
   measurements and builds). The solver itself stays the solver lane's.
+* **Lowering lane, `docs/briefs/lowering/`** (owner, 2026-12-19): the
+  issues labelled `lowering`: how fast `lower`, `lower-std` and `check` run
+  (the ledger's inference, the check's walks, the caches between runs),
+  counted against `benches/lowering/` as `docs/measuring.md` says, and the
+  lowering's own defects. The bounds walk stays the prover lane's, the solver
+  the solver lane's.
 * **CI lane, `docs/briefs/ci/`**: the issues labelled `ci`: the workflows,
   the driver's suite and the checks around them. It also checks the result
   of the z3 pipeline (`.github/workflows/z3.yml`, #1989) regularly, on the
