@@ -2205,7 +2205,7 @@ fn arms_that_disagree_under_a_written_type_ask_for_no_annotation() {
 #[test]
 fn an_open_number_arm_under_written_text_is_refused() {
     let source = "fn f(c: bool) -> i64 {\n    let y: String = if c { \"a\" } else { 1 }\n    \
-                  return y.len()\n}\n\nfn main() throws {\n    println(f\"{f(true)}\")\n}\n";
+                  return y.bytes.len()\n}\n\nfn main() throws {\n    println(f\"{f(true)}\")\n}\n";
     assert_eq!(one(source).0, "NK1103");
     assert_eq!(
         one("fn main() throws {\n    let s: String = 3\n    println(s)\n}\n").0,

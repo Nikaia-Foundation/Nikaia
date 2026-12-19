@@ -4,7 +4,9 @@
 // the row and the bounds. K4 has no three-colouring: the log of the
 // encoded search is checked (`proved`); K4 less an edge has one, and its
 // model is checked against the file (`refuted`). `encode=false` searches
-// without the clauses.
+// without the clauses. The pick hands the rows to the SAT core as
+// pseudo-Boolean constraints (#4075, `p`) in place of the covers;
+// `pb=off` keeps the covers.
 use logic
 
 // The SMT-LIB file of the three-colouring of `edges` over `n` vertices,
@@ -31,6 +33,8 @@ fn main() throws {
 	let k4 = colouring("unsat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
 	let less = colouring("sat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)])
 	println(f"K4: {logic::sv_line_stats(k4.clone(), "new", false)}")
-	println(f"K4, encode=false: {logic::sv_line_stats(k4, "new:encode=false", false)}")
-	println(f"K4 less an edge: {logic::sv_line_stats(less, "new", false)}")
+	println(f"K4, encode=false: {logic::sv_line_stats(k4.clone(), "new:encode=false", false)}")
+	println(f"K4 less an edge: {logic::sv_line_stats(less.clone(), "new", false)}")
+	println(f"K4, pb=off: {logic::sv_line_stats(k4.clone(), "new:pb=off", false)}")
+	println(f"K4 less an edge, pb=off: {logic::sv_line_stats(less, "new:pb=off", false)}")
 }

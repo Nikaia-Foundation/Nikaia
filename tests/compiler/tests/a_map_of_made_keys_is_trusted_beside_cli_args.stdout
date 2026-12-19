@@ -1,0 +1,8 @@
+
+-- the maps
+let mut counts: collections::TrustedMap<i64, i64> = collections::TrustedMap::default();
+let mut sized: collections::TrustedMap<i64, i64> = collections::TrustedMap::default();
+let mut seen: collections::HashMap<String, i64> = collections::HashMap::<_, _>::default();
+let mut given: collections::HashMap<i64, i64> = collections::HashMap::<_, _>::default();
+-- run
+3 4 1 2 1

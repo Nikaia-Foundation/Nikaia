@@ -3,7 +3,9 @@
 // its sides (#4018, `sv_encode.nika`). Four columns with a sum of at least `14` and
 // each pair's sum at most `7` have no model, though the relaxation has one
 // (all `3.5`; the log is checked); three with a sum of `11` and
-// `x + y = 7` have one, checked against the file.
+// `x + y = 7` have one, checked against the file. The pick hands the rows
+// to the SAT core as pseudo-Boolean constraints, an equality as its two
+// sides (#4075, `p`); `pb=off` keeps the covers.
 use logic
 
 fn main() throws {
@@ -19,6 +21,8 @@ fn main() throws {
 	let yes = "(set-info :status sat)\n"
 		+ head
 		+ "(assert (= (+ x y z) 11))\n(assert (= (+ x y) 7))\n(check-sat)\n"
-	println(f"sum at least 14, each pair at most 7: {logic::sv_line_stats(no, "new", false)}")
-	println(f"sum 11, x + y = 7: {logic::sv_line_stats(yes, "new", false)}")
+	println(f"sum at least 14, each pair at most 7: {logic::sv_line_stats(no.clone(), "new", false)}")
+	println(f"sum 11, x + y = 7: {logic::sv_line_stats(yes.clone(), "new", false)}")
+	println(f"covers, sum at least 14: {logic::sv_line_stats(no, "new:pb=off", false)}")
+	println(f"covers, sum 11, x + y = 7: {logic::sv_line_stats(yes, "new:pb=off", false)}")
 }

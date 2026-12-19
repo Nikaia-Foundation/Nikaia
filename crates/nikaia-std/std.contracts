@@ -7813,7 +7813,7 @@ compares = true
 orders = true
 copies = true
 # An instant moves by a span; two instants give the span between (#2122).
-operators = ["+ time::Duration", "- time::Duration", "- time::Instant"]
+operators = ["+ time::Duration", "- time::Duration", "- time::Instant -> time::Duration"]
 
 # **No `touches`**, the fail-closed answer: what a clock read orders against is
 # everything, because the point of it is to be read between two other things.

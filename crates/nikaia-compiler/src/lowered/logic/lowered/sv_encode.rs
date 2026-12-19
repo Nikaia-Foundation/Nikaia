@@ -114,16 +114,24 @@ pub struct SvEncoded {
     pub(crate) literals: i64,
     pub(crate) axioms: i64,
     pub(crate) covers: i64,
+    pub(crate) pb_lits: Vec<u32>,
+    pub(crate) pb_signs: Vec<i64>,
+    pub(crate) pb_all: bool,
+    pub(crate) order: Vec<Vec<u32>>,
+    pub(crate) domains: Vec<SvDomain>,
 }
+
+pub(crate) fn sv_encoded_none() -> SvEncoded { SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0, pb_lits: vec![], pb_signs: vec![], pb_all: false, order: vec![], domains: vec![] } }
 
 pub(crate) fn sv_encoded_shown(e: &SvEncoded) -> String {
     if e.literals == 0 && e.covers == 0 { return String::from(""); }
-    format!("enc:o{}a{}c{}", e.literals, e.axioms, e.covers)
+    let pb = if !e.pb_lits.is_empty() { format!("p{}", e.pb_lits.len() as i64) } else { String::from("") };
+    format!("enc:o{}a{}c{}{}", e.literals, e.axioms, e.covers, pb)
 }
 
-pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64, total: i64) -> Option<SvEncoded> {
+pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64, total: i64, pb: bool) -> Option<SvEncoded> {
     let domains = sv_domains(cnf);
-    let mut out = SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0 };
+    let mut out = sv_encoded_none();
     let mut wanted: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     wanted.reserve_in(domains.iter().size_hint().0, nikaia_std::block::place::Block); for _ in domains.iter() { wanted.push_in(false, nikaia_std::block::place::Block); }
     let mut a: i64 = 0;
@@ -177,9 +185,14 @@ pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64
     }
     lits.sort();
     lits.dedup();
+    let mut pb_all = pb;
+    let mut unit: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    if pb {
+        for _ in 0..unsafe { nikaia_std::proven::mul::<i64>(2, cnf.query.atoms.len() as i64) } { unit.push_in(false, nikaia_std::block::place::Block); }
+        for clause in cnf.query.clauses.iter() { if clause.len() == 1 && (*unsafe { nikaia_std::proven::read(&clause, (0) as usize) } as i64) < unit.len() as i64 { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut unit, (*nikaia_std::proven::read(&clause, (0) as usize) as i64) as usize, __nikaia_stored) }; } } }
+    }
     for l in lits.iter() {
         let l = *l;
-        if out.covers >= total { break; }
         let at = (l / 2u32) as i64;
         if at < cnf.definition.len() as i64 && *unsafe { nikaia_std::proven::read(&cnf.definition, (at) as usize) } { continue; }
         let atom = (&cnf.query.atoms[nikaia_std::index::at(at)]);
@@ -190,6 +203,16 @@ pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64
             SvRel::Eq => vec![1, -1],
             SvRel::Lt => vec![],
         };
+        if pb && (l as i64) < unit.len() as i64 && *unsafe { nikaia_std::proven::read(&unit, (l as i64) as usize) } && sv_encode_two_valued(&b.row, &order) {
+            for s in signs.iter() {
+                let s = *s;
+                out.pb_lits.push(l);
+                out.pb_signs.push(s);
+            }
+            continue;
+        }
+        pb_all = false;
+        if out.covers >= total { continue; }
         for s in signs.iter() {
             let s = *s;
             let room = unsafe { nikaia_std::proven::sub::<i64>(total, out.covers) };
@@ -199,7 +222,19 @@ pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64
             for clause in made.iter() { out.clauses.push(clause.clone()); }
         }
     }
+    out.pb_all = pb_all && !out.pb_lits.is_empty();
+    out.order = order;
+    out.domains = domains;
     Some(out)
+}
+
+#[inline(always)]
+pub(crate) fn sv_encode_two_valued(row: &SvRow, order: &[Vec<u32>]) -> bool {
+    for x in row.cols.iter() {
+        let x = *x;
+        if (*(&order[nikaia_std::index::at(x as i64)])).len() != 1 { return false; }
+    }
+    true
 }
 
 pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, domains: &[SvDomain], order: &[Vec<u32>], cap: i64) -> Option<Vec<SvClause>> {

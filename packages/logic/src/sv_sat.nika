@@ -86,7 +86,8 @@ pub struct SvSat {
 	watch_clause: Vec[Vec[u32]],
 	watch_blocker: Vec[Vec[u32]],
 	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
-	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`), or
+	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`),
+	/// `sv_pb_reason() - k` where constraint `k` did (`sv_pb.nika`), or
 	/// `-1`; the log entry of its unit clause at level zero or `-1`.
 	value: Vec[i64],
 	level: Vec[i64],
@@ -112,6 +113,9 @@ pub struct SvSat {
 	/// The XOR constraints and their Gauss-Jordan matrices
 	/// (`sv_xor.nika`, ADR-solver-xor-v1); empty without XORs.
 	pub gauss: SvGauss,
+	/// The pseudo-Boolean constraints (`sv_pb.nika`, #4075); empty
+	/// without them.
+	pub pb: SvPb,
 }
 
 /// The variable of literal `l`.
@@ -195,6 +199,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		seen: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
+		pb: sv_pb(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
@@ -210,6 +215,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.place.push(-1)
 		s.phase.push(false)
 		s.seen.push(false)
+		s.pb.pos.push(0)
 		s.heap_insert(v)
 		v += 1
 	}
@@ -354,6 +360,7 @@ impl SvSat {
 		self.value[v] = if l % 2 == 0 { 1 } else { -1 }
 		self.level[v] = self.decision_level()
 		self.reason[v] = reason
+		self.pb.pos[v] = self.trail.len()
 		self.trail.push(l)
 		if self.decision_level() == 0 && reason >= 0 {
 			let mut hints: Vec[u32] = []
@@ -389,23 +396,38 @@ impl SvSat {
 		self.unit[v] = id as i64
 	}
 
-	/// Propagates the trail through the clauses and the XORs
-	/// (`sv_xor.nika`); the conflicting clause, or `-1` (also where an XOR
-	/// refuted the query: `refuted` says so).
+	/// Propagates the trail through the clauses, the pseudo-Boolean
+	/// constraints (`sv_pb.nika`) and the XORs (`sv_xor.nika`); the
+	/// conflicting clause, or `-1` (also where an XOR refuted the query:
+	/// `refuted` says so).
 	fn propagate(ref mut self) -> i64 {
-		if self.gauss.kind.len() == 0 {
+		if self.gauss.kind.len() == 0 && !self.pb.on {
 			return self.propagate_clauses()
 		}
+		self.pb.conflict = -1
 		while true {
 			let conflict = self.propagate_clauses()
 			if conflict >= 0 {
 				return conflict
 			}
+			if self.pb.on {
+				let found = self.pb_propagate()
+				if found >= 0 || self.refuted {
+					return found
+				}
+				if self.head < self.trail.len() {
+					continue
+				}
+				if self.gauss.kind.len() == 0 {
+					return -1
+				}
+			}
 			let found = self.xor_propagate()
 			if found >= 0 || self.refuted {
 				return found
 			}
-			if self.head >= self.trail.len() && self.xor_quiet() {
+			if self.head >= self.trail.len() && self.xor_quiet()
+				&& (!self.pb.on || self.pb.head >= self.trail.len()) {
 				return -1
 			}
 		}
@@ -552,7 +574,11 @@ impl SvSat {
 				break
 			}
 			c = self.reason[v]
-			if c < -1 {
+			if c <= sv_pb_reason() {
+				// Implied by a pseudo-Boolean constraint: its clause is
+				// written now.
+				c = self.pb_reason(v)
+			} else if c < -1 {
 				// Implied by an XOR row: its clause is written now.
 				c = self.xor_reason(v)
 			}
@@ -602,6 +628,9 @@ impl SvSat {
 		let start = self.limits[target]
 		if self.gauss.kind.len() > 0 {
 			self.xor_backjump(start, target)
+		}
+		if self.pb.on {
+			self.pb_backjump(start)
 		}
 		let mut at = self.trail.len() - 1
 		while at >= start {
@@ -715,7 +744,23 @@ impl SvSat {
 
 	/// Learns from the conflicting clause `conflict` above level zero: the
 	/// first-UIP clause, the backjump, its first literal assigned.
-	fn learn_conflict(ref mut self, conflict: i64) {
+	fn learn_conflict(ref mut self, found: i64) {
+		let mut conflict = found
+		if self.pb.cuts && self.pb.conflict >= 0 {
+			let k = self.pb.conflict
+			self.pb.conflict = -1
+			if self.pb_learn(k) {
+				self.bump = self.bump + self.bump / 19
+				if self.bump > 1152921504606846976 {
+					self.rescale()
+				}
+				return
+			}
+			self.pb.stats.fallbacks += 1
+			if conflict == sv_pb_lazy() {
+				conflict = self.pb_clause(k, 4294967295, self.trail.len())
+			}
+		}
 		let learned = self.analyze(conflict)
 		self.backjump(learned.level)
 		let id = self.book.log.learn(learned.lits.clone(), learned.hints)
@@ -1167,7 +1212,9 @@ fn sv_sat_test_work(s: ref SvSatStats) -> String {
 
 fn sv_sat_test_verdict(q: ref SvQuery, steps: ref SvSteps) -> String {
 	let v = sv_check(q, steps)
-	return if v.ok { f"accepted ({v.step} steps)" } else { f"rejected at step {v.step}: {v.reason}" }
+	return if v.ok { f"accepted ({v.step} steps)" } else {
+		f"rejected at step {v.step}: {v.reason}"
+	}
 }
 
 // How many clauses of `q` the model of `s` makes true.
@@ -1219,7 +1266,8 @@ fn sv_sat_test_run(name: String, q: ref SvQuery, mut s: SvSat, budget: i64) -> S
 			out = out + f"  sv_check: {sv_sat_test_verdict(q, s.book.log.steps)}\n"
 		},
 		SvSatAnswer::Sat => {
-			out = out + f"  model: {sv_sat_test_satisfied(q, s)} of {q.clauses.len()} clauses true\n"
+			out = out
+				+ f"  model: {sv_sat_test_satisfied(q, s)} of {q.clauses.len()} clauses true\n"
 		},
 		SvSatAnswer::Unknown => {},
 	}

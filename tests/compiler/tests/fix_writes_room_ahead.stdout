@@ -1,13 +1,13 @@
-dry run: TMP/main.nika:2: NK1385: replaced `String()` with `String(capacity: s.len())`
+dry run: TMP/main.nika:2: NK1385: replaced `String()` with `String(capacity: s.bytes.len())`
 --- TMP/main.nika
 +++ TMP/main.nika
 @@ -2,1 +2,1 @@
 -    let mut out = String()
-+    let mut out = String(capacity: s.len())
++    let mut out = String(capacity: s.bytes.len())
 unchanged after the dry run: true
-fix: TMP/main.nika:2: NK1385: replaced `String()` with `String(capacity: s.len())`
+fix: TMP/main.nika:2: NK1385: replaced `String()` with `String(capacity: s.bytes.len())`
 fn copied(s: String) -> String {
-    let mut out = String(capacity: s.len())
+    let mut out = String(capacity: s.bytes.len())
     for c in s.scalars {
         out.push(c)
     }
