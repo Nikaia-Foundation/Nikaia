@@ -763,7 +763,20 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	}
 	let found_field = declared[at]
 	let want: Ty = found_field.ty.clone()
-	bind(want, given, bound)
+	// **A text literal at a type variable the struct bounds by the
+	// program's own trait is the `String` its `impl` is for** (Part I: a
+	// text literal is a `String`; #3619), as at a call's argument.
+	let mut binding: Ty = given.clone()
+	let var = check_arguments_var_name(want)
+	if value != null && var != null {
+		let v: ref Expr = value ?? return true
+		if a_text_literal_expr(v)
+			&& check_arguments_a_bound_wants_string(state, world, f"{name} {{}}", var ?? "") {
+				state.facts.owned_texts.insert(id_of(v) as i64)
+				binding = string_ty()
+			}
+	}
+	bind(want, binding, bound)
 	// **A shorthand over a lambda an untyped `let` bound keeps it** before
 	// it is stored (#3248), as `P { f: g }` does.
 	if value == null {

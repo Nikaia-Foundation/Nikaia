@@ -466,7 +466,16 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     }
     let found_field = unsafe { nikaia_std::proven::read(&declared, (at) as usize) };
     let want: Ty = found_field.ty.clone();
-    bind(&want, &given, bound);
+    let mut binding: Ty = given.clone();
+    let var = check_arguments_var_name(&want);
+    if value.is_some() && var.is_some() {
+        let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if a_text_literal_expr(v) && check_arguments_a_bound_wants_string(&state, world, &format!("{} {{}}", name), nikaia_std::index::or(var.as_deref(), || "")) {
+            state.facts.owned_texts.insert(id_of(v) as i64);
+            binding = string_ty();
+        }
+    }
+    bind(&want, &binding, bound);
     if value.is_none() { check_core_a_kept_shorthand(state, world, host, &want, field, span); }
     if !want.is_a_view() {
         let to = format!("stored in `{}.{}`", name, field);
