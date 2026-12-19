@@ -2506,7 +2506,8 @@ struct ProjectDriveRustcStore {
 /// **The store's view of an invocation, where it has one** (ADR-021 D14):
 /// null where the outputs cannot be named from the arguments alone (an
 /// `-o`, an argument file, an `--emit` that names a path, a crate type
-/// whose files are not named for the target, a Windows target), or the key
+/// whose files are not named for the target, a Windows target, Kani's
+/// compiler with its goto models, #4122), or the key
 /// cannot be taken. Each null is a build without the store, never a failed one.
 fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 	host: ref H,
@@ -2562,7 +2563,15 @@ fn project_drive_rustc_outputs(
 	while k < args.len() {
 		let arg = args[k]
 		let next = if k + 1 < args.len() { args[k + 1] } else { "" }
-		if arg == "-o" || arg.starts_with("@") || arg.contains("windows") {
+		// **Kani's compiler writes a goto model per harness** beside the
+		// outputs named here (`*.symtab.out`, its metadata), which `cargo
+		// kani` then checks: a hit that put back only these left the models
+		// of the last Rust it compiled, so a weakened build's verdict stood
+		// for the normal one (#4122).
+		if arg == "-o"
+			|| arg.starts_with("@")
+			|| arg.contains("windows")
+			|| arg == "--kani-compiler" {
 			return null
 		}
 		if arg == "--out-dir" {

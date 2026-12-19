@@ -1591,7 +1591,7 @@ pub(crate) fn project_drive_rustc_outputs(args: &[String], toolchain: &str) -> O
     while k < args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };
         let next = if unsafe { nikaia_std::proven::add::<i64>(k, 1) } < args.len() as i64 { unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } } else { "" };
-        if arg == "-o" || arg.starts_with('@') || arg.contains("windows") { return None; }
+        if arg == "-o" || arg.starts_with('@') || arg.contains("windows") || arg == "--kani-compiler" { return None; }
         if arg == "--out-dir" { out_dir = nikaia_std::block::Text::from(next.to_string()).into_either(); } else if arg == "--crate-name" { name = nikaia_std::block::Text::from(next.to_string()); } else if arg == "--target" { target = nikaia_std::block::Text::from(next.to_string()).into_either(); } else if arg == "--crate-type" { for kind in next.split(',') { types.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } } else if arg == "--emit" { for kind in next.split(',') { kinds.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } } else if arg == "-C" && next.starts_with("extra-filename=") { extra = nikaia_std::index::or(next.strip_prefix("extra-filename="), || ""); } else if arg.starts_with("--out-dir=") { out_dir = nikaia_std::index::or(arg.strip_prefix("--out-dir="), || "").into_either(); } else if arg.starts_with("--target=") { target = nikaia_std::index::or(arg.strip_prefix("--target="), || "").into_either(); } else if arg.starts_with("--crate-type=") { for kind in nikaia_std::index::or(arg.strip_prefix("--crate-type="), || "").split(',') { types.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } } else if arg.starts_with("--emit=") { for kind in nikaia_std::index::or(arg.strip_prefix("--emit="), || "").split(',') { kinds.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } } else if arg.starts_with("-Cextra-filename=") { extra = nikaia_std::index::or(arg.strip_prefix("-Cextra-filename="), || ""); }
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
@@ -1798,8 +1798,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_115483 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_115483).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_115881 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_115881).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },
