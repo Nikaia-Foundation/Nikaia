@@ -21,7 +21,7 @@ fn sv_trim_made(step: ref SvStep) -> i64 {
 /// `n - 1`, so an input is not listed; the other entries, the splits' atoms
 /// and the extensions' columns are numbered again in their order. `null`
 /// where `log` names what it never made or ends without the empty clause.
-fn sv_trim(query: ref SvQuery, log: ref Vec[SvStep]) -> Vec[SvStep]? {
+fn sv_trim(query: ref SvQuery, log: ref SvSteps) -> Vec[SvStep]? {
 	let scan = sv_trim_scan(query, log) ?? return null
 	let keep = sv_trim_reach(log, scan) ?? return null
 	return sv_trim_renumber(query, log, keep, scan.end)
@@ -41,7 +41,7 @@ struct SvTrimScan {
 
 /// The forward pass of `sv_trim`; `null` where `log` names what it never
 /// made or ends without the empty clause.
-fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
+fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 	let atoms0 = query.atoms.len()
 	let columns0 = query.columns as i64
 	let mut first: Vec[i64] = []
@@ -54,7 +54,8 @@ fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
 	while at < log.len() {
 		first.push(entries)
 		first_atom.push(atoms)
-		let empty = match log[at] {
+		let step = log.at(at)
+		let empty = match step {
 			SvStep::Input(c) => {
 				let k = c as i64
 				if k >= query.clauses.len() {
@@ -79,7 +80,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
 			},
 			else => false,
 		}
-		entries += sv_trim_made(log[at])
+		entries += sv_trim_made(step)
 		if empty {
 			end = at
 			break
@@ -95,7 +96,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
 /// The backward pass of `sv_trim`: per step up to the end whether the empty
 /// clause reaches it; `null` where a kept step names what was not made
 /// before it.
-fn sv_trim_reach(log: ref Vec[SvStep], scan: ref SvTrimScan) -> Vec[bool]? {
+fn sv_trim_reach(log: ref SvSteps, scan: ref SvTrimScan) -> Vec[bool]? {
 	let end = scan.end
 		let mut need: Vec[bool] = []
 	while need.len() < scan.entries {
@@ -115,7 +116,7 @@ fn sv_trim_reach(log: ref Vec[SvStep], scan: ref SvTrimScan) -> Vec[bool]? {
 	}
 	let mut at = end
 	while at >= 0 {
-		let step = log[at]
+		let step = log.at(at)
 		let mut kept = at == end
 		let mut k = 0
 		while k < sv_trim_made(step) {
@@ -144,7 +145,7 @@ fn sv_trim_reach(log: ref Vec[SvStep], scan: ref SvTrimScan) -> Vec[bool]? {
 }
 
 /// The last pass of `sv_trim`: the kept steps up to `end`, renumbered.
-fn sv_trim_renumber(query: ref SvQuery, log: ref Vec[SvStep], keep: ref Vec[bool], end: i64) -> Vec[SvStep]? {
+fn sv_trim_renumber(query: ref SvQuery, log: ref SvSteps, keep: ref Vec[bool], end: i64) -> Vec[SvStep]? {
 	let atoms0 = query.atoms.len()
 	let columns0 = query.columns as i64
 	let mut at = 0
@@ -167,7 +168,7 @@ fn sv_trim_renumber(query: ref SvQuery, log: ref Vec[SvStep], keep: ref Vec[bool
 	let mut out: Vec[SvStep] = []
 	at = 0
 	while at <= end {
-		let step = log[at]
+		let step = log.at(at)
 		let made = sv_trim_made(step)
 		if !keep[at] {
 			// Never named by a kept step; numbered so the indices hold.

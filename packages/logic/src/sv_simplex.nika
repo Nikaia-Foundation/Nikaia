@@ -4378,7 +4378,7 @@ fn sv_real_test_half(reals: Vec[u32]) -> SvQuery {
 // Refuted by the split x <= 0 or x >= 1, each side by a Farkas sum.
 fn sv_real_test_split_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let s = log.split(sv_real_test_row([1], 0), sv_real_test_row([-1], 1))
@@ -4401,7 +4401,7 @@ fn sv_real_test_split_log(query: ref SvQuery) -> SvLog {
 // Refuted by rounding each bound: x <= 0 and x >= 1.
 fn sv_real_test_round_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let up = log.combine([SvSrc::Lit(sv_lit(0, false))], [1])
@@ -4432,7 +4432,7 @@ fn sv_real_test_empty() -> SvQuery {
 
 fn sv_real_test_empty_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: [], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
 	let a = log.input(0)
 	let b = log.input(1)
 	let f = log.farkas(
@@ -4674,8 +4674,8 @@ fn sv_cuts_test_run(
 			hints.push(c.id)
 			book.learn([], hints)
 			let steps = if how
-				== "" { book.log.steps.clone() } else { sv_cuts_test_broken(book.log.steps, how) }
-			let v = sv_check(query, steps)
+				== "" { book.log.steps.list() } else { sv_cuts_test_broken(book.log.steps.list(), how) }
+			let v = sv_check(query, sv_steps_of(steps))
 			let said = if v.ok { "checked" } else { f"rejected at {v.step}: {v.reason}" }
 			let label = if how == "" { kind.clone() } else { f"{kind}, {how}" }
 			out = out + f"  {label}: conflict, {work}; {sv_cuts_test_kinds(steps)}; {said}\n"

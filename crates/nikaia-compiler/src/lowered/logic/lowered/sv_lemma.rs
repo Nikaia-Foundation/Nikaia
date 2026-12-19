@@ -244,7 +244,7 @@ pub(crate) fn sv_lemma_query(arena: &TermArena, facts: &[i64], goal: i64, reals:
     sv_cnf_sorted(&work, &all, goal, reals, &mut why)
 }
 
-pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma<'_>], steps: &[SvStep]) -> Option<SvVerdict> {
+pub(crate) fn sv_lemma_check(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], lemmas: &[SvLemma<'_>], steps: &SvSteps) -> Option<SvVerdict> {
     let cnf = match sv_lemma_query(arena, facts, goal, reals, defs, lemmas) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(sv_check(&cnf.query, steps))
 }
