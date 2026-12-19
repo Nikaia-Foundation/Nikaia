@@ -1,0 +1,59 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/lowering/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 4 tests
+program "a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps" (tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika) ... FAILED
+program "a_name_function_build_holds_only_what_it_reaches" (tests/a_name_function_build_holds_only_what_it_reaches.nika) ... ok
+program "a_small_copys_self_is_lowered_by_value" (tests/a_small_copys_self_is_lowered_by_value.nika) ... ok
+program "shape_walk_called_by_a_generic_method" (tests/shape_walk_called_by_a_generic_method.nika) ... ok
+
+failures:
+
+--- program "a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps" (tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika)
+2 0 7
+8 3
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:11:11
+    |
+ 11 | \t\tText => k.len(),
+    |           ^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:17:10
+    |
+ 17 | \tlet s = K::name.len()
+    |          ^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:19:11
+    |
+ 19 | \t\tText => k.len(),
+    |           ^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 3 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+9c2465a51 The walk cache key hashes each file of a package once, not once per keyed file
+a203277ab Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ba1738a1d A small copy's read-only self is taken by value by one rule, the checker's
+a22c29c25 A name function's build-time program holds only what it reaches
+d9896d4ec Known defect: a name function's build-time program holds items only a word of it names
+6abdd2949 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e4625ae49 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ca948fdf5 A method of a generic type handing its parameter to a shape walk is copied per type
+98dcef0bb A copy per type does not warn of a parameter only the arms it drops read
+
+Briefs and reports of this batch (docs/briefs/lowering/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/lowering/issue-4127.md
+/home/user/Nikaia/docs/briefs/lowering/issue-4127.md.report.md
