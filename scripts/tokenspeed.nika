@@ -76,8 +76,8 @@ fn ts_div(num: i64, den: i64) -> i64 {
 fn ts_commas(n: i64) -> String throws {
     let s = f"{n}"
     let mut out: String = ""
-    for i in 0..<s.len() {
-        if i > 0 && (s.len() - i) % 3 == 0 { out = out + "," }
+    for i in 0..<s.bytes.len() {
+        if i > 0 && (s.bytes.len() - i) % 3 == 0 { out = out + "," }
         out = out + s.bytes[i..<i + 1].text()
     }
     return out
@@ -124,7 +124,7 @@ fn ts_at(s: ref String, i: i64) -> scalar {
 fn ts_unescape(s: String) -> String throws {
     let mut out: String = ""
     let mut i = 0
-    let n = s.len()
+    let n = s.bytes.len()
     while i < n {
         let at = s.bytes.find('\\' as u8; from: i) ?? -1
         if at < 0 || at + 1 >= n {
@@ -147,7 +147,7 @@ fn ts_value(line: String, marker: String) -> String throws {
     let found = line.find(marker.clone()) ?? return ""
     let start = line.before(found.end).bytes.len()
     let mut j = start
-    while j < line.len() {
+    while j < line.bytes.len() {
         let q = line.bytes.find('"' as u8; from: j) ?? -1
         if q < 0 { break }
         let mut slashes = 0
@@ -159,7 +159,7 @@ fn ts_value(line: String, marker: String) -> String throws {
         if slashes % 2 == 0 { return ts_unescape(line.bytes[start..<q].text()) }
         j = q + 1
     }
-    return ts_unescape(line.bytes[start..<line.len()].text())
+    return ts_unescape(line.bytes[start..<line.bytes.len()].text())
 }
 
 // The integer after `marker`; 0 if absent.
@@ -167,7 +167,7 @@ fn ts_int(line: String, marker: String) -> i64 throws {
     let found = line.find(marker.clone()) ?? return 0
     let start = line.before(found.end).bytes.len()
     let mut j = start
-    while j < line.len() && ts_digit(ts_at(line, j)) { j += 1 }
+    while j < line.bytes.len() && ts_digit(ts_at(line, j)) { j += 1 }
     return text::parse_i64(line.bytes[start..<j].text()) ?? 0
 }
 
@@ -183,7 +183,7 @@ fn ts_days(y: i64, m: i64, d: i64) -> i64 {
 
 // "2026-10-25T18:48:05.812Z" in milliseconds since the epoch; 0 if malformed.
 fn ts_millis(s: String) -> i64 throws {
-    if s.len() < 20 { return 0 }
+    if s.bytes.len() < 20 { return 0 }
     let y = text::parse_i64(s.bytes[0..<4].text()) ?? 0
     let mo = text::parse_i64(s.bytes[5..<7].text()) ?? 0
     let d = text::parse_i64(s.bytes[8..<10].text()) ?? 0
@@ -194,7 +194,7 @@ fn ts_millis(s: String) -> i64 throws {
     if s.bytes[19..<20].text() == "." {
         let mut digits: String = ""
         let mut j = 20
-        while j < s.len() && ts_digit(ts_at(s, j)) {
+        while j < s.bytes.len() && ts_digit(ts_at(s, j)) {
             digits = digits + s.bytes[j..<j + 1].text()
             j += 1
         }
@@ -207,7 +207,7 @@ fn ts_millis(s: String) -> i64 throws {
 // Every `[\w./-]+\.\w+` in the text: the file names a `git add` lists.
 fn ts_words(s: String) -> Vec[String] throws {
     let mut found: Vec[String] = []
-    let n = s.len()
+    let n = s.bytes.len()
     let mut i = 0
     while i < n {
         if !ts_path_char(ts_at(s, i)) {
@@ -241,7 +241,7 @@ fn ts_words(s: String) -> Vec[String] throws {
 fn ts_find_or(s: String, needle: String, none: i64) -> i64 {
     let found = s.find(needle.clone()) ?? return none
     let at = s.before(found.start).bytes.len()
-    if at + needle.len() > 500 { return none }
+    if at + needle.bytes.len() > 500 { return none }
     return at
 }
 
@@ -338,8 +338,8 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
         let after = (cmd.split("git add").collect()[1].clone()).split("&&").collect()[0].clone()
         for w in ts_words(after) { files.push(w.clone()) }
     }
-    let full = if name.starts_with("agent-") { f"{name.bytes[6..<name.len()].text()}" } else { f"{name}" }
-    let id = f"{full.bytes[0..<(if full.len() < 6 { full.len() } else { 6 })].text()}"
+    let full = if name.starts_with("agent-") { f"{name.bytes[6..<name.bytes.len()].text()}" } else { f"{name}" }
+    let id = f"{full.bytes[0..<(if full.bytes.len() < 6 { full.bytes.len() } else { 6 })].text()}"
     return TsAgent {
         id: id,
         full: full,
@@ -403,7 +403,7 @@ fn ts_gone_in(a: ref TsAgent, root: String) -> i64 throws {
         let parts = line.split(" ").collect()
         let h = parts[0].clone()
         let subj = line.strip_prefix(parts[0].clone() + " " + parts[1].clone() + " ") ?? ""
-        let mut mine = subj.contains(a.full.bytes[0..<(if a.full.len() < 6 { a.full.len() } else { 6 })].text())
+        let mut mine = subj.contains(a.full.bytes[0..<(if a.full.bytes.len() < 6 { a.full.bytes.len() } else { 6 })].text())
         if !mine {
             for n in ts_git(root, ["show", "--format=", "--name-only", h.clone()]).split_whitespace() {
                 if a.files.contains(n.clone()) { mine = true }
@@ -459,7 +459,7 @@ fn ts_version(subject: String) -> String throws {
         let found = subject.find("0.0."; from: from) ?? break
         let at = subject.before(found.start).bytes.len()
         let mut j = at + 4
-        while j < subject.len() && ts_digit(ts_at(subject, j)) { j += 1 }
+        while j < subject.bytes.len() && ts_digit(ts_at(subject, j)) { j += 1 }
         if j > at + 4 { return f"{subject.bytes[at..<j].text()}" }
         // No `0.0.` starts inside one that no digit follows.
         from = found.end

@@ -132,7 +132,7 @@ fn main() throws {
 		let size = if which == "large" { 10000000 } else { 1000 }
 		out.push_str("[\n")
 		let mut id = 0
-		while out.len() < size {
+		while out.bytes.len() < size {
 			if id > 0 {
 				out.push_str(",\n")
 			}

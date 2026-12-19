@@ -8,7 +8,7 @@ use std::fs
 use std::path
 
 fn shown(name: String) -> i64 {
-    return name.len()
+    return name.bytes.len()
 }
 
 fn main() throws {

@@ -174,7 +174,7 @@ enum RecursiveTypesGuardExpr {
 fn recursive_types_owned(e: RecursiveTypesGuardExpr) -> String {
     return match e {
         RecursiveTypesGuardExpr::Add(RecursiveTypesGuardExpr::Num(_n), _b) if _n == 0 => "zero",
-        RecursiveTypesGuardExpr::Add(RecursiveTypesGuardExpr::Name(s), _b) if s == "x" || s.len() > 3 => f"named {s}",
+        RecursiveTypesGuardExpr::Add(RecursiveTypesGuardExpr::Name(s), _b) if s == "x" || s.bytes.len() > 3 => f"named {s}",
         RecursiveTypesGuardExpr::Add(_a, _b) => "add",
         else => "leaf",
     }
@@ -247,7 +247,7 @@ enum RecursiveTypesToken { Word(String), Count(i64), End }
 
 fn recursive_types_weight(t: RecursiveTypesToken) -> i64 {
     return match t {
-        RecursiveTypesToken::Word(w) => w.len() as i64,
+        RecursiveTypesToken::Word(w) => w.bytes.len() as i64,
         RecursiveTypesToken::Count(n) => n,
         RecursiveTypesToken::End => 0,
     }

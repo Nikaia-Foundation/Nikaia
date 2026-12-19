@@ -38,6 +38,6 @@ fn main() throws {
         all.push_str("\n")
     }
     let digest = hash::sha256_hex(all.bytes().collect())
-    println(f"lowered.rs names a digest: {named.len() == 64}")
+    println(f"lowered.rs names a digest: {named.bytes.len() == 64}")
     println(f"it is the committed set's: {named == digest}")
 }

@@ -22,8 +22,8 @@ fn f(n: i64) -> String throws {
 }
 
 fn g(s: String) -> i64 throws {
-    if s.len() == 0 { throw High::Empty }
-    return s.len()
+    if s.is_empty() { throw High::Empty }
+    return s.bytes.len()
 }
 
 fn run(n: i64) -> i64 throws {

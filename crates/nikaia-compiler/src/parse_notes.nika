@@ -173,7 +173,7 @@ fn first_sentence(text: ref String) -> Vec[String] {
 			quoted = !quoted
 		} else if c[at] == '.' && !quoted && at + 1 < c.len() && c[at + 1] == ' ' {
 			let rest = slice(c, at + 1, c.len()).trim().clone()
-			if rest.len() == 0 {
+			if rest.is_empty() {
 				return [slice(c, 0, at + 1)]
 			}
 			return [slice(c, 0, at + 1), rest]

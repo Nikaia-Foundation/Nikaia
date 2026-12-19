@@ -28,7 +28,7 @@ fn reserved_elsewhere(name: ref String) -> String? {
 fn nearest_name(name: ref String, among: ref Vec[String]) -> String? sync {
 	let mut best: String? = null
 	let mut best_distance = -1
-	let mut longest = name.len()
+	let mut longest = name.bytes.len()
 	if longest < 1 {
 		longest = 1
 	}
@@ -143,7 +143,7 @@ fn brace_groups(text: ref String) -> Vec[String] {
 				group.push(c[at])
 				at += 1
 			}
-			if closed && group.trim().len() > 0 {
+			if closed && !group.trim().is_empty() {
 				found.push(group)
 			}
 		}
@@ -244,7 +244,7 @@ fn boxed_member(owner: ref String, at: i64, field: ref String) -> String {
 	if at >= 0 {
 		return f"{owner}#{at}"
 	}
-	if field.len() > 0 {
+	if !field.is_empty() {
 		return f"{owner}.{field}"
 	}
 	return owner.clone()

@@ -1,0 +1,172 @@
+// The package's bounds proof, planned (ADR-prover-found-facts-v1 D4, D11;
+// ADR-prover-graph-v1 D9, #4040): which files are walked for their found
+// returns, which are proved, in which waves and order, and what each file
+// takes from the others. `contracts::panics::infer` (Rust) follows the plan
+// with the platform calls that hold the build's state (ADR-platform-layer-v1).
+
+use std::collections
+
+/// **The plan of a package's bounds proof** (#4040).
+pub struct BoundsPlan {
+	/// Of each file, whether it is proved.
+	pub proving: Vec[bool],
+	/// The files whose functions' returns are found before any file is
+	/// proved (ADR-prover-found-facts-v1 D4, #3840), in file order.
+	pub finding: Vec[i64],
+	/// The waves (ADR-prover-found-facts-v1 D11, #1402): every file of each,
+	/// each handed what the earlier waves' calls proved of it.
+	pub waves: Vec[Vec[i64]],
+	/// Of each wave, the files proved, the largest first, so no core is left
+	/// with a long file at the end.
+	pub proved: Vec[Vec[i64]],
+}
+
+/// **What a file is handed of the other files before any is proved**:
+/// their candidates its calls are asked about (`foreign`) and the found
+/// returns of their functions (`returns`, ADR-prover-found-facts-v1 D4).
+pub struct BoundsHanded {
+	pub foreign: Vec[DerivedFunction],
+	pub returns: collections::BTreeMap[String, BoundsReturns],
+}
+
+/// The names of a file's free functions: those another file may call by
+/// name alone, whose found returns it reads (#3840).
+pub fn bounds_free_functions(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, .. } => {
+				if receiver != null {
+					continue
+				}
+				let named = name ?? continue
+				out.push(words.resolve(named).clone())
+			},
+			else => {},
+		}
+	}
+	out
+}
+
+/// **The plan** (#4040): of each file its candidates offered to the others
+/// (`bounds_offered`), what it names (`BoundsBeside`), its free functions
+/// (`bounds_free_functions`) and its size in items; `worth` are the files
+/// the panics walk finds worth proving. A file that calls another file's
+/// private function is proved even where it is not worth it, as its
+/// lowering would prove it. Walked for their returns are the files proved
+/// and those that declare a name another file says, when there are two
+/// files or more.
+pub fn bounds_package_plan(
+	offered: ref Vec[Vec[DerivedFunction]],
+	besides: ref Vec[ref BoundsBeside],
+	free: ref Vec[Vec[String]],
+	worth: ref Vec[i64],
+	sizes: ref Vec[i64],
+) -> BoundsPlan {
+	let n = besides.len()
+	let mut proving: Vec[bool] = []
+	for at in 0..<n {
+		proving.push(worth.contains(at) || derived_asks(offered, besides[at], at))
+	}
+	let mut finding: Vec[i64] = []
+	if n > 1 {
+		for at in 0..<n {
+			if proving[at] || bounds_package_said(free, besides, at) {
+				finding.push(at)
+			}
+		}
+	}
+	let waves = derived_waves(offered, besides)
+	let mut proved: Vec[Vec[i64]] = []
+	for wave in waves {
+		let mut order: Vec[i64] = []
+		for at in wave {
+			if at < proving.len() && proving[at] {
+				order.push(at)
+			}
+		}
+		order.sort_by_key(fn(at) { 0 - sizes[at] })
+		proved.push(order)
+	}
+	BoundsPlan { proving, finding, waves, proved }
+}
+
+/// Whether another file than `at` says one of `at`'s free functions.
+fn bounds_package_said(
+	free: ref Vec[Vec[String]],
+	besides: ref Vec[ref BoundsBeside],
+	at: i64,
+) -> bool {
+	for name in free[at] {
+		for other in 0..<besides.len() {
+			if other != at
+				&& (besides[other].called.contains(name) || besides[other].names.contains(name)) {
+				return true
+			}
+		}
+	}
+	false
+}
+
+/// **What file `at` is handed before any file is proved** (#4040): the
+/// other files' candidates, and the returns the other files found of a
+/// name only one file finds (a call is resolved by its name, so a name two
+/// files find has none). `founds` holds each file's found returns, `null`
+/// for a file not walked.
+pub fn bounds_package_handed(
+	offered: ref Vec[Vec[DerivedFunction]],
+	founds: ref Vec[BoundsFound?],
+	at: i64,
+) -> BoundsHanded {
+	let mut foreign: Vec[DerivedFunction] = []
+	for other in 0..<offered.len() {
+		if other != at {
+			for function in offered[other] {
+				foreign.push(function.clone())
+			}
+		}
+	}
+	let mut said: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for one in founds {
+		let found = one ?? continue
+		for (name, _) in found.returns {
+			said.insert(name.clone(), (said.get(name) ?? 0) + 1)
+		}
+	}
+	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for other in 0..<founds.len() {
+		if other == at {
+			continue
+		}
+		let found = founds[other] ?? continue
+		for (name, one) in found.returns {
+			if (said.get(name) ?? 0) == 1 {
+				returns.insert(name.clone(), one.clone())
+			}
+		}
+	}
+	BoundsHanded { foreign, returns }
+}
+
+/// **What file `at` takes of the calls the earlier waves proved**
+/// (ADR-prover-found-facts-v1 D11, #1402): `derived_taken` over the other
+/// files and their reports (`null` for a file not proved yet).
+pub fn bounds_package_taken(
+	offered: ref Vec[Vec[DerivedFunction]],
+	besides: ref Vec[ref BoundsBeside],
+	reports: ref Vec[collections::BTreeMap[String, Vec[String]]?],
+	at: i64,
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut others: Vec[ref BoundsBeside] = []
+	let mut heard: Vec[collections::BTreeMap[String, Vec[String]]?] = []
+	for other in 0..<besides.len() {
+		if other != at {
+			others.push(besides[other])
+			heard.push(reports[other]?.clone())
+		}
+	}
+	derived_taken(offered[at], others, heard)
+}

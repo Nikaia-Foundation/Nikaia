@@ -5,7 +5,7 @@ struct Holder { name: String }
 fn kept(h: ref Holder) -> i64 {
     let mut x: String = f"n{1}"
     x = h.name
-    return x.len()
+    return x.bytes.len()
 }
 
 fn main() throws {

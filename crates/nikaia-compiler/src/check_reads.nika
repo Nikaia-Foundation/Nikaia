@@ -296,6 +296,16 @@ impl CheckState {
 				// **A view of a vector is the vector** (ADR-279 D8, ADR-377,
 				// #3084): a described type that copies does so whatever its
 				// arguments, `simd::Fixed[u8, 4]` as `simd::Fixed`.
+				// **A view of an `Array[T, N]` of numbers is the array** (#4097),
+				// as Rust's `[u8; 4]` copies: `let mut out = o` over a part of a
+				// lent `self` holds the bytes, and `E::V4(o)` hands them on.
+				if view && name == "Array" && args.len() == 2 {
+					let counted = match args[1] {
+						Ty::Count(_) => true,
+						else => false,
+					}
+					return counted && a_copy_by_value(args[0])
+				}
 				if view {
 					let contract = world.library.types[name] ?? return false
 					return contract.copies

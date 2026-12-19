@@ -822,7 +822,7 @@ pub(crate) fn tier_part_index(field: &str) -> i64 {
     if field.is_empty() { return -1; }
     let mut at: i64 = 0;
     for c in field.chars() {
-        if c < '0' || c > '9' || field.len() > 4 { return -1; }
+        if c < '0' || c > '9' || field.as_bytes().len() > 4 { return -1; }
         at = at * 10 + (unsafe { nikaia_std::proven::sub::<i64>(c as i64, 48) });
     }
     at
@@ -5170,6 +5170,7 @@ pub(crate) fn items_kinds(items: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn field_kinds(expr: &Expr, base: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+    walk.read_here = true;
     let whole = tier_expr(base, ask, walk);
     let place = place_of(expr, ask, walk);
     if place.is_none() {

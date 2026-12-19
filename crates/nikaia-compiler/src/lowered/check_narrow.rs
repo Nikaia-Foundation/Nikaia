@@ -416,7 +416,7 @@ pub(crate) fn check_narrow_turn_ends(state: &mut CheckState) {
 
 pub(crate) fn check_narrow_label(lost: &CheckLost) -> CheckLabel {
     let text: String = if lost.handed { String::from("handed over `mut` here, after the test") } else { String::from("assigned here, after the test") };
-    CheckLabel { span: Span { start: u32::try_from(lost.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(lost.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + u32::try_from(lost.written.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(lost.written.to_string()), text, main: false }
+    CheckLabel { span: Span { start: u32::try_from(lost.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(lost.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + u32::try_from(lost.written.as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(lost.written.to_string()), text, main: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,0 +1,19 @@
+// A `comptime?` parameter is a run-time value in the function as written
+// (ADR-specialization-1 D3): where only a build-time value is allowed, it is
+// refused.
+fn four(comptime n: i64) -> i64 {
+	return n * 4
+}
+
+fn twice(comptime? n: i64) -> i64 {
+	comptime m = n * 2
+	return m
+}
+
+fn thrice(comptime? n: i64) -> i64 {
+	return four(n) - n
+}
+
+fn main() throws {
+	println(f"{twice(3)} {thrice(3)}")
+}

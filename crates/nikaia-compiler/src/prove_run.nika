@@ -534,6 +534,7 @@ pub fn prove_outside(
 	state.outside.operand_valued = first.operand_valued
 	state.outside.starts = first.starts
 	state.outside.unstarted = first.unstarted
+	state.outside.empties = first.empties
 	let bound = program.items.len() + 2
 	for _ in 0..<bound {
 		let found = prover_outside(program, words, own, library, state, holes_of)
@@ -542,6 +543,7 @@ pub fn prove_outside(
 			&& found.operand_valued.len() == state.outside.operand_valued.len()
 			&& found.starts == state.outside.starts
 			&& found.unstarted == state.outside.unstarted
+			&& found.empties == state.outside.empties
 		state.outside = found
 		if settled {
 			break

@@ -78,7 +78,7 @@ fn kept_functions_run(p: KeptFunctionsParser) -> i64 throws {
 
 test "a kept function that may fail is propagated" {
     let p = KeptFunctionsParser { parse: fn(t) {
-        let n = t.len() as i64
+        let n = t.bytes.len() as i64
         n
     } }
     let n = kept_functions_run(p) catch { 0 }
@@ -101,7 +101,7 @@ test "a kept function travels into a task" {
 struct KeptFunctionsTools { double: fn(i64) -> i64 sync, measure: fn(String) -> i64 sync }
 
 fn kept_functions_double(x: i64) -> i64 { return x * 2 }
-fn kept_functions_measure(text: String) -> i64 { return text.len() as i64 }
+fn kept_functions_measure(text: String) -> i64 { return text.bytes.len() as i64 }
 
 test "a named function is kept as the closure that calls it" {
     let t = KeptFunctionsTools { double: kept_functions_double, measure: kept_functions_measure }

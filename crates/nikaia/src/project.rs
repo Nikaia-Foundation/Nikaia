@@ -2907,7 +2907,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         checked.findings
     }
 
-    fn unproved_checks(&self, source: &str) -> Vec<check::Finding> {
+    fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<check::Finding> {
         match &*self.facts.borrow() {
             Some(facts) => crate::bounds_report::unproved(
                 self.parsed,
@@ -2916,6 +2916,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 facts,
                 self.own,
                 &self.library,
+                refuses,
             ),
             None => Vec::new(),
         }
@@ -2938,6 +2939,14 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             &self.foreign.moved,
         );
         found.extend(crate::foreign::own_rust(self.parsed, &self.foreign.own));
+        // A trait of a described crate its description lacks (ADR-rust-traits-v1 D2).
+        found.extend(nikaia_compiler::foreign::foreign_traits_refused(
+            &self.parsed.program,
+            &self.parsed.interner,
+            &self.foreign.declared,
+            &self.foreign.described,
+            &self.foreign.descriptions,
+        ));
         found
     }
 
@@ -5090,19 +5099,38 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         Ok(out)
     }
 
-    fn check_libraries(&self, at: i64, own: &[PathBuf]) -> HostResult<Vec<String>> {
-        let members = self.members.borrow();
-        let member = &members[at as usize];
-        self.held((|| {
-            let declared = crate::libraries::declared(own)?;
-            crate::libraries::named_both_ways(
-                &member.name,
-                &member.root.join("nikaia.toml"),
-                member.manifest.libraries(),
-                &declared,
-            )?;
-            crate::libraries::link_flags(&member.name, member.manifest.libraries())
-        })())
+    /// **The libraries the `extern` blocks of `own` name**, each with the
+    /// first file naming it (ADR-324 D2): a read of the parsed tree, which
+    /// stays with the parser (#557); the checks are `libraries.nika`'s.
+    fn extern_libraries(&self, own: &[PathBuf]) -> BTreeMap<String, PathBuf> {
+        let mut out = BTreeMap::new();
+        for source in own {
+            let Ok(text) = std::fs::read_to_string(source) else {
+                continue;
+            };
+            // **A file that does not parse names nothing here**: the lowering
+            // of the same file is what says why, in its own words.
+            let Ok(parsed) = crate::parser::parse_to_ast(&text) else {
+                continue;
+            };
+            for item in &parsed.program.items {
+                if let crate::ast::Item::Extern {
+                    library: Some(name),
+                    ..
+                } = &item.node
+                {
+                    out.entry(name.clone()).or_insert_with(|| source.clone());
+                }
+            }
+        }
+        out
+    }
+
+    fn library_entries(&self, at: i64) -> BTreeMap<String, String> {
+        self.members.borrow()[at as usize]
+            .manifest
+            .libraries()
+            .clone()
     }
 
     fn write_ledgers(&self, at: i64, locked: bool) -> HostResult<()> {

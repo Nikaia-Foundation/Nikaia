@@ -20,7 +20,8 @@ nightly toolchain and no extra system libraries are needed.
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-`rustup` reads the channel from `rust-toolchain.toml` and installs it on first use.
+`rustup` reads the channel from `rust-toolchain.toml` and installs it on first use. To build
+with one particular Rust version instead, see [Building with a chosen Rust version](rust-version.md).
 
 ## 1. Build the compiler
 
@@ -201,6 +202,7 @@ is answered as before.
 * [The prover](prover.md): what the compiler proves today, where it stops, and what is planned.
 * [The command line](command-line.md): `main`'s parameters, options, `--help`.
 * [Grammars and parsers](grammars.md): describing a text format and parsing it.
+* [Building with a chosen Rust version](rust-version.md): `rust-toolchain.toml`, `cargo +V`, the oldest supported Rust.
 * [Specification, Part I](../docs/specification/10-nikaia-light.md): the full rules.
 * [Specification, Part II](../docs/specification/20-nikaia-advance.md): concurrency,
   parallelism and grammars.

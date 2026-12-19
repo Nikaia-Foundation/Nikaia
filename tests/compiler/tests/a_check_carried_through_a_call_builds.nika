@@ -27,6 +27,6 @@ fn r(n: i64) -> i64 {
 }
 
 fn main() throws {
-	let n = "12".len() as i64
+	let n = "12".bytes.len() as i64
 	println(f"{h(1)} {h(n)} {guarded(0)} {r(0)}")
 }

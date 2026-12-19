@@ -3,7 +3,7 @@
 /// The literal fitted every type it met, so this was accepted and became
 /// Rust that did not compile; it is refused as the mismatch it is.
 fn width(c: scalar) -> i64 {
-	return f"{c}".len()
+	return f"{c}".bytes.len()
 }
 
 fn main() throws {

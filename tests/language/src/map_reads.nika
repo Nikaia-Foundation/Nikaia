@@ -272,7 +272,7 @@ struct MapReadsSpan {
 
 fn map_reads_pick(spans: collections::BTreeMap[String, MapReadsSpan], name: String) -> i64 {
     let mut chosen = MapReadsSpan { lo: 0, hi: 0 }
-    if name.len() > 1 {
+    if name.bytes.len() > 1 {
         chosen = spans[name] ?? return -1
     }
     return chosen.hi - chosen.lo

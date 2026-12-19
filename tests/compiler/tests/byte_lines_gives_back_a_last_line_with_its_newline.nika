@@ -1,0 +1,13 @@
+// A filter over `io::byte_lines()` that writes the newline back only where
+// `line.ended` says one ended the line gives its input back byte for byte:
+// here one whose last line ends in a newline (ADR-byte-lines-v1 D1, #4068).
+use std::io
+
+fn main() throws {
+    for line in io::byte_lines() {
+        print(line.bytes)
+        if line.ended {
+            print("\n")
+        }
+    }
+}

@@ -9,7 +9,7 @@ struct W { s: String }
 fn take(s: String) -> i64 {
 	let mut held: Vec[String] = []
 	held.push(s)
-	return held[0].len() as i64
+	return held[0].bytes.len() as i64
 }
 
 fn make() -> String {
@@ -58,7 +58,7 @@ fn main() throws {
 	println(kept.len() + ys.len())
 	// the clone in one branch, a read in a later statement
 	let u = make()
-	if u.len() > 2 {
+	if u.bytes.len() > 2 {
 		println(take(u.clone()))
 	}
 	println(u)

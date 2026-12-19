@@ -378,7 +378,7 @@ impl EmitState {
 		let contract = emit_type_contract(self.own_contracts, world.library, owner) ?? return []
 		let mut out: Vec[(String, String, Ty)] = []
 		for field in contract.fields {
-			if field.default.len() != 0 {
+			if !field.default.is_empty() {
 				out.push((field.name.clone(), field.default.clone(), field.ty.clone()))
 			}
 		}

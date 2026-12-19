@@ -1327,7 +1327,10 @@ fn untrusted(library: ref Ledger, name: ref String) -> bool {
 /// `starts` holds, by function, where every value it hands back starts
 /// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not outside,
 /// a parameter's position where it may start as the argument there does;
-/// `unstarted` the functions one value of which starts otherwise.
+/// `unstarted` the functions one value of which starts otherwise;
+/// `empties` those one value of which may be the empty text, which starts
+/// nothing, so a join a call of one leads starts with what follows it (D18
+/// item 1, #3576).
 pub struct ProverOutside {
 	pub results: collections::BTreeMap[String, String],
 	pub fields: collections::BTreeMap[String, String],
@@ -1339,6 +1342,7 @@ pub struct ProverOutside {
 	pub operand_valued: collections::BTreeSet[String],
 	pub starts: collections::BTreeMap[String, i64],
 	pub unstarted: collections::BTreeSet[String],
+	pub empties: collections::BTreeSet[String],
 }
 
 impl ProverOutside {
@@ -1352,6 +1356,7 @@ impl ProverOutside {
 			operand_valued: collections::BTreeSet(),
 			starts: collections::BTreeMap(),
 			unstarted: collections::BTreeSet(),
+			empties: collections::BTreeSet(),
 		}
 	}
 
@@ -1435,6 +1440,7 @@ fn prover_outside(
 		operand_valued: collections::BTreeSet(),
 		starts: collections::BTreeMap(),
 		unstarted: collections::BTreeSet(),
+		empties: collections::BTreeSet(),
 	}
 	let leaving = ProverLeaving::of(program, own, words)
 	// One list of nodes and one of blocks for the whole walk (#3327).
@@ -1508,6 +1514,7 @@ fn prover_outside_function(
 					receiver != null,
 					here.clone(),
 					ret_type != null,
+					state.outside.empties.clone(),
 					words,
 				)
 				prover_outside_block(
@@ -1918,6 +1925,9 @@ fn prover_outside_result(
 		found.operand_valued.insert(key.clone())
 	}
 	found.started(key, prover_start(value, tainted, proof, words, library, state, holes_of))
+	if proof.ends_empty(value, words) {
+		found.empties.insert(key.clone())
+	}
 	let mut leads: collections::BTreeSet[i64] = collections::BTreeSet()
 	if !proof.proved(value, words, holes_of, leads) {
 		found.valued.insert(key.clone())
@@ -2178,6 +2188,10 @@ struct OutsideProof {
 	/// nothing: a value they head starts with what follows them (D18 item
 	/// 1, #2919).
 	empty: collections::BTreeSet[String],
+	/// The functions of the package one value of which may be the empty
+	/// text (`ProverOutside::empties`): a call of one starts nothing either
+	/// (#3576).
+	empty_calls: collections::BTreeSet[String],
 	/// The calls that never come back in this function (#2485).
 	leaving: ProverLeaving,
 	/// Whether the function hands back a value: only then is what starts
@@ -2217,6 +2231,7 @@ impl OutsideProof {
 		method: bool,
 		leaving: ProverLeaving,
 		returns: bool,
+		empty_calls: collections::BTreeSet[String],
 		words: ref winnow_grammar::InternerContext,
 	) -> OutsideProof {
 		let mut proof = OutsideProof {
@@ -2228,6 +2243,7 @@ impl OutsideProof {
 			operands: collections::BTreeSet(),
 			lists: collections::BTreeSet(),
 			empty: collections::BTreeSet(),
+			empty_calls: empty_calls,
 			leaving: leaving,
 			returns: returns,
 			trail: [],
@@ -2546,7 +2562,8 @@ impl OutsideProof {
 		}
 	}
 
-	/// Whether `value` is the empty text or a name bound to it (`empty`).
+	/// Whether `value` is the empty text, a name bound to it (`empty`) or a
+	/// call of a function that may hand it back (`empty_calls`, #3576).
 	fn starts_nothing(
 		ref self,
 		value: ref Expr,
@@ -2555,8 +2572,53 @@ impl OutsideProof {
 		if empty_text(value) {
 			return true
 		}
+		match value {
+			Expr::Call { func, .. } => return self.empty_calls.contains(outside_source_named(
+				func,
+				words,
+			) ?? ""),
+			else => {},
+		}
 		let name = raw_sink_name(value, words) ?? return false
 		return self.empty.contains(name)
+	}
+
+	/// **Whether `value`, handed back, may be the empty text** (#3576): it
+	/// starts nothing (`starts_nothing`), one value an `if`, a `match` or a
+	/// block ends in may be empty, or it joins two parts that may both be.
+	fn ends_empty(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+		if self.starts_nothing(value, words) {
+			return true
+		}
+		return match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let other = else_branch ?? return false
+				self.ends_empty_tail(then_branch, words) || self.ends_empty_tail(other, words)
+			},
+			Expr::Block(block, _) => self.ends_empty_tail(block, words),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if self.ends_empty(arm.body, words) {
+						return true
+					}
+				}
+				false
+			},
+			Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Add
+				&& self.ends_empty(lhs, words)
+				&& self.ends_empty(rhs, words),
+			else => false,
+		}
+	}
+
+	/// Whether the value `block` ends in may be the empty text (`ends_empty`).
+	fn ends_empty_tail(
+		ref self,
+		block: ref Block,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		let tail = tail_value_of(block) ?? return false
+		return self.ends_empty(tail, words)
 	}
 
 	/// Whether the part a value handed back starts with is proved: a `clean`

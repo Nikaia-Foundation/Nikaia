@@ -311,7 +311,7 @@ impl EmitState {
 						return false
 					}
 					let x = emit_any_name(world, parts[0].node) ?? ""
-					if x.len() == 0 {
+					if x.is_empty() {
 						return false
 					}
 					match parts[1].node {
@@ -704,7 +704,7 @@ fn emit_scan_function(
 	cond: ref String,
 ) -> String {
 	let mut out: Vec[String] = []
-	let taken = if params.len() > 0 { f", {params}" } else { "" }
+	let taken = if !params.is_empty() { f", {params}" } else { "" }
 	out.push("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n")
 	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{taken}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
 	out.push("where\n")

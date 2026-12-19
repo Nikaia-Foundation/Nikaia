@@ -4,11 +4,11 @@ name: Issues page
 # job reads the issues and their comments with its own token and keeps them in
 # one bundle on the branch `site-issues`, which `scripts/site-build.sh` expands
 # the site. The branch holds nothing else and one commit, replaced each run.
+# Once a night, not per issue event: the pages may be a day old (owner,
+# 2026-12-19).
 on:
-  issues:
-  issue_comment:
   schedule:
-    - cron: "41 * * * *"
+    - cron: "41 2 * * *"
   workflow_dispatch:
 
 # Only the newest state matters.

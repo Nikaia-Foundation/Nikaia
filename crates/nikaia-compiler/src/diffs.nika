@@ -22,10 +22,10 @@ pub fn changed_lines(ledger: ref String, committed: ref String) -> Vec[String] {
 			entry = line.clone()
 			named = ""
 		}
-		if line.len() == 0 || line.starts_with("#") || kept.contains(line) {
+		if line.is_empty() || line.starts_with("#") || kept.contains(line) {
 			continue
 		}
-		if entry.len() > 0 && entry != line {
+		if !entry.is_empty() && entry != line {
 			if named != entry {
 				out.push(f"  {entry}")
 				named = entry.clone()

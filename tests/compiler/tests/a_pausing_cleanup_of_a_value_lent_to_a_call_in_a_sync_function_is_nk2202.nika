@@ -23,7 +23,7 @@ fn take(r: Res) sync throws {
 }
 
 fn look(r: Res) sync throws {
-    let _n = r.name.len()
+    let _n = r.name.bytes.len()
 }
 
 fn made() sync throws {

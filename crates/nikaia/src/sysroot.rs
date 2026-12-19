@@ -848,7 +848,7 @@ fn lower_package_in_book(
         ledgers.push((name.clone(), ledger));
     }
     let packages: BTreeSet<String> = ledgers.iter().map(|(name, _)| name.clone()).collect();
-    let mut timer = Phases::from_env();
+    let mut timer = sysroot_cache::sysroot_phases_from_env();
     let (sizes, texts, parsed, beside) = read_tools_package(paths)?;
     timer.lap("parse");
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
@@ -895,15 +895,20 @@ fn lower_package_in_book(
     let mut kept_ledger = ledger_key
         .as_deref()
         .and_then(|key| cache.get(Some(key)))
-        .and_then(|text| ledger_from_cache(&text));
+        .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
+        .map(|kept| (kept.ledger, kept.provenance, kept.found));
     let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
     let (own, inferred, provenance, graphs, names) = loop {
         let from_cache = kept_ledger.is_some();
         let (inferred, provenance, found) = match kept_ledger.take() {
             Some(kept) => kept,
             None => {
-                let (inferred, checked) =
-                    crate::contracts::infer_package_parallel(&units, &proved_as, &library);
+                // Each question placed in its file (as `modules`, #2684):
+                // the book's rules seeds are read by their file (#3399).
+                let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
+                let (inferred, checked) = crate::proofs::with_units(files, || {
+                    crate::contracts::infer_package_parallel(&units, &proved_as, &library)
+                });
                 timer.lap("ledger");
                 // **The package's trust, asked once** (ADR-010 D9, #581): the
                 // join over all its files is one answer, and asking it per
@@ -922,7 +927,8 @@ fn lower_package_in_book(
                     .flat_map(|unit| crate::bounds::found_rows(unit))
                     .collect();
                 if let Some(key) = ledger_key.as_deref()
-                    && let Some(text) = ledger_to_cache(&inferred, provenance, &found)
+                    && let Some(text) =
+                        sysroot_cache::sysroot_ledger_text(&inferred, &provenance, &found)
                 {
                     cache.put(Some(key), &text);
                 }
@@ -1134,7 +1140,7 @@ fn lower_package_in_book(
     let mut texts: Vec<String> = Vec::new();
     let mut refused: Vec<String> = Vec::new();
     for ((path, _), (lowered, checking, emitting)) in paths.iter().zip(&parsed).zip(results) {
-        timer.file(path, checking, emitting);
+        timer.file(&path.to_string_lossy(), checking, emitting);
         match lowered {
             Ok((lowered, was_cached)) => {
                 *reused += usize::from(was_cached);
@@ -1172,113 +1178,6 @@ fn lower_package_in_book(
     timer.report();
     let proofs = None;
     Ok((Package { files, proofs }, inferred))
-}
-
-/// **A package's ledger and trust as the cache keeps them** (#3758): the
-/// trust on the first line, then the contract and its record as
-/// `nikaia.contracts` and `nikaia.derived` write them, then what the files
-/// do not hold, one entry a line: the parameters a function takes by value
-/// (`v`, `FnContract.by_value`), a function's lock (`l`, `code_locks`) and
-/// what it throws (`t`, `code_throws`); the three split by a NUL; then, after
-/// one more, what each function is found to return (`found`, #3840), a
-/// name and its row a line. Kept only where reading it back gives the same
-/// ledger.
-fn ledger_to_cache(
-    ledger: &crate::contracts::Ledger,
-    provenance: crate::contracts::Provenance,
-    found: &[(String, String)],
-) -> Option<String> {
-    let trust = match provenance {
-        crate::contracts::Provenance::Trusted => "trusted",
-        crate::contracts::Provenance::Untrusted => "untrusted",
-    };
-    let mut by_value = String::new();
-    for (name, contract) in &ledger.functions {
-        if !contract.by_value.is_empty() {
-            by_value.push_str(&format!("v\t{name}\t{}\n", contract.by_value.join(",")));
-        }
-    }
-    for (name, lock) in &ledger.code_locks {
-        let lock = match lock {
-            crate::contracts::Lock::No => "no",
-            crate::contracts::Lock::Holds => "holds",
-            crate::contracts::Lock::Undecided => "undecided",
-        };
-        by_value.push_str(&format!("l\t{name}\t{lock}\n"));
-    }
-    for (name, throws) in &ledger.code_throws {
-        by_value.push_str(&format!("t\t{name}\t{}\n", throws.join(",")));
-    }
-    let mut rows = String::new();
-    for (name, row) in found {
-        if name.contains(['\t', '\n', '\0']) || row.contains(['\n', '\0']) {
-            return None;
-        }
-        rows.push_str(&format!("{name}\t{row}\n"));
-    }
-    let text = format!(
-        "{trust}\n{}\0{}\0{by_value}\0{rows}",
-        ledger.render(),
-        ledger.render_derived()
-    );
-    let (back, _, read) = ledger_from_cache(&text)?;
-    (back == *ledger && read == found).then_some(text)
-}
-
-/// A package's ledger, trust and found returns, as the cache keeps them.
-type KeptLedger = (
-    crate::contracts::Ledger,
-    crate::contracts::Provenance,
-    Vec<(String, String)>,
-);
-
-/// [`ledger_to_cache`] read back; `None` for a text it did not write.
-fn ledger_from_cache(text: &str) -> Option<KeptLedger> {
-    let (trust, rest) = text.split_once('\n')?;
-    let provenance = match trust {
-        "trusted" => crate::contracts::Provenance::Trusted,
-        "untrusted" => crate::contracts::Provenance::Untrusted,
-        _ => return None,
-    };
-    let mut parts = rest.split('\0');
-    let (written, derived, by_value, rows) =
-        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-    let mut found = Vec::new();
-    for line in rows.lines() {
-        let (name, row) = line.split_once('\t')?;
-        found.push((name.to_text(), row.to_text()));
-    }
-    let mut ledger = nikaia_compiler::contracts_core::contracts_read_beside(
-        &written.to_text(),
-        Some(derived.to_text()),
-    )?;
-    for line in by_value.lines() {
-        let (kind, rest) = line.split_once('\t')?;
-        let (name, said) = rest.split_once('\t')?;
-        let list = || -> Vec<String> {
-            said.split(',')
-                .filter(|one| !one.is_empty())
-                .map(ToText::to_text)
-                .collect()
-        };
-        match kind {
-            "v" => ledger.functions.get_mut(name)?.by_value = list(),
-            "l" => {
-                let lock = match said {
-                    "no" => crate::contracts::Lock::No,
-                    "holds" => crate::contracts::Lock::Holds,
-                    "undecided" => crate::contracts::Lock::Undecided,
-                    _ => return None,
-                };
-                ledger.code_locks.insert(name.to_text(), lock);
-            }
-            "t" => {
-                ledger.code_throws.insert(name.to_text(), list());
-            }
-            _ => return None,
-        }
-    }
-    Some((ledger, provenance, found))
 }
 
 /// A file parsed with its `test` blocks as functions, their titles and the
@@ -1424,88 +1323,6 @@ impl std::fmt::Display for Package {
         self.files
             .iter()
             .try_for_each(|(name, text)| write!(out, "// --- {name} ---\n{text}"))
-    }
-}
-
-/// **Where `lower-std`'s time goes** (#667): with `NIKAIA_LOWER_TIMES` set,
-/// each phase's total and the slowest files of the per-file phases go to
-/// stderr, and each phase's end as a `lower-std~` line the moment it ends.
-/// Unset, it reads no clock.
-struct Phases {
-    on: bool,
-    last: Option<std::time::Instant>,
-    totals: Vec<(String, std::time::Duration)>,
-    files: Vec<(String, String, std::time::Duration)>,
-}
-
-impl Phases {
-    fn from_env() -> Phases {
-        let on = std::env::var_os("NIKAIA_LOWER_TIMES").is_some();
-        Phases {
-            on,
-            last: on.then(std::time::Instant::now),
-            totals: Vec::new(),
-            files: Vec::new(),
-        }
-    }
-
-    fn take(&mut self) -> Option<std::time::Duration> {
-        let now = std::time::Instant::now();
-        let spent = now - self.last?;
-        self.last = Some(now);
-        Some(spent)
-    }
-
-    fn add(&mut self, phase: &str, spent: std::time::Duration) {
-        match self.totals.iter_mut().find(|(name, _)| name == phase) {
-            Some((_, total)) => *total += spent,
-            None => self.totals.push((phase.to_text(), spent)),
-        }
-    }
-
-    fn lap(&mut self, phase: &str) {
-        if let Some(spent) = self.take() {
-            // The phase's end, as it happens (#1979): a mark to take a
-            // profiler's dump at (`callgrind_control -d`), where `report`
-            // prints only at the end. `gate.nika` logs no `lower-std~` line.
-            eprintln!("lower-std~ {phase} ended ({:.3}s)", spent.as_secs_f64());
-            self.add(phase, spent);
-        }
-    }
-
-    fn file(&mut self, path: &Path, checking: std::time::Duration, emitting: std::time::Duration) {
-        if !self.on {
-            return;
-        }
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        for (phase, spent) in [("check", checking), ("emit", emitting)] {
-            self.add(phase, spent);
-            self.files.push((phase.to_text(), name.to_text(), spent));
-        }
-    }
-
-    fn report(&mut self) {
-        if !self.on {
-            return;
-        }
-        for (phase, total) in &self.totals {
-            eprintln!("lower-std: {phase:<10} {:>9.3}s", total.as_secs_f64());
-        }
-        if self.totals.iter().any(|(phase, _)| phase == "check") {
-            eprintln!(
-                "lower-std: (check and emit are summed over the threads; files is the wall clock)"
-            );
-        }
-        self.files.sort_by_key(|file| std::cmp::Reverse(file.2));
-        for (phase, file, spent) in self.files.iter().take(25) {
-            eprintln!(
-                "lower-std:   {phase:<6} {file:<32} {:>8.3}s",
-                spent.as_secs_f64()
-            );
-        }
     }
 }
 

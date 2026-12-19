@@ -16,7 +16,7 @@ fn tether_keep_pick(rest: String) -> String {
     let mut inner: String = ""
     if rest.starts_with("a") {
         let args = tether_keep_cut(rest, 1)
-        if args.len() > 1 {
+        if args.bytes.len() > 1 {
             inner = args
         }
     }

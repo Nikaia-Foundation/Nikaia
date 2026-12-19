@@ -26,9 +26,9 @@ impl Tally {
     /// Counts the words of `text`, and hands back how many there are now.
     pub extern fn add(ref mut self, text: ref String) -> i64 sync {
         for word in text.split(" ") {
-            if word.len() > 0 {
+            if !word.is_empty() {
                 self.words = self.words + 1
-                if word.len() > self.longest.len() {
+                if word.bytes.len() > self.longest.bytes.len() {
                     self.longest = word.clone()
                 }
             }
@@ -41,7 +41,7 @@ impl Tally {
 pub extern fn each_word(text: ref String, each: fn(ref String, Case) -> bool sync) -> i64 sync {
     let mut seen = 0
     for word in text.split(" ") {
-        if word.len() > 0 {
+        if !word.is_empty() {
             seen = seen + 1
             if !each(word, case_of(word)) {
                 return seen

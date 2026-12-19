@@ -24,7 +24,7 @@ single file.
 The prover works on whole numbers. It reads comparisons built from `+`, `-`, a `*` by a
 constant and a `/` or `%` by a positive constant, joined with `&&`, `||` and `!`. The names in
 them may be parameters, `let` bindings, `let mut` bindings followed through each assignment,
-the `len()` of a list or text that does not change, and fields of a value that nothing can
+the `len()` of a list or the `bytes.len()` of text that does not change, and fields of a value that nothing can
 change while the claim is read. It knows which side of an `if` it is on, what a guard such as
 `return 0 if n < 0` has ruled out, the range a `for` walks, and every claim proved before.
 The full rule is Part III 14.2 of the specification.

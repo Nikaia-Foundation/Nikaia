@@ -103,7 +103,7 @@ pub(crate) fn sysroot_length(read: &mut Vec<u8>, n: i64) { for i in 0..8 { read.
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sysroot_part(read: &mut Vec<u8>, text: &str) {
-    sysroot_length(read, text.len() as i64);
+    sysroot_length(read, text.as_bytes().len() as i64);
     for b in text.bytes() { read.push(b); }
 }
 
@@ -244,6 +244,7 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     sysroot_part(&mut read, &format!("{:?}", own.traits));
     sysroot_part(&mut read, &format!("{:?}", own.implementations));
     if !own.trait_params.is_empty() || !own.impl_keys.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_params, own.impl_keys)); }
+    if !own.trait_types.is_empty() || !own.impl_types.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_types, own.impl_types)); }
     for at in 0..names.len() as i64 {
         sysroot_part(&mut read, unsafe { nikaia_std::proven::read(&names, (at) as usize) });
         sysroot_part(&mut read, (&wholes[nikaia_std::index::at(at)]));
@@ -626,3 +627,184 @@ pub(crate) fn sysroot_seed_takes(name: &std::path::Path, tags: &[String]) -> boo
     true
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SysrootKeptLedger {
+    pub ledger: Ledger,
+    pub provenance: Provenance,
+    pub found: Vec<(String, String)>,
+}
+
+pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(String, String)]) -> Option<String> {
+    let mut by_value: String = String::from("");
+    for (name, contract) in ledger.functions.iter() { if !contract.by_value.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("v\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.by_value.join(",")))); } }
+    for (name, lock) in ledger.code_locks.iter() {
+        let lock = *lock;
+        let said = match lock {
+            Lock::No => "no",
+            Lock::Holds => "holds",
+            Lock::Undecided => "undecided",
+        };
+        by_value += ::core::convert::AsRef::<str>::as_ref(&format!("l\t{}\t{}\n", name, said));
+    }
+    for (name, failing) in ledger.code_throws.iter() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("t\t{}\t{}\n", name, nikaia_std::block::Text::from(failing.join(",")))); }
+    let mut rows: String = String::from("");
+    for (name, row) in found.iter() {
+        if name.contains("\t") || name.contains("\n") || name.contains("\0") || row.contains("\n") || row.contains("\0") { return None; }
+        rows += ::core::convert::AsRef::<str>::as_ref(&format!("{}\t{}\n", name, row));
+    }
+    let text = format!("{}\n{}\0{}\0{}\0{}", provenance.as_str(), ledger_text(ledger), derived_text(ledger), by_value, rows);
+    let back = match sysroot_ledger_read(&text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if back.ledger == *ledger && back.found == *found { return Some(text); }
+    None
+}
+
+pub fn sysroot_ledger_read(text: &str) -> Option<SysrootKeptLedger> {
+    let (trust, rest) = match text.split_once("\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let provenance = match AsRef::<str>::as_ref(&trust) {
+        "trusted" => Provenance::Trusted,
+        "untrusted" => Provenance::Untrusted,
+        _ => return None,
+    };
+    let parts: Vec<&str> = rest.split("\0").collect::<Vec<_>>();
+    if parts.len() < 4 { return None; }
+    let mut found: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let parts = parts;
+    for line in nikaia_std::text::text_lines(unsafe { nikaia_std::proven::read(&parts, (3) as usize) }) {
+        let (name, row) = match line.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => return None };
+        found.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(row.to_string())));
+    }
+    let mut ledger = match contracts_read_beside(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for line in nikaia_std::text::text_lines(unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) {
+        let (kind, after) = match line.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let (name, said) = match after.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let list: Vec<String> = said.split(',').filter(|&one| { !one.is_empty() }).map(|one| { nikaia_std::block::Text::from(one.to_string()) }).collect::<Vec<_>>();
+        match AsRef::<str>::as_ref(&kind) {
+            "v" => {
+                let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                contract.by_value = list;
+            },
+            "l" => {
+                let lock = match AsRef::<str>::as_ref(&said) {
+                    "no" => Lock::No,
+                    "holds" => Lock::Holds,
+                    "undecided" => Lock::Undecided,
+                    _ => return None,
+                };
+                ledger.code_locks.insert(nikaia_std::block::Text::from(name.to_string()), lock);
+            },
+            "t" => { ledger.code_throws.insert(nikaia_std::block::Text::from(name.to_string()), list); },
+            _ => { return None; },
+        }
+    }
+    Some(SysrootKeptLedger { ledger, provenance, found })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SysrootPhases {
+    pub(crate) on: bool,
+    pub(crate) last: Option<time::Instant>,
+    pub(crate) totals: Vec<(String, time::Duration)>,
+    pub(crate) files: Vec<(String, String, time::Duration)>,
+}
+
+pub fn sysroot_phases_from_env() -> SysrootPhases {
+    let on = env::var("NIKAIA_LOWER_TIMES").is_some();
+    SysrootPhases { on, last: if on { Some(time::now()) } else { None }, totals: vec![], files: vec![] }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sysroot_seconds(spent: time::Duration) -> f64 { spent.in_nanos() as f64 / 1000000000.0 }
+
+impl SysrootPhases {
+    pub(crate) fn take(&mut self) -> Option<time::Duration> {
+        let last = match self.last { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let now = time::now();
+        self.last = Some(now);
+        Some(now.since(last))
+    }
+    pub(crate) fn add(&mut self, phase: String, spent: time::Duration) {
+        match self.totals.iter().position(|total| { total.0 == phase }).map(|at| at as i64) {
+            None => { self.totals.push((phase, spent)); },
+            Some(at) => { (*unsafe { nikaia_std::proven::slot(&mut self.totals, (at) as usize) }).1 = nikaia_std::time::SpanPlus::plus((&self.totals[nikaia_std::index::at(at)]).1, spent); },
+        }
+    }
+    pub fn lap(&mut self, phase: &str) {
+        let spent = match self.take() { Some(__nikaia_value) => __nikaia_value, None => return };
+        match nikaia_std::io::eprintln(format_args!("lower-std~ {} ended ({}s)", nikaia_std::text::escape_control(&format!("{}", phase)), nikaia_std::text::escape_control(&format!("{:.3}", sysroot_seconds(spent))))) {
+            Ok(_) => {},
+            Err(_error) => { },
+        };
+        self.add(nikaia_std::block::Text::from(phase.to_string()), spent);
+    }
+    pub fn file(&mut self, path: &str, checking: time::Duration, emitting: time::Duration) {
+        if !self.on { return; }
+        let name: String = match path.rsplit_once('/') {
+            None => nikaia_std::block::Text::from(path.to_string()),
+            Some(cut) => nikaia_std::block::Text::from(cut.1.to_string()),
+        };
+        self.add(String::from("check"), checking);
+        self.files.push((String::from("check"), nikaia_std::block::Text::from(name.to_string()), checking));
+        self.add(String::from("emit"), emitting);
+        self.files.push((String::from("emit"), name, emitting));
+    }
+    pub fn report(&mut self) {
+        if !self.on { return; }
+        for (phase, total) in self.totals.iter() {
+            let total = *total;
+            match nikaia_std::io::eprintln(format_args!("lower-std: {} {}s", nikaia_std::text::escape_control(&format!("{:<10}", phase)), nikaia_std::text::escape_control(&format!("{:>9.3}", sysroot_seconds(total))))) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+        }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.totals.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |total| { total.0 == "check" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            match nikaia_std::io::eprintln(format_args!("lower-std: (check and emit are summed over the threads; files is the wall clock)")) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+        }
+        self.files.sort_by(|a, b| { std::cmp::Ord::cmp(&b.2, &a.2) });
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.files.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = 25; for __nikaia_item in __nikaia_cursor {
+            if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let (phase, file, spent) = __nikaia_item; let spent = *spent;
+            match nikaia_std::io::eprintln(format_args!("lower-std:   {} {} {}s", nikaia_std::text::escape_control(&format!("{:<6}", phase)), nikaia_std::text::escape_control(&format!("{:<32}", file)), nikaia_std::text::escape_control(&format!("{:>8.3}", sysroot_seconds(spent))))) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+        } } } }
+    }
+}
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let entry = "[fn.\"take\"]\nsignature = \"(a: String, b: i64) -> i64\"\n";
+    let mut ledger = nikaia_std::index::or(contracts_read_beside(&format!("{}\n{}", ledger_text(&Ledger::blank()), entry), None), || Ledger::blank());
+    if !(ledger.functions.contains_key("take")) { nikaia_std::abort::assertion_failed("assert(ledger.functions.contains_key(\"take\"))", None, &[]) };
+    let take = match nikaia_std::index::get_mut(&mut ledger.functions, "take") { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    take.by_value = vec![String::from("a")];
+    ledger.code_locks.insert(String::from("Pool.run"), Lock::No);
+    ledger.code_locks.insert(String::from("Pool.stop"), Lock::Holds);
+    ledger.code_locks.insert(String::from("Pool.wait"), Lock::Undecided);
+    ledger.code_throws.insert(String::from("Pool.run"), vec![String::from("IoError"), String::from("ParseError")]);
+    let found: Vec<(String, String)> = vec![(String::from("parse"), String::from("0..10")), (String::from("size"), String::from("1..2"))];
+    let text = nikaia_std::index::or(sysroot_ledger_text(&ledger, &Provenance::Untrusted, &found), || "".into());
+    if !(text.starts_with("untrusted\n")) { nikaia_std::abort::assertion_failed("assert(text.starts_with(\"untrusted\\n\"))", None, &[]) };
+    let back = sysroot_ledger_read(&text);
+    if !(back.is_some()) { nikaia_std::abort::assertion_failed("assert(back != null)", None, &[("back", (&&nikaia_std::abort::Operand(&(back))).shown()), ]) };
+    let kept = nikaia_std::index::or(back, || SysrootKeptLedger { ledger: Ledger::blank(), provenance: Provenance::Trusted, found: vec![] });
+    if !(kept.ledger == ledger) { nikaia_std::abort::assertion_failed("assert(kept.ledger == ledger)", None, &[("kept.ledger", (&&nikaia_std::abort::Operand(&(kept.ledger))).shown()), ("ledger", (&&nikaia_std::abort::Operand(&(ledger))).shown()), ]) };
+    if !(kept.provenance == Provenance::Untrusted) { nikaia_std::abort::assertion_failed("assert(kept.provenance == Provenance::Untrusted)", None, &[("kept.provenance", (&&nikaia_std::abort::Operand(&(kept.provenance))).shown()), ("Provenance::Untrusted", (&&nikaia_std::abort::Operand(&(Provenance::Untrusted))).shown()), ]) };
+    if !(kept.found == found) { nikaia_std::abort::assertion_failed("assert(kept.found == found)", None, &[("kept.found", (&&nikaia_std::abort::Operand(&(kept.found))).shown()), ("found", (&&nikaia_std::abort::Operand(&(found))).shown()), ]) };
+    let tabbed: Vec<(String, String)> = vec![(String::from("a\tb"), String::from("row"))];
+    if !(sysroot_ledger_text(&ledger, &Provenance::Trusted, &tabbed).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)", None, &[("sysroot_ledger_text(ledger, Provenance::Trusted, tabbed)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_text(&ledger, &Provenance::Trusted, &tabbed)))).shown()), ]) };
+    if !(text.contains("v\ttake\ta\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"v\\ttake\\ta\\n\"))", None, &[]) };
+    let unknown = nikaia_std::block::Text::from(text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n"));
+    if !(unknown != text) { nikaia_std::abort::assertion_failed("assert(unknown != text)", None, &[("unknown", (&&nikaia_std::abort::Operand(&(unknown))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
+    if !(sysroot_ledger_read(&unknown).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_read(unknown) == null)", None, &[("sysroot_ledger_read(unknown)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_read(&unknown)))).shown()), ]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn sysroot_cache_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("sysroot_cache::a_kept_ledger_reads_back_as_it_was_written", __nikaia_test_0),
+    ]
+}

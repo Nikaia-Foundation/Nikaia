@@ -1,0 +1,52 @@
+// Known defect: A view of a struct field first bound to a local is not kept (#3603)
+struct Doc {
+	tag: String,
+}
+
+struct Maybe {
+	tag: String?,
+}
+
+fn made(w: String) -> String sync {
+	return f"<{w}>"
+}
+
+// A plain `let` over the field, then a view of it handed back.
+fn item(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	let x = d.tag
+	return x.strip_prefix("<")
+}
+
+// The same through a `?? return null` over an optional field.
+fn maybe(w: String) -> String? {
+	let d = Maybe { tag: made(w) }
+	let s = d.tag ?? return null
+	return s.strip_prefix("<")
+}
+
+// A view of the bound field, bound once more before it is handed back.
+fn twice(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	let x = d.tag
+	let y = x.strip_prefix("<") ?? return null
+	return y
+}
+
+// The field moved out under a `let mut`, grown, then a view of it.
+fn grown(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	let mut x = d.tag
+	x.push_str("!")
+	return x.strip_prefix("<")
+}
+
+fn main() throws {
+	let all = ["!a", "!bbb"]
+	for w in all {
+		println(item(w) ?? "none")
+		println(maybe(w) ?? "none")
+		println(twice(w) ?? "none")
+		println(grown(w) ?? "none")
+	}
+}

@@ -1,0 +1,23 @@
+// An impl fixes each associated type its trait declares, and only those
+// (ADR-associated-types-v1 D2, #4113): `NK1396` for the one left out and for
+// the one the trait does not declare.
+
+trait Source {
+	type Item
+	fn first(ref self) -> Self.Item
+}
+
+struct Digits {
+	n: i64,
+}
+
+impl Source for Digits {
+	type Token = i64
+	fn first(ref self) -> i64 {
+		return self.n
+	}
+}
+
+fn main() throws {
+	println(Digits { n: 7 }.first())
+}

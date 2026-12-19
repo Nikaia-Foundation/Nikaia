@@ -7,8 +7,8 @@ use std::io
 
 fn main() throws {
     let all: Vec[String] = io::lines().collect()
-    let long: Vec[String] = io::lines().filter(fn(l) { l.len() > 3 }).collect()
+    let long: Vec[String] = io::lines().filter(fn(l) { l.bytes.len() > 3 }).collect()
     let copies: Vec[String] = io::lines().cloned().collect()
-    let lengths: Vec[i64] = io::lines().map(fn(l) { l.len() }).collect()
+    let lengths: Vec[i64] = io::lines().map(fn(l) { l.bytes.len() }).collect()
     println(f"{all.len()} {long.len()} {copies.len()} {lengths.len()}")
 }

@@ -49,7 +49,7 @@ fn write(path: String, text: String) throws {
 // The compiler: `$NIKAIA`, else a release build of the repository's own.
 fn toolchain(repo: String) -> String throws {
 	let exe = sh("echo ${NIKAIA:-}").stdout.trim().clone()
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	must(
 		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
 		"the compiler's release build",

@@ -1,0 +1,15 @@
+// **A list at the end of a grammar action is the rule's `Array[T, N]`**
+// (#4097), as a function's last value is: `-> { [a, b] }` in a rule that
+// returns `Array[u8, 2]` was refused, "This action builds `Vec[u8]`" (NK1104).
+grammar Pair {
+	rule WS = "" -> { }
+	entry rule pair -> Array[u8, 2] = a:dec[u8](digit+) "," b:dec[u8](digit+) eof -> { [a, b] }
+}
+
+fn main() throws {
+	let got = Pair::pair("12,34") catch {
+		println("refused")
+		return
+	}
+	println(f"{got[0]} {got[1]}")
+}

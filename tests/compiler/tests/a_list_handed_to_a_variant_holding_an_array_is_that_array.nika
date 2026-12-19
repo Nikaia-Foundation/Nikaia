@@ -1,0 +1,19 @@
+// **A list written into a variant's part that holds an `Array[T, N]` is
+// that array** (#4097), as one handed to a parameter or a field is:
+// `Ip::V4([a, 2, 3, 4])` lowered a `List` and rustc refused it (NK1343).
+enum Ip {
+	V4(Array[u8, 4]),
+	V6(Array[u8, 16]),
+}
+
+fn made(a: u8) -> Ip sync {
+	return Ip::V4([a, 2, 3, 4])
+}
+
+fn main() throws {
+	match made(1) {
+		Ip::V4(o) => println(f"{o[0]} {o[3]}"),
+		Ip::V6(o) => println(f"{o[15]}"),
+	}
+	println(f"{Ip::V6([7; 16]) == Ip::V6([7; 16])}")
+}

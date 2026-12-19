@@ -469,8 +469,8 @@ fn check_core_value_of[H: CheckHost](
 			check_core_expr_escapes(state, host, text, span)
 			check_core_expr_char_scalars(state, host, text, span)
 			let value = host.decoded(text) ?? ""
-			if value.scalars.count() == 1 && value.len() > 1 {
-				state.flow.wide_chars.insert(id_of(expr) as i64, (value.len(), span.clone()))
+			if value.scalars.count() == 1 && value.bytes.len() > 1 {
+				state.flow.wide_chars.insert(id_of(expr) as i64, (value.bytes.len(), span.clone()))
 			}
 			check_core_expr_named("scalar")
 		},
@@ -691,16 +691,13 @@ fn check_core_value_of[H: CheckHost](
 			inner,
 			span,
 		),
-		Expr::Binary { op, lhs, rhs, span: at, .. } => check_reflect_compared(
-			state,
-			world,
-			expr,
-			op,
-			lhs,
-			rhs,
-			at,
-		)
-			?? check_core_ops_binary(state, world, host, op, lhs, rhs, at, span),
+		Expr::Binary { op, lhs, rhs, span: at, .. } => {
+			let ty = check_reflect_compared(state, world, expr, op, lhs, rhs, at)
+				?? check_core_ops_binary(state, world, host, op, lhs, rhs, at, span)
+			// `s.len() == 0` is `s.is_empty()` (`NK1383`, #1608).
+			state.a_text_length_compared(world, op, lhs, rhs, at)
+			ty
+		},
 		Expr::Cast { expr: inner, ty, .. } => check_core_cast(state, world, host, inner, ty, span),
 		Expr::Tuple(parts, _) => check_core_tuple(state, world, host, parts, span),
 		Expr::ListLit { items, .. } => check_core_list_literal(state, world, host, items, span),
@@ -1427,7 +1424,7 @@ fn check_core_expr_unary[H: CheckHost](
 			if found.is_open_integer() {
 				Ty::OpenInteger
 			} else if integer_named(value) != null
-				|| (check_simd_kind(value).len() > 0 && !check_simd_float_vector(value)) {
+				|| (!check_simd_kind(value).is_empty() && !check_simd_float_vector(value)) {
 					value
 				} else if found.fits(boolean) {
 					boolean

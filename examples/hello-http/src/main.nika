@@ -65,7 +65,7 @@ fn serve(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: 
     http::listen(at) fn(request) {
         let path = request.path()
         if request.method() == http::Method::Post {
-            let size = request.body().len()
+            let size = request.body().bytes.len()
             return http::Response::text(f"you sent {size} bytes")
         }
         // A missing value is not an empty string: `?name=` gives "" and no

@@ -10,7 +10,7 @@ pub(crate) fn text_key(expr: &Expr) -> i64 { id_of(expr) as i64 }
 pub(crate) fn literal_is_a_byte(written: &str) -> bool {
     if a_high_byte(written).is_some() { return true; }
     let text = match decoded(written) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    (text.chars().count() as i64) == 1 && text.len() == 1
+    (text.chars().count() as i64) == 1 && text.as_bytes().len() == 1
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

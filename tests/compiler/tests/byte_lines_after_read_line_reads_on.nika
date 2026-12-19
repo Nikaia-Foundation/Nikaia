@@ -7,6 +7,6 @@ fn main() throws {
     let first = io::read_line() ?? "none"
     println(f"read_line: {first}")
     for raw in io::byte_lines() {
-        println(f"byte_lines: {raw.text()} ({raw.len()} bytes)")
+        println(f"byte_lines: {raw.bytes.text()} ({raw.bytes.len()} bytes)")
     }
 }

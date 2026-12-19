@@ -1892,12 +1892,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& ty == null
 		&& check_core_stmt_a_mut_view_of_a_struct_field(state, world, names, shape, value, found)
 	// **A `let` over a part of a tuple a lending walk hands is a view of
-	// it** (#2597), as the lowering binds it: nothing is handed over.
+	// it** (#2597), as the lowering binds it: nothing is handed over. A part
+	// that copies is read out of it (`let spent = each.1` over a
+	// `Vec[(String, i64)]`), as a `for (n, spent)` head binds it.
 	let over_a_walked_tuple = !mutable
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.a_part_of_a_tuple_a_walk_lends(world, value)
+		&& state.takes_away(world, found)
 	// **A `let` over a part of something lent is a view of it** (Part I 6.5,
 	// ADR-views-v5 D5, #2903): `let want = w.1` of a `for` over a `ref` list,
 	// `let d = p.data` of a `ref` parameter or of a `let` over a place. Text
@@ -4890,7 +4893,10 @@ fn check_core_stmt_for[H: CheckHost](
 		// `for v in arena.variable_ids(id)` over a `ref Vec[i64]` reads each
 		// number out of the view, as a walk over the place would.
 		let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable
-		let copied = (lent || lent_by_a_call)
+		// **A part of a lent tuple that copies is read out of it too**: `for
+		// (n, k) in xs.iter()` over a `Vec[(String, i64)]` binds `&i64`
+		// below, and `one(k)` wants the number.
+		let copied = (lent || lent_by_a_call || parts_of_a_lent_item)
 			&& !mut_view
 			&& name != "_"
 			&& a_copy_by_value(element)
@@ -4910,7 +4916,7 @@ fn check_core_stmt_for[H: CheckHost](
 			}),
 			else => false,
 		}
-		let declared_copy = lent
+		let declared_copy = (lent || parts_of_a_lent_item)
 			&& !mut_view
 			&& name != "_"
 			&& !copied
@@ -5363,7 +5369,7 @@ fn check_core_stmt_jump(mut state: CheckState, word: ref String, span: ref Span)
 	// **A `continue` after an error that ends the sequence** (ADR-loop-failure-v2
 	// D8, `NK2706`): no next element is there to read.
 	if word == "continue" && state.flow.ended_at > 0 && state.flow.ended_at == state.flow.loops {
-		let reads_on = if state.flow.resuming_names.len() > 0 {
+		let reads_on = if !state.flow.resuming_names.is_empty() {
 			f"only {state.flow.resuming_names} lets it read on"
 		} else {
 			"no error of its step lets it read on"
@@ -7910,7 +7916,7 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 	while at < count {
 		match block.stmts[at].node {
 			Stmt::Let { names, value, .. } => {
-				if names.len() == 1 && check_core_box_site(state, world, value).len() > 0 {
+				if names.len() == 1 && !check_core_box_site(state, world, value).is_empty() {
 					let name = f"{world.words.resolve(names[0])}"
 					let mut reason: String = if check_core_view_list_bound_once(
 						world,
@@ -7920,7 +7926,7 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 						"its name is bound again in this block"
 					}
 					let mut later = at + 1
-					while later < count && reason.len() == 0 {
+					while later < count && reason.is_empty() {
 						reason = check_core_tree_stays_in_stmt(
 							state,
 							world,
@@ -7943,7 +7949,7 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 						rest += 1
 					}
 					for (key, site) in sites {
-						if reason.len() == 0 {
+						if reason.is_empty() {
 							state.facts.placed_in_block.insert(key)
 							check_core_place_in_turn(state, key)
 							if state.facts.placed_in_turn.contains(key) {
@@ -8057,7 +8063,7 @@ fn check_core_box_site(
 			let members = state.facts.boxed_members.get(owner) ?? return ""
 			for field in fields {
 				let named = f"{world.words.resolve(field.name)}"
-				let member = if variant.len() > 0 { boxed_member(variant, -1, named) } else {
+				let member = if !variant.is_empty() { boxed_member(variant, -1, named) } else {
 					named
 				}
 				if members.contains(member) {
@@ -8088,7 +8094,7 @@ fn check_core_box_sites_built(
 	mut sites: Vec[(i64, String)],
 ) sync {
 	let site = check_core_box_site(state, world, expr)
-	if site.len() == 0 {
+	if site.is_empty() {
 		return
 	}
 	sites.push((check_core_box_site_key(expr), site))
@@ -8146,7 +8152,7 @@ fn check_core_box_sites_outside(
 	reason: ref String,
 ) sync {
 	let site = check_core_box_site(state, world, expr)
-	if site.len() > 0 && !state.facts.box_sites.contains_key(check_core_box_site_key(expr)) {
+	if !site.is_empty() && !state.facts.box_sites.contains_key(check_core_box_site_key(expr)) {
 		state.facts.box_sites.insert(
 			check_core_box_site_key(expr),
 			f"{function}: `{site}` outside: {reason}",
@@ -8154,7 +8160,7 @@ fn check_core_box_sites_outside(
 	}
 	match expr {
 		Expr::Call { func, args, .. } => {
-			let inner = if site.len() > 0 { reason } else { "it is handed on as a value" }
+			let inner = if !site.is_empty() { reason } else { "it is handed on as a value" }
 			check_core_box_sites_outside(state, world, func, function, inner)
 			for arg in args {
 				check_core_box_sites_outside(state, world, arg, function, inner)
@@ -8179,7 +8185,7 @@ fn check_core_box_sites_outside(
 			}
 		},
 		Expr::StructLit { fields, .. } => {
-			let inner = if site.len() > 0 { reason } else { "it is moved into a value" }
+			let inner = if !site.is_empty() { reason } else { "it is moved into a value" }
 			for field in fields {
 				check_core_box_sites_outside(state, world, field.value ?? continue, function, inner)
 			}
@@ -8238,20 +8244,20 @@ fn check_core_tree_stays_in_stmt(
 				check_core_tree_rebuilt(state, world, value, name)
 			} else {
 				let at_target = check_core_tree_stays_in(state, world, target, name)
-				if at_target.len() > 0 { at_target } else {
+				if !at_target.is_empty() { at_target } else {
 					check_core_tree_stays_in(state, world, value, name)
 				}
 			}
 		},
 		Stmt::For { iter, body, .. } => {
 			let over = check_core_tree_stays_in(state, world, iter, name)
-			if over.len() > 0 { over } else {
+			if !over.is_empty() { over } else {
 				check_core_tree_stays_in_block(state, world, body, name)
 			}
 		},
 		Stmt::While { cond, body } => {
 			let asked = check_core_tree_stays_in(state, world, cond, name)
-			if asked.len() > 0 { asked } else {
+			if !asked.is_empty() { asked } else {
 				check_core_tree_stays_in_block(state, world, body, name)
 			}
 		},
@@ -8269,7 +8275,7 @@ fn check_core_tree_stays_in_block(
 ) -> String sync {
 	for stmt in block.stmts {
 		let reason = check_core_tree_stays_in_stmt(state, world, stmt.node, name)
-		if reason.len() > 0 {
+		if !reason.is_empty() {
 			return reason
 		}
 	}
@@ -8290,7 +8296,7 @@ fn check_core_tree_rebuilt(
 	if !read.contains(name) {
 		return ""
 	}
-	if check_core_box_site(state, world, value).len() == 0 {
+	if check_core_box_site(state, world, value).is_empty() {
 		return check_core_tree_stays_in(state, world, value, name)
 	}
 	let mut parts: Vec[Expr] = []
@@ -8313,7 +8319,7 @@ fn check_core_tree_rebuilt(
 	for part in parts {
 		if !check_core_is_the_name(world, part, name) {
 			let reason = check_core_tree_rebuilt(state, world, part, name)
-			if reason.len() > 0 {
+			if !reason.is_empty() {
 				return reason
 			}
 		}
@@ -8391,14 +8397,14 @@ fn check_core_tree_stays_in(
 				}
 				for one in watched {
 					let reason = check_core_tree_stays_in(state, world, arm.body, one)
-					if reason.len() > 0 {
+					if !reason.is_empty() {
 						return reason
 					}
 					match arm.guard {
 						null => {},
 						guard => {
 							let asked = check_core_tree_stays_in(state, world, guard, one)
-							if asked.len() > 0 {
+							if !asked.is_empty() {
 								return asked
 							}
 						},
@@ -8447,11 +8453,11 @@ fn check_core_tree_stays_in(
 		Expr::Block(inner, _) => return check_core_tree_stays_in_block(state, world, inner, name),
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			let asked = check_core_tree_stays_in(state, world, cond, name)
-			if asked.len() > 0 {
+			if !asked.is_empty() {
 				return asked
 			}
 			let then = check_core_tree_stays_in_block(state, world, then_branch, name)
-			if then.len() > 0 {
+			if !then.is_empty() {
 				return then
 			}
 			return check_core_tree_stays_in_block(state, world, else_branch ?? return "", name)
@@ -8475,7 +8481,7 @@ fn check_core_tree_stays_in(
 	}
 	for part in parts {
 		let reason = check_core_tree_stays_in(state, world, part, name)
-		if reason.len() > 0 {
+		if !reason.is_empty() {
 			return reason
 		}
 	}
@@ -9658,7 +9664,7 @@ fn check_core_returned_part(
 ) sync {
 	let whole = match expr {
 		Expr::Call { func, .. } => {
-			if check_core_box_site(state, world, expr).len() > 0 {
+			if !check_core_box_site(state, world, expr).is_empty() {
 				!state.facts.placed_in_block.contains(check_core_box_site_key(expr))
 			} else {
 				match check_core_returned_callee(world, func) {
@@ -9667,7 +9673,7 @@ fn check_core_returned_part(
 				}
 			}
 		},
-		Expr::StructLit { .. } => check_core_box_site(state, world, expr).len() > 0
+		Expr::StructLit { .. } => !check_core_box_site(state, world, expr).is_empty()
 			&& !state.facts.placed_in_block.contains(check_core_box_site_key(expr)),
 		Expr::LitInt { .. } => true,
 		Expr::LitStr { .. } => true,
@@ -10021,8 +10027,7 @@ fn check_core_returned_block(
 							world,
 							block.stmts[later].node,
 							name,
-						).len()
-							== 0
+						).is_empty()
 						later += 1
 					}
 				}
@@ -10170,7 +10175,7 @@ fn check_core_returned_expr(
 		Expr::Call { func, args, config, .. } => {
 			let site = check_core_box_site(state, world, expr)
 			let mut parts: String = leaves.clone()
-			if site.len() > 0 {
+			if !site.is_empty() {
 				let key = check_core_box_site_key(expr)
 				if state.facts.placed_in_block.contains(key) {
 					parts = "="
@@ -10198,7 +10203,7 @@ fn check_core_returned_expr(
 				}
 			}
 			for arg in args {
-				let lent = site.len() == 0 && state.facts.lent_args.contains(node_key(arg))
+				let lent = site.is_empty() && state.facts.lent_args.contains(node_key(arg))
 				// **A call's result lent in a turn** (ADR-327 D18): its value
 				// ends with the statement, inside the turn; written down by
 				// its key, `~<key>`, to leave out its drop where it is built
@@ -10237,7 +10242,7 @@ fn check_core_returned_expr(
 		Expr::StructLit { fields, .. } => {
 			let site = check_core_box_site(state, world, expr)
 			let mut parts: String = leaves.clone()
-			if site.len() > 0 {
+			if !site.is_empty() {
 				let key = check_core_box_site_key(expr)
 				if state.facts.placed_in_block.contains(key) {
 					parts = "="

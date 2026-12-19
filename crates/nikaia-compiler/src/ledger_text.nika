@@ -106,7 +106,7 @@ pub fn throws_text(errors: ref Vec[String]) -> String {
 fn quoted_all(items: ref Vec[String]) -> String {
 	let mut out: String = ""
 	for item in items {
-		if out.len() > 0 {
+		if !out.is_empty() {
 			out.push_str(", ")
 		}
 		out.push_str(f"\"{item}\"")
@@ -144,14 +144,23 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 	// needs - *this name is a trait*. Its methods are the `fn` entries above.
 	for (name, _) in ledger.traits {
 		out.push_str(f"\n[trait.\"{name}\"]\n")
+		// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1).
+		let supers: Vec[String] = ledger.trait_supers[name]?.clone() ?? []
+		if supers.len() > 0 {
+			out.push_str(f"supertraits = [{quoted_all(supers)}]\n")
+		}
 		// **And a generic trait's parameters, each with its bounds, in
 		// order** (ADR-generic-traits-v1 D8): `params = ["T", "K: Ord"]`.
-		let params = ledger.trait_params[name] ?? continue
-		let written: Vec[String] = params.iter().map(fn(p) {
-			let (param, bounds) = p
-			if bounds.len() == 0 { param.clone() } else { f"{param}: {bounds.join(" + ")}" }
-		}).collect()
-		out.push_str(f"params = [{quoted_all(written)}]\n")
+		let params: Vec[(String, Vec[String])] = ledger.trait_params[name]?.clone() ?? []
+		if params.len() > 0 {
+			out.push_str(f"params = [{quoted_all(bounded_names(params))}]\n")
+		}
+		// **And its associated types, each with its bounds**
+		// (ADR-associated-types-v1 D5): `types = ["Item", "Slice: Eq"]`.
+		let types: Vec[(String, Vec[String])] = ledger.trait_types[name]?.clone() ?? []
+		if types.len() > 0 {
+			out.push_str(f"types = [{quoted_all(bounded_names(types))}]\n")
+		}
 	}
 	// **And each `impl`, in the ledger of the package that wrote it**
 	// (ADR-295 D13): each ledger says only what it wrote.
@@ -161,6 +170,13 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 			let key = f"{trait_name} for {ty}"
 			let written = ledger.impl_keys[key] ?? key
 			out.push_str(f"\n[impl.\"{written}\"]\n")
+			// **The associated types it fixes** (ADR-associated-types-v1
+			// D5): `types = ["Item = i64"]`.
+			let fixed: Vec[(String, String)] = ledger.impl_types[key]?.clone() ?? []
+			if fixed.len() > 0 {
+				let shown: Vec[String] = fixed.iter().map(fn(f) { f"{f.0} = {f.1}" }).collect()
+				out.push_str(f"types = [{quoted_all(shown)}]\n")
+			}
 		}
 	}
 	for (name, contract) in ledger.types {
@@ -168,6 +184,14 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		out.push_str(type_text(contract))
 	}
 	return out
+}
+
+// Names each with its bounds, as a trait table writes them: `["T", "K: Ord"]`.
+fn bounded_names(named: ref Vec[(String, Vec[String])]) -> Vec[String] {
+	return named.iter().map(fn(p) {
+		let (param, bounds) = p
+		if bounds.len() == 0 { param.clone() } else { f"{param}: {bounds.join(" + ")}" }
+	}).collect()
 }
 
 fn function_text(name: ref String, contract: ref FnContract) -> String {
@@ -178,6 +202,14 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	// **A consuming twin names the method it lowers** (ADR-text-representation-v2 D43).
 	if contract.twin_of != "" {
 		out.push_str(f"twin_of = \"{contract.twin_of}\"\n")
+	}
+	// **A described Rust trait method's Rust signature, and whether the trait
+	// gives it a body** (ADR-rust-traits-v1 D1).
+	if contract.rust_signature != "" {
+		out.push_str(f"rust = \"{contract.rust_signature}\"\n")
+	}
+	if contract.default_body {
+		out.push_str("default = true\n")
 	}
 	// `true` is the promise the source made, `"inferred"` the one the body
 	// implies, and `sync(f)` the source's own word (ADR-288 D4). Absent is
@@ -214,7 +246,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		mutates_said = said.mutates_said
 		signature_line = f"signature = \"{ledger_escaped(said.text)}\"\n"
 	}
-	if contract.returns.len() > 0 {
+	if !contract.returns.is_empty() {
 		out.push_str(f"returns = \"{contract.returns}\"\n")
 	} else if contract.borrows.len() > 0 && !borrows_said {
 		out.push_str(f"returns = \"from {contract.borrows.join(" | ")}\"\n")
@@ -377,7 +409,7 @@ fn type_text(contract: ref TypeContract) -> String {
 			let word = if field.public { "pub " } else { "" }
 			// `= value` after the type, where the field has a default
 			// (ADR-331 D8): escaped, as text in a signature is.
-			let default = if field.default.len() > 0 { f" = {field.default}" } else { "" }
+			let default = if !field.default.is_empty() { f" = {field.default}" } else { "" }
 			fields.push(ledger_escaped(f"{word}{field.name}: {field.ty.text()}{default}"))
 		}
 		out.push_str(f"fields = [{quoted_all(fields)}]\n")
@@ -465,10 +497,10 @@ fn type_text(contract: ref TypeContract) -> String {
 		}
 		out.push_str(f"attributes = [{quoted_all(escaped)}]\n")
 	}
-	if contract.mark.len() > 0 {
+	if !contract.mark.is_empty() {
 		out.push_str(f"attribute = \"{contract.mark}\"\n")
 	}
-	if contract.constant.len() > 0 {
+	if !contract.constant.is_empty() {
 		out.push_str(f"constant = \"{contract.constant}\"\n")
 	}
 	return out

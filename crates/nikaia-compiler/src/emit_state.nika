@@ -386,12 +386,20 @@ pub struct EmitWalk {
 	/// (ADR-333 D3): the suffix of its name, and the `let`s that bind each
 	/// such parameter, which the copy does not take, to its value.
 	pub value_copy: EmitPair?,
+	/// The parameters that copy binds: its `comptime` ones, and the
+	/// `comptime?` ones its call handed a build-time value
+	/// (ADR-specialization-1 D1).
+	pub value_bound: Vec[String],
 	/// **The arguments the next `emit_core_args` leaves out**: those of the
 	/// `comptime` parameters of a call that goes to a copy (ADR-333 D3).
 	pub comptime_skipped: Vec[i64]?,
 	/// **The names that stand for a type in this copy** (ADR-type-kinds-v1 D4): what
 	/// an arm of a `match` on a kind binds, `Struct(s)`, `List(it)`.
 	pub type_names: collections::BTreeMap[String, String],
+	/// **The projections the function being written names, as Rust writes
+	/// them** (ADR-associated-types-v1 D7): `S.Item` is `<S as
+	/// Source>::Item`, by the bound of `S` that declares `Item`.
+	pub projections: collections::BTreeMap[String, String],
 	/// A parameter that is code runs.
 	pub code_parameter_runs: bool,
 	/// The held values of the statement, by node, and the name each is bound to.
@@ -696,8 +704,10 @@ impl EmitWalk {
 			field_owners: collections::BTreeMap(),
 			field_copy: null,
 			value_copy: null,
+			value_bound: [],
 			comptime_skipped: null,
 			type_names: collections::BTreeMap(),
+			projections: collections::BTreeMap(),
 			code_parameter_runs: false,
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),

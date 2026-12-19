@@ -17,7 +17,7 @@ fn parse(text: String) -> Vec[String] {
 
 fn greet(name: String) -> i64 {
 	println(f"hello {name}") catch {}
-	return name.len()
+	return name.bytes.len()
 }
 
 fn shapes(n: i64) -> Vec[Shape] {

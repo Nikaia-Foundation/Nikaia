@@ -11,7 +11,7 @@ use std::fs
 fn control() throws {
     let a = fs::read_to_string("eins.txt", fs::Root::Anywhere) catch { "" }
     let b = fs::read_to_string("zwei.txt", fs::Root::Anywhere) catch { "" }
-    println(f"{a.len()} {b.len()}")
+    println(f"{a.bytes.len()} {b.bytes.len()}")
 }
 
 fn foreign_against_foreign() throws {
@@ -23,11 +23,11 @@ fn foreign_against_foreign() throws {
 fn foreign_against_a_read() throws {
     let served = hyper_shim::serve_once(18082)
     let file = fs::read_to_string("eins.txt", fs::Root::Anywhere) catch { "" }
-    println(f"{served} {file.len()}")
+    println(f"{served} {file.bytes.len()}")
 }
 
 fn a_read_against_foreign() throws {
     let file = fs::read_to_string("zwei.txt", fs::Root::Anywhere) catch { "" }
     let served = hyper_shim::serve_once(18083)
-    println(f"{file.len()} {served}")
+    println(f"{file.bytes.len()} {served}")
 }

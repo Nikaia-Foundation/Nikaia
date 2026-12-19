@@ -18,9 +18,9 @@ test "a view of a local lives in the callers keep" {
 
 // …and in an `f"…"` hole, a condition and an argument.
 test "the callers keep in every position" {
-    let n = views_handed_back_d().len()
+    let n = views_handed_back_d().bytes.len()
     let mut line = ""
-    if views_handed_back_d().len() == 1 {
+    if views_handed_back_d().bytes.len() == 1 {
         line = f"{views_handed_back_d()} {n}"
     }
     assert(line == "x 1")
@@ -42,7 +42,7 @@ fn views_handed_back_c(row: ViewsHandedBackRow) -> String {
 // version that handed back `a` or `b` shared one lifetime and is NK2302 now
 // (`result_source.rs::plain_string_longest_is_refused_since_d25`).
 fn views_handed_back_first(keep a: String, b: String) -> String {
-    if a.len() > b.len() {
+    if a.bytes.len() > b.bytes.len() {
         return a
     }
     return "short"

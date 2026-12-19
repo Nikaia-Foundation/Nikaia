@@ -5,7 +5,7 @@ fn show(s: String) throws {
 }
 
 fn width(s: String) -> i64 {
-    return s.len()
+    return s.bytes.len()
 }
 
 fn echo(a: String) -> String throws {

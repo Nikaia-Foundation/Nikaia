@@ -86,12 +86,12 @@ impl CheckState {
 				return
 			}
 		}
-		let room = f"String(capacity: {source.name}.len())"
+		let room = f"String(capacity: {source.name}.bytes.len())"
 		let mut warned = check_refusal(
 			"NK1385",
 			span,
 			f"`{out}` starts with no room and grows by a push of a part of `{source.name}` in the `{source.kind}` loop over `{source.name}`: it asks for memory again as it grows.",
-			[f"Every change to `{out}` pushes a part of `{source.name}`, so it ends at most `{source.name}.len()` bytes long; a capacity is a promise about memory, and programs say their promises (ADR-149 D5)."],
+			[f"Every change to `{out}` pushes a part of `{source.name}`, so it ends at most `{source.name}.bytes.len()` bytes long; a capacity is a promise about memory, and programs say their promises (ADR-149 D5)."],
 			f"Give it the room ahead: `{room}`; `nikaia fix` writes it.",
 		)
 		warned.severity = CheckSeverity::Warning
