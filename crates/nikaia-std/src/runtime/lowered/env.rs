@@ -37,6 +37,31 @@ pub fn vars(prefix: &str) -> Vec<(String, String)> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn invalid_entries(env: &[(String, String)], env_remove: &[String]) -> Vec<String> {
+    let mut found: Vec<String> = vec![];
+    for (name, value) in env.iter() {
+        let fault = name_fault(name);
+        if fault.is_some() { found.push(format!("the name {} in `env` {}", name.quoted(), fault.as_ref().unwrap())); }
+        if value.contains("\0") { found.push(format!("the value of {} in `env` holds a NUL", name.quoted())); }
+    }
+    for name in env_remove.iter() {
+        let fault = name_fault(name);
+        if fault.is_some() { found.push(format!("the name {} in `env_remove` {}", name.quoted(), fault.as_ref().unwrap())); }
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn name_fault(name: &str) -> Option<&'static str> {
+    if name.is_empty() { return Some("is empty"); }
+    if name.contains('=') { return Some("holds `=`"); }
+    if name.contains("\0") { return Some("holds a NUL"); }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn same_name(a: &[u8], b: &[u8], windows: bool) -> bool {
     if windows { return a.eq_ignore_ascii_case(&b); }
     a == b

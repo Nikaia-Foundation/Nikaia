@@ -661,6 +661,9 @@ impl SvSat {
 			self.backjump(0)
 			restart += 1
 			self.stats.restarts += 1
+			if self.gauss.later.len() > 0 {
+				self.xor_build_later()
+			}
 			if self.stats.conflicts >= self.next_reduce {
 				self.reduce()
 			} else if self.gauss.reasons.len() > self.gauss.keep_reasons {
