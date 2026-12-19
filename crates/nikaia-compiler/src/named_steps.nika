@@ -15,6 +15,12 @@
 // many as the step hands and none of them `mut`. A name a `let`, a parameter,
 // a loop's head or an arm binds in the function is passed over from there on:
 // it may not be the function.
+//
+// Not rewritten: `fold`'s step named by a function that hands back nothing.
+// A lambda that hands back nothing is the in-place step, which changes the
+// accumulator it is lent; a declared function must say so with a `mut` first
+// parameter, and the checker refuses one that does not (ADR-372 D9, NK1102).
+// Made a lambda, that refusal would be lost.
 
 use std::collections
 
@@ -25,6 +31,9 @@ struct NamedStepsKnown {
 	functions: collections::BTreeMap[String, i64],
 	methods: collections::BTreeMap[String, (i64, bool)],
 	names: Vec[winnow_grammar::Symbol],
+	/// The functions and methods (`T::m`) that hand back nothing: never made
+	/// `fold`'s step (ADR-372 D9).
+	in_place: collections::BTreeSet[String],
 }
 
 /// **Every step handed a function by its name, in every function of the file,
@@ -62,20 +71,24 @@ fn named_steps_known(
 		functions: collections::BTreeMap(),
 		methods: collections::BTreeMap(),
 		names: [intern("__nikaia_arg0"), intern("__nikaia_arg1")],
+		in_place: collections::BTreeSet(),
 	}
 	for item in items {
 		match item.node {
-			Item::Fn { name, receiver, args, .. } => {
+			Item::Fn { name, receiver, args, ret_type, .. } => {
 				let named = name ?? continue
 				if receiver == null && !named_steps_changes_one(args) {
 					known.functions.insert(words.resolve(named).clone(), args.len() as i64)
+					if ret_type == null {
+						known.in_place.insert(words.resolve(named).clone())
+					}
 				}
 			},
 			Item::Impl { target, methods, .. } => {
 				let owner = words.resolve(target.name).clone()
 				for method in methods {
 					match method.node {
-						Item::Fn { name, receiver, args, .. } => {
+						Item::Fn { name, receiver, args, ret_type, .. } => {
 							let named = name ?? continue
 							if named_steps_changes_one(args) || (receiver?.is_mut ?? false) {
 								continue
@@ -88,6 +101,9 @@ fn named_steps_known(
 								f"{owner}::{words.resolve(named)}",
 								(count, takes_self),
 							)
+							if ret_type == null {
+								known.in_place.insert(f"{owner}::{words.resolve(named)}")
+							}
 						},
 						else => {},
 					}
@@ -431,12 +447,36 @@ fn named_steps_handed(
 	mut args: Vec[Expr],
 	span: ref Span,
 ) sync {
-	let (at, arity) = named_steps_step(words.resolve(method)) ?? return
+	let step = words.resolve(method)
+	let (at, arity) = named_steps_step(step) ?? return
 	if at >= args.len() as i64 {
+		return
+	}
+	if step == "fold" && named_steps_in_place(words, known, args[at]) {
 		return
 	}
 	let built: Expr = named_steps_lambda(words, known, bound, args[at], arity, span) ?? return
 	args[at] = built
+}
+
+/// Whether the argument names a function or method of the file that hands
+/// back nothing (ADR-372 D9: `fold`'s step keeps its name then).
+fn named_steps_in_place(
+	words: ref winnow_grammar::InternerContext,
+	known: ref NamedStepsKnown,
+	value: ref Expr,
+) -> bool sync {
+	match value {
+		Expr::Variable(name, _) => return known.in_place.contains(words.resolve(name)),
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(words.resolve(segment).clone())
+			}
+			return known.in_place.contains(parts.join("::"))
+		},
+		else => return false,
+	}
 }
 
 /// `fn(__nikaia_arg0) { f(__nikaia_arg0) }` for `f`, and for `T::m` the call
