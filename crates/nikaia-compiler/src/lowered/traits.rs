@@ -68,14 +68,22 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     found
 }
 
-#[inline(always)]
-pub(crate) fn described_trait(library: &Ledger, named: &str) -> bool {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn described_trait(library: &Ledger, named: &str) -> bool {
     let methods = match *nikaia_std::index::get(&library.traits, named) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for method in methods.iter() {
         let contract = match *nikaia_std::index::get(&library.functions, &(format!("{}::{}", named, method))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !contract.rust_signature.is_empty() { return true; }
     }
     false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn recorded_rust_impl(library: &Ledger, named: &str, ty: &str) -> bool {
+    let types = match *nikaia_std::index::get(&library.implementations, named) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    types.contains(nikaia_std::index::as_text(&ty))
 }
 
 pub(crate) fn described_impl(names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, named: &str, target_name: &str, methods: &[Spanned<Item>], span: Span) -> Vec<Finding> {
@@ -151,7 +159,7 @@ pub(crate) fn described_receiver(contract: &FnContract) -> Option<Receiver> {
         Ty::Named { view, .. } => { let view = *view; view },
         _ => false,
     };
-    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false })
+    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false })
 }
 
 #[inline(always)]
@@ -382,8 +390,8 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
             _ => { },
         }
     }
-    let shared = Receiver { is_ref: true, is_mut: false, is_keep: false };
-    let changed = Receiver { is_ref: true, is_mut: true, is_keep: false };
+    let shared = Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false };
+    let changed = Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false };
     if trait_name == "Error" && method == "message" || trait_name == "Eq" && method == "eq" || trait_name == "Ord" && method == "compare" || trait_name == "Hash" && method == "hash" { return Wanted { known: true, receiver: Some(shared) }; }
     if trait_name == "Iterator" && method == "len" { return Wanted { known: true, receiver: Some(shared) }; }
     if trait_name == "Drop" && method == "drop" || trait_name == "Cleanup" && method == "cleanup" || trait_name == "Iterator" && (method == "next" || method == "next_back") { return Wanted { known: true, receiver: Some(changed) }; }
@@ -392,8 +400,8 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
 
 pub(crate) fn same_receiver(a: Option<&Receiver>, b: Option<&Receiver>) -> bool {
     if a.is_none() || b.is_none() { return a.is_none() && b.is_none(); }
-    let one = nikaia_std::index::or(a, || Receiver { is_ref: false, is_mut: false, is_keep: false });
-    let other = nikaia_std::index::or(b, || Receiver { is_ref: false, is_mut: false, is_keep: false });
+    let one = nikaia_std::index::or(a, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
+    let other = nikaia_std::index::or(b, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
     one.is_ref == other.is_ref && one.is_mut == other.is_mut
 }
 
@@ -476,6 +484,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 let trait_name = *trait_name;
                 let head = impl_head_bounds(generics, bounds);
                 bounds_counted(world, view, &head, &item.span, &mut refused);
+                impl_parameters_used(view, generics, trait_args, target, &item.span, &mut refused);
                 let own_trait: String = match trait_name {
                     None => String::from(""),
                     Some(named) => view.text(named),
@@ -519,6 +528,29 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
         }
     }
     refused
+}
+
+pub(crate) fn impl_parameters_used(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], trait_args: &[Type], target: &Type, span: &Span, refused: &mut Vec<CheckFinding>) {
+    refused.reserve(generics.iter().size_hint().0); for g in generics.iter() {
+        let name = view.text(g.name);
+        if type_names_parameter(view, target, &name) { continue; }
+        let mut in_arguments = false;
+        for a in trait_args.iter() { if type_names_parameter(view, a, &name) { in_arguments = true; } }
+        if in_arguments { continue; }
+        let target_text = written_ty(view.words, view.aliases, target).shown();
+        refused.push(check_refusal("NK1403", span, format!("`{}` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `{}` name it.", name, target_text), vec![String::from("Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4).")], Some(format!("Remove `{}` from the brackets, or name it in the target or the trait's arguments.", name))));
+    }
+}
+
+pub(crate) fn type_names_parameter(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, name: &str) -> bool {
+    if !ty.is_tuple && ty.count.is_none() {
+        let written = view.text(ty.name);
+        if written == name || ::core::convert::identity(match (AsRef::<str>::as_ref(&(written)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { return true; }
+    }
+    for inner in ty.generics.iter() { if type_names_parameter(view, inner, name) { return true; } }
+    let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    type_names_parameter(view, result, name)
 }
 
 pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
@@ -693,6 +725,11 @@ pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, wo
         Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
         _ => return true,
     };
+    if !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) && described_trait(world.library, b) {
+        if recorded_rust_impl(world.library, b, &base) { return true; }
+        let own = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return own.contains(nikaia_std::index::as_text(&base));
+    }
     let types = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) } };
     types.contains(nikaia_std::index::as_text(&base)) || types.contains(nikaia_std::index::as_text(&(type_last_segment(&base))))
 }

@@ -22,6 +22,7 @@ pub struct ProverWalk {
     pub leaving: ProverLeaving,
     pub free_functions: collections::BTreeSet<String>,
     pub rule_loops: collections::BTreeMap<i64, Vec<i64>>,
+    pub reshaped: collections::BTreeSet<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -268,7 +269,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
             if receiver.is_some() {
                 scope.locals.insert(String::from("self"));
-                let lent = nikaia_std::index::or(receiver, || Receiver { is_ref: true, is_mut: true, is_keep: false });
+                let lent = nikaia_std::index::or(receiver, || Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false });
                 if !lent.is_mut { scope.fixed.insert(String::from("self")); }
                 if lent.is_mut && has_owner {
                     let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2726,8 +2727,42 @@ pub(crate) fn prover_else_leaves(else_branch: Option<&Block>, at: &ProverWhere, 
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_expr(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+    prover_reshaped_reads(walk, expr, words, &mut &mut *holes_of);
     prover_calls_in(walk, expr, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     prover_blocks_in(walk, expr, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+}
+
+pub(crate) fn prover_reshaped_reads(walk: &mut ProverWalk, expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    prover_indexed_lists(expr, words, &mut *holes_of, &mut read);
+    for list in read.iter() { if changes_length_in_expr(expr, list, &walk.state.readers, words) { prover_reshaped_in(walk, expr, list, false, words, &mut *holes_of); } }
+}
+
+pub(crate) fn prover_indexed_lists(expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut collections::BTreeSet<String>) {
+    match expr {
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            let list = path_of(base, words);
+            if list.is_some() { out.insert(nikaia_std::index::or(list, || "".into())); }
+        },
+        _ => { },
+    }
+    for child in check_visit_children(expr) { prover_indexed_lists(child, words, &mut &mut *holes_of, out); }
+    for hole in holes_of(expr) { prover_indexed_lists(&hole, words, &mut &mut *holes_of, out); }
+}
+
+pub(crate) fn prover_reshaped_in(walk: &mut ProverWalk, expr: &Expr, list: &str, changed: bool, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+    let mut now = changed;
+    for child in check_visit_children(expr) { now = prover_reshaped_in(walk, child, list, now, words, &mut &mut *holes_of); }
+    for hole in holes_of(expr) { now = prover_reshaped_in(walk, &hole, list, now, words, &mut &mut *holes_of); }
+    match expr {
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            if now && nikaia_std::index::or(path_of(base, words), || "".into()) == list { walk.reshaped.insert(id_of(expr) as i64); }
+        },
+        _ => { },
+    }
+    now || changes_length_in_expr(expr, list, &walk.state.readers, words)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2876,6 +2911,7 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
                 _ => { },
             }
             let i = match lin_term(index, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if walk.reshaped.contains(&(id_of(expr) as i64)) { return; }
             let n = match prover_length_of(walk, base, scope, words) { Some(__nikaia_value) => __nikaia_value, None => return };
             let zero = walk.arena.int(0);
             let from = walk.arena.le(zero, i);

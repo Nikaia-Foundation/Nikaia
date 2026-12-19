@@ -39,7 +39,6 @@ pub trait CheckHost {
     fn hole(&self, site: u32, text: &str) -> Option<Expr>;
     fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, Expr);
     fn intern(&self, text: &str) -> winnow_grammar::Symbol;
-    fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr;
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr>;
     fn free_calls(&self, body: &Block) -> collections::BTreeSet<String>;
     fn evaluate(&self, value: &Expr, held: &collections::BTreeMap<String, BuildValue>) -> CheckBuilt;
@@ -48,7 +47,6 @@ pub trait CheckHost {
     fn decoded(&self, literal: &str) -> Option<String>;
     fn composed(&self, text: &str) -> String;
     fn read(&self, path: &str) -> BtRead;
-    fn assets_read_in(&self, value: &Expr, read: &collections::BTreeMap<String, String>) -> Expr;
     fn value_fn(&self) -> String;
     fn an_escape_nothing_names(&self, text: &str) -> Option<NotAnEscape>;
     fn holes_read(&self, literal: &Expr) -> Vec<(Expr, Vec<(String, String)>)>;
@@ -469,7 +467,7 @@ impl CheckState {
             }
             read.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::index::or(got.text, || "".into()));
         }
-        let rewritten = host.assets_read_in(value, &read);
+        let rewritten = assets_read_in(value, &read, world.words);
         let mut outermost: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
         let mut typed: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
         if !self.scope.is_empty() {
@@ -480,6 +478,20 @@ impl CheckState {
                     typed.insert(nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone());
                 }
             }
+        }
+        let mut frame: i64 = 1;
+        while ((frame) as usize) < self.scope.len() {
+            for local in (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).iter() {
+                let one: Option<BuildValue> = host_known(local);
+                if one.is_some() {
+                    outermost.insert(nikaia_std::block::Text::from(local.name.to_string()), match one { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    typed.insert(nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone());
+                } else {
+                    outermost.remove(nikaia_std::index::as_text(&local.name));
+                    typed.remove(nikaia_std::index::as_text(&local.name));
+                }
+            }
+            frame = unsafe { nikaia_std::proven::add::<i64>(frame, 1) };
         }
         match host.compute_comptime(&rewritten, found, bound, &outermost, &typed, self.flow.raised.0, self.flow.raised.1) {
             CheckComputed::Value(computed) => { return CheckCompiled { answered: true, value: Some(computed), said: false }; },

@@ -1234,6 +1234,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
     check_core_a_method_copy(state, world, key, on);
+    if state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) {
+        let on: Option<Expr> = Some(receiver.clone());
+        check_core_value_copies(state, world, host, key, receiver, args, span, (on).as_ref());
+    }
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
         let named = world.words.resolve(method);

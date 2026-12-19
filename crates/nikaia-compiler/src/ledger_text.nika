@@ -176,6 +176,13 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		if types.len() > 0 {
 			out.push_str(f"types = [{quoted_all(bounded_names(types))}]\n")
 		}
+		// **And a described Rust trait's Rust bounds of them**
+		// (ADR-associated-types-v1 D6): `rust_types = ["Checkpoint: Clone"]`.
+		let rust_types: Vec[(String, String)] = ledger.trait_rust_types[name]?.clone() ?? []
+		if rust_types.len() > 0 {
+			let shown: Vec[String] = rust_types.iter().map(fn(r) { f"{r.0}: {r.1}" }).collect()
+			out.push_str(f"rust_types = [{quoted_all(shown)}]\n")
+		}
 	}
 	// **And each `impl`, in the ledger of the package that wrote it**
 	// (ADR-295 D13): each ledger says only what it wrote.

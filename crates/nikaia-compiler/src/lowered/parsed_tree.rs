@@ -93,5 +93,8 @@ pub fn parsed_kept_function_text(func: &Expr, words: &winnow_grammar::InternerCo
     }
 }
 
-pub fn parsed_kept_items(items: &[Spanned<Item>], keep: &mut impl FnMut(&Item) -> bool) -> Vec<Spanned<Item>> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { keep(&item.node) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
+pub fn parsed_kept_items(items: &[Spanned<Item>], keep: &mut impl FnMut(&Item) -> bool) -> Vec<Spanned<Item>> {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { keep(&item.node) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+}
 

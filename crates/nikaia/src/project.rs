@@ -2713,39 +2713,9 @@ impl ProjectMembersForeignHost for ForeignHost {
 /// issue #100 carries it.
 pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
     let mut library = base_library(foreign);
-    for (name, contract) in &foreign.descriptions.functions {
-        library
-            .functions
-            .entry(name.clone())
-            .or_insert_with(|| contract.clone());
-    }
-    for (name, contract) in &foreign.descriptions.types {
-        library
-            .types
-            .entry(name.clone())
-            .or_insert_with(|| contract.clone());
-    }
-    // **A described Rust trait, with its parameters and supertraits**
-    // (ADR-rust-traits-v1 D2, D3): an `impl` of it is checked against it,
-    // and its default methods are called on the type that implements it.
-    for (name, methods) in &foreign.descriptions.traits {
-        library
-            .traits
-            .entry(name.clone())
-            .or_insert_with(|| methods.clone());
-    }
-    for (name, params) in &foreign.descriptions.trait_params {
-        library
-            .trait_params
-            .entry(name.clone())
-            .or_insert_with(|| params.clone());
-    }
-    for (name, supers) in &foreign.descriptions.trait_supers {
-        library
-            .trait_supers
-            .entry(name.clone())
-            .or_insert_with(|| supers.clone());
-    }
+    // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
+    // ADR-associated-types-v1 D6): `ledger_ops.nika`.
+    nikaia_compiler::ledger_ops::described_into(&mut library, &foreign.descriptions);
     Ok(library)
 }
 

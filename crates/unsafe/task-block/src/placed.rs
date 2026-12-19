@@ -36,7 +36,8 @@ pub(crate) struct PlacedVec<T> {
     owns: PhantomData<T>,
 }
 
-const _: () = assert!(size_of::<PlacedVec<u8>>() == 24);
+// Three words of the target: 24 bytes on a 64-bit one, 12 on wasm32.
+const _: () = assert!(size_of::<PlacedVec<u8>>() == 3 * size_of::<usize>());
 const _: () = assert!(std::mem::offset_of!(PlacedVec<u8>, len) == 0);
 
 // SAFETY: it owns its elements, as `Vec` does; `Address` holds nothing.

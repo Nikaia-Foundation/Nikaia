@@ -77,12 +77,6 @@ pub trait CheckHost {
 	) -> (Vec[winnow_grammar::Symbol], Expr) sync
 	/// A symbol for a name, in the interner of this file.
 	fn intern(ref self, text: ref String) -> winnow_grammar::Symbol sync
-	/// A hole with the method calls the tier pass wraps its nodes in, by id.
-	fn wrap_hole(
-		ref self,
-		hole: ref Expr,
-		wraps: ref Vec[(i64, winnow_grammar::Symbol)],
-	) -> Expr sync
 	/// The holes of a literal the emitter reads again, with the names a
 	/// template's `<for>` binds around each.
 	fn literal_holes(ref self, literal: ref Expr) -> Vec[Expr] sync
@@ -115,12 +109,6 @@ pub trait CheckHost {
 	fn composed(ref self, text: ref String) -> String sync
 	/// The file a build reads, by the rules every read keeps.
 	fn read(ref self, path: ref String) -> BtRead sync
-	/// `value` with each `asset("path")` replaced by the text read for it.
-	fn assets_read_in(
-		ref self,
-		value: ref Expr,
-		read: ref collections::BTreeMap[String, String],
-	) -> Expr sync
 	/// The name the `comptime` itself runs under.
 	fn value_fn(ref self) -> String sync
 	/// The first escape in a literal that this language's set does not name
@@ -783,7 +771,7 @@ impl CheckState {
 			}
 			read.insert(path.clone(), got.text ?? "")
 		}
-		let rewritten = host.assets_read_in(value, read)
+		let rewritten = assets_read_in(value, read, world.words)
 		let mut outermost: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 		// **What each came to is carried with its type** (#779).
 		let mut typed: collections::BTreeMap[String, Ty] = collections::BTreeMap()
@@ -795,6 +783,24 @@ impl CheckState {
 					typed.insert(local.name.clone(), local.ty.clone())
 				}
 			}
+		}
+		// **And each build-time value of the frames inside** (#4105): a
+		// `comptime` of the function, a `comptime` parameter in its copy; the
+		// innermost of one name is the one read.
+		let mut frame = 1
+		while frame < self.scope.len() {
+			for local in self.scope[frame] {
+				let one: BuildValue? = host_known(local)
+				if one != null {
+					outermost.insert(local.name.clone(), one ?? continue)
+					typed.insert(local.name.clone(), local.ty.clone())
+				} else {
+					// A run-time value of the name hides the one outside.
+					outermost.remove(local.name)
+					typed.remove(local.name)
+				}
+			}
+			frame += 1
 		}
 		match host.compute_comptime(
 			rewritten,

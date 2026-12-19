@@ -254,7 +254,12 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_list_repeat<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, value: &Expr, count: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let absent = matches!(value, Expr::LitNull(_));
         if self.facts.array_literals.contains(&node_key(node)) {
+            if absent {
+                out.push("[const { None }; _]");
+                return Ok(());
+            }
             out.push("[");
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
             out.push("; _]");
@@ -269,6 +274,12 @@ impl EmitState {
             times.push("nikaia_std::count::of(");
             self.emit_expr(world, walk, &mut times, host, count, depth, flow, scope)?;
             times.push(")");
+        }
+        if absent {
+            out.push("nikaia_std::block::List::from_iter_in(::std::iter::repeat_with(|| None).take(");
+            out.append(&times);
+            out.push("), nikaia_std::block::place::Outside)");
+            return Ok(());
         }
         let zeroed = emit_zeroed_list(world, &item.buf, &times.buf, "");
         if zeroed.is_some() {

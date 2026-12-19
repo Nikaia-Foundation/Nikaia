@@ -884,18 +884,19 @@ pub struct Touch {
     pub parameter: Option<String>,
     pub named: Option<String>,
     pub write: bool,
-    pub line: bool,
+    pub how: String,
 }
 
 impl Touch {
     pub(crate) fn names_a_lock(&self) -> bool { self.kind == "lock" }
     pub fn text(&self) -> String {
-        let access = if self.line { "line" } else if self.write { "write" } else { "read" };
+        let mut access: String = nikaia_std::block::Text::from(self.how.to_string());
+        if access.is_empty() { access = if self.write { String::from("write") } else { String::from("read") }; }
         if self.named.is_some() {
             let named_text = nikaia_std::index::or(self.named.as_deref(), || "");
             return format!("{}('{}') {}", self.kind, named_text, access);
         }
-        touched(&self.kind, (self.parameter).as_deref(), access)
+        touched(&self.kind, (self.parameter).as_deref(), &access)
     }
 }
 
@@ -1207,10 +1208,11 @@ pub struct Ledger {
     pub impl_keys: collections::BTreeMap<String, String>,
     pub trait_types: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
     pub impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
+    pub trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Ledger {
-    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new() } }
+    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new(), trait_rust_types: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

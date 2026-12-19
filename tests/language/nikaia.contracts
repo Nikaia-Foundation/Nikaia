@@ -2431,7 +2431,7 @@ signature = "[T: Enum](_value: T) -> ref String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock(counter) write"]
+touches = ["lock(counter) add"]
 sharing = ["counter: plain"]
 signature = "(counter: SharedMut[i64], times: i64)"
 
@@ -2494,7 +2494,7 @@ signature = "(db: Shared[SharedConnection]) -> String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock(counter) write"]
+touches = ["lock(counter) add"]
 sharing = ["counter: plain"]
 signature = "(counter: SharedMut[i64])"
 
@@ -2503,7 +2503,7 @@ sync = "inferred"
 throws = ["?"]
 locks = true
 panics = true
-touches = ["lock(starts) write"]
+touches = ["lock(starts) add"]
 sharing = ["starts: plain"]
 signature = "(starts: SharedMut[i64])"
 
@@ -2537,7 +2537,7 @@ sync = "inferred"
 throws = ["?"]
 locks = true
 panics = true
-touches = ["lock(greeted) write"]
+touches = ["lock(greeted) add"]
 views = ["name: borrowed"]
 sharing = ["greeted: plain"]
 signature = "(name: String, greeted: SharedMut[i64])"
@@ -2789,7 +2789,7 @@ signature = "(line: String) -> String"
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock(c) write"]
+touches = ["lock(c) add"]
 sharing = ["c: plain"]
 signature = "(c: SharedMut[i64], by: i64)"
 
@@ -2798,7 +2798,7 @@ pub = true
 sync = "inferred"
 locks = true
 panics = true
-touches = ["lock(c) write"]
+touches = ["lock(c) add"]
 sharing = ["c: atomic"]
 signature = "(c: SharedMut[i64])"
 

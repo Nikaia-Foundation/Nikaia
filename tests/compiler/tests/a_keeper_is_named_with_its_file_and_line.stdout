@@ -1,0 +1,4 @@
+-- first build, the ledger written
+-- a keeping impl added in a second file
+warning[NK1265]: the trait method `H::ask` keeps `known` now, and the committed ledger says it runs it.
+   = note: `Keep::ask` (TMP/src/keep.nika:3: `self.held.push(known)`) keeps it.

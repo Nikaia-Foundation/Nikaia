@@ -57,7 +57,7 @@ impl EmitState {
     pub(crate) fn emit_core_hole<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if self.hole_wraps.contains_key(&at) {
             let wraps = match self.hole_wraps.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            let wrapped = host.wrap_hole(node, &wraps);
+            let wrapped = tier_hole_wrapped(node, &wraps);
             self.emit_expr(world, walk, out, host, &wrapped, depth, flow, scope)?;
             return Ok(());
         }
