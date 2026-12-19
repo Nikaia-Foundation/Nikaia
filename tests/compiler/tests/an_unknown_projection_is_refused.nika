@@ -1,0 +1,13 @@
+// A projection names an associated type one bound of its parameter declares
+// (ADR-associated-types-v1 D3, #4113): `S.Token`, where `Source` declares
+// only `Item`, is `NK1402`.
+
+trait Source {
+	type Item
+	fn first(ref self) -> Self.Item
+}
+
+fn keep[S: Source](s: ref S, token: S.Token) {}
+
+fn main() {
+}

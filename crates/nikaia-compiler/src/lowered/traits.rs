@@ -361,29 +361,40 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
     let mut seen: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in view.items.iter() {
         match &item.node {
-            Item::Fn { generics, .. } => {
+            Item::Fn { generics, args, ret_type, .. } => {
                 bounds_counted(world, view, generics, &item.span, &mut refused);
                 bound_arguments_met(asking, world, view, generics, &item.span, &mut refused);
+                projections_declared(world, view, generics, args, (ret_type).as_ref(), "", &item.span, &mut refused);
             },
             Item::Struct { generics, .. } => { bounds_counted(world, view, generics, &item.span, &mut refused); },
-            Item::Trait { generics, methods, .. } => {
+            Item::Trait { name, generics, methods, .. } => {
+                let name = *name;
                 bounds_counted(world, view, generics, &item.span, &mut refused);
-                for method in methods.iter() { bounds_counted(world, view, &method.node.generics, &method.span, &mut refused); }
+                for method in methods.iter() {
+                    bounds_counted(world, view, &method.node.generics, &method.span, &mut refused);
+                    projections_declared(world, view, &method.node.generics, &method.node.args, (method.node.ret_type).as_ref(), &view.text(name), &method.span, &mut refused);
+                }
             },
-            Item::Impl { trait_name, target, trait_args, bounds, methods, generics, .. } => {
+            Item::Impl { trait_name, target, trait_args, bounds, methods, generics, types, .. } => {
                 let trait_name = *trait_name;
                 let head = impl_head_bounds(generics, bounds);
                 bounds_counted(world, view, &head, &item.span, &mut refused);
+                let own_trait: String = match trait_name {
+                    None => String::from(""),
+                    Some(named) => view.text(named),
+                };
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { generics, .. } => {
+                        Item::Fn { generics, args, ret_type, .. } => {
                             bounds_counted(world, view, generics, &method.span, &mut refused);
                             bound_arguments_met(asking, world, view, generics, &method.span, &mut refused);
+                            projections_declared(world, view, generics, args, (ret_type).as_ref(), &own_trait, &method.span, &mut refused);
                         },
                         _ => { },
                     }
                 }
                 let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                associated_types_fixed(asking, world, view, &view.text(symbol), types, target, generics, &head, &item.span, &mut refused);
                 arguments_counted(world, &view.text(symbol), trait_args.len() as i64, "`impl`'s head", &item.span, &mut refused);
                 if trait_args.is_empty() { continue; }
                 let trait_text = view.text(symbol);
@@ -587,5 +598,124 @@ pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, wo
     };
     let types = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) } };
     types.contains(nikaia_std::index::as_text(&base)) || types.contains(nikaia_std::index::as_text(&(type_last_segment(&base))))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str, types: &[FixedType], target: &Type, generics: &[GenericParam], head: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
+    let declared = match trait_associated_types(world, trait_text) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let target_text = written_ty(view.words, view.aliases, target).shown(); #[allow(clippy::redundant_locals)] let declared = declared;
+    let fixed: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { view.text(t.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(clippy::redundant_locals)] let declared = declared;
+    for name in fixed.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |d| { d.0 == *name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { refused.push(check_refusal("NK1396", span, format!("`impl {} for {}` fixes `{}`, which `{}` doesn't declare.", trait_text, target_text, name, trait_text), vec![nikaia_std::block::Text::from("An `impl` fixes the associated types its trait declares, and only those (ADR-associated-types-v1 D2).")], Some(format!("Remove `type {} = …`, or declare `type {}` in `{}`.", name, name, trait_text)))); } }
+    for (name, _) in declared.iter() { if !nikaia_std::list::contains(&fixed, &name) { refused.push(check_refusal("NK1396", span, format!("`impl {} for {}` leaves out the associated type `{}`.", trait_text, target_text, name), vec![format!("`{}` declares `type {}`, and each `impl` fixes each one (ADR-associated-types-v1 D2).", trait_text, name)], Some(format!("Fix it in the `impl`'s body: `type {} = …`.", name)))); } }
+    let parameters: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &collections::BTreeSet::new()).iter().cloned().collect(); #[allow(clippy::redundant_locals)] let declared = declared;
+    let mut scope: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let declared = declared;
+    for p in parameters.iter() { scope.insert(nikaia_std::block::Text::from(p.to_string()), vec![]); }
+    for g in head.iter() {
+        let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        scope.insert(view.text(g.name), named);
+    }
+    for t in types.iter() {
+        let name = view.text(t.name);
+        let wanted: Vec<String> = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |d| { d.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| &__nikaia_it.1) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, || vec![].into());
+        let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() { written_ty(view.words, view.aliases, target).parameterise(&parameters) } else { written_ty(view.words, view.aliases, &t.ty).parameterise(&parameters) };
+        refused.reserve(wanted.iter().size_hint().0); for b in wanted.iter() {
+            if bound_met(asking, world, &scope, &ty, b) { continue; }
+            refused.push(check_refusal("NK1164", span, format!("`{}` needs its `{}` to be a `{}`, but `{}` isn't one.", trait_text, name, b, ty.shown()), vec![format!("`{}` declares `type {}: {}`, so every type an `impl` fixes for `{}` has to be one (ADR-associated-types-v1 D2).", trait_text, name, b, name)], Some(format!("Fix `{}` to a type that is a `{}`, or implement `{}` for `{}`.", name, b, b, ty.shown()))));
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn trait_associated_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<(String, Vec<String>)>> {
+    let here = trait_associated_types_in(&world.here, trait_text);
+    if here.is_some() { return std::convert::identity(here); }
+    for other in world.beside.iter() {
+        let found = trait_associated_types_in(other, trait_text);
+        if found.is_some() { return std::convert::identity(found); }
+    }
+    let written: Vec<(String, Vec<String>)> = nikaia_std::index::or(match *nikaia_std::index::get(&world.own.trait_types, trait_text) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || nikaia_std::index::or(match *nikaia_std::index::get(&world.library.trait_types, trait_text) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()).into());
+    if !written.is_empty() || world.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) || world.library.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return Some(written); }
+    None
+}
+
+pub(crate) fn trait_associated_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<(String, Vec<String>)>> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Trait { name, types, .. } => {
+                let name = *name;
+                if view.text(name) != trait_text { continue; }
+                let mut out: Vec<(String, Vec<String>)> = vec![];
+                out.reserve(types.iter().size_hint().0); for t in types.iter() {
+                    let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match t.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    out.push((view.text(t.name), named));
+                }
+                return Some(out);
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn projections_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], args: &[FnArg], ret_type: Option<&Type>, own_trait: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
+    let mut named: Vec<String> = vec![];
+    for g in generics.iter() {
+        let text = view.text(g.name);
+        if text.contains('.') { named.push(text); }
+    }
+    for a in args.iter() { projections_in(view, &a.ty, &mut named); }
+    match ret_type {
+        None => { },
+        Some(ty) => { projections_in(view, ty, &mut named); },
+    }
+    let mut said: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for projection in named.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        if said.contains(nikaia_std::index::as_text(&projection)) { continue; }
+        said.insert(nikaia_std::block::Text::from(projection.to_string()));
+        let (prefix, member) = match projection.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut traits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        if AsRef::<str>::as_ref(&(prefix)) == AsRef::<str>::as_ref(&("Self")) {
+            if own_trait == "" { continue; }
+            traits.push_in(nikaia_std::block::Text::from(own_trait.to_string()), nikaia_std::block::place::Turn);
+        } else {
+            let parameter = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&g| { AsRef::<str>::as_ref(&(view.text(g.name))) == AsRef::<str>::as_ref(&(prefix)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            traits.reserve_in(parameter.bounds.iter().size_hint().0, nikaia_std::block::place::Block); for b in parameter.bounds.iter() {
+                let b = *b;
+                traits.push_in(view.text(b), nikaia_std::block::place::Block);
+            }
+        }
+        let mut declaring: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for t in traits.iter() {
+            let declared = match trait_associated_types(world, t) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |d| { AsRef::<str>::as_ref(&(d.0)) == AsRef::<str>::as_ref(&(member)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { declaring.push_in(nikaia_std::block::Text::from(t.to_string()), nikaia_std::block::place::Block); }
+        }
+        if declaring.len() == 1 { continue; }
+        if declaring.is_empty() {
+            let mut help = format!("Bound `{}` by a trait that declares `type {}`, or write the type itself.", prefix, member);
+            if AsRef::<str>::as_ref(&(prefix)) == AsRef::<str>::as_ref(&("Self")) { help = format!("Declare `type {}` in `{}`, or write the type itself.", member, own_trait); }
+            refused.push(check_refusal("NK1402", span, format!("`{}` names no associated type: no bound of `{}` declares `{}`.", projection, prefix, member), vec![nikaia_std::block::Text::from("A signature names an associated type through a parameter one of whose bounds declares it (ADR-associated-types-v1 D3).")], Some(help)));
+        } else {
+            let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&declaring, (0) as usize) }).to_string());
+            let second = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&declaring, (1) as usize) }).to_string());
+            refused.push(check_refusal("NK1402", span, format!("`{}` is ambiguous: `{}` and `{}` both declare `{}`, and `{}` is bound by both.", projection, first, second, member, prefix), vec![nikaia_std::block::Text::from("A projection names one associated type; a qualified form for a name two bounds declare is not decided (ADR-associated-types-v1 D3, §6).")], Some(format!("Bound `{}` by only one of `{}` and `{}`, or rename `{}` in one of the two traits.", prefix, first, second, member))));
+        }
+    }
+}
+
+pub(crate) fn projections_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, named: &mut Vec<String>) {
+    let text = view.text(ty.name);
+    if text.contains('.') { named.push(text); }
+    for inner in ty.generics.iter() { projections_in(view, inner, named); }
 }
 

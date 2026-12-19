@@ -413,6 +413,10 @@ pub fn sysroot_names(
 	if own.trait_params.len() > 0 || own.impl_keys.len() > 0 {
 		sysroot_part(read, f"{own.trait_params:?} {own.impl_keys:?}")
 	}
+	// Associated types (ADR-associated-types-v1 D5), only where one stands.
+	if own.trait_types.len() > 0 || own.impl_types.len() > 0 {
+		sysroot_part(read, f"{own.trait_types:?} {own.impl_types:?}")
+	}
 	for at in 0..<names.len() {
 		sysroot_part(read, names[at])
 		sysroot_part(read, wholes[at])

@@ -131,6 +131,11 @@ impl EmitState {
 		// **`int` is an `i64` in memory until a narrowing is built** (ADR-285
 		// D37): the representation is the compiler's, and today it is this one.
 		let mut name = if written == "int" { "i64" } else { written }
+		// **A projection is Rust's qualified path** (ADR-associated-types-v1
+		// D7): `S.Item` is `<S as Source>::Item`, `Self.Item` is `Self::Item`.
+		if name.contains(".") && ty.generics.is_empty() && !ty.is_tuple && ty.code == null {
+			name = walk.projections[name]?.clone() ?? name.replace(".", "::")
+		}
 		// **`never` is a type with no value below** (ADR-never-v1): Rust's
 		// `!` stands only as a plain result, not in a `Result` or a function
 		// type (`nikaia_std::never`).
@@ -272,27 +277,27 @@ impl EmitState {
 			&& ty.code == null
 			&& name == parameter
 			&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
-				let on = (walk.specialising?.second ?? "").clone()
-				// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
-				// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
-				if on.contains("[") || on.contains("?") || on.contains("(") {
-					return self.copy_type_spelled(parse(on))
-				}
-				let held = walk.specialising?.clone()
-				walk.specialising = null
-				let written = self.emit_core_ty_named(
-					world,
-					walk,
-					crossings,
-					overlaps,
-					ty,
-					on,
-					lifetimes,
-					count,
-				)
-				walk.specialising = held
-				return written
+			let on = (walk.specialising?.second ?? "").clone()
+			// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
+			// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
+			if on.contains("[") || on.contains("?") || on.contains("(") {
+				return self.copy_type_spelled(parse(on))
 			}
+			let held = walk.specialising?.clone()
+			walk.specialising = null
+			let written = self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty,
+				on,
+				lifetimes,
+				count,
+			)
+			walk.specialising = held
+			return written
+		}
 
 		// **Optional code is kept** (#1117): an option holds its function as
 		// a container does, so `(fn(A) -> R)?` is an
@@ -618,15 +623,15 @@ impl EmitState {
 			&& ty.generics.len() == 1
 			&& !self.structs.contains("Wide")
 			&& !self.structs_beside.contains("Wide") {
-				let element = world.words.resolve(ty.generics[0].name).clone()
-				let (wide, _, bits) = emit_wide_native(if element == "int" { "i64" } else {
-					element
-				})
-				if bits != 0 {
-					out.push_str(wide)
-					return out
-				}
+			let element = world.words.resolve(ty.generics[0].name).clone()
+			let (wide, _, bits) = emit_wide_native(if element == "int" { "i64" } else {
+				element
+			})
+			if bits != 0 {
+				out.push_str(wide)
+				return out
 			}
+		}
 		// **`simd::Mask[T]`** compares two `Lanes[T]`, whose count is the
 		// build's (ADR-377 D1, D5).
 		if name == "simd::Mask" && ty.generics.len() == 1 {

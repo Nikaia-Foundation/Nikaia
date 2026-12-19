@@ -244,6 +244,7 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     sysroot_part(&mut read, &format!("{:?}", own.traits));
     sysroot_part(&mut read, &format!("{:?}", own.implementations));
     if !own.trait_params.is_empty() || !own.impl_keys.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_params, own.impl_keys)); }
+    if !own.trait_types.is_empty() || !own.impl_types.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_types, own.impl_types)); }
     for at in 0..names.len() as i64 {
         sysroot_part(&mut read, unsafe { nikaia_std::proven::read(&names, (at) as usize) });
         sysroot_part(&mut read, (&wholes[nikaia_std::index::at(at)]));

@@ -2379,6 +2379,16 @@ pub struct Ledger {
 	/// Shelf`, the pair `implementations` holds. Absent for an `impl` of a
 	/// trait named without arguments, whose key stays `A for T`.
 	pub impl_keys: collections::BTreeMap[String, String],
+	/// **A trait's associated types, each with its bounds, in order**
+	/// (ADR-associated-types-v1 D5): `[("Item", [])]` under `Source` for
+	/// `trait Source { type Item }`. Absent for a trait that declares none.
+	/// Written as the trait table's `types`.
+	pub trait_types: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// **The associated types an `impl` fixes, by name** (D5): `[("Item",
+	/// "i64")]` under `Source for Digits`, the pair `implementations` holds.
+	/// Absent for an `impl` that fixes none. Written as the impl table's
+	/// `types`.
+	pub impl_types: collections::BTreeMap[String, Vec[(String, String)]],
 }
 
 impl Ledger {
@@ -2399,6 +2409,8 @@ impl Ledger {
 			trait_params: collections::BTreeMap(),
 			trait_supers: collections::BTreeMap(),
 			impl_keys: collections::BTreeMap(),
+			trait_types: collections::BTreeMap(),
+			impl_types: collections::BTreeMap(),
 		}
 	}
 }
@@ -3029,6 +3041,15 @@ fn parameterised_name(
 ) -> Ty {
 	if args.len() == 0 && parameters.contains(name) {
 		return Ty::Var { name: name.clone(), view: view }
+	}
+	// **A projection of a parameter is a variable too**
+	// (ADR-associated-types-v1 D3): `S.Item` is bound at each call to the
+	// type the `impl` of `S`'s bound fixes.
+	if args.len() == 0 {
+		let (prefix, _) = name.split_once(".") ?? ("", "")
+		if prefix != "" && parameters.contains(prefix) {
+			return Ty::Var { name: name.clone(), view: view }
+		}
 	}
 	return Ty::Named { name: name.clone(), args: parameterised_each(args, parameters), view: view }
 }
