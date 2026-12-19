@@ -159,7 +159,7 @@ pub(crate) fn described_receiver(contract: &FnContract) -> Option<Receiver> {
         Ty::Named { view, .. } => { let view = *view; view },
         _ => false,
     };
-    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false })
+    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false })
 }
 
 #[inline(always)]

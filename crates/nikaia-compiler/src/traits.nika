@@ -258,7 +258,7 @@ fn described_receiver(contract: ref FnContract) -> Receiver? {
 		Ty::Named { view, .. } => view,
 		else => false,
 	}
-	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false }
+	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false }
 }
 
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**

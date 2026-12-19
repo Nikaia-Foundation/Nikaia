@@ -1213,7 +1213,7 @@ impl EmitState {
 		emit_seeds_leave(walk.place)
 		out.push("}\n")
 		for method in copied {
-			self.emit_item_method_copies(
+			self.emit_item_shape_walk_copies(
 				world,
 				walk,
 				out,
@@ -1250,7 +1250,7 @@ impl EmitState {
 	/// (ADR-type-kinds-v1 D11, #3575): each copy stands in an `impl` of its
 	/// own type, `impl Box<P>`, which writes the type for the parameter, so it
 	/// keeps the method's name and a call goes to it by its receiver's type.
-	fn emit_item_method_copies[H: EmitHost](
+	fn emit_item_shape_walk_copies[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
