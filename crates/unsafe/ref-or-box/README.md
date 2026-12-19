@@ -25,6 +25,17 @@ aligned to at least two bytes. That is checked while the code is compiled.
 | `Drop` | `Box::from_raw` | an untagged word came from `Box::leak`, and this value is the only thing that holds it |
 | `Send`, `Sync` | `unsafe impl` | the value holds a `&'static A` or owns a `Box<B>`, and the bounds are the ones those two would have |
 
+## Kani's proofs
+
+`src/proofs.rs`, under `cargo kani` (`cfg(kani)`), with `A = u16` and
+`B = u32` (two- and four-aligned):
+
+| harness | what it checks | bound |
+| :--- | :--- | :--- |
+| `a_reference_comes_back_as_itself` | `from_ref` then `get` is `Either::Ref` at the same address; `boxed_mut` is `None` | each of four `'static` references into one array |
+| `a_box_comes_back_as_itself` | `from_box` then `get` is `Either::Boxed` at the same address and value; `boxed_mut` is that box and a store through it reads back; `Drop` frees it once | every `u32` value |
+| `the_word_and_its_option_are_one_word` | `RefOrBox` and `Option<RefOrBox>` are one `usize` each | none |
+
 ## How it is checked
 
 Its own workspace, so its lock file and its checks are its own:

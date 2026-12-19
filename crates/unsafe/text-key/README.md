@@ -36,6 +36,20 @@ as `dtolnay`'s `typeid` crate takes it.
 | `slice_bytes`, `[u8]` | `transmute_copy` of `&T` to `&[u8]` | reached only where `T`'s id is `[u8]`'s, so `&T` is `&[u8]`, metadata included |
 | `slice_bytes`, the sized types | `*const T` read as `*const U` for `U` one of `&[u8]`, `Vec<u8>`, `&Vec<u8>`, `Box<[u8]>` | as for `bytes`'s sized types |
 
+## Kani's proofs
+
+`src/proofs.rs`, under `cargo kani` (`cfg(kani)`): for each key type the
+crate knows, the bytes read back are the key's own, the same address and
+length, and the type is the kind it says.
+
+| harness | what it checks | bound |
+| :--- | :--- | :--- |
+| `borrowed_text_reads_as_its_own_bytes` | `bytes`, `text` of `str`, `&str`, `Cow::Borrowed` are the text's own; `slice_bytes` is `None` | every UTF-8 text up to 4 bytes |
+| `owned_text_reads_as_its_own_bytes` | the same of `String`, `&String`, `Box<str>`, `Rc<str>`, `Arc<str>`, `Cow::Owned` | every UTF-8 text up to 4 bytes |
+| `byte_runs_read_as_their_own_bytes` | `slice_bytes` of `[u8]`, `&[u8]`, `Vec<u8>`, `&Vec<u8>`, `Box<[u8]>` are the run's own; `bytes` is `None` | every run up to 4 bytes |
+| `other_types_read_as_none` | `u32`, `[u8; 4]`, `Vec<char>` are neither | every value |
+| `cast_ref_and_hand_give_the_value_back` | `cast_ref::<u64>` and `hand::<u64>` give the value back, `None` for another type | every `u64` |
+
 ## How it is checked
 
 Its own workspace, so its lock file and its checks are its own:

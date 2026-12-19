@@ -929,7 +929,17 @@ impl EmitState {
                 let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) { harness = Some(emit_kani_harness(world, &emitted, &params, &args)); }
+                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) {
+                    harness = Some(match self.kani_from_callers(&own_name) {
+                        Some(why) => format!("// no harness: {}: {}\n", emitted, why),
+                        None => emit_kani_harness(world, &emitted, &params, &args),
+                    });
+                }
+                let kani_outer = nikaia_std::block::Text::from(walk.kani_function.to_string());
+                let kani_before = walk.kani_unwound.len() as i64;
+                walk.kani_function = nikaia_std::block::Text::from(emitted.to_string());
+                let kani_lists_outer = walk.kani_scalar_lists.copy_owned();
+                walk.kani_scalar_lists = emit_kani_scalar_lists(world, &params, &args);
                 let mut pending: Option<&'static str> = None;
                 let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
@@ -1026,8 +1036,16 @@ impl EmitState {
                     },
                     None => { out.push("\n"); },
                 }
+                let mut unwound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                for at in kani_before..walk.kani_unwound.len() as i64 { unwound.push_in(nikaia_std::block::Text::from((*(&walk.kani_unwound[nikaia_std::index::at(at)])).to_string()), nikaia_std::block::place::Block); }
+                walk.kani_unwound.truncate(nikaia_std::count::of(kani_before));
+                walk.kani_function = kani_outer;
+                walk.kani_scalar_lists = kani_lists_outer;
                 match harness {
-                    Some(ref text) => { out.push(text); },
+                    Some(ref text) => {
+                        if text.starts_with("#[cfg(kani)]") { for line in unwound.iter() { out.push(&format!("// unwound: {}: {}\n", emitted, line)); } }
+                        out.push(text);
+                    },
                     None => { },
                 }
             },
@@ -1714,6 +1732,19 @@ impl EmitState {
         for at in self.facts.shifts.keys().copied().chain(self.facts.divisions.keys().copied()) { if at >= start && at < end { return false; } }
         sites > 0
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn kani_from_callers(&self, name: &str) -> Option<&'static str> {
+        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        for row in proven.derived.iter() {
+            if nikaia_std::index::or(row.split("\t").nth(0), || "") != name { continue; }
+            let claims = nikaia_std::index::or(row.split("\t").nth(1), || "");
+            if claims == "" { continue; }
+            if claims.contains(".capacity()") { return Some("proved from the caller's room"); }
+            return Some("proved from its callers");
+        }
+        None
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1736,7 +1767,19 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
         }
     }
     let call = nikaia_std::block::Text::from(handed.join(", "));
-    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_>, params: &[String], args: &[FnArg]) -> Vec<String> {
+    let mut lists: Vec<String> = vec![];
+    if (params.len() as i64) != args.len() as i64 { return lists; }
+    for at in 0..params.len() as i64 {
+        let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if emit_kani_argument(spelled).is_some() && !emit_kani_scalar(spelled) { lists.push(nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name).to_string())); }
+    }
+    lists
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1748,7 +1791,10 @@ pub(crate) fn emit_kani_argument(spelled: &str) -> Option<(String, String)> {
     for form in forms.iter() {
         let rest = match spelled.strip_prefix(AsRef::<str>::as_ref(form.0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let element = match rest.strip_suffix(AsRef::<str>::as_ref(form.1)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if emit_kani_scalar(element) { return Some((format!("kani::vec::any_vec::<{}, 8>()", element), nikaia_std::block::Text::from(form.2.to_string()))); }
+        if !emit_kani_scalar(element) { continue; }
+        let any = format!("kani::vec::any_vec::<{}, 8>()", element);
+        if form.0.ends_with("Vec<") { return Some((format!("Vec::<{}>::from({})", element, any), nikaia_std::block::Text::from(form.2.to_string()))); }
+        return Some((any, nikaia_std::block::Text::from(form.2.to_string())));
     }
     None
 }

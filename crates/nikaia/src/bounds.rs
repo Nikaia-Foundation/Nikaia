@@ -88,6 +88,9 @@ pub struct Proven {
     /// Of a walk with the `pub` fields of `pub` types opened ([`proven_opened`],
     /// #4009), each index it proved by a rule over one, with those fields.
     pub opened: BTreeMap<i64, String>,
+    /// Each loop's invariant for Kani, by the loop's node, where `--kani`
+    /// asked (`BoundsProven::kani_loops`, #3869).
+    pub kani_loops: BTreeMap<i64, String>,
 }
 
 /// **Every index and every operation the walks prove**
@@ -188,7 +191,9 @@ pub fn walk_afresh() {
 
 /// Whether a kept walk may be taken.
 fn walks_read() -> bool {
+    // A kept walk holds no loop's Kani invariant (#3869).
     !AFRESH.load(std::sync::atomic::Ordering::Relaxed)
+        && !crate::project::kani_asked()
         && !crate::proofs::locked()
         && !crate::proofs::searching_unproved()
         && std::env::var_os("CI").is_none()
@@ -949,6 +954,7 @@ fn proven_run(
         ledgers,
         nonnegative,
         through_loops,
+        crate::project::kani_asked(),
         trace,
         rules,
         opened,
@@ -1008,5 +1014,6 @@ fn proven_run(
         trace: all.trace,
         rules: all.rules,
         opened: all.opened,
+        kani_loops: all.kani_loops,
     }
 }

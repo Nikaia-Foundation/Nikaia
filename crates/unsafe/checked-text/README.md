@@ -50,6 +50,23 @@ off at most three continuation bytes, so every chunk begins where a character
 begins, and checking the chunks separately is the same check as checking the
 whole. Tests compare it with a serial check at every cut.
 
+## Kani's proofs
+
+`src/proofs.rs`, under `cargo kani` (`cfg(kani)`, no features: the serial
+check):
+
+| harness | what it checks | bound |
+| :--- | :--- | :--- |
+| `check_accepts_what_from_utf8_accepts` | `CheckedText::check` of a `&[u8]` is `Ok` exactly when `std::str::from_utf8` is, else `Err` at its `valid_up_to`; `as_str` and `into_str` are the input's own bytes | every byte string up to 8 bytes |
+| `an_owned_text_reads_back_as_its_bytes` | the same for a `Vec<u8>`; the text and `into_string` are the input's own buffer, unmoved | every byte string up to 8 bytes |
+| `on_demand_accepts_what_from_utf8_accepts` | `OnDemand::text` answers as `from_utf8`, checks once, and answers the same again | every byte string up to 8 bytes |
+| `a_checked_run_hands_out_only_text` | after `CheckedRun::check` of any range, the stretch is text and handed out whole; `text` of any range is `Some` only inside it and where `from_utf8` accepts, as the input's own bytes; `get_mut` forgets it | every byte string up to 4 bytes, every pair of ends up to 5 (8 bytes ran CBMC out of memory) |
+
+Eight bytes hold two four-byte sequences, so every kind of sequence, cut and
+bad byte appears in them. The chunked check has no harness: its cuts against
+the serial check ran CBMC out of memory (15 GB) at 4 bytes and two chunks, so
+the tests above stay its check.
+
 ## How it is checked
 
 Its own workspace, so its lock file and its checks are its own:

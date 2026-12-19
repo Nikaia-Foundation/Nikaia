@@ -116,6 +116,10 @@ impl<A: std::fmt::Debug + 'static, B: std::fmt::Debug> std::fmt::Debug for RefOr
     }
 }
 
+/// Kani's bounded proofs of the two sides (`cargo kani`, #2554).
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;

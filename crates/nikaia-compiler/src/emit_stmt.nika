@@ -940,6 +940,7 @@ impl EmitState {
 					},
 					else => {},
 				}
+				let kani_mark = out.mark()
 				if forever {
 					out.push("loop ")
 				} else {
@@ -962,25 +963,38 @@ impl EmitState {
 						self.turn_opened(span.start as i64, null),
 					),
 				)
+				self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever)
 			},
-			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => self.emit_stmt_for(
-				world,
-				walk,
-				out,
-				host,
-				bindings,
-				shape,
-				mutable,
-				mut_names,
-				iter,
-				body,
-				handler,
-				caught,
-				span,
-				depth,
-				here,
-				scope,
-			),
+			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+				let kani_mark = out.mark()
+				self.emit_stmt_for(
+					world,
+					walk,
+					out,
+					host,
+					bindings,
+					shape,
+					mutable,
+					mut_names,
+					iter,
+					body,
+					handler,
+					caught,
+					span,
+					depth,
+					here,
+					scope,
+				)
+				// A range, or a place walked element by element as
+				// `xs.iter()` (checked in `kani_loop`): of the walks Nikaia
+				// writes, the ones Kani 0.68's loop contracts take
+				// (ADR-proof-kani-v1 D5).
+				let contracted = match iter {
+					Expr::Range { .. } => true,
+					else => is_a_place(iter) && bindings.len() == 1,
+				}
+				self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted)
+			},
 			Stmt::Break => self.emit_stmt_jump(out, "break", here),
 			Stmt::Continue => self.emit_stmt_jump(out, "continue", here),
 			Stmt::Return(value) => {
@@ -2917,6 +2931,74 @@ impl EmitState {
 	/// `for`: a loop over a type's fields is the block once per field (ADR-304
 	/// D5, D6); a step that pauses is a `.next().await` loop (ADR-172 D1); else
 	/// Rust's own `for`, which lends what is a place (ADR-views-v5 D5).
+	/// **A loop's invariant for Kani** (ADR-proof-kani-v1 D2, D5; #3869),
+	/// under `--kani` only: the one the prover handed over
+	/// (`bounds_kani_loop`, by `key`, the loop's node) goes on the loop
+	/// written from `mark` on as `#[cfg_attr(kani, kani::loop_invariant(…))]`,
+	/// where it is `contracted`: a `while`, or a `for` over a form Kani's
+	/// loop contracts take. A loop with none, or of another form, is unwound:
+	/// kept with why in `walk.kani_unwound`, which the function's harness
+	/// reports, by the place the module's table resolves (`<nikaia-at N>`).
+	fn kani_loop(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		key: i64,
+		mark: i64,
+		span: ref Span,
+		contracted: bool,
+	) {
+		let proven = self.kani ?? return
+		let place = f"<nikaia-at {span.start}>"
+		let written: String = out.buf.bytes[mark..].text() catch { return }
+		let head = written.trim_start()
+		let word = (head.split(" ").next() ?? "").clone()
+		// A `for` over a place walks it by `.iter()`, a slice's or a list's.
+		let header = (head.split(" {").next() ?? "").clone()
+		let walked = word != "for" || header.contains("..") || header.ends_with(".iter()")
+		if !contracted || !walked || (word != "for" && word != "while") {
+			walk.kani_unwound.push(f"loop at {place}: a walk Kani's loop contracts do not take")
+			return
+		}
+		// **A walk `xs.iter()` is taken only over `Copy` elements** (#3671):
+		// Kani's `KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`, so it is
+		// a parameter that is a list of scalars; any other is unwound.
+		if word == "for" && !header.contains("..") {
+			let walked_list = header.split(" in ").nth(1) ?? ""
+			let list = walked_list.strip_suffix(".iter()") ?? ""
+			if !walk.kani_scalar_lists.contains(list) {
+				walk.kani_unwound.push(f"loop at {place}: a walk of elements Kani's loop contracts do not take (not a list of scalars)")
+				return
+			}
+		}
+		let found = bounds_kani_loop(proven.loops, key)
+		if found.facts.is_empty() {
+			walk.kani_unwound.push(f"loop at {place}: {found.why}")
+			return
+		}
+		let mut facts = found.facts.clone()
+		if !self.kani_weaken.is_empty()
+			&& self.kani_weaken == walk.kani_function
+			&& facts.len() > 1 {
+			facts.pop()
+		}
+		// The attribute goes on the line before the loop, indented as it
+		// is; on the same line where the loop does not start one.
+		let before: String = out.buf.bytes[..<mark].text() catch { return }
+		let mut indent = before.clone()
+		let cut = before.rsplit_once("\n")
+		if cut != null {
+			let (_, last) = cut ?? ("", "")
+			indent = last.clone()
+		}
+		let joined = facts.join(" && ")
+		let mut attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))] "
+		if indent.trim().is_empty() {
+			attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))]\n{indent}"
+		}
+		out.insert_at(mark + written.len() - head.len(), attribute)
+	}
+
 	fn emit_stmt_for[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3559,7 +3641,14 @@ impl EmitState {
 			&& !self.facts.fallible_loops.contains(at)
 			&& !self.facts.timed_loops.contains(at)
 			&& !self.facts.lent_stream_loops.contains(at) {
-			let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
+			let copied = self.emit_stmt_loop_copies(
+				world,
+				walk,
+				scope.function,
+				iter,
+				bindings,
+				key,
+			)
 			if self.emit_list_for(
 				world,
 				walk,
@@ -3894,7 +3983,12 @@ impl EmitState {
 			}
 		}
 		let held = match iter {
-			Expr::Variable(list, _) => self.emit_stmt_held_type_of(walk, function, emit_text(world, list)) != null,
+			Expr::Variable(list, _) => self.emit_stmt_held_type_of(
+				walk,
+				function,
+				emit_text(world, list),
+			)
+				!= null,
 			else => false,
 		}
 		for one in bindings {
