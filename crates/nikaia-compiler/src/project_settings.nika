@@ -55,8 +55,10 @@ pub struct ProjectWords {
 	pub unproved_claims: String,
 	/// **What an index, an overflow or a division the compiler does not
 	/// prove is** ([ADR-prover-refusals-v1](../../../docs/specification/adr/adr-prover-refusals-v1.md)
-	/// D5): `allow`, the default, builds it with its check; `error` refuses
-	/// the program (`NK1313`), each such site with the guard that proves it.
+	/// D5): `allow` builds it with its check; `warn`, the default (owner,
+	/// 2026-12-19), does too and warns where the proof would rest on a `pub`
+	/// field another package may write (`NK1316`); `error` refuses the
+	/// program (`NK1313`), each such site with the guard that proves it.
 	pub unproved_checks: String,
 	/// **What data from outside at a raw sink is, unproved and not allowed**
 	/// (ADR-raw-sinks-1 D3): `warn`, the default until our own code builds
@@ -137,7 +139,7 @@ pub fn unproved_claims(word: String) -> String throws {
 pub fn unproved_checks(word: String) -> String throws {
 	return match word {
 		"allow" | "warn" | "error" => word,
-		else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow`, `warn` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn` does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded."),
+		else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow`, `warn` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn`, the default, does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded."),
 	}
 }
 
@@ -531,7 +533,7 @@ pub fn project_settings_resolve(
 	let proven_checks = manifest("checks", "")
 	let refuted = manifest("refuted-claims", "error")
 	let unproved = manifest("unproved-claims", "error")
-	let checks = manifest("unproved-checks", "allow")
+	let checks = manifest("unproved-checks", "warn")
 	let sinks = manifest("raw-sinks", "warn")
 	let environment = manifest("environment", "operator")
 	let made = manifest("artifact", "program")
@@ -568,7 +570,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	let proven_checks = host.env_var(PROJECT_SETTINGS_CHECKS_VAR) ?? ""
 	let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
 	let unproved = host.env_var(PROJECT_SETTINGS_UNPROVED_VAR) ?? "error"
-	let checks = host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR) ?? "allow"
+	let checks = host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR) ?? "warn"
 	let sinks = host.env_var(PROJECT_SETTINGS_RAW_SINKS_VAR) ?? "warn"
 	let environment = host.env_var(PROJECT_SETTINGS_ENVIRONMENT_VAR) ?? "operator"
 	let made = host.env_var(PROJECT_SETTINGS_ARTIFACT_VAR) ?? "program"

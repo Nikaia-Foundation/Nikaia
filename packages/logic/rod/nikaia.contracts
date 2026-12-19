@@ -3525,7 +3525,7 @@ signature = "(n: i64) -> bigint::BigInt"
 
 [fn."logic::sv_big_coef"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 views = ["x: borrowed"]
 signature = "(x: ref logic::SvBigRow, v: i64) -> bigint::BigInt"
