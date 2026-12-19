@@ -94,7 +94,12 @@ pub struct SvParams {
 	/// cover clauses, `"clauses"` keeps them as pseudo-Boolean constraints
 	/// of the SAT core with clause learning, `"cuts"` as constraints that
 	/// learn cuts from their conflicts (RoundingSat), with clause learning
-	/// where a cut does not assert. The pick sets `"cuts"` with `encode`.
+	/// where a cut does not assert, `"through"` cuts that go on through a
+	/// clause's reason read as a bound (`ClauseBound`) where `"cuts"`
+	/// learns a clause there. The pick sets `"cuts"` with `encode` where no
+	/// row mixes signs:
+	/// `"through"` takes more cases per conflict on the colouring and
+	/// SUMINEQ files at 10 s (#4075).
 	pb: String,
 	encode_width: i64,
 	encode_per_row: i64,
@@ -114,12 +119,20 @@ pub struct SvParams {
 	/// always reaches first, so only that limit stops ours (ADR-270 D17,
 	/// #2090). The walk first still gets its share of at most `lg_budget()`.
 	cases: i64,
+	/// The conflicts before the core first deletes learned clauses and
+	/// cuts, `0` for its own (`SvSat.reduce_first`).
+	reduce_first: i64,
+	/// The size above which a pseudo-Boolean constraint is watched
+	/// (RoundingSat's watches) instead of counted (`SvPb.watch_from`):
+	/// `0`, every one, which on the colouring files cost the fewest
+	/// instructions (#4155, `docs/solver-research.md` §3.3).
+	pb_watch: i64,
 }
 
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-6",
+		version: "sv-params-8",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -147,6 +160,8 @@ fn sv_params() -> SvParams {
 		dense_share: 100,
 		steps: 0,
 		cases: 0,
+		reduce_first: 0,
+		pb_watch: 0,
 	}
 }
 
@@ -182,7 +197,7 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		return true
 	}
 	if name == "pb" {
-		if value != "off" && value != "clauses" && value != "cuts" {
+		if value != "off" && value != "clauses" && value != "cuts" && value != "through" {
 			return false
 		}
 		p.pb = value.clone()
@@ -262,6 +277,10 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.steps = n
 	} else if name == "cases" {
 		p.cases = n
+	} else if name == "reduce_first" {
+		p.reduce_first = n
+	} else if name == "pb_watch" {
+		p.pb_watch = n
 	} else {
 		return false
 	}
@@ -405,9 +424,15 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	if p.cut_family == "turns" && f.disjunctions > 0 {
 		p.cut_family = "gomory"
 	}
+	// Cuts where every row is pseudo-Boolean of one sign (the colouring
+	// files); a row of both signs (SUMINEQ) keeps the cover clauses and
+	// the partial checks of the search, which close what no cut does
+	// at 10 s (#4075).
 	if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
 		p.encode = true
-		p.pb = "cuts"
+		if f.bounded.mixed == 0 {
+			p.pb = "cuts"
+		}
 	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
@@ -1173,7 +1198,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-6",
+		"parameters sv-params-8",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",

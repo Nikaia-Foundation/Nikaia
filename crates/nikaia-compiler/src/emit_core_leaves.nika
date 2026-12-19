@@ -7,8 +7,8 @@
 // a call, a guard, a grammar entry, an `html` template, a block, an `if`.
 // Methods of `EmitState`, `emit_core_*[H: EmitHost]`; the Rust method of the
 // same name is a one-line stub. What stays on the other side of the host is
-// `expr` and `block_opening_with` (until U10), and the one rewrite of a hole
-// that is Rust (`wrap_hole`, the tier pass).
+// `expr` and `block_opening_with` (until U10); a hole is wrapped by the tier
+// pass's `tier_hole_wrapped`.
 
 use std::collections
 
@@ -106,7 +106,7 @@ impl EmitState {
 	) sync throws {
 		if self.hole_wraps.contains_key(at) {
 			let wraps = self.hole_wraps.get(at) ?? return
-			let wrapped = host.wrap_hole(node, wraps)
+			let wrapped = tier_hole_wrapped(node, wraps)
 			self.emit_expr(world, walk, out, host, wrapped, depth, flow, scope)
 			return
 		}
@@ -1333,8 +1333,8 @@ impl EmitState {
 				|| self.facts.mixed_leaves.contains_key(node_key(leaf))
 				|| walk.either_arms.contains_key(node_key(leaf))
 				|| walk.owned_either_arms.contains(node_key(leaf)) {
-					continue
-				}
+				continue
+			}
 			match leaf {
 				Expr::LitNull(_) => continue,
 				else => {},
@@ -1507,8 +1507,8 @@ fn emit_leaf_a_changing_method(world: ref EmitWorld, wanted: ref String) -> bool
 							if is_mut
 								&& (receiver?.is_ref ?? false)
 								&& world.words.resolve(called) == wanted {
-									return true
-								}
+								return true
+							}
 						},
 						else => {},
 					}

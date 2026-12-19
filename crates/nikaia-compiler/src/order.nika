@@ -589,7 +589,7 @@ fn a_call_reaches(
 			unknown: !lock && touch.parameter != null && named == null,
 			named: named,
 			write: touch.write,
-			how: if touch.line { "line" } else { "" },
+			how: touch.how.clone(),
 		})
 	}
 	named_by.push(key)

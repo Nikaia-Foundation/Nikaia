@@ -1,0 +1,13 @@
+--- lowered: exit 0
+impl ::shapes::Source for Digits {
+type Item = i64;
+--- Item left out: exit 1
+error[NK1396]: `impl shapes::Source for Digits` leaves out the associated type `Item`.
+  --> src/main.nika:7:1
+   |
+ 7 | impl shapes::Source for Digits {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `shapes::Source` declares `type Item`, and each `impl` fixes each one (ADR-associated-types-v1 D2).
+   = help: Fix it in the `impl`'s body: `type Item = …`.
+1 type error

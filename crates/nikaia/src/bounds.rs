@@ -228,7 +228,7 @@ fn walk_key(
 /// [`walk_key`] of what the walk reads, worked out ([`asked_of`]).
 fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     use std::fmt::Write as _;
-    let units = crate::proofs::units_here();
+    let units = crate::proofs::units_digests_here();
     let here = crate::proofs::file_here();
     if units.is_empty() || here.is_empty() {
         return None;
@@ -243,13 +243,8 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
         parsed.program.set_aside.len(),
         crate::proofs::book_open()
     );
-    for (path, source) in &units {
-        let _ = writeln!(
-            text,
-            "{} {}",
-            path.display(),
-            nikaia_std::hash::sha256_hex(source.as_bytes())
-        );
+    for (path, digest) in &units {
+        let _ = writeln!(text, "{} {digest}", path.display());
     }
     for [_, one, two] in std::iter::once(&asked.read).chain(&asked.ledgers) {
         let _ = writeln!(text, "{one} {two}");

@@ -1301,7 +1301,14 @@ fn check_function_frame[H: CheckHost](
 			}
 		}
 		let id = state.a_new_binding()
-		frame.push(CheckLocal::free("self", ty, id))
+		let mut subject = CheckLocal::free("self", ty, id)
+		// **In a copy, a `comptime? self` is its value** (ADR-specialization-1
+		// D1, #4115), as a marked parameter is below.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (receiver?.maybe_comptime ?? false) {
+			subject.built = copy?.values?.get("self")?.clone()
+		}
+		frame.push(subject)
 	}
 	let mut at = 0
 	for arg in args {
@@ -1356,6 +1363,13 @@ fn check_function_frame[H: CheckHost](
 			}
 		}
 		local.changing = arg.mutable
+		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
+		// #4105): "inside, the parameter is a constant", which a `comptime`
+		// of the body reads.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (arg.is_comptime || arg.maybe_comptime) {
+			local.built = copy?.values?.get(local.name)?.clone()
+		}
 		frame.push(local)
 		at += 1
 	}
@@ -1496,9 +1510,13 @@ fn check_function_tail_checks[H: CheckHost](
 				&& check_core_a_text_option_into_a_view(shown, expected) {
 				state.facts.text_option_results.insert(node_key(value))
 			}
-			if lending && nullable && tail_nullable && check_core_a_field(value) {
+			if lending && nullable && tail_nullable && check_core_a_part_read(state, value) {
 				// A `T?` lent into a `ref T?` is the option of a view (#1486).
 				state.facts.lent_option_results.insert(node_key(value))
+				// An element's lend cancels its `*` (#3655).
+				if check_core_an_element_read(state, value) {
+					state.facts.lent_reads.insert(id_of(value) as i64)
+				}
 			} else if lending && nullable {
 				state.facts.lent_reads.insert(id_of(value) as i64)
 			} else if lending {
@@ -1798,7 +1816,7 @@ fn check_function_fn[H: CheckHost](
 		state.facts.by_value_self.insert(key.clone())
 	}
 	let lent: Receiver? = if by_value {
-		Receiver { is_ref: false, is_mut: false, is_keep: false }
+		Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
 	} else {
 		receiver?.clone()
 	}

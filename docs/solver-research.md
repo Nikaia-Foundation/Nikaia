@@ -284,6 +284,73 @@ roundings, splits, extensions).
   bound; and `SUMINEQ` loses 2 files because the whole-query mode skips the
   partial check whose linear relaxation refutes them at level 0 (a check
   there costs 0.4-8 s of pivots on the colouring files).
+* **Continued under #4075** (2026-12-19, at 9cad8722, `sv-params-7`).
+  `ClauseBound(entry, literals, guards, multipliers)` reads a clause as the
+  bound `Σ row_i + 1 - k <= 0` (ADR-270 rule 6, each literal's atom row
+  `row_i - 1 <= 0` its guard), replayed by `sv_check`; with `pb=through` a
+  cut goes on through a clause's reason with it. Eleven pigeons in ten
+  holes with unit rows: `through` proved at 32 cases, `cuts` and `clauses`
+  past 1024. On the colouring files at 10 s `through` proved 10/19 and
+  `cuts` 11/19 (one run each, the scratch runner): the cut is not what
+  limits them, the conflicts per second are (about 1500 on
+  `almost3reg-l030`), so the pick keeps `cuts`. A capped level-0 check of
+  the linear relaxation before the first decision recovered no `SUMINEQ`
+  file at 0 or 100000 pivots and was dropped; those files fall to the
+  partial checks of the search (`pb=off` proves `Arity5houseP016` and
+  `Arity5pyramidP0032` in 0.1 s), so the pick sets `cuts` only where no
+  pseudo-Boolean row has coefficients of both signs. At 10 s
+  (`target/research/issue-4075-r3-pb.txt`): ours **66/77**, z3 77/77,
+  0 wrong, every answer checked:
+
+  | family | files | #4018 | #4075 r1 | #4075 r3 |
+  | :--- | ---: | ---: | ---: | ---: |
+  | `3COL` | 11 | 0 | 6 | 6 |
+  | `elffers-Instances3col` | 8 | 0 | 4 | 4 |
+  | `SUMINEQ` | 13 | 11 | 9 | 11 |
+  | others | 45 | 45 | 45 | 45 |
+
+  QF_LIA at 10 s (`target/research/issue-4075-r3-qflia.txt`): ours
+  571/581, z3 572, the same answer as r1 on every file. Left: the 9
+  colouring files z3 proves in 0.3-5 s (`almost3reg-l030`/`l040`,
+  `left3reg-l050` to `l070`, `Instances3col` `almost3reg-l030` to `l045`)
+  end at 10 s; the suspected cost is propagation by counters over every
+  occurrence of every learned cut, none ever deleted, and a book `Combine`
+  per resolution step (not measured).
+* **Continued under #4155** (2026-12-19, from 4c970dbb9, `sv-params-8`).
+  Measured first, rod `--stats new:cases=150` on the 19 colouring files
+  (9600 conflicts each on the 9 unproved ones): 1708 conflicts/s over
+  those 9, falling over a run from about 3600 to 1000 on
+  `almost3reg-l030` (3791 live cuts at the end, none deleted). Callgrind
+  of that file: 25.63 G instructions, `learn_conflict` 61 % inclusive
+  (`pb_clause` 19.9 %, `SvBook.farkas` 18.5 %, `sum` 19.2 %, `combine`
+  12.4 %, `sv_row_sum` 10.5 %), `pb_propagate` 18.7 % self, clause
+  propagation 9.6 %. Two changes:
+  * Learned cuts are deleted (046cf842): `reduce` calls `pb_reduce`,
+    which drops up to half of the learned cuts, worst glue first, among
+    those of glue above two that no analysis read since the last call, writes `Delete` for each cut's
+    bound entry (and each step entry of `pb_learn` at once), and renumbers
+    the rest. 1708 → 1971 conflicts/s, up to 2995 cuts deleted in a run.
+  * Watched propagation (5aaaade3): a constraint of more than `pb_watch`
+    literals counts only the literals it watches, kept at its largest
+    coefficient where it can (RoundingSat), searched round from a cursor
+    and not again before a backjump once every open literal is watched.
+    `pb_watch` at 40 cases on two files (instructions, visits):
+    `almost3reg-l030` off 5.22 G/4.91 M, 0: 5.04 G/2.72 M, 3: 5.42 G,
+    8: 5.29 G, 64: 5.18 G/3.95 M; `Instances3col almost3reg-l035` off
+    6.52 G/5.86 M, 0: 5.70 G/2.43 M, 3: 5.95 G, 8: 6.24 G, 64: 6.76 G. So
+    the default is 0, every constraint watched; the counters stay behind
+    the parameter. Over the 9 files 1976 conflicts/s: the visits halve,
+    but a propagating cut's search for a watch costs what the counters
+    saved, and `pb_propagate` stays at 19.8 % self.
+
+  At 10 s (`target/research/issue-4155-pb.txt`): ours **66/77**, the
+  colouring files 10/19 as in r3 (`left3reg-l030` 1.9 s, was 6.8 s;
+  `left3reg-l040` 4.6 s, was 2.0 s), peak 1080 MiB, was 1337; 0 wrong.
+  QF_LIA (`target/research/issue-4155-qflia.txt`): 571/581, the same
+  answer as r3 on every file. The pick keeps `pb=cuts` where it was. Left:
+  the cut learning itself, 53 % inclusive at 150 cases (`pb_cut` 30 %,
+  the book's `sum` 16 %, `farkas` 16 %, `combine` 11 %, `sv_row_sum` 9 %
+  of 25.17 G): a book `Combine` and a row sum per resolution step.
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 

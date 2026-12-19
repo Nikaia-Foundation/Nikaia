@@ -90,7 +90,14 @@ fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 	if end < 0 {
 		return null
 	}
-	return SvTrimScan { first: first, first_atom: first_atom, entries: entries, atoms: atoms, columns: columns, end: end }
+	return SvTrimScan {
+		first: first,
+		first_atom: first_atom,
+		entries: entries,
+		atoms: atoms,
+		columns: columns,
+		end: end,
+	}
 }
 
 /// The backward pass of `sv_trim`: per step up to the end whether the empty
@@ -98,7 +105,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 /// before it.
 fn sv_trim_reach(log: ref SvSteps, scan: ref SvTrimScan) -> Vec[bool]? {
 	let end = scan.end
-		let mut need: Vec[bool] = []
+	let mut need: Vec[bool] = []
 	while need.len() < scan.entries {
 		need.push(false)
 	}
@@ -145,7 +152,12 @@ fn sv_trim_reach(log: ref SvSteps, scan: ref SvTrimScan) -> Vec[bool]? {
 }
 
 /// The last pass of `sv_trim`: the kept steps up to `end`, renumbered.
-fn sv_trim_renumber(query: ref SvQuery, log: ref SvSteps, keep: ref Vec[bool], end: i64) -> Vec[SvStep]? {
+fn sv_trim_renumber(
+	query: ref SvQuery,
+	log: ref SvSteps,
+	keep: ref Vec[bool],
+	end: i64,
+) -> Vec[SvStep]? {
 	let atoms0 = query.atoms.len()
 	let columns0 = query.columns as i64
 	let mut at = 0
@@ -262,6 +274,13 @@ fn sv_trim_mark(
 			}
 			need[id as i64] = true
 		},
+		SvStep::ClauseBound(id, lits, srcs, _) => {
+			if id as i64 >= made || !sv_trim_mark_lits(lits, atom_need) {
+				return false
+			}
+			need[id as i64] = true
+			return sv_trim_mark_srcs(srcs, need, atom_need, made)
+		},
 		SvStep::Split(le, ge) => {
 			return sv_trim_mark_row(le, column_need) && sv_trim_mark_row(ge, column_need)
 		},
@@ -300,7 +319,12 @@ fn sv_trim_mark_lits(lits: ref Vec[u32], mut atom_need: Vec[bool]) -> bool {
 	return true
 }
 
-fn sv_trim_mark_srcs(srcs: ref Vec[SvSrc], mut need: Vec[bool], mut atom_need: Vec[bool], made: i64) -> bool {
+fn sv_trim_mark_srcs(
+	srcs: ref Vec[SvSrc],
+	mut need: Vec[bool],
+	mut atom_need: Vec[bool],
+	made: i64,
+) -> bool {
 	for src in srcs {
 		match src {
 			SvSrc::Lit(l) => {
@@ -357,9 +381,21 @@ fn sv_trim_renamed(
 			ks.clone(),
 			den,
 		),
-		SvStep::Combine(srcs, ks) => SvStep::Combine(sv_trim_srcs(srcs, entry_of, atom_of), ks.clone()),
+		SvStep::Combine(srcs, ks) => SvStep::Combine(
+			sv_trim_srcs(srcs, entry_of, atom_of),
+			ks.clone(),
+		),
 		SvStep::Round(id, d) => SvStep::Round(entry_of[id as i64], d),
-		SvStep::Split(le, ge) => SvStep::Split(sv_trim_row(le, column_of), sv_trim_row(ge, column_of)),
+		SvStep::ClauseBound(id, lits, srcs, ks) => SvStep::ClauseBound(
+			entry_of[id as i64],
+			sv_trim_lits(lits, atom_of),
+			sv_trim_srcs(srcs, entry_of, atom_of),
+			ks.clone(),
+		),
+		SvStep::Split(le, ge) => SvStep::Split(
+			sv_trim_row(le, column_of),
+			sv_trim_row(ge, column_of),
+		),
 		SvStep::Extend(l, m, _) => SvStep::Extend(sv_trim_row(l, column_of), m, column),
 		SvStep::XorSum(ids) => SvStep::XorSum(ids.iter().map(fn(h) {
 			entry_of[h as i64]

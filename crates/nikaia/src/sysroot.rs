@@ -562,7 +562,7 @@ fn read_tools_package(
     Vec<usize>,
     Vec<String>,
     Vec<crate::parser::Parsed>,
-    crate::text_tiers::BesideFields,
+    nikaia_compiler::text_tiers_write::TierBeside,
 )> {
     let mut sizes: Vec<usize> = Vec::new();
     let mut texts: Vec<String> = Vec::new();
@@ -995,6 +995,9 @@ fn lower_package_in_book(
     // **What every file check reads alike, made once** (#2685), by the first
     // file the cache does not answer.
     let facts: std::sync::OnceLock<Option<crate::check::PackageFacts>> = std::sync::OnceLock::new();
+    // **The package's map seeds, read once** (#4164): what they hold names
+    // the package's `pub` items, the same for every file, as the graphs.
+    let seeds: std::sync::OnceLock<crate::emit::seeds::Seeds> = std::sync::OnceLock::new();
 
     // A file's tests and what only they reach are compiled into the
     // compiler (#2082), so nothing of another file's tests is in its key.
@@ -1105,6 +1108,18 @@ fn lower_package_in_book(
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
         let file_graphs = tests.is_none().then(|| graphs.clone());
+        // The package's map seeds, read by the first file the cache does not
+        // answer; a file lowered with its tests reads its own in the emitter.
+        let file_seeds = tests.is_none().then(|| {
+            seeds
+                .get_or_init(|| {
+                    crate::emit::seeds::Seeds::read_with(
+                        &units,
+                        &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+                    )
+                })
+                .clone()
+        });
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1114,6 +1129,7 @@ fn lower_package_in_book(
             provenance,
             facts,
             file_graphs,
+            file_seeds,
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);

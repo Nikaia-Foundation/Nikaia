@@ -109,6 +109,15 @@ pub struct CheckUnrolling {
 	pub field: FieldContract,
 }
 
+/// **The copy of a function with `comptime` parameters a walk is in**
+/// (ADR-333 D3): the function, the copy's suffix and what each `comptime`
+/// parameter came to there.
+pub struct CheckValueCopy {
+	pub function: String,
+	pub suffix: String,
+	pub values: collections::BTreeMap[String, BuildValue],
+}
+
 /// **A `return` inside a lambda** (#758): what it hands back and where.
 pub struct CheckLambdaReturn {
 	pub ty: Ty,
@@ -157,6 +166,9 @@ pub struct CheckFlow {
 	/// The concrete type's name and the field the current unrolling stands at
 	/// (ADR-304 D7); `null` in the generic body.
 	pub unrolling: CheckUnrolling?,
+	/// The copy of a function with `comptime` parameters this walk is in
+	/// (ADR-333 D3); `null` in the function as written.
+	pub value_copy: CheckValueCopy?,
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
 	/// Whether the walk is inside a `comptime` initialiser (ADR-310 D3).
@@ -749,6 +761,7 @@ impl CheckFlow {
 			method_passed: collections::BTreeMap(),
 			method_moved: collections::BTreeMap(),
 			unrolling: null,
+			value_copy: null,
 			harvesting: harvesting,
 			inside_a_comptime: false,
 			wants_known_text: false,

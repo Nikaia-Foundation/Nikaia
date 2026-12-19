@@ -443,12 +443,12 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
             reaches.push(Reached { kind: String::from("file"), named: match handle.file.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, unknown: handle.file.unknown, write: touch.write, how: if touch.line && handle.append { String::from("line") } else { String::from("") } });
+            }, unknown: handle.file.unknown, write: touch.write, how: if touch.how == "line" && handle.append { String::from("line") } else { String::from("") } });
         } else {
             reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, unknown: false, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } });
+            }, unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) });
         }
     }
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -481,8 +481,45 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
             }
             check_walks_resource_door(state, value, receiver, &door, config, words, walking)
         },
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let called = match func {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                _ => String::from(""),
+            };
+            if !config.is_empty() || called != "update_all" && called != "access_all" { return CheckWalksDoor::NotADoor; }
+            check_walks_doors_over_locks(state, value, called == "update_all", args, words, walking)
+        },
         _ => CheckWalksDoor::NotADoor,
     }
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_doors_over_locks(state: &CheckState, value: &Expr, write: bool, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+    let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(value, words, &mut mentions);
+    let mut reaches: Vec<Reached> = vec![];
+    for arg in args.iter() {
+        let lambda = matches!(arg, Expr::Closure { .. });
+        if !lambda { reaches.push(Reached { kind: String::from("lock"), named: check_walks_lock_named(state, arg, words), unknown: false, write, how: String::from("") }); }
+        let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
+        for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
+    }
+    CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: if write { String::from("update_all") } else { String::from("access_all") } })
+}
+
+pub(crate) fn check_walks_lock_named(state: &CheckState, arg: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let name = match arg {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        _ => return None,
+    };
+    let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let lock = match held {
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    if lock != "SharedMut" && lock != "Locked" { return None; }
+    Some(name)
 }
 
 #[inline(always)]
@@ -509,11 +546,11 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } }); } else if touch.parameter.is_none() {
+        if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) }); } else if touch.parameter.is_none() {
             reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, unknown: false, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } });
+            }, unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) });
         } else { return CheckWalksDoor::NotADoor; }
     }
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -553,7 +590,7 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
         Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
         None => false,
     };
-    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held, words) } else { String::from("") };
+    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else { String::from("") };
     let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write, how }];
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
@@ -562,14 +599,14 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: format!("{}::{}", lock, door) })
 }
 
-pub(crate) fn check_walks_update_family(lambda: &Expr, lock: &Ty, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walks_update_family(lambda: &Expr, held: &str, words: &winnow_grammar::InternerContext) -> String {
     match lambda {
         Expr::Closure { params, body, .. } => {
             if params.len() != 1 || body.stmts.len() != 1 { return String::from(""); }
             let value = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string());
             match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
                 Stmt::Assign { target, op, value: written } => check_walks_assign_family(&value, target, (op).as_ref(), written, words),
-                Stmt::Expr(written) => check_walks_insert_family(&value, written, lock, words),
+                Stmt::Expr(written) => check_walks_insert_family(&value, written, held, words),
                 _ => String::from(""),
             }
         },
@@ -599,15 +636,8 @@ pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&
     }
 }
 
-pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, lock: &Ty, words: &winnow_grammar::InternerContext) -> String {
-    let held = match lock {
-        Ty::Named { args, .. } => if args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return String::from(""); },
-        _ => return String::from(""),
-    };
-    let set = match held {
-        Ty::Named { ref name, .. } => name == "collections::BTreeSet" || name == "collections::HashSet" || name == "BTreeSet" || name == "HashSet" || name == "Set",
-        _ => false,
-    };
+pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, held: &str, words: &winnow_grammar::InternerContext) -> String {
+    let set = held == "collections::BTreeSet" || held == "collections::HashSet" || held == "BTreeSet" || held == "HashSet" || held == "Set";
     if !set { return String::from(""); }
     match written {
         Expr::MethodCall { receiver, method, args, config, .. } => {
@@ -615,6 +645,17 @@ pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, lock: &Ty, 
             if words.resolve(method) != "insert" || args.len() != 1 || !config.is_empty() || !check_walks_is_the_value(receiver, value, words) || check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) { return String::from(""); }
             String::from("insert")
         },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn check_walks_held_name(lock: &Ty) -> String {
+    let held = match lock {
+        Ty::Named { args, .. } => if args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return String::from(""); },
+        _ => return String::from(""),
+    };
+    match held {
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
         _ => String::from(""),
     }
 }

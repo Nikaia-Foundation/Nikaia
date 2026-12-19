@@ -368,9 +368,9 @@ impl std::fmt::Debug for Stream {
 
 impl Stream {
     /// The connection, read as a stream from the next byte its peer sends.
-    pub fn of(connection: Connection) -> Stream {
+    pub fn of(conn: Connection) -> Stream {
         Stream {
-            connection,
+            connection: conn,
             held: Vec::new(),
             at: 0,
         }
