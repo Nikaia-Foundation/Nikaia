@@ -1,0 +1,14 @@
+1. **What cost the most:** the full cycle. The old binary's `lower-std` alone took 4m17s, because a `bounds_*.nika` change re-proves std. Next came working out that the Done-when measure ("sv_walk.rs back to 22 proven reads") no longer applies. sv_walk moved to `packages/logic`, so I had to build the case again as a three-file probe.
+2. **What I had to look up:** that `Parsed::bounds_beside` (parser/mod.rs:420) builds the beside summary from the parse alone and caches it per file, so the checker's types are not available there. Also how the #1930 fix handled `f().field` (resolved in `rules_candidates` against `returns`), and the rule in ADR-369 D4. The brief could have named all three.
+3. **Checks:** I ran the probe on HEAD plus a control without the write; the new test on `$NIKAIA_OLD` (fails there) and on the new binary; the five existing beside tests in both settings; `cargo check --features compiler`; clippy; fmt; pre-push. All were needed. I also counted sv_walk's proven reads. That count was wasted for the Done-when itself, but it is what showed the figure was out of date.
+4. **One change:** a brief whose Done-when names a figure in a lowered file should give the file's path as it is today, with a one-line check that the figure still applies (`grep -c proven:: <path>`). That would have flagged the move at once.
+5. **What the issue lacked:**
+   - `wrong I5`: the "22 proven reads in sv_walk.rs" figure is stale. sv_walk.nika is now in packages/logic (33 reads at HEAD), outside the package that ledger_ops.nika belongs to.
+   - `wrong I7`: the supervisor's "BoundsBeside gets the checker's expression types" was unchecked. The summary is cached from the parse before the checker runs. Resolving type paths in Nikaia across the package's own declarations is enough.
+   - `broke I3`: no probe that runs on its own. The example pointed at two files of std, not at a few-line package.
+6. Facts for the next builder:
+   - `Fact: Lowering | A change to any bounds_*.nika makes the old binary's lower-std re-prove std (about 4-5 minutes here, not seconds), so run the cycle in the background with the long timeout.`
+   - `Fact: Ledger and bounds proofs | The beside summary (Parsed::bounds_beside, parser/mod.rs:420) is built from the parse alone and cached per file, so it cannot hold checker types; a type it lacks is resolved by name later, in bounds_rules.nika rules_candidates.`
+7. Next builder in the same work area:
+   - `Fact: Ledger and bounds proofs | The beside-scan files are bounds_frame.nika (FieldsScan, fields_type_of, fields_items_of, BoundsBeside.field_types) and bounds_rules.nika (rules_candidates, rules_changed_name, which resolves "T.f[].g" and "fn().g" paths).`
+   - `Fact: Ledger and bounds proofs | Measure with a three-file package and nikaia check --bounds src/lib.nika, grepping the self.<field>[ lines; on 2026-12-12 at 14c1e89e, crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_walk.rs had 33 proven:: reads.`
