@@ -58,21 +58,24 @@ usable as a map key. Its emitted Rust has the same layout as
 
 ### D2 — Parsing, masking and the text form are written in Nikaia; the parser is a `grammar`.
 
-`net::IpAddr::parse(text: Array[u8]) -> IpAddr?` reads a dotted quad or an
+`net::IpAddr::parse(text: Bytes) -> IpAddr?` reads a dotted quad or an
 IPv6 address in RFC 4291 text (`::`, an embedded IPv4), from a whole `Bytes`,
 a `String`'s bytes or a view of a run, and is `null` where the input is not an
 address. `a.mask(bits)` keeps the first `bits` bits and zeroes the rest
 (`0..=32` for V4, `0..=128` for V6; outside that it panics, and a constant out
 of range is refused). The text form is the dotted quad and RFC 5952 for IPv6.
 `is_v4()`, `is_v6()` and the octets are read without a call into the host.
+The parameter is a lent `Bytes`, not an `Array[u8]`: a grammar entry takes
+only `String` or `Bytes` (NK1282), and a lent `Bytes` takes a list, an array or
+a cut of either (Part I 2.6).
 
 ### D3 — Rust appears only where an address crosses to or from the platform.
 
 The peer of a connection, the address a listener is bound to and the address
 to connect to are handed over by primitives under platform-layer-v1 D2 and D5:
 one conversion between `net::IpAddr` and `std::net::IpAddr`, with no decision
-in it. `net::Connection::peer_addr()` hands back a `net::IpAddr` and its port;
-`peer()` keeps its `String`.
+in it. `net::Connection::peer_addr()` hands back `(net::IpAddr, i64)`, the
+port as an `i64` because Part I has no `u16`; `peer()` keeps its `String`.
 
 **Why.** The owner's direction: a type of our own, lowered to the host's type
 in the background, with the line drawn where platform-layer-v1 draws it. The
