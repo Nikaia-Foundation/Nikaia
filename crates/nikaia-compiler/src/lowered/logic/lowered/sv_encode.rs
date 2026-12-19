@@ -74,12 +74,13 @@ pub struct SvBoundedFeatures {
     pub(crate) zero_one: i64,
     pub(crate) rows: i64,
     pub(crate) pseudo_boolean: i64,
+    pub(crate) mixed: i64,
     pub(crate) widest: i64,
 }
 
 pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
     let domains = sv_domains(cnf);
-    let mut f = SvBoundedFeatures { two_valued: 0, zero_one: 0, rows: 0, pseudo_boolean: 0, widest: 0 };
+    let mut f = SvBoundedFeatures { two_valued: 0, zero_one: 0, rows: 0, pseudo_boolean: 0, mixed: 0, widest: 0 };
     for d in domains.iter() {
         let d = *d;
         let size = d.size();
@@ -103,7 +104,16 @@ pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
             let size = (*(&domains[nikaia_std::index::at(x as i64)])).size();
             if size != 1 && size != 2 { small = false; }
         }
-        if small { f.pseudo_boolean = unsafe { nikaia_std::proven::add::<i64>(f.pseudo_boolean, 1) }; }
+        if small {
+            f.pseudo_boolean = unsafe { nikaia_std::proven::add::<i64>(f.pseudo_boolean, 1) };
+            let mut up = false;
+            let mut down = false;
+            for k in row.ks.iter() {
+                let k = *k;
+                if k > 0 { up = true; } else if k < 0 { down = true; }
+            }
+            if up && down { f.mixed = unsafe { nikaia_std::proven::add::<i64>(f.mixed, 1) }; }
+        }
     }
     f
 }

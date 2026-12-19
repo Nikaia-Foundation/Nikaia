@@ -368,7 +368,7 @@ fn arith_library_number_asked(
 	let symbol = arith_symbol(op)
 	for entry in contract.operators {
 		let parts: Vec[ref String] = entry.split(" ").collect()
-		if parts.len() != 2 && !library_operator_resulting(parts) {
+		if parts.len() < 2 || (parts.len() != 2 && !library_operator_resulting(parts)) {
 			continue
 		}
 		let (said, want) = if first { (parts[0], parts[1]) } else { (parts[1], parts[0]) }

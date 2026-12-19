@@ -1,0 +1,17 @@
+error[NK1207]: `kept[1]` is out of bounds every time it is reached.
+   --> tests/a_read_before_the_call_that_grows_the_list_is_still_refused.nika:13:2
+    |
+ 13 | 	let s = kept[1] + fill(kept)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the check out: `kept.len()` is 0.
+    = help: An index is in `0..<len()`: if the read is right, the code before it is wrong.
+error[NK1207]: `xs[5]` is out of bounds every time it is reached.
+   --> tests/a_read_before_the_call_that_grows_the_list_is_still_refused.nika:15:2
+    |
+ 15 | 	xs.push(xs[5])
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the check out: `xs.len()` is 2.
+    = help: An index is in `0..<len()`: if the read is right, the code before it is wrong.
+2 claims shown false

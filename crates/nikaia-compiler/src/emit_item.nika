@@ -251,7 +251,19 @@ impl EmitState {
 			}
 			for (at, b) in g.bounds.iter().enumerate() {
 				let trait_text = emit_text(world, b)
-				let members = emit_item_trait_types(world, trait_text) ?? continue
+				// A described Rust trait's are its description's
+				// (ADR-associated-types-v1 D6), named by its crate path.
+				let mut members: Vec[String] = emit_item_trait_types(world, trait_text) ?? []
+				if members.is_empty() {
+					let declared: Vec[(String, Vec[String])] = self.described.trait_types[trait_text]?.clone()
+						?? []
+					for (member, _) in declared {
+						members.push(member.clone())
+					}
+				}
+				if members.is_empty() {
+					continue
+				}
 				let mut parts: Vec[String] = []
 				match g.bound_args.get(at) {
 					null => {},
@@ -267,7 +279,11 @@ impl EmitState {
 						}
 					},
 				}
-				let written = escaped_name(trait_text)
+				let written = if self.described.traits.contains_key(trait_text) {
+					f"::{trait_text}"
+				} else {
+					escaped_name(trait_text)
+				}
 				for member in members {
 					let key = f"{name}.{member}"
 					if !out.contains_key(key) {
@@ -310,6 +326,34 @@ impl EmitState {
 		declared_by: String?,
 		bridged: bool?,
 	) sync throws {
+		// **The copies of a method with a `comptime? self`, a `comptime?`
+		// or a `comptime` parameter** (ADR-specialization-1 D1, ADR-333 D3,
+		// #4115): one per set of values the checker found it called with,
+		// beside the method as written - but for a `comptime` parameter,
+		// which only its copies have.
+		if walk.value_copy == null {
+			for (copy, names) in self.emit_item_method_copies(world, method, target) {
+				walk.value_copy = copy.clone()
+				walk.value_bound = names.clone()
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes.clone(),
+					target,
+					declared_by?.clone(),
+					bridged,
+				)
+				out.push("\n")
+				walk.value_copy = null
+				walk.value_bound = []
+			}
+			if emit_takes_a_value_in(world, method.node) {
+				return
+			}
+		}
 		let carries = self.emit_item_carries(method.span.start)
 		let st = out.mark()
 		out.push("    ")
@@ -327,6 +371,41 @@ impl EmitState {
 			bridged,
 		)
 		out.record(method.span, st)
+	}
+
+	/// The copies the checker made of `method` of `target` (#4115), each
+	/// with the parameters it binds: the receiver stays `self`, so a copy
+	/// binds only its other parameters.
+	fn emit_item_method_copies(
+		ref self,
+		world: ref EmitWorld,
+		method: ref Spanned[Item],
+		target: ref String,
+	) -> Vec[(EmitPair, Vec[String])] {
+		let named: winnow_grammar::Symbol? = match method.node {
+			Item::Fn { name, .. } => name,
+			else => null,
+		}
+		if self.facts.value_copies.is_empty() {
+			return []
+		}
+		let held = named ?? return []
+		let key = f"{target}::{world.words.resolve(held)}"
+		let mut copies: Vec[(EmitPair, Vec[String])] = []
+		for ((written, suffix), values) in self.facts.value_copies {
+			if written == key {
+				let mut lets: String = ""
+				let mut names: Vec[String] = []
+				for (parameter, below, value) in values {
+					if parameter != "self" {
+						lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+						names.push(parameter.clone())
+					}
+				}
+				copies.push((EmitPair { first: suffix.clone(), second: lets }, names))
+			}
+		}
+		return copies
 	}
 
 	/// An item of the unit (`emit/mod.rs` refuses the ones this does not write).
@@ -1134,7 +1213,7 @@ impl EmitState {
 		emit_seeds_leave(walk.place)
 		out.push("}\n")
 		for method in copied {
-			self.emit_item_method_copies(
+			self.emit_item_shape_walk_copies(
 				world,
 				walk,
 				out,
@@ -1171,7 +1250,7 @@ impl EmitState {
 	/// (ADR-type-kinds-v1 D11, #3575): each copy stands in an `impl` of its
 	/// own type, `impl Box<P>`, which writes the type for the parameter, so it
 	/// keeps the method's name and a call goes to it by its receiver's type.
-	fn emit_item_method_copies[H: EmitHost](
+	fn emit_item_shape_walk_copies[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,

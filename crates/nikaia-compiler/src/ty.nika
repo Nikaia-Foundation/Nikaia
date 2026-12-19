@@ -2395,6 +2395,12 @@ pub struct Ledger {
 	/// Absent for an `impl` that fixes none. Written as the impl table's
 	/// `types`.
 	pub impl_types: collections::BTreeMap[String, Vec[(String, String)]],
+	/// **A described Rust trait's associated types with their Rust bounds,
+	/// as recorded** (ADR-associated-types-v1 D6): `[("Checkpoint", "Clone +
+	/// Debug")]` under `winnow::stream::Stream` for `type Checkpoint: Clone +
+	/// Debug;`. Only a type that has a Rust bound is in it; absent for every
+	/// Nikaia trait. Written as the trait table's `rust_types`.
+	pub trait_rust_types: collections::BTreeMap[String, Vec[(String, String)]],
 }
 
 impl Ledger {
@@ -2417,6 +2423,7 @@ impl Ledger {
 			impl_keys: collections::BTreeMap(),
 			trait_types: collections::BTreeMap(),
 			impl_types: collections::BTreeMap(),
+			trait_rust_types: collections::BTreeMap(),
 		}
 	}
 }

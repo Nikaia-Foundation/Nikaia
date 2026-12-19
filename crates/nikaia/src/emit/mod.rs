@@ -383,6 +383,7 @@ pub fn emit_program_inferred(
         &Reads::none().building_nowhere(),
         None,
         None,
+        None,
     )
     .program()
 }
@@ -451,6 +452,7 @@ pub fn emit_std_against(
         &Reads::none(),
         None,
         None,
+        None,
     )
     .for_std()
     .program()
@@ -474,6 +476,10 @@ pub fn emit_std_items_against_at(
     // **The package's call graphs**, worked out once for all its files
     // (`emit_contracts_package_graphs`, #1279). `None` works them out here.
     graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
+    // **The package's map seeds**, read once over all its files (#4164):
+    // they name its `pub` items, nothing of one file's own. `None` reads
+    // them here, over `beside` and the file.
+    seeds: Option<seeds::Seeds>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
         parsed,
@@ -485,6 +491,7 @@ pub fn emit_std_items_against_at(
         &Reads::none(),
         checked,
         graphs,
+        seeds,
     )
     .for_std()
     .items_only()
@@ -531,6 +538,7 @@ pub fn emit_module_body_at(
         described,
         reads,
         checked,
+        None,
         None,
     )
     .for_entry(entry);
@@ -728,6 +736,7 @@ impl<'p> Emitter<'p> {
             reads,
             None,
             None,
+            None,
         )
     }
 
@@ -751,8 +760,10 @@ impl<'p> Emitter<'p> {
         checked: Option<crate::check::CheckFacts>,
         // The package's call graphs, where they were worked out once.
         graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
+        // The package's map seeds, where they were read once (#4164).
+        seeds: Option<seeds::Seeds>,
     ) -> Self {
-        let seeds_of = {
+        let seeds_of = seeds.unwrap_or_else(|| {
             let mut all: Vec<&Parsed> = Vec::from(beside);
             if !all.iter().any(|p| std::ptr::eq(*p, parsed)) {
                 all.push(parsed);
@@ -761,7 +772,7 @@ impl<'p> Emitter<'p> {
                 &all,
                 &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
             )
-        };
+        });
         // The check's keep plans, where it made them as this does (#727).
         let mut checked = checked;
         let checked_plans = checked.as_mut().and_then(|facts| facts.keep_plans.take());
@@ -1044,12 +1055,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         self.parsed
             .hole_wraps
             .iter()
-            .map(|(at, wraps)| {
-                (
-                    *at as i64,
-                    wraps.iter().map(|(n, s)| (*n as i64, *s)).collect(),
-                )
-            })
+            .map(|(at, wraps)| (*at as i64, wraps.clone()))
             .collect()
     }
 }
@@ -1105,6 +1111,7 @@ pub fn task_report(
         contracts.clone(),
         &crate::contracts::Ledger::blank(),
         &Reads::none(),
+        None,
         None,
         None,
     );
@@ -1163,9 +1170,9 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
 
     fn wrapped_hole(&self, at: u32, hole: &Expr) -> Option<Expr> {
         let wraps = self.hole_wraps.get(&at)?;
-        let mut wrapped = hole.clone();
-        crate::text_tiers::wrap_hole(&mut wrapped, wraps);
-        Some(wrapped)
+        Some(nikaia_compiler::text_tiers_write::tier_hole_wrapped(
+            hole, wraps,
+        ))
     }
 
     fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {

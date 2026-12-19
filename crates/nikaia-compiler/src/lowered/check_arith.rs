@@ -185,8 +185,8 @@ pub(crate) fn arith_library_number_asked(world: &CheckWorld<'_, '_, '_, '_, '_, 
     let symbol = arith_symbol(&op);
     for entry in contract.operators.iter() {
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
-        if parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
-        let (said, want) = if first { (*(&parts[0]), *(&parts[1])) } else { (*(&parts[1]), *(&parts[0])) };
+        if parts.len() < 2 || parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
+        let (said, want) = if first { (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) } else { (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) };
         if AsRef::<str>::as_ref(&(said)) == AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
     }
     None

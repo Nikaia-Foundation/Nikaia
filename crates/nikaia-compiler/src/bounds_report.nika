@@ -477,6 +477,11 @@ pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref Stri
 	if line_asked == "all" {
 		return [0, source.bytes.len(), 1]
 	}
+	// **`asks` asks for the record of each walk's asks** (#4140), every
+	// line of the file as under `all`, without the census.
+	if line_asked == "asks" {
+		return [0, source.bytes.len(), 2]
+	}
 	let wanted = number ?? return []
 	if wanted < 1 {
 		return []
@@ -517,7 +522,10 @@ pub fn bounds_report_trace_rows(
 	if rows.is_empty() {
 		return f"bounds trace {asked}: no goal\n"
 	}
-	if asked.trim() == "all" || asked.trim().ends_with(":all") {
+	if asked.trim() == "all"
+		|| asked.trim().ends_with(":all")
+		|| asked.trim() == "asks"
+		|| asked.trim().ends_with(":asks") {
 		return bounds_report_trace_all(source, asked, rows)
 	}
 	let mut lines: Vec[String] = []
@@ -536,7 +544,7 @@ fn bounds_report_trace_all(
 	asked: ref String,
 	rows: ref Vec[String],
 ) -> String {
-	let file = asked.trim().strip_suffix("all") ?? ""
+	let file = asked.trim().strip_suffix("all") ?? asked.trim().strip_suffix("asks") ?? ""
 	let mut by_line: collections::BTreeMap[i64, Vec[String]] = collections::BTreeMap()
 	for row in rows {
 		let mut line = 0

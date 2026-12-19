@@ -45,10 +45,7 @@ pub enum EmitLifetimes {
 }
 
 impl EmitLifetimes {
-    pub fn reference(self) -> String { Self::reference__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn reference__lent(&self) -> String {
+    pub fn reference(self) -> String {
         match self {
             EmitLifetimes::Named => String::from("&'a "),
             EmitLifetimes::Elided => String::from("&"),
@@ -70,10 +67,7 @@ impl EmitLifetimes {
             _ => String::from("&'a "),
         }
     }
-    pub fn params(self) -> String { Self::params__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn params__lent(&self) -> String {
+    pub fn params(self) -> String {
         match self {
             EmitLifetimes::Named => String::from("'a"),
             EmitLifetimes::Elided => String::from("'_"),

@@ -66,6 +66,12 @@ pub struct ProverWalk {
 	/// start, as terms: given again past it, where the walk learns the
 	/// paths it changed anew.
 	pub rule_loops: collections::BTreeMap[i64, Vec[i64]],
+	/// **The index reads that run after their list may have changed length
+	/// in the same expression** (#4156), by id: `fill(kept) + kept[1]`
+	/// reads `kept` after `fill` may have grown it, so the length the
+	/// statement started with says nothing of the read
+	/// (`prover_reshaped_reads`).
+	pub reshaped: collections::BTreeSet[i64],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -592,7 +598,13 @@ fn prover_function(
 				// precondition (ADR-269 D15), since every call hands its
 				// receiver in for `self`; not on a private field of a `pub`
 				// method, which its callers cannot see (D16).
-				let lent = receiver ?? Receiver { is_ref: true, is_mut: true, is_keep: false }
+				let lent = receiver
+					?? Receiver {
+						is_ref: true,
+						is_mut: true,
+						is_keep: false,
+						maybe_comptime: false,
+					}
 				if !lent.is_mut {
 					scope.fixed.insert("self")
 				}
@@ -6230,6 +6242,7 @@ fn prover_expr(
 	written_of: fn(ref Expr) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
+	prover_reshaped_reads(walk, expr, words, holes_of)
 	prover_calls_in(
 		walk,
 		expr,
@@ -6265,6 +6278,83 @@ fn prover_expr(
 		written_of,
 		condition,
 	)
+}
+
+/// **The index reads of `expr` that run after a part of it may have changed
+/// their list's length** (#4156), into `walk.reshaped`: operands run left to
+/// right (Part I), so in `fill(kept) + kept[1]` the call may have grown
+/// `kept` before it is read, and the facts of the statement's start, which
+/// the checks of the statement are asked against, no longer hold of it.
+/// Only a list both indexed and changed in `expr` is walked again, in the
+/// order its parts run.
+fn prover_reshaped_reads(
+	mut walk: ProverWalk,
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	prover_indexed_lists(expr, words, holes_of, read)
+	for list in read {
+		if changes_length_in_expr(expr, list, walk.state.readers, words) {
+			prover_reshaped_in(walk, expr, list, false, words, holes_of)
+		}
+	}
+}
+
+/// The lists `expr` indexes, as `path_of` writes them, holes included.
+fn prover_indexed_lists(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: collections::BTreeSet[String],
+) {
+	match expr {
+		Expr::Index { base, .. } => {
+			let list = path_of(base, words)
+			if list != null {
+				out.insert(list ?? "")
+			}
+		},
+		else => {},
+	}
+	for child in check_visit_children(expr) {
+		prover_indexed_lists(child, words, holes_of, out)
+	}
+	for hole in holes_of(expr) {
+		prover_indexed_lists(hole, words, holes_of, out)
+	}
+}
+
+/// `expr`'s parts in the order they run, `changed` whether one before may
+/// have changed `list`'s length: an index read of `list` past such a part
+/// goes into `walk.reshaped`. A part is done once its own parts are, so
+/// `xs.push(xs[5])` reads `xs` before the push. Whether `list` may have
+/// changed once `expr` is done.
+fn prover_reshaped_in(
+	mut walk: ProverWalk,
+	expr: ref Expr,
+	list: ref String,
+	changed: bool,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	let mut now = changed
+	for child in check_visit_children(expr) {
+		now = prover_reshaped_in(walk, child, list, now, words, holes_of)
+	}
+	for hole in holes_of(expr) {
+		now = prover_reshaped_in(walk, hole, list, now, words, holes_of)
+	}
+	match expr {
+		Expr::Index { base, .. } => {
+			if now && (path_of(base, words) ?? "") == list {
+				walk.reshaped.insert(id_of(expr) as i64)
+			}
+		},
+		else => {},
+	}
+	return now || changes_length_in_expr(expr, list, walk.state.readers, words)
 }
 
 /// Every call inside `expr`, as `contracts::sync`'s walk reaches them: not
@@ -7311,6 +7401,11 @@ fn prover_unwritten_check(
 				walk.arena.nodes,
 			)
 				?? return
+			// **A list a part before may have changed** (#4156): its length
+			// is no longer the one the statement started with.
+			if walk.reshaped.contains(id_of(expr) as i64) {
+				return
+			}
 			let n = prover_length_of(walk, base, scope, words) ?? return
 			let zero = walk.arena.int(0)
 			let from = walk.arena.le(zero, i)

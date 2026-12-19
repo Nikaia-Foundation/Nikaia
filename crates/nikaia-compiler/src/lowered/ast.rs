@@ -492,6 +492,7 @@ pub struct Receiver {
     pub is_ref: bool,
     pub is_mut: bool,
     pub is_keep: bool,
+    pub maybe_comptime: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
