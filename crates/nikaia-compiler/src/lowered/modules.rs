@@ -789,11 +789,80 @@ pub fn modules_believed<H: ModulesLedgerHost>(dependency: &ProjectMembersDepende
 
 pub(crate) fn modules_shipped_ledger<H: ModulesLedgerHost>(root: &std::path::Path, host: &H) -> Option<Ledger> { host.read_beside(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.contracts")))) }
 
-pub trait ModulesProgramHost {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModulesNoted {
+    pub by_code: collections::BTreeMap<String, Vec<String>>,
+    pub why: collections::BTreeMap<String, ModulesPause>,
+    pub column: KeepsColumn,
+}
+
+pub fn modules_noted_none() -> ModulesNoted { ModulesNoted { by_code: collections::BTreeMap::new(), why: collections::BTreeMap::new(), column: KeepsColumn { beyond: vec![], keepers: collections::BTreeMap::new() } } }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModulesInferred {
+    pub ledger: Ledger,
+    pub callees: Vec<collections::BTreeMap<i64, String>>,
+    pub noted: ModulesNoted,
+}
+
+pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn empty_ledger(&self) -> Ledger;
-    fn std_library(&self) -> Ledger;
-    fn package_ledger(&self, from: i64, to: i64) -> Ledger;
-    fn own_ledger(&self, from: i64, to: i64, library: &Ledger) -> Ledger;
+    fn library(&self) -> &Ledger;
+    fn unit_parsed(&self, at: i64) -> &P;
+    fn unit_program(&self, at: i64) -> &Program;
+    fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext;
+    fn unit_path(&self, at: i64) -> fs::Path;
+    fn unit_source<'r>(&'r self, at: i64) -> &'r str;
+    fn trust_table(&self) -> Vec<String>;
+    fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
+    fn render_finding(&self, at: i64, finding: &CheckFinding) -> String;
+}
+
+pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
+    let mut paths: Vec<fs::Path> = vec![];
+    let mut texts: Vec<String> = vec![];
+    for at in from..to {
+        paths.push(host.unit_path(at));
+        texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+    }
+    let sources = modules_sources_of(&paths, &texts, host);
+    let mut dependency = false;
+    match package {
+        Some(name) => {
+            match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+                Some(found) => {
+                    dependency = true;
+                    match modules_believed(found, &sources, host) {
+                        Some(believed) => { return (believed, modules_noted_none()); },
+                        None => { },
+                    }
+                },
+                None => { },
+            }
+        },
+        None => { },
+    }
+    let mut inferred = host.infer_group(from, to, beside, dependency, library);
+    inferred.ledger.sources = sources;
+    let trust = host.trust_table();
+    for at in from..to {
+        let parsed = host.unit_parsed(at);
+        let words = host.unit_words(at);
+        let calls = source_calls(host.unit_program(at), words, library, (&inferred.callees[nikaia_std::index::at(at - from)]), &mut |e| { emit_holes_literal(parsed, words, e) });
+        let file = nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(*(&paths[nikaia_std::index::at(at - from)]))).as_ref() {
+            Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+            None => None,
+        }, || nikaia_std::fs::path::text_of(&(*unsafe { nikaia_std::proven::read(&paths, (at - from) as usize) })).into());
+        mark_trusted(&mut inferred.ledger, &calls, &file, &host.unit_source(at), &trust);
+    }
+    (inferred.ledger, inferred.noted)
+}
+
+pub fn modules_keeper_said(keeper: &KeepsKeeper, path: &str, source: &str) -> String {
+    let end = (keeper.span.start as i64).min(source.as_bytes().len() as i64);
+    let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
+    let text = nikaia_std::index::or(nikaia_std::text::text_lines(&source).nth(nikaia_std::count::of(line - 1)), || "").trim();
+    format!("`{}` ({}:{}: `{}`)", keeper.name, path, line, text)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -801,26 +870,80 @@ pub struct ModulesProgramParts {
     pub contracts: Ledger,
     pub as_its_own: collections::BTreeMap<String, Ledger>,
     pub own_checked_from: Option<i64>,
+    pub paused_by_code: collections::BTreeMap<String, Vec<String>>,
+    pub pauses: collections::BTreeMap<String, ModulesPause>,
+    pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
+    pub refused: Option<String>,
 }
 
-pub fn modules_program_of<H: ModulesProgramHost>(host: &H, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>) -> ModulesProgramParts {
+#[allow(clippy::too_many_arguments)]
+pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
     let mut contracts = host.empty_ledger();
-    let mut library = host.std_library();
-    let as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |from, to| { host.package_ledger(from, to) });
+    let mut library = host.library().clone();
+    let none: Vec<i64> = vec![];
+    let as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |from, to| { modules_package_ledger(host, dependencies, (*(&packages[nikaia_std::index::at(from)])).as_deref(), from, to, &none, host.library()).0 });
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
     let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count } } });
     let mut own_checked_from: Option<i64> = None;
     let mut own_groups = 0;
+    let mut paused_by_code: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    let mut pauses: collections::BTreeMap<String, ModulesPause> = collections::BTreeMap::new();
+    let mut beyond: Vec<(i64, CheckFinding)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<KeepsKeeper>>> = collections::BTreeMap::new();
     for (from, to) in groups(packages) {
         if (*(&packages[nikaia_std::index::at(from)])).is_some() { continue; }
         own_groups += 1;
-        let own = host.own_ledger(from, to, &library);
+        let mut beside: Vec<i64> = vec![];
+        for at in 0..packages.len() as i64 { if (at < from || at >= to) && (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() { beside.push(at); } }
+        let (own, noted) = modules_package_ledger(host, dependencies, (*(&packages[nikaia_std::index::at(from)])).as_deref(), from, to, &beside, &library);
+        for (name, parameters) in noted.by_code.iter() { paused_by_code.insert(nikaia_std::block::Text::from(name.to_string()), parameters.copy_owned()); }
+        beyond.reserve_in(noted.column.beyond.iter().size_hint().0, nikaia_std::block::place::Block); for (at, finding) in noted.column.beyond.iter() {
+            let at = *at;
+            beyond.push_in((at + from, finding.clone()), nikaia_std::block::place::Block);
+        }
+        for (method, all) in noted.column.keepers.iter() {
+            let mut placed: collections::BTreeMap<String, Vec<KeepsKeeper>> = collections::BTreeMap::new();
+            for (parameter, impls) in all.iter() {
+                let mut moved: Vec<KeepsKeeper> = vec![];
+                moved.reserve(impls.iter().size_hint().0); for keeper in impls.iter() {
+                    let mut keeper = keeper.clone();
+                    keeper.unit += from;
+                    moved.push(keeper);
+                }
+                placed.insert(nikaia_std::block::Text::from(parameter.to_string()), moved);
+            }
+            keepers.insert(nikaia_std::block::Text::from(method.to_string()), placed);
+        }
+        for (name, pause) in noted.why.iter() {
+            let mut pause = pause.clone();
+            pause.unit += from;
+            pauses.insert(nikaia_std::block::Text::from(name.to_string()), pause);
+        }
         own_checked_from = None;
         if std_alone && to - from == own_units { own_checked_from = Some(from); }
         absorb_own(&mut contracts, (&renames[nikaia_std::index::at(from)]), &own);
     }
-    if own_groups != 1 { own_checked_from = None; }
-    ModulesProgramParts { contracts, as_its_own, own_checked_from }
+    if own_groups != 1 || over_std { own_checked_from = None; }
+    let mut refused: Option<String> = None;
+    if !beyond.is_empty() {
+        let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        said.reserve_in(beyond.iter().size_hint().0, nikaia_std::block::place::Block); for (at, finding) in beyond.iter() {
+            let at = *at;
+            said.push_in(host.render_finding(at, finding), nikaia_std::block::place::Block);
+        }
+        refused = Some(nikaia_std::block::Text::from(said.join("\n")));
+    }
+    let mut keepers_said: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>> = collections::BTreeMap::new();
+    for (method, by_parameter) in keepers.iter() {
+        let mut said: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+        for (parameter, impls) in by_parameter.iter() {
+            let mut named: Vec<String> = vec![];
+            named.reserve(impls.iter().size_hint().0); for keeper in impls.iter() { named.push(modules_keeper_said(keeper, &nikaia_std::fs::path::text_of(&(host.unit_path(keeper.unit))), &host.unit_source(keeper.unit))); }
+            said.insert(nikaia_std::block::Text::from(parameter.to_string()), named);
+        }
+        keepers_said.insert(nikaia_std::block::Text::from(method.to_string()), said);
+    }
+    ModulesProgramParts { contracts, as_its_own, own_checked_from, paused_by_code, pauses, keepers: keepers_said, refused }
 }
 
 pub trait ModulesEmitHost {

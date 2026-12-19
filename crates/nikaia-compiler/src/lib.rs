@@ -201,6 +201,7 @@
     clippy::cmp_owned,
     clippy::should_implement_trait,
     clippy::deref_addrof,
+    clippy::needless_lifetimes,
     unreachable_patterns
 )]
 
