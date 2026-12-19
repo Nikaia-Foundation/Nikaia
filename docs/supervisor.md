@@ -914,6 +914,11 @@ own driver run:
   and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`); taken from
   the safety lane. Kani is pinned at its newest release (0.68.0 on
   2026-12-18).
+* **WebAssembly lane, `docs/briefs/wasm/`** (owner, 2026-12-19): the issues
+  labelled `wasm`: a `wasm32-unknown` library a browser page calls (#111),
+  starting with the VCF checker (`std` on wasm32, the refusal `NK1404`, the
+  panic contract, `<package>.wasm` with its `.js` and `.d.ts`), its steps in
+  the order of their `Needs`.
 * **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
   labelled `regex`: `std::regex` as ADR-regex-v2 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
