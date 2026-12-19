@@ -222,6 +222,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// **An element read out of a lent list is a place of it too** (#738):
 	// `return v[0]` out of `v: ref Vec[String]`.
 	let mut element = false
+	// An element of a lent list, or a field of one (#3687).
+	let mut in_an_element = false
 	let mut path: String = ""
 	let mut root: String = ""
 	match value {
@@ -335,6 +337,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 						let over = state.place_path(world, list) ?? return
 						path = f"{over}[…].{world.words.resolve(name)}"
 						root = state.rooted_at(world, list) ?? return
+						in_an_element = true
 					}
 					else => return,
 				}
@@ -395,6 +398,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			path = f"{list}[…]"
 			root = state.rooted_at(world, base) ?? return
 			element = true
+			in_an_element = true
 		}
 		else => return,
 	}
@@ -430,8 +434,14 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
 			else => false,
 		}
+		// **Text of an element handed to a keeper is no view** (#3687, Part
+		// I ownership): `s.push(path[0])` out of `path: ref Vec[String]`
+		// would take the element out of the list. Text a callee only reads
+		// is lent (ADR-text-representation-v2 D5), and a field of a borrowed
+		// `ref H` is `NK2106`'s.
 		let text = match held {
-			Ty::Named { name, .. } => a_type_base(name) == "String" || a_type_base(name) == "str",
+			Ty::Named { name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str")
+				&& !(in_an_element && keeps),
 			else => false,
 		}
 		if text || ty.is_a_view() || held.is_a_view() || state.copied(world, held) || in_package {

@@ -107,6 +107,7 @@ pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckStat
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool) {
     let mut element = false;
+    let mut in_an_element = false;
     let mut path: String = String::from("");
     let mut root: String = String::from("");
     match value {
@@ -169,6 +170,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                         let over = match state.place_path(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
                         path = format!("{}[…].{}", over, world.words.resolve(name));
                         root = match state.rooted_at(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
+                        in_an_element = true;
                     },
                     _ => { return; },
                 }
@@ -208,6 +210,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             path = format!("{}[…]", list);
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
+            in_an_element = true;
         },
         _ => { return; },
     }
@@ -229,7 +232,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             _ => false,
         };
         let text = match held {
-            Ty::Named { ref name, .. } => a_type_base(name) == "String" || a_type_base(name) == "str",
+            Ty::Named { ref name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str") && !(in_an_element && keeps),
             _ => false,
         };
         if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) || in_package { return; }
