@@ -2110,12 +2110,17 @@ impl<E: StepFails + From<LineTooLong>> ByteLines<E> {
 /// [`read_exact`] and [`byte_lines`] all take from it, which is what lets
 /// them be mixed (#1347).
 static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
-    held: Vec::new(),
+    buffer: None,
+    filled: 0,
     at: 0,
     ended: false,
     newlines: Newlines::NONE,
     start: 0,
     lines: Some(0),
+    counted: 0,
+    view: None,
+    spare: Vec::new(),
+    turn: 0,
 });
 
 /// `step` on the process's buffer. The lock is never held across an `await`.
@@ -2130,17 +2135,24 @@ fn with_held<T>(step: impl FnOnce(&mut Held) -> T) -> T {
 /// line-buffered input: what a program wrote before it waits for an answer -
 /// a prompt without its newline, a framed response whose body ends without one
 /// (#1347) - reaches the other side before the program waits for it.
+///
+/// **The read goes into the spare buffer, after the rest of the line the
+/// buffer ends in**, and the spare becomes the buffer (#4143): nothing the
+/// read brought is copied, and a spare that was a buffer before is not
+/// zeroed again. The buffer before becomes the next spare once no line of
+/// [`byte_lines`] views it any more.
 async fn refill() -> Result<(), IoError> {
     out_point();
-    match crate::rt::io::stdin_chunk(CHUNK).await {
+    let (into, from, turn) = with_held(Held::next_buffer);
+    match crate::rt::io::stdin_at(into, from, CHUNK).await {
         Err(e) => {
             // The stream is over either way: a reader that kept asking
             // after a failure would loop on it.
             with_held(|held| held.ended = true);
             Err(IoError::of(e, STDIN))
         }
-        Ok(chunk) => {
-            with_held(|held| held.append(&chunk));
+        Ok((into, read)) => {
+            with_held(|held| held.read_in(into, from, read, turn));
             Ok(())
         }
     }
@@ -2326,21 +2338,41 @@ fn under_test() -> bool {
 
 /// What standard input has brought and not yet handed out.
 struct Held {
-    /// What the last chunks brought and what has not been handed out yet.
-    held: Vec<u8>,
-    /// How far into `held` the lines already handed out reach.
+    /// **What the last chunks brought** and what has not been handed out
+    /// yet, its first `filled` bytes ([`Held::bytes`]; past them the bytes a
+    /// read of before left, kept so that a reused buffer is not zeroed
+    /// again). Counted, since the lines of [`byte_lines`] are views of it
+    /// (#4143); none before the first read.
+    buffer: Option<std::sync::Arc<Vec<u8>>>,
+    /// How many bytes of `buffer` are the input's.
+    filled: usize,
+    /// How far into the held bytes the lines already handed out reach.
     at: usize,
     /// The stream is over: no further chunk is asked for, and what is left in
-    /// `held` is the last line if it is not empty.
+    /// the held bytes is the last line if it is not empty.
     ended: bool,
-    /// The newlines of `held` found ahead of `at`; forgotten wherever `held`
-    /// changes.
+    /// The newlines of the held bytes found ahead of `at`; forgotten wherever
+    /// they change.
     newlines: Newlines,
-    /// Where `held` starts in the input, a byte offset (ADR-not-text-v1 D3).
+    /// Where the held bytes start in the input, a byte offset
+    /// (ADR-not-text-v1 D3).
     start: u64,
-    /// The lines that ended before `held` starts, `None` once a program asked
+    /// The lines that ended before `counted`, `None` once a program asked
     /// for none to be counted (D4).
     lines: Option<i64>,
+    /// **How far into the held bytes `lines` counts**: a line handed out
+    /// from there moves it past its `\n` and counts it, so only what was
+    /// taken otherwise ([`read_exact`], a stream) is counted again where the
+    /// bytes are dropped (#4143).
+    counted: usize,
+    /// `buffer` as one [`crate::bytes::Bytes`], which a line is cut from at
+    /// a count; made at the first line of a buffer.
+    view: Option<crate::bytes::Bytes>,
+    /// The buffer the next read goes into.
+    spare: Vec<u8>,
+    /// Changes wherever the held bytes are replaced, so that a read that
+    /// comes back after another changed them appends what it brought.
+    turn: u64,
 }
 
 /// **The newlines of a buffer, found a block of 64 bytes at a time**
@@ -2495,13 +2527,11 @@ impl<E: StepFails> Lines<std::sync::Arc<crate::tether::Keep>, E> {
         let size = usize::try_from(size).unwrap_or(2).max(2);
         let (held, ended, start, lines) = with_held(|held| {
             let start = held.start + held.at as u64;
-            let lines = held.lines.map(|n| n + newlines_in(&held.held[..held.at]));
-            let rest = held.held.split_off(held.at);
-            held.held.clear();
-            held.at = 0;
+            let lines = held.lines_at();
+            let rest = held.bytes()[held.at..].to_vec();
             held.start = start;
             held.lines = lines;
-            held.newlines.forget();
+            held.replace(Vec::new());
             (rest, held.ended, start, lines)
         });
         let (reply, answer) = std::sync::mpsc::sync_channel(1);
@@ -2697,40 +2727,164 @@ impl<K: crate::tether::Pooled, E: StepFails> Lines<K, E> {
 }
 
 impl Held {
+    /// The held bytes: what the last chunks brought, the lines already
+    /// handed out included.
+    fn bytes(&self) -> &[u8] {
+        bytes_of(&self.buffer, self.filled)
+    }
+
+    /// The lines that ended before `at`, where they are counted.
+    fn lines_at(&self) -> Option<i64> {
+        let counted = self.counted.min(self.at);
+        self.lines
+            .map(|n| n + newlines_in(&self.bytes()[counted..self.at]))
+    }
+
+    /// What is handed out dropped and counted, once a buffer, never a line
+    /// (ADR-not-text-v1 D3, D4): `start` and `lines` from then on say where
+    /// the bytes from `at` on start.
+    fn count_dropped(&mut self) {
+        self.lines = self.lines_at();
+        self.start += self.at as u64;
+        self.counted = 0;
+    }
+
+    /// The held bytes replaced by `bytes`, read from the start.
+    fn replace(&mut self, bytes: Vec<u8>) {
+        self.view = None;
+        self.filled = bytes.len();
+        self.buffer = Some(std::sync::Arc::new(bytes));
+        self.at = 0;
+        self.counted = 0;
+        self.turn += 1;
+        self.newlines.forget();
+    }
+
     /// A chunk appended, or the end where it is empty.
     ///
     /// What has been handed out is dropped before the new bytes go in, so the
     /// buffer is the size of what is *unread* rather than of everything the
     /// stream ever carried - which is what keeps a pipe larger than memory a
-    /// program that does not grow (Part III, 17.1).
+    /// program that does not grow (Part III, 17.1). [`refill`] reads into the
+    /// spare instead; this is the copy where the held bytes changed while its
+    /// read was out.
     fn append(&mut self, chunk: &[u8]) {
         if chunk.is_empty() {
             self.ended = true;
             return;
         }
-        // What is dropped is counted first, once a buffer, never a line
-        // (ADR-not-text-v1 D3, D4).
-        self.start += self.at as u64;
-        if let Some(lines) = &mut self.lines {
-            *lines += newlines_in(&self.held[..self.at]);
+        self.count_dropped();
+        self.view = None;
+        let (at, filled) = (self.at, self.filled);
+        match self.buffer.as_mut().and_then(std::sync::Arc::get_mut) {
+            Some(bytes) => {
+                bytes.truncate(filled);
+                bytes.drain(..at);
+                bytes.extend_from_slice(chunk);
+                self.filled = bytes.len();
+            }
+            None => {
+                let mut bytes = Vec::with_capacity(filled - at + chunk.len());
+                bytes.extend_from_slice(&self.bytes()[at..]);
+                bytes.extend_from_slice(chunk);
+                self.filled = bytes.len();
+                self.buffer = Some(std::sync::Arc::new(bytes));
+            }
         }
-        self.held.drain(..self.at);
         self.at = 0;
-        self.held.extend_from_slice(chunk);
+        self.turn += 1;
         self.newlines.forget();
+    }
+
+    /// **The buffer the next read goes into**: the spare, the rest of the
+    /// line the held bytes end in copied to its start; where the read is to
+    /// go in it; and what says whether the held bytes changed meanwhile.
+    ///
+    /// **A rest longer than a chunk is not copied**: the read goes to the
+    /// spare's start and is appended to the held bytes, as before #4143, so
+    /// a line of many chunks costs a copy of each chunk once, not one of
+    /// everything before it on every read.
+    fn next_buffer(&mut self) -> (Vec<u8>, usize, Turn) {
+        let mut into = std::mem::take(&mut self.spare);
+        let rest = &self.bytes()[self.at..];
+        let append = rest.len() > CHUNK;
+        let from = if append { 0 } else { rest.len() };
+        if !append && into.len() >= rest.len() {
+            into[..rest.len()].copy_from_slice(rest);
+        } else if !append {
+            into.clear();
+            into.extend_from_slice(rest);
+        }
+        let turn = Turn {
+            turn: self.turn,
+            at: self.at,
+            append,
+        };
+        (into, from, turn)
+    }
+
+    /// **A read into [`Held::next_buffer`]'s buffer back**: `read` bytes at
+    /// `from`, none at the end. The buffer becomes the held bytes, and the
+    /// held bytes of before the next spare where no line views them any more.
+    /// Where the held bytes changed while the read was out (another task's
+    /// read or step), what it brought is appended to them instead.
+    fn read_in(&mut self, into: Vec<u8>, from: usize, read: usize, turn: Turn) {
+        if read == 0 || turn.append || (turn.turn, turn.at) != (self.turn, self.at) {
+            self.append(&into[from..from + read]);
+            self.spare = into;
+            return;
+        }
+        self.count_dropped();
+        self.view = None;
+        let before = self.buffer.replace(std::sync::Arc::new(into));
+        self.spare = before
+            .and_then(|bytes| std::sync::Arc::try_unwrap(bytes).ok())
+            .unwrap_or_default();
+        self.filled = from + read;
+        self.at = 0;
+        self.turn += 1;
+        self.newlines.forget();
+    }
+
+    /// **The bytes `from..to` of the held ones, as a view** that shares the
+    /// buffer at a count: nothing is copied (#4143).
+    fn cut(&mut self, from: usize, to: usize) -> crate::bytes::Bytes {
+        let buffer = &self.buffer;
+        self.view
+            .get_or_insert_with(|| match buffer {
+                Some(bytes) => crate::bytes::Bytes::from_arc(bytes.clone()),
+                None => crate::bytes::Bytes::new(),
+            })
+            .cut(from..to)
+    }
+
+    /// Past a line of `step` bytes, its `\n` included where `newline`: where
+    /// everything before it was counted, it is counted now, and not looked
+    /// at again when the bytes are dropped.
+    #[inline]
+    fn past_line(&mut self, step: usize, newline: bool) {
+        let counted = self.counted == self.at;
+        self.at += step;
+        if counted {
+            if newline && let Some(lines) = &mut self.lines {
+                *lines += 1;
+            }
+            self.counted = self.at;
+        }
     }
 
     /// **The next line out of what is held**, where
     /// `runtime/byte_lines.nika` says a line has ended or is over its `cap`:
     /// the one primitive of [`byte_lines`] (ADR-platform-layer-v1 D2). The
-    /// reader moves past the line and its `\n`, which [`Held::append`] counts
-    /// when it drops them. **A line over its cap** keeps its first `cap`
-    /// bytes in `long` and drops the rest as it is read, which holds no
+    /// line is a view of the buffer (#4143). The reader moves past the line
+    /// and its `\n`, which it counts. **A line over its cap** keeps its first
+    /// `cap` bytes in `long` and drops the rest as it is read, which holds no
     /// newline and so changes no count, until the line ends
     /// (ADR-byte-lines-v1 D2, D3).
     fn take_byte_line(&mut self, cap: i64, long: &mut Option<Long>) -> Taken {
-        let rest = &self.held[self.at..];
-        let cut = crate::runtime::byte_lines::byte_line_cut(rest, self.ended, cap);
+        let at = self.at;
+        let held = self.bytes().len();
+        let cut = crate::runtime::byte_lines::byte_line_cut(&self.bytes()[at..], self.ended, cap);
         if let Some(going) = long {
             // The rest of a line over its cap: up to its `\n`, or all that is
             // held, which the input's end ends.
@@ -2738,7 +2892,8 @@ impl Held {
                 Some((len, step, true, _)) => Some((len, step)),
                 _ => None,
             };
-            let (len, step) = newline.unwrap_or((rest.len() as i64, rest.len() as i64));
+            let rest = (held - at) as i64;
+            let (len, step) = newline.unwrap_or((rest, rest));
             going.length += len;
             self.at += step as usize;
             if newline.is_none() && !self.ended {
@@ -2758,19 +2913,17 @@ impl Held {
             return Taken::More;
         };
         if !over {
-            let line = rest[..len as usize].to_vec();
-            self.at += step as usize;
+            let bytes = self.cut(at, at + len as usize);
+            self.past_line(step as usize, newline);
             return Taken::Line(ByteLine {
-                bytes: line.into(),
+                bytes,
                 ended: newline,
             });
         }
         // Over its cap: its line is counted before anything of it is
         // dropped.
-        let line = self
-            .lines
-            .map_or(0, |n| n + newlines_in(&self.held[..self.at]) + 1);
-        let head: crate::bytes::Bytes = rest[..cap as usize].to_vec().into();
+        let line = self.lines_at().map_or(0, |n| n + 1);
+        let head: crate::bytes::Bytes = self.bytes()[at..at + cap as usize].to_vec().into();
         self.at += step as usize;
         if newline || self.ended {
             return Taken::TooLong(LineTooLong::Line(LongLine {
@@ -2792,13 +2945,13 @@ impl Held {
     /// All that is held and not handed out yet.
     #[cfg(feature = "async-io")]
     fn take_rest(&mut self) -> Vec<u8> {
-        let rest = self.held[self.at..].to_vec();
-        self.at = self.held.len();
+        let rest = self.bytes()[self.at..].to_vec();
+        self.at = self.filled;
         rest
     }
 
     fn take_exact(&mut self, want: usize) -> Option<Vec<u8>> {
-        let rest = &self.held[self.at..];
+        let rest = &self.bytes()[self.at..];
         if rest.len() < want {
             return None;
         }
@@ -2813,11 +2966,12 @@ impl Held {
     /// the remainder is a line too, and `None` there means there is nothing
     /// left at all.
     fn take_a_line(&mut self) -> Option<Result<crate::block::Text, IoError>> {
-        let rest = &self.held[self.at..];
+        let held = bytes_of(&self.buffer, self.filled);
+        let rest = &held[self.at..];
         // The newlines found a block at a time, never a loop over the bytes.
-        let (line, step) = match self.newlines.find(&self.held, self.at) {
-            Some(end) => (&rest[..end - self.at], end - self.at + 1),
-            None if self.ended && !rest.is_empty() => (rest, rest.len()),
+        let (line, step, newline) = match self.newlines.find(held, self.at) {
+            Some(end) => (&rest[..end - self.at], end - self.at + 1, true),
+            None if self.ended && !rest.is_empty() => (rest, rest.len(), false),
             None => return None,
         };
         let line = match line.strip_suffix(b"\r") {
@@ -2826,19 +2980,38 @@ impl Held {
         };
         let text = crate::block::Text::from_utf8(crate::block::List::from(line));
         let text = text.map_err(|_| {
+            let counted = self.counted.min(self.at);
             BadText::in_stream(
-                &self.held,
-                self.at,
-                self.at + line.len(),
-                self.start,
+                &held[counted..],
+                self.at - counted,
+                self.at - counted + line.len(),
+                self.start + counted as u64,
                 self.lines,
             )
         });
         // Past the line whether it is text or not: a bad line is consumed
         // before its `NotText` goes out, so the next step starts at the next
         // line (Part III 17.1; `\n` is never inside a UTF-8 character).
-        self.at += step;
+        self.past_line(step, newline);
         Some(text)
+    }
+}
+
+/// **What [`Held::next_buffer`] saw**: the held bytes' turn and how far
+/// they were handed out, which [`Held::read_in`] finds again where nothing
+/// changed them while the read was out; and whether the read is appended.
+#[derive(Clone, Copy)]
+struct Turn {
+    turn: u64,
+    at: usize,
+    append: bool,
+}
+
+/// The first `filled` bytes of a buffer, none where there is none yet.
+fn bytes_of(buffer: &Option<std::sync::Arc<Vec<u8>>>, filled: usize) -> &[u8] {
+    match buffer {
+        Some(bytes) => &bytes[..filled],
+        None => &[],
     }
 }
 
@@ -3013,10 +3186,8 @@ impl<K: crate::tether::Pooled, E> Drop for Lines<K, E> {
             held.start = start;
             held.lines = lines;
             let mut back = rest.to_vec();
-            back.extend_from_slice(&held.held[held.at..]);
-            held.held = back;
-            held.at = 0;
-            held.newlines.forget();
+            back.extend_from_slice(&held.bytes()[held.at..]);
+            held.replace(back);
             held.ended = held.ended || ended;
         });
     }
@@ -3058,7 +3229,7 @@ impl std::io::Read for StdinSource {
             return Ok(0);
         }
         let held = with_held(|held| {
-            let rest = &held.held[held.at..];
+            let rest = &held.bytes()[held.at..];
             let n = rest.len().min(into.len());
             into[..n].copy_from_slice(&rest[..n]);
             held.at += n;
@@ -3122,7 +3293,7 @@ impl Stream {
     ) -> Result<i64, ReadFailed> {
         let waits = self.stdin
             && !into.is_empty()
-            && with_held(|held| held.at == held.held.len() && !held.ended);
+            && with_held(|held| held.at == held.filled && !held.ended);
         if waits {
             out_point();
             if !stdin_ready(within).map_err(|e| IoError::of(e, &self.shown))? {
