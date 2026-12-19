@@ -1117,7 +1117,7 @@ impl EmitState {
 		if !slicing
 			&& self.proven_indices.contains(node_key(base))
 			&& self.map_key(index, false) == null {
-				out.open_unsafe()
+				out.open_unsafe(walk.in_program_unsafe)
 				out.push("nikaia_std::proven::read(")
 				if nested {
 					self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
@@ -1145,7 +1145,7 @@ impl EmitState {
 					self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 				}
 				out.push(") as usize)")
-				out.close_unsafe()
+				out.close_unsafe(walk.in_program_unsafe)
 				if self.reads_through_handle(world, walk, scope.function, base) {
 					out.push(".get()")
 				}
@@ -1163,7 +1163,7 @@ impl EmitState {
 			&& !self.reads_through_handle(world, walk, scope.function, base) {
 				match index {
 					Expr::Range { start, end, inclusive, .. } => {
-						out.open_unsafe()
+						out.open_unsafe(walk.in_program_unsafe)
 						out.push("nikaia_std::proven::cut(&")
 						self.emit_core_postfix_base(
 							world,
@@ -1210,7 +1210,7 @@ impl EmitState {
 						} else {
 							out.push(") as usize)")
 						}
-						out.close_unsafe()
+						out.close_unsafe(walk.in_program_unsafe)
 						return
 					},
 					else => {},

@@ -81,18 +81,20 @@ impl EmitOut {
 	}
 
 	/// Opens the `unsafe` block a proved operation stands in: `unsafe { `,
-	/// only where no such block is open already (ADR-prover-checks-v2 D11).
-	fn open_unsafe(ref mut self) {
-		if self.unsafe_depth == 0 {
+	/// only where no such block is open already (ADR-prover-checks-v2 D11),
+	/// neither one of this buffer's nor, `outer` above zero, the program's own
+	/// `unsafe` the text stands in (#3628).
+	fn open_unsafe(ref mut self, outer: i64) {
+		if self.unsafe_depth == 0 && outer == 0 {
 			self.buf.push_str("unsafe { ")
 		}
 		self.unsafe_depth += 1
 	}
 
 	/// Closes what `open_unsafe` opened: ` }` once the outermost is done.
-	fn close_unsafe(ref mut self) {
+	fn close_unsafe(ref mut self, outer: i64) {
 		self.unsafe_depth -= 1
-		if self.unsafe_depth == 0 {
+		if self.unsafe_depth == 0 && outer == 0 {
 			self.buf.push_str(" }")
 		}
 	}

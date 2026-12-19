@@ -398,8 +398,12 @@ impl EmitState {
             Expr::Block(block, _) => { self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?; },
             Expr::Unsafe(block, _) => {
                 let only_checked_assumes = !self.unchecked_assumes && !prover_assumed_in_unsafe(block, world.words).is_empty();
-                if !only_checked_assumes { out.push("unsafe "); }
+                if !only_checked_assumes {
+                    out.push("unsafe ");
+                    walk.in_program_unsafe += 1;
+                }
                 self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?;
+                if !only_checked_assumes { walk.in_program_unsafe -= 1; }
             },
             Expr::Select(arms, _, policy, within, limit, raced) => {
                 let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
@@ -678,11 +682,11 @@ impl EmitState {
         }
         if negation && self.proven_negations.contains_key(&node_key(node)) {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_negations.get(&node_key(node)), || "").to_string());
-            out.open_unsafe();
+            out.open_unsafe(walk.in_program_unsafe);
             out.push(&format!("nikaia_std::proven::neg::<{}>(", ty));
             self.emit_expr(world, walk, out, host, operand, depth, flow, scope)?;
             out.push(")");
-            out.close_unsafe();
+            out.close_unsafe(walk.in_program_unsafe);
             return Ok(());
         }
         if negation && self.overflow_tested {
