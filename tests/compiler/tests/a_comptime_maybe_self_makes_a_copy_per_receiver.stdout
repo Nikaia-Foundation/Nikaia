@@ -1,0 +1,7 @@
+3
+4
+exit 0
+lower exit 0
+copies of len: 1
+calls on p reach the copy: 1
+calls on q reach len as written: 1

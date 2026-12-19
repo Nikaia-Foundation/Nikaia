@@ -3026,6 +3026,17 @@ mod text_tiers_lowered {
 pub use text_tiers_lowered::*;
 
 #[allow(unsafe_code)]
+mod text_tiers_write_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/text_tiers_write.rs");
+}
+#[allow(unused_imports)]
+pub use text_tiers_write_lowered::*;
+
+#[allow(unsafe_code)]
 mod threads_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3192,7 +3203,7 @@ pub use written_lowered::*;
 
 pub mod assets {
     #[allow(unused_imports)]
-    pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries};
+    pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
 }
 pub mod ast {
     #[allow(unused_imports)]
@@ -3384,7 +3395,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckLambdaReturn, CheckFlow, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3748,7 +3759,7 @@ pub mod ledger_items {
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
-    pub use super::{published_entries, stale_units, absorb_into};
+    pub use super::{published_entries, stale_units, absorb_into, described_into};
 }
 pub mod ledger_text {
     #[allow(unused_imports)]
@@ -3788,7 +3799,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesProgramHost, ModulesProgramParts, modules_program_of, ModulesEmitHost, modules_emit_reading};
+    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesEmitHost, modules_emit_reading};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4012,6 +4023,10 @@ pub mod text_tiers {
     #[allow(unused_imports)]
     pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
+pub mod text_tiers_write {
+    #[allow(unused_imports)]
+    pub use super::{TierBeside, tier_beside, tier_alone, TierRefined, tier_refine, tier_wrap_hole, tier_hole_wrapped};
+}
 pub mod threads {
     #[allow(unused_imports)]
     pub use super::{Going, Refusal, Crossing, crossing, Walking, held_across_a_pause};
@@ -4031,7 +4046,7 @@ pub mod touch {
 }
 pub mod traits {
     #[allow(unused_imports)]
-    pub use super::{check_impls, iterator_resumed};
+    pub use super::{check_impls, described_trait, recorded_rust_impl, iterator_resumed};
 }
 pub mod tree_build {
     #[allow(unused_imports)]
@@ -4142,4 +4157,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7330ebb41af715708a080ee84a9034f5fab9d048c7c4f7ca207b1c2edb0f6622";
+pub const LOWERED_DIGEST: &str = "a311de65d9afaf280f1f08fc90b719e0ee57e178b64b8683ed1b6c4ff45d0b15";

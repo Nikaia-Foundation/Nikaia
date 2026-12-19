@@ -97,11 +97,24 @@ fn cx_pauses(contracts: ref Ledger, key: ref String) -> bool {
 	return !contract.sync_claim.is_sync()
 }
 
-/// Whether the function the ledger knows by `key` only reads its argument at `position`.
+/// Whether the function the ledger knows by `key` only reads its argument at
+/// `position`, counted among the parameters C passes (`self` left out). The
+/// entry is this library's own, so a method's parameter it does not keep is
+/// lent as its lowered declaration takes it (ADR-views-v5 D1), and is looked
+/// up after the receiver the ledger's signature holds first (#4151).
 fn cx_lent(contracts: ref Ledger, key: ref String, position: i64) -> bool {
 	let contract = contracts.functions[key] ?? return false
 	let copying: Vec[ref Ledger] = []
-	return lends_in(contract, position, copying)
+	let mut at = position
+	let signature = contract.signature ?? return false
+	// A position past the parameters is lent by none of them.
+	if position < 0 || position >= signature.params.len() {
+		return false
+	}
+	if signature.takes_a_receiver() {
+		at += 1
+	}
+	return lends_in_own(contract, at, copying)
 }
 
 /// Whether the function the ledger knows by `key` runs its parameter of code

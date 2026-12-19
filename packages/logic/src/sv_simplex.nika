@@ -625,7 +625,12 @@ fn sv_big_reduced(cols: Vec[i64], ks: Vec[bigint::BigInt]) -> SvBigRow {
 }
 
 /// `mx·x + my·y`, divided by the gcd of its coefficients.
-fn sv_big_combine(x: ref SvBigRow, mx: ref bigint::BigInt, y: ref SvBigRow, my: ref bigint::BigInt) -> SvBigMade {
+fn sv_big_combine(
+	x: ref SvBigRow,
+	mx: ref bigint::BigInt,
+	y: ref SvBigRow,
+	my: ref bigint::BigInt,
+) -> SvBigMade {
 	let dx = sv_big_digits(mx)
 	let dy = sv_big_digits(my)
 	let mut work = 0
@@ -1371,8 +1376,8 @@ impl SvSimplex {
 			let score = size.saturating_mul(rows)
 			while at > 0
 				&& (cost[at - 1].saturating_mul(length[at - 1]) > score || (cost[at - 1].saturating_mul(length[at - 1]) == score && cost[at - 1] > size)) {
-					at -= 1
-				}
+				at -= 1
+			}
 			out.insert(at, v)
 			cost.insert(at, size)
 			length.insert(at, rows)
@@ -1382,26 +1387,39 @@ impl SvSimplex {
 
 	/// Pivots until every variable is inside its bounds (`Consistent`) or a
 	/// row shows they cannot be (`Conflict`).
+	///
+	/// The two stages hand the check to each other through `SvStaged`,
+	/// and this loop takes each hand-over, so a check that crosses between
+	/// `i64` and `BigInt` many times takes no stack frame per crossing
+	/// (#4065: they called each other, and a large case budget overflowed
+	/// the stack).
 	fn feasible(ref mut self, mut book: SvBook) -> SvChecked {
+		let mut end = SvStaged::Small(0)
 		if self.big_on {
 			// A new check: the tableau may go back to `i64` at once.
 			self.big_fresh = false
-			return self.big_feasible(0, book)
+			end = self.big_feasible(0, book)
 		}
-		return self.feasible_from(0, book)
+		while true {
+			end = match end {
+				SvStaged::Answer(answer) => return answer,
+				SvStaged::Small(count) => self.feasible_from(count, book),
+				SvStaged::Big(count, counted) => self.resume(counted, count, book),
+			}
+		}
 	}
 
 	/// `feasible` with `count` pivots of this check already taken (past
 	/// `i64`, before the tableau came back to it).
-	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvChecked {
+	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
 		while true {
 			let mut at = self.violated()
 			if at.row < 0 {
-				return SvChecked::Consistent
+				return SvStaged::Answer(SvChecked::Consistent)
 			}
 			if count >= self.pivot_limit {
-				return SvChecked::Unknown(LgUnknown::TooManyCases)
+				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
 			let mut pivoted = self.pivot_row(at, bland, book)
@@ -1411,8 +1429,8 @@ impl SvSimplex {
 					// A conflict whose lemma left `i64` (counted by
 					// `overflow`): on past it (#2707).
 					return match end {
-						SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-						else => end,
+						SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+						else => SvStaged::Answer(end),
 					}
 				},
 				SvPivoted::Left => {
@@ -1439,12 +1457,12 @@ impl SvSimplex {
 					// A conflict whose lemma left `i64` (counted by
 					// `overflow`): on past it (#2707).
 					return match end {
-						SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-						else => end,
+						SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+						else => SvStaged::Answer(end),
 					}
 				},
 				SvPivoted::Left => {
-					return self.resume(false, count, book)
+					return SvStaged::Big(count, false)
 				},
 			}
 			let b = at.var
@@ -1456,7 +1474,7 @@ impl SvSimplex {
 			let old = self.values[b].clone()
 			self.values[b] = target
 			if !self.refresh(b, old) {
-				return self.resume(false, count, book)
+				return SvStaged::Big(count, false)
 			}
 			count += 1
 			self.pivots += 1
@@ -1510,23 +1528,23 @@ impl SvSimplex {
 			if lo.set
 				&& sv_rat_cmp(value.c, lo.value.c) > 0
 				&& sv_rat_cmp(value.k, lo.value.k) < 0 {
-					let gap = sv_rat_sub(value.c, lo.value.c) ?? return null
-					let slope = sv_rat_sub(lo.value.k, value.k) ?? return null
-					let most = sv_rat_div(gap, slope) ?? return null
-					if sv_rat_cmp(most, delta) < 0 {
-						delta = most
-					}
+				let gap = sv_rat_sub(value.c, lo.value.c) ?? return null
+				let slope = sv_rat_sub(lo.value.k, value.k) ?? return null
+				let most = sv_rat_div(gap, slope) ?? return null
+				if sv_rat_cmp(most, delta) < 0 {
+					delta = most
 				}
+			}
 			if hi.set
 				&& sv_rat_cmp(hi.value.c, value.c) > 0
 				&& sv_rat_cmp(hi.value.k, value.k) < 0 {
-					let gap = sv_rat_sub(hi.value.c, value.c) ?? return null
-					let slope = sv_rat_sub(value.k, hi.value.k) ?? return null
-					let most = sv_rat_div(gap, slope) ?? return null
-					if sv_rat_cmp(most, delta) < 0 {
-						delta = most
-					}
+				let gap = sv_rat_sub(hi.value.c, value.c) ?? return null
+				let slope = sv_rat_sub(value.k, hi.value.k) ?? return null
+				let most = sv_rat_div(gap, slope) ?? return null
+				if sv_rat_cmp(most, delta) < 0 {
+					delta = most
 				}
+			}
 			v += 1
 		}
 		let mut out: collections::BTreeMap[String, SvRat] = collections::BTreeMap()
@@ -1785,7 +1803,9 @@ impl SvSimplex {
 			let mut p = -1
 			let mut t = 0
 			while t < n {
-				if !used[t] && sv_big_find(rows[t], b) >= 0 && (p < 0 || rows[t].cols.len() < rows[p].cols.len()) {
+				if !used[t]
+					&& sv_big_find(rows[t], b) >= 0
+					&& (p < 0 || rows[t].cols.len() < rows[p].cols.len()) {
 					p = t
 				}
 				t += 1
@@ -1969,8 +1989,10 @@ impl SvSimplex {
 			if best.var >= 0 && b > best.var {
 				continue
 			}
-			let below = self.lower[b].set && sv_big_delta_cmp_small(self.big_values[b], self.lower[b].value) < 0
-			let above = self.upper[b].set && sv_big_delta_cmp_small(self.big_values[b], self.upper[b].value) > 0
+			let below = self.lower[b].set
+				&& sv_big_delta_cmp_small(self.big_values[b], self.lower[b].value) < 0
+			let above = self.upper[b].set
+				&& sv_big_delta_cmp_small(self.big_values[b], self.upper[b].value) > 0
 			if below || above {
 				best = SvViolation { row: r - 1, var: b, below: below }
 			}
@@ -2140,28 +2162,28 @@ impl SvSimplex {
 
 	/// `feasible` past `i64`, within `big_budget`, with `start` pivots of
 	/// this check already taken.
-	fn big_feasible(ref mut self, start: i64, mut book: SvBook) -> SvChecked {
+	fn big_feasible(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
 		while true {
 			// Back in `i64` once every row and value fits (#2671, #3437):
 			// the stage past it is the fallback, not the rest of the query.
 			if self.big_leave() {
-				return self.feasible_from(count, book)
+				return SvStaged::Small(count)
 			}
 			let at = self.big_violated()
 			if at.row < 0 {
-				return SvChecked::Consistent
+				return SvStaged::Answer(SvChecked::Consistent)
 			}
 			if self.big_work > self.big_budget {
-				return self.big_unknown()
+				return SvStaged::Answer(self.big_unknown())
 			}
 			if count >= self.pivot_limit {
-				return SvChecked::Unknown(LgUnknown::TooManyCases)
+				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
 			let j = self.big_entering(at.row, at.below, bland)
 			if j < 0 {
-				return self.big_conflict(at, book)
+				return SvStaged::Answer(self.big_conflict(at, book))
 			}
 			self.big_pivot(at.row, j)
 			let b = at.var
@@ -2176,17 +2198,17 @@ impl SvSimplex {
 
 	/// A step of `feasible` left `i64`: on past it (the overflow counted
 	/// where `counted` is false).
-	fn resume(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvChecked {
+	fn resume(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvStaged {
 		if !counted {
 			self.overflows += 1
 		}
 		if !self.big_enter() {
-			return self.big_unknown()
+			return SvStaged::Answer(self.big_unknown())
 		}
 		if self.cube_on {
 			// The values are made again in `BigInt`; the cube test gives up
 			// there, and the check goes on past `i64` after it.
-			return SvChecked::Unknown(LgUnknown::Overflow)
+			return SvStaged::Answer(SvChecked::Unknown(LgUnknown::Overflow))
 		}
 		return self.big_feasible(count, book)
 	}
@@ -2197,7 +2219,9 @@ impl SvSimplex {
 		let mut v = 0
 		while v < self.var_col.len() {
 			let value = self.big_values[v]
-			if self.var_col[v] >= 0 && !self.is_real(v) && (value.c.den != one || value.k.num.sign() != 0) {
+			if self.var_col[v] >= 0
+				&& !self.is_real(v)
+				&& (value.c.den != one || value.k.num.sign() != 0) {
 				return v
 			}
 			v += 1
@@ -2238,7 +2262,10 @@ impl SvSimplex {
 				let lc = sv_big_rat_of(lo.value.c)
 				let lk = sv_big_rat_of(lo.value.k)
 				if sv_big_rat_cmp(value.c, lc) > 0 && sv_big_rat_cmp(value.k, lk) < 0 {
-					let most = sv_big_rat_div(sv_big_rat_sub(value.c, lc), sv_big_rat_sub(lk, value.k))
+					let most = sv_big_rat_div(
+						sv_big_rat_sub(value.c, lc),
+						sv_big_rat_sub(lk, value.k),
+					)
 					if sv_big_rat_cmp(most, delta) < 0 {
 						delta = most
 					}
@@ -2248,7 +2275,10 @@ impl SvSimplex {
 				let hc = sv_big_rat_of(hi.value.c)
 				let hk = sv_big_rat_of(hi.value.k)
 				if sv_big_rat_cmp(hc, value.c) > 0 && sv_big_rat_cmp(hk, value.k) < 0 {
-					let most = sv_big_rat_div(sv_big_rat_sub(hc, value.c), sv_big_rat_sub(value.k, hk))
+					let most = sv_big_rat_div(
+						sv_big_rat_sub(hc, value.c),
+						sv_big_rat_sub(value.k, hk),
+					)
 					if sv_big_rat_cmp(most, delta) < 0 {
 						delta = most
 					}
@@ -2263,7 +2293,10 @@ impl SvSimplex {
 			if col >= 0 {
 				let value = self.big_values[v]
 				let at = sv_big_rat_add(value.c, sv_big_rat_mul(value.k, delta))
-				out.insert(sv_column_name(col.checked_u32() ?? return null, self.names), sv_big_rat_narrow(at) ?? return null)
+				out.insert(
+					sv_column_name(col.checked_u32() ?? return null, self.names),
+					sv_big_rat_narrow(at) ?? return null,
+				)
 			}
 			v += 1
 		}
@@ -2340,7 +2373,12 @@ impl SvTh for SvSimplex {
 			let split = self.split_of(got)
 			if split != null {
 				// Down: a new split, its first side next.
-				frames.push(SvBranch { split: split ?? return got, side: 0, level: self.level(), refuted: [] })
+				frames.push(SvBranch {
+					split: split ?? return got,
+					side: 0,
+					level: self.level(),
+					refuted: [],
+				})
 			} else {
 				// Up: the side's answer goes to the split that searched it.
 				let at = frames.len() - 1
@@ -3458,6 +3496,17 @@ struct SvBranch {
 	refuted: Vec[SvClause],
 }
 
+/// Where a stage of `feasible` ended: the check's answer, or a hand-over
+/// to the other stage with this check's pivots so far (#4065).
+enum SvStaged {
+	Answer(SvChecked),
+	/// A step left `i64`: on past it (`resume`), the overflow already
+	/// counted where the flag is set.
+	Big(i64, bool),
+	/// The tableau is back in `i64`.
+	Small(i64),
+}
+
 /// What pivoting one violated row gave `feasible`.
 pub enum SvPivoted {
 	/// The row pivoted.
@@ -3632,7 +3681,9 @@ impl SvSimplex {
 		let mut out: Vec[i64] = Vec(capacity: self.var_col.len())
 		let mut v = 0
 		while v < self.var_col.len() {
-			out.push(if self.var_col[v] >= 0 { sv_cube_round(self.values[v]) ?? return null } else { 0 })
+			out.push(if self.var_col[v] >= 0 { sv_cube_round(self.values[v]) ?? return null } else {
+				0
+			})
 			v += 1
 		}
 		return out
@@ -3655,7 +3706,8 @@ impl SvSimplex {
 					while i < form.cols.len() {
 						let found: i64? = self.col_var.get(form.cols[i])
 						let x = at[found ?? return false]
-						sum = sum.checked_add(form.ks[i].checked_mul(x) ?? return false) ?? return false
+						sum = sum.checked_add(form.ks[i].checked_mul(x) ?? return false)
+							?? return false
 						i += 1
 					}
 				}
@@ -4378,7 +4430,14 @@ fn sv_real_test_half(reals: Vec[u32]) -> SvQuery {
 // Refuted by the split x <= 0 or x >= 1, each side by a Farkas sum.
 fn sv_real_test_split_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
 	let s = log.split(sv_real_test_row([1], 0), sv_real_test_row([-1], 1))
@@ -4401,7 +4460,14 @@ fn sv_real_test_split_log(query: ref SvQuery) -> SvLog {
 // Refuted by rounding each bound: x <= 0 and x >= 1.
 fn sv_real_test_round_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
 	let up = log.combine([SvSrc::Lit(sv_lit(0, false))], [1])
@@ -4432,7 +4498,14 @@ fn sv_real_test_empty() -> SvQuery {
 
 fn sv_real_test_empty_log(query: ref SvQuery) -> SvLog {
 	let mut log = sv_log(query)
-		?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
 	let f = log.farkas(
@@ -4674,7 +4747,9 @@ fn sv_cuts_test_run(
 			hints.push(c.id)
 			book.learn([], hints)
 			let steps = if how
-				== "" { book.log.steps.list() } else { sv_cuts_test_broken(book.log.steps.list(), how) }
+				== "" { book.log.steps.list() } else {
+				sv_cuts_test_broken(book.log.steps.list(), how)
+			}
 			let v = sv_check(query, sv_steps_of(steps))
 			let said = if v.ok { "checked" } else { f"rejected at {v.step}: {v.reason}" }
 			let label = if how == "" { kind.clone() } else { f"{kind}, {how}" }

@@ -2056,7 +2056,17 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if !check_core_stmt_a_shift(op) {
         let open = check_core_stmt_open_target(&state, world, target);
         if open.is_some() { if integer_named(&value_of_a_copy(&found.unseen())).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } }
-        state.number_asked(world, value, &into, span, true);
+        let mut asked: Ty = into.clone();
+        if op.is_some() {
+            let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+            let ledger = arith_library_number_asked(world, &o.clone(), &into, &found, true);
+            if ledger.is_some() {
+                asked = nikaia_std::index::or(ledger, || into.clone().into());
+                check_core_ops_literal_beside(state, &o.clone(), value, &asked, true);
+                state.a_literal_beside_fits(world, &o.clone(), target, &asked, value, &found, span);
+            }
+        }
+        state.number_asked(world, value, &asked, span, true);
     }
     if check_core_stmt_a_shift(op) {
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };

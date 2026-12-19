@@ -31,6 +31,15 @@ pub struct Drafted {
 	/// Each drafted trait's `impl`s for a public type of the crate, by the
 	/// type's `crate::Type`.
 	pub implementations: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// A drafted trait's associated types (ADR-associated-types-v1 D6),
+	/// each with its Nikaia bounds: none are drafted, the reviewer writes
+	/// them.
+	pub trait_types: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// The Rust bound of each drafted associated type that has one.
+	pub trait_rust_types: collections::BTreeMap[String, Vec[(String, String)]],
+	/// The associated types a drafted `impl` fixes, under `crate::Trait for
+	/// crate::Type`.
+	pub impl_types: collections::BTreeMap[String, Vec[(String, String)]],
 }
 
 /// **A drafted description into the ledger it is written as**: the entries,
@@ -42,6 +51,9 @@ pub fn describe_into(mut ledger: Ledger, drafted: ref Drafted) {
 	ledger.trait_params = drafted.trait_params.clone()
 	ledger.trait_supers = drafted.trait_supers.clone()
 	ledger.implementations = drafted.implementations.clone()
+	ledger.trait_types = drafted.trait_types.clone()
+	ledger.trait_rust_types = drafted.trait_rust_types.clone()
+	ledger.impl_types = drafted.impl_types.clone()
 }
 
 /// The description of `crate_word` for the names the program writes of it,
@@ -106,6 +118,9 @@ pub fn drafted(
 		trait_params: traited.trait_params,
 		trait_supers: traited.trait_supers,
 		implementations: traited.implementations,
+		trait_types: traited.trait_types,
+		trait_rust_types: traited.trait_rust_types,
+		impl_types: traited.impl_types,
 	}
 }
 
@@ -122,6 +137,9 @@ struct Traited {
 	trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
 	trait_supers: collections::BTreeMap[String, Vec[String]],
 	implementations: collections::BTreeMap[String, collections::BTreeSet[String]],
+	trait_types: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	trait_rust_types: collections::BTreeMap[String, Vec[(String, String)]],
+	impl_types: collections::BTreeMap[String, Vec[(String, String)]],
 }
 
 // **The crate traits the program writes, with the crate supertraits they
@@ -160,6 +178,9 @@ fn traits_of(
 		trait_params: collections::BTreeMap(),
 		trait_supers: collections::BTreeMap(),
 		implementations: collections::BTreeMap(),
+		trait_types: collections::BTreeMap(),
+		trait_rust_types: collections::BTreeMap(),
+		impl_types: collections::BTreeMap(),
 	}
 	while queue.len() > 0 {
 		let at = queue.pop() ?? break
@@ -184,8 +205,28 @@ fn traits_of(
 		for (name, _) in params {
 			parameters.push(name.clone())
 		}
+		// **Its associated types** (ADR-associated-types-v1 D6): each by
+		// its name, its Rust bound recorded beside it; a method's
+		// `Self::Item` is `Self.Item` (D3). A generic one, a default or a
+		// `where` is left out with a note (§6), and an `impl` fixing it is
+		// then `NK1396`.
+		let mut types: Vec[(String, Vec[String])] = []
+		let mut rust_types: Vec[(String, String)] = []
 		for written in declared.associated {
-			left.push(f"associated type `{written}` is not drafted (ADR-rust-traits-v1 D8)")
+			let name = before_colon(written)
+			if name.is_empty()
+				|| name.contains("<")
+				|| name.contains("=")
+				|| written.contains(" where ") {
+				left.push(f"associated type `{written}` is not drafted: a generic one, a default or a `where` is not decided (ADR-associated-types-v1 §6)")
+				continue
+			}
+			types.push((name.clone(), []))
+			parameters.push(f"Self.{name}")
+			let (_, bound) = written.split_once(":") ?? ("", "")
+			if !bound.trim().is_empty() {
+				rust_types.push((name, bound.trim().clone()))
+			}
 		}
 		let mut methods: collections::BTreeSet[String] = collections::BTreeSet()
 		for method in declared.methods {
@@ -213,6 +254,12 @@ fn traits_of(
 		}
 		out.traits.insert(key.clone(), methods)
 		out.trait_params.insert(key.clone(), params)
+		if types.len() > 0 {
+			out.trait_types.insert(key.clone(), types)
+		}
+		if rust_types.len() > 0 {
+			out.trait_rust_types.insert(key.clone(), rust_types)
+		}
 		out.trait_supers.insert(key, supers)
 	}
 	// **Each `impl` of a drafted trait for a public type of the crate**
@@ -238,6 +285,37 @@ fn traits_of(
 			continue
 		}
 		named_types.insert(one.type_path.clone())
+		// **The associated types it fixes** (ADR-associated-types-v1 D6),
+		// each in Nikaia's words; one that does not translate is a note.
+		let mut fixed: Vec[(String, String)] = []
+		for written in one.fixed {
+			let (name, rust) = written.split_once("=") ?? continue
+			if name.contains("<") {
+				// A generic associated type the trait's drafting left out (§6).
+				continue
+			}
+			let rust_ty = rust.trim()
+			let shown = if rust_ty == "Self" {
+				"Self"
+			} else {
+				let no_parameters: Vec[String] = []
+				translate(rust_ty, crate_word, no_parameters, surface.types, named_types).ty.shown()
+			}
+			if shown.contains("?") {
+				let mut said: Vec[String] = []
+				let none: Vec[String] = []
+				for line in notes.about_a_trait[key] ?? none {
+					said.push(line.clone())
+				}
+				said.push(f"`type {written}` of the `impl` for `{one.type_path}` does not translate: left out (ADR-associated-types-v1 D6)")
+				notes.about_a_trait.insert(key.clone(), said)
+				continue
+			}
+			fixed.push((name.trim().clone(), shown))
+		}
+		if fixed.len() > 0 {
+			out.impl_types.insert(f"{key} for {crate_word}::{type_name}", fixed)
+		}
 		let none: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut types = (out.implementations[key] ?? none).clone()
 		types.insert(f"{crate_word}::{type_name}")
@@ -664,6 +742,9 @@ pub fn describe_own[H: DescribeHost](
 			trait_params: collections::BTreeMap(),
 			trait_supers: collections::BTreeMap(),
 			implementations: collections::BTreeMap(),
+			trait_types: collections::BTreeMap(),
+			trait_rust_types: collections::BTreeMap(),
+			impl_types: collections::BTreeMap(),
 		},
 		sources: sources,
 		narrow: narrow,

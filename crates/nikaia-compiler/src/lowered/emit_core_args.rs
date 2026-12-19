@@ -1309,10 +1309,18 @@ impl EmitState {
             out.push("_within");
             deadline = emit_call_option_named(world, config, "within");
         }
-        let value_copy: Option<String> = match self.facts.value_copy_calls.get(&node_key(func)) {
+        let mut value_copy: Option<String> = match self.facts.value_copy_calls.get(&node_key(func)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
+        if walk.value_copy.is_some() {
+            let within = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
+            let copied: Option<String> = match self.facts.value_copy_calls_in.get(nikaia_std::index::as_text(&(format!("{}:{}", node_key(func), within)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if copied.is_some() { value_copy = std::convert::identity(copied); }
+        }
         if value_copy.is_some() { out.push(nikaia_std::index::or(value_copy.as_deref(), || "")); }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }

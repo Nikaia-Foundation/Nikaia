@@ -401,7 +401,7 @@ impl EmitState {
                             let key = at as i64;
                             if self.hole_wraps.contains_key(&key) {
                                 let wraps = match self.hole_wraps.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return out };
-                                out.push(host.wrap_hole(expr, &wraps));
+                                out.push(tier_hole_wrapped(expr, &wraps));
                             } else { out.push(expr.clone()); }
                         },
                         FPart::Text(_) => { },
@@ -446,6 +446,7 @@ impl EmitState {
     pub(crate) fn emit_holes_read_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
         match expr {
             Expr::Variable(name, _) => { let name = *name; out.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { out.push(nikaia_std::block::Text::from(world.words.resolve(field.name).to_string())); } } },
             _ => { },
         }
         if check_visit_has_holes(expr) { for hole in self.emit_holes_of(world, host, expr) { self.emit_holes_read_in(world, host, &hole, out); } }

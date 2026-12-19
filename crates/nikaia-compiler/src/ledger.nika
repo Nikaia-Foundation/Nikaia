@@ -303,6 +303,18 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
 				} else if section == Section::Trait && key == "types" {
 					ledger.trait_types.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Trait && key == "rust_types" {
+					// **A described Rust trait's Rust bounds of its associated
+					// types** (ADR-associated-types-v1 D6): `rust_types =
+					// ["Checkpoint: Clone + Debug"]`, the name before the first
+					// colon, as Rust declares it.
+					let mut bounds: Vec[(String, String)] = []
+					for one in entries(value, n) {
+						let (name, bound) = one.split_once(":")
+							?? throw Refused::Because(f"line {n}: a `rust_types` entry is `Name: Rust bound`, not `{one}`")
+						bounds.push((name.trim().clone(), bound.trim().clone()))
+					}
+					ledger.trait_rust_types.insert(current.clone(), bounds)
 				} else if section == Section::Impl && key == "types" {
 					// `types = ["Item = i64"]` (ADR-associated-types-v1 D5).
 					let mut fixed: Vec[(String, String)] = []
@@ -937,12 +949,24 @@ pub fn touch_of(written: ref String) -> Touch throws {
 	let said = slice(c, space + 1, c.len())
 	let access = said.trim()
 	let mut write = false
-	// **`line` writes whole lines only** (ADR-races-v1 D1), a write.
-	let line = access == "line"
-	if access == "write" || line {
+	// **`line` writes whole lines only** (ADR-races-v1 D1), a write; `add`,
+	// `max`, `min` and `insert` are a lock's update of that commuting family
+	// (D3, #3676), a write.
+	let how: String = if access == "line"
+		|| access == "add"
+		|| access == "max"
+		|| access == "min"
+		|| access == "insert" {
+		access.clone()
+	} else {
+		""
+	}
+	if access == "write" || !how.is_empty() {
 		write = true
 	} else if access != "read" {
-		throw Refused::Because(f"a touch is `read`, `write` or `line`, not `{access}` (in `{whole}`)")
+		throw Refused::Because(
+			f"a touch is `read`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{access}` (in `{whole}`)",
+		)
 	}
 	let before = slice(c, 0, space)
 	let resource = before.trim()
@@ -969,7 +993,7 @@ pub fn touch_of(written: ref String) -> Touch throws {
 		named = slice(b, 1, b.len() - 1)
 		parameter = null
 	}
-	return Touch { kind: kind, parameter: parameter, named: named, write: write, line: line }
+	return Touch { kind: kind, parameter: parameter, named: named, write: write, how: how }
 }
 
 /// `position: borrowed` or `position: tethered`, or nothing.
@@ -1936,6 +1960,11 @@ fn variables(text: ref String) -> Vec[String] {
 				end += 1
 			}
 			let name = slice(c, at + 1, end)
+			// `Self.Item`, a projection on `Self` (ADR-associated-types-v1
+			// D3), declares no variable: `Self` is the trait's own.
+			if name == "Self" && end < c.len() && c[end] == '.' {
+				continue
+			}
 			if !name.is_empty() && !out.contains(name) {
 				out.push(name)
 			}

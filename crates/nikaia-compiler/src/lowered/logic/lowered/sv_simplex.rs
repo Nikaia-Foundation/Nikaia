@@ -875,26 +875,33 @@ impl SvSimplex {
         out
     }
     pub(crate) fn feasible(&mut self, book: &mut SvBook) -> SvChecked {
+        let mut end = SvStaged::Small(0);
         if self.big_on {
             self.big_fresh = false;
-            return self.big_feasible(0, book);
+            end = self.big_feasible(0, book);
         }
-        self.feasible_from(0, book)
+        loop {
+            end = match end {
+                SvStaged::Answer(answer) => return answer,
+                SvStaged::Small(count) => self.feasible_from(count, book),
+                SvStaged::Big(count, counted) => self.resume(counted, count, book),
+            };
+        }
     }
-    pub(crate) fn feasible_from(&mut self, start: i64, book: &mut SvBook) -> SvChecked {
+    pub(crate) fn feasible_from(&mut self, start: i64, book: &mut SvBook) -> SvStaged {
         let mut count = start;
         loop {
             let mut at = self.violated();
-            if at.row < 0 { return SvChecked::Consistent; }
-            if count >= self.pivot_limit { return SvChecked::Unknown(LgUnknown::TooManyCases); }
+            if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
+            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
             let bland = count >= self.bland_after;
             let mut pivoted = self.pivot_row(&at, bland, book);
             match pivoted {
                 SvPivoted::Done => { },
                 SvPivoted::Ended(end) => {
                     return match end {
-                        SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-                        _ => end,
+                        SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+                        _ => SvStaged::Answer(end),
                     };
                 },
                 SvPivoted::Left => {
@@ -916,17 +923,17 @@ impl SvSimplex {
                 SvPivoted::Done => { },
                 SvPivoted::Ended(end) => {
                     return match end {
-                        SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-                        _ => end,
+                        SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+                        _ => SvStaged::Answer(end),
                     };
                 },
-                SvPivoted::Left => { return self.resume(false, count, book); },
+                SvPivoted::Left => { return SvStaged::Big(count, false); },
             }
             let b = at.var;
             let target = if at.below { (&self.lower[nikaia_std::index::at(b)]).value.clone() } else { (&self.upper[nikaia_std::index::at(b)]).value.clone() };
             let old = (*(&self.values[nikaia_std::index::at(b)])).clone();
             { let __nikaia_stored = target; unsafe { nikaia_std::proven::write(&mut self.values, (b) as usize, __nikaia_stored) }; }
-            if !self.refresh(b, &old) { return self.resume(false, count, book); }
+            if !self.refresh(b, &old) { return SvStaged::Big(count, false); }
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
             self.pivots += 1;
         }
@@ -1420,17 +1427,17 @@ impl SvSimplex {
         SvChecked::Conflict(clause)
     }
     #[inline(always)]
-    pub(crate) fn big_feasible(&mut self, start: i64, book: &mut SvBook) -> SvChecked {
+    pub(crate) fn big_feasible(&mut self, start: i64, book: &mut SvBook) -> SvStaged {
         let mut count = start;
         loop {
-            if self.big_leave() { return self.feasible_from(count, book); }
+            if self.big_leave() { return SvStaged::Small(count); }
             let at = self.big_violated();
-            if at.row < 0 { return SvChecked::Consistent; }
-            if self.big_work > self.big_budget { return self.big_unknown(); }
-            if count >= self.pivot_limit { return SvChecked::Unknown(LgUnknown::TooManyCases); }
+            if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
+            if self.big_work > self.big_budget { return SvStaged::Answer(self.big_unknown()); }
+            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
             let bland = count >= self.bland_after;
             let j = self.big_entering(at.row, at.below, bland);
-            if j < 0 { return self.big_conflict(&at, book); }
+            if j < 0 { return SvStaged::Answer(self.big_conflict(&at, book)); }
             self.big_pivot(at.row, j);
             let b = at.var;
             let target = if at.below { (&self.lower[nikaia_std::index::at(b)]).value.clone() } else { (&self.upper[nikaia_std::index::at(b)]).value.clone() };
@@ -1439,10 +1446,10 @@ impl SvSimplex {
             self.pivots += 1;
         }
     }
-    pub(crate) fn resume(&mut self, counted: bool, count: i64, book: &mut SvBook) -> SvChecked {
+    pub(crate) fn resume(&mut self, counted: bool, count: i64, book: &mut SvBook) -> SvStaged {
         if !counted { self.overflows += 1; }
-        if !self.big_enter() { return self.big_unknown(); }
-        if self.cube_on { return SvChecked::Unknown(LgUnknown::Overflow); }
+        if !self.big_enter() { return SvStaged::Answer(self.big_unknown()); }
+        if self.cube_on { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::Overflow)); }
         self.big_feasible(count, book)
     }
     pub(crate) fn big_fractional(&self) -> i64 {
@@ -2349,6 +2356,13 @@ pub(crate) struct SvBranch {
     pub(crate) side: i64,
     pub(crate) level: i64,
     pub(crate) refuted: Vec<SvClause>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum SvStaged {
+    Answer(SvChecked),
+    Big(i64, bool),
+    Small(i64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

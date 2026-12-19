@@ -25,6 +25,20 @@ pub(crate) fn emit_read_a_call(expr: &Expr) -> bool {
 
 pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. }) }
 
+pub(crate) fn emit_read_made_for_the_statement(expr: &Expr, cut: bool) -> bool {
+    match expr {
+        Expr::MethodCall { .. } => cut,
+        Expr::Block(block, _) => {
+            let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            match &last.node {
+                Stmt::Expr(value) => emit_read_made_for_the_statement(value, cut),
+                _ => false,
+            }
+        },
+        _ => emit_read_a_call(expr),
+    }
+}
+
 pub(crate) fn emit_read_root(world: &EmitWorld<'_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
     match place {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); emit_read_root(world, base) },
@@ -220,7 +234,7 @@ impl EmitState {
         if owns { return Ok(()); }
         self.emit_core_hold_chain_base(world, walk, out, host, value, node_key(value), false, depth, flow, scope)?;
         self.emit_core_hold_viewed_arguments(world, walk, out, host, value, depth, flow, scope)?;
-        self.emit_core_hold_indexed_call(world, walk, out, host, value, false, depth, flow, scope)?;
+        self.emit_core_hold_indexed_call(world, walk, out, host, value, false, false, depth, flow, scope)?;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -285,12 +299,12 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_hold_indexed_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, indexed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_hold_indexed_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, indexed: bool, cut: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match at {
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_indexed_call(world, walk, out, host, base, true, depth, flow, scope)?; },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_indexed_call(world, walk, out, host, base, indexed, depth, flow, scope)?; },
+            Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); self.emit_core_hold_indexed_call(world, walk, out, host, base, true, cut || self.slices(index), depth, flow, scope)?; },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_indexed_call(world, walk, out, host, base, indexed, cut, depth, flow, scope)?; },
             _ => {
-                if !indexed || !emit_read_a_call(at) { return Ok(()); }
+                if !indexed || !emit_read_made_for_the_statement(at, cut) { return Ok(()); }
                 self.emit_core_hold_viewed_arguments(world, walk, out, host, at, depth, flow, scope)?;
                 let key = node_key(at);
                 walk.held.remove(&key);
