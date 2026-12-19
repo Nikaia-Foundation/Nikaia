@@ -886,8 +886,8 @@ fn sv_omega_test_run(title: String, names: Vec[String], atoms: Vec[SvAtom], how:
 			}
 			hints.push(c.id)
 			book.learn([], hints)
-			let steps = if how == "" { book.log.steps.clone() } else { sv_omega_test_broken(book.log.steps, how) }
-			let v = sv_check(query, steps)
+			let steps = if how == "" { book.log.steps.list() } else { sv_omega_test_broken(book.log.steps.list(), how) }
+			let v = sv_check(query, sv_steps_of(steps))
 			let said = if v.ok { "checked" } else { f"rejected at {v.step}: {v.reason}" }
 			out = out + f"  {label}: conflict; {sv_omega_test_kinds(steps)}; {said}\n"
 		},

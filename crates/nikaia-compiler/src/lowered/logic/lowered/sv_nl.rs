@@ -295,7 +295,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
     let steps = match nl.run.driven {
-        SvDriven::Proved(_, ref s) => s.copy_owned(),
+        SvDriven::Proved(_, ref s) => s.clone(),
         _ => { return out; },
     };
     let mut changed = nl.lemmas.copy_owned();

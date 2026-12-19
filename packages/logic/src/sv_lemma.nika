@@ -377,7 +377,7 @@ fn sv_lemma_check(
 	reals: ref collections::BTreeSet[String],
 	defs: ref Vec[SvNl],
 	lemmas: ref Vec[SvLemma],
-	steps: ref Vec[SvStep],
+	steps: ref SvSteps,
 ) -> SvVerdict? {
 	let cnf = sv_lemma_query(arena, facts, goal, reals, defs, lemmas) ?? return null
 	return sv_check(cnf.query, steps)

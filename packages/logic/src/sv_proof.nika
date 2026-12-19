@@ -179,6 +179,190 @@ pub enum SvStep {
 	XorGather(Vec[u32], bool, Vec[u32]),
 }
 
+/// **The steps of a log, flat** (#4085): one list of numbers holds the
+/// literals, hints and ids of every step, one after another, instead of a
+/// `Vec` per step, and a step carries its kind and where its numbers start;
+/// a search of a million conflicts held an enum the size of `Farkas` and one
+/// or two allocations per step. A step with integers, a `BigInt` or a row
+/// (`Farkas`, `BigFarkas`, `Combine`, `Round`, `Split`, `Extend`) is kept as
+/// it is in `rich`, its one number its index there. `at` gives a step back
+/// as the `SvStep` it was pushed as, so the checker reads the same steps.
+pub struct SvSteps {
+	/// Per step its kind: `0` input, `1` learn, `2` delete, `3` XOR input,
+	/// `4` XOR sum, `5` XOR clause, `6` XOR gather, `7` one of `rich`.
+	kinds: Vec[u8],
+	/// Per step, where its numbers start in `words`.
+	starts: Vec[i64],
+	/// The steps' numbers: an input, a deletion and an XOR input their one
+	/// id; a list its length, then its items; a learned clause its literals
+	/// and its hints as two lists, an XOR clause its literals and ids, an XOR
+	/// gather its atoms, its parity (`1` odd) and its ids.
+	words: Vec[u32],
+	rich: Vec[SvStep],
+}
+
+/// No steps.
+pub fn sv_steps() -> SvSteps sync {
+	return SvSteps { kinds: [], starts: [], words: [], rich: [] }
+}
+
+/// The steps of `list`, in its order.
+pub fn sv_steps_of(list: ref Vec[SvStep]) -> SvSteps sync {
+	let mut out = sv_steps()
+	for step in list {
+		out.push(step.clone())
+	}
+	return out
+}
+
+impl SvSteps {
+	/// How many steps there are.
+	pub fn len(ref self) -> i64 sync {
+		return self.kinds.len()
+	}
+
+	/// Whether no step is logged.
+	pub fn is_empty(ref self) -> bool sync {
+		return self.kinds.len() == 0
+	}
+
+	/// Appends the list `items`: its length, then its items.
+	fn put(ref mut self, items: Vec[u32]) {
+		self.words.push(items.len().checked_u32() ?? 0)
+		self.words.extend(items)
+	}
+
+	/// The list that starts at `at`: its items, and where it ends.
+	fn got(ref self, at: i64) -> (Vec[u32], i64) {
+		let n = self.words[at] as i64
+		return (self.words[at + 1..<at + 1 + n].clone(), at + 1 + n)
+	}
+
+	/// Appends `step`.
+	pub fn push(ref mut self, step: SvStep) sync {
+		self.starts.push(self.words.len())
+		match step {
+			SvStep::Input(c) => {
+				self.kinds.push(0)
+				self.words.push(c)
+			},
+			SvStep::Learn(lits, hints) => {
+				self.kinds.push(1)
+				self.put(lits)
+				self.put(hints)
+			},
+			SvStep::Delete(id) => {
+				self.kinds.push(2)
+				self.words.push(id)
+			},
+			SvStep::XorInput(k) => {
+				self.kinds.push(3)
+				self.words.push(k)
+			},
+			SvStep::XorSum(ids) => {
+				self.kinds.push(4)
+				self.put(ids)
+			},
+			SvStep::XorClause(lits, ids) => {
+				self.kinds.push(5)
+				self.put(lits)
+				self.put(ids)
+			},
+			SvStep::XorGather(vars, odd, ids) => {
+				self.kinds.push(6)
+				self.put(vars)
+				self.words.push(if odd { 1 } else { 0 })
+				self.put(ids)
+			},
+			else => {
+				self.kinds.push(7)
+				self.words.push(self.rich.len().checked_u32() ?? 0)
+				self.rich.push(step)
+			},
+		}
+	}
+
+	/// Step `i`, as it was pushed.
+	pub fn at(ref self, i: i64) -> SvStep sync {
+		let s = self.starts[i]
+		let k = self.kinds[i]
+		if k == 0 {
+			return SvStep::Input(self.words[s])
+		}
+		if k == 1 {
+			let (lits, next) = self.got(s)
+			let (hints, _) = self.got(next)
+			return SvStep::Learn(lits, hints)
+		}
+		if k == 2 {
+			return SvStep::Delete(self.words[s])
+		}
+		if k == 3 {
+			return SvStep::XorInput(self.words[s])
+		}
+		if k == 4 {
+			let (ids, _) = self.got(s)
+			return SvStep::XorSum(ids)
+		}
+		if k == 5 {
+			let (lits, next) = self.got(s)
+			let (ids, _) = self.got(next)
+			return SvStep::XorClause(lits, ids)
+		}
+		if k == 6 {
+			let (vars, next) = self.got(s)
+			let (ids, _) = self.got(next + 1)
+			return SvStep::XorGather(vars, self.words[next] == 1, ids)
+		}
+		return self.rich[self.words[s] as i64].clone()
+	}
+
+	/// The index in `rich` of step `i`, `-1` where it is no rich step.
+	fn rich_at(ref self, i: i64) -> i64 {
+		if self.kinds[i] != 7 {
+			return -1
+		}
+		return self.words[self.starts[i]] as i64
+	}
+
+	/// The first `n` steps kept, the rest dropped.
+	pub fn truncate(ref mut self, n: i64) sync {
+		if n >= self.kinds.len() {
+			return
+		}
+		let mut i = n
+		while i < self.kinds.len() {
+			let r = self.rich_at(i)
+			if r >= 0 {
+				self.rich.truncate(r)
+				break
+			}
+			i += 1
+		}
+		self.words.truncate(self.starts[n])
+		self.kinds.truncate(n)
+		self.starts.truncate(n)
+	}
+
+	/// The last step dropped, where there is one.
+	pub fn pop(ref mut self) sync {
+		if self.kinds.len() > 0 {
+			self.truncate(self.kinds.len() - 1)
+		}
+	}
+
+	/// The steps as a list.
+	pub fn list(ref self) -> Vec[SvStep] sync {
+		let mut out: Vec[SvStep] = []
+		let mut i = 0
+		while i < self.len() {
+			out.push(self.at(i))
+			i += 1
+		}
+		return out
+	}
+}
+
 /// The literal of atom `a`, negated where `negated`.
 fn sv_lit(a: u32, negated: bool) -> u32 {
 	return if negated { 2 * a + 1 } else { 2 * a }
@@ -186,14 +370,15 @@ fn sv_lit(a: u32, negated: bool) -> u32 {
 
 /// The steps and what they number: entries, atoms and columns so far.
 pub struct SvLog {
-	steps: Vec[SvStep],
+	steps: SvSteps,
 	entries: u32,
 	atoms: u32,
 	columns: u32,
 	/// The most steps the log may hold before the elimination stops with
-	/// `TooManySteps`, `0` for no limit: the work budget the rod sets with
-	/// `steps=N` (`sv_params`), counted, unlike a wall-clock limit, the same
-	/// on every machine (#2107). The compiler sets none.
+	/// `TooManySteps` and the SAT search (`SvSat::solve`) with `Unknown`,
+	/// `0` for no limit: the work budget the rod sets with `steps=N`
+	/// (`sv_params`, `xor:steps=N`), counted, unlike a wall-clock limit, the
+	/// same on every machine (#2107, #4085). The compiler sets none.
 	limit: i64,
 	/// Per entry, the step that made it, which a Farkas lemma walks for
 	/// what it assumes.
@@ -203,7 +388,7 @@ pub struct SvLog {
 /// An empty log over `query`.
 fn sv_log(query: ref SvQuery) -> SvLog? {
 	let atoms = query.atoms.len().checked_u32() ?? return null
-	return SvLog { steps: [], entries: 0, atoms: atoms, columns: query.columns, limit: 0, walk: sv_assumes() }
+	return SvLog { steps: sv_steps(), entries: 0, atoms: atoms, columns: query.columns, limit: 0, walk: sv_assumes() }
 }
 
 /// What a bound assumes, found when a lemma needs it (#2012): per entry the
@@ -238,7 +423,7 @@ impl SvAssumes {
 	/// them - a combination its sources with a multiplier other than zero, a
 	/// rounding its bound, an extension nothing; `null` where an entry was
 	/// made by no such step.
-	fn assumed(ref mut self, steps: ref Vec[SvStep], sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> Vec[u32]? {
+	fn assumed(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> Vec[u32]? {
 		self.stamp += 1
 		let mut lits: Vec[u32] = []
 		let mut queue: Vec[u32] = []
@@ -268,7 +453,11 @@ impl SvAssumes {
 			if step >= steps.len() {
 				return null
 			}
-			match steps[step] {
+			let r = steps.rich_at(step)
+			if r < 0 {
+				return null
+			}
+			match steps.rich[r] {
 				SvStep::Combine(srcs, ms) => {
 					let mut j = 0
 					while j < srcs.len() {
