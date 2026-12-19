@@ -3509,9 +3509,11 @@ impl EmitState {
 	/// with no Rust spelling here is left out, and a line says so; the
 	/// function is harnessed without it. With `NIKAIA_KANI_WEAKEN` naming
 	/// the function, its `requires` are left out, so that its harness fails
-	/// (the test hook). The lines, whether it has a contract, and whether
-	/// it is harnessed: one that writes through a parameter is not, its
-	/// contract waits for its frame. Read only under `--kani`.
+	/// (the test hook). One that writes through a parameter has its frame
+	/// as `kani::modifies` (#4121): each `mut` parameter, and of the
+	/// program's `Vec` also its buffer up to its room, where its elements
+	/// and its pushes land. The lines, whether it has a contract, and
+	/// whether it is harnessed. Read only under `--kani`.
 	fn kani_contract(
 		ref self,
 		world: ref EmitWorld,
@@ -3525,14 +3527,21 @@ impl EmitState {
 		let proven = self.kani ?? return ("", false, true)
 		let mut wholes: Vec[String] = []
 		let mut lists: Vec[String] = []
-		let mut writes = false
+		let mut frame: Vec[String] = []
 		for at in 0..<params.len() {
 			let spelled = params[at].split(": ").nth(1) ?? continue
-			if spelled.starts_with("&mut ") {
-				writes = true
-			}
 			let arg = args.get(at) ?? continue
 			let name = world.words.resolve(arg.name).clone()
+			if spelled.starts_with("&mut ") {
+				frame.push(name.clone())
+				// **The program's `Vec` frames its buffer too** (#4121):
+				// the parameter names the list's own parts, not the memory
+				// its elements live in, which an element's write and a push
+				// within its room change.
+				if spelled.starts_with("&mut Vec<") {
+					frame.push(f"::core::ptr::slice_from_raw_parts({name}.as_ptr(), {name}.capacity())")
+				}
+			}
 			if emit_kani_whole(spelled) {
 				wholes.push(name)
 			} else if emit_kani_argument(spelled) != null {
@@ -3578,13 +3587,6 @@ impl EmitState {
 		// would drop alone), and its harness still checks the contract, which
 		// `cargo kani` refuses.
 		let contracted = !requires.is_empty() || !ensures.is_empty()
-		// **A contract on a function that writes through a parameter waits
-		// for its frame** (`kani::modifies`, #2725): checked without one,
-		// Kani refuses the write, and Kani 0.68 stops on the frame of a
-		// `&mut Vec`. A line says so in its harness's place.
-		if contracted && writes {
-			return (f"// no harness: {emitted}: its contract waits for its frame\n", false, false)
-		}
 		let weakened = self.kani_weaken == emitted
 		let mut written: String = ""
 		if weakened && contracted {
@@ -3597,6 +3599,12 @@ impl EmitState {
 		}
 		for each in ensures {
 			written.push_str(f"#[cfg_attr(kani, kani::ensures(|result| {each}))]\n")
+		}
+		// **What a contracted function may write** (ADR-proof-kani-v1 D3,
+		// #4121): without it Kani refuses each write through a parameter.
+		if contracted && !frame.is_empty() {
+			let named = frame.join(", ")
+			written.push_str(f"#[cfg_attr(kani, kani::modifies({named}))]\n")
 		}
 		return (f"{lines}{written}", contracted, true)
 	}
@@ -3618,6 +3626,7 @@ fn emit_kani_harness(
 ) -> String sync {
 	let mut lets: String = ""
 	let mut handed: Vec[String] = []
+	let mut kept: String = ""
 	for at in 0..<params.len() {
 		let spelled = params[at].split(": ").nth(1) ?? ""
 		match emit_kani_argument(spelled) {
@@ -3625,6 +3634,13 @@ fn emit_kani_harness(
 				let binding = if made.1 == "&mut " { "let mut" } else { "let" }
 				lets.push_str(f"    {binding} a{at} = {made.0};\n")
 				handed.push(f"{made.1}a{at}")
+				// **A lent block list is not dropped by a contract's
+				// harness** (#4121): its free asks the block by the
+				// address, which CBMC's frame check (`--dfcc`) does not
+				// finish; the contract is checked at the call, before it.
+				if contracted && made.1 != "" && made.0.starts_with("Vec::<") {
+					kept.push_str(f"    ::core::mem::forget(a{at});\n")
+				}
 			},
 			null => {
 				let ty = main_written_type(args[at].ty, world.words)
@@ -3634,7 +3650,7 @@ fn emit_kani_harness(
 	}
 	let call = handed.join(", ")
 	let proof = if contracted { f"kani::proof_for_contract({name})" } else { "kani::proof" }
-	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n{kept}}}\n"
 }
 
 /// **Where a harness takes the unit's contracted functions by their
@@ -3798,7 +3814,8 @@ fn emit_kani_scalar_lists(
 /// **Kani's value of one argument and how it is handed**, by the type's
 /// Rust spelling (#2721): a scalar is `kani::any`, a list of scalars at
 /// most eight long `kani::vec::any_vec`, made the program's `Vec` where the
-/// parameter is one (#4038), lent as the parameter takes it.
+/// parameter is one (#4038), with room to push where it is lent `mut`
+/// (#4121), lent as the parameter takes it.
 /// `null` where Kani has no `Arbitrary` for it.
 fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 	if emit_kani_scalar(spelled) {
@@ -3821,6 +3838,13 @@ fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 		// A list the parameter spells `Vec` is the program's own `Vec`, the
 		// block's list where the crate names it so (#4038): built from
 		// Kani's `std` `Vec` through its `From`, which takes it over as it is.
+		// One lent to be written is given room for eight more (#4121):
+		// `any_vec`'s room is its length, and a contract's check of a
+		// push would then reach none.
+		if form.0 == "&mut Vec<" {
+			let roomy = f"{{ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&{any}); v }}"
+			return (f"Vec::<{element}>::from({roomy})", form.2.clone())
+		}
 		if form.0.ends_with("Vec<") {
 			return (f"Vec::<{element}>::from({any})", form.2.clone())
 		}
