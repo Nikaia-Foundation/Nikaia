@@ -454,6 +454,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     let mut unit_ids: Vec<u32> = vec![];
     let mut known: Vec<u32> = vec![];
     if !sv_smt_congruences(cnf, &ids, &mut book, &mut units, &mut unit_ids, &mut known) { return sv_engine_unknown(LgUnknown::Overflow, 0); }
+    let encoded = if p.encode { match sv_encode(&mut book, cnf, p.encode_width, p.encode_per_row, p.encode_total) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) } } else { SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0 } };
     let vars = match u32::try_from(book.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) };
     let mut theory_atom: Vec<bool> = vec![];
     let mut a: i64 = 0;
@@ -473,6 +474,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     for lemma in pre.lemmas.iter() { sat.add_input(&lemma.lits, lemma.id); }
+    for clause in encoded.clauses.iter() { sat.add_input(&clause.lits, clause.id); }
     let mut v: i64 = 0;
     while v < phases.len() as i64 && v < vars as i64 {
         sat.set_phase(v, *unsafe { nikaia_std::proven::read(&phases, (v) as usize) });
@@ -487,7 +489,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
         both.simplex = sv_strategy_simplex(cnf.names.copy_owned(), p);
         sv_smt_run(both, sat, theory_atom, &known, cnf, arena, facts, goal, budget)
     };
-    run.path = shown;
+    run.path = sv_strategy_path(&shown, &sv_encoded_shown(&encoded));
     run
 }
 

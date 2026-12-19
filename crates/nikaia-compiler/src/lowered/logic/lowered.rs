@@ -191,6 +191,17 @@ mod sv_elim_lowered {
 pub use sv_elim_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_encode_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_encode.rs");
+}
+#[allow(unused_imports)]
+pub use sv_encode_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_fast_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -434,7 +445,7 @@ pub mod solver_terms {
 }
 pub mod sv_ask {
     #[allow(unused_imports)]
-    pub use super::{SV_ASK_COMPARE, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
+    pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
 }
 pub mod sv_check {
     #[allow(unused_imports)]
@@ -449,6 +460,10 @@ pub mod sv_dimacs {
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with};
 }
 pub mod sv_elim {}
+pub mod sv_encode {
+    #[allow(unused_imports)]
+    pub use super::{SvDomain, SvBoundedFeatures, SvEncoded};
+}
 pub mod sv_fast {
     #[allow(unused_imports)]
     pub use super::{SvFastEnd, SvFastRun};
@@ -583,4 +598,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "58024f38ecd2c52a0a7519c661ac562958e2828524fc0814a034a816477af82e";
+pub const LOWERED_DIGEST: &str = "6148a26b1882c5be7d9517871d545f4c03e25a3170472269a13d113b6e33bb3b";

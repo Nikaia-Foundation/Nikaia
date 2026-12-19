@@ -87,6 +87,17 @@ fn number_branches(expr: ref Expr) -> Vec[ref Expr]? sync {
 				out.extend(number_branches_of_value(arm.body) ?? return null)
 			}
 		},
+		// **A task's value is its body's** (Part I 8.2, #3080): `async fn {
+		// …; 1 }` outside a group is the number its body comes to.
+		Expr::Async(inner, _, _, _, _) => match inner {
+			Expr::Closure { params, body, .. } => {
+				if params.len() != 0 {
+					return null
+				}
+				out.extend(number_branches_of_block(body) ?? return null)
+			},
+			else => return null,
+		},
 		else => return null,
 	}
 	return out
@@ -112,6 +123,11 @@ fn literals_in(expr: ref Expr) -> Vec[(i64, Integer)] sync {
 			}
 		},
 		Expr::Match { .. } => {
+			for tail in number_branches(expr) ?? [] {
+				out.extend(literals_in(tail))
+			}
+		},
+		Expr::Async(..) => {
 			for tail in number_branches(expr) ?? [] {
 				out.extend(literals_in(tail))
 			}
@@ -357,6 +373,12 @@ impl CheckState {
 					out.extend(self.open_numbers_in(world, tail))
 				}
 			},
+			// **And a task's value its body's** (Part I 8.2, #3080).
+			Expr::Async(..) => {
+				for tail in number_branches(expr) ?? [] {
+					out.extend(self.open_numbers_in(world, tail))
+				}
+			},
 			Expr::Binary { op, lhs, rhs, .. } => {
 				if an_operation_of_one_type(op) {
 					out.extend(self.open_numbers_in(world, lhs))
@@ -412,6 +434,7 @@ impl CheckState {
 				) >= 0),
 			Expr::If { .. } => self.a_choice_of_numbers(world, expr),
 			Expr::Match { .. } => self.a_choice_of_numbers(world, expr),
+			Expr::Async(..) => self.a_choice_of_numbers(world, expr),
 			Expr::Binary { op, lhs, rhs, .. } => an_operation_of_one_type(op)
 				&& self.number_shaped(world, lhs)
 				&& self.number_shaped(world, rhs),

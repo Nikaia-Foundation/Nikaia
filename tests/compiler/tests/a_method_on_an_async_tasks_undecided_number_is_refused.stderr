@@ -1,0 +1,9 @@
+error[NK1210]: `i64` has no method called `join`.
+   --> tests/a_method_on_an_async_tasks_undecided_number_is_refused.nika:13:2
+    |
+ 13 | 	println(f"{a.join() + b}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A number's methods are the ones `std` describes, and none of them is called `join`.
+    = help: Write the computation with the operators, or in a function of your own that takes the number.
+1 type error

@@ -605,8 +605,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `ci-no-run` (no run after 15 minutes) or `ci-timeout` (3 hours) means look
   at the Actions page, then restart the driver. A lane whose pushes its own suite gates runs with
   `--ignore-ci-red`: a red CI line on `develop` no longer stops
-  it, and only its bump waits for green; the main lane runs
-  without it.
+  it, and only its bump waits for green. Since the lanes queue (#3826) a
+  red `develop` is the red lane's alone, so every other lane, the main lane
+  included, runs with it.
 * **Gaps and defects from reports** (owner, 2026-10-31; 2026-11-01): the
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
@@ -768,8 +769,9 @@ own driver run:
   in the form of the entries here: its `DIR`, its label and what it takes. A
   lane already described here is not described again. A lane without a
   session is idle, and its issues wait for one.
-* **Main lane, `docs/briefs/`: self-hosting moves only** (owner, 2026-10-31).
-  A batch holds at least two moves; the one exception is a fix-forward for a
+* **Main lane, `docs/briefs/selfhosting/`: self-hosting moves only** (owner,
+  2026-10-31; its own `DIR` since 2026-12-18, so the driver queues the
+  issues labelled `selfhosting`, the `DIR`'s last name). A batch holds at least two moves; the one exception is a fix-forward for a
   red `develop`. A compiler defect that blocks a move is fixed by the move's
   builder at once, as its own commit (owner, 2026-11-01: who finds it fixes
   it). Only one that does not fit the builder's time box, or needs a
@@ -814,8 +816,11 @@ own driver run:
   The solver (ADR-270), the bounds walk and the prover behind `--bounds`
   (indexes, divisors, overflow, relations between values, summaries), the
   ledger's facts. The lane owns the solver and the prover alike (owner,
-  2026-11-22): there is no separate prover lane and no `prover` label; an
-  issue about the prover is labelled `solver`.
+  2026-11-22).
+* **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
+  labelled `prover`: the bounds walk behind `--bounds` and how its facts are
+  gathered, kept and reach a site (the phase structure of #4012, its
+  measurements and builds). The solver itself stays the solver lane's.
 * **CI lane, `docs/briefs/ci/`**: the issues labelled `ci`: the workflows,
   the driver's suite and the checks around them. It also checks the result
   of the z3 pipeline (`.github/workflows/z3.yml`, #1989) regularly, on the
