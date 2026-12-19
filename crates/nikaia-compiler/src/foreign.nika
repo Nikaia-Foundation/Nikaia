@@ -825,7 +825,7 @@ fn a_named_call(
 		},
 		else => "",
 	}
-	if name.len() == 0 {
+	if name.is_empty() {
 		found.seen.push(Seen::Opaque { span: span.clone() })
 		return
 	}
@@ -873,10 +873,10 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 		let mut end: i64 = 0
 		for (at, text) in lines.iter().enumerate() {
 			if at as i64 + 1 == line {
-				end = start + text.trim_end().len() as i64
+				end = start + text.trim_end().bytes.len() as i64
 				break
 			}
-			start += text.len() as i64 + 1
+			start += text.bytes.len() as i64 + 1
 		}
 		let span = Span { start: start as u32, end: end as u32 }
 		let notes: Vec[String] = ["What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them."]

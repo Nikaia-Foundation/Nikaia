@@ -62,7 +62,7 @@ pub fn bounds_report_checked(program: &Program, words: &winnow_grammar::Interner
     let proved_indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index && s.proved }) as i64; } __nikaia_count } } });
     let proved_operations = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { !s.index && s.proved }) as i64; } __nikaia_count } } });
     let mut out = format!("bounds in {}: {} indexes, {} proved; {} operations, {} proved - proven checks: indexes {}, operations {}\n", path, indexes, proved_indexes, operations, proved_operations, bounds.name(), overflow.name());
-    let widest = nikaia_std::index::or(sites.iter().map(|s| { s.text.len() as i64 }).max(), || 0);
+    let widest = nikaia_std::index::or(sites.iter().map(|s| { s.text.as_bytes().len() as i64 }).max(), || 0);
     let width = widest.min(40);
     for site in sites.iter() {
         let how = match site.proved {

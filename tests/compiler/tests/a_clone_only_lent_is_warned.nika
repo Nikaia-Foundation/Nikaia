@@ -13,30 +13,30 @@ impl Bag {
 	}
 }
 fn count(text: String) -> i64 {
-	return text.len()
+	return text.bytes.len()
 }
 fn grow(mut text: String) -> i64 {
 	text.push_str("!")
-	return text.len()
+	return text.bytes.len()
 }
 fn both(a: String, b: String) -> i64 {
-	return a.len() + b.len()
+	return a.bytes.len() + b.bytes.len()
 }
 fn fallback() -> String {
 	return f"n{1}"
 }
 fn read(p: P) -> i64 {
 	let n = p.name?.clone() ?? ""
-	return n.len()
+	return n.bytes.len()
 }
 fn made(p: P) -> i64 {
 	let n = p.name?.clone() ?? fallback()
-	return n.len()
+	return n.bytes.len()
 }
 fn changed(mut p: P) -> i64 {
 	let n = p.name?.clone() ?? ""
 	p.name = null
-	return n.len() + (p.name ?? "").len()
+	return n.bytes.len() + (p.name ?? "").bytes.len()
 }
 fn main() throws {
 	let s: String = f"ab{1}"

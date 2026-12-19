@@ -1333,7 +1333,7 @@ impl EmitState {
 			&& copied.len() == 0
 			&& cloned.len() == 0
 			&& nest_count == 0
-			&& lead.len() == 0
+			&& lead.is_empty()
 		if statements && plain {
 			match body {
 				Expr::Block(block, _) => {

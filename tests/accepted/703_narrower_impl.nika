@@ -33,13 +33,13 @@ impl Source for Fixed {
 
 impl Count for Fixed {
     fn count(self) -> i64 sync {
-        return self.text.len()
+        return self.text.bytes.len()
     }
 }
 
 impl Check for Fixed {
     fn check(self, limit: i64) -> bool sync {
-        return self.text.len() <= limit
+        return self.text.bytes.len() <= limit
     }
 }
 

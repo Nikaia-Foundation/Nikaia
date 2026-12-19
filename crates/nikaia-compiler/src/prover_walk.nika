@@ -12982,7 +12982,7 @@ fn prover_rule_parts(rule: ref String) -> (String, String?) {
 	let cut = inner.rfind("; message:") ?? return (inner.trim().clone(), null)
 	let claim = inner.before(cut.start).trim().clone()
 	let said = inner.after(cut.end).trim().clone()
-	if said.len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") {
+	if said.bytes.len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") {
 		return (claim, null)
 	}
 	let quoted = (said.strip_prefix("\"") ?? "").clone()
@@ -16235,7 +16235,7 @@ fn prover_typed(ty: ref Type?, words: ref winnow_grammar::InternerContext, asked
 fn prover_a_test_function(name: ref String?) -> bool {
 	let text = name ?? return false
 	let prefix = "__nikaia_test_"
-	if !text.starts_with(prefix) || text.len() == prefix.len() {
+	if !text.starts_with(prefix) || text.bytes.len() == prefix.bytes.len() {
 		return false
 	}
 	let c: Vec[scalar] = text.scalars.collect()

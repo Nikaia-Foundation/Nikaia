@@ -18,7 +18,7 @@ fn main() throws {
     let ys: Vec[String] = xs.par_iter().map(fn(x) { f"{x}" }).collect()
     let mut total = 0
     for y in ys {
-        total += y.len()
+        total += y.bytes.len()
     }
     println(f"{ys.len()} {total}")
 }

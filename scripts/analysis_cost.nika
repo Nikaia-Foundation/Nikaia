@@ -58,7 +58,7 @@ fn analyses() -> Vec[(String, Vec[String])] {
 // the name goes on after it with `::`, `<` or not at all.
 fn names(name: String, part: String) -> bool {
     let (_, after) = name.split_once(part) ?? return false
-    return after.len() == 0 || after.starts_with(":") || after.starts_with("<")
+    return after.is_empty() || after.starts_with(":") || after.starts_with("<")
 }
 
 // The analysis `name` belongs to, `""` for none.
@@ -80,7 +80,7 @@ fn grouped(n: i64) -> String {
     let mut first = 1
     if n < 0 { first = 2 }
     for c in digits.scalars {
-        if k >= first && (digits.len() - k) % 3 == 0 { out.push_str(",") }
+        if k >= first && (digits.bytes.len() - k) % 3 == 0 { out.push_str(",") }
         out.push(c)
         k += 1
     }
@@ -161,7 +161,7 @@ fn tally(path: String, all: Vec[(String, Vec[String])]) -> (collections::BTreeMa
         if !first.is_ascii_digit() && first != '+' && first != '-' && first != '*' { continue }
         if a_call {
             a_call = false
-            if callee.len() > 0 && callee != here {
+            if !callee.is_empty() && callee != here {
                 counted.insert(callee.clone(), (counted[callee] ?? 0) + cost_of(line))
             }
         }
@@ -181,7 +181,7 @@ fn checked_order(root: String) -> Vec[(String, i64)] throws {
         let file = name.display()
         if !file.ends_with(".nika") { continue }
         let source = fs::read_to_string(name, from)
-        keyed.push((0 - source.len(), at, file, source.lines().count()))
+        keyed.push((0 - source.bytes.len(), at, file, source.lines().count()))
         at += 1
     }
     keyed.sort()
@@ -433,9 +433,9 @@ fn main() throws {
         k += 2
     }
     let mut root: String = "."
-    if sysroot.len() > 0 { root = sysroot.clone() }
+    if !sysroot.is_empty() { root = sysroot.clone() }
     if files && want > 0 && want < 7 { usage() }
-    if read.len() == 0 {
+    if read.is_empty() {
         let mut threads: String = ""
         let mut dumps: String = ""
         if files {
@@ -445,7 +445,7 @@ fn main() throws {
             dumps = " '--dump-after=*infer_package_checked' '--dump-after=nikaia::sysroot::check_tools_file'"
         }
         let mut command: String = f"{threads}NIKAIA_CACHE_LIMIT=2G valgrind --tool=callgrind --collect-atstart=no '--toggle-collect=*check_walked_walk*'{dumps} --compress-strings=no --compress-pos=no --callgrind-out-file={out} target/fast/nikaia lower-std --findings"
-        if sysroot.len() > 0 { command = f"{command} --sysroot {sysroot}/crates" }
+        if !sysroot.is_empty() { command = f"{command} --sysroot {sysroot}/crates" }
         let ran = process::run("sh", ["-c", f"env {command} > /dev/null"])
         if ran.code != 0 {
             eprintln(ran.stderr)

@@ -5039,7 +5039,7 @@ pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
     let cut = match nikaia_std::text::rfind(&inner, &"; message:") { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::block::Text::from(inner.trim().to_string()), None) };
     let claim = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&inner, 0, __nikaia_at) } }.trim().to_string());
     let said = nikaia_std::block::Text::from({ let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&inner, __nikaia_at) } }.trim().to_string());
-    if said.len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") { return (claim, None); }
+    if said.as_bytes().len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") { return (claim, None); }
     let quoted = nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("\""), || "").to_string());
     let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(nikaia_std::index::or(quoted.strip_suffix("\""), || "").replace("\\\"", "\"")), &"\\\\", &"\\");
     (claim, Some(text))
@@ -6732,7 +6732,7 @@ pub(crate) fn prover_typed(ty: Option<&Type>, words: &winnow_grammar::InternerCo
 pub(crate) fn prover_a_test_function(name: Option<&str>) -> bool {
     let text = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     let prefix = "__nikaia_test_";
-    if !text.starts_with(AsRef::<str>::as_ref(prefix)) || (text.len() as i64) == prefix.len() as i64 { return false; }
+    if !text.starts_with(AsRef::<str>::as_ref(prefix)) || (text.as_bytes().len() as i64) == prefix.as_bytes().len() as i64 { return false; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     for k in 14..c.len() as i64 { if *unsafe { nikaia_std::proven::read(&c, (k) as usize) } < '0' || *unsafe { nikaia_std::proven::read(&c, (k) as usize) } > '9' { return false; } }
     true

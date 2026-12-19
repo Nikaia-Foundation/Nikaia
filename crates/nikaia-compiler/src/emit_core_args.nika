@@ -1030,7 +1030,7 @@ impl EmitState {
 			out.push("))")
 			return
 		}
-		let arg_start = out.buf.len()
+		let arg_start = out.buf.bytes.len()
 		if i < part_counts.len() {
 			walk.hull_count = part_counts[i]
 		} else {
@@ -1478,7 +1478,7 @@ impl EmitState {
 		// `&(*…)`, a view of the one kept value (#2596).
 		let shared = emit_arg_a_shared_read(world, walk, arg)
 		if shared != ""
-			&& out.buf.len() == arg_start
+			&& out.buf.bytes.len() == arg_start
 			&& in_place == 0
 			&& !future
 			&& !self.facts.lent_reads.contains(node) {

@@ -82,7 +82,7 @@ impl CheckState {
 		}
 		self.facts.declared_at.insert(
 			node,
-			Span { start: at.start, end: at.start + written.len() as u32 },
+			Span { start: at.start, end: at.start + written.bytes.len() as u32 },
 		)
 	}
 

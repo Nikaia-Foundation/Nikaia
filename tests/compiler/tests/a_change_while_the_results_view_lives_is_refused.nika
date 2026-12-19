@@ -1,6 +1,6 @@
 // `r` may point into `y`; changing `y` in place while `r` is still used is refused (ADR-views-v5 D9).
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a.trim()
     }
     return b.trim()

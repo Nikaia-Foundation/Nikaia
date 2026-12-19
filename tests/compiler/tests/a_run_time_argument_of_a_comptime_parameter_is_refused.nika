@@ -7,7 +7,7 @@ fn twice(comptime n: i64) -> i64 {
 fn main() throws {
 	let mut k = 0
 	for word in ["a", "bb"] {
-		k += word.len() as i64
+		k += word.bytes.len() as i64
 	}
 	println(f"{twice(k)}")
 }

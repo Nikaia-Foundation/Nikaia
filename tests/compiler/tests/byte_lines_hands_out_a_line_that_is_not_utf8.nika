@@ -7,7 +7,7 @@ use std::io
 fn main() throws {
     let mut bad = 0
     for raw in io::byte_lines() {
-        let line = raw.text() catch { bad += 1; continue }
+        let line = raw.bytes.text() catch { bad += 1; continue }
         println(line)
     }
     eprintln(f"{bad} lines not UTF-8")

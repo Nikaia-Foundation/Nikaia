@@ -373,7 +373,7 @@ fn check_core_call_mut_args(
 	for (param, _) in signature.params {
 		i += 1
 		if i < args.len() as i64 && signature.mutable.contains(param) {
-			if seen.len() > 0 {
+			if !seen.is_empty() {
 				check_core_call_mut_place(state, world, args[i], f"@{seen}::{param}")
 			} else {
 				check_core_method_code_lent(state, world, args[i])
@@ -395,7 +395,7 @@ fn check_core_call_code_args(
 	args: ref Vec[Expr],
 	span: ref Span,
 ) sync {
-	if seen.len() == 0 {
+	if seen.is_empty() {
 		return
 	}
 	let caller: String = state.current?.clone() ?? return
@@ -792,11 +792,15 @@ fn check_core_call_variant_parts[H: CheckHost](
 		if i >= parts.len() as i64 || i >= found.len() as i64 {
 			break
 		}
+		// **A list written into a part that holds an `Array[T, N]` is that
+		// array** (#4097), as one handed to a parameter is
+		// (`check_arguments`): `IpAddr::V4([a, b, c, d])` lowered a `List`.
+		let found_i = state.array_literal(world, found[i], parts[i], arg, span) ?? found[i].clone()
 		if state.text_literal(world, parts[i], arg, true) == null {
 			// **A part holds what it is given** unless the text tiers made it
 			// a view (ADR-views-v5 D5, #1564), as a field does.
 			if !parts[i].is_a_view() {
-				state.hands_over(world, arg, found[i], "put into a variant", span)
+				state.hands_over(world, arg, found_i, "put into a variant", span)
 			}
 			// **Text of its own read off a place is lent to a part that holds
 			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
@@ -806,18 +810,18 @@ fn check_core_call_variant_parts[H: CheckHost](
 				Expr::Index { .. } => true,
 				else => false,
 			}
-			if a_place && check_core_places_lent_field(parts[i], found[i]) {
+			if a_place && check_core_places_lent_field(parts[i], found_i) {
 				state.facts.lent_reads.insert(node_key(arg))
 			}
-			check_core_places_give_handle(state, world, arg, found[i], span)
+			check_core_places_give_handle(state, world, arg, found_i, span)
 			// **A view kept in a part that holds `String` is refused as a
 			// field's is**, with the field's code (`NK1106`, #1507): pushed into a list handed back,
 			// it outlived what it views, and rustc said so (`NK1343`).
-			if a_plain_str_view(found[i]) && a_plain_string(parts[i]) {
+			if a_plain_str_view(found_i) && a_plain_string(parts[i]) {
 				let keeper = f"`{name}` keeps its part after this line"
 				state.expect_kept_asked(
 					world,
-					found[i],
+					found_i,
 					parts[i],
 					arg,
 					keeper,
@@ -830,12 +834,12 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A view of a value that copies is copied out into the part**
 		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
 		// `ref Start`.
-		let copied_out = state.a_view_copied_out(world, found[i], parts[i], arg)
+		let copied_out = state.a_view_copied_out(world, found_i, parts[i], arg)
 		// **A part that holds code keeps it** (Part I 5.3), as a struct's
 		// field does: a lambda or a named function is the shared closure.
 		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
-		let how = check_widened_slot(state, world, host, found[i], parts[i], arg, span)
+		let how = check_widened_slot(state, world, host, found_i, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
 		}
@@ -1674,6 +1678,33 @@ fn check_core_a_static_run(
 	state.facts.static_runs.insert(called, (b, n))
 }
 
+/// **`io::byte_lines(line_cap: n)`'s cap, where the build knows it**
+/// (ADR-byte-lines-v1 D2): below 1 it is `NK1400`, since no line would fit.
+fn check_core_a_line_cap(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	config: ref Vec[ConfigArg],
+	span: ref Span,
+) sync {
+	for option in config {
+		if world.words.resolve(option.name) != "line_cap" {
+			continue
+		}
+		let cap: i64 = check_core_folded_count(state, world, option.value) ?? continue
+		if cap >= 1 {
+			continue
+		}
+		let written = written_expression(world.words, option.value)
+		state.findings.push(check_refusal(
+			"NK1400",
+			span,
+			f"`line_cap: {written}` caps every line of standard input at {cap} bytes, and a line cap is at least 1.",
+			["A line longer than its cap fails its step with `io::LineTooLong`, so below 1 every line with a byte in it would fail."],
+			"Give a cap of at least 1, `io::byte_lines(line_cap: 65536)`, or leave the option out for the default of 1 MiB.",
+		))
+	}
+}
+
 /// What `expr` comes to where the fold knows it and an `i64` holds it.
 fn check_core_folded_count(
 	state: ref CheckState,
@@ -1768,6 +1799,11 @@ fn check_core_call_named_call[H: CheckHost](
 		)
 	}
 	check_core_call_names(state, world, func, name, args, span)
+	// **A line cap is at least 1** (ADR-byte-lines-v1 D2): a constant one
+	// below is refused here; a computed one stops the program at the call.
+	if name == "io::byte_lines" || name == "io::byte_lines(within)" {
+		check_core_a_line_cap(state, world, config, span)
+	}
 	// **A pointer is taken and made of an integer inside `unsafe`**
 	// (ADR-pointers-v1 D2).
 	if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" {
@@ -2024,7 +2060,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **`simd::splat(';')` splats a byte** where the lanes are `u8`, as a
 	// `'…'` is one wherever a `u8` is wanted (Part I 2.6).
-	if lanes && name == "simd::splat" && args.len() == 1 && check_simd_kind(made).len() > 0 {
+	if lanes && name == "simd::splat" && args.len() == 1 && !check_simd_kind(made).is_empty() {
 		let lane = match made {
 			Ty::Named { args: lane_args, .. } => if lane_args.len() > 0 {
 				lane_args[0].clone()
@@ -2605,7 +2641,7 @@ fn check_core_tuple[H: CheckHost](
 /// `simd::splat(0x80808080)` for `u32` lanes is a `u32`, not the `i64` a
 /// literal beyond `i32` would be on its own.
 fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Expr) sync {
-	if check_simd_kind(made).len() == 0 {
+	if check_simd_kind(made).is_empty() {
 		return
 	}
 	let lane_name = match made {

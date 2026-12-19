@@ -28,7 +28,7 @@ grammar G {
 	rule Dir -> Dir = "%" n:text("a") -> { Dir { name: n } }
 	rule Count -> i64 = "#" -> { 10 }
 	rule Run(d: Dirs) = "x" -> {
-		emit Ev { n: d.name.len() }
+		emit Ev { n: d.name.bytes.len() }
 	}
 	rule Doc(ds: Vec[Dir]) = "x" -> {
 		emit Ev { n: ds.len() }

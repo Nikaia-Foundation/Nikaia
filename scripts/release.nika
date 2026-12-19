@@ -63,7 +63,7 @@ struct ReleaseReport {
 
 // A line of output is at most 160 characters.
 fn release_cap(line: String) -> String throws {
-    if line.len() <= 160 { return line }
+    if line.bytes.len() <= 160 { return line }
     return line.bytes[0..157].text() + "..."
 }
 
@@ -73,7 +73,7 @@ fn release_summary(titles: Vec[String]) -> String {
     for t in titles {
         for word in t.split(" ") {
             let w = word.trim().trim_end_matches(",").trim_end_matches(";").trim_end_matches(")").trim_start_matches("(")
-            if w.starts_with("#") && w.len() > 1 && !issues.contains(w.clone()) { issues.push(w.clone()) }
+            if w.starts_with("#") && w.bytes.len() > 1 && !issues.contains(w.clone()) { issues.push(w.clone()) }
         }
     }
     return f"{titles.len()} entries, " + issues.join(" ")
@@ -119,7 +119,7 @@ fn release_sha(pushed: String) -> String throws {
 
 fn release_first_word(pushed: String) -> String {
     for w in pushed.split(" ") {
-        if w.len() > 0 && w != "local" { return w.clone() }
+        if !w.is_empty() && w != "local" { return w.clone() }
     }
     return pushed.trim().clone()
 }
@@ -133,7 +133,7 @@ fn release_fixes(pushed: String) -> Vec[String] throws {
             let w = word.trim().trim_end_matches(",").trim_end_matches(";").trim_end_matches(".")
             // Only `#` and digits: a message that quotes the form `Fixes #N` names no issue.
             let n = w.strip_prefix("#") ?? ""
-            let mut digits = n.len() > 0
+            let mut digits = !n.is_empty()
             for c in n.scalars { if !c.is_ascii_digit() { digits = false } }
             if digits && body.contains(f"Fixes {w}") && !fixes.contains(w.clone()) { fixes.push(w.clone()) }
         }

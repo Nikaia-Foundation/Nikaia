@@ -1430,6 +1430,11 @@ impl EmitState {
         for member in members.iter() { if member == "io::IoError" { io_failed = true; } else if member == "task::TimedOut" { timed_out = true; } }
         io_failed && timed_out
     }
+    pub(crate) fn emit_sum_holds_a_line_too_long(&self, sum: &str) -> bool {
+        let members = match self.sum_members(sum) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for member in members.iter() { if member == "io::LineTooLong" { return true; } }
+        false
+    }
     pub(crate) fn emit_catch_is_a_field_call(&self, guarded: &Expr) -> bool {
         match guarded {
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.facts.field_calls.contains_key(&node_key(receiver)) },

@@ -7,7 +7,7 @@ struct Expr {
 }
 
 fn uses(e: Expr) -> bool {
-    return e.name.len() > 0
+    return e.name.bytes.len() > 0
 }
 
 fn keeps(keep e: Expr) -> bool {

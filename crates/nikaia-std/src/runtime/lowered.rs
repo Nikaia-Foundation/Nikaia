@@ -214,6 +214,17 @@ mod http1_lowered {
 pub use http1_lowered::*;
 
 #[allow(unsafe_code)]
+mod ip_address_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/ip_address.rs");
+}
+#[allow(unused_imports)]
+pub use ip_address_lowered::*;
+
+#[allow(unsafe_code)]
 mod line_breaks_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -426,6 +437,10 @@ pub mod http1 {
     #[allow(unused_imports)]
     pub use super::{Field, Line, Written, Header, Read, Http1, read_head, written};
 }
+pub mod ip_address {
+    #[allow(unused_imports)]
+    pub use super::{IpAddr, IpText};
+}
 pub mod line_breaks {
     #[allow(unused_imports)]
     pub use super::{LineBreaks, line_breaks};
@@ -491,6 +506,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(grammar_ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(grammar_span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(ip_address_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(run_config_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -537,4 +553,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "439b5e551ad139b19a0142e6f8493d6d0d13fcf25f8ee02158ca7184d91b88a8";
+pub const LOWERED_DIGEST: &str = "d61f338cbaabd4398672a32de4a223c66273fe7e1aa1a888426ccafe9e16af64";

@@ -185,12 +185,14 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     let read = check_core_expr(state, world, host, base, span);
     let seen_base = read.is_seen();
     let on = read.unseen();
+    let field: String = format!("{}", world.words.resolve(name));
+    let coalesced = matches!(base, Expr::Coalesce { .. });
+    if coalesced && !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "bytes" || field == "scalars" || field == "graphemes") { state.a_pending_coalesce_is_lent(base); }
     let owned_result = match on {
         Ty::Named { view, .. } => !view,
         _ => false,
     };
     if owned_result && check_core_places_a_call(base) { state.flow.owned_call_bases.insert(id_of(base) as i64); }
-    let field: String = format!("{}", world.words.resolve(name));
     match unviewed_type(&on) {
         Ty::Named { name: ref held, .. } => {
             state.facts.field_owners.insert(id_of(base) as i64, nikaia_std::block::Text::from(held.to_string()));
@@ -1678,6 +1680,11 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
     }
     let written_range = check_core_places_a_range(index);
     check_core_places_array_length(state, id_of(base) as i64, &on);
+    let a_name = matches!(base, Expr::Variable(_, _));
+    match on {
+        Ty::Named { name: ref viewed, args: ref held, view } => { if view && a_name && viewed == "Array" && held.len() == 2 { state.facts.lent_fixed_arrays.insert(id_of(base) as i64); } },
+        _ => { },
+    }
     match on {
         Ty::Pointed { ref item, slice, mutable } => {
             let item = nikaia_std::boxed::open(item);

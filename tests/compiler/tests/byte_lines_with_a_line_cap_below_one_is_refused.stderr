@@ -1,0 +1,9 @@
+error[NK1400]: `line_cap: 0` caps every line of standard input at 0 bytes, and a line cap is at least 1.
+  --> tests/byte_lines_with_a_line_cap_below_one_is_refused.nika:6:5
+   |
+ 6 |     for line in io::byte_lines(line_cap: 0) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A line longer than its cap fails its step with `io::LineTooLong`, so below 1 every line with a byte in it would fail.
+   = help: Give a cap of at least 1, `io::byte_lines(line_cap: 65536)`, or leave the option out for the default of 1 MiB.
+1 type error

@@ -102,7 +102,7 @@ fn top_level_parts(inside: ref String) -> Vec[String] {
 		}
 		current.push(c)
 	}
-	if current.trim().len() > 0 {
+	if !current.trim().is_empty() {
 		parts.push(current.trim().clone())
 	}
 	return parts

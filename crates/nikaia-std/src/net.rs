@@ -392,8 +392,44 @@ impl Connection {
         }
     }
 
+    /// **Who is on the other end, as an address and a port**
+    /// ([ADR-ip-address-v1](../../../docs/specification/adr/adr-ip-address-v1.md)
+    /// D3): the one conversion from the host's socket address, a primitive
+    /// with no decision in it (ADR-platform-layer-v1 D2, D5). Where the
+    /// system names no peer it is `0.0.0.0` and port 0, as `peer` is empty.
+    /// The port is an `i64`, a program's number (Part I 2.2 has no `u16`).
+    pub fn peer_addr(&self) -> (IpAddr, i64) {
+        match self.inner.peer_addr() {
+            Ok(at) => (IpAddr::from(at.ip()), i64::from(at.port())),
+            Err(_) => (IpAddr::V4([0; 4]), 0),
+        }
+    }
+
     /// Close it now rather than when it is dropped.
     pub fn close(self) {}
+}
+
+/// **`std::net`'s IP address** ([ADR-ip-address-v1](../../../docs/specification/adr/adr-ip-address-v1.md)
+/// D1, D2): the Nikaia `enum` of `runtime/ip_address.nika`, with its parser,
+/// mask and text form there.
+pub use crate::runtime::IpAddr;
+
+/// The host's address handed over as the Nikaia one (D3): the same bytes.
+impl From<std::net::IpAddr> for IpAddr {
+    fn from(at: std::net::IpAddr) -> IpAddr {
+        match at {
+            std::net::IpAddr::V4(a) => IpAddr::V4(a.octets()),
+            std::net::IpAddr::V6(a) => IpAddr::V6(a.octets()),
+        }
+    }
+}
+
+/// A hole of an `f"…"` writes what `to_text` does (D2), which the Nikaia
+/// side decides.
+impl std::fmt::Display for IpAddr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.to_text())
+    }
 }
 
 /// **A connection read as a byte stream** (#3431, decision B′, owner

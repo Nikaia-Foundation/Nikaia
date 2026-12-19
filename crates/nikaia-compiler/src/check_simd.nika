@@ -169,11 +169,11 @@ fn check_simd_method_result(on: ref Ty, method: ref String) -> Ty? sync {
 	}
 	if method == "widen" {
 		let wide = check_simd_wider(lane)
-		return if wide.len() > 0 { check_simd_fixed(wide, count) } else { null }
+		return if !wide.is_empty() { check_simd_fixed(wide, count) } else { null }
 	}
 	if method == "narrow_saturating" {
 		let narrow = check_simd_narrower(lane)
-		return if narrow.len() > 0 { check_simd_fixed(narrow, count) } else { null }
+		return if !narrow.is_empty() { check_simd_fixed(narrow, count) } else { null }
 	}
 	return null
 }
@@ -273,7 +273,7 @@ fn check_simd_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> T
 	if list && check_simd_element(ty) != null {
 		return ty
 	}
-	if !check_simd_a_call(world, value) || check_simd_kind(ty).len() == 0 {
+	if !check_simd_a_call(world, value) || check_simd_kind(ty).is_empty() {
 		return null
 	}
 	return ty
@@ -287,7 +287,7 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 		Ty::Named { name, args, view } => if !view
 			&& (name == "Vec" || name == "Array")
 			&& args.len() > 0
-			&& check_simd_kind(args[0]).len() > 0 {
+			&& !check_simd_kind(args[0]).is_empty() {
 			args[0].clone()
 		} else {
 			null
@@ -301,7 +301,7 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 /// holds, whose lane type the use decides.
 fn check_simd_made(wanted: ref Ty?, name: ref String, args: ref Vec[Expr]) -> Ty sync {
 	let given: Ty = wanted?.clone() ?? Ty::Unknown
-	if check_simd_kind(given).len() > 0 {
+	if !check_simd_kind(given).is_empty() {
 		return given
 	}
 	if name == "simd::Fixed::from" && args.len() == 1 {
@@ -333,7 +333,7 @@ impl CheckState {
 	) -> Ty? sync {
 		let kind = check_simd_kind(left)
 		let other = check_simd_kind(right)
-		let vector = if kind.len() > 0 { left.clone() } else { right.clone() }
+		let vector = if !kind.is_empty() { left.clone() } else { right.clone() }
 		let shown = vector.text()
 		let arithmetic = match op {
 			BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => true,
@@ -357,14 +357,14 @@ impl CheckState {
 				BinaryOp::Shr => ">>",
 				else => "",
 			}
-			if written.len() == 0 {
+			if written.is_empty() {
 				return null
 			}
 			let lane_wise = arithmetic && op != BinaryOp::Rem
-			if lane_wise && kind.len() > 0 && (left.text() == right.text() || right.is_unknown()) {
+			if lane_wise && !kind.is_empty() && (left.text() == right.text() || right.is_unknown()) {
 				return left.clone()
 			}
-			if lane_wise && other.len() > 0 && left.is_unknown() {
+			if lane_wise && !other.is_empty() && left.is_unknown() {
 				return right.clone()
 			}
 			let mut help: String = "Write the operation lane by lane over `lane(i)`, or with the vector's own methods: `sqrt`, `abs`, `min`, `max`, `select`."
@@ -392,7 +392,7 @@ impl CheckState {
 			if op == BinaryOp::Mul {
 				help = "Name what a lane does where the result does not fit: `a.wrapping_mul(b)` keeps the low bits."
 			}
-			if wrapping.len() == 0 {
+			if wrapping.is_empty() {
 				help = "A vector has no lane by lane division; divide the lanes one by one with `lane(i)`."
 			}
 			self.findings.push(check_refusal(
@@ -408,17 +408,17 @@ impl CheckState {
 			BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => true,
 			else => false,
 		}
-		if bits && kind.len() > 0 && left.text() == right.text() {
+		if bits && !kind.is_empty() && left.text() == right.text() {
 			return left.clone()
 		}
-		if bits && kind.len() > 0 && right.is_unknown() {
+		if bits && !kind.is_empty() && right.is_unknown() {
 			return left.clone()
 		}
 		let shift = match op {
 			BinaryOp::Shl | BinaryOp::Shr => true,
 			else => false,
 		}
-		if shift && kind.len() > 0 && kind != "Mask" && other.len() == 0 {
+		if shift && !kind.is_empty() && kind != "Mask" && other.is_empty() {
 			let width = check_simd_bits_of(check_simd_lane_of(left))
 			let count = check_simd_literal(rhs)
 			if count < 0 || (width > 0 && count >= width) {
@@ -746,7 +746,7 @@ impl CheckState {
 			return
 		}
 		let lane = check_simd_lane_of(on)
-		if lane.len() == 0 {
+		if lane.is_empty() {
 			return
 		}
 		let float = check_simd_float(lane)

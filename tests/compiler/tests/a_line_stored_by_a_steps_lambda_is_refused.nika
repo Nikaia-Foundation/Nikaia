@@ -10,7 +10,7 @@ fn main() throws {
     let mut longest = 0
     let n = io::lines().filter(fn(l) { last = l; true }).count()
     let m = io::lines().map(fn(l) { let t = l.trim(); last = t; 1 }).count()
-    let k = io::lines().filter(fn(l) { let mut own = l; own = own.trim(); longest = own.len(); if l.len() > 3 { last = "long" }; true }).count()
+    let k = io::lines().filter(fn(l) { let mut own = l; own = own.trim(); longest = own.bytes.len(); if l.bytes.len() > 3 { last = "long" }; true }).count()
     println(n + m + k + longest)
     println(last)
 }

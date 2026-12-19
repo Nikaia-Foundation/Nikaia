@@ -124,7 +124,7 @@ fn root() -> String throws {
 
 // Stops the gate: a build or a run the counts cannot do without.
 fn error(what: String, said: String) throws {
-	if said.len() > 0 {
+	if !said.is_empty() {
 		println(said)
 	}
 	println(f"Perf: error {what}")
@@ -159,10 +159,10 @@ fn hundredths(percent: String) -> i64 throws {
 	if whole < 0 || parts.len() > 2 { return -1 }
 	if parts.len() == 1 { return whole * 100 }
 	let digits = parts[1]
-	if digits.len() == 0 || digits.len() > 2 { return -1 }
+	if digits.is_empty() || digits.bytes.len() > 2 { return -1 }
 	let mut part = text::parse_i64(digits) ?? -1
 	if part < 0 { return -1 }
-	if digits.len() == 1 {
+	if digits.bytes.len() == 1 {
 		part = part * 10
 	}
 	return whole * 100 + part
@@ -181,7 +181,7 @@ fn delta(count: i64, base: i64) -> String throws {
 	}
 	let scaled = (size * 10000 + base / 2) / base
 	let fraction = f"{scaled % 100}"
-	return f"{sign}{scaled / 100}.{"0".repeat(2 - fraction.len())}{fraction}"
+	return f"{sign}{scaled / 100}.{"0".repeat(2 - fraction.bytes.len())}{fraction}"
 }
 
 // `a / b` with two decimals.
@@ -189,7 +189,7 @@ fn ratio(a: i64, b: i64) -> String throws {
 	if b <= 0 { return "-" }
 	let scaled = (a * 100 + b / 2) / b
 	let fraction = f"{scaled % 100}"
-	return f"{scaled / 100}.{"0".repeat(2 - fraction.len())}{fraction}"
+	return f"{scaled / 100}.{"0".repeat(2 - fraction.bytes.len())}{fraction}"
 }
 
 // Writes the project of one `nikaia` line and builds it.
@@ -451,7 +451,7 @@ fn main() throws {
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []
 	for row in rows {
-		if only.len() > 0 && !row.name.contains(only) { continue }
+		if !only.is_empty() && !row.name.contains(only) { continue }
 		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool)
 		let mut recorded = 0
 		if first {
@@ -526,7 +526,7 @@ fn main() throws {
 				}
 			}
 			lines.push(kept)
-			if added.len() > 0 {
+			if !added.is_empty() {
 				lines.push(added)
 			}
 		}

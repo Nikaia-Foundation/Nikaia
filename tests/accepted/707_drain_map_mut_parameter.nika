@@ -5,7 +5,7 @@ use std::collections
 fn take(mut m: collections::HashMap[String, i64]) -> i64 {
     let mut n = 0
     for (k, v) in m.drain() {
-        n += k.len() + v
+        n += k.bytes.len() + v
     }
     return n + m.len()
 }

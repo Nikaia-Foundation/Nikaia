@@ -18,7 +18,7 @@ pub fn parse_findings_char_of(source: &str, byte: i64) -> i64 {
 }
 
 pub(crate) fn parse_findings_byte_of(source: &str, at: i64) -> i64 {
-    if at < 0 { return source.len() as i64; }
+    if at < 0 { return source.as_bytes().len() as i64; }
     source.chars().take(nikaia_std::count::of(at)).map(|c| { utf8_width(c) }).sum::<i64>()
 }
 

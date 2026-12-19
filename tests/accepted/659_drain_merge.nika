@@ -7,7 +7,7 @@ fn main() throws {
     let mut a: collections::HashMap[String, i64] = collections::HashMap()
     let mut b: collections::HashMap[String, i64] = collections::HashMap()
     for w in s.split(" ") {
-        b.insert(w, w.len())
+        b.insert(w, w.bytes.len())
     }
     a.insert("p", 10)
     for (k, v) in b.drain() {

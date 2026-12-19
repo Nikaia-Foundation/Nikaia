@@ -144,7 +144,7 @@ fn moved(key: ref String) -> String {
 /// withdrawn in its own words, or as a typo naming the keys there are.
 fn build_key(key: ref String) -> Switch throws {
 	let gone = withdrawn(key)
-	if gone.len() > 0 {
+	if !gone.is_empty() {
 		throw Refused::Because(f"`{key}` in `[build]` is no longer supported: {gone}")
 	}
 	if !contains(known(), key) {
@@ -152,7 +152,7 @@ fn build_key(key: ref String) -> Switch throws {
 		throw Refused::Because(f"`[build]` has no key called `{key}`. The keys are: {expected}.")
 	}
 	let went = moved(key)
-	if went.len() > 0 {
+	if !went.is_empty() {
 		return Switch::Moved(f"`{key}` in `[build]` has moved to {went}")
 	}
 	return Switch::Kept
@@ -274,7 +274,7 @@ fn contains(words: ref Array[String], word: ref String) -> bool {
 fn choices(words: ref Array[String]) -> String {
 	let mut out: String = ""
 	for w in words {
-		if out.len() > 0 {
+		if !out.is_empty() {
 			out.push_str(", ")
 		}
 		out.push_str(w)
@@ -457,7 +457,7 @@ pub struct ManifestRustLibrary {
 /// `[rust-library]` as written, or null where the manifest has no such table.
 fn manifest_rust_library(items: ref Vec[ManifestItem]) -> ManifestRustLibrary? {
 	for item in items {
-		if item.section == "rust-library" && item.name.len() == 0 {
+		if item.section == "rust-library" && item.name.is_empty() {
 			let root = manifest_word_at(items, "rust-library", "root", "")
 			let native = manifest_word_at(items, "rust-library", "native", "") ?? "native"
 			return ManifestRustLibrary { root: root, native: native }
@@ -472,7 +472,7 @@ fn manifest_rust_library(items: ref Vec[ManifestItem]) -> ManifestRustLibrary? {
 fn manifest_features(items: ref Vec[ManifestItem]) -> Vec[ManifestFeature] {
 	let mut out: Vec[ManifestFeature] = []
 	for item in items {
-		if item.section != "features" || item.name.len() == 0 || item.key.len() > 0 {
+		if item.section != "features" || item.name.is_empty() || !item.key.is_empty() {
 			continue
 		}
 		let text = item.text.trim()
@@ -497,7 +497,7 @@ fn manifest_features(items: ref Vec[ManifestItem]) -> Vec[ManifestFeature] {
 pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
 	let mut manifest = manifest_empty()
 	for item in items {
-		if item.section == "package" && item.name.len() > 0 && item.key.len() == 0 {
+		if item.section == "package" && !item.name.is_empty() && item.key.is_empty() {
 			// A `[build]` switch written under `[package]` would be read by
 			// nothing, and the build would run at its default (#1772).
 			if contains(known(), item.name) {
@@ -525,7 +525,7 @@ pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
 	manifest.races = manifest_races(items)
 
 	for value in items {
-		if value.section != "build" || value.name.len() == 0 || value.key.len() > 0 {
+		if value.section != "build" || value.name.is_empty() || !value.key.is_empty() {
 			continue
 		}
 		if value.table {
@@ -580,7 +580,7 @@ fn manifest_described(
 		return null
 	}
 	let said = word ?? ""
-	if said.len() == 0 {
+	if said.is_empty() {
 		throw Refused::Because(f"`described` in `[package]` is `{package.get("described") ?? ""}`, and it takes the path of a ledger of described names, relative to the manifest: `described = \"described.contracts\"`.")
 	}
 	return said
@@ -609,19 +609,19 @@ pub fn manifest_described_at(manifest: ref ManifestFile) -> fs::Path? throws {
 fn manifest_allow(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 	let mut allowed: Vec[String] = []
 	for item in items {
-		if item.name.len() == 0 {
+		if item.name.is_empty() {
 			continue
 		}
 		let mut table: String = ""
 		let mut key: String = ""
 		let mut word: String = ""
 		if item.section == "allow"
-			&& item.key.len() == 0
+			&& item.key.is_empty()
 			&& !(item.name == "packages" && item.table) {
 				table = "[allow]"
 				key = item.name.clone()
 				word = item.name.clone()
-			} else if item.section == "allow.packages" && item.key.len() > 0 {
+			} else if item.section == "allow.packages" && !item.key.is_empty() {
 				table = f"[allow.packages.{item.name}]"
 				key = item.key.clone()
 				word = f"{item.name}:{item.key}"
@@ -651,7 +651,7 @@ fn trust_keys() -> Vec[String] {
 fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 	let mut trusted: Vec[String] = []
 	for item in items {
-		if item.section != "trust" || item.name.len() == 0 || item.key.len() > 0 {
+		if item.section != "trust" || item.name.is_empty() || !item.key.is_empty() {
 			continue
 		}
 		let key = item.name.clone()
@@ -693,7 +693,7 @@ fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 fn manifest_races(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 	let mut levels: Vec[String] = []
 	for item in items {
-		if item.section != "races" || item.name.len() == 0 || item.key.len() > 0 {
+		if item.section != "races" || item.name.is_empty() || !item.key.is_empty() {
 			continue
 		}
 		let key = item.name.clone()
@@ -786,12 +786,12 @@ fn manifest_word_at(
 fn manifest_libraries(items: ref Vec[ManifestItem]) -> collections::BTreeMap[String, String] throws {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for section in items {
-		if section.section == "library" && section.name.len() == 0 && !section.table {
+		if section.section == "library" && section.name.is_empty() && !section.table {
 			throw Refused::Because("`library` is a table of libraries: `[library.<name>]` with `pkg-config = \"<name>\"`.")
 		}
 	}
 	for entry in items {
-		if entry.section != "library" || entry.name.len() == 0 || entry.key.len() > 0 {
+		if entry.section != "library" || entry.name.is_empty() || !entry.key.is_empty() {
 			continue
 		}
 		let name = entry.name.clone()
@@ -801,7 +801,7 @@ fn manifest_libraries(items: ref Vec[ManifestItem]) -> collections::BTreeMap[Str
 		for item in items {
 			if item.section == "library"
 				&& item.name == name
-				&& item.key.len() > 0
+				&& !item.key.is_empty()
 				&& item.key != "pkg-config" {
 					let key = item.key.clone()
 					throw Refused::Because(f"`[library.{name}]` takes `pkg-config` and nothing else, not `{key}`: the compiler forms the linker's arguments itself (Part III 13.4).")
@@ -826,7 +826,7 @@ fn manifest_codegen(
 	}
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for value in items {
-		if value.section != "build" || value.name != target || value.key.len() == 0 {
+		if value.section != "build" || value.name != target || value.key.is_empty() {
 			continue
 		}
 		codegen_key(target, value.key)
@@ -845,7 +845,7 @@ fn manifest_codegen(
 fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[String, ManifestDependency] throws {
 	let mut out: collections::BTreeMap[String, ManifestDependency] = collections::BTreeMap()
 	for value in items {
-		if value.section != "dependencies" || value.name.len() == 0 || value.key.len() > 0 {
+		if value.section != "dependencies" || value.name.is_empty() || !value.key.is_empty() {
 			continue
 		}
 		let kind = manifest_text_at(items, "dependencies", value.name.clone(), "type")
@@ -905,7 +905,7 @@ fn manifest_by_version(items: ref Vec[ManifestItem], value: ref ManifestItem) ->
 	let mut out = f"{{ package = \"nikaia_{key}\""
 	let mut located = false
 	for item in items {
-		if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
+		if item.section != "dependencies" || item.name != key || item.key.is_empty() {
 			continue
 		}
 		if !contains(by_version_keys(), item.key) {
@@ -945,7 +945,7 @@ fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> Manife
 		?? throw Refused::Because(f"Dependency `{key}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.")
 	let form = f"`{key} = {{ git = \"{url}\", rev = \"<the commit, 40 hex digits>\" }}`"
 	for item in items {
-		if item.section != "dependencies" || item.name != key || item.key.len() == 0 {
+		if item.section != "dependencies" || item.name != key || item.key.is_empty() {
 			continue
 		}
 		if item.key == "tag" || item.key == "branch" {
@@ -992,10 +992,10 @@ fn manifest_git_subdir(key: ref String, written: ref String) -> String throws {
 		if part == ".." || part.contains("\\") {
 			throw Refused::Because(f"Dependency `{key}` has `subdir = \"{written}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.")
 		}
-		if part.len() == 0 || part == "." {
+		if part.is_empty() || part == "." {
 			continue
 		}
-		if out.len() > 0 {
+		if !out.is_empty() {
 			out.push('/')
 		}
 		out.push_str(part)

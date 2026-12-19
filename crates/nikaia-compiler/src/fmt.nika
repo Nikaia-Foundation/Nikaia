@@ -747,7 +747,7 @@ impl FmtPrinter {
 	}
 
 	fn write(ref mut self, line: ref FmtLine, indent: i64) sync {
-		if line.blank && self.out.len() > 0 {
+		if line.blank && !self.out.is_empty() {
 			self.out.push('\n')
 		}
 		for k in 0..<indent {

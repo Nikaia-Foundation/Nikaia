@@ -29,7 +29,7 @@ test "a task that crashed is thrown where the group ends" {
 
 fn async_groups_paused_len(config: String) -> i64 {
     time::sleep(2.millis())
-    return config.len()
+    return config.bytes.len()
 }
 
 // A task that pauses is polled by the group itself (ADR-async-v7 D20): it
@@ -39,7 +39,7 @@ test "a task that pauses borrows, and the group waits for it" {
     let config = "abc"
     let (paused, plain) = async { (async async_groups_paused_len(config), async 1) }
     assert(paused + plain == 4)
-    assert(config.len() == 3)
+    assert(config.bytes.len() == 3)
 }
 
 // The tasks are polled together, not one after the other: each of these

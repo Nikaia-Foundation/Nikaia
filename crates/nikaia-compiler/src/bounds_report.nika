@@ -128,7 +128,7 @@ pub fn bounds_report_checked(
 	let proved_indexes = sites.iter().filter(fn(s) { s.index && s.proved }).count()
 	let proved_operations = sites.iter().filter(fn(s) { !s.index && s.proved }).count()
 	let mut out = f"bounds in {path}: {indexes} indexes, {proved_indexes} proved; {operations} operations, {proved_operations} proved - proven checks: indexes {bounds.name()}, operations {overflow.name()}\n"
-	let widest = sites.iter().map(fn(s) { s.text.len() }).max() ?? 0
+	let widest = sites.iter().map(fn(s) { s.text.bytes.len() }).max() ?? 0
 	let width = widest.min(40)
 	for site in sites {
 		let how = match site.proved {

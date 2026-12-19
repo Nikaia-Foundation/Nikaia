@@ -1106,6 +1106,9 @@ fn check_function_action[H: CheckHost](
 		match action.stmts[count - 1].node {
 			Stmt::Expr(value) => {
 				tail = state.text_literal(world, wanted, value, true) ?? tail
+				// **A list at the end is the rule's `Array[T, N]`** (#4097),
+				// as a function's tail is: `-> { [a, b, c, d] }`.
+				tail = state.array_literal(world, tail, wanted, value, at) ?? tail
 			},
 			else => {},
 		}

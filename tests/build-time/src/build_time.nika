@@ -11,12 +11,12 @@
 // it **runs** the program, because a decoder that agrees with itself proves
 // nothing.
 comptime BUILD_TIME_BUILT: ref String = "a\tb\nc \"q\" \u{0041} \u{20AC}"
-comptime BUILD_TIME_BUILT_LEN: i64 = "a\tb\nc \"q\" \u{0041} \u{20AC}".len()
+comptime BUILD_TIME_BUILT_LEN: i64 = "a\tb\nc \"q\" \u{0041} \u{20AC}".bytes.len()
 
 test "the build and the run read a literal the same way" {
     let at_run_time = "a\tb\nc \"q\" \u{0041} \u{20AC}"
     let same = BUILD_TIME_BUILT == at_run_time
-    let same_len = BUILD_TIME_BUILT_LEN == at_run_time.len()
+    let same_len = BUILD_TIME_BUILT_LEN == at_run_time.bytes.len()
     assert(same)
     assert(same_len)
 }

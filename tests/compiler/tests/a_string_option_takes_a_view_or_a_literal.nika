@@ -6,7 +6,7 @@
 fn opt(a: i64; s: String? = null) -> i64 {
     match s {
         null => a
-        v => a + v.len() as i64
+        v => a + v.bytes.len() as i64
     }
 }
 

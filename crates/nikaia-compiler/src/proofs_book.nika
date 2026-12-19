@@ -34,7 +34,7 @@ fn pb_read(text: ref String, long: fn(ref String) -> String? sync) -> Vec[PbLine
 		}
 		// A comment is `#` and a space: a key in Base85N may start with `#`,
 		// and holds no space.
-		if line.starts_with("# ") || line == "#" || line.trim().len() == 0 {
+		if line.starts_with("# ") || line == "#" || line.trim().is_empty() {
 			continue
 		}
 		let words: Vec[ref String] = line.split(" ").collect()
@@ -91,7 +91,7 @@ fn pb_render(entries: ref Vec[PbLine], limit: i64) -> PbRendered {
 	for entry in entries {
 		if entry.kind == "trace" {
 			out.push_str(f"trace {entry.key}\n")
-		} else if entry.kind == "proved" && entry.body.len() > limit {
+		} else if entry.kind == "proved" && entry.body.bytes.len() > limit {
 			long.insert(hash::base85n_hex(entry.key) ?? entry.key.clone(), entry.body.clone())
 			out.push_str(f"{entry.key} proved @\n")
 		} else {

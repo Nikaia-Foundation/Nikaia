@@ -144,7 +144,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut places: collections::BTreeMap<(i64, i64), String> = collections::BTreeMap::new();
     for check in checks.iter() {
-        if !check.proved || check.at < 0 || check.at > rust.len() as i64 { continue; }
+        if !check.proved || check.at < 0 || check.at > rust.as_bytes().len() as i64 { continue; }
         if unproved.contains(&(check.at, emit_needs_check_kind(&check.what))) { continue; }
         let line = emit_needs_line_at(&starts, check.at);
         let from = *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })]);

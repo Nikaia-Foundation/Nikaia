@@ -100,12 +100,12 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let mut one = first_kind.clone()
-		if first != "?" && first.len() > 0 {
+		if first != "?" && !first.is_empty() {
 			one = f"`{first}`"
 		}
 		let other_text = other.text()
 		let mut two = other_kind.clone()
-		if !other.is_open() && other_text.len() > 0 {
+		if !other.is_open() && !other_text.is_empty() {
 			two = spoken(other, null)
 		}
 		self.findings.push(check_refusal(

@@ -36,7 +36,7 @@ fn function_types_ask(f: fn(String) -> i64 sync) -> i64 {
 }
 
 test "a run parameter is lent what it takes as a view" {
-    let n = function_types_ask(fn(x) { x.len() })
+    let n = function_types_ask(fn(x) { x.bytes.len() })
     assert(n == 3)
 }
 
@@ -133,7 +133,7 @@ fn function_types_sum(ask: FunctionTypesAsk, words: Vec[String]) -> i64 {
 
 test "a kept function takes a borrow of any length" {
     let name: String = "abc"
-    let ask = FunctionTypesAsk { name: name, size_of: fn(s) { s.len() } }
+    let ask = FunctionTypesAsk { name: name, size_of: fn(s) { s.bytes.len() } }
     let words: Vec[String] = ["x", "yy"]
     let total = function_types_sum(ask, words)
     assert(total == 8)

@@ -366,10 +366,10 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, text) = __nikaia_item; 
             if at as i64 + 1 == line {
-                end = start + text.trim_end().len() as i64;
+                end = start + text.trim_end().as_bytes().len() as i64;
                 break;
             }
-            start += unsafe { nikaia_std::proven::add::<i64>(text.len() as i64, 1) };
+            start += unsafe { nikaia_std::proven::add::<i64>(text.as_bytes().len() as i64, 1) };
         } } } }
         let span = Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let notes: Vec<String> = vec![String::from("What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them.")];

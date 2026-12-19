@@ -48,7 +48,7 @@ fn main() throws {
     let mut total = 0
     for i in 0..<n {
         let markup = page("A page with <angles> & an ampersand", "Some body text.")
-        total += markup.len()
+        total += markup.bytes.len()
     }
     println(f"{total}")
 }

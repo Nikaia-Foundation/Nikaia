@@ -12,7 +12,7 @@ fn fields(mut files: Vec[F]) -> i64 {
     for mut f in files {
         for i in 0..<f.lines.len() {
             f.lines.clear()
-            n += f.lines[i].len()
+            n += f.lines[i].bytes.len()
         }
     }
     return n

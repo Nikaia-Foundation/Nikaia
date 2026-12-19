@@ -166,7 +166,7 @@ grammar! {
 }
 
 pub(crate) fn unquote_at(value: &str, at: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    if value.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a quoted string, found `{}`", at, value)), &"unquote_at")); }
+    if value.as_bytes().len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a quoted string, found `{}`", at, value)), &"unquote_at")); }
     let opened: String = nikaia_std::block::Text::from(nikaia_std::index::or(value.strip_prefix("\""), || "").to_string());
     Ok(unescaped(&nikaia_std::block::Text::from(nikaia_std::index::or(opened.strip_suffix("\""), || "").to_string())))
 }
@@ -612,7 +612,7 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if between.len() >= 2 && between.starts_with('\'') && between.ends_with('\'') {
+    if between.as_bytes().len() >= 2 && between.starts_with('\'') && between.ends_with('\'') {
         let b: Vec<scalar> = nikaia_std::list::scalars(between.chars());
         named = Some(slice(&b, 1, unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, 1) }));
         parameter = None;
