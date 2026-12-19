@@ -61,6 +61,13 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		// **A copy of a run no program could tell from its original**
+		// (ADR-views-v5 D35, #4059): a view of the run.
+		let run: String = (self.facts.run_views.get(at) ?? "").clone()
+		if run != "" {
+			self.emit_run_view(world, walk, out, host, node, run, depth, flow, scope)
+			return
+		}
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
 		// said not to take calling std's empty cold function
 		// `nikaia_std::runtime::cold_path`, which is how a stable toolchain
