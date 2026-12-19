@@ -201,7 +201,7 @@ jobs:
   # alone. A push that is not a fast-forward is refused, so a commit that landed
   # on `main` some other way stops the promotion until `develop` has it.
   promote:
-    needs: [changes, unsafe_crates, lint, suite, suite_arm64, examples]
+    needs: [changes, unsafe_crates, unsafe_kani, lint, suite, suite_arm64, examples]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -288,6 +288,43 @@ jobs:
 
       - name: Check every crate under crates/unsafe
         run: sh scripts/check-unsafe-crates.sh "${{ matrix.crate }}"
+
+  # **Kani's bounded proofs** of the unsafe crates whose `unsafe` rests on
+  # arithmetic or a bit layout (#2554, decided in #784): proven-index,
+  # ref-or-box, checked-text, text-key. Not the crates resting on the kernel
+  # or C, nor SIMD paths. `low-bits` has none: Kani does not model `bzhi`, so
+  # its equality is a fuzzed test in `unsafe_crates`. Kani's version is pinned
+  # here; its bundle (CBMC and its own nightly) is cached under that version.
+  unsafe_kani:
+    needs: changes
+    if: needs.changes.outputs.unsafe == 'true'
+    runs-on: ubuntu-latest
+    # A hang is a failure, in an hour and a half (see `suite`).
+    timeout-minutes: 90
+    env:
+      KANI_VERSION: 0.68.0
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Cache Kani
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/kani
+            ~/.cargo/bin/cargo-kani
+          key: ${{ runner.os }}-kani-${{ env.KANI_VERSION }}
+
+      - name: Install Kani
+        run: |
+          if ! cargo kani --version 2>/dev/null | grep -q " $KANI_VERSION "; then
+            cargo install --locked "kani-verifier@$KANI_VERSION"
+            cargo kani setup
+          fi
+
+      - name: Kani's proofs of the unsafe crates
+        run: sh scripts/check-unsafe-crates.sh --kani
 
   # The cheap checks, beside the suite's `build` rather than in front of the tests:
   # formatting, badges and clippy need no release build.

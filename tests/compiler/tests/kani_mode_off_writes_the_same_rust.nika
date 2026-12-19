@@ -2,7 +2,8 @@
 // a counted loop whose index check the prover drops and a function with a
 // precondition, lowered without and with `--kani`. Without the lines only
 // Kani reads (the crate's `cfg_attr(kani, ...)` and its `allow`, each `#[cfg(kani)]`
-// harness, each `not harnessed` line) the two are the same Rust; the rows
+// harness, each `not harnessed` and `unwound` line, each loop's
+// `loop_invariant`, #3869) the two are the same Rust; the rows
 // of the line map, `(rust line, column, nikaia line)`, follow the lines and
 // shift with them, so they are left out of the comparison.
 use std::env
@@ -31,6 +32,8 @@ fn without_kani(rust: String) -> String {
 		} else if !line.starts_with("#![cfg_attr(kani")
 			&& line != "#![allow(unexpected_cfgs)]"
 			&& !line.starts_with("// not harnessed:")
+			&& !line.starts_with("// unwound:")
+			&& !line.trim_start().starts_with("#[cfg_attr(kani, kani::loop_invariant(")
 			&& !(line.starts_with("    (") && line.ends_with("),")) {
 				kept.push(line)
 			}

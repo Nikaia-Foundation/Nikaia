@@ -16,6 +16,7 @@ pub(crate) fn check_core_comptime_shape(evaluated: Option<&BuildValue>) -> i64 {
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_core_comptime_tuple_parts(found: &Ty, evaluated: Option<&BuildValue>) -> Ty {
     let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return found.clone() };
     let parts: Vec<BuildValue> = match value {
@@ -253,6 +254,7 @@ pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
     let raised: Option<CheckRaised> = state.raised_bounds(world, bounds, span);
     let outside = state.flow.inside_a_comptime;
@@ -478,4 +480,90 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
 }
 
 pub(crate) fn check_core_comptime_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, func: &Expr, args: &[Expr], span: &Span) {
+    let slots: Vec<i64> = match match state.comptime_params.get(nikaia_std::index::as_text(&name)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let params: Vec<FnArg> = check_core_comptime_fn_args(world, name);
+    #[allow(unused_mut)] let mut values: Vec<(String, String, String)> = vec![];
+    let mut whole = true;
+    values.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let slot = *slot;
+        if slot >= args.len() as i64 || slot >= params.len() as i64 {
+            whole = false;
+            continue;
+        }
+        let param: FnArg = (*(&params[nikaia_std::index::at(slot)])).clone();
+        let parameter = world.here.text(param.name);
+        let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, span);
+        let key = at.start as i64;
+        let outer = state.facts.comptime_values.remove(&key);
+        let from = state.findings.len() as i64;
+        let bounds: Vec<ConfigArg> = vec![];
+        let want: Option<Type> = Some(param.ty.clone());
+        check_core_comptime_binding(state, world, host, param.name, (want).as_ref(), unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, &bounds, &at);
+        let value = state.facts.comptime_values.remove(&key);
+        if outer.is_some() {
+            let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return };
+            state.facts.comptime_values.insert(key, kept);
+        }
+        let mut kept: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut i = from;
+        while i < state.findings.len() as i64 {
+            let one: CheckFinding = (*(&state.findings[nikaia_std::index::at(i)])).clone();
+            if one.code == "NK1127" || one.code == "NK1152" {
+                let mut said = one;
+                said.message = format!("The argument of the `comptime` parameter `{}` of `{}` can't be computed while the program is built.", parameter, name);
+                said.help = Some(format!("Hand `{}` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs.", parameter));
+                kept.push_in(said, nikaia_std::block::place::Block);
+            } else if one.code == "NK1166" || one.code == "NK1167" { kept.push_in(one, nikaia_std::block::place::Block); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        state.findings.truncate(nikaia_std::count::of(from));
+        let refused = !kept.is_empty();
+        for one in kept.iter() { state.findings.push(one.clone()); }
+        if refused {
+            whole = false;
+            continue;
+        }
+        if value.is_none() {
+            whole = false;
+            continue;
+        }
+        let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+        values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
+    }
+    if !whole { return; }
+    let mut count: i64 = 0;
+    for ((function, suffix), made) in state.facts.value_copies.iter() {
+        if function == name {
+            if *made == values {
+                state.facts.value_copy_calls.insert(node_key(func), nikaia_std::block::Text::from(suffix.to_string()));
+                return;
+            }
+            count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
+        }
+    }
+    let suffix = format!("__comptime_{}", count); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
+    state.facts.value_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), values);
+    state.facts.value_copy_calls.insert(node_key(func), suffix);
+}
+
+pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<FnArg> {
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name: written, args, .. } => {
+                let written = *written;
+                let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if world.here.text(called) == name { return args.copy_owned(); }
+            },
+            _ => { },
+        }
+    }
+    vec![]
+}
 

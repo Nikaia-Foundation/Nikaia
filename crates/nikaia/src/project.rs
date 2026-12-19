@@ -3136,7 +3136,7 @@ pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::On
 static KANI_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether `--kani` was asked of this process.
-fn kani_asked() -> bool {
+pub(crate) fn kani_asked() -> bool {
     KANI_ASKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -4815,6 +4815,10 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .env(nikaia_std::env::MAIN_VAR, main);
         if kani_asked() {
             command.arg("--kani");
+            // The build runs `cargo kani` on the program's crate (#3671).
+            if verb == "build" {
+                command.env("NIKAIA_KANI_VERIFY", "1");
+            }
         }
         let (seed, cache) = seed_var();
         command.env(seed, cache);

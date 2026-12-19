@@ -879,6 +879,12 @@ own driver run:
   labelled `generics`: the build of ADR-generic-traits-v1 (generic traits,
   #593), its steps in the order of their dependencies; the session sets a
   `blocked` step to `ready` once the one it waits for is closed.
+* **Kani lane, `docs/briefs/kani/`** (owner, 2026-12-18): the issues
+  labelled `kani`: the build of ADR-proof-kani-v1, a second check of the
+  prover's proofs by Kani (the emitter's Kani mode with loop invariants,
+  contracts and frames from the prover, Kani over the tests' crates on `main`)
+  and Kani on the `unsafe` crates; taken from the safety lane. Kani is
+  pinned at its newest release (0.68.0 on 2026-12-18).
 * **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
   labelled `regex`: `std::regex` as ADR-regex-1 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and

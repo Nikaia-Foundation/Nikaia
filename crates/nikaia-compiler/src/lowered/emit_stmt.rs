@@ -497,14 +497,25 @@ impl EmitState {
                     },
                     _ => { },
                 }
+                let kani_mark = out.mark();
                 if forever { out.push("loop "); } else {
                     out.push("while ");
                     self.emit_expr(world, walk, out, host, cond, depth, here, scope)?;
                     out.push(" ");
                 }
                 self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, here.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(span.start as i64, None)))?;
+                self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever);
             },
-            Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => { let caught = *caught; let mutable = *mutable; self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?; },
+            Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+                let caught = *caught; let mutable = *mutable;
+                let kani_mark = out.mark();
+                self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?;
+                let contracted = match iter {
+                    Expr::Range { .. } => true,
+                    _ => is_a_place(iter) && bindings.len() == 1,
+                };
+                self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted);
+            },
             Stmt::Break => { self.emit_stmt_jump(out, "break", &here)?; },
             Stmt::Continue => { self.emit_stmt_jump(out, "continue", &here)?; },
             Stmt::Return(value) => {
@@ -1439,6 +1450,51 @@ impl EmitState {
         out.push(";");
         Ok(true)
     }
+    pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool) {
+        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let place = format!("<nikaia-at {}>", span.start);
+        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(mark..))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        let head = written.trim_start();
+        let word = nikaia_std::block::Text::from(nikaia_std::index::or(head.split(' ').next(), || "").to_string());
+        let header = nikaia_std::block::Text::from(nikaia_std::index::or(head.split(" {").next(), || "").to_string());
+        let walked = word != "for" || header.contains("..") || header.ends_with(".iter()");
+        if !contracted || !walked || word != "for" && word != "while" {
+            walk.kani_unwound.push(format!("loop at {}: a walk Kani's loop contracts do not take", place));
+            return;
+        }
+        if word == "for" && !header.contains("..") {
+            let walked_list = nikaia_std::index::or(header.split(" in ").nth(1), || "");
+            let list = nikaia_std::index::or(walked_list.strip_suffix(".iter()"), || "");
+            if !nikaia_std::list::contains(&walk.kani_scalar_lists, &list) {
+                walk.kani_unwound.push(format!("loop at {}: a walk of elements Kani's loop contracts do not take (not a list of scalars)", place));
+                return;
+            }
+        }
+        let found = bounds_kani_loop(&proven.loops, key);
+        if found.facts.is_empty() {
+            walk.kani_unwound.push(format!("loop at {}: {}", place, found.why));
+            return;
+        }
+        let mut facts = found.facts.copy_owned();
+        if !self.kani_weaken.is_empty() && self.kani_weaken == walk.kani_function && facts.len() > 1 { facts.pop(); }
+        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(0..mark))) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        let mut indent = nikaia_std::block::Text::from(before.to_string());
+        let cut = before.rsplit_once("\n");
+        if cut.is_some() {
+            let (_, last) = nikaia_std::index::or(cut, || ("", ""));
+            indent = nikaia_std::block::Text::from(last.to_string());
+        }
+        let joined = nikaia_std::block::Text::from(facts.join(" && "));
+        let mut attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))] ", joined);
+        if indent.trim().is_empty() { attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))]\n{}", joined, indent); }
+        out.insert_at(unsafe { nikaia_std::proven::sub::<i64>(mark + written.len() as i64, head.len() as i64) }, &attribute);
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1615,6 +1671,8 @@ impl EmitState {
             let pool = self.stream_pool(&walk, &scope.function, at);
             let mut stepped = "next";
             let mut opened = String::from("");
+            let received = self.facts.receiver_loops.contains(&at);
+            if received { stepped = "recv"; }
             if pool.is_some() {
                 stepped = "next_line";
                 let counting = self.stream_counting_at(&walk, &scope.function, at);
@@ -1684,7 +1742,7 @@ impl EmitState {
             }
             out.push("{\n");
             out.push(&inner);
-            out.push("let mut __nikaia_sequence = ");
+            out.push(if received { "let __nikaia_sequence = &" } else { "let mut __nikaia_sequence = " });
             self.emit_expr(world, walk, out, host, &walked, deeper, flow, scope)?;
             out.push(&format!("{};\n", opened));
             out.push(&inner);

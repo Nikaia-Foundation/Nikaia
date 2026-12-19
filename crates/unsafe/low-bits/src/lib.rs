@@ -93,6 +93,40 @@ mod tests {
         }
     }
 
+    /// **The equality fuzzed** (#2554): Kani does not model `bzhi` (0.68:
+    /// "call to LLVM intrinsic `llvm.x86.bmi.bzhi.64` is not currently
+    /// supported"), so it is checked here instead, on 4096 words from
+    /// xorshift64 and the words that are all ones, all zeros, one bit set or
+    /// one bit clear, each at every index.
+    #[test]
+    fn bzhi_is_the_definition_on_fuzzed_words() {
+        if !std::is_x86_feature_detected!("bmi2") {
+            return;
+        }
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let fuzzed = (0..4096).map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        });
+        let edges = (0..64).flat_map(|bit| [1u64 << bit, !(1u64 << bit)]);
+        for x in fuzzed.chain(edges).chain([0, u64::MAX]) {
+            for index in 0..=255u8 {
+                let n = i64::from(index);
+                // SAFETY: the host has BMI2, checked above.
+                let (wide, narrow) =
+                    unsafe { (super::bzhi64(x, index), super::bzhi32(x as u32, index)) };
+                assert_eq!(wide, keep(x, n, 64), "u64 {x:#x} {index}");
+                assert_eq!(
+                    u64::from(narrow),
+                    keep(u64::from(x as u32), n, 32),
+                    "u32 {x:#x} {index}"
+                );
+            }
+        }
+    }
+
     /// The safe functions, where the build enables BMI2
     /// (`RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test`).
     #[cfg(target_feature = "bmi2")]

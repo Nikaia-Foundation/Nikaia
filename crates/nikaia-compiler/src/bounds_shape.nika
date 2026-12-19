@@ -105,6 +105,11 @@ pub struct Around {
 	/// The fields of the types searched for rules that no candidate is
 	/// read over (`rules_candidates`), for `--asserts` (ADR-369 D5).
 	pub rules_unread: collections::BTreeSet[String],
+	/// **The `pub` fields of `pub` types searched only because the walk was
+	/// asked to open them** (ADR-prover-found-facts-v1 D3 as amended on
+	/// 2026-12-17, #4009), `T.f`: what another package may write. Empty but
+	/// in the `--bounds` report's second walk (`bounds_proven`'s `opened`).
+	pub rules_open: collections::BTreeSet[String],
 	/// **The field types of the package** (`fields_types` of every file,
 	/// #3974): `T.f` of a plain field, `T.f[]` of a list's items, by which
 	/// a proof walk tells the type of a value a body reads out of a list
