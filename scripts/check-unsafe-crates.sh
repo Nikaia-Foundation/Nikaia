@@ -3,10 +3,29 @@
 # its own (ADR-218): its tests and lints on stable, and Miri under both of its
 # aliasing models on nightly. With arguments, only those crate directories
 # (CI checks each crate on its own runner, side by side).
+#
+# With `--kani` first, it runs Kani's bounded proofs instead (#2554), of each
+# crate that has harnesses (`#[kani::proof]` under `src/`): the crates whose
+# `unsafe` rests on arithmetic or a bit layout a bounded check covers whole.
+# The bound of each harness is in the crate's README, *Kani's proofs*.
 set -e
 # Miri's nightly: the current one, as CI installs it (#2416 lifted the pin).
 NIGHTLY=${NIGHTLY:-nightly}
+KANI=
+if [ "$1" = --kani ]; then
+    KANI=1
+    shift
+fi
 [ $# -gt 0 ] || set -- crates/unsafe/*/
+if [ -n "$KANI" ]; then
+    for dir in "$@"; do
+        if grep -rqs 'kani::proof' "$dir/src"; then
+            echo "== kani $dir"
+            (cd "$dir" && cargo kani --output-format terse)
+        fi
+    done
+    exit 0
+fi
 for dir in "$@"; do
     echo "== $dir"
     (

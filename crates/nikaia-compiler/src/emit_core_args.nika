@@ -899,12 +899,22 @@ impl EmitState {
 		// be in place, into the `let` the call is preceded by.
 		let hoisted: Vec[i64] = (walk.hoisted_args?.clone() ?? [])
 		walk.hoisted_args = null
+		let skipped: Vec[i64] = (walk.comptime_skipped?.clone() ?? [])
+		walk.comptime_skipped = null
 		let mut lets = EmitOut::empty()
 		let mut i = 0
+		let mut written = 0
 		for arg in args {
-			if i > 0 {
+			// **A `comptime` argument is the copy's** (ADR-333 D3): bound in it,
+			// not handed to it.
+			if skipped.contains(i) {
+				i += 1
+				continue
+			}
+			if written > 0 {
 				out.push(", ")
 			}
+			written += 1
 			// **A Rust `&OsStr` parameter** (Part III 13.5 `os_text`, 15.2,
 			// #2351): the `String` crosses for free, as `OsStr::new(arg)`.
 			let os_text = self.emit_arg_os_text(world, callee, method_callee, i)
@@ -2628,6 +2638,12 @@ impl EmitState {
 			out.push("_within")
 			deadline = emit_call_option_named(world, config, "within")
 		}
+		// **A call to a function with a `comptime` parameter goes to the copy
+		// for its values** (ADR-333 D3), which takes the other arguments.
+		let value_copy: String? = self.facts.value_copy_calls.get(node_key(func))?.clone()
+		if value_copy != null {
+			out.push(value_copy ?? "")
+		}
 		// **A call goes to the instance its argument's class needs**
 		// (ADR-threads-v3 D4): the atomic one, or the one of the function
 		// it is written in.
@@ -2684,6 +2700,9 @@ impl EmitState {
 		// `h::id_of()` is `http::id_of()` where the file wrote `use http as h`
 		// (ADR-286 D3), and a qualified name is one of them.
 		let callee = self.emit_call_callee(world, func)
+		if value_copy != null {
+			walk.comptime_skipped = emit_value_slots_of(world, callee)
+		}
 		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		// **The buffer it reads into, after the path and the root**, as
 		// `fs::read_to_string_into` declares it (#2859).

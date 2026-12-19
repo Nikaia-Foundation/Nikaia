@@ -81,6 +81,12 @@ fn visited_in_all_into(all: ref Vec[Expr], mut out: Vec[ref Expr]) {
 	}
 }
 
+fn visited_in_config_into(config: ref Vec[ConfigArg], mut out: Vec[ref Expr]) {
+	for each in config {
+		visited_in_expr_into(each.value, out)
+	}
+}
+
 /// Every expression inside this one, this one included, in the order a walk
 /// meets them.
 fn visited_in_expr(expr: ref Expr) -> Vec[ref Expr] {
@@ -109,17 +115,23 @@ fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 			visited_in_block_into(then_branch, out)
 			visited_in_maybe_block_into(else_branch, out)
 		},
-		Expr::Call { func, args, .. } => {
+		// **A named argument is an expression of the tree too** (Kap 5.1,
+		// #3671): a call after the `;` that can fail breaks out to the
+		// `catch` around the call like one in its positional arguments.
+		Expr::Call { func, args, config, .. } => {
 			visited_in_expr_into(func, out)
 			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
 		},
-		Expr::MethodCall { receiver, args, .. } => {
+		Expr::MethodCall { receiver, args, config, .. } => {
 			visited_in_expr_into(receiver, out)
 			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
 		},
-		Expr::SafeMethod { receiver, args, .. } => {
+		Expr::SafeMethod { receiver, args, config, .. } => {
 			visited_in_expr_into(receiver, out)
 			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
 		},
 		Expr::Match { value, arms, .. } => {
 			visited_in_expr_into(value, out)

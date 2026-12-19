@@ -208,6 +208,10 @@ pub fn slice_bytes<T: ?Sized>(x: &T) -> Option<&[u8]> {
     None
 }
 
+/// Kani's bounded proofs of every key type (`cargo kani`, #2554).
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;

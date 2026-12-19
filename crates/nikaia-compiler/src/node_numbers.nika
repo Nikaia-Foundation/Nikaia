@@ -356,6 +356,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			ty: a.ty,
 			mutable: a.mutable,
 			keep: a.keep,
+			is_comptime: a.is_comptime,
 			from_param: a.from_param,
 			span: a.span,
 			attributes: attributes,
@@ -632,7 +633,14 @@ fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			}
 			if !logical {
 				return numbers_expr(
-					Expr::Binary { op: op, lhs: lhs, rhs: rhs, span: span, grouped: grouped, id: id },
+					Expr::Binary {
+						op: op,
+						lhs: lhs,
+						rhs: rhs,
+						span: span,
+						grouped: grouped,
+						id: id,
+					},
 					st,
 				)
 			}

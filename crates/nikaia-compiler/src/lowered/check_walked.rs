@@ -169,6 +169,17 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
                 for rule in def.rules.iter() { if rule.is_entry { entries.insert(world.here.text(rule.name)); } }
                 state.grammars.insert(world.here.text(def.name), entries);
             },
+            Item::Fn { name, args, .. } => {
+                let name = *name;
+                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut slots: Vec<i64> = vec![];
+                let mut at: i64 = 0;
+                for each in args.iter() {
+                    if each.is_comptime && world.here.text(each.ty.name) != "meta::Field" { slots.push(at); }
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                }
+                if !slots.is_empty() { state.comptime_params.insert(world.here.text(called), slots); }
+            },
             Item::Import { path, .. } => { if path.len() == 2 && world.here.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" { state.std_in_scope.insert(world.here.text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })); } },
             Item::Extern { declarations, opaque, .. } => {
                 for handle in opaque.iter() { state.opaque_handles.insert(world.here.text(handle.node.name)); }

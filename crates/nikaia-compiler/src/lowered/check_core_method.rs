@@ -653,7 +653,17 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             let said = state.facts.narrated.insert((span.start as i64, format!("{} works in the buffer the {} before it made", name, made)));
         } else { state.a_replace_seen(world, receiver, args, span, &name, false); }
     }
-    if text && views_what_it_is_called_on(&name) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+    if text && views_what_it_is_called_on(&name) {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        let a_view = match on {
+            Ty::Named { view, .. } => view,
+            _ => false,
+        };
+        match receiver {
+            Expr::Field { .. } => { if a_view { state.facts.receiver_views.insert(id_of(receiver) as i64); } },
+            _ => { },
+        }
+    }
     let collection = match on {
         Ty::Named { ref name, ref args, .. } => args.len() == 1 && (name == "Vec" || name == "List" || name == "HashSet" || name == "BTreeSet" || name == "Set" || name == "collections::HashSet" || name == "collections::BTreeSet"),
         _ => false,

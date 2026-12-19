@@ -957,7 +957,8 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
             if key == "str::start" || key == "str::end" || key == "str::find" || key == "str::rfind" { return check_pos_text_placed(state, world, receiver); }
-            if key == "regex::Regex::find" && args.len() == 1 { return check_pos_text_placed(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+            if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 { return check_pos_text_placed(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+            if key == "regex::Captures::group" || key == "regex::Captures::named" { return check_pos_text_of(state, world, receiver); }
             if key == "text::Pos::forward" || key == "text::Pos::back" { return check_pos_text_of(state, world, receiver); }
             if key == "text::Cursor::at" {
                 let made: Option<CheckPosText> = check_pos_text_of(state, world, receiver);
@@ -1452,6 +1453,7 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
     }
     if key == "text::Cursor::go" && args.len() == 1 { check_pos_gone(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     if key == "str::find" { for option in config.iter() { if world.words.resolve(option.name) == "from" { check_pos_in_text(state, world, receiver, &option.value, "searched", span); } } }
+    if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 { for option in config.iter() { if world.words.resolve(option.name) == "from" { check_pos_in_text(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &option.value, "searched", span); } } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

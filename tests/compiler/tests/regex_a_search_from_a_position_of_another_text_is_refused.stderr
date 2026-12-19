@@ -1,0 +1,17 @@
+error[NK1214]: `t` is searched at `m.end`, a position of `s`, another text.
+   --> tests/regex_a_search_from_a_position_of_another_text_is_refused.nika:11:5
+    |
+ 11 |     println(f"{num.find(t; from: m.end) == null}")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
+    = help: Take the position from `t` itself: `t.start()`, `t.end()`, or a match of `t.find(…)`.
+error[NK1214]: `t` is searched at `m.start`, a position of `s`, another text.
+   --> tests/regex_a_search_from_a_position_of_another_text_is_refused.nika:12:5
+    |
+ 12 |     println(f"{num.captures(t; from: m.start) == null}")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
+    = help: Take the position from `t` itself: `t.start()`, `t.end()`, or a match of `t.find(…)`.
+2 type errors

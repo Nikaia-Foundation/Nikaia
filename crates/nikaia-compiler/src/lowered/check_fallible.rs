@@ -43,6 +43,13 @@ pub(crate) fn check_cleanup_is_sync(ledger: &Ledger, owner: &str) -> bool {
     contract.sync_claim == Sync::Asserted
 }
 
+pub(crate) fn a_text_pos(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && name == "text::Pos" },
+        _ => false,
+    }
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -53,6 +60,10 @@ impl CheckState {
         for option in lowered_options(contract) {
             if option.default.starts_with("\"") && a_plain_string(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("String::from({})", option.default)));
+                continue;
+            }
+            if option.default.ends_with(".start()") && a_text_pos(&option.ty) {
+                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
                 continue;
             }
             options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
