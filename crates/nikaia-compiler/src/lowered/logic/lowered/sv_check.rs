@@ -218,9 +218,11 @@ impl SvReplay {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
-        if (ids.len() as i64) != half { return format!("{} atoms need {} clauses, not {}", k, half, ids.len() as i64); }
+        let all: i64 = 2 * half - 1;
+        let mut budget: i64 = 8 * half;
         let mut seen: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for _ in 0..unsafe { nikaia_std::proven::mul::<i64>(2, half) } { seen.push_in(false, nikaia_std::block::place::Block); }
+        for _ in 0..2 * half { seen.push_in(false, nikaia_std::block::place::Block); }
+        let mut forbidden: i64 = 0;
         for id in ids.iter() {
             let id = *id;
             let at = id as i64;
@@ -230,7 +232,6 @@ impl SvReplay {
             let mut why = String::from("");
             match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
                 SvEntry::Clause(lits) => {
-                    if (lits.len() as i64) != k { why = format!("clause {} does not name the {} atoms", id, k); }
                     for l in lits.iter() {
                         let l = *l;
                         let a = l / 2u32;
@@ -240,6 +241,10 @@ impl SvReplay {
                             why = format!("clause {} names atom {} outside the XOR", id, a);
                             break;
                         }
+                        if named & 1 << j != 0 {
+                            why = format!("clause {} names atom {} twice", id, a);
+                            break;
+                        }
                         named = named | 1 << j;
                         if l % 2u32 == 1u32 { mask = mask | 1 << j; }
                     }
@@ -247,17 +252,36 @@ impl SvReplay {
                 _ => { why = format!("hint {} is no clause", id); },
             }
             if why != "" { return why; }
-            if named != unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::mul::<i64>(2, half), 1) } { return format!("clause {} does not name the {} atoms", id, k); }
-            let mut parity = false;
-            let mut m = mask;
-            while m != 0 {
-                parity = !parity;
-                m = m & m - 1;
+            let free = all ^ named;
+            let mut fresh = false;
+            let mut wrong = false;
+            let mut sub = free;
+            let mut more = true;
+            while more {
+                budget -= 1;
+                if budget < 0 { return format!("the clauses forbid more than {} assignments", 8 * half); }
+                let a = mask | sub;
+                let mut parity = false;
+                let mut m = a;
+                while m != 0 {
+                    parity = !parity;
+                    m = m & m - 1;
+                }
+                if parity != odd {
+                    wrong = true;
+                    if !*(&seen[nikaia_std::index::at(a)]) {
+                        { let __nikaia_stored = true; (seen)[nikaia_std::index::at(a)] = __nikaia_stored; }
+                        forbidden += 1;
+                        fresh = true;
+                    }
+                }
+                more = sub != 0;
+                sub = sub - 1 & free;
             }
-            if parity == odd { return format!("clause {} forbids an assignment of the XOR's parity", id); }
-            if *(&seen[nikaia_std::index::at(mask)]) { return format!("clause {} forbids an assignment forbidden before", id); }
-            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut seen, (mask) as usize, __nikaia_stored) }; }
+            if !wrong { return format!("clause {} forbids an assignment of the XOR's parity", id); }
+            if !fresh { return format!("clause {} forbids no assignment not forbidden before", id); }
         }
+        if forbidden != half { return format!("the clauses forbid {} of the {} assignments of the other parity", forbidden, half); }
         self.entries.push(SvEntry::Xor(vars.copy_owned(), odd));
         String::from("")
     }

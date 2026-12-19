@@ -1495,6 +1495,17 @@ mod contracts_core_lowered {
 pub use contracts_core_lowered::*;
 
 #[allow(unsafe_code)]
+mod copy_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/copy_run.rs");
+}
+#[allow(unused_imports)]
+pub use copy_run_lowered::*;
+
+#[allow(unsafe_code)]
 mod crossing_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3488,6 +3499,10 @@ pub mod contracts_core {
     #[allow(unused_imports)]
     pub use super::{contracts_headed, contracts_read_beside, contracts_arguments, contracts_sync_from};
 }
+pub mod copy_run {
+    #[allow(unused_imports)]
+    pub use super::{keeps_copies_run};
+}
 pub mod crossing {
     #[allow(unused_imports)]
     pub use super::{crosses};
@@ -4079,4 +4094,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "528a8f296fa295d871391b21f7563f96d3a0045dfdae98f6800f8ba2b5f1118f";
+pub const LOWERED_DIGEST: &str = "a340b2af9727dfc911e30477a8efea8f0cd96ec0aacff515ed826c74464e1aa6";

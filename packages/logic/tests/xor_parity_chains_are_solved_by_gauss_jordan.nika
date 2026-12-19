@@ -81,7 +81,7 @@ fn main() throws {
     let random = planted(120, 100, 4, 200, 11)
     println("planted 120 variables, 100 XORs of 4, 200 clauses: " + logic::sv_dimacs_line(random, 100000, 3000, true))
     println("the same, no elimination: " + logic::sv_dimacs_line(random, 100000, 0, true))
-    println("the same, cut into matrices of 30 XORs: " + logic::sv_dimacs_line(random, 100000, 30, true))
+    println("the same, at most 30 XORs a matrix (randomly coupled, kept whole): " + logic::sv_dimacs_line(random, 100000, 30, true))
     // One more XOR than variables on a closed system: the sum of a cycle.
     let over = planted(60, 60, 3, 0, 5) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
     println("planted, a contradicting triangle added: " + logic::sv_dimacs_line(over, 100000, 3000, true))

@@ -10,8 +10,8 @@ planted 120 variables, 100 XORs of 4, 200 clauses: sat
 stats: decisions 1427, propagations 29749, conflicts 1317, restarts 8, reductions 0; xor: gathered 0, dense rows 100, plain rows 0, pivots 3097, row additions 152046, implied 45790, conflicts 507; log steps 7923
 the same, no elimination: sat
 stats: decisions 4259, propagations 110677, conflicts 3827, restarts 20, reductions 1; xor: gathered 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 5594, conflicts 110; log steps 9999
-the same, cut into matrices of 30 XORs: sat
-stats: decisions 5563, propagations 152052, conflicts 5051, restarts 27, reductions 2; xor: gathered 0, dense rows 100, plain rows 0, pivots 15241, row additions 72573, implied 14660, conflicts 448; log steps 21613
+the same, at most 30 XORs a matrix (randomly coupled, kept whole): sat
+stats: decisions 1139, propagations 24583, conflicts 1058, restarts 6, reductions 0; xor: gathered 0, dense rows 100, plain rows 0, pivots 2503, row additions 118673, implied 33356, conflicts 397; log steps 6346
 planted, a contradicting triangle added: unsat
 stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat

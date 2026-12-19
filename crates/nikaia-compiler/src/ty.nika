@@ -2012,6 +2012,16 @@ pub struct FnContract {
 	/// parameter a value made for the call is warned. Worked out from the
 	/// body for this unit's own functions, with `keeps`; not spelled.
 	pub copies_whole: Vec[String],
+	/// **The parameters its result is a copy of a run of** (ADR-views-v5
+	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
+	/// that starts empty and hands it back, by a loop that pushes `t[i]`
+	/// for each `i` of the range or by `t[A..<B].clone()`. `A` and `B` are
+	/// `@p` for a parameter `p`, `#n` for a whole number written out, or
+	/// `len` for `t.len()`; `K` is `incl` where the end is included. A
+	/// caller where no program could tell the copy from the run reads the
+	/// run in place and is warned (`NK2310`). Worked out from the body for
+	/// this unit's own functions, with `keeps`; not spelled.
+	pub copies_run: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2146,6 +2156,7 @@ impl FnContract {
 			by_value: [],
 			keeps: [],
 			copies_whole: [],
+			copies_run: [],
 			held_whole: [],
 			at_once: [],
 			par_iter: [],
