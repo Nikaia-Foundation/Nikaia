@@ -167,7 +167,10 @@ pub(crate) fn method_entry(method: &RustMethod, key: &str, crate_word: &str, par
     let mut signature = nikaia_std::index::or(entry.signature, || Signature::empty());
     for at in 0..signature.params.len() as i64 {
         let (name, ty) = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) };
-        if holds_unknown(ty) { opaque.push(format!("`{}: {}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", name, (&method.function.args[(at) as usize]).ty)); }
+        if holds_unknown(ty) {
+            let arg = match method.function.args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            opaque.push(format!("`{}: {}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", name, arg.ty));
+        }
     }
     let result_unknown = match signature.result {
         None => false,

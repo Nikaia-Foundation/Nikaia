@@ -793,9 +793,13 @@ impl EmitState {
 			Expr::Unsafe(block, _) => {
 				let only_checked_assumes = !self.unchecked_assumes
 					&& !prover_assumed_in_unsafe(block, world.words).is_empty()
+				// Only whether the walk is inside a program's `unsafe` is read
+				// (`open_unsafe`, `close_unsafe`), so a nested one sets the mark
+				// and puts the outer one back after its block.
+				let outer_unsafe = walk.in_program_unsafe
 				if !only_checked_assumes {
 					out.push("unsafe ")
-					walk.in_program_unsafe += 1
+					walk.in_program_unsafe = 1
 				}
 				self.emit_core_block(
 					world,
@@ -809,7 +813,7 @@ impl EmitState {
 					EmitTail::Value,
 				)
 				if !only_checked_assumes {
-					walk.in_program_unsafe -= 1
+					walk.in_program_unsafe = outer_unsafe
 				}
 			},
 			// Part I 8.1.2 and Part II 12.4 (ADR-292 D2, D12).
