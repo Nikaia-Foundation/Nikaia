@@ -4355,6 +4355,35 @@ fn check_core_stmt_declared_walk(
 	}
 }
 
+/// **What a `for` over `std`'s `channel::Receiver` walks** (ADR-wait-order-v1
+/// D1, D3): the channel's values, each step a `recv` that pauses, the walk
+/// ending at the `null` it hands back once every sender is gone; `null` for
+/// any other type, a program's own `Receiver` among them.
+fn check_core_stmt_received_walk(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	over: ref Ty,
+) -> Ty? sync {
+	let (name, args) = match over {
+		Ty::Named { name, args, .. } => (name, args),
+		else => return null,
+	}
+	if args.len() != 1
+		|| type_last_segment(name) != "Receiver"
+		|| !check_core_stmt_an_end(state, world, name) {
+		return null
+	}
+	return Ty::Seq {
+		item: args[0].clone(),
+		is_sync: false,
+		pauses: true,
+		fails: [],
+		resumes: [],
+		parallel: false,
+		shape: Shape::none(),
+	}
+}
+
 /// **A walk of a declared sequence calls its `next`** (ADR-iterator-v2 D2):
 /// filed for the function around it, so what `next` throws or whether it
 /// pauses is the function's too; `next_back` with it where the type `ends`.
@@ -4518,7 +4547,14 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(written))
 	let a_declared_walk = declared != null
-	let over = declared ?? written.clone()
+	// **A `for` over a receiver waits for each value** (ADR-wait-order-v1
+	// D1, Part II 12.5): a sequence of the channel's values whose step
+	// pauses, which ends once every sender is gone (D3).
+	let received = check_core_stmt_received_walk(state, world, written)
+	if received != null {
+		state.facts.receiver_loops.insert(span.start as i64)
+	}
+	let over = declared ?? received ?? written.clone()
 	if a_declared_walk {
 		check_core_stmt_declared_reached(state, written, over)
 	}

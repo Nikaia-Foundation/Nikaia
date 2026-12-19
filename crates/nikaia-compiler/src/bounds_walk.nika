@@ -692,6 +692,9 @@ struct BoundsTurn {
 	guesses: Vec[i64],
 	failed: collections::BTreeSet[i64],
 	jumps: collections::BTreeSet[i64],
+	/// A frame of pair gaps (`bounding_pairs_frame`), stacked on its loop's
+	/// own: each end it checks is checked by the frame below too.
+	forward: bool,
 }
 
 /// No length of a container whose elements take space reaches this (#383):
@@ -9501,6 +9504,7 @@ fn bounding_loop_stmt(
 				guesses: invariant.guesses.clone(),
 				failed: collections::BTreeSet(),
 				jumps: collections::BTreeSet(),
+				forward: false,
 			})
 			bounding_loop_walk(walk, stmt, here, invariant.guesses, context, program, words, ask)
 			let frame = walk.turns.pop()
@@ -9508,6 +9512,7 @@ fn bounding_loop_stmt(
 					guesses: [],
 					failed: collections::BTreeSet(),
 					jumps: collections::BTreeSet(),
+					forward: false,
 				}
 			if frame.failed.is_empty()
 				&& frame.jumps.len() == invariant.ways
@@ -9663,6 +9668,7 @@ fn bounding_loop_invariant(
 			guesses: guesses.clone(),
 			failed: collections::BTreeSet(),
 			jumps: collections::BTreeSet(),
+			forward: false,
 		})
 		bounding_loop_walk(walk, stmt, here, guesses, context, program, words, ask)
 		walk.collecting = false
@@ -10220,6 +10226,7 @@ fn bounding_loop_framed(
 		guesses: [],
 		failed: collections::BTreeSet(),
 		jumps: collections::BTreeSet(),
+		forward: false,
 	})
 	bounding_loop_walk(walk, stmt, facts, none, context, program, words, ask)
 	walk.turns.pop()
@@ -10833,10 +10840,22 @@ fn bounding_turn_end(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	rules_turn_end(walk, facts, ask)
-	if walk.turns.is_empty() {
-		return
-	}
+	bounding_turn_frame(walk, facts, jump, leaves, ask)
+}
+
+/// The innermost frame's guesses checked at an end of a turn, and the
+/// frame below too where the innermost forwards to it (#3536).
+fn bounding_turn_frame(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	jump: bool,
+	leaves: bool,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	let mut frame = walk.turns.pop() ?? return
+	if frame.forward {
+		bounding_turn_frame(walk, facts, jump, leaves, ask)
+	}
 	if jump {
 		frame.jumps.insert(walk.at)
 	}
@@ -10855,6 +10874,46 @@ fn bounding_turn_end(
 		}
 	}
 	walk.turns.push(frame)
+}
+
+/// **The pair gaps a `break` must keep** (#3536, ADR-prover-found-facts-v1
+/// D6): of a loop some `break` leaves, the pairs' gaps `n - n@ <= m - m@`
+/// hold at each head, but past the loop only where each `break` keeps them
+/// too. They become the guesses of a frame of their own, which each `break`,
+/// `continue` and end of a turn of the body checks; false, and nothing
+/// pushed, where no `break` leaves the loop or there is no pair.
+fn bounding_pairs_frame(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	pair_facts: ref Vec[i64],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if pair_facts.is_empty() || !breaks(body, words) {
+		return false
+	}
+	walk.turns.push(BoundsTurn {
+		guesses: pair_facts.clone(),
+		failed: collections::BTreeSet(),
+		jumps: collections::BTreeSet(),
+		forward: !walk.turns.is_empty(),
+	})
+	return true
+}
+
+/// The frame `bounding_pairs_frame` pushed, popped: the places of the gaps
+/// every `break` kept. One a `break` skipped as leaving is not kept.
+fn bounding_pairs_kept(mut walk: BoundsWalk, through: bool) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	if !through {
+		return out
+	}
+	let frame = walk.turns.pop() ?? return out
+	for k in 0..<frame.guesses.len() {
+		if !frame.failed.contains(k) && !walk.leaving.contains(frame.guesses[k]) {
+			out.push(k)
+		}
+	}
+	return out
 }
 
 fn bounding_proven_count(proven: ref BoundsProven) -> i64 {
@@ -10988,7 +11047,8 @@ fn bounding_while(
 			turn_facts.push(fact)
 		}
 	}
-	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
+	let pair_facts = bounding_pair_bounds(walk, facts, pairs, counter)
+	for fact in pair_facts {
 		turn_facts.push(fact)
 	}
 	// **A name every change of a turn moves by a multiple of `k > 1` keeps
@@ -11063,11 +11123,13 @@ fn bounding_while(
 		let below = walk.arena.lt(v, n)
 		bounding_push(walk, inner, below)
 	}
+	let through = bounding_pairs_frame(walk, body, pair_facts, words)
 	walk.rule_loops.push(kept)
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
 		bounding_turn_end(walk, inner, false, false, ask)
 	}
 	walk.rule_loops.pop()
+	let kept_pairs = bounding_pairs_kept(walk, through)
 	// **Past a loop no `break` leaves, its turn's facts hold too**: it is
 	// left only at a head, by the condition (ADR-prover-found-facts-v1 D4, D6: two lists a
 	// turn grows by fixed steps keep their lengths' relation).
@@ -11075,6 +11137,10 @@ fn bounding_while(
 		bounding_assume_not(walk, facts, cond, context, program, words)
 		for fact in turn_facts {
 			bounding_push(walk, facts, fact)
+		}
+	} else {
+		for k in kept_pairs {
+			bounding_push(walk, facts, pair_facts[k])
 		}
 	}
 	// A `break` leaves with a value the counter had below the end, or the
@@ -13588,7 +13654,8 @@ fn bounding_for(
 	// #1654): `n - n@ <= m - m@` at each head, whatever counts the turns;
 	// both ways for two lists every path pushes both or neither (`if k != 0
 	// { cols.push(i); ks.push(k) }`), so their lengths stay equal.
-	for fact in bounding_pair_bounds(walk, inner, pairs, "") {
+	let pair_facts = bounding_pair_bounds(walk, inner, pairs, "")
+	for fact in pair_facts {
 		turn_facts.push(fact)
 	}
 	// **A name that only takes the binding's values follows it** (ADR-prover-loops-v1
@@ -13825,11 +13892,13 @@ fn bounding_for(
 			}
 		}
 	}
+	let through = bounding_pairs_frame(walk, body, pair_facts, words)
 	walk.rule_loops.push(kept.clone())
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
 		bounding_turn_end(walk, inner, false, false, ask)
 	}
 	walk.rule_loops.pop()
+	let kept_pairs = bounding_pairs_kept(walk, through)
 	if classed != null {
 		walk.loop_classes.remove(classed ?? "")
 	}
@@ -13905,9 +13974,16 @@ fn bounding_for(
 	}
 	// A loop no `break` leaves is left at a head, where the pairs' gaps
 	// hold; the values they were reached with are named before the change.
+	// With a `break`, the pairs each `break` kept (#3536).
 	let mut paired: Vec[i64] = []
 	if !breaks(body, words) {
 		paired = bounding_pair_bounds(walk, facts, pairs, "")
+	} else if !kept_pairs.is_empty() {
+		let mut held: Vec[(String, String)] = []
+		for k in kept_pairs {
+			held.push(pairs[k].clone())
+		}
+		paired = bounding_pair_bounds(walk, facts, held, "")
 	}
 	let mut left: Vec[(String, i64)] = []
 	for x in followers {
