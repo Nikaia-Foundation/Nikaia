@@ -85,6 +85,9 @@ pub struct Proven {
     /// Each type's rules, found or not, with why, where `--asserts` asked
     /// ([ADR-369](../../docs/specification/adr/adr-369.md) D5).
     pub rules: Vec<String>,
+    /// Of a walk with the `pub` fields of `pub` types opened ([`proven_opened`],
+    /// #4009), each index it proved by a rule over one, with those fields.
+    pub opened: BTreeMap<i64, String>,
 }
 
 /// **Every index and every operation the walks prove**
@@ -864,6 +867,60 @@ pub fn proven_asked(
     trace: &[i64],
     rules: bool,
 ) -> Proven {
+    proven_run(
+        parsed,
+        beside,
+        facts,
+        ledgers,
+        nonnegative,
+        through_loops,
+        trace,
+        rules,
+        false,
+    )
+}
+
+/// **The indices a proof would rest on what another package may write**
+/// ([ADR-prover-found-facts-v1](../../docs/specification/adr/adr-prover-found-facts-v1.md)
+/// D3 as amended on 2026-12-17, #4009): a second walk, with the `pub` fields
+/// of `pub` types made rule candidates, asked apart from the build's book
+/// so it changes no ledger; each index it proved by a rule over such a
+/// field, with the fields. For the `--bounds` report.
+pub fn proven_opened(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    through_loops: bool,
+) -> BTreeMap<i64, String> {
+    crate::proofs::apart(|| {
+        proven_run(
+            parsed,
+            beside,
+            facts,
+            ledgers,
+            &BTreeSet::new(),
+            through_loops,
+            &[],
+            false,
+            true,
+        )
+    })
+    .opened
+}
+
+#[allow(clippy::too_many_arguments)]
+fn proven_run(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    nonnegative: &BTreeSet<i64>,
+    through_loops: bool,
+    trace: &[i64],
+    rules: bool,
+    opened: bool,
+) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
     let across = across_of(parsed);
     let none = Found {
@@ -894,6 +951,7 @@ pub fn proven_asked(
         through_loops,
         trace,
         rules,
+        opened,
         &crate::proofs::file_here(),
         &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
@@ -949,5 +1007,6 @@ pub fn proven_asked(
         across: all.across,
         trace: all.trace,
         rules: all.rules,
+        opened: all.opened,
     }
 }
