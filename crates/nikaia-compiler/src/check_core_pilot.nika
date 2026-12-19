@@ -10,6 +10,7 @@
 // `check_core_*`, and what is below the core is a method of the state.
 
 use std::collections
+use std::text
 
 /// The name of the copy of `function` that is specialised on the type `on`:
 /// the emitter writes the same name at the call and at the definition.
@@ -543,12 +544,19 @@ fn check_core_instantiate(
 	}
 	// **A shape walk handed the caller's own type parameter** is copied for
 	// each type the caller is copied for (ADR-type-kinds-v1 D11), not for the
-	// parameter, which names no type.
+	// parameter, which names no type; a method's caller is copied on its
+	// type's parameter (#3575).
 	let current: String = state.current?.clone() ?? ""
-	if named != ""
-		&& (state.walks_fields.get(current)?.clone() ?? "") == named
-		&& state.type_parameters.contains_key(named) {
-			state.facts.unrolled_calls.insert(call, check_specialised(name, named))
+	let parameter: String = match given {
+		Ty::Var { name, .. } => name.clone(),
+		else => named.clone(),
+	}
+	if parameter != ""
+		&& (state.walks_fields.get(current)?.clone() ?? "") == parameter
+		&& state.type_parameters.contains_key(parameter) {
+			if call >= 0 {
+				state.facts.unrolled_calls.insert(call, check_specialised(name, parameter))
+			}
 			state.facts.copies_through.insert((current, name.clone()))
 			return
 		}
@@ -578,8 +586,40 @@ fn check_core_instantiate(
 	}
 	state.facts.type_kinds.insert(on.clone(), kind)
 	check_reflect_record(state, world, check_reflect_plain(given))
-	state.facts.unrolled_calls.insert(call, check_specialised(name, on))
+	if call >= 0 {
+		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
+	}
 	state.facts.unrolled.insert((name.clone(), on.clone()), fields)
+}
+
+/// **A call of a method that is a shape walk** (ADR-type-kinds-v1 D11,
+/// #3575): the receiver's type names the type the method's parameter stands
+/// for, and the copy for it is kept for the emitter, as a free function's is.
+/// The copy keeps the method's name, so the call writes no other.
+fn check_core_a_method_copy(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	on: ref Ty,
+) sync {
+	if !state.walks_fields.contains_key(key) {
+		return
+	}
+	let written: String = state.walks_fields.get(f"$slot {key}")?.clone() ?? return
+	let slot = text::parse_i64(written) ?? return
+	let parts: Vec[Ty] = match unviewed_type(on) {
+		Ty::Named { args, .. } => args.clone(),
+		else => return,
+	}
+	if slot < 0 || slot >= parts.len() as i64 {
+		return
+	}
+	// An integer literal's slot, `Box { item: 5 }`, is copied for its default.
+	let literal = match parts[slot] {
+		Ty::OpenInteger => true,
+		else => false,
+	}
+	check_core_instantiate(state, world, key, -1, parts[slot], literal)
 }
 
 /// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1), `-1`

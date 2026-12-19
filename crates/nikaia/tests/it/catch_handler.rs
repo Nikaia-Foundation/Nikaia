@@ -141,7 +141,7 @@ fn read(text: ref String) -> i32 throws {
 
 fn parsed(text: ref String) -> i32 throws {
     return read(text) catch {
-        if text.len() > 0 {
+        if !text.is_empty() {
             println(f"{error}")
         }
         7

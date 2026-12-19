@@ -4,7 +4,7 @@ error[NK1191]: You can't use `+` between `time::Instant` and `i64`.
  8 | 	let b = a + 1
    |  ^^^^^^^^^^^^^
    |
-   = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, as its ledger lists, and no other arithmetic.
+   = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, giving a `time::Duration`, as its ledger lists, and no other arithmetic.
 error[NK1191]: You can't use `+` between `thread::Id` and `i64`.
   --> tests/std_types_take_only_their_arithmetic.nika:9:2
    |
@@ -32,5 +32,5 @@ error[NK1191]: You can't use `+` between `time::Instant` and `i64`.
  13 | 	f += 1
     |  ^^^^^^
     |
-    = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, as its ledger lists, and no other arithmetic.
+    = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, giving a `time::Duration`, as its ledger lists, and no other arithmetic.
 5 type errors

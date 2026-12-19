@@ -297,8 +297,7 @@ pub fn draft(root: &Path, crate_word: &str) -> Result<(Ledger, Described)> {
     let mut ledger = Ledger::empty();
     ledger.inference = "described-from-signatures".to_text();
     ledger.sources = hashes;
-    ledger.functions = drafted.functions;
-    ledger.types = drafted.types;
+    describe::describe_into(&mut ledger, &drafted);
     let (unanswered, notes) = (drafted.unanswered, drafted.notes);
 
     let described = Described {

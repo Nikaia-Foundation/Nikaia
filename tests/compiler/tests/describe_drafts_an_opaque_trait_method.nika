@@ -1,0 +1,60 @@
+// A trait method whose types do not translate is drafted, not dropped
+// (ADR-rust-traits-v1 D6, D8, #4111): the parameter is opaque, `?`, and a
+// note beside the entry names its Rust type. An associated type and a
+// generic method are left out with a note on the trait table, which names
+// each. The draft still checks unedited.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"])
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		"pub trait Sink {
+    type Unit;
+    fn put(&mut self, raw: *const u8) -> u32;
+    fn take<T: Clone>(&self, item: T) -> T;
+    fn size(&self) -> u64;
+}
+",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use shapes
+
+fn sized[T: shapes::Sink](sink: ref T) -> i64 {
+	return 1
+}
+
+fn main() {
+}
+",
+	)
+	let out = process::run(toolchain(), ["describe", "shapes"]; dir: f"{at}/app")
+	println(f"--- describe: exit {out.code}")
+	print(process::run("cat", [f"{at}/app/contracts/shapes.contracts"]).stdout)
+	let checked = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{at}/app")
+	println(f"--- check: exit {checked.code}")
+	print(f"{checked.stdout}{checked.stderr}".replace(at, "TMP"))
+}

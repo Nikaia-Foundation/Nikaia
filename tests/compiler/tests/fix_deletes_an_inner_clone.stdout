@@ -2,7 +2,7 @@ before: Checked TMP/main.nika
 warning[NK1350]: This `.clone()` is the last use of `x`: it copies `x` only to drop it.
    --> TMP/main.nika:11:13
     |
- 11 |     println(x.clone().len())
+ 11 |     println(x.clone().bytes.len())
     |             ^^^^^^^^^
     |
     = note: Nothing reads `x` after it, so it can be handed over itself.
@@ -27,7 +27,7 @@ fn make() -> String {
 
 fn main() throws {
     let x = make()
-    println(x.len())
+    println(x.bytes.len())
     let p = P { x: 1, y: 2 }
     println(p.x + p.y)
 }

@@ -13,6 +13,7 @@ version = 4
 throws = ["io::IoError"]
 locks = true
 panics = true
+places = true
 trusted = ["[trust] args = true", "cli::args at main.nika:60 (args)"]
 signature = "()"
 

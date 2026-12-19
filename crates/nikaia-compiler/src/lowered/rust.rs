@@ -20,6 +20,7 @@ pub struct Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     pub pauses: bool,
     pub parts: Vec<Part<'a4, 'a4>>,
     pub result: &'a5 str,
+    pub body: bool,
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     #[allow(dead_code)]
@@ -39,14 +40,16 @@ impl<'a, 'a1, 'a2, 'a3> Rec<'a, 'a1, 'a2, 'a3> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Group<'a, 'a1, 'a2, 'a3> {
+pub struct Group<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     pub what: &'a str,
     pub name: &'a1 str,
     pub via: &'a2 str,
+    pub generics: &'a3 str,
+    pub supers: &'a4 str,
     pub visible: bool,
-    pub items: Vec<RustItem<'a3>>,
+    pub items: Vec<RustItem<'a5>>,
 }
-impl<'a, 'a1, 'a2, 'a3> Group<'a, 'a1, 'a2, 'a3> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Group<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
@@ -55,11 +58,12 @@ impl<'a, 'a1, 'a2, 'a3> Group<'a, 'a1, 'a2, 'a3> {
 pub enum RustItem<'a> {
     Fun(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
     Rec(Rec<'a, 'a, 'a, 'a>),
-    Group(Group<'a, 'a, 'a, 'a>),
+    Group(Group<'a, 'a, 'a, 'a, 'a, 'a>),
     Hidden(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
     Crate(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
     Used(&'a str),
     Export(&'a str),
+    Assoc(&'a str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -121,6 +125,8 @@ grammar! {
         rule found_exposed -> Found<'a> =
             f:method
             -> { Found::One(RustItem::Fun(f)) }
+          | a:associated
+            -> { Found::One(RustItem::Assoc(a)) }
           | i:item
             -> { Found::One(i) }
           | JUNK
@@ -169,8 +175,22 @@ grammar! {
             -> { f }
 
         rule method -> Fun<'a, 'a, 'a, 'a, 'a, 'a> =
-            pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause c:tail
-            -> { Fun { name, generics: g, wheres: w, calls: c, pauses, parts, result } }
+            pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause c:inside
+            -> { Fun { name, generics: g, wheres: w, calls: c, pauses, parts, result, body: true } }
+          | pauses:qualifiers FN name:IDENT g:generics parts:parameters result:result w:where_clause ";"
+            -> { Fun { name, generics: g, wheres: w, calls: Vec::new(), pauses, parts, result, body: false } }
+
+        rule associated -> &'a str =
+            TYPE t:text(ASSOC_RUN) ";"
+            -> { t.trim() }
+
+        rule ASSOC_RUN =
+            ASSOC_PIECE+
+            -> { }
+
+        rule ASSOC_PIECE =
+            not(";") SPAN
+            -> { }
 
         rule qualifiers -> bool =
             qs:qualifier*
@@ -195,12 +215,6 @@ grammar! {
             -> { }
           | empty
             -> { }
-
-        rule tail -> Vec<&'a str> =
-            cs:inside
-            -> { cs }
-          | ";"
-            -> { Vec::new() }
 
         rule inside -> Vec<&'a str> =
             "{" cs:inside_run "}"
@@ -363,31 +377,45 @@ grammar! {
           | empty
             -> { }
 
-        rule group -> Group<'a, 'a, 'a, 'a> =
-            UNSAFE IMPL generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
-            -> { Group { what: "unsafe impl", name: t, via: v, visible: true, items } }
-          | UNSAFE IMPL generics t:IMPL_TYPE where_clause "{" items:public "}"
-            -> { Group { what: "unsafe impl", name: t, via: "", visible: true, items } }
-          | IMPL generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
-            -> { Group { what: "impl", name: t, via: v, visible: true, items } }
-          | IMPL generics t:IMPL_TYPE where_clause "{" items:public "}"
-            -> { Group { what: "impl", name: t, via: "", visible: true, items } }
-          | PUB TRAIT name:IDENT generics where_clause "{" items:exposed "}"
-            -> { Group { what: "trait", name, via: "", visible: true, items } }
+        rule group -> Group<'a, 'a, 'a, 'a, 'a, 'a> =
+            UNSAFE IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
+            -> { Group { what: "unsafe impl", name: t, via: v, generics: g, supers: "", visible: true, items } }
+          | UNSAFE IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}"
+            -> { Group { what: "unsafe impl", name: t, via: "", generics: g, supers: "", visible: true, items } }
+          | IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
+            -> { Group { what: "impl", name: t, via: v, generics: g, supers: "", visible: true, items } }
+          | IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}"
+            -> { Group { what: "impl", name: t, via: "", generics: g, supers: "", visible: true, items } }
+          | PUB TRAIT name:IDENT g:generics s:supertraits where_clause "{" items:exposed "}"
+            -> { Group { what: "trait", name, via: "", generics: g, supers: s, visible: true, items } }
           | PUB MOD name:IDENT "{" items:public "}"
-            -> { Group { what: "mod", name, via: "", visible: true, items } }
+            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: true, items } }
           | PUB MOD name:IDENT ";"
-            -> { Group { what: "mod", name, via: "", visible: true, items: Vec::new() } }
+            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: true, items: Vec::new() } }
           | MOD name:IDENT "{" items:public "}"
-            -> { Group { what: "mod", name, via: "", visible: false, items } }
+            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: false, items } }
           | MOD name:IDENT ";"
-            -> { Group { what: "mod", name, via: "", visible: false, items: Vec::new() } }
+            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: false, items: Vec::new() } }
 
         rule generics -> &'a str =
             "<" g:text(ANGLE_INNER) ">"
             -> { g.trim() }
           | empty
             -> { "" }
+
+        rule supertraits -> &'a str =
+            ":" t:text(SUPER_RUN)
+            -> { t.trim() }
+          | empty
+            -> { "" }
+
+        rule SUPER_RUN =
+            SUPER_PIECE+
+            -> { }
+
+        rule SUPER_PIECE =
+            not("{") not(WHERE) SPAN
+            -> { }
 
         rule where_clause -> &'a str =
             WHERE w:text(WHERE_RUN)
@@ -589,6 +617,10 @@ grammar! {
             "trait" not(WORD)
             -> { }
 
+        rule TYPE =
+            "type" not(WORD)
+            -> { }
+
         rule IMPL =
             "impl" not(WORD)
             -> { }
@@ -683,7 +715,7 @@ impl<'a, 'a1> Part<'a, 'a1> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     #[allow(dead_code)]
     pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Fun<'k, 'k, 'k, 'k, 'k, 'k> {
-        Fun { name: keep.copied(self.name), generics: keep.copied(self.generics), calls: self.calls.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect(), wheres: keep.copied(self.wheres), pauses: self.pauses, parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), result: keep.copied(self.result) }
+        Fun { name: keep.copied(self.name), generics: keep.copied(self.generics), calls: self.calls.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect(), wheres: keep.copied(self.wheres), pauses: self.pauses, parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), result: keep.copied(self.result), body: self.body }
     }
 }
 
