@@ -1,0 +1,6 @@
+exit 1
+kept: proved: 1 harness
+positives: refused: __nikaia_kani_positives: Failed Checks: Check invariant after step for loop positives.0 (and 1 more)
+the file:
+kept: proved: 1 harness
+positives: refused: __nikaia_kani_positives: Failed Checks: Check invariant after step for loop positives.0 (and 1 more)
