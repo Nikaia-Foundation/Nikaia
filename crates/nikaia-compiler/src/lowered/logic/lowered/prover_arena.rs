@@ -93,7 +93,7 @@ impl TermArena {
     pub fn var(&mut self, name: &str) -> i64 {
         self.read_all();
         let known = self.var_ids.get(nikaia_std::index::as_text(&name));
-        if known.is_some() { return *unsafe { nikaia_std::proven::read(&self.var_nodes, (nikaia_std::index::or(known, || 0)) as usize) }; }
+        if known.is_some() { return *(&self.var_nodes[nikaia_std::index::at(nikaia_std::index::or(known, || 0))]); }
         self.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -180,39 +180,93 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variables(&self, id: i64, names: &mut collections::BTreeSet<String>) {
+        let mut visits: i64 = 0;
+        if self.variables_tree(id, names, &mut visits) { return; }
+        let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        self.variables_once(id, names, &mut seen);
+    }
+    pub(crate) fn variables_tree(&self, id: i64, names: &mut collections::BTreeSet<String>, visits: &mut i64) -> bool {
+        *visits += 1;
+        if *visits > 512 { return false; }
         match (&self.nodes[nikaia_std::index::at(id)]) {
-            SolverTerm::Var(name) => { if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); } },
-            SolverTerm::Neg(a) => { let a = *a; self.variables(a, names); },
-            SolverTerm::Not(a) => { let a = *a; self.variables(a, names); },
-            SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Quot(a, _) => { let a = *a; self.variables(a, names); },
-            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
-            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
+            SolverTerm::Var(name) => {
+                if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); }
+                true
+            },
+            SolverTerm::Neg(a) => { let a = *a; self.variables_tree(a, names, visits) },
+            SolverTerm::Not(a) => { let a = *a; self.variables_tree(a, names, visits) },
+            SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Quot(a, _) => { let a = *a; self.variables_tree(a, names, visits) },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
+            SolverTerm::And(parts) => self.parts_variables_tree(parts, names, visits),
+            SolverTerm::Or(parts) => self.parts_variables_tree(parts, names, visits),
+            _ => true,
+        }
+    }
+    pub(crate) fn both_variables_tree(&self, a: i64, b: i64, names: &mut collections::BTreeSet<String>, visits: &mut i64) -> bool {
+        if !self.variables_tree(a, names, visits) { return false; }
+        self.variables_tree(b, names, visits)
+    }
+    pub(crate) fn parts_variables_tree(&self, parts: &[i64], names: &mut collections::BTreeSet<String>, visits: &mut i64) -> bool {
+        for part in parts.iter() {
+            let part = *part;
+            if !self.variables_tree(part, names, visits) { return false; }
+        }
+        true
+    }
+    pub(crate) fn variables_once(&self, id: i64, names: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
+            SolverTerm::Var(name) => {
+                if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); }
+                return;
+            },
+            SolverTerm::Int(_) => { return; },
+            SolverTerm::Bool(_) => { return; },
+            SolverTerm::Other => { return; },
+            _ => { },
+        }
+        if seen.contains(&id) { return; }
+        seen.insert(id);
+        match unsafe { nikaia_std::proven::read(&self.nodes, (id) as usize) } {
+            SolverTerm::Neg(a) => { let a = *a; self.variables_once(a, names, seen); },
+            SolverTerm::Not(a) => { let a = *a; self.variables_once(a, names, seen); },
+            SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Quot(a, _) => { let a = *a; self.variables_once(a, names, seen); },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
+            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
             SolverTerm::And(parts) => {
                 for part in parts.iter() {
                     let part = *part;
-                    self.variables(part, names);
+                    self.variables_once(part, names, seen);
                 }
             },
             SolverTerm::Or(parts) => {
                 for part in parts.iter() {
                     let part = *part;
-                    self.variables(part, names);
+                    self.variables_once(part, names, seen);
                 }
             },
             _ => { },
         }
     }
-    pub(crate) fn both_variables(&self, a: i64, b: i64, names: &mut collections::BTreeSet<String>) {
-        self.variables(a, names);
-        self.variables(b, names);
+    pub(crate) fn both_variables(&self, a: i64, b: i64, names: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
+        self.variables_once(a, names, seen);
+        self.variables_once(b, names, seen);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

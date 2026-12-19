@@ -1576,7 +1576,7 @@ fn check_pos_text_of(
 					return check_pos_text_placed(state, world, receiver)
 				}
 			// **A regex match, and the groups of one, are of the text
-			// searched** (ADR-regex-1 D3, #673): a group's positions are the
+			// searched** (ADR-regex-v2 D3, #673): a group's positions are the
 			// captures', which are its argument's.
 			if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 {
 				return check_pos_text_placed(state, world, args[0])

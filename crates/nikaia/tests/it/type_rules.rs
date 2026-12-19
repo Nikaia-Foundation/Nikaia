@@ -64,10 +64,10 @@ fn ring() -> Ring {
 
 fn main() throws {
     let p = Piece { start: 1, end: 3 }
-    let mut q = Piece { start: p.start, end: p.end + 2 }
-    q.widen(WIDEN)
     let mut r = ring()
     r.bump(5)
+    let mut q = Piece { start: p.start, end: p.end + 2 * r.at(5) }
+    q.widen(WIDEN)
     print(f"{p.length()} {q.length()} {r.at(5)} {get(r, 1029)}")
 }
 "#;
@@ -140,6 +140,8 @@ fn a_literal_is_proved_or_checked() {
     assert_eq!(
         main.matches("assertion_failed").count(),
         1,
+        // `p`'s fields are known, and so is `p.end + 2` (literal twins); a slot
+        // of `r` is not, so `q`'s literal stays checked.
         "only `q`'s literal is checked, with the rule's message:\n{main}"
     );
     assert!(

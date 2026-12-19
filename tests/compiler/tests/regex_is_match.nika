@@ -1,4 +1,4 @@
-// `re.is_match(s)` (ADR-regex-1 D3): whether the pattern matches anywhere.
+// `re.is_match(s)` (ADR-regex-v2 D3): whether the pattern matches anywhere.
 use std::regex
 
 fn main() throws {

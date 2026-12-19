@@ -149,7 +149,7 @@ fn sv_ask_fm_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref 
 fn sv_ask_new_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, new: ref SvDriven) -> String {
 	match new {
 		SvDriven::Proved(_, steps) => {
-			let read = sv_log_of(sv_log_text(steps)) ?? panic("sv_ask: the new engine's log does not read back")
+			let read = sv_log_of(sv_log_text(steps.list())) ?? panic("sv_ask: the new engine's log does not read back")
 			if !sv_log_verified(arena, facts, goal, read) {
 				panic("sv_ask: the new engine's log does not check")
 			}
@@ -176,7 +176,7 @@ fn sv_ask_new_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, new: re
 pub fn sv_log_verified(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> bool sync {
 	let mut why = lg_why()
 	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
-	return sv_check(cnf.query, log).ok
+	return sv_check(cnf.query, sv_steps_of(log)).ok
 }
 
 /// **Whether a book's text is a log** (`sv_trimmed_text`, or `sv_log_text`
@@ -434,7 +434,7 @@ pub comptime SV_TRIMMED_PREFIX: ref String = "st:"
 /// back from the empty clause to the steps it reaches, renumbered, the
 /// query's clauses not listed; `null` where `log` is no refutation of the
 /// query of `facts` and `goal`'s negation as `sv_cnf` makes it.
-pub fn sv_log_trimmed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> Vec[SvStep]? sync {
+pub fn sv_log_trimmed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref SvSteps) -> Vec[SvStep]? sync {
 	let mut why = lg_why()
 	let cnf = sv_cnf(arena, facts, goal, why) ?? return null
 	return sv_trim(cnf.query, log)

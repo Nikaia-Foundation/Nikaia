@@ -144,11 +144,27 @@ pub fn sv_dimacs_line_tuned(
 	concat: i64,
 	stats: bool,
 ) -> String sync {
+	return sv_dimacs_line_limited(source, budget, max_rows, gather, concat, 0, stats)
+}
+
+/// `sv_dimacs_line_tuned` with the proof log held to at most `steps` steps
+/// (`SvLog.limit`, `0` for none): a search that would log more answers
+/// `unknown (steps)` (#4085).
+pub fn sv_dimacs_line_limited(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	stats: bool,
+) -> String sync {
 	let query = match sv_dimacs_read(source) {
 		SvDimacsRead::Query(q) => q,
 		SvDimacsRead::Failed(why) => return f"malformed ({why})",
 	}
 	let mut s = sv_sat_xor_tuned(query, max_rows, gather, concat) ?? return "unknown (overflow)"
+	s.book.log.limit = steps
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -160,7 +176,7 @@ pub fn sv_dimacs_line_tuned(
 			let v = sv_check(query, s.book.log.steps)
 			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
 		},
-		SvSatAnswer::Unknown => "unknown",
+		SvSatAnswer::Unknown => if s.book.log.over() { "unknown (steps)" } else { "unknown" },
 	}
 	if stats {
 		let a = s.stats

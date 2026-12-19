@@ -1,8 +1,9 @@
 // Known defect: A test program built in a batch loses a warning that comes from rustc, and passes (#3572)
 // Nine quiet programs and one that warns make a batch (eight or more); the
-// warning `Unreachable expression.` of a detached task's `return` comes from
-// rustc's output mapped back. Its `.stderr` is empty, so it must fail, as it
-// does when it is built alone.
+// warning that trait `Pick` is never used comes from rustc's `dead_code`
+// mapped back (a detached task's `return` warns no more since the fix for
+// #3540). Its `.stderr` is empty, so it must fail, as it does when it is
+// built alone.
 use std::env
 use std::fs
 use std::process
@@ -31,7 +32,7 @@ fn main() throws {
 	fs::write(
 		"tests/warns.nika",
 		tmp,
-		"fn main() throws {\n\tlet w = async(detached) fn { return 5 }\n\tprintln(f\"{w.join()}\")\n}\n",
+		"trait Pick {\n\tfn pick(a: i64) -> i64\n}\nfn main() throws {\n\tprintln(\"5\")\n}\n",
 	)
 	fs::write("tests/warns.stdout", tmp, "5\n")
 	fs::write("tests/warns.stderr", tmp, "")
