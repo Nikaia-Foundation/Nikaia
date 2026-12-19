@@ -39,5 +39,5 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "sv_theory.nika" = "47861e58ba3c4595c17bb9cff12fc3b65ab09fc3a7a67335bbec408ddf471dc2"
 "sv_trim.nika" = "d57b6057c43e2a35d41a2a3794cae930785bd3888c7c1da5a403978305c0f229"
 "sv_walk.nika" = "2f321c7d1ceb77ec14442a65d2e6c91e1fecc57ba0a8eab6f63d5b5431c758d0"
-"sv_xor.nika" = "7d7a6f03d26daf81c61b34de480713a2dd71ab7696e62ff7e2de34fb92d7bc7b"
+"sv_xor.nika" = "128824282b0e64ec0ec6be07ee5970c993e4eddf7d2f7f986361e888e6d6756d"
 "term_text.nika" = "20fa0b0bd25054168b2c11ac1f9a8110b507b5816603cac4a55e9fb162b3cfdb"
