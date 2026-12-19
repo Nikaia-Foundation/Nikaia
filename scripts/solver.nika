@@ -10,6 +10,8 @@
 //   nikaia run scripts/solver.nika -- fetch [DIR]
 //   nikaia run scripts/solver.nika -- sample DIR OUT [N]
 //   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
+//   nikaia run scripts/solver.nika -- fetch-sat [DIR]
+//   nikaia run scripts/solver.nika -- compare --sat [--timeout S] [--jobs N] [--runs FILE] [--record FILE] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- build
 //
 // A target of `run`, `compare` or `oracle` is a whole path: one that does
@@ -35,6 +37,17 @@
 // (`tests/solver/SOURCES.md`). `sample` takes N files per logic (default 25)
 // of at most 64 KiB, at even steps of the sorted list, into OUT: the CI
 // sample `tests/solver/sample`.
+//
+// `fetch-sat` (#4071) downloads the SAT Competition 2025 sample of
+// `tests/solver/SOURCES.md` from the GBD (benchmark-database.de) into
+// `DIR/FAMILY/HASH.cnf` (default DIR `target/satcomp`), checks each
+// `.cnf.xz` against its SHA-256 and writes the known status as a
+// `c EXPECT:` line. `compare --sat` runs each `.cnf` through ours (the rod's
+// `xor` engine, its unsat proof checked by `sv_check`), kissat and CaDiCaL
+// (`$KISSAT`, `$CADICAL` or `PATH`), N files at once, and prints per family
+// the solved count, PAR-2 (wall time, twice the limit for a file not
+// solved) and the peak memory; an answer against the status or another
+// solver is printed as DISAGREE.
 //
 // `oracle` and `fuzz` check our solver against z3 (`$Z3` or `PATH`) under
 // its deterministic resource limit, and exit 1 on a disagreement: the nightly
@@ -368,11 +381,17 @@ struct SolverRow {
 // directory below the working directory (`solver_below`), and so does every
 // path given back.
 fn solver_files(arg: String) -> Vec[(String, String)] throws {
+	return solver_files_of(arg, ".smt2")
+}
+
+// `solver_files` for the files whose names end in `ext` (`.cnf` for
+// `compare --sat`).
+fn solver_files_of(arg: String, ext: String) -> Vec[(String, String)] throws {
 	let mut out: Vec[(String, String)] = []
 	let trimmed = arg.trim_end_matches("/")
 	solver_below(trimmed)
 	let base = trimmed.split("/").last() ?? trimmed
-	if trimmed.ends_with(".smt2") {
+	if trimmed.ends_with(ext) {
 		let parts: Vec[String] = trimmed.split("/").collect()
 		let group = if parts.len() >= 2 { parts[parts.len() - 2].clone() } else { "." }
 		out.push((group, trimmed.clone()))
@@ -383,7 +402,7 @@ fn solver_files(arg: String) -> Vec[(String, String)] throws {
 		let rel = p.to_text()
 		// A name the walk gives back is read from the disk: below the
 		// argument only where this guard says so (ADR-raw-sinks-1 D14).
-		if rel.ends_with(".smt2") && path::is_below(rel) { rels.push(rel) }
+		if rel.ends_with(ext) && path::is_below(rel) { rels.push(rel) }
 	}
 	rels.sort()
 	for rel in rels {
@@ -416,6 +435,11 @@ fn solver_below(name: String) throws {
 // its own and answered the whole fetched set past twenty minutes, while the
 // path meant was the two joined.
 fn solver_targets(targets: Vec[String]) -> Vec[(String, String)] throws {
+	return solver_targets_of(targets, ".smt2")
+}
+
+// `solver_targets` for the files whose names end in `ext`.
+fn solver_targets_of(targets: Vec[String], ext: String) -> Vec[(String, String)] throws {
 	let mut missing = false
 	for t in targets { solver_below(t) }
 	for k in 0..<targets.len() {
@@ -432,7 +456,7 @@ fn solver_targets(targets: Vec[String]) -> Vec[(String, String)] throws {
 	}
 	if missing { process::exit(2) }
 	let mut files: Vec[(String, String)] = []
-	for t in targets { files.extend(solver_files(t)) }
+	for t in targets { files.extend(solver_files_of(t, ext)) }
 	return files
 }
 
@@ -933,8 +957,8 @@ fn solver_blank(n: i64) -> String {
 	let total = f"(+ {solver_names("b", 1, n).join(" ")} 0)"
 	if n % 2
 		== 0 { asserts.push(f"(= {total} (+ (* 2 m) 1))") } else {
-			asserts.push(f"(= {total} (+ (* 2 m) 2))")
-		}
+		asserts.push(f"(= {total} (+ (* 2 m) 2))")
+	}
 	return solver_script(names, asserts)
 }
 
@@ -966,8 +990,8 @@ fn solver_gen(args: Vec[String]) throws {
 				if z3 == "sat"
 					|| z3
 					== "unsat" {
-						fs::write(path, fs::Root::Dir("."), solver_with_status(source, z3))
-					}
+					fs::write(path, fs::Root::Dir("."), solver_with_status(source, z3))
+				}
 			}
 			written += 1
 		}
@@ -1255,8 +1279,8 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 				if kind == "" {
 					original = if expected == "sat"
 						|| expected == "unsat" { expected.clone() } else {
-							solver_engine_status(answer)
-						}
+						solver_engine_status(answer)
+					}
 				}
 			}
 			let got = solver_engine_status(answer)
@@ -1599,16 +1623,16 @@ fn solver_fetch(args: Vec[String]) throws {
 			let size = fs::metadata(full, here).len() as i64
 			let text = if size
 				> solver_fetch_limit() { "" } else {
-					fs::read_to_string(full, here)
-				}
+				fs::read_to_string(full, here)
+			}
 			let logic = solver_logic_dir(text.clone())
 			let why = if size
 				> solver_fetch_limit() { "over 1 MiB" } else if logic
 				== "" {
-					"another logic"
-				} else if seen.contains(blob.clone()) { "taken from an earlier source" } else {
-					solver_refusal(text.clone())
-				}
+				"another logic"
+			} else if seen.contains(blob.clone()) { "taken from an earlier source" } else {
+				solver_refusal(text.clone())
+			}
 			if why != "" {
 				reasons.push(why)
 				continue
@@ -2166,6 +2190,352 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	}
 }
 
+// --- SAT Competition files (#4071) ---
+
+// One file of the SAT Competition sample `tests/solver/SOURCES.md` lists:
+// its family, its hash in the Global Benchmark Database (the name the host
+// serves it under), its status there (`sat`, `unsat` or `unknown`) and the
+// SHA-256 of the `.cnf.xz` the host served.
+struct SolverSatSource {
+	family: String,
+	hash: String,
+	status: String,
+	sha256: String,
+}
+
+// The table of the section `## SAT Competition 2025` of `source`, the text
+// of `tests/solver/SOURCES.md`: every row whose first cell is quoted, its
+// four cells without their quotes.
+fn solver_sat_sources(source: String) -> Vec[SolverSatSource] {
+	let mut out: Vec[SolverSatSource] = []
+	let mut inside = false
+	for raw in source.lines() {
+		let line = raw.trim()
+		if line.starts_with("## ") { inside = line.starts_with("## SAT Competition 2025") }
+		if !inside || !line.starts_with("| `") { continue }
+		let cells: Vec[String] = line.split("|").map fn(c) { c.trim().replace("`", "") }.collect()
+		if cells.len() < 6 { continue }
+		out.push(SolverSatSource {
+			family: cells[1].clone(),
+			hash: cells[2].clone(),
+			status: cells[3].clone(),
+			sha256: cells[4].clone(),
+		})
+	}
+	return out
+}
+
+// Whether `s` is `n` lowercase hexadecimal digits.
+fn solver_hex(s: String, n: i64) -> bool {
+	if s.len() != n { return false }
+	for c in s.scalars {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+	}
+	return true
+}
+
+// The SHA-256 of the file `path`, `""` where `sha256sum` cannot read it.
+fn solver_sha256(path: String) -> String throws {
+	let out = process::run("sha256sum", [path])
+	if !out.ok { return "" }
+	return f"{out.stdout.split(" ").nth(0) ?? ""}"
+}
+
+// `fetch-sat [DIR]` (#4071): the files of the SAT Competition 2025 sample
+// `tests/solver/SOURCES.md` lists, each downloaded from the Global
+// Benchmark Database (`https://benchmark-database.de/file/HASH`) into
+// `DIR/.xz/HASH.cnf.xz` (default DIR `target/satcomp`), checked against its
+// SHA-256 and written uncompressed to `DIR/FAMILY/HASH.cnf`, headed by a
+// line `c EXPECT: STATUS` where the database states one: the rod's engine
+// `xor` holds its answer against it, and `compare --sat` reads it as the
+// file's status. A download that is already there and holds its hash is
+// not fetched again; one whose hash differs stops the script.
+fn solver_fetch_sat(repo: String, args: Vec[String]) throws {
+	let dir = if args.len()
+		> 0 { args[0].trim_end_matches("/") } else { "target/satcomp" }
+	solver_below(dir)
+	// It starts the arguments of `curl`, `sha256sum` and `xz` (ADR-raw-sinks-1 D18).
+	if !process::is_operand(dir) { process::exit(2) }
+	let here = fs::Root::Dir(".")
+	let listed = fs::read_to_string(f"{repo}/tests/solver/SOURCES.md", fs::Root::Anywhere)
+	let sources = solver_sat_sources(listed)
+	if sources.len() == 0 {
+		eprintln("tests/solver/SOURCES.md lists no file under `## SAT Competition 2025`")
+		process::exit(2)
+	}
+	fs::create_dir(f"{dir}/.xz", here; recursive: true)
+	let mut fetched = 0
+	for s in sources {
+		// Names read from a file: one component each, the hash hexadecimal
+		// (ADR-raw-sinks-1 D14, D18).
+		if !path::is_component(s.family) || !solver_hex(s.hash, 32) || !solver_hex(s.sha256, 64) {
+			eprintln(f"tests/solver/SOURCES.md: not a family, hash and SHA-256: {s.family} {s.hash} {s.sha256}")
+			process::exit(2)
+		}
+		let xz = f"{dir}/.xz/{s.hash}.cnf.xz"
+		if !fs::exists(xz, here) || solver_sha256(xz.clone()) != s.sha256 {
+			let got = process::run(
+				"curl",
+				[
+					"-sfL",
+					"--retry",
+					"3",
+					"-o",
+					xz.clone(),
+					f"https://benchmark-database.de/file/{s.hash}",
+				],
+			)
+			if !got.ok {
+				eprintln(f"{s.hash}: the download failed: {got.stderr.trim()}")
+				process::exit(1)
+			}
+			fetched += 1
+		}
+		let sum = solver_sha256(xz.clone())
+		if sum != s.sha256 {
+			eprintln(f"{s.hash}: SHA-256 {sum}, listed {s.sha256}")
+			process::exit(1)
+		}
+		let cnf = f"{dir}/{s.family}/{s.hash}.cnf"
+		if fs::exists(cnf, here) { continue }
+		let plain = process::run("xz", ["-dc", xz])
+		if !plain.ok {
+			eprintln(f"{s.hash}: xz failed: {plain.stderr.trim()}")
+			process::exit(1)
+		}
+		let head = if s.status == "sat" || s.status == "unsat" { f"c EXPECT: {s.status}\n" } else {
+			""
+		}
+		fs::create_dir(f"{dir}/{s.family}", here; recursive: true)
+		fs::write(cnf, here, head + plain.stdout)
+	}
+	println(f"{dir}: {sources.len()} files, {fetched} downloaded")
+}
+
+// A `.cnf` file's status: its `c EXPECT:` line (`fetch-sat`), `""` without.
+fn solver_sat_status(source: String) -> String {
+	for raw in source.lines() {
+		let line = raw.trim()
+		if line.starts_with("p ") { return "" }
+		let said = line.strip_prefix("c EXPECT: ") ?? continue
+		return said.trim().clone()
+	}
+	return ""
+}
+
+// The command of a SAT solver on `path` under a limit of `timeout` seconds:
+// ours is the rod with the engine `xor` (ADR-solver-xor-v1) and a conflict
+// budget the limit reaches first, kissat and CaDiCaL their CLIs, told the
+// limit and to print no model.
+fn solver_sat_command(
+	solver: String,
+	bin: String,
+	exe: String,
+	path: String,
+	timeout: i64,
+) -> (String, Vec[String]) {
+	if solver == "ours" { return (f"{bin}", ["xor:budget=1000000000000", path]) }
+	if solver == "kissat" { return (f"{exe}", ["-q", "-n", f"--time={timeout}", path]) }
+	return (f"{exe}", ["-q", "-n", "-t", f"{timeout}", path])
+}
+
+// A SAT solver's answer: ours' line (`sat`, its model evaluated; `unsat`,
+// its proof log replayed by `sv_check`; `wrong ...`, either rejected or
+// against the stated status: `rejected`), the CLIs' `s` line.
+fn solver_sat_answer(solver: String, stdout: String) -> String {
+	if solver == "ours" {
+		let line = stdout.trim().lines().nth(0) ?? ""
+		if line == "sat" || line == "unsat" { return f"{line}" }
+		if line.starts_with("wrong") { return "rejected" }
+		return "unknown"
+	}
+	for raw in stdout.lines() {
+		let line = raw.trim()
+		if line == "s SATISFIABLE" { return "sat" }
+		if line == "s UNSATISFIABLE" { return "unsat" }
+	}
+	return "unknown"
+}
+
+// One SAT solver on one file, killed a second past the limit (ours has no
+// clock of its own; kissat and CaDiCaL stop at theirs): a run past the limit
+// is `timeout`.
+fn solver_sat_one(
+	solver: String,
+	bin: String,
+	exe: String,
+	path: String,
+	timeout: i64,
+) -> SolverRun throws {
+	if !process::is_operand(path) { process::exit(2) }
+	let (cmd, args) = solver_sat_command(solver, bin, exe, path, timeout)
+	let out = process::run(cmd, args; within: (timeout + 1).seconds())
+	let millis = out.elapsed.in_millis() as i64
+	let kib = out.max_rss_kib ?? -1
+	if out.timed_out || millis > timeout * 1000 {
+		return SolverRun { answer: "timeout", millis: millis, kib: kib, instructions: -1 }
+	}
+	return SolverRun {
+		answer: solver_sat_answer(solver, out.stdout),
+		millis: millis,
+		kib: kib,
+		instructions: -1,
+	}
+}
+
+// Every solver's run on the file `path`, a recorded one where `recorded`
+// holds it.
+fn solver_sat_row(
+	path: String,
+	solvers: ref Vec[String],
+	exes: ref Vec[String],
+	bin: String,
+	recorded: ref Vec[SolverRecorded],
+	timeout: i64,
+) -> Vec[SolverRun] throws {
+	let mut row: Vec[SolverRun] = []
+	for k in 0..<solvers.len() {
+		let kept = solver_find_recorded(recorded, solvers[k], path)
+		let r = match kept {
+			null => solver_sat_one(solvers[k], bin, exes[k], path.clone(), timeout),
+			run => run,
+		}
+		row.push(r)
+	}
+	return row
+}
+
+// `compare --sat [--timeout S] [--jobs N] [--files] [--runs FILE] [--record
+// FILE] DIR|FILE...` (#4071): the `.cnf` files of the targets answered by
+// ours, kissat and CaDiCaL (`$KISSAT`, `$CADICAL` or `PATH`), each under the
+// same wall-clock limit (default 60 s), N files at once (default 1), each
+// solver on one core. The rows are `compare`'s: per directory and solver
+// solved, wrong against the status, timeouts, other unknowns, PAR-2 and the
+// peak memory. Ours' `sat` is its model evaluated against every clause, its
+// `unsat` its proof log replayed by `sv_check`; kissat's and CaDiCaL's
+// answers are not checked, only held against the status and each other.
+fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
+	let mut timeout = 60
+	let mut jobs = 1
+	let mut per_file = false
+	let mut runs_from = String()
+	let mut record = String()
+	let mut targets: Vec[String] = []
+	let mut i = 0
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--timeout" && i + 1 < args.len() {
+			timeout = text::parse_i64(args[i + 1]) ?? 60
+			i += 2
+			continue
+		}
+		if a == "--jobs" && i + 1 < args.len() {
+			jobs = text::parse_i64(args[i + 1]) ?? 1
+			i += 2
+			continue
+		}
+		if a == "--runs" && i + 1 < args.len() {
+			runs_from = args[i + 1].clone()
+			i += 2
+			continue
+		}
+		if a == "--record" && i + 1 < args.len() {
+			record = args[i + 1].clone()
+			i += 2
+			continue
+		}
+		if a == "--files" {
+			per_file = true
+		} else if a != "--sat" {
+			targets.push(a)
+		}
+		i += 1
+	}
+	if jobs < 1 { jobs = 1 }
+	if record != "" { solver_below(record) }
+	let mut recorded: Vec[SolverRecorded] = []
+	if runs_from != "" {
+		solver_below(runs_from)
+		recorded = solver_recorded(fs::read_to_string(runs_from, fs::Root::Dir(".")))
+	}
+	let files = solver_targets_of(targets, ".cnf")
+	if files.len() == 0 {
+		println("no .cnf files")
+		return
+	}
+	let bin = solver_build(repo, nikaia)
+	if bin == "" { process::exit(1) }
+	let mut solvers: Vec[String] = ["ours"]
+	let mut exes: Vec[String] = [""]
+	for (name, var, chosen) in [
+		("kissat", "KISSAT", env::var("KISSAT") ?? "kissat"),
+		("cadical", "CADICAL", env::var("CADICAL") ?? "cadical"),
+	] {
+		let exe = solver_exe(chosen)
+		if exe == "" {
+			println(f"{name} is not on the path (nor ${var}): left out")
+		} else {
+			solvers.push(name.clone())
+			exes.push(exe)
+		}
+	}
+	let floor = process::run("true", []).max_rss_kib ?? -1
+	println(f"limit {timeout} s per file and solver, {jobs} files at once, memory floor {floor / 1024} MiB (the runner's own)")
+	let runs: Vec[Vec[SolverRun]] = files.par_iter(limit: jobs).map fn(entry) {
+		solver_sat_row(entry.1, solvers, exes, bin, recorded, timeout)
+	}.collect()
+	let mut statuses: Vec[String] = []
+	let mut groups: Vec[String] = []
+	let mut disagree: Vec[bool] = []
+	let mut written = String()
+	for j in 0..<files.len() {
+		let (group, path) = files[j]
+		// One row per file, in the files' order (`par_iter`, Part II 12.6).
+		if j >= runs.len() { break }
+		let row = runs[j]
+		let status = solver_sat_status(fs::read_to_string(path, fs::Root::Dir(".")))
+		let mut sats = status == "sat"
+		let mut unsats = status == "unsat"
+		for k in 0..<solvers.len() {
+			written.push_str(solver_record_line(solvers[k], path, row[k]))
+			if row[k].answer == "sat" { sats = true }
+			if row[k].answer == "unsat" { unsats = true }
+		}
+		if per_file {
+			let file = path.split("/").last() ?? path
+			let mut shown: Vec[String] = []
+			for k in 0..<solvers.len() {
+				shown.push(f"{solvers[k]} {row[k].answer} {row[k].millis}ms {row[k].kib}KiB")
+			}
+			let mark = if sats && unsats { " DISAGREE" } else { "" }
+			println(f"{group}/{file} [{status}] {shown.join(" | ")}{mark}")
+		}
+		statuses.push(status)
+		groups.push(group.clone())
+		disagree.push(sats && unsats)
+	}
+	if record != "" { fs::write(record, fs::Root::Dir("."), written) }
+	let mut names: Vec[String] = []
+	for g in groups {
+		if !names.contains(g.clone()) { names.push(g.clone()) }
+	}
+	if names.len() > 1 { names.push("all") }
+	for g in names {
+		let mut at: Vec[i64] = []
+		let mut split = 0
+		for j in 0..<groups.len() {
+			if g == "all" || groups[j] == g {
+				at.push(j)
+				if j < disagree.len() && disagree[j] { split += 1 }
+			}
+		}
+		println(f"{g}: {at.len()} files, disagree {split}")
+		for k in 0..<solvers.len() {
+			println(f"  {solver_compare_row(solvers[k], runs, statuses, at, k, timeout)}")
+		}
+	}
+}
+
 fn main() throws {
 	// The program's name, the command, and what the command reads.
 	let mut command: String = ""
@@ -2193,6 +2563,10 @@ fn main() throws {
 		solver_fetch(rest)
 	} else if command == "sample" {
 		solver_sample(rest)
+	} else if command == "fetch-sat" {
+		solver_fetch_sat(repo, rest)
+	} else if command == "compare" && rest.contains("--sat") {
+		solver_compare_sat(repo, nikaia, rest)
 	} else if command == "compare" {
 		solver_compare(repo, nikaia, rest)
 	} else if command == "build" {
@@ -2200,7 +2574,7 @@ fn main() throws {
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|oracle|fuzz|tune|fetch|sample|compare|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|gen|oracle|fuzz|tune|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }
