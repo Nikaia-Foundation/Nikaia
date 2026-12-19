@@ -10,7 +10,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -62,7 +62,7 @@ fn make(line: String) -> xlib::Ev { return xlib::Ev { text: line, n: 1 } }
 
 fn loud(e: ref xlib::Ev) -> String { return f\"{e.text}!\" }
 
-fn count(t: String) -> i64 { return t.len() }
+fn count(t: String) -> i64 { return t.bytes.len() }
 
 fn main() throws {
     let base = f\" a b {1} \"
